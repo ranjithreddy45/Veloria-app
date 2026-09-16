@@ -1,4 +1,10 @@
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/../auth";
+import {
+  BD_PDF_PRIVATE_HEADERS,
+  bdPdfRefusal,
+  decideProjectionPdfAccess,
+} from "@/lib/acq/pdf-access";
 import {
   isRevenueMarginGrid,
   type AnyProjectionGrid,
@@ -12,8 +18,13 @@ export const runtime = "nodejs";
 // ============================================================
 // Owner projection — branded, print-to-PDF document.
 // Rendered server-side from the FROZEN snapshot (outputsJson), so what
-// BD Head approved is exactly what the owner sees. Accessible by the
-// unguessable id for APPROVED/SENT projections (owner has no login).
+// BD Head approved is exactly what the owner sees.
+//
+// The id alone opens NOTHING. @/lib/acq/pdf-access decides who may read it: a
+// team login holding owners:read, or the ?token= of the owner link minted on
+// this one projection when it was sent (the owner has no login). A refusal is
+// the same 404 as an id that does not exist.
+//
 // WITHOUT-FOOD output never renders any food/decor/marketing row.
 // ============================================================
 
@@ -149,21 +160,37 @@ function rmBody(grid: RevenueMarginGrid): string {
     </div>`;
 }
 
-export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+/** "No such projection" and "not yours" are one answer, word for word. */
+function notAvailable(): Response {
+  return bdPdfRefusal(
+    "This projection isn't available. Open it from the Veloria Grand app, or from the link we sent you."
+  );
+}
+
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const projection = await prisma.acqProjection.findUnique({
     where: { id },
     include: { deal: { select: { propertyName: true, locality: true, name: true } } },
   });
+  if (!projection) return notAvailable();
 
-  if (!projection || !projection.outputsJson) {
-    return new Response("Projection not available.", { status: 404 });
-  }
-  if (projection.status !== "APPROVED" && projection.status !== "SENT") {
-    return new Response("This projection is not finalized.", { status: 403 });
+  // Who is asking. A session that still owes its second factor counts as signed out.
+  const session = await auth();
+  const user = session?.user?.id && !session.user.twoFactorPending ? session.user : null;
+  const access = decideProjectionPdfAccess({
+    viewer: user ? { role: user.role, perms: user.perms } : null,
+    token: new URL(req.url).searchParams.get("token"),
+    shared: { token: projection.shareToken, expiresAt: projection.shareTokenExpiresAt },
+    status: projection.status,
+    hasSnapshot: !!projection.outputsJson,
+    now: new Date(),
+  });
+  if (!access.allowed) {
+    // Only a viewer who is already allowed can read the second wording.
+    return access.reason === "NOT_FINALIZED"
+      ? bdPdfRefusal("This projection isn't finalized yet — it opens once BD Head approves it.")
+      : notAvailable();
   }
 
   const grid = projection.outputsJson as unknown as AnyProjectionGrid;
@@ -237,6 +264,6 @@ export async function GET(
 </body></html>`;
 
   return new Response(html, {
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+    headers: { ...BD_PDF_PRIVATE_HEADERS, "Content-Type": "text/html; charset=utf-8" },
   });
 }

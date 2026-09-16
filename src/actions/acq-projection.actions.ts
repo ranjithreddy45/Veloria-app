@@ -9,6 +9,7 @@ import { logActivity } from "@/lib/activity-logger";
 import { sendEmail } from "@/lib/email";
 import { after } from "next/server";
 import { acqCan, acqHasAnyAccess } from "@/lib/acq/rbac";
+import { bdShareTokenExpiry, generateBdShareToken } from "@/lib/acq/pdf-access";
 import { getProjectionConfig } from "@/lib/acq/config";
 import {
   computeAnyProjection,
@@ -291,7 +292,7 @@ export async function sendAcqProjection(
     subject?: string;
     body?: string;
   }
-): Promise<Result<{ status: string }>> {
+): Promise<Result<{ status: string; ownerLink: string }>> {
   const user = await requireUser();
   if (!user || !acqCan(user.role, "lead:write")) return { success: false, error: "Unauthorized" };
 
@@ -307,7 +308,18 @@ export async function sendAcqProjection(
     return { success: false, error: "No owner email on file — add one to the lead or enter a recipient." };
   }
 
+  // Staff open the projection through their session; the stored pdfUrl and the
+  // deal's attachment stay the bare, token-free path so no owner credential is
+  // sprayed across internal screens.
   const pdfUrl = row.pdfUrl ?? `/api/bd/projections/${id}/pdf`;
+
+  // The owner has no login, so the document opens for them ONLY through an
+  // unguessable, expiring token bound to this one projection
+  // (src/lib/acq/pdf-access.ts). Re-sending reuses the token and pushes the
+  // expiry out, so a link already in the owner's inbox goes on working.
+  const shareToken = row.shareToken ?? generateBdShareToken();
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.theveloriagrand.com";
+  const ownerLink = `${appUrl}/api/bd/projections/${id}/pdf?token=${encodeURIComponent(shareToken)}`;
 
   await prisma.$transaction([
     prisma.acqProjection.update({
@@ -319,6 +331,8 @@ export async function sendAcqProjection(
         sentTo: opts.method === "EMAIL_APP" ? ownerEmail : opts.channel || null,
         sentById: user.id,
         sentAt: new Date(),
+        shareToken,
+        shareTokenExpiresAt: bdShareTokenExpiry(new Date()),
       },
     }),
     prisma.acqProjectionTransition.create({
@@ -331,7 +345,6 @@ export async function sendAcqProjection(
   ]);
 
   if (opts.method === "EMAIL_APP") {
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://app.theveloriagrand.com";
     // The Revenue-Margin document is not a 3-year grid — don't call it one.
     const isRm = row.modelType === "REVENUE_MARGIN";
     const docName = isRm ? "Revenue Projection" : "3-Year Revenue Projection";
@@ -340,7 +353,7 @@ export async function sendAcqProjection(
       opts.body?.trim() ||
       `Dear ${row.deal.lead.ownerName || "Partner"},<br/><br/>Please find your indicative ${
         isRm ? "revenue projection" : "3-year revenue projection"
-      } for ${row.deal.propertyName} prepared by Veloria Grand.<br/><br/><a href="${appUrl}${pdfUrl}">View / download the projection (PDF)</a><br/><br/>Warm regards,<br/>Veloria Grand`;
+      } for ${row.deal.propertyName} prepared by Veloria Grand.<br/><br/><a href="${ownerLink}">View / download the projection (PDF)</a><br/><br/>Warm regards,<br/>Veloria Grand`;
     // after() so the projection email survives a serverless freeze.
     after(() =>
       sendEmail({ to: ownerEmail, subject, html: body }).catch((e) =>
@@ -357,7 +370,7 @@ export async function sendAcqProjection(
     changes: { method: opts.method, dealId: row.dealId },
   });
   revalidatePath(`/bd/deals/${row.dealId}`);
-  return { success: true, data: { status: "SENT" } };
+  return { success: true, data: { status: "SENT", ownerLink } };
 }
 
 // ------------------------------------------------------------
