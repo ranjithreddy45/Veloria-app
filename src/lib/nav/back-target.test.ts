@@ -5,7 +5,6 @@ import {
   isStartingPage, parentHref, recordVisit, notePopState, stepsBack, hasInAppPrevious, resetVisits, SIDEBAR_HREFS, pageExists,
 } from "./back-target";
 import { APP_ROUTES } from "./app-routes";
-// @ts-expect-error plain .mjs script, no types
 import { collectRoutes } from "../../../scripts/gen-app-routes.mjs";
 
 const SIDEBAR = new Set(["/dashboard", "/leads", "/leads/followups", "/people/payroll", "/bookings", "/pricing"]);
