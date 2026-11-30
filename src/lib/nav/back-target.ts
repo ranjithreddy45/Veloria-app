@@ -1,4 +1,5 @@
 import { sidebarNavigation, type NavItem } from "@/config/navigation";
+import { APP_ROUTES } from "@/lib/nav/app-routes";
 
 // ============================================================
 // Where the header's Back arrow goes.
@@ -45,51 +46,120 @@ export function isStartingPage(pathname: string, sidebar: ReadonlySet<string> = 
   return path.split("/").filter(Boolean).length <= 1;
 }
 
+/** A record id in a URL (cuid / uuid / long id with a digit), as the breadcrumb treats it. */
+export function isRecordId(segment: string): boolean {
+  return /^[a-z0-9-]{16,}$/i.test(segment) && /\d/.test(segment);
+}
+
+/** A form page: a "new" or "edit" leaf. Back skips these once they are behind you. */
+export function isFormPage(pathname: string): boolean {
+  return /\/(new|edit)$/.test(stripQuery(pathname));
+}
+
+const ROUTE_RES: RegExp[] = APP_ROUTES.map(
+  (r) => new RegExp("^" + r.replace(/\[\[?\.\.\.[^\]]+\]?\]/g, ".+").replace(/\[[^\]]+\]/g, "[^/]+") + "$")
+);
+
+/** Is there a page at this path (static or dynamic route)? */
+export function pageExists(path: string): boolean {
+  return ROUTE_RES.some((re) => re.test(path));
+}
+
 /**
- * The page "up" from here: the nearest sidebar page this path sits under
- * (/leads/abc → /leads, /people/payroll/runs/7 → /people/payroll), else the
- * first segment, else the dashboard.
+ * The page "up" from here, for someone who arrived from outside: the nearest
+ * page above this one that exists and isn't a form.
+ *   /leads/X → /leads · /bookings/X/day-of → /bookings/X · /leads/X/edit → /leads/X
+ *   /pricing/X/edit → /pricing (there is no /pricing/X page) · nothing → /dashboard
  */
-export function parentHref(pathname: string, sidebar: ReadonlySet<string> = SIDEBAR_HREFS): string {
-  const path = stripQuery(pathname);
-  let best: string | null = null;
-  for (const href of sidebar) {
-    if (href !== "/" && path !== href && path.startsWith(href + "/") && (!best || href.length > best.length)) {
-      best = href;
-    }
+export function parentHref(pathname: string, exists: (p: string) => boolean = pageExists): string {
+  const segs = stripQuery(pathname).split("/").filter(Boolean);
+  for (let n = segs.length - 1; n >= 1; n--) {
+    const cand = "/" + segs.slice(0, n).join("/");
+    if (!isFormPage(cand) && exists(cand)) return cand;
   }
-  if (best) return best;
-  const first = path.split("/").filter(Boolean)[0];
-  return first && `/${first}` !== path ? `/${first}` : "/dashboard";
+  return "/dashboard";
 }
 
 // ---- In-app history -------------------------------------------------------
 //
+// A copy of this tab's history inside the app: the pages (by path) and where
+// we are in them. A normal navigation drops anything "ahead" and adds a page;
+// a browser back/forward (popstate) moves the pointer to the matching
+// neighbour. Query-only changes (filters) aren't tracked: they never change
+// which PAGE is behind you, and router.back() still restores them.
+//
 // Kept in memory, not in sessionStorage: a tab opened from a link (Chrome
 // copies sessionStorage into it) or a reload must NOT believe it has in-app
-// history, or "Back" would leave the app or do nothing. Client-side navigation
-// keeps this module alive; a full reload starts it empty, which is exactly
-// "arrived from outside".
+// history. A full reload starts empty, which is exactly "arrived from outside".
 
-const stack: string[] = [];
+let entries: string[] = [];
+let ptr = -1;
+let popPending = false;
 
-/** Record the page the user is now on. Call on every route change. */
+/** Call from a window "popstate" listener (browser back/forward). */
+export function notePopState(locationPathname: string): void {
+  // A popstate that stays on the same page (a filter step) moves nothing here.
+  if (stripQuery(locationPathname) !== entries[ptr]) popPending = true;
+}
+
+/** Record the page the user is now on. Call on every route (pathname) change. */
 export function recordVisit(pathname: string): void {
   const path = stripQuery(pathname);
-  if (stack.length >= 2 && stack[stack.length - 2] === path) {
-    stack.pop(); // went back one step (our arrow or the browser's)
-  } else if (stack[stack.length - 1] !== path) {
-    stack.push(path);
-    if (stack.length > 50) stack.shift();
+  if (entries[ptr] === path) {
+    popPending = false;
+    return;
   }
+  if (popPending) {
+    popPending = false;
+    // Back usually; a multi-step jump (history.go(-n)) or forward is possible.
+    for (let j = ptr - 1; j >= 0; j--) {
+      if (entries[j] === path) {
+        ptr = j;
+        return;
+      }
+    }
+    for (let j = ptr + 1; j < entries.length; j++) {
+      if (entries[j] === path) {
+        ptr = j;
+        return;
+      }
+    }
+    // Jumped somewhere we can't place: start over from here.
+    entries = [path];
+    ptr = 0;
+    return;
+  }
+  entries = entries.slice(0, ptr + 1);
+  entries.push(path);
+  ptr = entries.length - 1;
+  if (entries.length > 50) {
+    entries.shift();
+    ptr--;
+  }
+}
+
+/**
+ * How many steps back to the page Back should land on: the nearest earlier
+ * page that is neither this same page nor a form you already left (Save after
+ * Edit returns to the record, so the edit form sits behind it). 0 = nothing
+ * in-app to go back to.
+ */
+export function stepsBack(): number {
+  const here = entries[ptr];
+  for (let j = ptr - 1; j >= 0; j--) {
+    if (entries[j] !== here && !isFormPage(entries[j])) return ptr - j;
+  }
+  return 0;
 }
 
 /** Is there an earlier page in this tab, inside the app, to go back to? */
 export function hasInAppPrevious(): boolean {
-  return stack.length >= 2;
+  return stepsBack() > 0;
 }
 
 /** Test hook. */
 export function resetVisits(): void {
-  stack.length = 0;
+  entries = [];
+  ptr = -1;
+  popPending = false;
 }
