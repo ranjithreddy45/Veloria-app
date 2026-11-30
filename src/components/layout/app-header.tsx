@@ -33,6 +33,7 @@ import { AvailabilityToggle } from "@/components/availability/availability-toggl
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { cn } from "@/lib/utils";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { BackButton } from "@/components/layout/back-button";
 import { Separator } from "@/components/ui/separator";
 import {
   Breadcrumb,
@@ -168,6 +169,11 @@ export function AppHeader() {
           so that rule's min-width branch doesn't match), which would otherwise
           leave a 36px-wide sliver to hit. */}
       <SidebarTrigger className="size-9 min-w-11 shrink-0 rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground active:scale-[0.94] sm:-ml-1 sm:size-8 sm:min-w-0" />
+
+      {/* Back: the app has no browser bar on a phone (the mobile app, a
+          home-screen shortcut), so this is the only way back out of a lead,
+          booking, etc. Hidden on sidebar pages. See lib/nav/back-target. */}
+      <BackButton />
 
       {/* Decorative only — drop it on phones to buy back horizontal room. */}
       <Separator orientation="vertical" className="mr-1 hidden h-4 bg-border/60 md:block" />
