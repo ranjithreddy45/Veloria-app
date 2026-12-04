@@ -8,6 +8,7 @@ import { Loader2, IndianRupee } from "lucide-react";
 type LeadStatus =
   | "NEW"
   | "NOT_CONNECTED"
+  | "CONTACT_NOT_CONNECTED"
   | "CONTACTED"
   | "QUALIFIED"
   | "PROPOSAL_SENT"
@@ -39,6 +40,7 @@ import { Button } from "@/components/ui/button";
 const LEAD_STATUSES: { value: LeadStatus; label: string }[] = [
   { value: "NEW", label: "New" },
   { value: "NOT_CONNECTED", label: "Not Connected" },
+  { value: "CONTACT_NOT_CONNECTED", label: "Contact not Connected" },
   { value: "CONTACTED", label: "Contacted" },
   { value: "QUALIFIED", label: "Qualified" },
   { value: "PROPOSAL_SENT", label: "Proposal Sent" },

@@ -44,8 +44,12 @@ export async function getSalesWorkStrip() {
 
   // Typed against the generated enum rather than left as string[] (not
   // assignable) or `as const` (readonly, also not assignable).
+  // Same open set as the Leads list's due filters (lib/crm/lead-filters), so
+  // a tile's count matches the list it opens.
   const openStatuses: LeadStatus[] = [
     "NEW",
+    "NOT_CONNECTED",
+    "CONTACT_NOT_CONNECTED",
     "CONTACTED",
     "QUALIFIED",
     "PROPOSAL_SENT",

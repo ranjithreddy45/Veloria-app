@@ -108,6 +108,7 @@ export function StatusPill({
 const LEAD_STATUS_HUE: Record<string, Hue> = {
   NEW: "slate",
   NOT_CONNECTED: "orange",
+  CONTACT_NOT_CONNECTED: "rose",
   CONTACTED: "blue",
   QUALIFIED: "cyan",
   PROPOSAL_SENT: "indigo",
@@ -119,6 +120,7 @@ const LEAD_STATUS_HUE: Record<string, Hue> = {
 const LEAD_STATUS_LABEL: Record<string, string> = {
   NEW: "New",
   NOT_CONNECTED: "Not Connected",
+  CONTACT_NOT_CONNECTED: "Contact not Connected",
   CONTACTED: "Contacted",
   QUALIFIED: "Qualified",
   PROPOSAL_SENT: "Proposal Sent",

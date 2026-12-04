@@ -55,6 +55,7 @@ import type { LeadStatus } from "@prisma/client";
 const LEAD_STATUSES = [
   { value: "NEW", label: "New Lead", color: "bg-blue-500" },
   { value: "NOT_CONNECTED", label: "Not Connected", color: "bg-orange-400" },
+  { value: "CONTACT_NOT_CONNECTED", label: "Contact not Connected", color: "bg-rose-400" },
   { value: "CONTACTED", label: "Contacted", color: "bg-orange-500" },
   { value: "QUALIFIED", label: "Qualified", color: "bg-purple-500" },
   { value: "PROPOSAL_SENT", label: "Proposal Sent", color: "bg-blue-400" },

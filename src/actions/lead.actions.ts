@@ -38,7 +38,7 @@ import { istDayWindow } from "@/lib/home/ist";
 import { after } from "next/server";
 import { isSalesTeam, teamForEventType } from "@/lib/crm/sales-team";
 // LeadStatus enum values matching Prisma schema
-type LeadStatus = "NEW" | "NOT_CONNECTED" | "CONTACTED" | "QUALIFIED" | "PROPOSAL_SENT" | "NEGOTIATION" | "WON" | "LOST";
+type LeadStatus = "NEW" | "NOT_CONNECTED" | "CONTACT_NOT_CONNECTED" | "CONTACTED" | "QUALIFIED" | "PROPOSAL_SENT" | "NEGOTIATION" | "WON" | "LOST";
 
 
 // Roles a lead can be assigned to (mirrors the new/edit form's user list).
@@ -1210,7 +1210,7 @@ export async function updateLeadStatus(id: string, status: LeadStatus) {
       qualifiedAt?: Date;
       wonAt?: Date;
     } = { status, score, ...stamps };
-    const OPEN_FOR_FOLLOWUP: LeadStatus[] = ["NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"];
+    const OPEN_FOR_FOLLOWUP: LeadStatus[] = ["NOT_CONNECTED", "CONTACT_NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"];
     if (OPEN_FOR_FOLLOWUP.includes(status) && !existing.followUpDate) {
       statusData.followUpDate = nextBusinessDay();
     }

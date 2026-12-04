@@ -88,7 +88,7 @@ export async function getHotIntentLeads(): Promise<Result<HotIntentLead[]>> {
       where: {
         intent: "READY_TO_BUY",
         deletedAt: null,
-        status: { in: ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"] },
+        status: { in: ["NEW", "NOT_CONNECTED", "CONTACT_NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"] },
       },
       orderBy: [{ intentAt: "desc" }, { score: "desc" }],
       take: 50,

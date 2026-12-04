@@ -27,7 +27,7 @@ import { areaFilterKeys } from "@/lib/crm/areas";
 // Allowed filter values — an invalid enum string passed straight to Prisma throws
 // a generic error, so we validate against these sets and ignore unknown values.
 const LEAD_STATUS_VALUES = new Set<string>([
-  "NEW", "NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON", "LOST",
+  "NEW", "NOT_CONNECTED", "CONTACT_NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON", "LOST",
 ]);
 const LEAD_SOURCE_VALUES = new Set<string>([
   "WEBSITE", "REFERRAL", "SOCIAL_MEDIA", "WALK_IN", "PHONE_INQUIRY", "EMAIL",
@@ -244,7 +244,7 @@ export function buildLeadListWhere(
   // "NONE" selects contacts with no channel recorded. Those are real and must
   // stay findable: defaulting them into Direct would invent attribution in a
   // report someone spends money against.
-  const OPEN_STATUSES = ["NEW", "NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"];
+  const OPEN_STATUSES = ["NEW", "NOT_CONNECTED", "CONTACT_NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"];
   if (filters?.due === "overdue" || filters?.due === "untouched") {
     // Both buckets are OPEN leads only — narrowed further by a status the
     // viewer picked, never replacing it. ("Follow-up overdue" + New used to
