@@ -31,10 +31,13 @@ const FAST_RESPONSE_MS = 15 * 60 * 1000;
 /**
  * Record that a rep actually spoke to this lead.
  *
- * ONLY call this for a genuine outbound contact (a logged CALL), never for an
- * internal note. An internal note is not contact with the customer, and letting
- * it stop the SLA clock would turn the entire speed-to-lead metric into
- * "did someone type something", which is worse than not measuring at all.
+ * ONLY call this for a genuine contact — a logged CALL whose outcome says the
+ * customer was reached (Connected / Needs follow-up; see
+ * callOutcomeReachedCustomer in ./call-outcome) — never for an internal note
+ * and never for an unanswered call (No answer / Busy). Neither is contact with
+ * the customer, and letting them stop the SLA clock would turn the entire
+ * speed-to-lead metric into "did someone type something / dial a number",
+ * which is worse than not measuring at all.
  *
  * Best-effort throughout: a rep logging a call must never see it fail because a
  * points ledger or an SLA column would not update.
