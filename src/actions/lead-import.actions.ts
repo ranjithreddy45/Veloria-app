@@ -30,6 +30,8 @@ export interface ImportSummary {
   /// Rows whose sheet status said Qualified or Booked but which lacked the
   /// evidence those statuses now require, so they landed as Contacted.
   statusDowngraded?: number;
+  /** Rows whose Owner named someone else, ignored because the importer can't assign leads. */
+  ownersIgnored?: number;
   skipped: { row: number; reason: string }[];
 }
 
@@ -83,6 +85,7 @@ export async function importSalesLeads(
     if (!hasPermission(role ?? "", "leads:create")) {
       return { success: false, error: "You don't have permission to import leads." };
     }
+    const canAssign = hasPermission(role ?? "", "leads:assign");
     if (opts.replaceExisting && !hasPermission(role ?? "", "leads:delete")) {
       return { success: false, error: "Replacing existing leads requires lead-delete permission." };
     }
@@ -115,7 +118,14 @@ export async function importSalesLeads(
       const hit =
         users.find((u) => (u.name ?? "").toLowerCase() === o) ??
         users.find((u) => (u.name ?? "").toLowerCase().includes(o.split(/\s+/)[0]));
-      return hit?.id ?? null;
+      const id = hit?.id ?? null;
+      // Owner rule (lib/crm/owner-rule): without leads:assign an import may
+      // only give leads to the importer; any other name is left to the rules.
+      if (id && !canAssign && id !== userId) {
+        summary.ownersIgnored = (summary.ownersIgnored ?? 0) + 1;
+        return null;
+      }
+      return id;
     };
 
     const summary: ImportSummary = {

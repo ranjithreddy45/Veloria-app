@@ -11,6 +11,7 @@
 // double-boosts or double-pings. Best-effort: swallows all errors, never throws.
 
 import { prisma } from "@/lib/prisma";
+import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 import { Prisma } from "@prisma/client";
 import { notify } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
@@ -44,7 +45,7 @@ async function resolveLeadIds(args: StampMessageIntentArgs): Promise<string[]> {
       where: {
         contactId: args.contactId,
         deletedAt: null,
-        status: { in: ["NEW", "CONTACTED"] },
+        status: { in: SLA_WATCHED_STATUSES },
       },
       select: { id: true },
       take: 50,

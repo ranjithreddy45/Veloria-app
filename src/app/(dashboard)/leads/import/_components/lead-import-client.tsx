@@ -186,6 +186,11 @@ export function LeadImportClient() {
                   <li>Leads imported: {result.imported}</li>
                   <li>New contacts: {result.contactsCreated} · reused: {result.contactsReused}</li>
                   {result.replaced > 0 && <li>Existing leads replaced: {result.replaced}</li>}
+                  {(result.ownersIgnored ?? 0) > 0 && (
+                    <li className="text-warning">
+                      Owner column ignored on {result.ownersIgnored} rows: only a Sales Head can give leads to someone else. Those leads went to the usual allocation.
+                    </li>
+                  )}
                   {result.skipped.length > 0 && (
                     <li className="text-warning">
                       Skipped {result.skipped.length}:{" "}

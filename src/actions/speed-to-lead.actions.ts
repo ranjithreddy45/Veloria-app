@@ -11,6 +11,7 @@
 // ============================================================
 
 import { auth } from "@/../auth";
+import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { runSpeedToLead } from "@/lib/lead-first-response";
@@ -90,7 +91,7 @@ export async function getSpeedToLeadDashboard(): Promise<
       prisma.lead.count({
         where: {
           deletedAt: null,
-          status: { in: ["NEW", "CONTACTED"] },
+          status: { in: SLA_WATCHED_STATUSES },
           firstRespondedAt: null,
           firstContactDue: { not: null, gte: now },
         },
@@ -99,7 +100,7 @@ export async function getSpeedToLeadDashboard(): Promise<
       prisma.lead.count({
         where: {
           deletedAt: null,
-          status: { in: ["NEW", "CONTACTED"] },
+          status: { in: SLA_WATCHED_STATUSES },
           firstRespondedAt: null,
           firstContactDue: { not: null, lt: now },
         },
@@ -125,7 +126,7 @@ export async function getSpeedToLeadDashboard(): Promise<
       prisma.lead.findMany({
         where: {
           deletedAt: null,
-          status: { in: ["NEW", "CONTACTED"] },
+          status: { in: SLA_WATCHED_STATUSES },
           firstRespondedAt: null,
           firstContactDue: { not: null, lt: now },
         },

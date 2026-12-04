@@ -729,6 +729,23 @@ export async function updateLead(
         const bad = await assigneeInvalid(data.assignedToId);
         if (bad) return { success: false as const, error: bad };
       }
+      // Claiming an unowned lead (no leads:assign) must be first-come: take it
+      // only if it is STILL unowned, so a colleague's claim a moment earlier
+      // isn't silently overwritten.
+      const isClaim =
+        !hasPermission(session.user.role, "leads:assign") &&
+        !existing.assignedToId &&
+        !!data.assignedToId &&
+        data.assignedToId !== existing.assignedToId;
+      if (isClaim) {
+        const claimed = await prisma.lead.updateMany({
+          where: { id, assignedToId: null, deletedAt: null },
+          data: { assignedToId: data.assignedToId },
+        });
+        if (claimed.count === 0) {
+          return { success: false as const, error: "Someone else just took this lead. Refresh to see who owns it." };
+        }
+      }
       updateData.assignedToId = data.assignedToId || null;
     }
     if (data.followUpDate !== undefined)
