@@ -273,9 +273,11 @@ export async function createBookingInvoiceFromQuotation(
       data: { status: "SENT", dueDate: balanceDue },
     });
 
-    // Replace the sentinel with the real invoice id and mark the quotation CONVERTED
-    // (terminal "won") so open-vs-won can be read from status, not just invoiceId.
-    await prisma.salesQuotation.update({ where: { id: quotationId }, data: { invoiceId, status: "CONVERTED" } });
+    // Replace the sentinel with the real invoice id. The status stays as it is:
+    // raising the advance invoice is not a booking, and marking the quote
+    // CONVERTED here hid its "Block the Slot" card, so the slot could never be
+    // blocked from it. A quote becomes CONVERTED when its slot is blocked.
+    await prisma.salesQuotation.update({ where: { id: quotationId }, data: { invoiceId } });
 
     revalidatePath(`/quotations/${quotationId}`);
     revalidatePath("/invoices");

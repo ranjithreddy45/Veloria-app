@@ -22,6 +22,7 @@ import { blocksApproval, resolveTaxSlab, totalRate } from "@/lib/sales/tax-slab"
 import { getVenueSlabs } from "@/lib/sales/venue-tax";
 import { ensureQuoteShareLink, quotationPdfShareUrl } from "@/lib/quote-radar/share-link";
 import { formatContactAddress } from "@/lib/sales/client-address";
+import { canonicalPhone } from "@/lib/phone";
 import { Prisma } from "@prisma/client";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string; code?: number };
@@ -676,7 +677,7 @@ export async function rejectSalesQuotation(id: string, reason: string): Promise<
 export async function sendSalesQuotation(
   id: string,
   opts: { method: "EMAIL" | "WHATSAPP" | "MANUAL_DOWNLOAD"; to?: string; subject?: string; body?: string }
-): Promise<Result<{ status: string }>> {
+): Promise<Result<{ status: string; whatsappUrl?: string }>> {
   const user = await requireUser();
   if (!user || !can(user.role, "quotes:send")) return { success: false, error: "Unauthorized" };
 
@@ -719,6 +720,27 @@ export async function sendSalesQuotation(
       html = `Dear ${greetingName},<br/><br/>Thank you for considering Veloria Grand. Please find your event quotation below.<br/><br/><a href="${escapeHtml(pdfLink)}">View / download your quotation (PDF)</a><br/><br/>Grand total: ₹${escapeHtml(String(row.grandTotal))}<br/><br/>Warm regards,<br/>Veloria Grand`;
     }
     message = { subject: opts.subject?.trim() || `Your Veloria Grand Quotation — ${row.quoteNumber}`, html };
+  }
+
+  // WhatsApp: this used to only record the quote as Sent and message nobody.
+  // Now it hands back a wa.me link that opens the rep's WhatsApp on the
+  // customer's chat with their live quote link (/q/<token>) ready to send.
+  let whatsappUrl: string | undefined;
+  if (opts.method === "WHATSAPP") {
+    const phone = row.clientPhone || row.contact?.phone || "";
+    const digits = phone ? canonicalPhone(phone).replace(/\D/g, "") : "";
+    if (!digits) return { success: false, error: "No customer phone on file — add one to the quotation first." };
+    try {
+      const link = await ensureQuoteShareLink(prisma, row, { actorId: user.id });
+      shareLinkId = link.id;
+      const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://app.theveloriagrand.com").replace(/\/$/, "");
+      const name = row.clientName || row.contact?.firstName || "";
+      const text = `Hi${name ? ` ${name}` : ""}, here is your Veloria Grand quotation (${row.quoteNumber}): ${appUrl}/q/${link.token}`;
+      whatsappUrl = `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+    } catch (e) {
+      console.error("[QUOTATION_SHARE_LINK_ERROR]", e);
+      return { success: false, error: "Couldn't create the customer's link to this quotation, so it wasn't sent. Please try again." };
+    }
   }
 
   await prisma.$transaction([
@@ -765,7 +787,7 @@ export async function sendSalesQuotation(
     /* never fail a send because the ledger did not move */
   });
 
-  return { success: true, data: { status: "SENT" } };
+  return { success: true, data: { status: "SENT", ...(whatsappUrl ? { whatsappUrl } : {}) } };
 }
 
 // ------------------------------------------------------------

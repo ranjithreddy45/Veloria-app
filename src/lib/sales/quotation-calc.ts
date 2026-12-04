@@ -283,6 +283,16 @@ export const PAYMENT_TERMS_LABEL = PAYMENT_TERMS.map((t) => t.pct).join(" / ");
 export const BOOKING_ADVANCE_PCT = PAYMENT_TERMS[0].pct;
 
 /**
+ * The smallest % of an invoice a payment link may ask for: the booking
+ * advance while nothing has been paid yet (that payment is what blocks the
+ * date), else 1% (later instalments can be any amount).
+ */
+export function minPaymentLinkPercent(totalAmount: number, balanceDue: number): number {
+  const nothingPaidYet = totalAmount > 0 && balanceDue >= totalAmount - 1;
+  return nothingPaidYet ? BOOKING_ADVANCE_PCT : 1;
+}
+
+/**
  * Has the booking advance been received on an invoice?
  *
  * Anchored on the INVOICE total (the number the first installment was computed
@@ -616,6 +626,15 @@ export function validateQuotationInput(i: Partial<QuotationInput>): string[] {
     }
   }
   return errs;
+}
+
+/**
+ * Can this quotation still be paid for / have its slot blocked? Approved or
+ * sent, or CONVERTED with no booking yet: the old "Generate proforma invoice"
+ * button marked quotes CONVERTED without booking anything, stranding them.
+ */
+export function isBookableQuote(status: string, bookingId: string | null | undefined): boolean {
+  return status === "APPROVED" || status === "SENT" || (status === "CONVERTED" && !bookingId);
 }
 
 /** Statuses whose stored outputsJson is the quotation's current approved snapshot. */
