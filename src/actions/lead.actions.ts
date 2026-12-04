@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { isLeadArea, resolveLeadArea } from "@/lib/crm/areas";
+import { ownerChangeError, newLeadOwnerError } from "@/lib/crm/owner-rule";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
 import { buildLeadListWhere, canSeeAllLeads, canViewLead, type LeadListFilters, type LeadScope } from "@/lib/crm/lead-filters";
@@ -476,6 +477,12 @@ export async function createLead(data: LeadInput & { images?: string[] }) {
     // Validate an explicit assignee: must be a real, active, sales-facing user
     // (otherwise a tampered id would silently FK-fail or bypass the role list).
     if (leadData.assignedToId) {
+      const ownerErr = newLeadOwnerError({
+        canAssign: hasPermission(session.user.role, "leads:assign"),
+        actorId: session.user.id as string,
+        requestedOwnerId: leadData.assignedToId,
+      });
+      if (ownerErr) return { success: false as const, error: ownerErr };
       const bad = await assigneeInvalid(leadData.assignedToId);
       if (bad) return { success: false as const, error: bad };
     }
@@ -711,6 +718,13 @@ export async function updateLead(
     if (data.images !== undefined)
       updateData.images = await sanitizeLeadImages(data.images, { leadId: id, userId: session.user.id as string });
     if (data.assignedToId !== undefined) {
+      const ownerErr = ownerChangeError({
+        canAssign: hasPermission(session.user.role, "leads:assign"),
+        actorId: session.user.id as string,
+        currentOwnerId: existing.assignedToId,
+        nextOwnerId: data.assignedToId || null,
+      });
+      if (ownerErr) return { success: false as const, error: ownerErr };
       if (data.assignedToId) {
         const bad = await assigneeInvalid(data.assignedToId);
         if (bad) return { success: false as const, error: bad };

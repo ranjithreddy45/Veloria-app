@@ -43,6 +43,11 @@ interface LeadInlineFieldsProps {
   users: { id: string; name: string | null }[];
   /** Where in Bengaluru (crm/areas key), or null. */
   area?: string | null;
+  /** leads:update: without it everything here is read-only. */
+  canEdit?: boolean;
+  /** leads:assign: without it the owner can't be changed, except claiming an unowned lead. */
+  canAssign?: boolean;
+  viewerId?: string | null;
 }
 
 export function LeadInlineFields({
@@ -51,8 +56,17 @@ export function LeadInlineFields({
   followUpDate,
   users,
   area = null,
+  canEdit = true,
+  canAssign = true,
+  viewerId = null,
 }: LeadInlineFieldsProps) {
   const router = useRouter();
+  // Same rule as the server (lib/crm/owner-rule): only a Sales Head reassigns;
+  // anyone may take an unowned lead.
+  const ownerLocked = !canEdit || (!canAssign && !!assignedToId);
+  const ownerOptions = canAssign
+    ? users
+    : users.filter((u) => u.id === assignedToId || (!assignedToId && u.id === viewerId));
   const [savingArea, setSavingArea] = React.useState(false);
 
   async function saveArea(value: string) {
@@ -124,14 +138,14 @@ export function LeadInlineFields({
           <Select
             value={assignedToId ?? UNASSIGNED}
             onValueChange={saveAssignee}
-            disabled={savingAssignee}
+            disabled={savingAssignee || ownerLocked}
           >
             <SelectTrigger className="mt-1 h-8 w-full">
               <SelectValue placeholder="Unassigned" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={UNASSIGNED}>Unassigned</SelectItem>
-              {users.map((u) => (
+              {ownerOptions.map((u) => (
                 <SelectItem key={u.id} value={u.id}>
                   {u.name ?? "Unnamed"}
                 </SelectItem>
@@ -146,7 +160,7 @@ export function LeadInlineFields({
         <MapPinIcon className="text-muted-foreground mt-2 size-4" />
         <div className="min-w-0 flex-1">
           <p className="text-muted-foreground text-xs">Area</p>
-          <Select value={area ?? NO_AREA} onValueChange={saveArea} disabled={savingArea}>
+          <Select value={area ?? NO_AREA} onValueChange={saveArea} disabled={savingArea || !canEdit}>
             <SelectTrigger className="mt-1 h-8 w-full" aria-label="Area">
               <SelectValue placeholder="Not known" />
             </SelectTrigger>
@@ -172,7 +186,7 @@ export function LeadInlineFields({
               <Button
                 variant="outline"
                 size="sm"
-                disabled={savingFollowUp}
+                disabled={savingFollowUp || !canEdit}
                 className={cn(
                   "mt-1 h-8 w-full justify-start text-left font-normal",
                   !followUp && "text-muted-foreground"

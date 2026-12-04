@@ -72,6 +72,14 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   const { leadId } = await params;
   const session = await auth();
   const canSendToCallVibe = !!session?.user?.role && hasPermission(session.user.role, "leads:update");
+  // Show only the controls this viewer can use: an Event Coordinator (read
+  // only) used to see every button and got "Insufficient permissions".
+  const role = session?.user?.role ?? "";
+  const canUpdate = hasPermission(role, "leads:update");
+  const canAssign = hasPermission(role, "leads:assign");
+  const canDelete = hasPermission(role, "leads:delete");
+  const canQuote = hasPermission(role, "quotes:create");
+  const canConvert = canUpdate && hasPermission(role, "pipeline:update");
   const [result, callsResult] = await Promise.all([getLead(leadId), getLeadCallInsights(leadId)]);
 
   if (!result.success || !result.data) {
@@ -191,42 +199,49 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
             contactEmail={lead.contact.email}
           />
           <MacroButton entityType="LEAD" entityId={lead.id} />
-          <ScheduleTaskDialog leadId={lead.id} />
-          <ScheduleSiteVisitDialog
+          {canUpdate && <ScheduleTaskDialog leadId={lead.id} />}
+          {canUpdate && <ScheduleSiteVisitDialog
             leadId={lead.id}
             customerName={`${lead.contact.firstName} ${lead.contact.lastName}`.trim()}
             customerPhone={lead.contact.phone ?? ""}
             customerEmail={lead.contact.email ?? ""}
             preferredVenueId={lead.preferredVenueId ?? null}
             defaultHostId={lead.assignedToId ?? null}
-          />
+          />}
           <LeadQuickActions
             leadId={lead.id}
             leadTitle={lead.title}
             contactEmail={lead.contact.email}
-            alreadyConverted={!!lead.deal}
+            // Hides "Convert to Deal" for viewers who can't convert, too.
+            alreadyConverted={!!lead.deal || !canConvert}
             canSendToCallVibe={canSendToCallVibe}
           />
           {/* Nine controls wrap into a five-row block on a phone, which buries
               the one action this page exists for. On mobile the primary CTA is
               pulled to the top of the wrap and stretched full-width so it's the
               obvious, thumb-reachable target; from `sm` it sits inline as before. */}
-          <Button size="sm" asChild className="order-first w-full sm:order-none sm:w-auto">
-            <Link href={`/quotations/new?leadId=${lead.id}`}>
-              <FileTextIcon className="mr-2 size-4" />
-              Create Quotation
-            </Link>
-          </Button>
-          <Button size="sm" variant="outline" asChild>
-            <Link href={`/leads/${lead.id}/edit`}>
-              <PencilIcon className="mr-2 size-4" />
-              Edit
-            </Link>
-          </Button>
-          <LeadStatusSelect leadId={lead.id} currentStatus={lead.status} />
-          <LeadTeamSelect leadId={lead.id} currentTeam={lead.salesTeam ?? null} />
-          <LeadQualitySelect leadId={lead.id} currentQuality={lead.leadQuality} />
-          <LeadDeleteButton leadId={lead.id} leadTitle={lead.title} />
+          {canQuote && (
+            <Button size="sm" asChild className="order-first w-full sm:order-none sm:w-auto">
+              <Link href={`/quotations/new?leadId=${lead.id}`}>
+                <FileTextIcon className="mr-2 size-4" />
+                Create Quotation
+              </Link>
+            </Button>
+          )}
+          {canUpdate && (
+            <>
+              <Button size="sm" variant="outline" asChild>
+                <Link href={`/leads/${lead.id}/edit`}>
+                  <PencilIcon className="mr-2 size-4" />
+                  Edit
+                </Link>
+              </Button>
+              <LeadStatusSelect leadId={lead.id} currentStatus={lead.status} />
+              <LeadTeamSelect leadId={lead.id} currentTeam={lead.salesTeam ?? null} />
+              <LeadQualitySelect leadId={lead.id} currentQuality={lead.leadQuality} />
+            </>
+          )}
+          {canDelete && <LeadDeleteButton leadId={lead.id} leadTitle={lead.title} />}
         </div>
       </PageHeader>
 
@@ -366,6 +381,9 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                 followUpDate={lead.followUpDate ?? null}
                 area={lead.area ?? null}
                 users={users}
+                canEdit={canUpdate}
+                canAssign={canAssign}
+                viewerId={session?.user?.id ?? null}
               />
 
               {lead.description && (
@@ -440,7 +458,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
           </Card>
 
           {/* Notes & call log — editable, multiple entries per user */}
-          <CrmNotesPanel leadId={lead.id} />
+          <CrmNotesPanel leadId={lead.id} canWrite={canUpdate} />
 
           {/* Site visits / tastings booked for this lead */}
           <LeadSiteVisits leadId={lead.id} />
@@ -449,12 +467,14 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle className="text-base">Quotations</CardTitle>
-              <Button size="sm" variant="outline" asChild>
-                <Link href={`/quotations/new?leadId=${lead.id}`}>
-                  <FileTextIcon className="mr-2 size-4" />
-                  New Quotation
-                </Link>
-              </Button>
+              {canQuote && (
+                <Button size="sm" variant="outline" asChild>
+                  <Link href={`/quotations/new?leadId=${lead.id}`}>
+                    <FileTextIcon className="mr-2 size-4" />
+                    New Quotation
+                  </Link>
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
               {lead.salesQuotations && lead.salesQuotations.length > 0 ? (

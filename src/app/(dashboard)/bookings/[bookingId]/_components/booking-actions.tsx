@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { hasPermission } from "@/lib/permissions";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -59,6 +61,10 @@ interface BookingActionsProps {
 
 export function BookingActions({ bookingId, currentStatus, canOverride = false, holdExpiresAt = null }: BookingActionsProps) {
   const router = useRouter();
+  // Releasing a hold and cancelling need bookings:cancel (admins / Finance);
+  // Sales saw both and got "Insufficient permissions".
+  const { user: viewer } = useCurrentUser();
+  const canCancel = !!viewer?.role && hasPermission(viewer.role, "bookings:cancel");
   const [isPending, setIsPending] = React.useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = React.useState(false);
   const [holdDialogOpen, setHoldDialogOpen] = React.useState(false);
@@ -203,7 +209,7 @@ export function BookingActions({ bookingId, currentStatus, canOverride = false, 
               {EXTEND_HOLD_LABEL}
             </DropdownMenuItem>
           )}
-          {isHold && (
+          {isHold && canCancel && (
             <DropdownMenuItem onClick={handleReleaseHold}>
               <UnlockIcon className="mr-2 size-4" />
               Release Hold
@@ -230,14 +236,18 @@ export function BookingActions({ bookingId, currentStatus, canOverride = false, 
               Mark completed
             </DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            className="text-destructive focus:text-destructive"
-            onClick={() => setCancelDialogOpen(true)}
-          >
-            <XCircleIcon className="mr-2 size-4" />
-            Cancel Booking
-          </DropdownMenuItem>
+          {canCancel && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                onClick={() => setCancelDialogOpen(true)}
+              >
+                <XCircleIcon className="mr-2 size-4" />
+                Cancel Booking
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 
