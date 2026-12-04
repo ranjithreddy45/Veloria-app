@@ -26,6 +26,8 @@ import { BOOKING_STATUS_COLORS } from "@/lib/constants";
 import { SLOT_NAME, slotTimeText, toTimeSlot, type TimeSlotEnum } from "@/lib/sales/slot";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { hasPermission } from "@/lib/permissions";
 
 // ============================================================
 // Types
@@ -111,6 +113,9 @@ export function DayDetailPanel({
   onClose,
   onBookSlot,
 }: DayDetailPanelProps) {
+  // Quick Book needs bookings:create; read-only viewers saw it and got refused on save.
+  const { user: viewer } = useCurrentUser();
+  const canBook = !!viewer?.role && hasPermission(viewer.role, "bookings:create");
   const isOpen = selectedDay !== null;
 
   function leadName(l: CalendarLead): string {
@@ -308,7 +313,7 @@ export function DayDetailPanel({
                         </Link>
                       )}
 
-                      {isAvailable && (
+                      {isAvailable && canBook && (
                         <Button
                           variant="outline"
                           size="sm"

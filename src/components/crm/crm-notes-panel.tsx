@@ -25,7 +25,16 @@ const timeAgo = (iso: string) => {
 };
 
 /** Editable notes + call log for a lead or an enquiry. Multiple notes; author edits/deletes own. */
-export function CrmNotesPanel({ leadId, inquiryId }: { leadId?: string; inquiryId?: string }) {
+export function CrmNotesPanel({
+  leadId,
+  inquiryId,
+  canWrite = true,
+}: {
+  leadId?: string;
+  inquiryId?: string;
+  /** leads:update — read-only viewers (Event Coordinators) see the timeline only. */
+  canWrite?: boolean;
+}) {
   const [notes, setNotes] = useState<CrmNoteDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -96,6 +105,7 @@ export function CrmNotesPanel({ leadId, inquiryId }: { leadId?: string; inquiryI
       </CardHeader>
       <CardContent className="space-y-3">
         {/* Composer */}
+        {canWrite && (
         <div className="space-y-2 rounded-lg border bg-muted/30 p-2.5">
           <div className="flex items-center gap-2">
             <Button size="sm" variant={mode === "NOTE" ? "default" : "outline"} className="h-7 gap-1.5" onClick={() => setMode("NOTE")}><StickyNote className="size-3.5" /> Note</Button>
@@ -115,6 +125,7 @@ export function CrmNotesPanel({ leadId, inquiryId }: { leadId?: string; inquiryI
             {needsOutcome && <span className="text-xs text-muted-foreground">{CALL_OUTCOME_HINT}</span>}
           </div>
         </div>
+        )}
 
         {/* Timeline */}
         {loading ? (

@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { LEAD_AREAS } from "@/lib/crm/areas";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { hasPermission } from "@/lib/permissions";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -97,6 +99,15 @@ interface LeadFormProps {
 // ============================================================
 
 export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormProps) {
+  // Owner rule (lib/crm/owner-rule): only a Sales Head (leads:assign) picks
+  // anyone; others may leave it to the rules or take an unowned lead.
+  const { user: viewer } = useCurrentUser();
+  const canAssign = !!viewer?.role && hasPermission(viewer.role, "leads:assign");
+  const currentOwner = lead?.assignedToId ?? null;
+  const ownerOptions = canAssign
+    ? users
+    : users.filter((u) => u.id === currentOwner || (!currentOwner && u.id === viewer?.id));
+  const ownerLocked = !canAssign && !!currentOwner;
   const router = useRouter();
   const searchParams = useSearchParams();
   const [isPending, setIsPending] = React.useState(false);
@@ -549,19 +560,19 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Assigned to</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value || undefined}>
+                  <Select onValueChange={field.onChange} value={field.value || undefined} disabled={ownerLocked}>
                     <FormControl>
                       <SelectTrigger className="w-full">
                         <SelectValue placeholder="Auto-assign by rules" />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {users.length === 0 ? (
+                      {ownerOptions.length === 0 ? (
                         <div className="px-2 py-1.5 text-detail text-muted-foreground">
                           No assignable users.
                         </div>
                       ) : (
-                        users.map((u) => (
+                        ownerOptions.map((u) => (
                           <SelectItem key={u.id} value={u.id}>{u.name ?? "Unnamed"}</SelectItem>
                         ))
                       )}

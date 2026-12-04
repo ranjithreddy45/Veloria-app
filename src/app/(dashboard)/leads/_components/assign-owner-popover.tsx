@@ -13,6 +13,7 @@ import { Loader2, UserPlus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getAssignableUsers, updateLead } from "@/actions/lead.actions";
 import { DotAvatar } from "@/components/shared/dot-avatar";
+import { useLeadPerms } from "@/hooks/use-lead-perms";
 import {
   Popover,
   PopoverContent,
@@ -23,6 +24,9 @@ type Rep = { id: string; name: string | null };
 
 export function AssignOwnerPopover({ leadId }: { leadId: string }) {
   const router = useRouter();
+  // Owner rule (lib/crm/owner-rule): a Sales Head assigns anyone; anyone else
+  // can only take this unowned lead for themselves; read-only viewers can't.
+  const { canUpdate, canAssign, viewerId } = useLeadPerms();
   const [open, setOpen] = React.useState(false);
   const [reps, setReps] = React.useState<Rep[] | null>(null);
   const [pending, startTransition] = React.useTransition();
@@ -56,6 +60,9 @@ export function AssignOwnerPopover({ leadId }: { leadId: string }) {
     });
   }
 
+  if (!canUpdate) return <span className="text-detail text-muted-foreground">Unassigned</span>;
+  const shown = reps === null ? null : canAssign ? reps : reps.filter((r) => r.id === viewerId);
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -66,7 +73,7 @@ export function AssignOwnerPopover({ leadId }: { leadId: string }) {
           className="inline-flex items-center gap-1 rounded-md border border-dashed border-border px-2 py-0.5 text-detail text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
         >
           <UserPlus className="size-3" />
-          Assign
+          {canAssign ? "Assign" : "Take it"}
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -75,15 +82,15 @@ export function AssignOwnerPopover({ leadId }: { leadId: string }) {
         className="w-56 p-1"
         onClick={(e) => e.stopPropagation()}
       >
-        {reps === null ? (
+        {shown === null ? (
           <div className="flex items-center justify-center gap-2 p-3 text-detail text-muted-foreground">
             <Loader2 className="size-3.5 animate-spin" /> Loading team…
           </div>
-        ) : reps.length === 0 ? (
+        ) : shown.length === 0 ? (
           <p className="p-3 text-detail text-muted-foreground">No assignable users found.</p>
         ) : (
           <ul className="max-h-64 overflow-y-auto">
-            {reps.map((r) => (
+            {shown.map((r) => (
               <li key={r.id}>
                 <button
                   type="button"

@@ -124,7 +124,7 @@ interface QuoteRow {
 
 interface Props {
   quote: QuoteRow;
-  perms: { canApprove: boolean; canSend: boolean; canCreate: boolean; canEdit: boolean; canBlockSlot: boolean };
+  perms: { canApprove: boolean; canSend: boolean; canCreate: boolean; canEdit: boolean; canBlockSlot: boolean; canDelete?: boolean };
   leads: LeadOpt[];
   venues: VenueOpt[];
   advancePaid?: boolean;
@@ -264,7 +264,7 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
               <PencilLine className="h-4 w-4" /> Reopen for Editing
             </Button>
           )}
-        {perms.canEdit && (
+        {perms.canDelete && (
           <Button
             variant="outline"
             className="text-destructive hover:text-destructive"

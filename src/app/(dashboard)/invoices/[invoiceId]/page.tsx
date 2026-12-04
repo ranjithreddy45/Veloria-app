@@ -140,10 +140,14 @@ export default async function InvoiceDetailPage({
                   balanceDue={Number(invoice.balanceDue)}
                   totalAmount={Number(invoice.totalAmount)}
                 />
-                <RecordPaymentDialog
-                  invoiceId={invoice.id}
-                  balanceDue={Number(invoice.balanceDue)}
-                />
+                {/* Recording money received is Finance's job (payments:create);
+                    Sales saw the button and got "Insufficient permissions". */}
+                {hasPermission(role, "payments:create") && (
+                  <RecordPaymentDialog
+                    invoiceId={invoice.id}
+                    balanceDue={Number(invoice.balanceDue)}
+                  />
+                )}
               </>
             )}
           {invoice.status !== "PAID" &&
