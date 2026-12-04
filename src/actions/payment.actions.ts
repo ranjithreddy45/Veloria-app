@@ -1,6 +1,7 @@
 "use server";
 
 import { auth } from "@/../auth";
+import { minPaymentLinkPercent } from "@/lib/sales/quotation-calc";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { velosOnPaymentCollected } from "@/lib/velos/triggers";
@@ -1094,7 +1095,7 @@ export async function generatePaymentLink(
     acceptPartial?: boolean;
     expiresInDays?: number;
     notifyCustomer?: boolean;
-    /** % of the invoice total the rep wants to collect now. Min 20%, max 100%. */
+    /** % of the invoice total to collect now: at least the booking advance (PAYMENT_TERMS) for the first payment, max 100%. */
     percent?: number;
   }
 ) {
@@ -1156,10 +1157,15 @@ export async function generatePaymentLink(
       return { success: false as const, error: "No balance due" };
     }
 
-    // Rep-selected collection %: at least 20% (the booking advance), capped at
-    // 100%. Applied to the invoice total, then capped at the outstanding balance.
-    const pct = Math.max(20, Math.min(100, Math.round(options?.percent ?? 100)));
+    // Rep-selected collection %, capped at 100% of the invoice total and then
+    // at the outstanding balance. The FIRST payment must be at least the
+    // booking advance (BOOKING_ADVANCE_PCT, from PAYMENT_TERMS): it was a
+    // hard-coded 20% while blocking/confirming a slot needs 30%, so a customer
+    // could pay a link in full and still not have their date. Later payments
+    // (something already paid) may be any size.
     const total = Number(invoice.totalAmount);
+    const minPct = minPaymentLinkPercent(total, balanceDue);
+    const pct = Math.max(minPct, Math.min(100, Math.round(options?.percent ?? 100)));
     const collectAmount = Math.min(
       balanceDue,
       Math.max(1, Math.round((total * pct) / 100))

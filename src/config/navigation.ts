@@ -454,6 +454,9 @@ export const sidebarNavigation: NavItem[] = [
       // staff (dashboard:read override in permissions.ts); the Settings menu
       // that also lists it is hidden from most roles.
       { title: "My Notifications", href: "/settings/notifications", icon: "Bell", permissions: [] },
+      // Online / Busy / Away for lead routing. The header chip is hidden on
+      // phones and sales roles have no Settings menu.
+      { title: "My Availability", href: "/settings/rep-availability", icon: "Activity", permissions: ["leads:read"] },
     ],
   },
   // People split into focused sub-modules so the team finds things fast.

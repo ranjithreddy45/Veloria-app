@@ -9,6 +9,7 @@
 // ============================================================
 
 import { prisma } from "@/lib/prisma";
+import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 import { notifyAwait } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
 import { triggerWorkflows } from "@/lib/workflow-executor";
@@ -239,7 +240,7 @@ export async function stampLeadResponded(contactId: string): Promise<void> {
         contactId,
         firstRespondedAt: null,
         deletedAt: null,
-        status: { in: ["NEW", "CONTACTED"] },
+        status: { in: SLA_WATCHED_STATUSES },
       },
       data: { firstRespondedAt: new Date() },
     });
@@ -273,7 +274,7 @@ export async function escalateLeadSlaBreaches(): Promise<number> {
     const breached = await prisma.lead.findMany({
       where: {
         deletedAt: null,
-        status: { in: ["NEW", "CONTACTED"] },
+        status: { in: SLA_WATCHED_STATUSES },
         firstRespondedAt: null,
         slaEscalatedAt: null,
         firstContactDue: { not: null, lt: now },

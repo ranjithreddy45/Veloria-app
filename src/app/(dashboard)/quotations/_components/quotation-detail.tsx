@@ -124,7 +124,7 @@ interface QuoteRow {
 
 interface Props {
   quote: QuoteRow;
-  perms: { canApprove: boolean; canSend: boolean; canCreate: boolean; canEdit: boolean; canBlockSlot: boolean };
+  perms: { canApprove: boolean; canSend: boolean; canCreate: boolean; canEdit: boolean; canBlockSlot: boolean; canDelete?: boolean };
   leads: LeadOpt[];
   venues: VenueOpt[];
   advancePaid?: boolean;
@@ -264,7 +264,7 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
               <PencilLine className="h-4 w-4" /> Reopen for Editing
             </Button>
           )}
-        {perms.canEdit && (
+        {perms.canDelete && (
           <Button
             variant="outline"
             className="text-destructive hover:text-destructive"
@@ -361,7 +361,7 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
 
         {/* Totals + schedule + timeline */}
         <div className="space-y-4">
-          {(quote.status === "APPROVED" || quote.status === "SENT") && perms.canBlockSlot && (
+          {(quote.status === "APPROVED" || quote.status === "SENT" || quote.status === "CONVERTED") && perms.canBlockSlot && (
             <SlotBlockCard
               quotationId={quote.id}
               venues={venues}
@@ -482,6 +482,11 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
                 <Download className="h-4 w-4" /> Mark Downloaded
               </Button>
             </div>
+            {sendMethod === "WHATSAPP" && (
+              <p className="text-detail text-muted-foreground">
+                Opens WhatsApp on the customer&apos;s chat with their quotation link ready to send. Press send in WhatsApp.
+              </p>
+            )}
             {sendMethod === "EMAIL" && (
               <div className="space-y-1.5">
                 <Label>Recipient email</Label>
@@ -493,13 +498,23 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
             <Button variant="outline" onClick={() => setSendOpen(false)}>Cancel</Button>
             <Button
               disabled={busy}
-              onClick={() =>
+              onClick={() => {
+                // Open the WhatsApp tab inside the click (popup blockers allow
+                // only that), then point it at the chat once the link is ready.
+                const waTab = sendMethod === "WHATSAPP" ? window.open("", "_blank") : null;
                 run(async () => {
                   const res = await sendSalesQuotation(quote.id, { method: sendMethod, to: sendTo });
-                  if (res.success) setSendOpen(false);
+                  if (res.success) {
+                    setSendOpen(false);
+                    const url = res.data?.whatsappUrl;
+                    if (url) {
+                      if (waTab) waTab.location.href = url;
+                      else window.location.href = url;
+                    }
+                  } else waTab?.close();
                   return res;
-                }, "Quotation sent.")
-              }
+                }, sendMethod === "WHATSAPP" ? "WhatsApp opened with the quote link." : "Quotation sent.");
+              }}
             >
               <Send className="h-4 w-4" /> Send
             </Button>

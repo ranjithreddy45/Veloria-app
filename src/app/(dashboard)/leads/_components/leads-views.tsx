@@ -25,6 +25,7 @@ type ViewMode = "list" | "board";
 const STAGE_ORDER: Array<{ status: string; label: string; hue: ColumnHue }> = [
   { status: "NEW", label: "New", hue: "blue" },
   { status: "NOT_CONNECTED", label: "Not Connected", hue: "orange" },
+  { status: "CONTACT_NOT_CONNECTED", label: "Contact not Connected", hue: "teal" },
   { status: "CONTACTED", label: "Contacted", hue: "cyan" },
   { status: "QUALIFIED", label: "Qualified", hue: "violet" },
   { status: "PROPOSAL_SENT", label: "Proposal Sent", hue: "amber" },

@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { PAYMENT_TERMS } from "@/lib/sales/quotation-calc";
 import { PAYMENT_TERMS_LABEL } from "@/lib/sales/quotation-calc";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -266,9 +267,10 @@ export default async function SalesReportsPage({
   const funnelTop = a.funnel.length > 0 ? a.funnel[0].count : 0;
 
   const milestoneRows: { label: string; stat: MilestoneStat }[] = [
-    { label: "Advance (20%)", stat: revenue.milestones.advance },
-    { label: "Part (60%)", stat: revenue.milestones.part },
-    { label: "Final (20%)", stat: revenue.milestones.final },
+    // Labels from PAYMENT_TERMS (30 / 50 / 20), so they can't drift again.
+    { label: `Advance (${PAYMENT_TERMS[0].pct}%)`, stat: revenue.milestones.advance },
+    { label: `Part (${PAYMENT_TERMS[1].pct}%)`, stat: revenue.milestones.part },
+    { label: `Final (${PAYMENT_TERMS[2].pct}%)`, stat: revenue.milestones.final },
   ];
 
   return (

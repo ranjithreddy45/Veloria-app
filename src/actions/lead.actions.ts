@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { isLeadArea, resolveLeadArea } from "@/lib/crm/areas";
+import { ownerChangeError, newLeadOwnerError } from "@/lib/crm/owner-rule";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
 import { buildLeadListWhere, canSeeAllLeads, canViewLead, type LeadListFilters, type LeadScope } from "@/lib/crm/lead-filters";
@@ -38,7 +39,7 @@ import { istDayWindow } from "@/lib/home/ist";
 import { after } from "next/server";
 import { isSalesTeam, teamForEventType } from "@/lib/crm/sales-team";
 // LeadStatus enum values matching Prisma schema
-type LeadStatus = "NEW" | "NOT_CONNECTED" | "CONTACTED" | "QUALIFIED" | "PROPOSAL_SENT" | "NEGOTIATION" | "WON" | "LOST";
+type LeadStatus = "NEW" | "NOT_CONNECTED" | "CONTACT_NOT_CONNECTED" | "CONTACTED" | "QUALIFIED" | "PROPOSAL_SENT" | "NEGOTIATION" | "WON" | "LOST";
 
 
 // Roles a lead can be assigned to (mirrors the new/edit form's user list).
@@ -476,6 +477,12 @@ export async function createLead(data: LeadInput & { images?: string[] }) {
     // Validate an explicit assignee: must be a real, active, sales-facing user
     // (otherwise a tampered id would silently FK-fail or bypass the role list).
     if (leadData.assignedToId) {
+      const ownerErr = newLeadOwnerError({
+        canAssign: hasPermission(session.user.role, "leads:assign"),
+        actorId: session.user.id as string,
+        requestedOwnerId: leadData.assignedToId,
+      });
+      if (ownerErr) return { success: false as const, error: ownerErr };
       const bad = await assigneeInvalid(leadData.assignedToId);
       if (bad) return { success: false as const, error: bad };
     }
@@ -711,9 +718,33 @@ export async function updateLead(
     if (data.images !== undefined)
       updateData.images = await sanitizeLeadImages(data.images, { leadId: id, userId: session.user.id as string });
     if (data.assignedToId !== undefined) {
+      const ownerErr = ownerChangeError({
+        canAssign: hasPermission(session.user.role, "leads:assign"),
+        actorId: session.user.id as string,
+        currentOwnerId: existing.assignedToId,
+        nextOwnerId: data.assignedToId || null,
+      });
+      if (ownerErr) return { success: false as const, error: ownerErr };
       if (data.assignedToId) {
         const bad = await assigneeInvalid(data.assignedToId);
         if (bad) return { success: false as const, error: bad };
+      }
+      // Claiming an unowned lead (no leads:assign) must be first-come: take it
+      // only if it is STILL unowned, so a colleague's claim a moment earlier
+      // isn't silently overwritten.
+      const isClaim =
+        !hasPermission(session.user.role, "leads:assign") &&
+        !existing.assignedToId &&
+        !!data.assignedToId &&
+        data.assignedToId !== existing.assignedToId;
+      if (isClaim) {
+        const claimed = await prisma.lead.updateMany({
+          where: { id, assignedToId: null, deletedAt: null },
+          data: { assignedToId: data.assignedToId },
+        });
+        if (claimed.count === 0) {
+          return { success: false as const, error: "Someone else just took this lead. Refresh to see who owns it." };
+        }
       }
       updateData.assignedToId = data.assignedToId || null;
     }
@@ -1210,7 +1241,7 @@ export async function updateLeadStatus(id: string, status: LeadStatus) {
       qualifiedAt?: Date;
       wonAt?: Date;
     } = { status, score, ...stamps };
-    const OPEN_FOR_FOLLOWUP: LeadStatus[] = ["NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"];
+    const OPEN_FOR_FOLLOWUP: LeadStatus[] = ["NOT_CONNECTED", "CONTACT_NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"];
     if (OPEN_FOR_FOLLOWUP.includes(status) && !existing.followUpDate) {
       statusData.followUpDate = nextBusinessDay();
     }

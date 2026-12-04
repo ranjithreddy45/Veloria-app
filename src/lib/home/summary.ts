@@ -436,6 +436,7 @@ export type SideCard =
 const OPEN_STATUS_LABEL: [string, string][] = [
   ["NEW", "New"],
   ["NOT_CONNECTED", "Not connected"],
+  ["CONTACT_NOT_CONNECTED", "Contact not connected"],
   ["CONTACTED", "Contacted"],
   ["QUALIFIED", "Qualified"],
   ["PROPOSAL_SENT", "Proposal sent"],

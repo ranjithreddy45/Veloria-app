@@ -20,13 +20,9 @@ import {
 import {
   listCrmNotes, addCrmNote, editCrmNote, deleteCrmNote, type CrmNoteDTO,
 } from "@/actions/crm-note.actions";
-
-const CALL_OUTCOMES = [
-  { v: "CONNECTED", l: "Connected" },
-  { v: "NO_ANSWER", l: "No answer" },
-  { v: "BUSY", l: "Busy" },
-  { v: "FOLLOW_UP", l: "Needs follow-up" },
-];
+import {
+  CALL_OUTCOMES, CALL_OUTCOME_HINT, callOutcomeLabel, isCallOutcome,
+} from "@/lib/crm/call-outcome";
 
 const timeAgo = (iso: string) => {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -44,7 +40,9 @@ export function EnquiryNotesPanel({ contactId }: { contactId: string }) {
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<"NOTE" | "CALL">("NOTE");
-  const [callOutcome, setCallOutcome] = useState("CONNECTED");
+  // No default outcome: the rep must say what happened on the call.
+  const [callOutcome, setCallOutcome] = useState("");
+  const needsOutcome = mode === "CALL" && !isCallOutcome(callOutcome);
   const [editId, setEditId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
 
@@ -59,7 +57,7 @@ export function EnquiryNotesPanel({ contactId }: { contactId: string }) {
 
   async function add() {
     const body = draft.trim();
-    if (!body) return;
+    if (!body || needsOutcome) return;
     setBusy(true);
     try {
       const res = await addCrmNote({
@@ -68,6 +66,7 @@ export function EnquiryNotesPanel({ contactId }: { contactId: string }) {
       });
       if (!res.success) { toast.error(res.error); return; }
       setDraft("");
+      if (mode === "CALL") setCallOutcome("");
       toast.success(mode === "CALL" ? "Call logged" : "Note added");
       await load();
     } finally { setBusy(false); }
@@ -113,8 +112,8 @@ export function EnquiryNotesPanel({ contactId }: { contactId: string }) {
             </Button>
             {mode === "CALL" && (
               <Select value={callOutcome} onValueChange={setCallOutcome}>
-                <SelectTrigger className="h-7 w-40 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>{CALL_OUTCOMES.map((o) => <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>)}</SelectContent>
+                <SelectTrigger className="h-7 w-40 text-xs" aria-label="Call outcome"><SelectValue placeholder="What happened?" /></SelectTrigger>
+                <SelectContent>{CALL_OUTCOMES.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
               </Select>
             )}
           </div>
@@ -125,10 +124,13 @@ export function EnquiryNotesPanel({ contactId }: { contactId: string }) {
             placeholder={mode === "CALL" ? "What was discussed on the call?" : "Add a note…"}
             className="text-sm"
           />
-          <Button size="sm" className="gap-1.5" onClick={add} disabled={busy || !draft.trim()}>
-            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
-            {mode === "CALL" ? "Log call" : "Add note"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" className="gap-1.5" onClick={add} disabled={busy || !draft.trim() || needsOutcome}>
+              {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+              {mode === "CALL" ? "Log call" : "Add note"}
+            </Button>
+            {needsOutcome && <span className="text-xs text-muted-foreground">{CALL_OUTCOME_HINT}</span>}
+          </div>
         </div>
 
         {/* Thread */}
@@ -149,7 +151,7 @@ export function EnquiryNotesPanel({ contactId }: { contactId: string }) {
                   {n.kind === "CALL" ? <Phone className="size-3.5 text-blue-600" /> : <StickyNote className="size-3.5" />}
                   {n.kind === "CALL" && n.callOutcome && (
                     <Badge variant="outline" className="h-4 px-1 text-meta">
-                      {CALL_OUTCOMES.find((o) => o.v === n.callOutcome)?.l ?? n.callOutcome}
+                      {callOutcomeLabel(n.callOutcome)}
                     </Badge>
                   )}
                   <span>{n.authorName ?? "Someone"}</span>

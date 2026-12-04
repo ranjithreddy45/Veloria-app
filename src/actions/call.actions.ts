@@ -11,6 +11,7 @@ import { stampLeadResponded } from "@/lib/lead-pipeline";
 import { canViewLead } from "@/lib/crm/lead-filters";
 import { leadViewer } from "@/lib/crm/lead-viewer";
 import { summariseLeadCalls } from "@/lib/crm/call-insights";
+import { callDispositionReachedCustomer } from "@/lib/crm/call-outcome";
 import {
   logCallSchema,
   callFiltersSchema,
@@ -82,8 +83,16 @@ export async function logCall(data: LogCallInput) {
       },
     });
 
-    // An outbound call = first response → stop the speed-to-lead SLA clock.
-    if (parsed.data.direction === "OUTBOUND") {
+    // An outbound call that REACHED the customer (Completed / Callback
+    // requested) is the first response → stop the speed-to-lead SLA clock.
+    // No answer / Busy / Voicemail / Wrong number are still saved above (and
+    // count as calls made and as a touch), but the clock keeps running: the
+    // customer has not been responded to yet. Same rule as the lead's
+    // "Log call" (src/lib/crm/call-outcome.ts).
+    if (
+      parsed.data.direction === "OUTBOUND" &&
+      callDispositionReachedCustomer(parsed.data.disposition)
+    ) {
       await stampLeadResponded(parsed.data.contactId);
     }
 

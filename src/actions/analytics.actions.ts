@@ -314,6 +314,8 @@ export async function getLeadConversionFunnel(params?: {
     // Define the funnel order
     const funnelOrder = [
       "NEW",
+      "NOT_CONNECTED",
+      "CONTACT_NOT_CONNECTED",
       "CONTACTED",
       "QUALIFIED",
       "PROPOSAL_SENT",

@@ -17,6 +17,7 @@
 // ============================================================
 
 import { auth } from "@/../auth";
+import { isBookableQuote } from "@/lib/sales/quotation-calc";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
@@ -69,10 +70,11 @@ export async function createQuoteShareLink(
       contactId: true,
       venueId: true,
       shareLinkToken: true,
+      bookingId: true,
     },
   });
   if (!q) return { success: false, error: "Quotation not found." };
-  if (q.status !== "APPROVED" && q.status !== "SENT")
+  if (!isBookableQuote(q.status, q.bookingId))
     return { success: false, error: "Approve the quotation before sharing a tracked link." };
 
   try {

@@ -8,7 +8,7 @@
 // computeQuotation() engine, and on "Proceed to pay advance" we:
 //   1. re-validate + RE-PRICE server-side (never trust the client total),
 //   2. freeze the QuotationResult into the PublicQuoteDraft,
-//   3. mint/upsert a Contact + a SENT advance Invoice (20% booking advance),
+//   3. mint/upsert a Contact + a SENT advance Invoice (the booking advance),
 //   4. build the existing /pay/<invoiceId>?amt=<advance> link, store it,
 //   5. fire captureLeadFromExternal() best-effort for CRM follow-up,
 // then return the pay URL so the client redirects to the existing Razorpay
@@ -25,6 +25,7 @@ import {
   computeQuotation,
   validateQuotationInput,
   type QuotationInput,
+  BOOKING_ADVANCE_PCT,
 } from "@/lib/sales/quotation-calc";
 import { captureLeadFromExternal } from "@/lib/lead-capture";
 import { mintAdvanceInvoice } from "@/lib/public/mint-advance-invoice";
@@ -324,7 +325,7 @@ export async function priceAndCreateAdvanceLink(
     if (errs.length) return { success: false, error: errs.join(" ") };
 
     const result = computeQuotation(input);
-    const advance = result.paymentSchedule[0]?.amount ?? 0; // 20% booking advance
+    const advance = result.paymentSchedule[0]?.amount ?? 0; // the booking advance (PAYMENT_TERMS)
     if (!(advance >= 1)) {
       return { success: false, error: "This quote is too small to take an advance online." };
     }
@@ -366,7 +367,7 @@ export async function priceAndCreateAdvanceLink(
       contactId: contact.id,
       amount: advance,
       eventName,
-      description: `Booking advance (20%)${row.occasion ? ` — ${row.occasion}` : ""}`,
+      description: `Booking advance (${BOOKING_ADVANCE_PCT}%)${row.occasion ? ` — ${row.occasion}` : ""}`,
     });
 
     const payUrl = `${appBaseUrl()}/pay/${minted.invoiceId}?amt=${advance}`;

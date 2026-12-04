@@ -20,6 +20,7 @@ import {
   CalendarCheck,
   Users,
   ShieldCheck,
+  Circle,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { NotificationPopover } from "@/components/layout/notification-popover";
@@ -32,6 +33,7 @@ import { VersionBadge } from "@/components/layout/version-badge";
 import { AvailabilityToggle } from "@/components/availability/availability-toggle";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { cn } from "@/lib/utils";
+import { hasPermission } from "@/lib/permissions";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { BackButton } from "@/components/layout/back-button";
 import { Separator } from "@/components/ui/separator";
@@ -435,6 +437,16 @@ export function AppHeader() {
                 the same 375px. */}
             <DropdownMenuSeparator className="sm:hidden" />
             <DropdownMenuGroup className="sm:hidden">
+              {/* The availability chip is hidden on phones, and sales roles have
+                  no Settings menu: this is their way to go Online / Away. */}
+              {user?.role && hasPermission(user.role, "leads:read") && (
+                <DropdownMenuItem asChild>
+                  <Link href="/settings/rep-availability" className="cursor-pointer">
+                    <Circle className="mr-2 size-4" />
+                    Set availability (Online / Away)
+                  </Link>
+                </DropdownMenuItem>
+              )}
               {mounted && (
                 <DropdownMenuItem
                   className="cursor-pointer"

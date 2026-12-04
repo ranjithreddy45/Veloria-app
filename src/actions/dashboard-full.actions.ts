@@ -1,6 +1,7 @@
 "use server";
 
 import { auth } from "@/../auth";
+import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 import { hasPermission } from "@/lib/permissions";
 import { isStaffRole } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
@@ -297,7 +298,7 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     prisma.lead.count({
       where: {
         deletedAt: null,
-        status: { in: ["NEW", "CONTACTED"] },
+        status: { in: SLA_WATCHED_STATUSES },
         firstRespondedAt: null,
         firstContactDue: { not: null, lt: now },
       },
@@ -353,7 +354,7 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     prisma.lead.findMany({
       where: {
         deletedAt: null,
-        status: { in: ["NEW", "CONTACTED"] },
+        status: { in: SLA_WATCHED_STATUSES },
         firstRespondedAt: null,
         firstContactDue: { not: null, lt: now },
       },

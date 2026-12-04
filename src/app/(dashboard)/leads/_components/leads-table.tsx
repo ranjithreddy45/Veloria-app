@@ -36,6 +36,7 @@ import { ScoreBar } from "@/components/shared/score-bar";
 import { DotAvatar } from "@/components/shared/dot-avatar";
 import { TeamChip } from "@/components/crm/team-switcher";
 import { AssignOwnerPopover } from "./assign-owner-popover";
+import { useLeadPerms } from "@/hooks/use-lead-perms";
 import { LeadsStatStrip } from "./leads-stat-strip";
 import { Button } from "@/components/ui/button";
 import {
@@ -199,6 +200,7 @@ function IdentityCell({ lead }: { lead: LeadWithContact }) {
 // ============================================================
 
 function QuickActions({ lead }: { lead: LeadWithContact }) {
+  const perms = useLeadPerms();
   const router = useRouter();
 
   const copy = (text: string, label: string) => {
@@ -313,28 +315,36 @@ function QuickActions({ lead }: { lead: LeadWithContact }) {
                 Open
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href={`/leads/${lead.id}/edit`}>
-                <PencilIcon className="mr-2 size-3.5" />
-                Edit
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={(e) => {
-                e.preventDefault();
-                handleConvert();
-              }}
-            >
-              <GitBranchPlusIcon className="mr-2 size-3.5" />
-              Convert to Deal
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <AlertDialogTrigger asChild>
-              <DropdownMenuItem className="text-destructive focus:text-destructive">
-                <TrashIcon className="mr-2 size-3.5" />
-                Delete
+            {perms.canUpdate && (
+              <DropdownMenuItem asChild>
+                <Link href={`/leads/${lead.id}/edit`}>
+                  <PencilIcon className="mr-2 size-3.5" />
+                  Edit
+                </Link>
               </DropdownMenuItem>
-            </AlertDialogTrigger>
+            )}
+            {perms.canConvert && (
+              <DropdownMenuItem
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleConvert();
+                }}
+              >
+                <GitBranchPlusIcon className="mr-2 size-3.5" />
+                Convert to Deal
+              </DropdownMenuItem>
+            )}
+            {perms.canDelete && (
+              <>
+                <DropdownMenuSeparator />
+                <AlertDialogTrigger asChild>
+                  <DropdownMenuItem className="text-destructive focus:text-destructive">
+                    <TrashIcon className="mr-2 size-3.5" />
+                    Delete
+                  </DropdownMenuItem>
+                </AlertDialogTrigger>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
         <AlertDialogContent>
@@ -365,12 +375,13 @@ function QuickActions({ lead }: { lead: LeadWithContact }) {
 // Status segment tabs
 // ============================================================
 
-type StatusFilter = "ALL" | "NEW" | "NOT_CONNECTED" | "CONTACTED" | "QUALIFIED" | "PROPOSAL_SENT" | "NEGOTIATION" | "WON" | "LOST";
+type StatusFilter = "ALL" | "NEW" | "NOT_CONNECTED" | "CONTACT_NOT_CONNECTED" | "CONTACTED" | "QUALIFIED" | "PROPOSAL_SENT" | "NEGOTIATION" | "WON" | "LOST";
 
 const TABS: Array<{ id: StatusFilter; label: string }> = [
   { id: "ALL", label: "All" },
   { id: "NEW", label: "New" },
   { id: "NOT_CONNECTED", label: "Not Connected" },
+  { id: "CONTACT_NOT_CONNECTED", label: "Contact not Connected" },
   { id: "CONTACTED", label: "Contacted" },
   { id: "QUALIFIED", label: "Qualified" },
   { id: "PROPOSAL_SENT", label: "Proposal" },
@@ -449,6 +460,7 @@ function StatusTabs({
 const ROW_STATUSES: Array<{ value: string; label: string }> = [
   { value: "NEW", label: "New" },
   { value: "NOT_CONNECTED", label: "Not Connected" },
+  { value: "CONTACT_NOT_CONNECTED", label: "Contact not Connected" },
   { value: "CONTACTED", label: "Contacted" },
   { value: "QUALIFIED", label: "Qualified" },
   { value: "PROPOSAL_SENT", label: "Proposal Sent" },
@@ -460,6 +472,7 @@ const ROW_STATUSES: Array<{ value: string; label: string }> = [
 function InlineStatusCell({ lead }: { lead: LeadWithContact }) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
+  const { canUpdate } = useLeadPerms();
 
   async function onChange(next: string) {
     if (next === lead.status) return;
@@ -467,7 +480,7 @@ function InlineStatusCell({ lead }: { lead: LeadWithContact }) {
     try {
       const result = await updateLeadStatus(
         lead.id,
-        next as "NEW" | "NOT_CONNECTED" | "CONTACTED" | "QUALIFIED" | "PROPOSAL_SENT" | "NEGOTIATION" | "WON" | "LOST"
+        next as "NEW" | "NOT_CONNECTED" | "CONTACT_NOT_CONNECTED" | "CONTACTED" | "QUALIFIED" | "PROPOSAL_SENT" | "NEGOTIATION" | "WON" | "LOST"
       );
       if (result.success) {
         toast.success(`Status updated to ${next.replace(/_/g, " ").toLowerCase()}`);
@@ -481,6 +494,9 @@ function InlineStatusCell({ lead }: { lead: LeadWithContact }) {
       setPending(false);
     }
   }
+
+  // Read-only viewers see the status, not a control that would fail.
+  if (!canUpdate) return <LeadStatusPill status={lead.status} size="xs" />;
 
   return (
     <Select value={lead.status} onValueChange={onChange} disabled={pending}>
@@ -940,6 +956,7 @@ interface LeadsTableProps {
 
 export function LeadsTable({ data, statusFiltered = false }: LeadsTableProps) {
   const router = useRouter();
+  const perms = useLeadPerms();
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("ALL");
   const [selectedRows, setSelectedRows] = React.useState<LeadWithContact[]>([]);
 
@@ -1130,13 +1147,17 @@ export function LeadsTable({ data, statusFiltered = false }: LeadsTableProps) {
       <BulkActionBar
         selectedCount={selectedRows.length}
         selectedIds={selectedIds}
-        actions={bulkActions}
+        actions={bulkActions.filter((a) =>
+          a.id === "delete" ? perms.canDelete : a.id.startsWith("mark-") ? perms.canUpdate : true
+        )}
         onClearSelection={() => setSelectedRows([])}
         extra={
-          <BulkAssignPopover
-            selectedIds={selectedIds}
-            onDone={() => setSelectedRows([])}
-          />
+          perms.canAssign ? (
+            <BulkAssignPopover
+              selectedIds={selectedIds}
+              onDone={() => setSelectedRows([])}
+            />
+          ) : undefined
         }
       />
     </div>

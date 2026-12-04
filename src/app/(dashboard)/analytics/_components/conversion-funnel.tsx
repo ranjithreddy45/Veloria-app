@@ -29,6 +29,8 @@ interface ConversionFunnelProps {
 
 const STAGE_COLORS: Record<string, string> = {
   NEW: "bg-blue-500",
+  NOT_CONNECTED: "bg-orange-400",
+  CONTACT_NOT_CONNECTED: "bg-rose-400",
   CONTACTED: "bg-sky-500",
   QUALIFIED: "bg-violet-500",
   PROPOSAL_SENT: "bg-amber-500",
@@ -39,6 +41,8 @@ const STAGE_COLORS: Record<string, string> = {
 
 const STAGE_LABELS: Record<string, string> = {
   NEW: "New",
+  NOT_CONNECTED: "Not Connected",
+  CONTACT_NOT_CONNECTED: "Contact not Connected",
   CONTACTED: "Contacted",
   QUALIFIED: "Qualified",
   PROPOSAL_SENT: "Proposal Sent",

@@ -9,6 +9,7 @@
 import { auth } from "@/../auth";
 import { recordFirstContact } from "@/lib/crm/first-contact";
 import { touchLead } from "@/lib/crm/engagement";
+import { callOutcomeReachedCustomer, isCallOutcome } from "@/lib/crm/call-outcome";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
@@ -96,29 +97,40 @@ export async function addCrmNote(input: {
   if (!hasPermission(u.role ?? "", scope.write)) return { success: false, error: "You don't have permission to add notes." };
   const body = (input.body ?? "").trim();
   if (!body) return { success: false, error: "Note can't be empty." };
+  const kind = input.kind === "CALL" ? "CALL" : "NOTE";
+  // A call must say what happened. There is no default: "Connected" used to be
+  // pre-selected, so every unanswered call was recorded as a conversation.
+  if (kind === "CALL" && !isCallOutcome(input.callOutcome)) {
+    return { success: false, error: "Pick what happened on the call." };
+  }
+  const callOutcome = kind === "CALL" ? input.callOutcome! : null;
 
   const n = await prisma.crmNote.create({
     data: {
-      kind: input.kind ?? "NOTE", body: body.slice(0, 5000), callOutcome: input.callOutcome ?? null,
+      kind, body: body.slice(0, 5000), callOutcome,
       leadId: input.leadId ?? null, inquiryId: input.inquiryId ?? null, contactId: input.contactId ?? null,
       authorId: u.id,
     },
     select: { id: true },
   });
-  // A logged note or call IS the engagement. Bump the lead's roll-up now so the
-  // rep sees their own action reflected immediately; the nightly reconcile is
-  // the authority and will correct this if anything here is off.
-  await touchLead(input.leadId, input.kind === "CALL" ? "CALL" : "NOTE", {
+  // A logged note or call IS the engagement — including a call nobody
+  // answered: the attempt is real work and must show on the timeline and clear
+  // "Never contacted". Bump the lead's roll-up now so the rep sees their own
+  // action reflected immediately; the nightly reconcile is the authority and
+  // will correct this if anything here is off.
+  await touchLead(input.leadId, kind, {
     id: u.id,
     name: u.name,
   });
 
-  // A logged CALL is the evidence that someone actually spoke to the customer:
-  // it stops the speed-to-lead SLA clock and pays the rep for it. An internal
-  // NOTE deliberately does neither — it still counts as a touch above, but
+  // Only a call that actually REACHED the customer (Connected / Needs
+  // follow-up) is a first response: it stops the speed-to-lead SLA clock and
+  // earns the "Lead contacted" points. No answer / Busy are saved and counted
+  // as a touch above, but the clock keeps running — ringing an unanswered
+  // phone is not responding to the customer. An internal NOTE does neither:
   // letting typing stop the SLA would reduce speed-to-lead to "did someone
-  // write something".
-  if (input.kind === "CALL") {
+  // write something". (Rule and outcome list: src/lib/crm/call-outcome.ts.)
+  if (kind === "CALL" && callOutcomeReachedCustomer(callOutcome)) {
     await recordFirstContact(input.leadId, u.id);
   }
 
@@ -135,6 +147,11 @@ export async function editCrmNote(id: string, input: { body: string; callOutcome
   if (note.authorId !== u.id && !isAdmin) return { success: false, error: "You can only edit your own notes." };
   const body = (input.body ?? "").trim();
   if (!body) return { success: false, error: "Note can't be empty." };
+  // Editing never re-runs the first-contact side effects (SLA clock, points);
+  // it only fixes the record. An outcome, when sent, must still be a real one.
+  if (input.callOutcome != null && !isCallOutcome(input.callOutcome)) {
+    return { success: false, error: "Pick what happened on the call." };
+  }
   await prisma.crmNote.update({ where: { id }, data: { body: body.slice(0, 5000), callOutcome: input.callOutcome ?? undefined, editedAt: new Date() } });
   revalidateScope(note);
   return { success: true, data: { id } };

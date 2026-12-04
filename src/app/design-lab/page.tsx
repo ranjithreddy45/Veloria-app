@@ -141,7 +141,7 @@ function Lab() {
       {/* Status pills */}
       <Section title="Status">
         <div className="flex flex-wrap items-center gap-2">
-          {["NEW", "CONTACTED", "QUALIFIED", "NEGOTIATION", "WON", "LOST", "NOT_CONNECTED"].map((s) => (
+          {["NEW", "CONTACTED", "QUALIFIED", "NEGOTIATION", "WON", "LOST", "NOT_CONNECTED", "CONTACT_NOT_CONNECTED"].map((s) => (
             <LeadStatusPill key={s} status={s} />
           ))}
         </div>

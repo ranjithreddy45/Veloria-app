@@ -54,6 +54,8 @@ enum ContactType {
 enum LeadStatus {
   NEW
   NOT_CONNECTED
+  /// Owner request (4 Dec 2026): a separate status from Not Connected.
+  CONTACT_NOT_CONNECTED
   CONTACTED
   QUALIFIED
   PROPOSAL_SENT

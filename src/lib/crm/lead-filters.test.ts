@@ -161,7 +161,7 @@ describe("worklist buckets (due) narrow a picked status instead of replacing it"
   });
   it("untouched with no status → every open status", () => {
     const w = buildLeadListWhere({ scope: "all", due: "untouched" }, M).where;
-    expect(w.status).toEqual({ in: ["NEW", "NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"] });
+    expect(w.status).toEqual({ in: ["NEW", "NOT_CONNECTED", "CONTACT_NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"] });
     expect(w.lastTouchedAt).toBeNull();
   });
   it("a closed status with a due bucket matches nothing (never the open list)", () => {

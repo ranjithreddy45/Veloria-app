@@ -12,6 +12,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { Button } from "@/components/ui/button";
 import { BookingCalendar } from "../_components/booking-calendar";
+import { auth } from "@/../auth";
+import { hasPermission } from "@/lib/permissions";
 
 export const metadata: Metadata = { title: "Booking Calendar" };
 
@@ -20,6 +22,8 @@ export const metadata: Metadata = { title: "Booking Calendar" };
 // ============================================================
 
 export default async function CalendarPage() {
+  const session = await auth();
+  const canCreateBooking = hasPermission((session?.user?.role as string) ?? "", "bookings:create");
   const now = new Date();
   const month = now.getMonth() + 1;
   const year = now.getFullYear();
@@ -69,12 +73,14 @@ export default async function CalendarPage() {
             Blackout Dates
           </Link>
         </Button>
-        <Button asChild>
-          <Link href="/bookings/new">
-            <PlusIcon className="mr-2 size-4" />
-            New Booking
-          </Link>
-        </Button>
+        {canCreateBooking && (
+          <Button asChild>
+            <Link href="/bookings/new">
+              <PlusIcon className="mr-2 size-4" />
+              New Booking
+            </Link>
+          </Button>
+        )}
       </PageHeader>
       <BookingCalendar
         initialBookings={bookings}

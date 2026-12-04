@@ -11,13 +11,9 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { listCrmNotes, addCrmNote, editCrmNote, deleteCrmNote, type CrmNoteDTO } from "@/actions/crm-note.actions";
-
-const CALL_OUTCOMES = [
-  { v: "CONNECTED", l: "Connected" },
-  { v: "NO_ANSWER", l: "No answer" },
-  { v: "BUSY", l: "Busy" },
-  { v: "FOLLOW_UP", l: "Needs follow-up" },
-];
+import {
+  CALL_OUTCOMES, CALL_OUTCOME_HINT, callOutcomeLabel, callOutcomeReachedCustomer, isCallOutcome,
+} from "@/lib/crm/call-outcome";
 
 const timeAgo = (iso: string) => {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -29,13 +25,25 @@ const timeAgo = (iso: string) => {
 };
 
 /** Editable notes + call log for a lead or an enquiry. Multiple notes; author edits/deletes own. */
-export function CrmNotesPanel({ leadId, inquiryId }: { leadId?: string; inquiryId?: string }) {
+export function CrmNotesPanel({
+  leadId,
+  inquiryId,
+  canWrite = true,
+}: {
+  leadId?: string;
+  inquiryId?: string;
+  /** leads:update — read-only viewers (Event Coordinators) see the timeline only. */
+  canWrite?: boolean;
+}) {
   const [notes, setNotes] = useState<CrmNoteDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState<"NOTE" | "CALL">("NOTE");
-  const [callOutcome, setCallOutcome] = useState("CONNECTED");
+  // No default outcome: the rep must say what happened on the call. A
+  // pre-selected "Connected" turned unanswered calls into first responses.
+  const [callOutcome, setCallOutcome] = useState("");
+  const needsOutcome = mode === "CALL" && !isCallOutcome(callOutcome);
   const [editId, setEditId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
 
@@ -49,13 +57,22 @@ export function CrmNotesPanel({ leadId, inquiryId }: { leadId?: string; inquiryI
 
   async function add() {
     const body = draft.trim();
-    if (!body) return;
+    if (!body || needsOutcome) return;
     setBusy(true);
     try {
       const res = await addCrmNote({ leadId, inquiryId, kind: mode, body, callOutcome: mode === "CALL" ? callOutcome : null });
       if (!res.success) { toast.error(res.error); return; }
       setDraft("");
-      toast.success(mode === "CALL" ? "Call logged" : "Note added");
+      if (mode === "CALL") {
+        toast.success(
+          callOutcomeReachedCustomer(callOutcome) || !leadId
+            ? "Call logged"
+            : "Call attempt logged. The first-response clock keeps running until you reach the customer.",
+        );
+        setCallOutcome("");
+      } else {
+        toast.success("Note added");
+      }
       await load();
     } finally { setBusy(false); }
   }
@@ -88,22 +105,27 @@ export function CrmNotesPanel({ leadId, inquiryId }: { leadId?: string; inquiryI
       </CardHeader>
       <CardContent className="space-y-3">
         {/* Composer */}
+        {canWrite && (
         <div className="space-y-2 rounded-lg border bg-muted/30 p-2.5">
           <div className="flex items-center gap-2">
             <Button size="sm" variant={mode === "NOTE" ? "default" : "outline"} className="h-7 gap-1.5" onClick={() => setMode("NOTE")}><StickyNote className="size-3.5" /> Note</Button>
             <Button size="sm" variant={mode === "CALL" ? "default" : "outline"} className="h-7 gap-1.5" onClick={() => setMode("CALL")}><Phone className="size-3.5" /> Log call</Button>
             {mode === "CALL" && (
               <Select value={callOutcome} onValueChange={setCallOutcome}>
-                <SelectTrigger className="h-7 w-40 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>{CALL_OUTCOMES.map((o) => <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>)}</SelectContent>
+                <SelectTrigger className="h-7 w-40 text-xs" aria-label="Call outcome"><SelectValue placeholder="What happened?" /></SelectTrigger>
+                <SelectContent>{CALL_OUTCOMES.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
               </Select>
             )}
           </div>
           <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} placeholder={mode === "CALL" ? "What was discussed on the call?" : "Add a note…"} className="text-sm" />
-          <Button size="sm" className="gap-1.5" onClick={add} disabled={busy || !draft.trim()}>
-            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} {mode === "CALL" ? "Log call" : "Add note"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" className="gap-1.5" onClick={add} disabled={busy || !draft.trim() || needsOutcome}>
+              {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} {mode === "CALL" ? "Log call" : "Add note"}
+            </Button>
+            {needsOutcome && <span className="text-xs text-muted-foreground">{CALL_OUTCOME_HINT}</span>}
+          </div>
         </div>
+        )}
 
         {/* Timeline */}
         {loading ? (
@@ -116,7 +138,7 @@ export function CrmNotesPanel({ leadId, inquiryId }: { leadId?: string; inquiryI
               <li key={n.id} className="rounded-lg border p-2.5 text-sm">
                 <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
                   {n.kind === "CALL" ? <Phone className="size-3.5 text-blue-600" /> : <StickyNote className="size-3.5" />}
-                  {n.kind === "CALL" && n.callOutcome && <Badge variant="outline" className="h-4 px-1 text-meta">{CALL_OUTCOMES.find((o) => o.v === n.callOutcome)?.l ?? n.callOutcome}</Badge>}
+                  {n.kind === "CALL" && n.callOutcome && <Badge variant="outline" className="h-4 px-1 text-meta">{callOutcomeLabel(n.callOutcome)}</Badge>}
                   <span>{n.authorName ?? "Someone"}</span>
                   <span>· {timeAgo(n.createdAt)}</span>
                   {n.editedAt && <span className="italic">(edited)</span>}
