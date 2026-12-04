@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BOOKING_ADVANCE_PCT, minPaymentLinkPercent } from "@/lib/sales/quotation-calc";
 import {
   LinkIcon,
   Copy,
@@ -49,7 +50,7 @@ interface PaymentLinkData {
   mode: "razorpay" | "portal";
 }
 
-const PERCENT_PRESETS = [20, 50, 75, 100];
+const PERCENT_PRESETS = [BOOKING_ADVANCE_PCT, 50, 75, 100];
 
 export function PaymentLinkDialog({
   invoiceId,
@@ -65,8 +66,10 @@ export function PaymentLinkDialog({
   const [notifyCustomer, setNotifyCustomer] = useState(true);
   const [percent, setPercent] = useState(100);
 
-  // Clamp to the 20%–100% rule and cap at the outstanding balance.
-  const safePercent = Math.max(20, Math.min(100, Math.round(percent || 0)));
+  // The first payment must be at least the booking advance (it is what blocks
+  // the date); later ones may be any size. Same rule as the server.
+  const minPercent = minPaymentLinkPercent(totalAmount, balanceDue);
+  const safePercent = Math.max(minPercent, Math.min(100, Math.round(percent || 0)));
   const collectAmount = Math.min(
     balanceDue,
     Math.max(1, Math.round((totalAmount * safePercent) / 100))
@@ -178,7 +181,7 @@ export function PaymentLinkDialog({
               </p>
             </div>
 
-            {/* Collection % selector — min 20% (booking advance), max 100% */}
+            {/* Collection % selector — first payment at least the booking advance, max 100% */}
             <div className="space-y-2">
               <Label className="text-sm">Amount to collect now</Label>
               <div className="flex flex-wrap gap-2">
@@ -199,7 +202,7 @@ export function PaymentLinkDialog({
                 <div className="flex items-center gap-1">
                   <Input
                     type="number"
-                    min={20}
+                    min={minPercent}
                     max={100}
                     value={percent}
                     onChange={(e) => setPercent(Number(e.target.value))}
@@ -211,7 +214,7 @@ export function PaymentLinkDialog({
               <p className="text-xs text-muted-foreground">
                 Collecting <span className="font-semibold text-foreground">{safePercent}%</span> ={" "}
                 <span className="font-semibold text-foreground">{formatINR(collectAmount)}</span>
-                {collectAmount >= balanceDue ? " (full balance)" : ""}. Minimum 20%.
+                {collectAmount >= balanceDue ? " (full balance)" : ""}. Minimum {minPercent}%{minPercent === BOOKING_ADVANCE_PCT ? " (the booking advance that blocks the date)" : ""}.
               </p>
             </div>
 

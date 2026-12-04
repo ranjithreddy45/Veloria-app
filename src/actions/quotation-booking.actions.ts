@@ -15,6 +15,7 @@ import {
   REDUCED_ADVANCE_PCT,
   bookingAdvanceMet,
   reducedAdvanceMet,
+  isBookableQuote,
 } from "@/lib/sales/quotation-calc";
 
 // Push quote economics into the linked lead's deal and advance the lead to
@@ -117,7 +118,9 @@ export async function blockSlotFromQuotation(
     include: { contact: { select: { id: true } } },
   });
   if (!q) return { success: false, error: "Quotation not found." };
-  if (q.status !== "APPROVED" && q.status !== "SENT")
+  // CONVERTED without a booking = a quote stranded by the old proforma button
+  // (it set CONVERTED on raising the invoice); it may still block its slot.
+  if (!isBookableQuote(q.status, q.bookingId))
     return { success: false, error: "Only an approved quotation can block a slot." };
   if (q.bookingId) return { success: false, error: "This quotation already has a booked slot." };
   if (!opts.venueId) return { success: false, error: "Select a venue to block." };
@@ -183,7 +186,7 @@ export async function blockSlotFromQuotation(
     where: {
       id: quotationId,
       bookingId: null,
-      status: { in: ["APPROVED", "SENT"] },
+      status: { in: ["APPROVED", "SENT", "CONVERTED"] },
       OR: [{ slotBlockedAt: null }, { slotBlockedAt: { lt: staleBefore } }],
     },
     data: { slotBlockedAt: new Date() },
@@ -295,13 +298,14 @@ export async function blockSlotFromQuotation(
   try {
     await prisma.salesQuotation.update({
       where: { id: quotationId },
-      data: { bookingId, venueId: opts.venueId, slotBlockedAt: new Date() },
+      // The quote is now converted into a booking.
+      data: { bookingId, venueId: opts.venueId, slotBlockedAt: new Date(), status: "CONVERTED" },
     });
     await prisma.salesQuotationTransition.create({
       data: {
         quotationId,
         fromStatus: q.status,
-        toStatus: q.status,
+        toStatus: "CONVERTED",
         actorId: user.id,
         note: `Slot blocked — ${SLOT_LABEL[timeSlot]} on ${date.toLocaleDateString("en-IN")} (booking ${res.data.bookingNumber ?? bookingId})`,
       },

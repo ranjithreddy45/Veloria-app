@@ -30,6 +30,7 @@ import {
   PAYMENT_TERMS_SENTENCE,
   type QuotationInput,
   type QuotationResult,
+  isBookableQuote,
 } from "@/lib/sales/quotation-calc";
 import { SLOT_LABEL, plannerSlotToEnum, type TimeSlotEnum } from "@/lib/sales/slot";
 import { utcDayRange } from "@/lib/sales/slot-util";
@@ -121,7 +122,7 @@ export async function ensureProformaForShareLink(
     const quotationId = link.primaryQuotationId;
     const q = await prisma.salesQuotation.findUnique({ where: { id: quotationId } });
     if (!q) return { success: false, error: "Quotation not found." };
-    if (q.status !== "APPROVED" && q.status !== "SENT")
+    if (!isBookableQuote(q.status, q.bookingId))
       return { success: false, error: "Approve the quotation before invoicing." };
     const contactId = q.contactId || link.contactId;
     if (!contactId)
@@ -388,7 +389,7 @@ export async function finalizeOneTapBlock(
       if (invId) await maybeConfirmBookingOnPayment(invId).catch(() => {});
       return { success: true, data: { bookingId: q.bookingId, alreadyBlocked: true } };
     }
-    if (q.status !== "APPROVED" && q.status !== "SENT")
+    if (!isBookableQuote(q.status, q.bookingId))
       return { success: false, error: "Only an approved quotation can block a slot." };
 
     const venueId = link.venueId || q.venueId;
@@ -408,7 +409,7 @@ export async function finalizeOneTapBlock(
 
     // Atomic claim so two concurrent finalizes can't both create a HOLD.
     const claim = await prisma.salesQuotation.updateMany({
-      where: { id: quotationId, bookingId: null, status: { in: ["APPROVED", "SENT"] } },
+      where: { id: quotationId, bookingId: null, status: { in: ["APPROVED", "SENT", "CONVERTED"] } },
       data: { slotBlockedAt: new Date() },
     });
     if (claim.count === 0) {
@@ -588,13 +589,13 @@ export async function finalizeOneTapBlock(
     try {
       await prisma.salesQuotation.update({
         where: { id: quotationId },
-        data: { bookingId, venueId, slotBlockedAt: new Date() },
+        data: { bookingId, venueId, slotBlockedAt: new Date(), status: "CONVERTED" },
       });
       await prisma.salesQuotationTransition.create({
         data: {
           quotationId,
           fromStatus: q.status,
-          toStatus: q.status,
+          toStatus: "CONVERTED",
           actorId: systemUserId,
           note: `Slot blocked via one-tap — ${SLOT_LABEL[slot]} (booking ${bookingNumber})`,
         },

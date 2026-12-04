@@ -127,7 +127,7 @@ export async function getSalesRevenueCollections(params: Params): Promise<Result
     const key: "advance" | "part" | "final" | null =
       /advance|booking|blocks the slot/.test(l) ? "advance"
       : /final|2 hour|last|balance/.test(l) ? "final"
-      : /part|60%|15 day/.test(l) ? "part"
+      : /part|50%|60%|15 day/.test(l) ? "part"
       : null;
     if (!key) continue;
     const b = milestones[key];
