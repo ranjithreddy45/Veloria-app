@@ -29,6 +29,7 @@
 // ============================================================
 
 import { Prisma } from "@prisma/client";
+import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 import type { SlaEscalationTier } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
@@ -200,7 +201,7 @@ export async function runSlaWarRoomEscalation(): Promise<SlaWarRoomEscalationRes
     const dueSoon = await prisma.lead.findMany({
       where: {
         deletedAt: null,
-        status: { in: ["NEW", "CONTACTED"] },
+        status: { in: SLA_WATCHED_STATUSES },
         firstRespondedAt: null,
         firstContactDue: { not: null, gt: now, lte: warnFloor },
         ...(alreadyWarned.size > 0
@@ -244,7 +245,7 @@ export async function runSlaWarRoomEscalation(): Promise<SlaWarRoomEscalationRes
     const breached = await prisma.lead.findMany({
       where: {
         deletedAt: null,
-        status: { in: ["NEW", "CONTACTED"] },
+        status: { in: SLA_WATCHED_STATUSES },
         firstRespondedAt: null,
         // Breached: due in the past, but more recent than the deep-breach floor.
         firstContactDue: { not: null, lt: now, gte: deepFloor },
@@ -293,7 +294,7 @@ export async function runSlaWarRoomEscalation(): Promise<SlaWarRoomEscalationRes
     const deepBreached = await prisma.lead.findMany({
       where: {
         deletedAt: null,
-        status: { in: ["NEW", "CONTACTED"] },
+        status: { in: SLA_WATCHED_STATUSES },
         firstRespondedAt: null,
         firstContactDue: { not: null, lt: deepCutoff },
         ...(alreadyAdminEscalated.size > 0

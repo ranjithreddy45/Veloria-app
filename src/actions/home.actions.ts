@@ -29,6 +29,7 @@
 // ============================================================
 
 import type { Prisma } from "@prisma/client";
+import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -113,7 +114,7 @@ export async function getHomeView(): Promise<HomeView | null> {
   // reads it: running = NEW/CONTACTED with no first response yet.
   const slaBase: Prisma.LeadWhereInput = {
     deletedAt: null,
-    status: { in: ["NEW", "CONTACTED"] },
+    status: { in: SLA_WATCHED_STATUSES },
     firstRespondedAt: null,
     ...leadScope,
   };
