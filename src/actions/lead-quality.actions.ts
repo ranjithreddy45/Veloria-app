@@ -5,6 +5,7 @@ import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-logger";
 import { revalidatePath } from "next/cache";
+import { leadHasClickId } from "@/lib/marketing/click-id";
 import type { LeadQuality } from "@prisma/client";
 
 // ============================================================
@@ -31,11 +32,7 @@ function isJunk(q: LeadQuality): boolean {
 
 /** Any Google click identifier present → the lead can be uploaded. */
 async function hasClickId(leadId: string): Promise<boolean> {
-  const a = await prisma.leadAttribution.findUnique({
-    where: { leadId },
-    select: { gclid: true, gbraid: true, wbraid: true },
-  });
-  return !!(a?.gclid || a?.gbraid || a?.wbraid);
+  return leadHasClickId(prisma, leadId);
 }
 
 export async function setLeadQuality(

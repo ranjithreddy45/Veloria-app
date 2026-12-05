@@ -63,6 +63,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { deleteLead, convertLeadToDeal, updateLeadStatus } from "@/actions/lead.actions";
+import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
 import {
   Select,
   SelectContent,
@@ -472,10 +473,17 @@ const ROW_STATUSES: Array<{ value: string; label: string }> = [
 function InlineStatusCell({ lead }: { lead: LeadWithContact }) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
+  const [wonOpen, setWonOpen] = React.useState(false);
   const { canUpdate } = useLeadPerms();
 
   async function onChange(next: string) {
     if (next === lead.status) return;
+    // Won needs the booking value — ask for it rather than send a change the
+    // server refuses.
+    if (next === "WON") {
+      setWonOpen(true);
+      return;
+    }
     setPending(true);
     try {
       const result = await updateLeadStatus(
@@ -499,6 +507,7 @@ function InlineStatusCell({ lead }: { lead: LeadWithContact }) {
   if (!canUpdate) return <LeadStatusPill status={lead.status} size="xs" />;
 
   return (
+    <>
     <Select value={lead.status} onValueChange={onChange} disabled={pending}>
       <SelectTrigger
         aria-label="Change status"
@@ -515,6 +524,13 @@ function InlineStatusCell({ lead }: { lead: LeadWithContact }) {
         ))}
       </SelectContent>
     </Select>
+    <MarkWonDialog
+      leadId={lead.id}
+      open={wonOpen}
+      onOpenChange={setWonOpen}
+      onWon={() => router.refresh()}
+    />
+    </>
   );
 }
 

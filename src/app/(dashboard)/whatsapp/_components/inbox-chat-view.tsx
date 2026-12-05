@@ -49,6 +49,7 @@ import {
   getWhatsAppTemplates,
 } from "@/actions/whatsapp.actions";
 import { createLead, updateLeadStatus, updateLead, getAssignableUsers } from "@/actions/lead.actions";
+import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
 import type { ConversationSummary } from "@/actions/whatsapp.actions";
 import type { LeadStatus } from "@prisma/client";
 
@@ -162,6 +163,7 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
   const [currentLeadStatus, setCurrentLeadStatus] = useState<string | undefined>(
     conversation.leadStatus
   );
+  const [wonOpen, setWonOpen] = useState(false);
   // Assignee state
   const [assigneeId, setAssigneeId] = useState<string | null>(conversation.assignedToId ?? null);
   const [assigneeName, setAssigneeName] = useState<string | null>(conversation.assignedToName ?? null);
@@ -299,6 +301,15 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
 
   // Handle status update
   async function handleStatusChange(newStatus: string) {
+    // "Customer" is Won, and Won needs the booking value: ask for it first.
+    if (newStatus === "WON") {
+      if (!conversation.leadId) {
+        toast.error("Create the lead first, then mark it Customer from here or the lead page.");
+        return;
+      }
+      setWonOpen(true);
+      return;
+    }
     // Optimistic UI update
     const previousStatus = currentLeadStatus;
     setCurrentLeadStatus(newStatus);
@@ -735,6 +746,14 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
           </div>
         )}
       </div>
+      {conversation.leadId && (
+        <MarkWonDialog
+          leadId={conversation.leadId}
+          open={wonOpen}
+          onOpenChange={setWonOpen}
+          onWon={() => setCurrentLeadStatus("WON")}
+        />
+      )}
     </div>
   );
 }
