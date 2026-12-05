@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { PackageIcon } from "lucide-react";
 
 import { listCatalogVendors, listPackageTemplates } from "@/actions/vendor-catalog.actions";
@@ -6,6 +7,7 @@ import { listVendorCategories } from "@/actions/vendor-category.actions";
 import { getVenues } from "@/actions/booking.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PackageBuilder } from "../_components/package-builder";
+import { getVendorAccess } from "../../_lib/vendor-access";
 
 export const metadata: Metadata = { title: "New package — Vendors & Packages" };
 
@@ -15,6 +17,8 @@ export default async function NewPackagePage({
   searchParams: Promise<{ vendorId?: string }>;
 }) {
   const { vendorId } = await searchParams;
+  // Saving needs vendors:create; don't let someone fill the builder only to be refused.
+  if (!(await getVendorAccess()).canCreate) redirect("/vendors");
   const [vendorsResult, categoriesResult, venuesResult, templates] = await Promise.all([
     listCatalogVendors({ pageSize: 200 }),
     listVendorCategories(),

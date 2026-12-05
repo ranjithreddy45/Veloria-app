@@ -10,6 +10,7 @@ import { ContactLinks } from "@/app/(guest)/_components/contact-links";
 import { PublicPay } from "./_components/public-pay";
 import { PayAmountPicker } from "./_components/pay-amount-picker";
 import { payPageInvoice } from "./pay-page-state";
+import { resolvePublicPayAmount } from "@/lib/payments/public-pay-amount";
 
 export const metadata: Metadata = {
   title: "Pay invoice — Veloria Grand",
@@ -17,7 +18,14 @@ export const metadata: Metadata = {
 };
 
 const inr = (n: number) =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
+  // Whole rupees, but keep the paise when there are any: the exact balance is
+  // what Razorpay charges, so the button must not show a rounded figure.
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(n);
 
 export default async function PayPage({
   params,
@@ -83,8 +91,16 @@ export default async function PayPage({
             // button only while money is owed on it.
             const { doc, docTitle, payable, closed } = payPageInvoice({ status: i.status, balanceDue: i.balanceDue });
             // Amount to collect: the link's suggested amount, clamped to the balance.
-            const suggested = amt ? Math.round(Number(amt)) : i.balanceDue;
-            const payAmount = Math.max(1, Math.min(i.balanceDue, Number.isFinite(suggested) ? suggested : i.balanceDue));
+            // Shown exactly as the order will charge it (resolvePublicPayAmount):
+            // a whole-rupee amount that would leave under Rs 1 owing is the full balance.
+            const suggested = amt ? Number(amt) : i.balanceDue;
+            const resolvedPay = resolvePublicPayAmount(
+              Number.isFinite(suggested) ? Math.min(suggested, i.balanceDue) : i.balanceDue,
+              i.balanceDue
+            );
+            const payAmount = resolvedPay.ok
+              ? resolvedPay.pay
+              : Math.max(1, Math.min(i.balanceDue, Math.round(Number.isFinite(suggested) ? suggested : i.balanceDue)));
 
             return (
               <>

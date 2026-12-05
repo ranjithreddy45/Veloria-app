@@ -134,6 +134,19 @@ export async function getPublicQuoteForPay(token: string): Promise<Result<Public
         showSocialProof: true,
         expiresAt: true,
         primaryQuotationId: true,
+        // Good-Better-Best links carry one QuoteTier row per priced option.
+        tiers: {
+          orderBy: { order: "asc" },
+          select: {
+            id: true,
+            quotationId: true,
+            displayName: true,
+            order: true,
+            grandTotal: true,
+            isRecommended: true,
+            isSelected: true,
+          },
+        },
       },
     });
     if (!link) return { success: false, error: "This link is not valid." };
@@ -190,6 +203,75 @@ export async function getPublicQuoteForPay(token: string): Promise<Result<Public
     // (multi-tier links are served by the tiers feature; this public payload
     // always carries at least one). Price comes ONLY from the frozen snapshot.
     const headlineTotal = result ? result.grandTotal : Number(link.grandTotal);
+
+    // Good-Better-Best link: show every published option side by side, each
+    // priced from its OWN frozen snapshot (selectTier invoices that same
+    // snapshot). This page used to project only the headline quote, so a
+    // published tier link showed the customer a single option.
+    if (link.tiers.length > 1) {
+      const tierQuotes = await prisma.salesQuotation.findMany({
+        where: { id: { in: link.tiers.map((t) => t.quotationId) } },
+        select: { id: true, inputsJson: true, outputsJson: true },
+      });
+      const byId = new Map(tierQuotes.map((q) => [q.id, q]));
+      const settled = paid || blocked;
+      const chosen = link.tiers.find((t) => t.isSelected);
+      // Once the advance is paid (or the slot blocked) only the chosen option is
+      // shown, as secured. Before that, a selection is just the last option the
+      // customer started paying for, not a secured date.
+      const shown = settled && chosen ? [chosen] : link.tiers;
+      const tiers: PublicQuoteView["tiers"] = [];
+      for (const t of shown) {
+        const r = resolveQuotationResult((byId.get(t.quotationId) ?? null) as PrimaryQuotationForView | null);
+        const total = r ? r.grandTotal : Number(t.grandTotal);
+        let advance = r?.paymentSchedule?.[0]?.amount ?? null;
+        if (t.quotationId === link.primaryQuotationId && link.payInvoiceId && link.payInvoiceId !== "__pending__") {
+          const fromInvoice = await computeAdvanceAmount(link.payInvoiceId);
+          if (fromInvoice > 0) advance = fromInvoice;
+        }
+        tiers.push({
+          id: t.id,
+          quotationId: t.quotationId,
+          displayName: t.displayName,
+          order: t.order,
+          grandTotal: total,
+          advanceAmount: advance ?? Math.round(total * 0.2),
+          isRecommended: t.isRecommended,
+          isSelected: settled && t.isSelected,
+          lines: r ? r.lines.map((l) => ({ sl: l.sl, particulars: l.particulars, plan: l.plan, amount: l.amount })) : [],
+          subtotal: r ? r.subtotal : total,
+          discountAmount: r ? r.discountAmount : 0,
+          tax: r ? r.tax : 0,
+          paymentSchedule: r
+            ? r.paymentSchedule.map((p) => ({ label: p.label, pct: p.pct, amount: p.amount, dueHint: p.dueHint }))
+            : [],
+        });
+      }
+      const headline = tiers.find((t) => t.isRecommended) ?? tiers[0];
+      return {
+        success: true,
+        data: {
+          token: link.token,
+          clientFirstName: firstName,
+          occasion: link.occasion,
+          eventDate: toUTCDateISO(link.eventDate),
+          slotLabel,
+          currency: link.currency || "INR",
+          grandTotal: headline?.grandTotal ?? headlineTotal,
+          tiers,
+          showSocialProof: link.showSocialProof,
+          paid,
+          blocked,
+          eventType: link.occasion,
+          venueId: link.venueId,
+          guestCount,
+          venueName,
+          notes,
+          needsDateConfirmation: !link.venueId || !link.eventDate,
+        },
+      };
+    }
+
     const tier: PublicQuoteView["tiers"][number] = {
       id: link.primaryQuotationId ?? link.token,
       quotationId: link.primaryQuotationId ?? "",
@@ -229,6 +311,7 @@ export async function getPublicQuoteForPay(token: string): Promise<Result<Public
         guestCount,
         venueName,
         notes,
+        needsDateConfirmation: !link.venueId || !link.eventDate,
       },
     };
   } catch (e) {
@@ -253,8 +336,12 @@ export async function getPublicSlotScarcity(token: string): Promise<Result<Publi
     const expired = !!link.expiresAt && link.expiresAt.getTime() < Date.now();
     if (link.status !== "ACTIVE" || expired)
       return { success: false, error: "This quote link is no longer available." };
+    // No hall or no event date on the quote: there is no slot to check. This
+    // used to answer "slot not free", so the customer saw a disabled "This slot
+    // was just taken" button. Report it as unavailable instead; the page asks
+    // the customer to confirm their date with us (needsDateConfirmation).
     if (!link.venueId || !link.eventDate)
-      return { success: true, data: { chips: [], message: null, selectedSlotFree: false } };
+      return { success: false, error: "The date for this quote isn't fixed yet." };
 
     const cells = await publicSlotScarcity(link.venueId, link.eventDate);
     // Partial slots only (FULL_DAY is a different sell unit) drive scarcity copy.
@@ -307,12 +394,19 @@ export async function startOneTapAdvance(
 
     const link = await prisma.quoteShareLink.findUnique({
       where: { token },
-      select: { id: true, status: true, payInvoiceId: true, expiresAt: true },
+      select: { id: true, status: true, payInvoiceId: true, expiresAt: true, venueId: true, eventDate: true },
     });
     if (!link) return { success: false, error: "This link is not valid." };
     const expired = !!link.expiresAt && link.expiresAt.getTime() < Date.now();
     if (link.status !== "ACTIVE" || expired)
       return { success: false, error: "This quote link has expired or is no longer available." };
+    // Never take an advance that can't block anything: the slot block after
+    // payment needs a hall and a date (finalizeOneTapBlock refuses without them).
+    if (!link.venueId || !link.eventDate)
+      return {
+        success: false,
+        error: "Your hall and date aren't confirmed on this quote yet. Please contact us to confirm them before paying.",
+      };
 
     // Already paid → nothing to start.
     if (await isInvoicePaid(link.payInvoiceId))

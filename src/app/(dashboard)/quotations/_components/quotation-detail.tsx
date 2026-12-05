@@ -254,7 +254,7 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
               onClick={() => {
                 if (
                   !confirm(
-                    "Reopen this quotation for editing? It returns to Draft and must be re-approved. An invoice or blocked slot already raised from it is NOT changed — adjust those on the invoice/booking."
+                    "Reopen this quotation for editing? It returns to Draft and must be re-approved. The customer's quote link stops working until you share it again after re-approval (a link they already paid on stays). An invoice or blocked slot already raised from it is NOT changed — adjust those on the invoice/booking."
                   )
                 )
                   return;

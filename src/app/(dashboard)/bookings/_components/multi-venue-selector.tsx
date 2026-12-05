@@ -32,6 +32,7 @@ import {
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
 import { getCoordinatedSchedule } from "@/actions/multi-venue.actions";
+import { pickedDayToUtc } from "./picked-day";
 
 // ============================================================
 // Types
@@ -171,7 +172,7 @@ export function MultiVenueSelector({
 
     setIsCheckingAvailability(true);
     try {
-      const result = await getCoordinatedSchedule(selectedVenueIds, checkDate);
+      const result = await getCoordinatedSchedule(selectedVenueIds, pickedDayToUtc(checkDate));
       if (result.success) {
         setSchedule(result.data as VenueSchedule[]);
       } else {

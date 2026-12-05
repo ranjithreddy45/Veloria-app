@@ -135,6 +135,68 @@ export async function logCall(data: LogCallInput) {
 }
 
 // ============================================================
+// Contact picker for "Log Call" — find a contact by name or phone.
+// Gated on the same permission as logCall: whoever may log a call against a
+// contact may find that contact to log it against. Returns only what the
+// picker needs to tell people apart (name, phone, company).
+// ============================================================
+
+export async function searchContactsForCall(query: string) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    const role = (session.user as { role?: string }).role ?? "";
+    if (!hasPermission(role, "communications:create")) {
+      return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    const q = (query ?? "").trim().slice(0, 100);
+    if (q.length < 2) return { success: true as const, data: [] };
+
+    // Every word must match some field, so "Ravi Kumar" finds first+last name.
+    const tokens = q.split(/\s+/).filter(Boolean).slice(0, 4);
+    const digits = q.replace(/\D/g, "");
+    const tokenMatch = (t: string): Prisma.ContactWhereInput => ({
+      OR: [
+        { firstName: { contains: t, mode: "insensitive" } },
+        { lastName: { contains: t, mode: "insensitive" } },
+        { phone: { contains: t } },
+        { email: { contains: t, mode: "insensitive" } },
+        { company: { contains: t, mode: "insensitive" } },
+      ],
+    });
+    const contacts = await prisma.contact.findMany({
+      where: {
+        deletedAt: null,
+        OR: [
+          { AND: tokens.map(tokenMatch) },
+          // A phone typed with spaces/dashes ("98450 12345") still matches.
+          ...(digits.length >= 5 ? [{ phone: { contains: digits } }] : []),
+        ],
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 10,
+      select: { id: true, firstName: true, lastName: true, phone: true, company: true },
+    });
+
+    return {
+      success: true as const,
+      data: contacts.map((c) => ({
+        id: c.id,
+        name: [c.firstName, c.lastName].filter(Boolean).join(" ").trim() || "Unnamed contact",
+        phone: c.phone,
+        company: c.company,
+      })),
+    };
+  } catch (error) {
+    console.error("[SEARCH_CONTACTS_FOR_CALL_ERROR]", error);
+    return { success: false as const, error: "Could not search contacts" };
+  }
+}
+
+// ============================================================
 // Get Call Logs (Paginated + Filtered)
 // ============================================================
 

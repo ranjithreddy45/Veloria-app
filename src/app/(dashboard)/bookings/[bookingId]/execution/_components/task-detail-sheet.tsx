@@ -45,6 +45,7 @@ import {
   startTask,
   completeTask,
   blockTask,
+  resumeTask,
   approveTask,
   addTaskProof,
   addExecutionChecklist,
@@ -145,6 +146,18 @@ export function TaskDetailSheet({
         router.refresh();
       } else {
         toast.error(result.error ?? "Failed to block task.");
+      }
+    });
+  }
+
+  function handleResume() {
+    startTransition(async () => {
+      const result = await resumeTask(task.id);
+      if (result.success) {
+        toast.success("Task resumed.");
+        router.refresh();
+      } else {
+        toast.error(result.error ?? "Failed to resume task.");
       }
     });
   }
@@ -721,6 +734,16 @@ export function TaskDetailSheet({
                   </div>
                 )}
               </>
+            )}
+            {(task.status === "BLOCKED" || task.status === "DELAYED") && (
+              <Button size="sm" onClick={handleResume} disabled={isPending}>
+                {isPending ? (
+                  <Loader2Icon className="mr-1 size-4 animate-spin" />
+                ) : (
+                  <PlayIcon className="mr-1 size-4" />
+                )}
+                Resume Task
+              </Button>
             )}
           </div>
         </div>

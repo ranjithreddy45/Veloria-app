@@ -10,7 +10,7 @@
 import * as React from "react";
 import { format } from "date-fns";
 import { FacetFilterRail, type FacetDef } from "@/components/shared/facet-filter-rail";
-import { InvoicesTable, type InvoiceRow } from "./invoices-table";
+import { InvoicesTable, type InvoiceRow, type InvoiceRowActions } from "./invoices-table";
 
 const STATUS_LABEL: Record<string, string> = {
   DRAFT: "Draft",
@@ -22,7 +22,7 @@ const STATUS_LABEL: Record<string, string> = {
   REFUNDED: "Refunded",
 };
 
-export function InvoicesView({ data }: { data: InvoiceRow[] }) {
+export function InvoicesView({ data, actions }: { data: InvoiceRow[]; actions?: InvoiceRowActions }) {
   const [filtered, setFiltered] = React.useState<InvoiceRow[]>(data);
 
   const facets = React.useMemo<FacetDef<InvoiceRow>[]>(
@@ -52,7 +52,7 @@ export function InvoicesView({ data }: { data: InvoiceRow[] }) {
         onChange={setFiltered}
       />
       <div className="min-w-0 flex-1">
-        <InvoicesTable data={filtered} />
+        <InvoicesTable data={filtered} actions={actions} />
       </div>
     </div>
   );

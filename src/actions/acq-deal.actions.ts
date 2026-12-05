@@ -589,12 +589,22 @@ export async function transitionAcqDeal(
 
   // (b) entry guards
   const photoCount = deal.attachments.filter((a) => a.kind === "PHOTO").length;
-  const hasGpa = deal.attachments.some((a) => a.kind === "GPA");
+  // A GPA counts whether it was added as a GPA attachment (Documents) or saved
+  // through the contract card's "Upload GPA" (older uploads only set the column).
+  const hasGpa = !!deal.gpaDocumentUrl || deal.attachments.some((a) => a.kind === "GPA");
   const hasAgreement = deal.attachments.some((a) => a.kind === "AGREEMENT");
   const cfg = await getAcqConfig();
 
   // fields set during the transition
   const data: Record<string, unknown> = { stage: toStage };
+
+  // Back from Contract Sent to Negotiation re-opens the commercials, so a
+  // contract signed on the old terms must be signed again: drop SIGNED here.
+  // (Contract Sent below keeps SIGNED only for a deal that is entering it with
+  // a signed scan already uploaded from BD > Contracts.)
+  if (toStage === "NEGOTIATION" && from === "CONTRACT_SENT" && deal.contractStatus === "SIGNED") {
+    data.contractStatus = "SENT";
+  }
 
   switch (toStage) {
     case "EVALUATION_COMPLETED": {
@@ -646,7 +656,11 @@ export async function transitionAcqDeal(
       if (needsApproval && !deal.bdHeadApprovedById) {
         return { success: false, error: "Below-floor / short lock-in deal needs BD Head approval before the contract can be sent.", code: 422 };
       }
-      data.contractStatus = "SENT";
+      // Never downgrade a contract that was already signed (e.g. the signed
+      // scan was uploaded in BD > Contracts while the deal sat at Negotiation):
+      // overwriting SIGNED with SENT would make the very next step (Signed)
+      // refuse with "Mark the contract status SIGNED first".
+      if (deal.contractStatus !== "SIGNED") data.contractStatus = "SENT";
       break;
     }
     case "SIGNED": {
@@ -695,7 +709,7 @@ export async function transitionAcqDeal(
       if (Number(deal.projectedFeeValue) >= cfg.LARGE_DEAL_SIGNOFF_VALUE && !deal.largeDealSignoffById) {
         return {
           success: false,
-          error: `Deals at or above ₹${(cfg.LARGE_DEAL_SIGNOFF_VALUE / 100000).toFixed(1)}L need BD Head sign-off before they can be marked Won.`,
+          error: `Deals at or above ₹${(cfg.LARGE_DEAL_SIGNOFF_VALUE / 100000).toFixed(1)}L need BD Head sign-off before they can be marked Won. A BD Head can sign off from the deal's Overview (Large-deal sign-off).`,
           code: 422,
         };
       }

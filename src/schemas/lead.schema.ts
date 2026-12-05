@@ -86,3 +86,29 @@ export const leadSchema = z.object({
 });
 
 export type LeadInput = z.infer<typeof leadSchema>;
+
+// ============================================================
+// Edit schema — the Edit Lead form.
+// ------------------------------------------------------------
+// "Not in the past" is a rule for NEW leads. Every lead's event date passes
+// eventually, and an old or imported lead still has to be editable (owner,
+// notes, phone…) without faking a future date. The server's updateLead keeps
+// its own guard (no event date before the lead was created).
+// Slot is free text here so an imported value ("Full day", "Evening") never
+// blocks a save; the form still only offers Lunch / Dinner.
+// ============================================================
+
+export const leadEditSchema = leadSchema.extend({
+  eventDate: z.coerce.date().optional().nullable(),
+  slot: z.string().max(50).optional().or(z.literal("")),
+});
+
+/** Canonical form slot for a stored value: "lunch"/"afternoon" → Lunch,
+ *  "dinner"/"evening" → Dinner, anything else kept as stored (trimmed). */
+export function normalizeLeadSlot(slot: string | null | undefined): string {
+  const raw = (slot ?? "").trim();
+  const v = raw.toLowerCase();
+  if (v === "lunch" || v === "afternoon") return "Lunch";
+  if (v === "dinner" || v === "evening") return "Dinner";
+  return raw;
+}

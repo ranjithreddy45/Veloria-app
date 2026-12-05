@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import {
@@ -196,6 +196,12 @@ export function OperationsView({
   const [operation, setOperation] = useState<OperationData | null>(
     initialOperation
   );
+  // The staff/vendor actions revalidate this page, which sends a fresh
+  // `operation` prop. useState ignores a changed initial value, so copy it in
+  // — otherwise new/removed assignments never show and a retry errors.
+  useEffect(() => {
+    setOperation(initialOperation);
+  }, [initialOperation]);
 
   // ----------------------------------------------------------
   // Create Operation

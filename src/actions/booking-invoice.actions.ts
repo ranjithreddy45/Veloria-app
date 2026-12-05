@@ -4,7 +4,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
-import { coarseContactWhere, matchesContactKey } from "@/lib/dedup";
+import { resolveQuotationContact } from "@/lib/sales/resolve-quotation-contact";
 import { createInvoice, createInstallmentPlan } from "@/actions/invoice.actions";
 import {
   computeQuotation,
@@ -17,56 +17,6 @@ import {
 } from "@/lib/sales/quotation-calc";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
-
-/**
- * Resolve the customer for a quotation that was built without one linked:
- * 1. the linked lead's contact, else
- * 2. an existing contact matched by normalized phone/email (same rule as the
- *    rest of the app's dedup), else
- * 3. a new contact created from the quote's client name/phone/email.
- * Returns null only when the quote has no phone AND no email to work from.
- */
-async function resolveQuotationContact(q: {
-  leadId: string | null;
-  clientName: string | null;
-  clientPhone: string | null;
-  clientEmail: string | null;
-}): Promise<string | null> {
-  if (q.leadId) {
-    const lead = await prisma.lead.findUnique({
-      where: { id: q.leadId },
-      select: { contactId: true },
-    });
-    if (lead?.contactId) return lead.contactId;
-  }
-  const phone = q.clientPhone?.trim() || null;
-  const email = q.clientEmail?.trim() || null;
-  if (!phone && !email) return null;
-
-  const coarse = coarseContactWhere(email, phone);
-  if (coarse) {
-    const candidates = await prisma.contact.findMany({
-      where: { AND: [{ deletedAt: null }, coarse] },
-      select: { id: true, email: true, phone: true },
-      take: 25,
-    });
-    const matched = matchesContactKey(candidates, email, phone);
-    if (matched.length > 0) return matched[0].id;
-  }
-
-  const nameParts = (q.clientName?.trim() || "Customer").split(/\s+/);
-  const created = await prisma.contact.create({
-    data: {
-      firstName: nameParts[0] || "Customer",
-      lastName: nameParts.slice(1).join(" ") || "",
-      phone,
-      email,
-      enquirySource: "DIRECT",
-    },
-    select: { id: true },
-  });
-  return created.id;
-}
 
 async function requireUser() {
   const session = await auth();
@@ -119,8 +69,23 @@ export async function createBookingInvoiceFromQuotation(
   }
   const PENDING = "__pending__";
   // A real invoice already exists (the sentinel doesn't count — see below).
-  if (q.invoiceId && q.invoiceId !== PENDING)
-    return { success: false, error: "An invoice already exists for this quotation." };
+  // A CANCELLED (or deleted) one doesn't count either: cancelling the advance
+  // proforma used to strand the quote — this refused a new one, the slot card
+  // pointed at the dead invoice and the customer's link couldn't take payment.
+  // Unlink it here and raise a fresh proforma.
+  if (q.invoiceId && q.invoiceId !== PENDING) {
+    const existing = await prisma.invoice.findUnique({
+      where: { id: q.invoiceId },
+      select: { status: true },
+    });
+    if (existing && existing.status !== "CANCELLED")
+      return { success: false, error: "An invoice already exists for this quotation." };
+    const deadId = q.invoiceId;
+    await prisma.salesQuotation.updateMany({ where: { id: quotationId, invoiceId: deadId }, data: { invoiceId: null } });
+    await prisma.quoteShareLink
+      .updateMany({ where: { payInvoiceId: deadId }, data: { payInvoiceId: null, paymentLinkUrl: null } })
+      .catch(() => {});
+  }
 
   // Atomically CLAIM the quotation so two concurrent clicks can't both create
   // an invoice. Only the writer that flips invoiceId→sentinel proceeds. We also

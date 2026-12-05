@@ -296,7 +296,9 @@ export async function getConversationsList(search?: string) {
           {
             OR: [
               { whatsappMessages: { some: {} } },
-              { leads: { some: { status: { notIn: ["WON", "LOST"] } } } },
+              // Trashed leads don't count: a contact whose only open lead
+              // is in the Trash is not an active lead.
+              { leads: { some: { deletedAt: null, status: { notIn: ["WON", "LOST"] } } } },
             ],
           },
           ...(search
@@ -319,6 +321,9 @@ export async function getConversationsList(search?: string) {
         phone: true,
         createdAt: true,
         leads: {
+          // Skip trashed leads: every lead action refuses them ("Lead not
+          // found"), so the inbox must act on the newest LIVE lead.
+          where: { deletedAt: null },
           take: 1,
           orderBy: { createdAt: "desc" },
           select: {

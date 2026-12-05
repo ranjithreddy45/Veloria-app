@@ -7,7 +7,7 @@ import {
   AlertTriangleIcon,
 } from "lucide-react";
 import { auth } from "@/../auth";
-import { getInvoices } from "@/actions/invoice.actions";
+import { getInvoices, getInvoiceListTotals } from "@/actions/invoice.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { QuickActions, type QuickActionSpec } from "@/components/ui/quick-actions";
 import { PageHelp } from "@/lib/page-help";
@@ -19,6 +19,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { formatINR } from "@/lib/utils";
 import { bookingBalance, isIssuedInvoice } from "@/lib/finance/issued-invoices";
 import { InvoicesView } from "./_components/invoices-view";
+import { FullSearchForm } from "../payments/_components/full-search-form";
+import { draftInvoiceRights } from "@/lib/payments/draft-invoice-access";
 import type { InvoiceRow } from "./_components/invoices-table";
 
 export const metadata = {
@@ -28,23 +30,46 @@ export const metadata = {
 const num = (v: InvoiceRow["totalAmount"]): number =>
   Number(typeof v === "object" && v !== null ? v.toString() : v) || 0;
 
-export default async function InvoicesPage() {
-  const [result, session] = await Promise.all([getInvoices(), auth()]);
+// The list loads this many of the newest invoices; older ones are reached with
+// the full search (?q=), and the headline tiles are summed on the server.
+const LIST_LIMIT = 500;
+
+export default async function InvoicesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const { q } = await searchParams;
+  const query = (q ?? "").trim().slice(0, 100);
+  const [result, session, totalsResult] = await Promise.all([
+    getInvoices({ limit: LIST_LIMIT, search: query || undefined }),
+    auth(),
+    getInvoiceListTotals(),
+  ]);
 
   const invoices: InvoiceRow[] = result.success ? result.data?.data ?? [] : [];
+  const matching = result.success ? result.data?.total ?? invoices.length : invoices.length;
 
   // Finance's shared rules (src/lib/finance/issued-invoices.ts), the ones the
   // booking page, the portal and the customer app use: invoiced counts billed
   // invoices (not an unsent draft or a void cancelled one), and outstanding is
   // the balance of invoices still owed, so a fully refunded invoice, whose
   // stored balanceDue is back to its total, is not outstanding.
+  // Summed over every invoice on the server (getInvoiceListTotals, same rules);
+  // the row sums below are only the fallback if that query fails.
   const billed = invoices.filter((i) => isIssuedInvoice(i.status));
-  const totalInvoiced = billed.reduce((s, i) => s + num(i.totalAmount), 0);
-  const outstanding = bookingBalance(
-    invoices.map((i) => ({ status: i.status, balanceDue: num(i.balanceDue) }))
-  ).balanceDue;
-  const paid = invoices.reduce((s, i) => s + num(i.paidAmount), 0);
-  const overdueCount = invoices.filter((i) => i.status === "OVERDUE").length;
+  const t = totalsResult.success
+    ? totalsResult.data
+    : {
+        totalInvoiced: billed.reduce((s, i) => s + num(i.totalAmount), 0),
+        billedCount: billed.length,
+        outstanding: bookingBalance(
+          invoices.map((i) => ({ status: i.status, balanceDue: num(i.balanceDue) }))
+        ).balanceDue,
+        paid: invoices.reduce((s, i) => s + num(i.paidAmount), 0),
+        overdueCount: invoices.filter((i) => i.status === "OVERDUE").length,
+      };
+  const { totalInvoiced, outstanding, paid, overdueCount, billedCount } = t;
 
   // The page's one action: its create, gated on the permission createInvoice
   // enforces. Payments and bookings are reached from the sidebar.
@@ -72,8 +97,8 @@ export default async function InvoicesPage() {
         eyebrow={
           <span>
             FINANCE ·{" "}
-            <span className="numeric">{invoices.length}</span> invoice
-            {invoices.length === 1 ? "" : "s"} ·{" "}
+            <span className="numeric">{matching}</span> invoice
+            {matching === 1 ? "" : "s"} ·{" "}
             <span className="numeric">{formatINR(outstanding)}</span> outstanding
           </span>
         }
@@ -83,7 +108,18 @@ export default async function InvoicesPage() {
         actions={<QuickActions actions={actions} />}
       />
 
-      {invoices.length === 0 ? (
+      {(query || matching > invoices.length) && (
+        <FullSearchForm
+          action="/invoices"
+          query={query}
+          shown={invoices.length}
+          total={matching}
+          noun="invoices"
+          placeholder="Invoice no. or customer"
+        />
+      )}
+
+      {invoices.length === 0 && !query ? (
         <div className="animate-rise-in animate-stagger-1 rounded-[22px] border border-dashed bg-card/40">
           <EmptyState
             icon={<ReceiptIndianRupeeIcon className="size-6" />}
@@ -113,7 +149,7 @@ export default async function InvoicesPage() {
               value={<span className="numeric">{formatINR(totalInvoiced)}</span>}
               accent="indigo"
               icon={<ReceiptIndianRupeeIcon className="size-4" />}
-              sub={`${billed.length} billed invoice${billed.length === 1 ? "" : "s"}`}
+              sub={`${billedCount} billed invoice${billedCount === 1 ? "" : "s"}`}
             />
             <StatTile
               label="Outstanding"
@@ -139,7 +175,13 @@ export default async function InvoicesPage() {
           </div>
 
           <div className="animate-rise-in animate-stagger-2">
-            <InvoicesView data={invoices} />
+            <InvoicesView
+              data={invoices}
+              actions={{
+                rights: draftInvoiceRights(session?.user?.role ?? "", session?.user?.id),
+                canSend: hasPermission(session?.user?.role ?? "", "invoices:send"),
+              }}
+            />
           </div>
         </>
       )}

@@ -14,6 +14,7 @@ import {
   startTask,
   completeTask,
   blockTask,
+  resumeTask,
 } from "@/actions/execution-task.actions";
 import {
   AlertTriangleIcon,
@@ -77,6 +78,18 @@ export function ExecutionTaskCard({ task, bookingId }: ExecutionTaskCardProps) {
         router.refresh();
       } else {
         toast.error(result.error ?? "Failed to complete task.");
+      }
+    });
+  }
+
+  function handleResume() {
+    startTransition(async () => {
+      const result = await resumeTask(task.id);
+      if (result.success) {
+        toast.success("Task resumed.");
+        router.refresh();
+      } else {
+        toast.error(result.error ?? "Failed to resume task.");
       }
     });
   }
@@ -251,6 +264,22 @@ export function ExecutionTaskCard({ task, bookingId }: ExecutionTaskCardProps) {
                   Block
                 </Button>
               </>
+            )}
+            {(task.status === "BLOCKED" || task.status === "DELAYED") && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleResume}
+                disabled={isPending}
+                className="h-7 px-2 text-xs"
+              >
+                {isPending ? (
+                  <Loader2Icon className="size-3 animate-spin" />
+                ) : (
+                  <PlayIcon className="mr-0.5 size-3" />
+                )}
+                Resume
+              </Button>
             )}
           </div>
         </div>

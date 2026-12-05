@@ -41,6 +41,7 @@ import { getSystemUserId } from "@/lib/lead-capture";
 import { findLapsedHoldIds, releaseLapsedHoldsForSlot } from "@/lib/holds/release-lapsed-holds";
 import { withoutLapsedHolds } from "@/lib/holds/slot-occupancy";
 import { alertOneTapPaidSlotTaken } from "@/lib/holds/paid-without-slot";
+import { resolveQuotationContact } from "@/lib/sales/resolve-quotation-contact";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -113,31 +114,87 @@ export async function ensureProformaForShareLink(
     if (!link.primaryQuotationId)
       return { success: false, error: "This link has no quotation to invoice." };
 
-    // Already wired → reuse (idempotent). Re-read the advance from the plan.
-    if (link.payInvoiceId && link.payInvoiceId !== PENDING) {
-      const advance = await firstInstallmentAmount(link.payInvoiceId);
-      return { success: true, data: { invoiceId: link.payInvoiceId, advanceAmount: advance } };
-    }
-
     const quotationId = link.primaryQuotationId;
     const q = await prisma.salesQuotation.findUnique({ where: { id: quotationId } });
     if (!q) return { success: false, error: "Quotation not found." };
-    if (!isBookableQuote(q.status, q.bookingId))
-      return { success: false, error: "Approve the quotation before invoicing." };
-    const contactId = q.contactId || link.contactId;
-    if (!contactId)
-      return { success: false, error: "Link a customer to the quotation first." };
+    // Checked BEFORE reusing an existing invoice: a quote reopened for editing
+    // kept its proforma, so the customer could pay the advance on a DRAFT and the
+    // slot block then refused it (paid, nothing held). A quote that already has
+    // its slot blocked stays payable — later installments go on the same invoice.
+    if (!q.bookingId && !isBookableQuote(q.status, q.bookingId))
+      return {
+        success: false,
+        error: "This quote is being updated and can't be paid right now. Please contact us for the latest version.",
+      };
+
+    // A CANCELLED (or deleted) proforma is dead: it can't take a payment, so
+    // reusing it left the customer's Pay button failing forever. Unlink it from
+    // the link and the quote, then raise a fresh one below.
+    let payInvoiceId = link.payInvoiceId && link.payInvoiceId !== PENDING ? link.payInvoiceId : null;
+    if (payInvoiceId && !(await isUsableInvoice(payInvoiceId))) {
+      await unlinkDeadInvoice(payInvoiceId);
+      payInvoiceId = null;
+    }
+    let quoteInvoiceId = q.invoiceId && q.invoiceId !== PENDING ? q.invoiceId : null;
+    if (quoteInvoiceId && quoteInvoiceId !== payInvoiceId && !(await isUsableInvoice(quoteInvoiceId))) {
+      await unlinkDeadInvoice(quoteInvoiceId);
+      quoteInvoiceId = null;
+    }
+
+    // Already wired → reuse (idempotent). Re-read the advance from the plan.
+    if (payInvoiceId) {
+      const advance = await firstInstallmentAmount(payInvoiceId);
+      return { success: true, data: { invoiceId: payInvoiceId, advanceAmount: advance } };
+    }
 
     // Reuse an already-built invoice on the quotation if present (the rep may
     // have invoiced it via the internal flow).
-    if (q.invoiceId && q.invoiceId !== PENDING) {
-      const advance = await firstInstallmentAmount(q.invoiceId);
+    if (quoteInvoiceId) {
+      // A quote re-priced after its proforma was raised (reopen → edit →
+      // re-approve) still points at the OLD invoice. Charging its advance would
+      // take the old amount against the new quote, so an unpaid proforma whose
+      // total no longer matches is refused; the rep cancels it (Invoice →
+      // Request cancellation, which unlinks it) and shares again.
+      const inv = await prisma.invoice.findUnique({
+        where: { id: quoteInvoiceId },
+        select: { totalAmount: true, paidAmount: true },
+      });
+      if (
+        inv &&
+        !q.bookingId &&
+        Number(inv.paidAmount) <= 0 &&
+        Math.abs(Number(inv.totalAmount) - Number(q.grandTotal)) > 1
+      ) {
+        return {
+          success: false,
+          error: "This quote was updated after its advance invoice was made. Please contact us for an updated payment link.",
+        };
+      }
+      const advance = await firstInstallmentAmount(quoteInvoiceId);
       await prisma.quoteShareLink.update({
         where: { id: shareLinkId },
-        data: { payInvoiceId: q.invoiceId },
+        data: { payInvoiceId: quoteInvoiceId },
       });
-      return { success: true, data: { invoiceId: q.invoiceId, advanceAmount: advance } };
+      return { success: true, data: { invoiceId: quoteInvoiceId, advanceAmount: advance } };
     }
+
+    // No customer linked (the rep typed the client in instead of picking a
+    // lead): resolve one the same way the rep's "Generate proforma" does — the
+    // lead's contact, a phone/email match, or a new contact from the quote's
+    // client details — instead of failing every Pay tap with no way to fix it.
+    let resolvedContactId = q.contactId || link.contactId;
+    if (!resolvedContactId) {
+      resolvedContactId = await resolveQuotationContact(q);
+      if (!resolvedContactId)
+        return {
+          success: false,
+          error: "We need your phone number to prepare this booking. Please contact us to complete it.",
+        };
+      await prisma.salesQuotation
+        .update({ where: { id: quotationId }, data: { contactId: resolvedContactId } })
+        .catch(() => {});
+    }
+    const contactId: string = resolvedContactId;
 
     // Atomic CLAIM (same sentinel the internal action uses) so concurrent taps
     // can't mint two proformas. Reclaim a stale (>5 min) sentinel from a crash.
@@ -305,6 +362,21 @@ export async function ensureProformaForShareLink(
     console.error("[ENSURE_PROFORMA_OUTER_ERROR]", e);
     return { success: false, error: "Could not prepare your booking. Please try again." };
   }
+}
+
+/** False for a CANCELLED or missing invoice — one that can never take a payment. */
+async function isUsableInvoice(invoiceId: string): Promise<boolean> {
+  const inv = await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { status: true } });
+  return !!inv && inv.status !== "CANCELLED";
+}
+
+/** Detach a dead invoice from every quotation and share link still pointing at it. */
+async function unlinkDeadInvoice(invoiceId: string): Promise<void> {
+  await prisma.salesQuotation.updateMany({ where: { invoiceId }, data: { invoiceId: null } });
+  await prisma.quoteShareLink.updateMany({
+    where: { payInvoiceId: invoiceId },
+    data: { payInvoiceId: null, paymentLinkUrl: null },
+  });
 }
 
 /** First (booking-advance) installment amount in rupees; falls back to 20% of total. */

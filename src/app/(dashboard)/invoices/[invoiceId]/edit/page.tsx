@@ -4,7 +4,9 @@ import {
   getContacts,
   getBookingsForInvoice,
 } from "@/actions/invoice.actions";
+import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
+import { draftInvoiceRights, mayEditDraft } from "@/lib/payments/draft-invoice-access";
 import { InvoiceForm } from "../../_components/invoice-form";
 
 export const metadata = {
@@ -33,6 +35,13 @@ export default async function EditInvoicePage({
   const invoice = invoiceResult.data;
 
   if (invoice.status !== "DRAFT") {
+    redirect(`/invoices/${invoiceId}`);
+  }
+
+  // Same rule updateInvoice applies: Finance edits any draft, the creator
+  // edits their own. Anyone else would only meet a refusal on Save.
+  const session = await auth();
+  if (!mayEditDraft(draftInvoiceRights((session?.user?.role as string) ?? "", session?.user?.id), invoice)) {
     redirect(`/invoices/${invoiceId}`);
   }
 

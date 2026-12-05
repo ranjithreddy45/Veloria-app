@@ -10,7 +10,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { CalendarIcon, ChevronsUpDownIcon, CheckIcon, Loader2Icon } from "lucide-react";
-import { leadSchema, type LeadInput } from "@/schemas/lead.schema";
+import { leadSchema, leadEditSchema, normalizeLeadSlot, type LeadInput } from "@/schemas/lead.schema";
 import { createLead, updateLead } from "@/actions/lead.actions";
 import { LeadImagesField } from "./lead-images-field";
 import { getDaySlotAvailability } from "@/actions/quotation-booking.actions";
@@ -115,11 +115,16 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
   const [images, setImages] = React.useState<string[]>(lead?.images ?? []);
 
   const isEditing = !!lead;
+  // An imported slot that isn't Lunch/Dinner ("Full day") is kept and shown as
+  // its own option on edit, so it neither blocks the save nor gets wiped.
+  const storedSlot = normalizeLeadSlot(lead?.slot);
+  const extraSlotOption = storedSlot && storedSlot !== "Lunch" && storedSlot !== "Dinner" ? storedSlot : null;
   const preselectedContactId = lead?.contactId ?? searchParams.get("contactId") ?? "";
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const form = useForm<LeadInput>({
-    resolver: zodResolver(leadSchema) as any,
+    // Edit skips the "event date can't be in the past" rule — see leadEditSchema.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    resolver:zodResolver(isEditing ? leadEditSchema : leadSchema) as any,
     defaultValues: {
       title: lead?.title ?? "",
       contactId: preselectedContactId,
@@ -131,7 +136,7 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
       preferredVenueId: lead?.preferredVenueId ?? "",
       area: lead?.area ?? "",
       assignedToId: lead?.assignedToId ?? "",
-      slot: (lead?.slot ?? "") as LeadInput["slot"],
+      slot: storedSlot as LeadInput["slot"],
       vegNonVeg: (lead?.vegNonVeg ?? "") as LeadInput["vegNonVeg"],
       perPlateBudget: lead?.perPlateBudget ?? null,
       description: lead?.description ?? "",
@@ -379,12 +384,25 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
                         mode="single"
                         selected={field.value ? new Date(field.value) : undefined}
                         onSelect={field.onChange}
-                        disabled={(date) =>
-                          date < new Date(new Date().setHours(0, 0, 0, 0))
+                        disabled={
+                          isEditing
+                            ? undefined
+                            : (date) => date < new Date(new Date().setHours(0, 0, 0, 0))
                         }
                       />
                     </PopoverContent>
                   </Popover>
+                  {field.value && (
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      className="h-auto self-start p-0 text-xs text-muted-foreground"
+                      onClick={() => field.onChange(null)}
+                    >
+                      Clear date
+                    </Button>
+                  )}
                   <FormMessage />
                 </FormItem>
               )}
@@ -515,6 +533,9 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
                     <SelectContent>
                       <SelectItem value="Lunch">Lunch</SelectItem>
                       <SelectItem value="Dinner">Dinner</SelectItem>
+                      {extraSlotOption && (
+                        <SelectItem value={extraSlotOption}>{extraSlotOption}</SelectItem>
+                      )}
                     </SelectContent>
                   </Select>
                   <FormMessage />

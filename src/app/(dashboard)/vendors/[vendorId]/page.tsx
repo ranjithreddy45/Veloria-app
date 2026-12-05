@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { VendorDetail } from "../_components/vendor-detail";
 import { VendorInviteButton } from "./_components/vendor-invite-button";
 import { DeleteVendorButton } from "../_components/delete-vendor-button";
+import { getVendorAccess } from "../_lib/vendor-access";
 
 export const metadata: Metadata = { title: "Vendor Details" };
 
@@ -44,9 +45,10 @@ export default async function VendorDetailPage({
   params,
 }: VendorDetailPageProps) {
   const { vendorId } = await params;
-  const [result, catalogResult] = await Promise.all([
+  const [result, catalogResult, access] = await Promise.all([
     getVendor(vendorId),
     getCatalogVendor(vendorId),
+    getVendorAccess(),
   ]);
 
   if (!result.success || !result.data) {
@@ -111,20 +113,27 @@ export default async function VendorDetailPage({
         }
         description={vendor.company ?? undefined}
       >
-        <Button asChild>
-          <Link href={`/vendors/packages/new?vendorId=${vendor.id}`}>
-            <PlusIcon className="mr-2 size-4" />
-            Add package
-          </Link>
-        </Button>
-        <Button variant="outline" asChild>
-          <Link href={`/vendors/${vendor.id}/edit`}>
-            <PencilIcon className="mr-2 size-4" />
-            Edit
-          </Link>
-        </Button>
-        {vendor.email && <VendorInviteButton vendorId={vendor.id} />}
-        <DeleteVendorButton vendorId={vendor.id} vendorName={vendor.name} />
+        {access.canCreate && (
+          <Button asChild>
+            <Link href={`/vendors/packages/new?vendorId=${vendor.id}`}>
+              <PlusIcon className="mr-2 size-4" />
+              Add package
+            </Link>
+          </Button>
+        )}
+        {access.canUpdate && (
+          <Button variant="outline" asChild>
+            <Link href={`/vendors/${vendor.id}/edit`}>
+              <PencilIcon className="mr-2 size-4" />
+              Edit
+            </Link>
+          </Button>
+        )}
+        {/* The portal invite is gated on vendors:update server-side. */}
+        {access.canUpdate && vendor.email && <VendorInviteButton vendorId={vendor.id} />}
+        {access.canDelete && (
+          <DeleteVendorButton vendorId={vendor.id} vendorName={vendor.name} />
+        )}
       </PageHeader>
 
       {/* Type + venue scope */}
@@ -142,6 +151,8 @@ export default async function VendorDetailPage({
         vendor={vendor}
         availableBookings={serialize(bookings)}
         packages={catalog?.packages ?? []}
+        canEditPackages={access.canUpdate}
+        canCreatePackages={access.canCreate}
       />
     </div>
   );

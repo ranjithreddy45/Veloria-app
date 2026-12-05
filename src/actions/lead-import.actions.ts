@@ -1,5 +1,6 @@
 "use server";
 
+import { normalizeLeadSlot } from "@/schemas/lead.schema";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
@@ -245,7 +246,7 @@ export async function importSalesLeads(
               eventDate: parseFlexibleDate(r.eventDate),
               guestCount: toNumber(r.attendees) ?? null,
               estimatedValue: toNumber(r.quoteValue) ?? null,
-              slot: r.timeSlot?.trim() || null,
+              slot: normalizeLeadSlot(r.timeSlot) || null,
               description: buildDescription(r) || null,
               ...(enquiry ? { createdAt: enquiry } : {}),
             },

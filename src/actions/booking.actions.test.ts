@@ -23,7 +23,7 @@ const { db, authMock, releaseForSlot } = vi.hoisted(() => {
     count: vi.fn(),
   });
   return {
-    db: { booking: table(), blackoutDate: table(), contact: table(), venue: table(), beo: table(), invoice: table(), $transaction: vi.fn() },
+    db: { booking: table(), blackoutDate: table(), salesQuotation: table(), handoverMeeting: table(), contact: table(), venue: table(), beo: table(), invoice: table(), $transaction: vi.fn() },
     authMock: vi.fn(),
     releaseForSlot: vi.fn(),
   };
@@ -51,7 +51,7 @@ vi.mock("@/lib/holds/release-lapsed-holds", async (importOriginal) => ({
 
 import { notify } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
-import { checkAvailability, completeBooking, confirmBooking, createBooking, getBookingsForCalendar, updateBooking } from "./booking.actions";
+import { checkAvailability, completeBooking, confirmBooking, createBooking, getBookingsForCalendar, releaseHold, updateBooking } from "./booking.actions";
 import { ADVANCE_FRACTION } from "@/lib/sales/advance-gate";
 
 const PAST = new Date(Date.now() - 6 * 60 * 60 * 1000); // hold window passed
@@ -151,6 +151,47 @@ describe("checkAvailability", () => {
     const res = await checkAvailability("venue-1", DAY, "EVENING");
 
     expect(res).toEqual({ success: true, data: { available: false, reason: "Venue is blacked out: Maintenance" } });
+  });
+
+  it("the booking being edited does not clash with its own slot", async () => {
+    const self = { ...paidListRow, id: "booking-self", status: "CONFIRMED", holdExpiresAt: null };
+    db.booking.findMany.mockImplementation(async (args: FindManyArgs) => {
+      const not = (args.where.id as { not?: string } | undefined)?.not;
+      return [self].filter((r) => r.id !== not);
+    });
+
+    const blocked = await checkAvailability("venue-1", DAY, "EVENING");
+    const editing = await checkAvailability("venue-1", DAY, "EVENING", "booking-self");
+
+    expect(blocked.success && blocked.data.available).toBe(false);
+    expect(editing).toEqual({ success: true, data: { available: true, reason: null } });
+  });
+});
+
+describe("releaseHold", () => {
+  it("cancels the hold and unlinks the quotation that blocked it, so the quote can block again", async () => {
+    db.booking.findUnique.mockResolvedValue({ id: "hold-1", status: "HOLD" });
+    db.booking.update.mockResolvedValue({ id: "hold-1", status: "CANCELLED" });
+    db.salesQuotation.findMany.mockResolvedValue([{ id: "quote-1" }]);
+    db.salesQuotation.updateMany.mockResolvedValue({ count: 1 });
+    db.handoverMeeting.updateMany.mockResolvedValue({ count: 0 });
+
+    const res = await releaseHold("hold-1");
+
+    expect(res.success).toBe(true);
+    expect(db.salesQuotation.updateMany).toHaveBeenCalledWith({
+      where: { bookingId: "hold-1" },
+      data: { bookingId: null, slotBlockedAt: null },
+    });
+  });
+
+  it("refuses anything that is not on hold and leaves quotations alone", async () => {
+    db.booking.findUnique.mockResolvedValue({ id: "b-1", status: "CONFIRMED" });
+
+    const res = await releaseHold("b-1");
+
+    expect(res).toEqual({ success: false, error: "Only a booking on hold can be released" });
+    expect(db.salesQuotation.updateMany).not.toHaveBeenCalled();
   });
 });
 

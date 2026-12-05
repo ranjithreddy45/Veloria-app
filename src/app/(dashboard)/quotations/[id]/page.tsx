@@ -7,6 +7,7 @@ import { hasPermission } from "@/lib/permissions";
 import { bookingAdvanceMet, reducedAdvanceMet } from "@/lib/sales/quotation-calc";
 import { getSalesQuotation } from "@/actions/sales-quotation.actions";
 import { getQuoteShareLink } from "@/actions/quote-share.actions";
+import { getTierGroupForQuotation } from "@/actions/quote-tiers.actions";
 import type { QuotationInput } from "@/lib/sales/quotation-calc";
 import { QuotationDetail } from "../_components/quotation-detail";
 import { QuoteRadarPanel } from "../_components/quote-radar-panel";
@@ -94,12 +95,18 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
   const quoteInvoiceId = (res.data as { invoiceId?: string | null }).invoiceId;
   let advancePaid = false;
   let reducedAdvancePaid = false;
+  // A cancelled advance proforma can't take a payment. Show the quote as having
+  // no invoice, so the slot card offers "Generate proforma invoice" again
+  // (createBookingInvoiceFromQuotation unlinks the cancelled one) instead of
+  // pointing at a dead invoice forever.
+  let invoiceCancelled = false;
   if (quoteInvoiceId && quoteInvoiceId !== "__pending__") {
     const inv = await prisma.invoice.findUnique({
       where: { id: quoteInvoiceId },
-      select: { paidAmount: true, totalAmount: true },
+      select: { paidAmount: true, totalAmount: true, status: true },
     });
-    if (inv) {
+    invoiceCancelled = !inv || inv.status === "CANCELLED";
+    if (inv && !invoiceCancelled) {
       advancePaid = bookingAdvanceMet(Number(inv.paidAmount), Number(inv.totalAmount));
       reducedAdvancePaid = reducedAdvanceMet(Number(inv.paidAmount), Number(inv.totalAmount));
     }
@@ -110,23 +117,44 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
   const radarSignals = radarRes && radarRes.success ? radarRes.data : null;
   const canShare = isAdmin || hasPermission(role, "quotes:send") || hasPermission(role, "publicquotes:manage");
   const canBuildTiers = isAdmin || hasPermission(role, "quotes:create");
+  // Same rule publishTierShareLink checks (the rule for sharing one quote link).
+  const canPublishTiers =
+    isAdmin ||
+    hasPermission(role, "publicquotes:manage") ||
+    hasPermission(role, "quotes:send") ||
+    hasPermission(role, "quotes:create");
+  const tierGroupRes = await getTierGroupForQuotation(id).catch(() => null);
+  const tierGroup = tierGroupRes && tierGroupRes.success ? tierGroupRes.data : null;
 
   // Base calculator inputs (frozen on the quote) seed the Good-Better-Best builder.
-  const quoteData = res.data as { inputsJson?: unknown; status?: string };
+  const quoteData = res.data as {
+    inputsJson?: unknown;
+    status?: string;
+    venueId?: string | null;
+    eventDate?: string | null;
+  };
   const baseInput = quoteData.inputsJson as QuotationInput | undefined;
   const quoteStatus = quoteData.status ?? "";
+  const quoteForDetail = invoiceCancelled ? { ...(res.data as object), invoiceId: null } : res.data;
 
   return (
     <div className="space-y-6">
       {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-      <QuotationDetail quote={res.data as any} perms={perms} leads={leads} venues={venues} advancePaid={advancePaid} reducedAdvancePaid={reducedAdvancePaid} mayUseReducedAdvance={hasPermission(role, "bookings:block-reduced-advance")} />
-      <QuoteRadarPanel quotationId={id} initial={radarSignals} canShare={canShare} />
+      <QuotationDetail quote={quoteForDetail as any} perms={perms} leads={leads} venues={venues} advancePaid={advancePaid} reducedAdvancePaid={reducedAdvancePaid} mayUseReducedAdvance={hasPermission(role, "bookings:block-reduced-advance")} />
+      <QuoteRadarPanel
+        quotationId={id}
+        initial={radarSignals}
+        canShare={canShare}
+        missingHallOrDate={!quoteData.venueId || !quoteData.eventDate}
+      />
       {baseInput && typeof baseInput === "object" && (
         <TierBuilder
           baseQuotationId={id}
           baseInput={baseInput}
           status={quoteStatus}
           canBuild={canBuildTiers}
+          canPublish={canPublishTiers}
+          group={tierGroup}
         />
       )}
     </div>

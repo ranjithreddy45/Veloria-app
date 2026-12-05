@@ -134,7 +134,12 @@ export function ContactForm({ contact, venues }: ContactFormProps) {
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+      <form
+        onSubmit={form.handleSubmit(onSubmit, () =>
+          toast.error("Please fix the highlighted fields before saving.")
+        )}
+        className="space-y-6"
+      >
         {/* Personal Information */}
         <Card>
           <CardHeader>

@@ -93,4 +93,9 @@ export interface PublicQuoteView {
   venueName: string | null;
   /** Rep's customer-facing notes/details for this quote (optional). */
   notes?: string | null;
+  /**
+   * True when the quote has no hall or no event date yet. There is no slot to
+   * block, so online payment is off and the customer is asked to contact us.
+   */
+  needsDateConfirmation?: boolean;
 }

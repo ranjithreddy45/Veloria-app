@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { PencilIcon, SendIcon, FileTextIcon } from "lucide-react";
-import { getInvoice, sendInvoice } from "@/actions/invoice.actions";
+import { PencilIcon, FileTextIcon } from "lucide-react";
+import { getInvoice } from "@/actions/invoice.actions";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
@@ -19,6 +19,8 @@ import { PendingProofs } from "./_components/pending-proofs";
 import { InstallmentPlanDialog } from "./_components/installment-plan-dialog";
 import { PaymentLinkDialog } from "./_components/payment-link-dialog";
 import { DownloadPdfButton } from "./_components/download-pdf-button";
+import { SendInvoiceButton } from "./_components/send-invoice-button";
+import { draftInvoiceRights, mayEditDraft } from "@/lib/payments/draft-invoice-access";
 import {
   CancelInvoiceDialog,
   InvoiceCancellationBanner,
@@ -48,6 +50,16 @@ export default async function InvoiceDetailPage({
   const session = await auth();
   const role = (session?.user?.role as string) ?? "";
   const canRequestCancel = hasPermission(role, "invoices:update");
+  // Show each control only to roles whose action will accept it: Finance holds
+  // invoices:update (Adjust amounts) and payments:update (verify/reject proofs);
+  // Sales may edit their own drafts (src/lib/payments/draft-invoice-access.ts).
+  const canAdjust = hasPermission(role, "invoices:update");
+  const canDecideProofs = hasPermission(role, "payments:update");
+  const canSend = hasPermission(role, "invoices:send");
+  const canEdit = mayEditDraft(draftInvoiceRights(role, session?.user?.id), invoice);
+  // createInstallmentPlan needs invoices:create and refuses once any money is
+  // on the invoice (a plan would ignore what's already been collected).
+  const canPlanInstallments = hasPermission(role, "invoices:create") && Number(invoice.paidAmount) === 0;
   const isCancelManager = hasPermission(role, "invoices:cancel");
   // Cancellation is blocked server-side once any money is collected — the
   // payments must be cancelled first. Reflect that in the UI instead of
@@ -101,28 +113,16 @@ export default async function InvoiceDetailPage({
             runs ~700px wide and drags the whole page sideways on a phone. */}
         <div className="flex flex-wrap items-center gap-2">
           <DownloadPdfButton invoiceId={invoiceId} />
-          {invoice.status === "DRAFT" && (
-            <>
-              <Button variant="outline" size="sm" asChild>
-                <Link href={`/invoices/${invoiceId}/edit`}>
-                  <PencilIcon className="mr-2 size-4" />
-                  Edit
-                </Link>
-              </Button>
-              <form
-                action={async () => {
-                  "use server";
-                  await sendInvoice(invoiceId);
-                }}
-              >
-                <Button type="submit" size="sm" variant="outline">
-                  <SendIcon className="mr-2 size-4" />
-                  Send
-                </Button>
-              </form>
-            </>
+          {canEdit && (
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`/invoices/${invoiceId}/edit`}>
+                <PencilIcon className="mr-2 size-4" />
+                Edit
+              </Link>
+            </Button>
           )}
-          {isIssuedInvoice(invoice.status) && (
+          {invoice.status === "DRAFT" && canSend && <SendInvoiceButton invoiceId={invoiceId} />}
+          {canAdjust && isIssuedInvoice(invoice.status) && (
             <AdjustAmountsDialog
               invoiceId={invoice.id}
               totalAmount={Number(invoice.totalAmount)}
@@ -152,7 +152,8 @@ export default async function InvoiceDetailPage({
             )}
           {invoice.status !== "PAID" &&
             invoice.status !== "CANCELLED" &&
-            invoice.installments.length === 0 && (
+            invoice.installments.length === 0 &&
+            canPlanInstallments && (
               <InstallmentPlanDialog
                 invoiceId={invoice.id}
                 totalAmount={Number(invoice.totalAmount)}
@@ -184,7 +185,11 @@ export default async function InvoiceDetailPage({
         />
       )}
 
-      <PendingProofs payments={invoice.payments as never} />
+      <PendingProofs
+        payments={invoice.payments as never}
+        canDecide={canDecideProofs}
+        collectible={isCollectibleInvoice(invoice.status)}
+      />
 
       <InvoicePreview invoice={invoice} />
     </div>

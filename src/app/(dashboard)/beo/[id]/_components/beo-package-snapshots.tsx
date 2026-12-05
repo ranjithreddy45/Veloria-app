@@ -62,18 +62,29 @@ function fmtPrice(n: number): string {
 // ------------------------------------------------------------
 // Vendor package snapshots — freeze agreed vendor scope + price onto the BEO
 // ------------------------------------------------------------
-export function BeoPackageSnapshots({ beoId, locked }: { beoId: string; locked: boolean }) {
+export function BeoPackageSnapshots({
+  beoId,
+  locked,
+  canEdit,
+}: {
+  beoId: string;
+  locked: boolean;
+  /** Can add/remove packages (server: operations:update). Read-only otherwise. */
+  canEdit: boolean;
+}) {
   const [snapshots, setSnapshots] = React.useState<PackageSnapshot[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [addOpen, setAddOpen] = React.useState(false);
   const [pending, startTransition] = React.useTransition();
+  const editable = canEdit && !locked;
 
   const load = React.useCallback(() => {
     startTransition(async () => {
       const res = await getBeoPackageSnapshots(beoId);
+      // Stop the spinner on failure too, or a refusal leaves "Loading…" forever.
+      setLoading(false);
       if (!res.success) { toast.error(res.error); return; }
       setSnapshots((res.data as PackageSnapshot[]) ?? []);
-      setLoading(false);
     });
   }, [beoId]);
 
@@ -98,7 +109,7 @@ export function BeoPackageSnapshots({ beoId, locked }: { beoId: string; locked: 
             <span className="rounded-md bg-indigo-100 px-1.5 text-meta font-medium text-indigo-700">{snapshots.length}</span>
           )}
         </CardTitle>
-        {!locked && (
+        {editable && (
           <Button size="sm" variant="outline" onClick={() => setAddOpen(true)} disabled={pending}>
             <Plus className="size-3.5" /> Add package
           </Button>
@@ -126,7 +137,7 @@ export function BeoPackageSnapshots({ beoId, locked }: { beoId: string; locked: 
                     </span>
                   </div>
                 </div>
-                {!locked && (
+                {editable && (
                   <Button
                     size="icon"
                     variant="ghost"
@@ -163,7 +174,7 @@ export function BeoPackageSnapshots({ beoId, locked }: { beoId: string; locked: 
           ))
         )}
       </CardContent>
-      {!locked && <AddPackageDialog beoId={beoId} open={addOpen} onOpenChange={setAddOpen} onAdded={load} />}
+      {editable && <AddPackageDialog beoId={beoId} open={addOpen} onOpenChange={setAddOpen} onAdded={load} />}
     </Card>
   );
 }

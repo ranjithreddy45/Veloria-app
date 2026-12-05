@@ -100,6 +100,9 @@ async function revalidateOperationByBooking(operationId: string) {
     .catch(() => null);
   if (op?.bookingId) {
     revalidatePath(`/bookings/${op.bookingId}`);
+    // The Event Operations page lives under the booking; refresh it so the
+    // vendor badge and Confirm/Decline buttons reflect the new status.
+    revalidatePath(`/bookings/${op.bookingId}/operations`);
     revalidatePath(`/operations/${op.bookingId}`);
   }
 }

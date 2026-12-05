@@ -106,7 +106,10 @@ export function WhatsAppInbox({
             </div>
             <div className="min-w-0 min-h-0 flex-1 overflow-hidden">
               {selectedConversation ? (
-                <InboxChatView conversation={selectedConversation} />
+                <InboxChatView
+                  key={selectedConversation.contactId}
+                  conversation={selectedConversation}
+                />
               ) : (
                 <WhatsAppEmptyState />
               )}
@@ -117,6 +120,7 @@ export function WhatsAppInbox({
           <div className="h-full min-h-0 overflow-hidden md:hidden">
             {showChat && selectedConversation ? (
               <InboxChatView
+                key={selectedConversation.contactId}
                 conversation={selectedConversation}
                 onBack={handleBack}
               />

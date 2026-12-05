@@ -23,6 +23,7 @@ export default async function BdDealDetailPage({
         deal={deal}
         userRole={session?.user?.role}
         evalPassThreshold={cfg.EVALUATION_PASS_THRESHOLD}
+        largeDealThreshold={cfg.LARGE_DEAL_SIGNOFF_VALUE}
       />
     </div>
   );

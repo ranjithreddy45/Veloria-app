@@ -66,7 +66,19 @@ async function cancelIfLapsed(bookingId: string, now: Date): Promise<boolean> {
     where: { id: bookingId, ...lapsedHoldWhere(now) },
     data: { status: "CANCELLED" },
   });
-  return res.count === 1;
+  if (res.count !== 1) return false;
+  // The quotation that blocked this slot must let go of it, or it stays tied to
+  // a cancelled booking: it can never be blocked again and the customer's link
+  // keeps saying the date is secured (same as a manual Release Hold).
+  try {
+    await prisma.salesQuotation.updateMany({
+      where: { bookingId },
+      data: { bookingId: null, slotBlockedAt: null },
+    });
+  } catch (e) {
+    console.error("[LAPSED_HOLD_UNLINK_QUOTATION_ERROR]", e);
+  }
+  return true;
 }
 
 /** Release one lapsed hold (and expire its PublicHold). true when released. */

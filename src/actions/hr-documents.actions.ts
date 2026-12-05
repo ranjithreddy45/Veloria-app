@@ -62,6 +62,30 @@ export async function getOrgDocuments() {
   return { docs, myEmployeeId: empId };
 }
 
+/**
+ * Employee self-service (/me/documents): every active org document that asks
+ * for a read-acknowledgement, with only the caller's own ack. No hr:read — these
+ * documents are published for every employee to read and sign off — and no
+ * coverage counts (who has / hasn't acked stays HR-only).
+ */
+export async function getMyAckDocuments() {
+  const u = await requireUser();
+  if (!u?.id) return { docs: [], linked: false };
+  const empId = await myEmployeeId(u.id);
+  if (!empId) return { docs: [], linked: false };
+
+  const docs = await prisma.hrDocument.findMany({
+    where: { scope: "ORG", isActive: true, requiresAck: true },
+    select: {
+      id: true, title: true, version: true, fileUrl: true, expiryDate: true, createdAt: true,
+      category: { select: { name: true } },
+      acknowledgements: { where: { employeeId: empId }, select: { acknowledgedAt: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return { docs, linked: true };
+}
+
 export async function getEmployeeDocuments(employeeId: string) {
   const u = await requireUser();
   if (!u?.id) return [];
@@ -105,6 +129,7 @@ export async function createDocument(input: CreateDocInput): Promise<Result<{ id
     data: { action: "DOCUMENT_ADDED", entityType: "HR_DOCUMENT", entityId: doc.id, userId: u.id, changes: { title: doc.title, scope } },
   });
   revalidatePath("/people/documents");
+  if (scope === "ORG") revalidatePath("/me/documents");
   if (scope === "EMPLOYEE" && input.employeeId) revalidatePath(`/people/${input.employeeId}`);
   return { success: true, data: { id: doc.id } };
 }
@@ -132,6 +157,7 @@ export async function acknowledgeDocument(documentId: string): Promise<Result<{ 
     data: { action: "DOCUMENT_ACKNOWLEDGED", entityType: "HR_DOCUMENT", entityId: documentId, userId: u.id },
   });
   revalidatePath("/people/documents");
+  revalidatePath("/me/documents");
   return { success: true, data: { id: documentId } };
 }
 

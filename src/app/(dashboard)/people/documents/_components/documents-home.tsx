@@ -22,6 +22,7 @@ import {
   createDocument, acknowledgeDocument, upsertDocumentTemplate, renderTemplate, getAckCoverage,
 } from "@/actions/hr-documents.actions";
 import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
+import { toast } from "sonner";
 
 interface Category { id: string; name: string; scope: string }
 interface EmpLite { id: string; firstName: string; lastName: string; empCode: string }
@@ -116,7 +117,15 @@ function OrgDocCard({ doc, canRead, totalActive }: { doc: OrgDoc; canRead: boole
   const acked = (doc.acknowledgements?.length ?? 0) > 0;
 
   async function ack() {
-    setBusy(true); await acknowledgeDocument(doc.id); setBusy(false); router.refresh();
+    setBusy(true);
+    const res = await acknowledgeDocument(doc.id);
+    setBusy(false);
+    if (!res.success) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success("Acknowledged");
+    router.refresh();
   }
 
   return (

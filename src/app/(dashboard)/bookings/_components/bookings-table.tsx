@@ -32,6 +32,18 @@ import {
   BOOKING_STATUS_COLORS,
   TIME_SLOT_LABELS,
 } from "@/lib/constants";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { useCurrentUser } from "@/hooks/use-current-user";
+import { hasPermission } from "@/lib/permissions";
 import { cancelBooking } from "@/actions/booking.actions";
 import { exportBookings } from "@/actions/export.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
@@ -101,6 +113,14 @@ function monthLabel(key: string): string {
 export function BookingsTable({ data }: BookingsTableProps) {
   const router = useRouter();
   const [cancellingId, setCancellingId] = React.useState<string | null>(null);
+  // The row whose Cancel was clicked; the dialog confirms and takes a reason.
+  const [cancelTarget, setCancelTarget] = React.useState<BookingRow | null>(null);
+  const [cancelReason, setCancelReason] = React.useState("");
+  // Same gates as the booking page: cancelling needs bookings:cancel (admins /
+  // Finance), editing needs bookings:update and a booking that isn't closed.
+  const { user: viewer } = useCurrentUser();
+  const canCancel = !!viewer?.role && hasPermission(viewer.role, "bookings:cancel");
+  const canUpdate = !!viewer?.role && hasPermission(viewer.role, "bookings:update");
   const [filtered, setFiltered] = React.useState<BookingRow[]>(data);
 
   // Keep the filtered view in sync when the parent supplies new rows.
@@ -131,9 +151,14 @@ export function BookingsTable({ data }: BookingsTableProps) {
   async function handleCancel(bookingId: string) {
     setCancellingId(bookingId);
     try {
-      const result = await cancelBooking(bookingId, "Cancelled from bookings list");
+      const result = await cancelBooking(
+        bookingId,
+        cancelReason.trim() || "Cancelled from bookings list"
+      );
       if (result.success) {
         toast.success("Booking cancelled successfully");
+        setCancelTarget(null);
+        setCancelReason("");
         router.refresh();
       } else {
         toast.error(result.error);
@@ -260,6 +285,7 @@ export function BookingsTable({ data }: BookingsTableProps) {
       cell: ({ row }) => {
         const booking = row.original;
         const isCancelling = cancellingId === booking.id;
+        const isOpen = booking.status !== "CANCELLED" && booking.status !== "COMPLETED";
 
         return (
           <DropdownMenu>
@@ -276,18 +302,23 @@ export function BookingsTable({ data }: BookingsTableProps) {
                   View
                 </Link>
               </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href={`/bookings/${booking.id}/edit`}>
-                  <PencilIcon className="mr-2 size-4" />
-                  Edit
-                </Link>
-              </DropdownMenuItem>
-              {booking.status !== "CANCELLED" && booking.status !== "COMPLETED" && (
+              {isOpen && canUpdate && (
+                <DropdownMenuItem asChild>
+                  <Link href={`/bookings/${booking.id}/edit`}>
+                    <PencilIcon className="mr-2 size-4" />
+                    Edit
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              {isOpen && canCancel && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     className="text-destructive focus:text-destructive"
-                    onClick={() => handleCancel(booking.id)}
+                    onClick={() => {
+                      setCancelReason("");
+                      setCancelTarget(booking);
+                    }}
                     disabled={isCancelling}
                   >
                     <XCircleIcon className="mr-2 size-4" />
@@ -347,6 +378,50 @@ export function BookingsTable({ data }: BookingsTableProps) {
           toolbarExtra={<ExportButton />}
         />
       </div>
+
+      <Dialog
+        open={!!cancelTarget}
+        onOpenChange={(open) => {
+          if (!open && !cancellingId) setCancelTarget(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cancel Booking</DialogTitle>
+            <DialogDescription>
+              {cancelTarget
+                ? `Cancel ${cancelTarget.bookingNumber} — ${cancelTarget.eventName}? This action cannot be undone.`
+                : "Are you sure you want to cancel this booking? This action cannot be undone."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Label htmlFor="list-cancel-reason">Reason (optional)</Label>
+            <Textarea
+              id="list-cancel-reason"
+              placeholder="Enter cancellation reason..."
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              rows={3}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setCancelTarget(null)}
+              disabled={!!cancellingId}
+            >
+              Keep Booking
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => cancelTarget && handleCancel(cancelTarget.id)}
+              disabled={!!cancellingId}
+            >
+              {cancellingId ? "Cancelling..." : "Cancel Booking"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

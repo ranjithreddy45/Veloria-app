@@ -215,7 +215,9 @@ export function BookingActions({ bookingId, currentStatus, canOverride = false, 
               Release Hold
             </DropdownMenuItem>
           )}
-          {!isHold && (
+          {/* The server only places a TENTATIVE booking on hold (holdChangeRefusal);
+              a HOLD is extended above, and a confirmed booking is never put back on hold. */}
+          {currentStatus === "TENTATIVE" && (
             <DropdownMenuItem onClick={() => setHoldDialogOpen(true)}>
               <ClockIcon className="mr-2 size-4" />
               Place Hold

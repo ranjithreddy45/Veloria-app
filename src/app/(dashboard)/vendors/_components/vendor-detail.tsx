@@ -127,13 +127,23 @@ interface VendorDetailProps {
   vendor: VendorDetailData;
   availableBookings: AvailableBooking[];
   packages?: VendorPackageRow[];
+  /** Show the per-package Edit link only to roles holding vendors:update. */
+  canEditPackages?: boolean;
+  /** Show "Add package" only to roles holding vendors:create. */
+  canCreatePackages?: boolean;
 }
 
 // ============================================================
 // VendorDetail Component
 // ============================================================
 
-export function VendorDetail({ vendor, availableBookings, packages = [] }: VendorDetailProps) {
+export function VendorDetail({
+  vendor,
+  availableBookings,
+  packages = [],
+  canEditPackages = false,
+  canCreatePackages = false,
+}: VendorDetailProps) {
   return (
     <Tabs defaultValue="overview">
       <TabsList>
@@ -154,11 +164,13 @@ export function VendorDetail({ vendor, availableBookings, packages = [] }: Vendo
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-base">Packages</CardTitle>
-            <Button asChild size="sm">
-              <Link href={`/vendors/packages/new?vendorId=${vendor.id}`}>
-                Add new package
-              </Link>
-            </Button>
+            {canCreatePackages && (
+              <Button asChild size="sm">
+                <Link href={`/vendors/packages/new?vendorId=${vendor.id}`}>
+                  Add new package
+                </Link>
+              </Button>
+            )}
           </CardHeader>
           <CardContent>
             {packages.length === 0 ? (
@@ -167,11 +179,13 @@ export function VendorDetail({ vendor, availableBookings, packages = [] }: Vendo
                 title="This partner has nothing to sell yet"
                 description="Add a package so your sales team can quote this vendor without a phone call."
                 action={
-                  <Button asChild size="sm">
-                    <Link href={`/vendors/packages/new?vendorId=${vendor.id}`}>
-                      Add the first package
-                    </Link>
-                  </Button>
+                  canCreatePackages ? (
+                    <Button asChild size="sm">
+                      <Link href={`/vendors/packages/new?vendorId=${vendor.id}`}>
+                        Add the first package
+                      </Link>
+                    </Button>
+                  ) : undefined
                 }
               />
             ) : (
@@ -200,9 +214,11 @@ export function VendorDetail({ vendor, availableBookings, packages = [] }: Vendo
                       <Button variant="outline" size="sm" asChild>
                         <Link href={`/vendors/packages/${pkg.id}`}>View</Link>
                       </Button>
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href={`/vendors/packages/${pkg.id}/edit`}>Edit</Link>
-                      </Button>
+                      {canEditPackages && (
+                        <Button variant="outline" size="sm" asChild>
+                          <Link href={`/vendors/packages/${pkg.id}/edit`}>Edit</Link>
+                        </Button>
+                      )}
                     </div>
                   </div>
                 ))}

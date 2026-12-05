@@ -670,7 +670,14 @@ export async function updateLead(
     if (data.estimatedValue != null && Number(data.estimatedValue) < 0) {
       return { success: false as const, error: "Estimated value cannot be negative." };
     }
-    if (data.eventDate) {
+    // Only a date the user CHANGED is checked: the edit form sends every field
+    // on every save, and an imported lead can carry a historical event date
+    // older than its createdAt — saving it back unchanged must not be refused.
+    const istDay = (d: Date) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+    const eventDateChanged =
+      !!data.eventDate &&
+      (!existing.eventDate || istDay(new Date(data.eventDate)) !== istDay(new Date(existing.eventDate)));
+    if (data.eventDate && eventDateChanged) {
       const ev = new Date(data.eventDate);
       const created = new Date(existing.createdAt);
       const createdDay = new Date(created); createdDay.setHours(0, 0, 0, 0);
@@ -1347,7 +1354,7 @@ export async function convertLeadToDeal(leadId: string) {
     if (existing.deal) {
       return {
         success: true as const,
-        data: { dealId: existing.deal.id, alreadyExisted: true },
+        data: { dealId: existing.deal.id, alreadyExisted: true, notQualifiedReason: null },
       };
     }
 
@@ -1355,19 +1362,21 @@ export async function convertLeadToDeal(leadId: string) {
       return { success: false as const, error: "A lost lead can't be converted to a deal." };
     }
 
-    // A Deal exists only for QUALIFIED-or-later leads; promote NEW/CONTACTED so the
-    // pipeline sync will actually create the deal. WON keeps its status.
+    // Promote a pre-qualified lead (New / Not connected / Contact not connected /
+    // Contacted) to QUALIFIED as part of the conversion…
     // …but only if the lead actually meets the qualification rules. Converting
     // to a deal is not evidence of qualification, and Qualified is the signal
     // Google Ads learns from. A lead short of the facts keeps its status; the
-    // deal is still created, it simply enters the pipeline unqualified.
-    const PROMOTE_FROM: LeadStatus[] = ["NEW", "CONTACTED"];
-    const mayQualify = validateLeadStatusChange("QUALIFIED", {
+    // deal is still created, it simply enters the pipeline unqualified (same
+    // rule as createDeal on the pipeline board).
+    const PROMOTE_FROM: LeadStatus[] = ["NEW", "NOT_CONNECTED", "CONTACT_NOT_CONNECTED", "CONTACTED"];
+    const qualifyCheck = validateLeadStatusChange("QUALIFIED", {
       eventDate: existing.eventDate,
       guestCount: existing.guestCount,
       eventType: existing.eventType,
       bookingValue: existing.bookingValue,
-    }).ok;
+    });
+    const mayQualify = qualifyCheck.ok;
     const targetStatus: LeadStatus =
       PROMOTE_FROM.includes(existing.status as LeadStatus) && mayQualify
         ? "QUALIFIED"
@@ -1398,11 +1407,32 @@ export async function convertLeadToDeal(leadId: string) {
       }
       await syncPipelineDealForLead(tx, leadId, targetStatus, existing);
       const deal = await tx.deal.findUnique({ where: { leadId }, select: { id: true } });
-      if (!deal) {
-        // Only happens when no pipeline stage is configured — surface a clear error.
-        throw new Error("NO_PIPELINE_STAGE");
-      }
-      return deal.id;
+      if (deal) return deal.id;
+
+      // The status sync only creates a Deal for QUALIFIED-or-later leads. A lead
+      // that stayed below Qualified (facts missing) still gets its deal, at the
+      // same entry stage the sync would have used.
+      const entry =
+        (await tx.pipelineStage.findFirst({ where: { isDefault: true }, select: { id: true } })) ??
+        (await tx.pipelineStage.findFirst({ orderBy: { order: "asc" }, select: { id: true } }));
+      if (!entry) throw new Error("NO_PIPELINE_STAGE");
+      const last = await tx.deal.findFirst({
+        where: { stageId: entry.id },
+        orderBy: { orderInStage: "desc" },
+        select: { orderInStage: true },
+      });
+      const created = await tx.deal.create({
+        data: {
+          title: existing.title,
+          leadId,
+          stageId: entry.id,
+          value: existing.estimatedValue ?? 0,
+          assignedToId: existing.assignedToId,
+          orderInStage: (last?.orderInStage ?? -1) + 1,
+        },
+        select: { id: true },
+      });
+      return created.id;
     });
 
     await logActivity({
@@ -1415,7 +1445,13 @@ export async function convertLeadToDeal(leadId: string) {
     revalidatePath("/leads");
     revalidatePath(`/leads/${leadId}`);
     revalidatePath("/pipeline");
-    return { success: true as const, data: { dealId, alreadyExisted: false } };
+    // Tell the user when the lead entered the pipeline without being qualified,
+    // and what to add so it can be.
+    const notQualifiedReason =
+      PROMOTE_FROM.includes(existing.status as LeadStatus) && !qualifyCheck.ok
+        ? qualifyCheck.error
+        : null;
+    return { success: true as const, data: { dealId, alreadyExisted: false, notQualifiedReason } };
   } catch (error) {
     if (error instanceof Error && error.message === "NO_PIPELINE_STAGE") {
       return {

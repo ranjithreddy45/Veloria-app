@@ -16,7 +16,7 @@ interface Row {
   employee: { id: string; firstName: string; lastName: string; empCode: string };
 }
 
-export function RegnQueue({ rows }: { rows: Row[] }) {
+export function RegnQueue({ rows, linkEmployee = true }: { rows: Row[]; linkEmployee?: boolean }) {
   if (rows.length === 0) {
     return (
       <div className="rounded-xl border border-dashed p-12 text-center">
@@ -26,10 +26,10 @@ export function RegnQueue({ rows }: { rows: Row[] }) {
       </div>
     );
   }
-  return <div className="space-y-3">{rows.map((r) => <Card key={r.id} row={r} />)}</div>;
+  return <div className="space-y-3">{rows.map((r) => <Card key={r.id} row={r} linkEmployee={linkEmployee} />)}</div>;
 }
 
-function Card({ row }: { row: Row }) {
+function Card({ row, linkEmployee }: { row: Row; linkEmployee: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState<"APPROVED" | "REJECTED" | null>(null);
 
@@ -48,9 +48,14 @@ function Card({ row }: { row: Row }) {
     <div className="surface-glass rounded-[22px] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href={`/people/${row.employee.id}`} className="font-medium hover:underline">
-            {row.employee.firstName} {row.employee.lastName}
-          </Link>
+          {linkEmployee ? (
+            <Link href={`/people/${row.employee.id}`} className="font-medium hover:underline">
+              {row.employee.firstName} {row.employee.lastName}
+            </Link>
+          ) : (
+            // Managers outside HR can't open /people profiles (hr:read-gated).
+            <span className="font-medium">{row.employee.firstName} {row.employee.lastName}</span>
+          )}
           <span className="ml-2 text-detail text-muted-foreground">{row.employee.empCode}</span>
           <div className="mt-1 flex items-center gap-2 text-body">
             <span>{formatDate(row.date)}</span>

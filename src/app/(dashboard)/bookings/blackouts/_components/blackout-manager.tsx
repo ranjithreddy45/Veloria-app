@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { pickedDayToUtc, utcDayToLocal } from "../../_components/picked-day";
 
 // ============================================================
 // Types
@@ -86,7 +87,9 @@ export function BlackoutManager({ blackouts, venues }: BlackoutManagerProps) {
     try {
       const res = await createBlackoutDate({
         venueId,
-        date,
+        // The picker gives local midnight (the previous UTC day in IST); send
+        // the picked calendar day so the right date is blocked.
+        date: pickedDayToUtc(date),
         // "Full Day" must persist as null so it blocks EVERY slot. Stored as
         // the literal "FULL_DAY" it would only collide with full-day bookings
         // and let morning/afternoon/evening bookings slip through.
@@ -160,7 +163,7 @@ export function BlackoutManager({ blackouts, venues }: BlackoutManagerProps) {
                     {b.venue?.name ?? "—"}
                   </td>
                   <td className="px-3 py-2.5 text-muted-foreground">
-                    {format(new Date(b.date), "dd MMM yyyy")}
+                    {format(utcDayToLocal(b.date), "dd MMM yyyy")}
                   </td>
                   <td className="px-3 py-2.5 text-muted-foreground">
                     {b.timeSlot ? SLOT_LABELS[b.timeSlot] : "Full Day"}

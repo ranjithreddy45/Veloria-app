@@ -826,8 +826,11 @@ export async function reorderPackageImages(packageId: string, orderedIds: string
 // referencing it, so the event preserves what was agreed even if the package
 // later changes. Expose active packages by category for that picker:
 export async function listActivePackagesForBeo(category?: string): Promise<Result<unknown[]>> {
-  const u = await requirePerm("vendors:read");
-  if (!u) return { success: false, error: "Unauthorized" };
+  // The picker feeds snapshotPackageToEvent, which only needs operations:update
+  // (requireBeoEdit). Whoever may save must also be able to load the list —
+  // Operations staff hold operations:update but not vendors:read.
+  const u = (await requirePerm("vendors:read")) ?? (await requireBeoEdit());
+  if (!u) return { success: false, error: "You don't have access to vendor packages." };
   try {
     const rows = await prisma.vendorPackage.findMany({
       where: {
@@ -857,6 +860,14 @@ async function requireBeoEdit(): Promise<{ id: string; role: string } | null> {
   const role = (session?.user as { role?: string } | undefined)?.role;
   const id = session?.user?.id;
   if (!id || !role || !hasPermission(role, "operations:update")) return null;
+  return { id, role };
+}
+
+async function requireBeoRead(): Promise<{ id: string; role: string } | null> {
+  const session = await auth();
+  const role = (session?.user as { role?: string } | undefined)?.role;
+  const id = session?.user?.id;
+  if (!id || !role || !hasPermission(role, "beo:read")) return null;
   return { id, role };
 }
 
@@ -904,8 +915,10 @@ export async function snapshotPackageToEvent(input: {
 }
 
 export async function getBeoPackageSnapshots(beoId: string): Promise<Result<unknown[]>> {
-  const u = await requirePerm("vendors:read");
-  if (!u) return { success: false, error: "Unauthorized" };
+  // Reads only this BEO's own frozen packages, so anyone who can open the
+  // function sheet (beo:read) may see them — not just vendor-catalogue users.
+  const u = (await requirePerm("vendors:read")) ?? (await requireBeoRead());
+  if (!u) return { success: false, error: "You don't have access to this function sheet." };
   const beo = await prisma.beo.findUnique({ where: { id: beoId }, select: { packageSnapshotJson: true } });
   if (!beo) return { success: false, error: "BEO not found" };
   return { success: true, data: Array.isArray(beo.packageSnapshotJson) ? (beo.packageSnapshotJson as unknown[]) : [] };

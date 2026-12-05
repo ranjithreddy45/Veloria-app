@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   Dialog,
   DialogContent,
@@ -19,8 +19,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Phone, Plus } from "lucide-react";
-import { logCall } from "@/actions/call.actions";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { CheckIcon, ChevronsUpDownIcon, Loader2Icon, Phone, Plus } from "lucide-react";
+import { logCall, searchContactsForCall } from "@/actions/call.actions";
 import { toast } from "sonner";
 
 const DISPOSITIONS = [
@@ -55,6 +68,7 @@ export function CallDispositionDialog({
   const [followUpDate, setFollowUpDate] = useState("");
   const [followUpNotes, setFollowUpNotes] = useState("");
   const [localContactId, setLocalContactId] = useState(contactId || "");
+  const [pickedLabel, setPickedLabel] = useState("");
 
   const resetForm = () => {
     setDirection("OUTBOUND");
@@ -64,12 +78,15 @@ export function CallDispositionDialog({
     setNotes("");
     setFollowUpDate("");
     setFollowUpNotes("");
-    if (!contactId) setLocalContactId("");
+    if (!contactId) {
+      setLocalContactId("");
+      setPickedLabel("");
+    }
   };
 
   const handleSubmit = () => {
     if (!localContactId) {
-      toast.error("Contact ID is required");
+      toast.error("Choose the contact you spoke to.");
       return;
     }
     if (!disposition) {
@@ -127,14 +144,17 @@ export function CallDispositionDialog({
         </DialogHeader>
 
         <div className="grid gap-4 py-4">
-          {/* Contact ID (hidden if passed) */}
+          {/* Contact picker (hidden if a contact was passed in) */}
           {!contactId && (
             <div className="space-y-2">
-              <Label>Contact ID</Label>
-              <Input
-                placeholder="Enter contact ID"
+              <Label>Contact *</Label>
+              <ContactPicker
                 value={localContactId}
-                onChange={(e) => setLocalContactId(e.target.value)}
+                label={pickedLabel}
+                onPick={(id, label) => {
+                  setLocalContactId(id);
+                  setPickedLabel(label);
+                }}
               />
             </div>
           )}
@@ -249,5 +269,130 @@ export function CallDispositionDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// Search contacts by name or phone and keep the chosen one's id — reps never
+// see or type an internal record id.
+function ContactPicker({
+  value,
+  label,
+  onPick,
+}: {
+  value: string;
+  label: string;
+  onPick: (id: string, label: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [results, setResults] = useState<
+    { id: string; name: string; phone: string | null; company: string | null }[]
+  >([]);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setResults([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    const t = setTimeout(async () => {
+      try {
+        const res = await searchContactsForCall(q);
+        if (cancelled) return;
+        if (res.success) {
+          setResults(res.data);
+          setError(null);
+        } else {
+          setResults([]);
+          setError(res.error);
+        }
+      } catch {
+        if (!cancelled) setError("Could not search contacts");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [query]);
+
+  return (
+    // modal: lets the result list scroll while it sits inside the Dialog.
+    <Popover open={open} onOpenChange={setOpen} modal>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          className="w-full justify-between font-normal"
+        >
+          <span className={value ? "truncate" : "truncate text-muted-foreground"}>
+            {value ? label : "Search by name or phone"}
+          </span>
+          <ChevronsUpDownIcon className="ml-2 size-4 shrink-0 opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
+        <Command shouldFilter={false}>
+          <CommandInput
+            placeholder="Type a name or phone number..."
+            value={query}
+            onValueChange={setQuery}
+          />
+          <CommandList>
+            {loading ? (
+              <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
+                <Loader2Icon className="size-4 animate-spin" />
+                Searching...
+              </div>
+            ) : (
+              <CommandEmpty>
+                {error
+                  ? error
+                  : query.trim().length < 2
+                    ? "Type at least 2 letters or digits."
+                    : "No contact found."}
+              </CommandEmpty>
+            )}
+            {!loading && results.length > 0 && (
+              <CommandGroup>
+                {results.map((c) => {
+                  const text = c.phone ? `${c.name} · ${c.phone}` : c.name;
+                  return (
+                    <CommandItem
+                      key={c.id}
+                      value={c.id}
+                      onSelect={() => {
+                        onPick(c.id, text);
+                        setOpen(false);
+                      }}
+                    >
+                      <CheckIcon
+                        className={value === c.id ? "mr-2 size-4 opacity-100" : "mr-2 size-4 opacity-0"}
+                      />
+                      <div className="flex min-w-0 flex-col">
+                        <span className="truncate">{c.name}</span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {[c.phone, c.company].filter(Boolean).join(" · ") || "No phone"}
+                        </span>
+                      </div>
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+            )}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }

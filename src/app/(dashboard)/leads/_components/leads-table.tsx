@@ -224,7 +224,8 @@ function QuickActions({ lead }: { lead: LeadWithContact }) {
     const result = await convertLeadToDeal(lead.id);
     if (result.success) {
       toast.success(
-        result.data.alreadyExisted ? "Lead already has a deal" : "Converted to a deal"
+        result.data.alreadyExisted ? "Lead already has a deal" : "Converted to a deal",
+        result.data.notQualifiedReason ? { description: result.data.notQualifiedReason } : undefined
       );
       router.push(`/pipeline?deal=${result.data.dealId}`);
       router.refresh();

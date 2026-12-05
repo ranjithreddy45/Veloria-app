@@ -8,6 +8,7 @@ import { listCatalogVendors, listPackages } from "@/actions/vendor-catalog.actio
 import { listVendorCategories } from "@/actions/vendor-category.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { VendorModule } from "./_components/vendor-module";
+import { getVendorAccess } from "./_lib/vendor-access";
 
 export const metadata: Metadata = { title: "Vendors & Packages" };
 
@@ -27,6 +28,7 @@ export default async function VendorsPage() {
   const session = await auth();
   const role = session?.user?.role ?? "";
   const canManageCategories = hasPermission(role, "vendor-categories:manage");
+  const access = await getVendorAccess();
 
   const [vendorsResult, packagesResult, categoriesResult, venueRows] = await Promise.all([
     listCatalogVendors({ pageSize: 100 }),
@@ -106,6 +108,7 @@ export default async function VendorsPage() {
         categories={categories}
         venues={venues}
         canManageCategories={canManageCategories}
+        access={access}
       />
     </div>
   );

@@ -19,6 +19,7 @@ import { maybeConfirmBookingOnPayment } from "@/lib/sales/confirm-booking";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
 import { applyRazorpayCapture, allocatePaidAmountToInstallments, notifyCustomerOfPayment } from "@/lib/payments/apply-capture";
 import { razorpayKeyId, razorpayKeySecret, razorpayConfigured, razorpayWebhookSecret } from "@/lib/payments/razorpay-creds";
+import { resolvePublicPayAmount } from "@/lib/payments/public-pay-amount";
 import { postPaymentReceived } from "@/lib/finance/receivables";
 import { isCollectibleInvoice } from "@/lib/finance/issued-invoices";
 import { HOLD_FACTS_SELECT, isHoldLapsed } from "@/lib/holds/lapsed-hold";
@@ -68,6 +69,10 @@ export async function getPayments(params?: {
   invoiceId?: string;
   page?: number;
   limit?: number;
+  /** Receipt no., transaction id, invoice no. or customer name. */
+  search?: string;
+  /** Leave out checkouts opened more than a day ago and never paid (no proof attached). */
+  hideAbandonedCheckouts?: boolean;
 }) {
   try {
     const session = await auth();
@@ -92,6 +97,30 @@ export async function getPayments(params?: {
 
     if (params?.invoiceId) {
       where.invoiceId = params.invoiceId;
+    }
+
+    const search = params?.search?.trim();
+    if (search) {
+      where.OR = [
+        { receiptNumber: { contains: search, mode: "insensitive" } },
+        { transactionId: { contains: search, mode: "insensitive" } },
+        { invoice: { invoiceNumber: { contains: search, mode: "insensitive" } } },
+        {
+          invoice: {
+            contact: {
+              OR: [
+                { firstName: { contains: search, mode: "insensitive" } },
+                { lastName: { contains: search, mode: "insensitive" } },
+                { company: { contains: search, mode: "insensitive" } },
+              ],
+            },
+          },
+        },
+      ];
+    }
+
+    if (params?.hideAbandonedCheckouts) {
+      where.NOT = abandonedCheckoutWhere(new Date());
     }
 
     const [payments, total] = await Promise.all([
@@ -134,6 +163,63 @@ export async function getPayments(params?: {
   } catch (error) {
     console.error("[GET_PAYMENTS_ERROR]", error);
     return { success: false as const, error: "Failed to fetch payments" };
+  }
+}
+
+/**
+ * A Razorpay checkout that was opened (a PENDING row is written when the order
+ * is created) and never paid, more than a day ago, with no proof attached.
+ * These are noise on the payments list and push real payments out of view.
+ */
+function abandonedCheckoutWhere(now: Date) {
+  return {
+    AND: [
+      { status: "PENDING" as const },
+      { receiptUrl: null },
+      { createdAt: { lt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
+    ],
+  };
+}
+
+// ============================================================
+// Payments page headline figures, over every payment (not just the rows the
+// list loaded): collected, collected this month, and how many are pending.
+// ============================================================
+
+export async function getPaymentListTotals() {
+  try {
+    const session = await auth();
+    if (!session?.user) return { success: false as const, error: "Unauthorized" };
+    if (!hasPermission(session.user.role as string, "payments:read")) {
+      return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const [collected, thisMonth, pendingCount] = await Promise.all([
+      prisma.payment.aggregate({ _sum: { amount: true }, where: { status: "COMPLETED" } }),
+      prisma.payment.aggregate({
+        _sum: { amount: true },
+        where: {
+          status: "COMPLETED",
+          OR: [{ paidAt: { gte: monthStart } }, { paidAt: null, createdAt: { gte: monthStart } }],
+        },
+      }),
+      prisma.payment.count({
+        where: { status: { in: ["PENDING", "PROCESSING"] }, NOT: abandonedCheckoutWhere(now) },
+      }),
+    ]);
+    return {
+      success: true as const,
+      data: {
+        collectedTotal: Number(collected._sum.amount ?? 0),
+        thisMonth: Number(thisMonth._sum.amount ?? 0),
+        pendingCount,
+      },
+    };
+  } catch (error) {
+    console.error("[GET_PAYMENT_LIST_TOTALS_ERROR]", error);
+    return { success: false as const, error: "Failed to fetch payment totals" };
   }
 }
 
@@ -364,6 +450,61 @@ export async function recordPayment(data: {
 // ============================================================
 // Verify a customer-submitted payment proof (PENDING → COMPLETED)
 // ============================================================
+
+// ============================================================
+// Reject a customer's payment proof (wrong screenshot, or a duplicate of money
+// already recorded by hand). The proof row is marked FAILED, so it leaves the
+// "proofs to verify" card and the home tile; nothing is credited and nothing is
+// posted to the GL. Only a still-PENDING proof can be rejected.
+// ============================================================
+
+export async function rejectPaymentProof(paymentId: string, reason: string) {
+  try {
+    const session = await auth();
+    if (!session?.user) return { success: false as const, error: "Unauthorized" };
+    if (!hasPermission(session.user.role as string, "payments:update")) {
+      return { success: false as const, error: "Insufficient permissions" };
+    }
+    const why = (reason ?? "").trim().slice(0, 500);
+    if (!why) return { success: false as const, error: "Add a reason so the team knows why this proof was rejected." };
+
+    const payment = await prisma.payment.findUnique({
+      where: { id: paymentId },
+      select: { id: true, status: true, receiptUrl: true, notes: true, invoiceId: true },
+    });
+    if (!payment) return { success: false as const, error: "Payment not found" };
+    if (payment.status !== "PENDING" || !payment.receiptUrl) {
+      return { success: false as const, error: "Only a pending payment proof can be rejected" };
+    }
+
+    const stamp = format(new Date(), "d MMM yyyy");
+    const line = `Proof rejected on ${stamp} by ${session.user.name ?? "staff"}: ${why}`;
+    // Winner-gated: a proof verified (or rejected) in another tab meanwhile is left alone.
+    const flip = await prisma.payment.updateMany({
+      where: { id: paymentId, status: "PENDING", receiptUrl: { not: null } },
+      data: { status: "FAILED", notes: [payment.notes, line].filter(Boolean).join("\n") },
+    });
+    if (flip.count !== 1) {
+      return { success: false as const, error: "This proof was just verified or rejected by someone else" };
+    }
+
+    await logActivity({
+      userId: session.user.id as string,
+      action: "rejected_proof",
+      entityType: "Payment",
+      entityId: paymentId,
+      changes: { reason: why, invoiceId: payment.invoiceId },
+    });
+
+    revalidatePath("/invoices");
+    revalidatePath(`/invoices/${payment.invoiceId}`);
+    revalidatePath("/payments");
+    return { success: true as const, data: { id: paymentId } };
+  } catch (error) {
+    console.error("[REJECT_PAYMENT_PROOF_ERROR]", error);
+    return { success: false as const, error: "Failed to reject the proof" };
+  }
+}
 
 export async function verifyPaymentProof(paymentId: string) {
   try {
@@ -705,11 +846,19 @@ export async function createRazorpayOrder(invoiceId: string, amount: number) {
     if (!Number.isFinite(amount)) {
       return { success: false as const, error: "Invalid payment amount" };
     }
-    const balancePaise = toPaise(Number(invoice.balanceDue));
-    const pay = Math.round(Number(amount));
-    if (!(pay >= 1) || toPaise(pay) > balancePaise) {
-      return { success: false as const, error: "Invalid payment amount" };
+    // Same rule as the public link: exact balance (to the paisa) when this
+    // clears it or would leave under Rs 1, whole rupees otherwise.
+    const resolved = resolvePublicPayAmount(Number(amount), Number(invoice.balanceDue));
+    if (!resolved.ok) {
+      return {
+        success: false as const,
+        error:
+          resolved.reason === "below_minimum"
+            ? "The balance left is under ₹1, which is below the online minimum. Record it as a payment instead."
+            : "Invalid payment amount",
+      };
     }
+    const pay = resolved.pay;
 
     // Create Razorpay order directly via SDK
     const Razorpay = (await import("razorpay")).default;
@@ -858,9 +1007,13 @@ export async function getPublicInvoiceForPayment(invoiceId: string) {
     // stays one tap away. Clamped to the remaining balance.
     const balance = Number(invoice.balanceDue);
     const nextInst = invoice.installments.find((x) => x.status !== "COMPLETED" && Number(x.amount) > 0);
+    // The amount the order will really charge (resolvePublicPayAmount), so the
+    // picker never offers a "Due now" that is the full balance in disguise.
+    const nextResolved =
+      nextInst && balance > 0 ? resolvePublicPayAmount(Math.min(Number(nextInst.amount), balance), balance) : null;
     const nextDue =
-      nextInst && balance > 0
-        ? { label: nextInst.label, amount: Math.min(Math.round(Number(nextInst.amount)), Math.round(balance)) }
+      nextInst && nextResolved?.ok && nextResolved.pay < Math.round(balance * 100) / 100
+        ? { label: nextInst.label, amount: nextResolved.pay }
         : null;
     return {
       success: true as const,
@@ -929,11 +1082,19 @@ export async function createPublicRazorpayOrder(invoiceId: string, amount: numbe
     if (invoice.booking && newCheckoutWouldExtendHold(invoice.booking, now)) {
       return { success: false as const, error: HOLD_WINDOW_CLOSED_CHECKOUT_ERROR };
     }
-    const balanceDue = Number(invoice.balanceDue);
-    const pay = Math.round(Number(amount));
-    if (!(pay >= 1) || pay > balanceDue + 0.01) {
-      return { success: false as const, error: "Invalid payment amount" };
+    // Whole rupees for a part payment; the exact balance (to the paisa) when the
+    // payment would clear it or leave under Rs 1 (src/lib/payments/public-pay-amount.ts).
+    const resolved = resolvePublicPayAmount(Number(amount), Number(invoice.balanceDue));
+    if (!resolved.ok) {
+      return {
+        success: false as const,
+        error:
+          resolved.reason === "below_minimum"
+            ? "The balance left is under ₹1, so it can't be paid online. Please contact us to close it."
+            : "Invalid payment amount",
+      };
     }
+    const pay = resolved.pay;
 
     const Razorpay = (await import("razorpay")).default;
     const razorpay = new Razorpay({

@@ -145,6 +145,17 @@ const createSchema = z.object({
   body: z.string().max(20000).optional(),
 });
 export type AcqContractCreateInput = z.infer<typeof createSchema>;
+// Plain labels so a refused create names the field to fix.
+const CREATE_FIELD_LABELS: Record<string, string> = {
+  title: "title",
+  ownerName: "owner name",
+  ownerEmail: "owner email",
+  ownerPhone: "owner phone",
+  propertyName: "property name",
+  contractValue: "contract value",
+  signByDate: "sign-by date",
+  body: "contract text",
+};
 
 export async function createAcqContract(
   input: AcqContractCreateInput
@@ -152,7 +163,11 @@ export async function createAcqContract(
   const user = await requireUser();
   if (!user || !acqCan(user.role, "lead:write")) return { success: false, error: "Unauthorized" };
   const parsed = createSchema.safeParse(input);
-  if (!parsed.success) return { success: false, error: "Validation failed" };
+  if (!parsed.success) {
+    const field = String(parsed.error.issues[0]?.path[0] ?? "");
+    const label = CREATE_FIELD_LABELS[field];
+    return { success: false, error: label ? `Check the ${label} — it isn't valid.` : "Validation failed" };
+  }
   const d = parsed.data;
 
   // Auto-populate from the deal when create-from-deal.
@@ -577,7 +592,7 @@ async function postSigningNotify(
           ],
         },
       },
-      select: { id: true },
+      select: { id: true, role: true },
     });
     for (const u of teams) {
       notify({
@@ -585,7 +600,10 @@ async function postSigningNotify(
         type: "SYSTEM",
         title: "New property acquired",
         message: `${propertyName} has been signed — a cross-team handoff is now possible.`,
-        actionUrl: `/bd/contracts/${contractId}`,
+        // Only link roles that can actually open a BD contract (Projects /
+        // Operations). Design and Sales have no BD-CRM access, so a link would
+        // only ever 404 / bounce to not-authorized for them.
+        actionUrl: acqHasAnyAccess(u.role) ? `/bd/contracts/${contractId}` : undefined,
       });
     }
   } catch (e) {
@@ -786,8 +804,26 @@ async function winDealFromSignedContract(
     await prisma.acqDeal.update({ where: { id: dealId }, data: { contractStatus: "SIGNED" } });
   }
 
-  // Guarded transitions. CONTRACT_SENT → SIGNED first when needed.
-  if (deal.stage === "CONTRACT_SENT") {
+  // Guarded transitions. A contract can be signed in BD > Contracts while the
+  // deal still sits at Negotiation (the picker offers Negotiation deals and
+  // sending the contract doesn't move the deal), so step it through Contract
+  // Sent first. Every Contract Sent gate (signatory, GPA, BD Head approval)
+  // still applies and refuses honestly.
+  let stage = deal.stage;
+  if (stage === "NEGOTIATION") {
+    const toSent = await transitionAcqDeal(dealId, "CONTRACT_SENT", { reason: "Signed contract uploaded" });
+    if (!toSent.success) {
+      return {
+        won: false,
+        propertyId: null,
+        note: `Contract signed, but the deal couldn't be moved to Contract Sent: ${toSent.error} Fix that on the deal page, then move it to Contract Sent and Signed.`,
+      };
+    }
+    stage = "CONTRACT_SENT";
+  }
+
+  // CONTRACT_SENT → SIGNED next when needed.
+  if (stage === "CONTRACT_SENT") {
     const toSigned = await transitionAcqDeal(dealId, "SIGNED", { reason: "Signed contract uploaded" });
     if (!toSigned.success) {
       return { won: false, propertyId: null, note: `Contract signed, but the deal couldn't be moved to Signed: ${toSigned.error}` };
@@ -799,7 +835,7 @@ async function winDealFromSignedContract(
     return {
       won: false,
       propertyId: null,
-      note: `Contract signed. The deal is at ${fresh?.stage ?? "an earlier stage"} — move it to Signed on the deal page to create the hall.`,
+      note: `Contract signed. The deal is at ${fresh?.stage ?? "an earlier stage"} — move it forward to Signed on the deal page to create the hall.`,
     };
   }
 

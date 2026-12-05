@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PackageIcon } from "lucide-react";
 
 import { getPackage, listCatalogVendors } from "@/actions/vendor-catalog.actions";
@@ -7,6 +7,7 @@ import { listVendorCategories } from "@/actions/vendor-category.actions";
 import { getVenues } from "@/actions/booking.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PackageBuilder } from "../../_components/package-builder";
+import { getVendorAccess } from "../../../_lib/vendor-access";
 
 export const metadata: Metadata = { title: "Edit package — Vendors & Packages" };
 
@@ -16,6 +17,8 @@ interface EditPackagePageProps {
 
 export default async function EditPackagePage({ params }: EditPackagePageProps) {
   const { id } = await params;
+  // Saving needs vendors:update; send read-only roles back to the package.
+  if (!(await getVendorAccess()).canUpdate) redirect(`/vendors/packages/${id}`);
 
   const [pkgResult, vendorsResult, categoriesResult, venuesResult] = await Promise.all([
     getPackage(id),

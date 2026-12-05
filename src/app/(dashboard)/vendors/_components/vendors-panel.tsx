@@ -40,6 +40,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { VendorFormDialog } from "./vendor-form-dialog";
 import type { VendorRow, CategoryOption, VenueOption } from "./vendor-module";
+import type { VendorAccess } from "../_lib/vendor-access";
 
 // ============================================================
 // Empanelment badge color map
@@ -80,9 +81,10 @@ interface VendorCardProps {
   vendor: VendorRow;
   categories: CategoryOption[];
   venues: VenueOption[];
+  access: VendorAccess;
 }
 
-function VendorCard({ vendor, categories, venues }: VendorCardProps) {
+function VendorCard({ vendor, categories, venues, access }: VendorCardProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -227,63 +229,67 @@ function VendorCard({ vendor, categories, venues }: VendorCardProps) {
         )}
       </div>
 
-      {/* ── Actions ── */}
-      <div className="flex items-center gap-2">
-        <VendorFormDialog
-          vendor={vendor}
-          categories={categories}
-          venues={venues}
-          trigger={
+      {/* ── Actions (only the ones this user's role can actually do) ── */}
+      {(access.canUpdate || access.canDelete) && (
+        <div className="flex items-center gap-2">
+          {access.canUpdate && (
+            <VendorFormDialog
+              vendor={vendor}
+              categories={categories}
+              venues={venues}
+              trigger={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 flex-1 text-detail"
+                >
+                  Edit
+                </Button>
+              }
+            />
+          )}
+
+          {!access.canDelete ? null : vendor.isArchived ? (
             <Button
               variant="outline"
               size="sm"
-              className="h-7 flex-1 text-detail"
+              className="h-7 gap-1 text-detail text-muted-foreground"
+              onClick={handleRestore}
+              disabled={pending}
             >
-              Edit
+              <ArchiveRestoreIcon className="size-3" />
+              Restore
             </Button>
-          }
-        />
-
-        {vendor.isArchived ? (
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1 text-detail text-muted-foreground"
-            onClick={handleRestore}
-            disabled={pending}
-          >
-            <ArchiveRestoreIcon className="size-3" />
-            Restore
-          </Button>
-        ) : (
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 gap-1 text-detail text-muted-foreground hover:text-destructive"
-                disabled={pending}
-              >
-                <ArchiveIcon className="size-3" />
-                Archive
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Archive vendor?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  <span className="font-medium">{vendor.name}</span> will be hidden from active
-                  views. You can restore them later.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={handleArchive}>Archive</AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        )}
-      </div>
+          ) : (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1 text-detail text-muted-foreground hover:text-destructive"
+                  disabled={pending}
+                >
+                  <ArchiveIcon className="size-3" />
+                  Archive
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Archive vendor?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    <span className="font-medium">{vendor.name}</span> will be hidden from active
+                    views. You can restore them later.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction onClick={handleArchive}>Archive</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -298,9 +304,10 @@ interface VendorsPanelProps {
   category: string;
   categories: CategoryOption[];
   venues: VenueOption[];
+  access: VendorAccess;
 }
 
-export function VendorsPanel({ vendors, search, category, categories, venues }: VendorsPanelProps) {
+export function VendorsPanel({ vendors, search, category, categories, venues, access }: VendorsPanelProps) {
   const [showArchived, setShowArchived] = React.useState(false);
 
   // Client-side filter (no round-trip needed for the initial 100-row page)
@@ -364,7 +371,7 @@ export function VendorsPanel({ vendors, search, category, categories, venues }: 
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((v) => (
-            <VendorCard key={v.id} vendor={v} categories={categories} venues={venues} />
+            <VendorCard key={v.id} vendor={v} categories={categories} venues={venues} access={access} />
           ))}
         </div>
       )}

@@ -18,6 +18,7 @@ import { VendorsPanel } from "./vendors-panel";
 import { VendorFormDialog } from "./vendor-form-dialog";
 import { PackagesPanel } from "./packages-panel";
 import { CategoryAdminDialog } from "./category-admin-dialog";
+import type { VendorAccess } from "../_lib/vendor-access";
 
 // ============================================================
 // Types
@@ -66,6 +67,8 @@ interface VendorModuleProps {
   categories: CategoryOption[];
   venues: VenueOption[];
   canManageCategories: boolean;
+  /** Which catalogue writes this user may make — hides buttons that would be refused. */
+  access: VendorAccess;
 }
 
 // ============================================================
@@ -80,6 +83,7 @@ export function VendorModule({
   categories,
   venues,
   canManageCategories,
+  access,
 }: VendorModuleProps) {
   const [activeTab, setActiveTab] = React.useState("vendors");
   const [search, setSearch] = React.useState("");
@@ -145,7 +149,7 @@ export function VendorModule({
             />
           )}
 
-          {activeTab === "vendors" ? (
+          {!access.canCreate ? null : activeTab === "vendors" ? (
             <VendorFormDialog
               categories={categories}
               venues={venues}
@@ -175,6 +179,7 @@ export function VendorModule({
           category={category}
           categories={categories}
           venues={venues}
+          access={access}
         />
       </TabsContent>
 
@@ -186,6 +191,7 @@ export function VendorModule({
           search={search}
           category={category}
           vendors={vendors}
+          canCreate={access.canCreate}
         />
       </TabsContent>
     </Tabs>

@@ -8,7 +8,6 @@ import { revalidatePath } from "next/cache";
 import { notify } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
 import { sendEmail } from "@/lib/email";
-import { after } from "next/server";
 import { hasPermission } from "@/lib/permissions";
 import {
   computeQuotation,
@@ -605,6 +604,33 @@ export async function reopenSalesQuotation(id: string): Promise<Result<{ status:
   if (row.status !== "APPROVED" && row.status !== "SENT" && row.status !== "CONVERTED")
     return { success: false, error: `Cannot reopen from ${row.status}.`, code: 409 };
 
+  // The customer's live /q links for this quote. Left live, a customer could pay
+  // the advance while the quote is being re-edited (the slot block then refuses a
+  // DRAFT, so they pay and nothing is held), and after re-approval Share/Send
+  // reused the same link with the OLD hall, date and slot. Stop every link no
+  // money has been taken on; the next Share/Send after re-approval makes a fresh
+  // one from the edited quote. A link the customer already paid on stays as it
+  // is — that payment is handled on the invoice/booking.
+  const liveLinks = await prisma.quoteShareLink.findMany({
+    where: { status: "ACTIVE", OR: [{ primaryQuotationId: id }, { tiers: { some: { quotationId: id } } }] },
+    select: { id: true, token: true, payInvoiceId: true },
+  });
+  const linkInvoiceIds = liveLinks
+    .map((l) => l.payInvoiceId)
+    .filter((v): v is string => !!v && v !== "__pending__");
+  const paidInvoiceIds = new Set(
+    linkInvoiceIds.length
+      ? (
+          await prisma.invoice.findMany({
+            where: { id: { in: linkInvoiceIds }, paidAmount: { gt: 0 } },
+            select: { id: true },
+          })
+        ).map((i) => i.id)
+      : []
+  );
+  const revokeLinks = liveLinks.filter((l) => !l.payInvoiceId || !paidInvoiceIds.has(l.payInvoiceId));
+  const revokeLinkIds = revokeLinks.map((l) => l.id);
+
   const fromStatus = row.status;
   const guarded = await prisma.$transaction(async (tx) => {
     const { count } = await tx.salesQuotation.updateMany({
@@ -618,6 +644,16 @@ export async function reopenSalesQuotation(id: string): Promise<Result<{ status:
       },
     });
     if (count === 0) return false;
+    if (revokeLinkIds.length) {
+      await tx.quoteShareLink.updateMany({
+        where: { id: { in: revokeLinkIds }, status: "ACTIVE" },
+        data: { status: "REVOKED" },
+      });
+      await tx.salesQuotation.updateMany({
+        where: { id, shareLinkToken: { in: revokeLinks.map((l) => l.token) } },
+        data: { shareLinkToken: null },
+      });
+    }
     await tx.salesQuotationTransition.create({
       data: {
         quotationId: id,
@@ -743,6 +779,26 @@ export async function sendSalesQuotation(
     }
   }
 
+  // Email: send it FIRST and wait for the result. sendEmail never throws — it
+  // returns { success: false } when no provider is configured or the provider
+  // refuses — so the old fire-and-forget after() marked the quote SENT and told
+  // the rep "Quotation sent" while nothing went out. Only a delivered email may
+  // record SENT; otherwise the rep sees the real reason and the status stays.
+  if (message) {
+    const sent = await sendEmail({ to: email, ...message }).catch((e: unknown) => ({
+      success: false as const,
+      error: e instanceof Error ? e.message : "Email failed",
+    }));
+    if (!sent.success) {
+      const reason = ("error" in sent && sent.error) || "the email service refused it";
+      console.error("[QUOTATION_EMAIL_ERROR]", reason);
+      return {
+        success: false,
+        error: `Email not sent: ${reason}. The quote was not marked as sent. Try again, or send it by WhatsApp instead.`,
+      };
+    }
+  }
+
   await prisma.$transaction([
     prisma.salesQuotation.update({
       where: { id },
@@ -759,12 +815,6 @@ export async function sendSalesQuotation(
       data: { quotationId: id, fromStatus: row.status, toStatus: "SENT", actorId: user.id, note: opts.method },
     }),
   ]);
-
-  if (message) {
-    const mail = { to: email, ...message };
-    // after() so the quotation email survives a serverless freeze.
-    after(() => sendEmail(mail).catch((e) => console.error("[QUOTATION_EMAIL_ERROR]", e)));
-  }
 
   logActivity({
     userId: user.id,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ENQUIRY_SOURCES } from "@/lib/enquiry-source";
 
 // ============================================================
 // Contact Schema
@@ -66,9 +67,11 @@ export const contactSchema = z.object({
     .optional()
     .or(z.literal("")),
   // Marketing channel to credit. Captured enquiries set this automatically;
-  // this is the manual path for walk-ins and phone calls.
+  // this is the manual path for walk-ins and phone calls. Must accept every
+  // channel the form offers and lead capture writes, or a contact tagged
+  // Organic search / Social / Referring site can never be saved again.
   enquirySource: z
-    .enum(["DIRECT", "GOOGLE_ADS", "PAID_SOCIAL", "LEAD_FORM"])
+    .enum(ENQUIRY_SOURCES)
     .optional()
     .or(z.literal("")),
 });

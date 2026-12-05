@@ -75,7 +75,12 @@ export function LeadQuickActions({
         toast.success(
           result.data.alreadyExisted
             ? "This lead already has a deal — opening it."
-            : "Lead converted to a deal."
+            : "Lead converted to a deal.",
+          // The deal was created but the lead stays unqualified until it has
+          // the facts Qualified needs — say what to add.
+          result.data.notQualifiedReason
+            ? { description: result.data.notQualifiedReason }
+            : undefined
         );
         router.push(`/pipeline?deal=${result.data.dealId}`);
         router.refresh();
