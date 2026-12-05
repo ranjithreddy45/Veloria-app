@@ -64,6 +64,7 @@ import {
 } from "@/components/ui/tooltip";
 import { deleteLead, convertLeadToDeal, updateLeadStatus } from "@/actions/lead.actions";
 import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
+import { WON_BOOKING_GAP } from "@/lib/marketing/lead-status-rules";
 import {
   Select,
   SelectContent,
@@ -996,6 +997,8 @@ export function LeadsTable({ data, statusFiltered = false }: LeadsTableProps) {
     () => selectedRows.map((r) => r.id),
     [selectedRows]
   );
+  // Bulk "Mark won" on a single lead opens the booking dialog for it.
+  const [bulkWonLeadId, setBulkWonLeadId] = React.useState<string | null>(null);
 
   // Bulk status changes can now partly succeed: Qualified and Won need evidence
   // on each lead, and the ones without it are left alone. Reporting only the
@@ -1051,7 +1054,26 @@ export function LeadsTable({ data, statusFiltered = false }: LeadsTableProps) {
         label: "Mark won",
         icon: BulkTagIcon,
         onClick: async (ids: string[]) => {
+          // Won needs each lead's own booking value. One lead: ask for it.
+          if (ids.length === 1) {
+            setBulkWonLeadId(ids[0]);
+            return;
+          }
           const result = await bulkChangeLeadStatus({ ids, status: "WON" });
+          const needsValue = (reason?: string) => !!reason && reason.includes(WON_BOOKING_GAP);
+          const perLead =
+            "Won needs each lead's booking value — mark those leads Won one at a time from the Status column.";
+          if (!result.success && needsValue(result.error)) {
+            toast.error("None of the selected leads has a booking value yet.", {
+              description: perLead,
+              duration: 8000,
+            });
+            return;
+          }
+          if (result.success && needsValue(result.data.skippedReason)) {
+            reportBulkStatus({ ...result, data: { ...result.data, skippedReason: perLead } }, "Won");
+            return;
+          }
           reportBulkStatus(result, "Won");
         },
       },
@@ -1175,6 +1197,15 @@ export function LeadsTable({ data, statusFiltered = false }: LeadsTableProps) {
             />
           ) : undefined
         }
+      />
+      <MarkWonDialog
+        leadId={bulkWonLeadId ?? ""}
+        open={bulkWonLeadId !== null}
+        onOpenChange={(o) => !o && setBulkWonLeadId(null)}
+        onWon={() => {
+          setSelectedRows([]);
+          router.refresh();
+        }}
       />
     </div>
   );

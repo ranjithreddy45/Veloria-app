@@ -4,6 +4,7 @@ import * as React from "react";
 import { toast } from "sonner";
 import { Loader2, IndianRupee } from "lucide-react";
 import { updateLeadStatus } from "@/actions/lead.actions";
+import type { WonBookingInput } from "@/lib/crm/won-booking";
 import {
   Dialog,
   DialogContent,
@@ -22,6 +23,11 @@ interface MarkWonDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Called after the lead is Won and its booking is saved. */
   onWon?: () => void;
+  /**
+   * How to save it. Defaults to updateLeadStatus(leadId, "WON", booking); the
+   * pipeline passes its own so the deal move and the booking commit together.
+   */
+  submit?: (booking: WonBookingInput) => Promise<{ success: boolean; error?: string }>;
 }
 
 /**
@@ -30,7 +36,7 @@ interface MarkWonDialogProps {
  * status picker that offers "Won" opens this instead of changing the status
  * directly (a bare Won change is refused by the server for want of the value).
  */
-export function MarkWonDialog({ leadId, open, onOpenChange, onWon }: MarkWonDialogProps) {
+export function MarkWonDialog({ leadId, open, onOpenChange, onWon, submit }: MarkWonDialogProps) {
   const [pending, setPending] = React.useState(false);
   const [bookingValue, setBookingValue] = React.useState("");
   const [guestCount, setGuestCount] = React.useState("");
@@ -52,10 +58,13 @@ export function MarkWonDialog({ leadId, open, onOpenChange, onWon }: MarkWonDial
     const guests = guestCount ? Number(guestCount) : undefined;
     setPending(true);
     try {
-      const res = await updateLeadStatus(leadId, "WON", { bookingValue: value, guestCount: guests });
+      const booking: WonBookingInput = { bookingValue: value, guestCount: guests };
+      const res = submit
+        ? await submit(booking)
+        : await updateLeadStatus(leadId, "WON", booking);
       if (!res.success) {
         // Keep the dialog open so the rep can fix it (assign an owner, change quality…).
-        toast.error(res.error);
+        toast.error(res.error ?? "Couldn't mark the lead Won.");
         return;
       }
       toast.success("Lead won — booking recorded.");

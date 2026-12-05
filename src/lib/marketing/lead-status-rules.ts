@@ -56,9 +56,12 @@ export function qualificationGaps(facts: LeadQualificationFacts): string[] {
   return gaps;
 }
 
+/** The gap wonGaps names; callers use it to offer the booking prompt. */
+export const WON_BOOKING_GAP = "the booking value in rupees";
+
 /** What is missing before this lead may be called Won. */
 export function wonGaps(facts: LeadQualificationFacts): string[] {
-  return toNumber(facts.bookingValue) > 0 ? [] : ["the booking value in rupees"];
+  return toNumber(facts.bookingValue) > 0 ? [] : [WON_BOOKING_GAP];
 }
 
 export type StatusRuleResult = { ok: true } | { ok: false; error: string };

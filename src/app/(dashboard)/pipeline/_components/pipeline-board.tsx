@@ -19,6 +19,7 @@ import { moveDeal } from "@/actions/pipeline.actions";
 import { PipelineColumn } from "./pipeline-column";
 import { DealCard } from "./deal-card";
 import { ConvertDealDialog } from "./convert-deal-dialog";
+import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
 
 // ============================================================
 // Types
@@ -115,6 +116,15 @@ export function PipelineBoard({ initialStages }: PipelineBoardProps) {
   // Deal-to-booking conversion dialog
   const [convertDeal, setConvertDeal] = useState<DealItem | null>(null);
   const [showConvertDialog, setShowConvertDialog] = useState(false);
+  // A Won drop whose lead has no booking value yet: ask for it, then move the
+  // card again with it (one transaction server-side).
+  const [wonPrompt, setWonPrompt] = useState<{
+    dealId: string;
+    leadId: string;
+    stageId: string;
+    index: number;
+  } | null>(null);
+  const wonSavedRef = useRef(false);
 
   // Find the deal being dragged
   const activeDeal = useMemo(() => {
@@ -329,6 +339,22 @@ export function PipelineBoard({ initialStages }: PipelineBoardProps) {
             description: "The deal has been moved to the lost stage.",
           });
         }
+      } else if ("needsBookingValue" in result && result.needsBookingValue) {
+        // Keep the card where it was dropped while the rep enters the value;
+        // cancelling the dialog puts it back.
+        const movedDeal = stages.flatMap((s) => s.deals).find((d) => d.id === activeIdStr);
+        if (movedDeal) {
+          wonSavedRef.current = false;
+          setWonPrompt({
+            dealId: activeIdStr,
+            leadId: movedDeal.leadId,
+            stageId: targetStage.id,
+            index: targetIndex,
+          });
+        } else {
+          toast.error("Failed to move deal", { description: result.error });
+          setStages(initialStages);
+        }
       } else {
         toast.error("Failed to move deal", {
           description: result.error,
@@ -391,6 +417,31 @@ export function PipelineBoard({ initialStages }: PipelineBoardProps) {
           </div>
         ) : null}
       </DragOverlay>
+
+      {wonPrompt && (
+        <MarkWonDialog
+          leadId={wonPrompt.leadId}
+          open
+          onOpenChange={(o) => {
+            if (o) return;
+            if (!wonSavedRef.current) setStages(initialStages);
+            setWonPrompt(null);
+          }}
+          submit={async (booking) => {
+            const r = await moveDeal(wonPrompt.dealId, wonPrompt.stageId, wonPrompt.index, booking);
+            if (!r.success) return { success: false, error: r.error };
+            wonSavedRef.current = true;
+            return { success: true };
+          }}
+          onWon={() => {
+            const wonDeal = stages.flatMap((s) => s.deals).find((d) => d.id === wonPrompt.dealId);
+            if (wonDeal) {
+              setConvertDeal(wonDeal);
+              setShowConvertDialog(true);
+            }
+          }}
+        />
+      )}
 
       {/* Deal-to-Booking Conversion Dialog */}
       <ConvertDealDialog

@@ -27,7 +27,7 @@ import {
   validateLeadStatusChange,
 } from "@/lib/marketing/lead-status-rules";
 import { calculateLeadScore } from "@/lib/lead-scoring";
-import { leadHasClickId } from "@/lib/marketing/click-id";
+import { wonBookingError, wonBookingLeadData, type WonBookingInput } from "@/lib/crm/won-booking";
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { evaluateAssignmentRules } from "@/lib/assignment/evaluate";
@@ -1159,21 +1159,6 @@ export async function getSalesFollowupQueue(): Promise<
   return { success: true, data: serialize({ overdue, today, upcoming }) as { overdue: unknown[]; today: unknown[]; upcoming: unknown[] } };
 }
 
-/**
- * The booking a rep records when marking a lead Won. Won requires a booking
- * value (lead-status-rules), so the Won dialog sends it WITH the status change
- * and both are written in one transaction. (Until Dec 2026 the dialog set the
- * status first and the value second — and the status change refused for want
- * of the value it was about to send, so no lead could be marked Won by hand.)
- */
-export interface WonBookingInput {
-  bookingValue: number;
-  guestCount?: number;
-}
-
-/** Decimal(12,2) ceiling — anything at or above this cannot be stored. */
-const MAX_BOOKING_VALUE = 10_000_000_000;
-
 export async function updateLeadStatus(id: string, status: LeadStatus, booking?: WonBookingInput) {
   try {
     const session = await auth();
@@ -1200,18 +1185,8 @@ export async function updateLeadStatus(id: string, status: LeadStatus, booking?:
     // number never reaches the rules or the database.
     const won = status === "WON" && booking ? booking : null;
     if (won) {
-      if (!Number.isFinite(won.bookingValue) || won.bookingValue <= 0) {
-        return { success: false as const, error: "Enter a booking value greater than 0." };
-      }
-      if (won.bookingValue >= MAX_BOOKING_VALUE) {
-        return { success: false as const, error: "That booking value is too large. Check the amount." };
-      }
-      if (
-        won.guestCount !== undefined &&
-        (!Number.isInteger(won.guestCount) || won.guestCount < 1 || won.guestCount > 100_000)
-      ) {
-        return { success: false as const, error: "Guest count must be a whole number of at least 1." };
-      }
+      const bad = wonBookingError(won);
+      if (bad) return { success: false as const, error: bad };
     }
 
     // A lead can't be marked Won without an owner (SCRM-004) — accountability for the close.
@@ -1270,16 +1245,7 @@ export async function updateLeadStatus(id: string, status: LeadStatus, booking?:
     });
     const statusData: Prisma.LeadUncheckedUpdateInput = { status, score, ...stamps };
     if (won) {
-      // Same fields setLeadBooking writes: the booking is proof the lead was
-      // real, and the upload columns arm the Google Ads booking conversion.
-      // bookedAt is the conversion time Google sees, so a re-Won keeps the first.
-      const clickId = await leadHasClickId(prisma, id);
-      statusData.bookingValue = won.bookingValue;
-      statusData.bookedAt = existing.bookedAt ?? new Date();
-      if (won.guestCount !== undefined) statusData.guestCount = won.guestCount;
-      statusData.leadQuality = "QUALIFIED";
-      statusData.qlUploadStatus = clickId ? "READY" : "SKIPPED_NO_CLICK_ID";
-      statusData.bookingUploadStatus = clickId ? "READY" : "SKIPPED_NO_CLICK_ID";
+      Object.assign(statusData, await wonBookingLeadData(prisma, id, existing.bookedAt, won));
     }
     const OPEN_FOR_FOLLOWUP: LeadStatus[] = ["NOT_CONNECTED", "CONTACT_NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"];
     if (OPEN_FOR_FOLLOWUP.includes(status) && !existing.followUpDate) {
