@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CheckSquare } from "lucide-react";
 import { getMyPendingApprovalsCount } from "@/actions/pending-approvals.actions";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { usePermissions } from "@/hooks/use-permissions";
 import { cn } from "@/lib/utils";
 import {
   Tooltip,
@@ -22,7 +23,10 @@ import {
 // ============================================================
 
 /** Pick the single most relevant queue to deep-link into, by count priority. */
-function primaryHref(b: { leave: number; regularizations: number; flagged: number }): string {
+function primaryHref(b: { leave: number; regularizations: number; flagged: number }, canOpenHr: boolean): string {
+  // Managers outside HR can't open /people (hr:read-gated); their routed leave
+  // and regularization requests live on /me/team-requests.
+  if (!canOpenHr) return "/me/team-requests";
   if (b.leave > 0) return "/people/leave/approvals";
   if (b.regularizations > 0) return "/people/attendance/regularizations";
   if (b.flagged > 0) return "/people/attendance/flagged";
@@ -31,6 +35,7 @@ function primaryHref(b: { leave: number; regularizations: number; flagged: numbe
 
 export function PendingApprovalsChip() {
   const { user } = useCurrentUser();
+  const { hasPermission } = usePermissions();
 
   const { data } = useQuery({
     queryKey: ["pending-approvals", user?.id],
@@ -55,7 +60,7 @@ export function PendingApprovalsChip() {
     <Tooltip>
       <TooltipTrigger asChild>
         <Link
-          href={primaryHref(breakdown)}
+          href={primaryHref(breakdown, hasPermission("hr:read"))}
           aria-label={`${total} item${total === 1 ? "" : "s"} awaiting your approval`}
           className={cn(
             "group/appr hidden items-center whitespace-nowrap gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-detail font-semibold text-warning shadow-card backdrop-blur transition-all duration-200 hover:-translate-y-px hover:border-warning/60 hover:bg-warning/15 active:scale-[0.97] sm:inline-flex"

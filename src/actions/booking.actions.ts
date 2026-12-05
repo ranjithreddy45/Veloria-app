@@ -312,7 +312,9 @@ export async function getBooking(id: string) {
 export async function checkAvailability(
   venueId: string,
   date: Date,
-  timeSlot: TimeSlot
+  timeSlot: TimeSlot,
+  // The booking being edited, so it does not clash with its own slot.
+  excludeBookingId?: string
 ) {
   try {
     const session = await auth();
@@ -333,6 +335,7 @@ export async function checkAvailability(
         venueId,
         date: { gte, lt },
         status: { notIn: ["CANCELLED"] },
+        ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
         OR: [
           { timeSlot },
           // FULL_DAY conflicts with everything
@@ -1360,8 +1363,28 @@ export async function releaseHold(bookingId: string) {
       data: {
         status: "CANCELLED",
         holdExpiresAt: null,
+        // Void the guest confirmation link, as cancelBooking does.
+        guestConfirmationToken: null,
+        guestConfirmationDueAt: null,
       },
     });
+
+    // Same clean-up as cancelBooking. Without the unlink, a quotation that
+    // blocked this slot keeps pointing at the cancelled booking: it can never
+    // re-block the date and the customer's link says the date is secured.
+    await prisma.handoverMeeting
+      .updateMany({ where: { bookingId, status: { in: ["PENDING", "SCHEDULED"] } }, data: { status: "CANCELLED" } })
+      .catch((e) => console.error("[RELEASE_HOLD_HANDOVER_ERROR]", e));
+    const linkedQuotes = await prisma.salesQuotation
+      .findMany({ where: { bookingId }, select: { id: true } })
+      .catch((e) => {
+        console.error("[RELEASE_HOLD_FIND_QUOTATION_ERROR]", e);
+        return [] as { id: string }[];
+      });
+    await prisma.salesQuotation
+      .updateMany({ where: { bookingId }, data: { bookingId: null, slotBlockedAt: null } })
+      .catch((e) => console.error("[RELEASE_HOLD_UNLINK_QUOTATION_ERROR]", e));
+    for (const q of linkedQuotes) revalidatePath(`/quotations/${q.id}`);
 
     revalidatePath("/bookings");
     revalidatePath(`/bookings/${bookingId}`);

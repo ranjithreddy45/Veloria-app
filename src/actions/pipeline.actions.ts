@@ -6,7 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 
 import { guardLeadStatusChange } from "@/lib/crm/lead-status";
-import { stampsForStatus } from "@/lib/marketing/lead-status-rules";
+import { stampsForStatus, WON_BOOKING_GAP } from "@/lib/marketing/lead-status-rules";
+import { wonBookingError, wonBookingLeadData, type WonBookingInput } from "@/lib/crm/won-booking";
 import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
 import { requestApprovalIfNeeded } from "@/lib/approval-engine";
@@ -429,7 +430,9 @@ export async function updateDeal(id: string, data: UpdateDealInput) {
 export async function moveDeal(
   dealId: string,
   newStageId: string,
-  newOrderInStage: number
+  newOrderInStage: number,
+  /** The booking, when the move is to Won — saved with the move (see won-booking). */
+  booking?: WonBookingInput
 ) {
   try {
     const session = await auth();
@@ -458,6 +461,12 @@ export async function moveDeal(
 
     if (!newStage) {
       return { success: false as const, error: "Target stage not found" };
+    }
+
+    const won = newStage.isWonStage && booking ? booking : null;
+    if (won) {
+      const bad = wonBookingError(won);
+      if (bad) return { success: false as const, error: bad };
     }
 
     // For an open-stage move we map stage position → lead status. Build the
@@ -578,6 +587,27 @@ export async function moveDeal(
       }
 
       if (nextStatus) {
+        // The booking that came with a Won move is written first, inside this
+        // transaction, so the guard below sees it.
+        if (nextStatus === "WON" && won) {
+          const cur = await tx.lead.findUnique({
+            where: { id: deal.leadId },
+            select: { bookedAt: true, leadQuality: true },
+          });
+          if (
+            cur?.leadQuality &&
+            cur.leadQuality !== "QUALIFIED" &&
+            cur.leadQuality !== "UNREVIEWED"
+          ) {
+            throw new Error(
+              "LEAD_STATUS_BLOCKED:This lead is marked junk/duplicate. Change its Lead quality before marking it Won."
+            );
+          }
+          await tx.lead.update({
+            where: { id: deal.leadId },
+            data: await wonBookingLeadData(tx, deal.leadId, cur?.bookedAt ?? null, won),
+          });
+        }
         // Dragging a card is a status change like any other. Won without a
         // booking value, or Qualified without the three facts, is refused here
         // rather than written quietly — the message names what is missing.
@@ -639,9 +669,13 @@ export async function moveDeal(
     // it names the field that is missing so the card can be dragged again once
     // it is filled in.
     if (error instanceof Error && error.message.startsWith("LEAD_STATUS_BLOCKED:")) {
+      const message = error.message.slice("LEAD_STATUS_BLOCKED:".length);
       return {
         success: false as const,
-        error: error.message.slice("LEAD_STATUS_BLOCKED:".length),
+        error: message,
+        // Only the booking value is missing: the board asks for it and moves
+        // the card again with it, instead of just refusing.
+        needsBookingValue: message.includes(WON_BOOKING_GAP) && !booking,
       };
     }
     console.error("[MOVE_DEAL_ERROR]", error);

@@ -576,15 +576,18 @@ export async function requestRegularization(input: {
   });
   revalidatePath("/people/attendance");
   revalidatePath("/people/attendance/regularizations");
+  revalidatePath("/me/team-requests");
   return { success: true, data: { id: reg.id } };
 }
 
-export async function getRegularizationQueue() {
+export async function getRegularizationQueue(opts?: { routedToMe?: boolean }) {
   const u = await requireUser();
   if (!u?.id) return { rows: [] };
   const isHr = can(u.role, "hr:approve");
   const me = await myEmployee(u.id);
-  const where: Prisma.RegularizationWhereInput = isHr
+  // `routedToMe` (the /me/team-requests page) shows only rows waiting on this
+  // user, even for HR approvers who otherwise see every pending request.
+  const where: Prisma.RegularizationWhereInput = isHr && !opts?.routedToMe
     ? { status: "PENDING" }
     : me ? { status: "PENDING", approverId: me.id } : { id: "__none__" };
 
@@ -632,13 +635,15 @@ export async function decideRegularization(id: string, decision: "APPROVED" | "R
     });
   });
   revalidatePath("/people/attendance/regularizations");
+  revalidatePath("/me/team-requests");
   return { success: true, data: { id } };
 }
 
 // ============================================================
 // HR backend — manual attendance entry & employee picker
 // ============================================================
-const MANUAL_STATUSES = ["PRESENT", "ABSENT", "HALF_DAY", "WFH", "ON_LEAVE", "HOLIDAY"] as const;
+// Must match every status the Muster "Correct attendance" dialog offers (incl. WEEKEND).
+const MANUAL_STATUSES = ["PRESENT", "ABSENT", "HALF_DAY", "WFH", "ON_LEAVE", "HOLIDAY", "WEEKEND"] as const;
 type ManualStatus = (typeof MANUAL_STATUSES)[number];
 
 /** Employees an HR user can pick when entering attendance manually. */

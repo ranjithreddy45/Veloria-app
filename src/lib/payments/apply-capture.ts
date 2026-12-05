@@ -9,6 +9,7 @@ import { settleSplitOnCapture } from "@/lib/payments/split-payments";
 import { notifyCustomer } from "@/lib/customer-notify";
 import { formatINR } from "@/lib/utils";
 import { alertPaymentOnCancelledBooking } from "@/lib/holds/paid-without-slot";
+import { alertPaidProformaWithoutBooking } from "@/lib/payments/paid-proforma-alert";
 
 /**
  * Tell the customer's own app logins that a payment was received (an in-app
@@ -271,6 +272,12 @@ export async function applyRazorpayCapture(opts: {
       actionUrl: "/quotations",
     });
   }
+
+  // Proforma-first flow: the advance was paid on a quotation's proforma before
+  // any booking exists, so nothing above confirms anything. Tell the rep,
+  // Finance and admins to block the slot. Skips one-tap links and invoices
+  // that already have a booking. Never throws.
+  await alertPaidProformaWithoutBooking(payment.id);
 
   return { ok: true, invoiceId: payment.invoiceId, alreadyProcessed: false };
 }

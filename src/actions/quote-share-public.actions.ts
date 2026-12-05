@@ -221,6 +221,8 @@ export async function selectTier(
         primaryQuotationId: true,
         payInvoiceId: true,
         expiresAt: true,
+        venueId: true,
+        eventDate: true,
         tiers: { select: { quotationId: true } },
       },
     });
@@ -232,6 +234,12 @@ export async function selectTier(
     // The chosen tier must belong to this link.
     if (!link.tiers.some((t) => t.quotationId === quotationId))
       return { success: false, error: "That option isn't available on this quote." };
+    if (!link.venueId || !link.eventDate)
+      return {
+        success: false,
+        error:
+          "Your hall and date aren't confirmed on this quote yet. Please contact us to confirm them and we'll send you an updated link to pay.",
+      };
 
     const isSwitch = link.primaryQuotationId !== quotationId;
 

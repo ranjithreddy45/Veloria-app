@@ -55,6 +55,11 @@ interface Props {
   initial: QuoteRadarSignals | null;
   /** Gate the mint/revoke buttons (rep can share/send). */
   canShare: boolean;
+  /**
+   * The quote has no hall or no event date: the customer can view the link but
+   * can't pay online (there is no slot to block), so the rep is told up front.
+   */
+  missingHallOrDate?: boolean;
 }
 
 function deviceIcon(device: string) {
@@ -77,7 +82,7 @@ function timeAgo(iso: string | null): string {
   return `${days}d ago`;
 }
 
-export function QuoteRadarPanel({ quotationId, initial, canShare }: Props) {
+export function QuoteRadarPanel({ quotationId, initial, canShare, missingHallOrDate = false }: Props) {
   const router = useRouter();
   const [signals, setSignals] = useState<QuoteRadarSignals | null>(initial);
   const [copied, setCopied] = useState(false);
@@ -154,7 +159,17 @@ export function QuoteRadarPanel({ quotationId, initial, canShare }: Props) {
         deviceMix: [],
         recentViews: [],
       });
-      toast.success("Share link ready — send it to your customer.");
+      if (missingHallOrDate) {
+        toast.warning("Share link ready, but the customer can't pay online yet", {
+          description: "Add the hall and event date (Reopen for Editing), get it re-approved, then share the new link. This link will stop working.",
+        });
+      } else if (!res.data.payInvoiceId) {
+        toast.warning("Share link ready, but online payment isn't set up for it", {
+          description: "Add the client's phone number or email (Reopen for Editing), get it re-approved, then share again.",
+        });
+      } else {
+        toast.success("Share link ready — send it to your customer.");
+      }
       refresh();
     });
   }
@@ -206,6 +221,12 @@ export function QuoteRadarPanel({ quotationId, initial, canShare }: Props) {
       </CardHeader>
 
       <CardContent className="space-y-4">
+        {missingHallOrDate && (
+          <p className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+            No hall or event date on this quotation. The customer can view the link but can&apos;t pay the advance
+            online until both are added.
+          </p>
+        )}
         {!link ? (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
@@ -219,7 +240,7 @@ export function QuoteRadarPanel({ quotationId, initial, canShare }: Props) {
                 Create share link
               </Button>
             ) : (
-              <p className="text-xs text-muted-foreground">You don't have permission to share this quote.</p>
+              <p className="text-xs text-muted-foreground">You don&apos;t have permission to share this quote.</p>
             )}
           </div>
         ) : (

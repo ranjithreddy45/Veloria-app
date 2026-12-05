@@ -49,6 +49,7 @@ import {
   getWhatsAppTemplates,
 } from "@/actions/whatsapp.actions";
 import { createLead, updateLeadStatus, updateLead, getAssignableUsers } from "@/actions/lead.actions";
+import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
 import type { ConversationSummary } from "@/actions/whatsapp.actions";
 import type { LeadStatus } from "@prisma/client";
 
@@ -162,6 +163,15 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
   const [currentLeadStatus, setCurrentLeadStatus] = useState<string | undefined>(
     conversation.leadStatus
   );
+  const [wonOpen, setWonOpen] = useState(false);
+  // A lead this view created for a contact that had none. Kept with its
+  // contact id so later stage/assignee changes update THIS lead instead of
+  // creating another one, and a stale id never applies to a different
+  // conversation if the view is reused.
+  const [createdLead, setCreatedLead] = useState<{ contactId: string; id: string } | null>(null);
+  const leadId =
+    conversation.leadId ??
+    (createdLead?.contactId === conversation.contactId ? createdLead.id : undefined);
   // Assignee state
   const [assigneeId, setAssigneeId] = useState<string | null>(conversation.assignedToId ?? null);
   const [assigneeName, setAssigneeName] = useState<string | null>(conversation.assignedToName ?? null);
@@ -270,7 +280,7 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
 
   // Handle assignee change
   async function handleAssign(userId: string | null, userName: string | null) {
-    if (!conversation.leadId) {
+    if (!leadId) {
       toast.error("No lead found — set a lead status first to create a lead");
       return;
     }
@@ -280,7 +290,9 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
     setAssigneeName(userName);
     setAssigneeOpen(false);
     try {
-      const result = await updateLead(conversation.leadId, { assignedToId: userId ?? undefined });
+      // "" (not undefined) clears the owner — updateLead stores it as null;
+      // undefined means "leave as is".
+      const result = await updateLead(leadId, { assignedToId: userId ?? "" });
       if (result.success) {
         toast.success(userId ? `Assigned to ${userName ?? "rep"}` : "Returned to unassigned");
       } else {
@@ -299,13 +311,22 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
 
   // Handle status update
   async function handleStatusChange(newStatus: string) {
+    // "Customer" is Won, and Won needs the booking value: ask for it first.
+    if (newStatus === "WON") {
+      if (!leadId) {
+        toast.error("Create the lead first, then mark it Customer from here or the lead page.");
+        return;
+      }
+      setWonOpen(true);
+      return;
+    }
     // Optimistic UI update
     const previousStatus = currentLeadStatus;
     setCurrentLeadStatus(newStatus);
     
     try {
-      if (conversation.leadId) {
-        const result = await updateLeadStatus(conversation.leadId, newStatus as LeadStatus);
+      if (leadId) {
+        const result = await updateLeadStatus(leadId, newStatus as LeadStatus);
         if (result.success) {
           toast.success("Status updated");
         } else {
@@ -322,13 +343,24 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
         });
         
         if (createResult.success && createResult.data) {
-          // If the selected status is not "NEW" (which is default), update it immediately
-          if (newStatus !== "NEW") {
-            await updateLeadStatus(createResult.data.id, newStatus as LeadStatus);
+          const newLeadId = createResult.data.id;
+          setCreatedLead({ contactId: conversation.contactId, id: newLeadId });
+          if (newStatus === "NEW") {
+            toast.success("Lead created");
+            return;
           }
-          toast.success("Lead created and status updated");
-          // Optionally, we could mutate the conversation object here, but it's enough 
-          // that the local state shows the correct status now.
+          // New leads start as New; move it to the chosen stage. The stage can
+          // be refused (e.g. Qualified needs event date, guests and type), so
+          // only claim success when it actually saved.
+          const statusResult = await updateLeadStatus(newLeadId, newStatus as LeadStatus);
+          if (statusResult.success) {
+            toast.success("Lead created and status updated");
+          } else {
+            setCurrentLeadStatus("NEW");
+            toast.warning(
+              `Lead created as New. ${statusResult.error || "The stage could not be changed."}`,
+            );
+          }
         } else {
           setCurrentLeadStatus(previousStatus);
           toast.error(createResult.error || "Failed to create lead");
@@ -735,6 +767,14 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
           </div>
         )}
       </div>
+      {leadId && (
+        <MarkWonDialog
+          leadId={leadId}
+          open={wonOpen}
+          onOpenChange={setWonOpen}
+          onWon={() => setCurrentLeadStatus("WON")}
+        />
+      )}
     </div>
   );
 }

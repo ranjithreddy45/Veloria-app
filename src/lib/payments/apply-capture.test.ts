@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
     installment: { findMany: vi.fn(), update: vi.fn() },
   },
   alertPaymentOnCancelledBooking: vi.fn(),
+  alertPaidProformaWithoutBooking: vi.fn(),
   maybeConfirmBookingOnPayment: vi.fn(),
   settleConfiguratorPayment: vi.fn(),
   settleSplitOnCapture: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock("@/lib/sales/quote-onetap", () => ({ finalizeOneTapBlock: h.finalizeOneT
 vi.mock("@/lib/payments/split-payments", () => ({ settleSplitOnCapture: h.settleSplitOnCapture }));
 vi.mock("@/lib/customer-notify", () => ({ notifyCustomer: h.notifyCustomer }));
 vi.mock("@/lib/holds/paid-without-slot", () => ({ alertPaymentOnCancelledBooking: h.alertPaymentOnCancelledBooking }));
+vi.mock("@/lib/payments/paid-proforma-alert", () => ({ alertPaidProformaWithoutBooking: h.alertPaidProformaWithoutBooking }));
 
 import { applyRazorpayCapture } from "./apply-capture";
 
@@ -93,5 +95,24 @@ describe("applyRazorpayCapture and a booking cancelled while the customer paid",
 
     expect(res).toEqual({ ok: true, invoiceId: "inv-1", alreadyProcessed: true });
     expect(h.alertPaymentOnCancelledBooking).not.toHaveBeenCalled();
+  });
+});
+
+describe("applyRazorpayCapture and an advance paid on a proforma with no booking", () => {
+  it("checks for a paid proforma once, after the one-tap finalize", async () => {
+    h.db.payment.findFirst.mockResolvedValue(PENDING_PAYMENT);
+
+    await applyRazorpayCapture({ razorpayOrderId: "order_1" });
+
+    expect(h.alertPaidProformaWithoutBooking).toHaveBeenCalledTimes(1);
+    expect(h.alertPaidProformaWithoutBooking).toHaveBeenCalledWith("pay-1");
+  });
+
+  it("does not alert again on a webhook re-delivery", async () => {
+    h.db.payment.findFirst.mockResolvedValue({ ...PENDING_PAYMENT, status: "COMPLETED" });
+
+    await applyRazorpayCapture({ razorpayOrderId: "order_1" });
+
+    expect(h.alertPaidProformaWithoutBooking).not.toHaveBeenCalled();
   });
 });

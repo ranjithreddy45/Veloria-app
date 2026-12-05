@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { getBooking, getVenues } from "@/actions/booking.actions";
 import { getContacts } from "@/actions/contact.actions";
@@ -33,6 +33,11 @@ export default async function EditBookingPage({
   }
 
   const booking = bookingResult.data;
+  // A cancelled or completed booking can't be saved (updateBooking refuses it),
+  // so don't open a form that can never succeed.
+  if (booking.status === "CANCELLED" || booking.status === "COMPLETED") {
+    redirect(`/bookings/${booking.id}`);
+  }
   const venues = venuesResult.success
     ? venuesResult.data.map((v) => ({ ...v, pricePerSlot: Number(v.pricePerSlot) }))
     : [];

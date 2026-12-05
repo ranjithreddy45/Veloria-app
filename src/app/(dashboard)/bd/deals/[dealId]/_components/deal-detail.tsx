@@ -35,6 +35,7 @@ import {
   addAcqNote,
   markAcqContractSigned,
   approveAcqDeal,
+  signoffLargeDeal,
   editAcqDealOverview,
   updateAcqDealImages,
 } from "@/actions/acq-deal.actions";
@@ -192,6 +193,8 @@ export interface AcqDealDetail {
   gpaDocumentUrl: string | null;
   bdHeadApprovedById: string | null;
   bdHeadApprovedBy?: { name: string | null } | null;
+  /** Dedicated BD Head sign-off a large deal needs before it can be Won. */
+  largeDealSignoffById?: string | null;
   lostReason: string | null;
   expectedSigningDate?: string | null;
   taFees?: Num;
@@ -217,9 +220,10 @@ interface NextStep {
   stage: AcqDealStage;
   reqs: { label: string; met: boolean }[];
 }
-function forwardStep(deal: AcqDealDetail): NextStep | null {
+function forwardStep(deal: AcqDealDetail, largeDealThreshold: number): NextStep | null {
   const photos = deal.attachments.filter((a) => a.kind === "PHOTO").length;
-  const hasGpa = deal.attachments.some((a) => a.kind === "GPA");
+  // Same rule as the server: a GPA attachment or the contract card's GPA upload.
+  const hasGpa = !!deal.gpaDocumentUrl || deal.attachments.some((a) => a.kind === "GPA");
   const hasAgreement = deal.attachments.some((a) => a.kind === "AGREEMENT");
   const passedEval = deal.evaluations.some((e) => e.passed);
 
@@ -278,8 +282,16 @@ function forwardStep(deal: AcqDealDetail): NextStep | null {
           { label: "Executed agreement attached", met: hasAgreement },
         ],
       };
-    case "SIGNED":
-      return { stage: "WON", reqs: [] };
+    case "SIGNED": {
+      const fee = num(deal.projectedFeeValue);
+      const reqs: { label: string; met: boolean }[] = [
+        { label: "Projected fee value set", met: fee != null },
+      ];
+      if (fee != null && fee >= largeDealThreshold) {
+        reqs.push({ label: "BD Head large-deal sign-off (Overview)", met: !!deal.largeDealSignoffById });
+      }
+      return { stage: "WON", reqs };
+    }
     default:
       return null;
   }
@@ -367,11 +379,14 @@ export function DealDetail({
   deal,
   userRole,
   evalPassThreshold,
+  largeDealThreshold,
 }: {
   deal: AcqDealDetail;
   userRole?: string;
   /** Configured pass mark for the evaluation scorecard (AcqConfig). */
   evalPassThreshold: number;
+  /** Projected fee (₹) at or above which Won needs a BD Head large-deal sign-off (AcqConfig). */
+  largeDealThreshold: number;
 }) {
   const router = useRouter();
 
@@ -398,7 +413,12 @@ export function DealDetail({
           </TabsList>
 
           <TabsContent value="overview" className="mt-4">
-            <OverviewTab deal={deal} userRole={userRole} onMutate={() => router.refresh()} />
+            <OverviewTab
+              deal={deal}
+              userRole={userRole}
+              largeDealThreshold={largeDealThreshold}
+              onMutate={() => router.refresh()}
+            />
           </TabsContent>
           <TabsContent value="contact" className="mt-4">
             <ContactTab deal={deal} userRole={userRole} onMutate={() => router.refresh()} />
@@ -447,7 +467,7 @@ export function DealDetail({
         </Tabs>
       </div>
 
-      <StagePanel deal={deal} onMutate={() => router.refresh()} />
+      <StagePanel deal={deal} largeDealThreshold={largeDealThreshold} onMutate={() => router.refresh()} />
     </div>
   );
 }
@@ -574,9 +594,11 @@ function ContactTab({
 // ------------------------------------------------------------
 function StagePanel({
   deal,
+  largeDealThreshold,
   onMutate,
 }: {
   deal: AcqDealDetail;
+  largeDealThreshold: number;
   onMutate: () => void;
 }) {
   const [pending, setPending] = useState<AcqDealStage | null>(null);
@@ -653,7 +675,7 @@ function StagePanel({
         </CardHeader>
         <CardContent className="space-y-2">
           {(() => {
-            const step = forwardStep(deal);
+            const step = forwardStep(deal, largeDealThreshold);
             if (!step || step.reqs.length === 0) return null;
             const remaining = step.reqs.filter((r) => !r.met).length;
             return (
@@ -835,13 +857,16 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 function OverviewTab({
   deal,
   userRole,
+  largeDealThreshold,
   onMutate,
 }: {
   deal: AcqDealDetail;
   userRole?: string;
+  largeDealThreshold: number;
   onMutate: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [signingOff, setSigningOff] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [datesOpen, setDatesOpen] = useState(false);
   const canApprove = acqCan(userRole, "bdhead:approve");
@@ -886,6 +911,28 @@ function OverviewTab({
     }
     toast.success("Deal approved by BD Head");
     onMutate();
+  }
+
+  // A deal whose projected fee reaches the large-deal threshold needs its own
+  // BD Head sign-off before Won. The fee is often entered after the commercials
+  // were approved, so this sign-off must be reachable on its own.
+  const projectedFee = num(deal.projectedFeeValue);
+  const isLargeDeal = projectedFee != null && projectedFee >= largeDealThreshold;
+  async function signOffLarge() {
+    setSigningOff(true);
+    try {
+      const res = await signoffLargeDeal(deal.id);
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success("Large deal signed off for Won");
+      onMutate();
+    } catch {
+      toast.error("Couldn't sign off — please try again.");
+    } finally {
+      setSigningOff(false);
+    }
   }
 
   return (
@@ -937,6 +984,31 @@ function OverviewTab({
                 )
               }
             />
+            {isLargeDeal && (
+              <Field
+                label="Large-deal sign-off"
+                value={
+                  deal.largeDealSignoffById ? (
+                    <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
+                      <BadgeCheck className="size-3.5" />
+                      Signed off
+                    </span>
+                  ) : (
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      <span className="text-muted-foreground">
+                        {canApprove ? "Needed before Won" : "Needed before Won — ask a BD Head"}
+                      </span>
+                      {canApprove && (
+                        <Button size="xs" variant="outline" onClick={signOffLarge} disabled={signingOff}>
+                          {signingOff && <Loader2 className="size-3 animate-spin" />}
+                          Sign off
+                        </Button>
+                      )}
+                    </span>
+                  )
+                }
+              />
+            )}
           </div>
 
           {/* Owner & property — one grid, one Edit */}
@@ -2390,7 +2462,8 @@ function ContractTab({
   async function uploadGpa(dataUrl: string) {
     setSavingGpa(true);
     try {
-      const res = await updateAcqDeal(deal.id, { gpaDocumentUrl: dataUrl });
+      // Save it as a GPA attachment — that is what the Contract Sent gate counts.
+      const res = await addAcqAttachment(deal.id, { kind: "GPA", url: dataUrl, label: "GPA document" });
       if (!res.success) {
         toast.error(res.error);
         return;
@@ -2418,6 +2491,9 @@ function ContractTab({
       setSigning(false);
     }
   }
+
+  const gpaUrl = deal.attachments.find((a) => a.kind === "GPA")?.url ?? deal.gpaDocumentUrl;
+  const contractSent = deal.contractStatus === "SENT";
 
   const contractHue =
     deal.contractStatus === "SIGNED"
@@ -2460,9 +2536,9 @@ function ContractTab({
           <Label>GPA document</Label>
           <div className="flex flex-wrap items-center gap-2">
             <FileUpload googleDrive onUploaded={uploadGpa} label="Upload GPA" disabled={savingGpa} />
-            {deal.gpaDocumentUrl && (
+            {gpaUrl && (
               <a
-                href={deal.gpaDocumentUrl}
+                href={gpaUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-detail text-primary hover:underline"
@@ -2483,15 +2559,19 @@ function ContractTab({
             ) : (
               <FileSignature className="size-4" />
             )}
-            {canSign
-              ? "Mark the executed contract as signed."
-              : "Only Legal / BD Head can mark a contract signed."}
+            {deal.contractStatus === "SIGNED"
+              ? "Contract signed."
+              : !canSign
+                ? "Only Legal / BD Head can mark a contract signed."
+                : contractSent
+                  ? "Mark the executed contract as signed."
+                  : "Move the deal to Contract Sent first; then mark the executed contract signed here."}
           </div>
           {canSign && (
             <Button
               size="sm"
               onClick={markSigned}
-              disabled={signing || deal.contractStatus === "SIGNED"}
+              disabled={signing || !contractSent}
             >
               {signing && <Loader2 className="size-3.5 animate-spin" />}
               Mark Contract Signed

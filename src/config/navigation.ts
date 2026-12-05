@@ -442,6 +442,13 @@ export const sidebarNavigation: NavItem[] = [
       { title: "My Reimbursements", href: "/me/reimbursements", icon: "Receipt", permissions: [] },
       // Claims waiting on THIS user's approval (level 1 / level 2 approvers).
       { title: "My Approvals", href: "/me/approvals", icon: "CheckCircle2", permissions: [] },
+      // Leave + attendance corrections routed to this user as reporting manager.
+      // /people/leave/approvals and /people/attendance/regularizations are
+      // hr:read-gated, so non-HR heads approve their team here.
+      { title: "Team Requests", href: "/me/team-requests", icon: "Users", permissions: [] },
+      // Company policies that need every employee's read-acknowledgement
+      // (/people/documents is hr:read-gated).
+      { title: "Company Policies", href: "/me/documents", icon: "FileText", permissions: [] },
       // The handbook is for everyone. Its route is open (dashboard:read
       // override in permissions.ts) but it used to be linked only from the
       // hr:read-gated People section, so ordinary staff never saw it exist.

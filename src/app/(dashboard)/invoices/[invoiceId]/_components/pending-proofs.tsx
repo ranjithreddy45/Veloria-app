@@ -3,10 +3,20 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, CheckCircle2, FileText } from "lucide-react";
-import { verifyPaymentProof } from "@/actions/payment.actions";
+import { Loader2, CheckCircle2, FileText, XCircle } from "lucide-react";
+import { rejectPaymentProof, verifyPaymentProof } from "@/actions/payment.actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { formatINR } from "@/lib/utils";
 
 interface Proof {
@@ -19,12 +29,43 @@ interface Proof {
   receiptUploadedAt: string | null;
 }
 
-export function PendingProofs({ payments }: { payments: Proof[] }) {
+export function PendingProofs({
+  payments,
+  canDecide,
+  collectible,
+}: {
+  payments: Proof[];
+  /** payments:update — Finance verifies or rejects; others can only view. */
+  canDecide: boolean;
+  /** The invoice is still owed (SENT / PARTIALLY_PAID / OVERDUE). Otherwise a proof can only be rejected. */
+  collectible: boolean;
+}) {
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState<Proof | null>(null);
+  const [reason, setReason] = useState("");
 
   const proofs = payments.filter((p) => p.status === "PENDING" && p.receiptUrl);
   if (proofs.length === 0) return null;
+
+  async function reject() {
+    if (!rejecting) return;
+    if (!reason.trim()) {
+      toast.error("Add a reason for rejecting this proof.");
+      return;
+    }
+    setBusyId(rejecting.id);
+    try {
+      const res = await rejectPaymentProof(rejecting.id, reason);
+      if (!res.success) return toast.error(res.error);
+      toast.success("Proof rejected. Nothing was credited.");
+      setRejecting(null);
+      setReason("");
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function verify(id: string) {
     setBusyId(id);
@@ -90,14 +131,69 @@ export function PendingProofs({ payments }: { payments: Proof[] }) {
                   <FileText className="h-4 w-4" /> View
                 </Button>
               )}
-              <Button size="sm" onClick={() => verify(p.id)} disabled={busyId === p.id}>
-                {busyId === p.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                Verify & confirm
-              </Button>
+              {canDecide && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setReason("");
+                    setRejecting(p);
+                  }}
+                  disabled={busyId === p.id}
+                >
+                  <XCircle className="h-4 w-4" /> Reject
+                </Button>
+              )}
+              {canDecide && collectible && (
+                <Button size="sm" onClick={() => verify(p.id)} disabled={busyId === p.id}>
+                  {busyId === p.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                  Verify & confirm
+                </Button>
+              )}
             </div>
           </div>
         ))}
+        {!canDecide && (
+          <p className="text-xs text-muted-foreground">Finance verifies or rejects customer payment proofs.</p>
+        )}
+        {canDecide && !collectible && (
+          <p className="text-xs text-muted-foreground">
+            This invoice isn&apos;t owed any more, so these proofs can&apos;t be credited. Reject them if the money is
+            already recorded.
+          </p>
+        )}
       </CardContent>
+
+      <Dialog open={!!rejecting} onOpenChange={(o) => !o && setRejecting(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reject this payment proof?</DialogTitle>
+            <DialogDescription>
+              {rejecting ? `${formatINR(rejecting.amount)} · ` : ""}Nothing is credited to the invoice. Use this for a
+              wrong screenshot, or money you have already recorded.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="reject-proof-reason">Reason</Label>
+            <Textarea
+              id="reject-proof-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. Same payment already recorded by hand on 2 Dec"
+              rows={3}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejecting(null)}>
+              Keep it
+            </Button>
+            <Button variant="destructive" onClick={reject} disabled={!!rejecting && busyId === rejecting.id}>
+              {rejecting && busyId === rejecting.id && <Loader2 className="h-4 w-4 animate-spin" />}
+              Reject proof
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

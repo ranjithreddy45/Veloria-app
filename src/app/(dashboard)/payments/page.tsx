@@ -4,7 +4,7 @@ import {
   CalendarIcon,
   CreditCardIcon,
 } from "lucide-react";
-import { getPayments } from "@/actions/payment.actions";
+import { getPayments, getPaymentListTotals } from "@/actions/payment.actions";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { PageHeader } from "@/components/layout/page-header";
@@ -12,18 +12,33 @@ import { PageHelp } from "@/lib/page-help";
 import { StatTile } from "@/components/ui/stat-tile";
 import { PaymentsTable } from "./_components/payments-table";
 import { PaymentGatewayStatus } from "./_components/gateway-status";
+import { FullSearchForm } from "./_components/full-search-form";
 import { formatINR } from "@/lib/utils";
 
 export const metadata = {
   title: "Payments",
 };
 
-export default async function PaymentsPage() {
-  const paymentsResult = await getPayments();
+// The list loads this many of the newest payments; older ones are reached with
+// the full search (?q=), and the headline tiles are summed on the server.
+const LIST_LIMIT = 500;
+
+export default async function PaymentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const { q } = await searchParams;
+  const query = (q ?? "").trim().slice(0, 100);
+  const [paymentsResult, totalsResult] = await Promise.all([
+    getPayments({ limit: LIST_LIMIT, search: query || undefined, hideAbandonedCheckouts: true }),
+    getPaymentListTotals(),
+  ]);
 
   const payments = paymentsResult.success
     ? paymentsResult.data?.data ?? []
     : [];
+  const matching = paymentsResult.success ? paymentsResult.data?.total ?? payments.length : payments.length;
 
   const session = await auth();
   const role = (session?.user?.role as string) ?? "";
@@ -55,6 +70,11 @@ export default async function PaymentsPage() {
     }
     if (p.status === "PENDING" || p.status === "PROCESSING") pendingCount += 1;
   }
+  // Prefer the server's figures over every payment; the loop above only saw
+  // the rows this page loaded (and a search narrows those further).
+  if (totalsResult.success) {
+    ({ collectedTotal, thisMonth, pendingCount } = totalsResult.data);
+  }
 
   return (
     <div className="space-y-6">
@@ -64,8 +84,8 @@ export default async function PaymentsPage() {
         accent="emerald"
         eyebrow={
           <span>
-            FINANCE · <span className="numeric">{payments.length}</span> payment
-            {payments.length === 1 ? "" : "s"} ·{" "}
+            FINANCE · <span className="numeric">{matching}</span> payment
+            {matching === 1 ? "" : "s"} ·{" "}
             <span className="numeric">{formatINR(collectedTotal)}</span> collected
           </span>
         }
@@ -100,6 +120,17 @@ export default async function PaymentsPage() {
       </div>
 
       {canConfigurePayments && <PaymentGatewayStatus />}
+
+      {(query || matching > payments.length) && (
+        <FullSearchForm
+          action="/payments"
+          query={query}
+          shown={payments.length}
+          total={matching}
+          noun="payments"
+          placeholder="Receipt, invoice no. or customer"
+        />
+      )}
 
       <PaymentsTable data={payments} canCancel={canCancel} isManager={isManager} />
     </div>

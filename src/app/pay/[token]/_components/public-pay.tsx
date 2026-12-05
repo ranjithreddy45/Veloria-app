@@ -106,7 +106,14 @@ function loadRazorpayScript(): Promise<boolean> {
 }
 
 const inr = (n: number) =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
+  // Whole rupees, but keep the paise when there are any: the exact balance is
+  // what Razorpay charges, so the button must not show a rounded figure.
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(n);
 
 /** Contact options: the business's published channels, or the env-configured HelpChip when none were passed. */
 export function ContactOptions({ contact, context, banner }: { contact?: PayContact | null; context: string; banner?: boolean }) {

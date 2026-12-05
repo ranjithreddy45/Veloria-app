@@ -64,6 +64,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
+import { pickedDayToUtc, utcDayToLocal } from "./picked-day";
 
 // ============================================================
 // Types
@@ -200,7 +201,9 @@ export function BookingForm({
       const result = await checkAvailability(
         watchedVenueId,
         new Date(watchedDate),
-        watchedTimeSlot as "MORNING" | "AFTERNOON" | "EVENING" | "FULL_DAY"
+        watchedTimeSlot as "MORNING" | "AFTERNOON" | "EVENING" | "FULL_DAY",
+        // When editing, the booking must not clash with its own slot.
+        booking?.id
       );
 
       if (result.success && result.data) {
@@ -477,7 +480,7 @@ export function BookingForm({
                           )}
                         >
                           {field.value ? (
-                            format(new Date(field.value), "dd MMM yyyy")
+                            format(utcDayToLocal(field.value), "dd MMM yyyy")
                           ) : (
                             <span>Pick a date</span>
                           )}
@@ -488,9 +491,11 @@ export function BookingForm({
                     <PopoverContent className="w-auto p-0" align="start">
                       <Calendar
                         mode="single"
-                        selected={field.value ? new Date(field.value) : undefined}
+                        selected={field.value ? utcDayToLocal(field.value) : undefined}
                         onSelect={(date) => {
-                          field.onChange(date);
+                          // Store the picked calendar day, not local midnight
+                          // (which is the previous day in UTC for IST browsers).
+                          field.onChange(date ? pickedDayToUtc(date) : undefined);
                           setCalendarOpen(false);
                         }}
                         disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}

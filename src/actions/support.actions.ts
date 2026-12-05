@@ -1,7 +1,7 @@
 "use server";
 
 import { auth } from "@/../auth";
-import { Prisma } from "@prisma/client";
+import { Prisma, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
@@ -22,18 +22,6 @@ type TicketStatus = (typeof TICKET_STATUSES)[number];
 const TICKET_PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"] as const;
 type TicketPriority = (typeof TICKET_PRIORITIES)[number];
 
-// Staff who can own/handle a ticket. Mirrors the assignable-role pattern used
-// elsewhere (lead.actions ASSIGNABLE_ROLES) but scoped to support handlers.
-// MUST be valid UserRole enum values — Prisma throws on an unknown enum in an
-// `in` filter, which would break getTicketFormOptions entirely. These are the
-// roles that actually carry support:write.
-const ASSIGNABLE_ROLES = [
-  "SUPER_ADMIN",
-  "ADMIN",
-  "EVENT_COORDINATOR",
-  "OPERATIONS",
-];
-
 async function requireUser() {
   const session = await auth();
   if (!session?.user?.id) return null;
@@ -42,6 +30,15 @@ async function requireUser() {
 
 const canRead = (r?: string) => !!r && hasPermission(r, "support:read");
 const canWrite = (r?: string) => !!r && hasPermission(r, "support:write");
+
+// Staff who can own/handle a ticket: exactly the roles assignTicket accepts
+// (support:write). Derived rather than hand-listed — the old list offered
+// ADMIN (no support permission, so every pick was refused) and left out
+// OPERATIONS_HEAD (who can work tickets). Taken from the UserRole enum so the
+// Prisma `in` filter never sees an unknown value.
+function supportAssignableRoles(): UserRole[] {
+  return (Object.values(UserRole) as UserRole[]).filter((r) => canWrite(r));
+}
 
 function statusHueless(s: string): TicketStatus | null {
   return (TICKET_STATUSES as readonly string[]).includes(s) ? (s as TicketStatus) : null;
@@ -247,7 +244,7 @@ export async function getTicketFormOptions(): Promise<
       take: 500,
     }),
     prisma.user.findMany({
-      where: { isActive: true, role: { in: ASSIGNABLE_ROLES as unknown as never } },
+      where: { isActive: true, role: { in: supportAssignableRoles() } },
       select: { id: true, name: true, email: true },
       orderBy: { name: "asc" },
     }),

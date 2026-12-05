@@ -15,8 +15,8 @@ export default async function LeaveApprovalsPage() {
   if (!FEATURES.hr || !FEATURES.hrLeave) notFound();
   const session = await auth();
   const role = session?.user?.role ?? "";
-  // Managers (routed approvers) and HR approvers both use this page; the queue
-  // itself scopes what each sees. Block only users with no HR read at all.
+  // HR view (all pending for hr:approve). Middleware gates /people on hr:read,
+  // so managers outside HR approve their team at /me/team-requests instead.
   if (!hasPermission(role, "hr:read")) redirect("/people");
 
   const { rows } = await getLeaveApprovalQueue();

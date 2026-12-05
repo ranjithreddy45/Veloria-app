@@ -75,10 +75,13 @@ const SECTIONS: { key: keyof BeoDetail; label: string; placeholder: string }[] =
 export function BeoDetailView({
   beo,
   canWrite,
+  canEditPackages = false,
   coversPanel,
 }: {
   beo: BeoDetail;
   canWrite: boolean;
+  /** May freeze/remove vendor packages (server rule: operations:update). */
+  canEditPackages?: boolean;
   /**
    * The Guest numbers panel (CoversPanel), drawn straight under the header.
    * It used to sit above the header, where its guest-list-dependent height
@@ -172,7 +175,7 @@ export function BeoDetailView({
         </div>
         <div className="flex flex-col gap-5">
           <IncidentLog beo={beo} canWrite={canWrite} />
-          <BeoPackageSnapshots beoId={beo.id} locked={locked} />
+          <BeoPackageSnapshots beoId={beo.id} locked={locked} canEdit={canEditPackages} />
         </div>
       </div>
     </div>

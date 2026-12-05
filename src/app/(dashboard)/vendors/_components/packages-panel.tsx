@@ -20,12 +20,15 @@ interface PackagesPanelProps {
   search: string;
   category: string;
   vendors?: { id: string; name: string; categories: string[] }[];
+  /** Show "Create package" only to roles the server lets create (vendors:create). */
+  canCreate?: boolean;
 }
 
 export function PackagesPanel({
   initial,
   search,
   category,
+  canCreate = false,
 }: PackagesPanelProps) {
   const filtered = React.useMemo(() => {
     let list = initial;
@@ -57,12 +60,14 @@ export function PackagesPanel({
             title="Your catalogue is a blank page"
             description="Packages are what your team quotes from — build the first one and it becomes sellable everywhere."
             action={
-              <Button asChild size="sm" className="gap-1.5">
-                <Link href="/vendors/packages/new">
-                  <PlusIcon className="size-3.5" strokeWidth={2.5} />
-                  Create package
-                </Link>
-              </Button>
+              canCreate ? (
+                <Button asChild size="sm" className="gap-1.5">
+                  <Link href="/vendors/packages/new">
+                    <PlusIcon className="size-3.5" strokeWidth={2.5} />
+                    Create package
+                  </Link>
+                </Button>
+              ) : undefined
             }
           />
         ) : (

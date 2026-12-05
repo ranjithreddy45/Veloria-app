@@ -12,10 +12,12 @@
 // (single source of truth for VG-Q numbering, snapshot freeze, segregation of
 // duties). This file only adds the group glue + the share-link publish.
 //
-// RBAC: build actions gate quotes:create / quotes:update; publish gates
-// publicquotes:manage. Segregation of duties on approve still applies — a rep
-// who is not an approver leaves siblings PENDING_APPROVAL and the publish step
-// reports a clear "tiers pending approval" state.
+// RBAC: build actions gate quotes:create; publish gates the same permissions as
+// sharing a single quote link (quotes:send / publicquotes:manage /
+// quotes:create). Segregation of duties on approve still applies: the builder
+// SUBMITS the tiers, a different approver approves them in the normal queue,
+// and the rep then publishes from the quote page (getTierGroupForQuotation
+// feeds that re-entry point). Only SUPER_ADMIN may submit-and-approve in one go.
 // ============================================================
 
 import { auth } from "@/../auth";
@@ -53,8 +55,52 @@ function can(role: string | undefined, perm: string): boolean {
   return !!role && hasPermission(role, perm);
 }
 
+/** Who may publish a tier link: the same people who may share one quote link. */
+const PUBLISH_PERMS = ["publicquotes:manage", "quotes:send", "quotes:create"];
+function canPublish(role: string | undefined): boolean {
+  return PUBLISH_PERMS.some((p) => can(role, p));
+}
+
+/** The priced tier options of a group (the original quote carries no tierLabel). */
+function tierSiblingsWhere(quoteGroupId: string): Prisma.SalesQuotationWhereInput {
+  return { quoteGroupId, tierLabel: { not: null } };
+}
+
 function appUrl(): string {
   return process.env.NEXT_PUBLIC_APP_URL || "https://app.theveloriagrand.com";
+}
+
+const PRESET_BY_ORDER = ["SILVER", "GOLD", "PLATINUM"] as const;
+
+interface CaptionSibling {
+  id: string;
+  tierLabel: string | null;
+  outputsJson: unknown;
+  clientName: string | null;
+  occasion: string | null;
+  eventDate: Date | null;
+}
+
+/** The WhatsApp caption for a tier set's link (siblings in creation order). */
+function tierCaption(siblings: CaptionSibling[], url: string): string {
+  const headline = siblings[0];
+  return buildTierShareCaption(
+    { clientName: headline?.clientName ?? null, occasion: headline?.occasion ?? null, eventDate: headline?.eventDate ?? null, url },
+    buildTierComparison(
+      siblings.map((s, i) => {
+        const preset = TIER_PRESETS[PRESET_BY_ORDER[Math.min(i, 2)]];
+        return {
+          quotationId: s.id,
+          label: resolveTierLabel(s.tierLabel ?? preset.label),
+          displayName: s.tierLabel || preset.displayName,
+          order: i,
+          isRecommended: preset.isRecommended,
+          isSelected: false,
+          outputs: (s.outputsJson as unknown as QuotationResult) ?? null,
+        } as TierWithOutputs;
+      })
+    )
+  );
 }
 
 export interface TierSpec {
@@ -71,7 +117,8 @@ export interface TierSpec {
 // ============================================================
 export async function createTierGroup(
   baseQuotationId: string,
-  tiers: TierSpec[]
+  tiers: TierSpec[],
+  opts?: { startOver?: boolean }
 ): Promise<Result<{ quoteGroupId: string; quotationIds: string[] }>> {
   const user = await requireUser();
   if (!user || !can(user.role, "quotes:create"))
@@ -96,17 +143,41 @@ export async function createTierGroup(
       contactId: true,
       venueId: true,
       notes: true,
+      tierLabel: true,
     },
   });
   if (!base) return { success: false, error: "Base quotation not found." };
   if (base.status !== "APPROVED" && base.status !== "SENT")
     return { success: false, error: "Only an approved or sent quotation can seed a tier group." };
+  if (base.tierLabel)
+    return {
+      success: false,
+      error: "This quote is one option of a tier set. Open the original quote to build tiers.",
+    };
 
-  // Reuse the base's group if it already has one (so re-runs extend, not fork).
-  const quoteGroupId = base.quoteGroupId || `qg_${genQuoteToken().slice(0, 18)}`;
+  // The original quote carries its group id, so the quote page can find the
+  // tiers it seeded and publish them once they are approved. Clicking Create
+  // again used to mint a brand-new group every time (another 2-4 quotes in the
+  // approvals queue); now an existing set must be published, or replaced on
+  // purpose with startOver.
+  if (base.quoteGroupId && !opts?.startOver) {
+    const existing = await prisma.salesQuotation.count({ where: tierSiblingsWhere(base.quoteGroupId) });
+    if (existing > 0)
+      return {
+        success: false,
+        error: "This quote already has a tier set. Publish it below, or choose Start a new set.",
+      };
+  }
+  const quoteGroupId =
+    base.quoteGroupId && !opts?.startOver ? base.quoteGroupId : `qg_${genQuoteToken().slice(0, 18)}`;
   const quotationIds: string[] = [];
 
   try {
+    // Stamp the original first, so even a half-built set stays visible (and
+    // replaceable) on its page.
+    if (base.quoteGroupId !== quoteGroupId) {
+      await prisma.salesQuotation.update({ where: { id: baseQuotationId }, data: { quoteGroupId } });
+    }
     // Loop SEQUENTIALLY (not Promise.all) — each createSalesQuotation allocates a
     // VG-Q number inside its own Serializable txn; concurrency would thrash retries.
     for (const t of tiers) {
@@ -146,7 +217,6 @@ export async function createTierGroup(
     );
 
     revalidatePath(`/quotations/${baseQuotationId}`);
-    revalidatePath(`/quotations/${baseQuotationId}/tiers`);
     return { success: true, data: { quoteGroupId, quotationIds } };
   } catch (e) {
     console.error("[CREATE_TIER_GROUP_ERROR]", e);
@@ -155,13 +225,16 @@ export async function createTierGroup(
 }
 
 // ============================================================
-// submitAndApproveTier — drive ONE sibling through submit → approve so its
-// outputsJson freezes. Segregation of duties: a non-approver gets a clear
-// "pending approval" error rather than a silent skip.
+// submitAndApproveTier — send ONE sibling for approval, and approve it straight
+// away only where segregation of duties allows (approveSalesQuotation refuses
+// the submitter unless SUPER_ADMIN). This used to try to self-approve for every
+// approver and report failure, so the builder never reached publish. A tier
+// left PENDING_APPROVAL is a normal outcome, not an error: a manager approves it
+// in the queue and the rep publishes from the quote page.
 // ============================================================
 export async function submitAndApproveTier(
   quotationId: string
-): Promise<Result<{ status: string }>> {
+): Promise<Result<{ status: "APPROVED" | "PENDING_APPROVAL" }>> {
   const user = await requireUser();
   if (!user || !can(user.role, "quotes:create"))
     return { success: false, error: "Unauthorized" };
@@ -171,21 +244,26 @@ export async function submitAndApproveTier(
     select: { status: true },
   });
   if (!q) return { success: false, error: "Tier quotation not found." };
+  if (q.status === "APPROVED" || q.status === "SENT") return { success: true, data: { status: "APPROVED" } };
 
   if (q.status === "DRAFT") {
     const submitted = await submitSalesQuotation(quotationId);
     if (!submitted.success) return { success: false, error: submitted.error };
   }
-  // Only an approver (and not the submitter, unless SUPER_ADMIN) can freeze it.
-  if (can(user.role, "quotes:approve")) {
+  const now = await prisma.salesQuotation.findUnique({
+    where: { id: quotationId },
+    select: { status: true, submittedById: true },
+  });
+  const mayApprove =
+    can(user.role, "quotes:approve") &&
+    now?.status === "PENDING_APPROVAL" &&
+    (now.submittedById !== user.id || user.role === "SUPER_ADMIN");
+  if (mayApprove) {
     const approved = await approveSalesQuotation(quotationId);
-    if (!approved.success) return { success: false, error: approved.error };
-    return { success: true, data: { status: "APPROVED" } };
+    if (approved.success) return { success: true, data: { status: "APPROVED" } };
+    console.error("[TIER_APPROVE_ERROR]", approved.error);
   }
-  return {
-    success: false,
-    error: "Tier submitted — a sales manager must approve it before it can be published.",
-  };
+  return { success: true, data: { status: "PENDING_APPROVAL" } };
 }
 
 // ============================================================
@@ -247,11 +325,11 @@ export async function publishTierShareLink(
   opts?: PublishTierOptions
 ): Promise<Result<{ shareLinkId: string; token: string; url: string; caption: string }>> {
   const user = await requireUser();
-  if (!user || !can(user.role, "publicquotes:manage"))
+  if (!user || !canPublish(user.role))
     return { success: false, error: "You don't have permission to publish a tier link." };
 
   const siblings = await prisma.salesQuotation.findMany({
-    where: { quoteGroupId },
+    where: tierSiblingsWhere(quoteGroupId),
     select: {
       id: true,
       status: true,
@@ -279,8 +357,22 @@ export async function publishTierShareLink(
     };
 
   const headline = siblings[0];
-  const presetByOrder = ["SILVER", "GOLD", "PLATINUM"] as const;
+  const presetByOrder = PRESET_BY_ORDER;
+  const captionFor = (url: string) => tierCaption(siblings, url);
 
+  // Idempotent: a second Publish click hands back the live link instead of
+  // minting another one for the same set.
+  const existing = await prisma.quoteShareLink.findFirst({
+    where: { quoteGroupId, status: "ACTIVE", tiers: { some: {} } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, token: true, expiresAt: true },
+  });
+  if (existing && (!existing.expiresAt || existing.expiresAt.getTime() > Date.now())) {
+    const url = `${appUrl()}/q/${existing.token}`;
+    return { success: true, data: { shareLinkId: existing.id, token: existing.token, url, caption: captionFor(url) } };
+  }
+
+  const anyRecommendedOverride = !!opts?.tierMeta?.some((m) => m.isRecommended);
   try {
     const token = genQuoteToken();
     const result = await prisma.$transaction(async (tx) => {
@@ -319,7 +411,8 @@ export async function publishTierShareLink(
             order: override?.order ?? i,
             quotationId: s.id,
             grandTotal: s.grandTotal ?? new Prisma.Decimal(0),
-            isRecommended: override?.isRecommended ?? preset.isRecommended,
+            // A rep-chosen recommended option replaces the preset one.
+            isRecommended: override?.isRecommended ?? (anyRecommendedOverride ? false : preset.isRecommended),
           },
         });
       }
@@ -333,21 +426,7 @@ export async function publishTierShareLink(
 
     // Build the WhatsApp caption from the published comparison (best-effort).
     const url = `${appUrl()}/q/${token}`;
-    const comparison = buildTierComparison(
-      siblings.map((s, i) => ({
-        quotationId: s.id,
-        label: resolveTierLabel(s.tierLabel ?? presetByOrder[Math.min(i, 2)]),
-        displayName: s.tierLabel || TIER_PRESETS[presetByOrder[Math.min(i, 2)]].displayName,
-        order: i,
-        isRecommended: TIER_PRESETS[presetByOrder[Math.min(i, 2)]].isRecommended,
-        isSelected: false,
-        outputs: (s.outputsJson as unknown as QuotationResult) ?? null,
-      }) as TierWithOutputs)
-    );
-    const caption = buildTierShareCaption(
-      { clientName: headline.clientName, occasion: headline.occasion, eventDate: headline.eventDate, url },
-      comparison
-    );
+    const caption = captionFor(url);
 
     after(() =>
       logActivity({
@@ -359,7 +438,12 @@ export async function publishTierShareLink(
       })
     );
 
-    revalidatePath(`/quotations/${headline.id}/tiers`);
+    const original = await prisma.salesQuotation.findFirst({
+      where: { quoteGroupId, tierLabel: null },
+      select: { id: true },
+    });
+    if (original) revalidatePath(`/quotations/${original.id}`);
+    revalidatePath(`/quotations/${headline.id}`);
     return { success: true, data: { shareLinkId: result.id, token, url, caption } };
   } catch (e) {
     console.error("[PUBLISH_TIER_SHARE_LINK_ERROR]", e);
@@ -376,7 +460,7 @@ export async function getTierGroup(quoteGroupId: string): Promise<Result<unknown
   try {
     const [siblings, link] = await Promise.all([
       prisma.salesQuotation.findMany({
-        where: { quoteGroupId },
+        where: tierSiblingsWhere(quoteGroupId),
         orderBy: { createdAt: "asc" },
         select: {
           id: true,
@@ -389,7 +473,7 @@ export async function getTierGroup(quoteGroupId: string): Promise<Result<unknown
         },
       }),
       prisma.quoteShareLink.findFirst({
-        where: { quoteGroupId, status: "ACTIVE" },
+        where: { quoteGroupId, status: "ACTIVE", tiers: { some: {} } },
         orderBy: { createdAt: "desc" },
         select: {
           id: true,
@@ -424,6 +508,77 @@ export async function getTierGroup(quoteGroupId: string): Promise<Result<unknown
   } catch (e) {
     console.error("[GET_TIER_GROUP_ERROR]", e);
     return { success: false, error: "Could not load the tier group." };
+  }
+}
+
+// ============================================================
+// getTierGroupForQuotation — the quote page's view of the tier set it seeded:
+// each option's status and the live link, so the rep can publish once a
+// manager has approved the options (the re-entry point the builder lacked).
+// ============================================================
+export interface TierGroupSummary {
+  quoteGroupId: string;
+  /** True when this quote is itself one option of the set (not the original). */
+  isTierOption: boolean;
+  tiers: { id: string; quoteNumber: string; status: string; tierLabel: string | null; grandTotal: number }[];
+  link: { id: string; url: string; caption: string } | null;
+}
+
+export async function getTierGroupForQuotation(
+  quotationId: string
+): Promise<Result<TierGroupSummary | null>> {
+  const user = await requireUser();
+  if (!user || !can(user.role, "quotes:read")) return { success: false, error: "Unauthorized" };
+  try {
+    const q = await prisma.salesQuotation.findUnique({
+      where: { id: quotationId },
+      select: { quoteGroupId: true, tierLabel: true },
+    });
+    if (!q?.quoteGroupId) return { success: true, data: null };
+    const quoteGroupId = q.quoteGroupId;
+    const [siblings, link] = await Promise.all([
+      prisma.salesQuotation.findMany({
+        where: tierSiblingsWhere(quoteGroupId),
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          quoteNumber: true,
+          status: true,
+          tierLabel: true,
+          grandTotal: true,
+          outputsJson: true,
+          clientName: true,
+          occasion: true,
+          eventDate: true,
+        },
+      }),
+      prisma.quoteShareLink.findFirst({
+        where: { quoteGroupId, status: "ACTIVE", tiers: { some: {} } },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, token: true, expiresAt: true },
+      }),
+    ]);
+    if (siblings.length === 0) return { success: true, data: null };
+    const live = link && (!link.expiresAt || link.expiresAt.getTime() > Date.now()) ? link : null;
+    const url = live ? `${appUrl()}/q/${live.token}` : null;
+    return {
+      success: true,
+      data: {
+        quoteGroupId,
+        isTierOption: !!q.tierLabel,
+        tiers: siblings.map((s) => ({
+          id: s.id,
+          quoteNumber: s.quoteNumber,
+          status: s.status,
+          tierLabel: s.tierLabel,
+          grandTotal: Number(s.grandTotal ?? 0),
+        })),
+        link: live && url ? { id: live.id, url, caption: tierCaption(siblings, url) } : null,
+      },
+    };
+  } catch (e) {
+    console.error("[GET_TIER_GROUP_FOR_QUOTATION_ERROR]", e);
+    return { success: false, error: "Could not load the tier set." };
   }
 }
 

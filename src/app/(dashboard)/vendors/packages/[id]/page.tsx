@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import { getPackage } from "@/actions/vendor-catalog.actions";
+import { getVendorAccess } from "../../_lib/vendor-access";
 import {
   VENDOR_MODULE_CATEGORY_LABELS,
   VENDOR_PACKAGE_PRICE_UNIT_LABELS,
@@ -75,7 +76,7 @@ export default async function PackageDetailPage({
 }: PackageDetailPageProps) {
   const { id } = await params;
 
-  const res = await getPackage(id);
+  const [res, access] = await Promise.all([getPackage(id), getVendorAccess()]);
   if (!res.success) notFound();
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -113,13 +114,17 @@ export default async function PackageDetailPage({
         title={pkg.name}
         description={`Offered by ${pkg.vendor.name}`}
       >
-        <Button asChild size="sm" className="h-9 gap-1.5 text-body">
-          <Link href={`/vendors/packages/${id}/edit`}>
-            <EditIcon className="size-3.5" />
-            Edit package
-          </Link>
-        </Button>
-        <DeletePackageButton packageId={id} packageName={pkg.name} />
+        {access.canUpdate && (
+          <Button asChild size="sm" className="h-9 gap-1.5 text-body">
+            <Link href={`/vendors/packages/${id}/edit`}>
+              <EditIcon className="size-3.5" />
+              Edit package
+            </Link>
+          </Button>
+        )}
+        {access.canDelete && (
+          <DeletePackageButton packageId={id} packageName={pkg.name} />
+        )}
       </PageHeader>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
@@ -376,10 +381,12 @@ export default async function PackageDetailPage({
           </div>
 
           {/* Status control */}
-          <PackageStatusControl
-            packageId={id}
-            currentStatus={pkg.status}
-          />
+          {access.canUpdate && (
+            <PackageStatusControl
+              packageId={id}
+              currentStatus={pkg.status}
+            />
+          )}
         </div>
       </div>
     </div>

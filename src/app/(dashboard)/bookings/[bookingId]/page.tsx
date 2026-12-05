@@ -228,6 +228,10 @@ export default async function BookingDetailPage({
     ]);
   const galleryItems = galleryResult.success ? galleryResult.data.data : [];
   const role = (session?.user as { role?: string } | undefined)?.role ?? "";
+  const canEditBooking =
+    booking.status !== "CANCELLED" &&
+    booking.status !== "COMPLETED" &&
+    hasPermission(role, "bookings:update");
   const canUploadPhotos = hasPermission(role, "gallery:create");
   const canModerate = hasPermission(role, "reviews:moderate");
   // Split payments: open invoices on this booking + their split links (staff
@@ -296,12 +300,15 @@ export default async function BookingDetailPage({
         } · ${booking.venue.name}`}
       >
         <StatusBadge status={booking.status} colorMap={BOOKING_STATUS_COLORS} />
-        <Button variant="outline" asChild>
-          <Link href={`/bookings/${booking.id}/edit`}>
-            <PencilIcon className="mr-2 size-4" />
-            Edit
-          </Link>
-        </Button>
+        {/* updateBooking refuses cancelled and completed bookings, and needs bookings:update. */}
+        {canEditBooking && (
+          <Button variant="outline" asChild>
+            <Link href={`/bookings/${booking.id}/edit`}>
+              <PencilIcon className="mr-2 size-4" />
+              Edit
+            </Link>
+          </Button>
+        )}
         <BookingActions
           bookingId={booking.id}
           currentStatus={booking.status}

@@ -206,6 +206,13 @@ export async function approveInvoiceCancellation(invoiceId: string) {
         where: { invoiceId, status: { not: "COMPLETED" } },
         data: { status: "CANCELLED" },
       });
+      // A cancelled advance proforma must not stay attached to its quotation or
+      // the customer's /q link, or the quote can't be re-invoiced, blocked or paid.
+      await tx.salesQuotation.updateMany({ where: { invoiceId }, data: { invoiceId: null } });
+      await tx.quoteShareLink.updateMany({
+        where: { payInvoiceId: invoiceId },
+        data: { payInvoiceId: null, paymentLinkUrl: null },
+      });
       return true;
     });
     if (!updated) return { success: false as const, error: "Invoice was just cancelled by someone else" };

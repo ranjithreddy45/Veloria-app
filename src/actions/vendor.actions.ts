@@ -823,7 +823,13 @@ export async function getBookingVendors(bookingId: string) {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role, "vendors:read")) {
+    // Feeds the Event Operations "Assign Vendor" picker. Its write
+    // (assignVendor) only needs operations:update, so the read must allow the
+    // same people — otherwise Ops staff see the button permanently disabled.
+    if (
+      !hasPermission(session.user.role, "vendors:read") &&
+      !hasPermission(session.user.role, "operations:update")
+    ) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 

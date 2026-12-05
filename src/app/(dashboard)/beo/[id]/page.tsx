@@ -15,6 +15,8 @@ export default async function BeoDetailPage({ params }: { params: Promise<{ id: 
   if (!res.success) notFound();
   const role = (session?.user as { role?: string } | undefined)?.role;
   const canWrite = !!role && hasPermission(role, "beo:write");
+  // Vendor-package freeze/remove is gated server-side on operations:update.
+  const canEditPackages = !!role && hasPermission(role, "operations:update");
   const beo = res.data as BeoDetail;
 
   // Contracted vs confirmed heads. The sheet was stamped with the contracted
@@ -30,6 +32,7 @@ export default async function BeoDetailPage({ params }: { params: Promise<{ id: 
     <BeoDetailView
       beo={beo}
       canWrite={canWrite}
+      canEditPackages={canEditPackages}
       coversPanel={
         covers.success && covers.data.beo ? (
           <CoversPanel

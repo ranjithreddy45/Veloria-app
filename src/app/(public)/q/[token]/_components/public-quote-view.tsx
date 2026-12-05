@@ -1,7 +1,7 @@
 import { CalendarDays, Clock, Sparkles, Check, Star, Users, MapPin } from "lucide-react";
 import { SocialProofStrip } from "@/components/public/social-proof-strip";
 import type { SocialProofData } from "@/lib/public/social-proof-types";
-import type { HelpChipContact } from "@/components/public/help-chip";
+import { HelpChip, type HelpChipContact } from "@/components/public/help-chip";
 import { OneTapPay } from "./one-tap-pay";
 import { SlotScarcity } from "./slot-scarcity";
 import type { PublicQuoteTier, PublicQuoteView, PublicSlotScarcity } from "./public-quote-types";
@@ -138,17 +138,30 @@ function TierCard({
 
         {/* Pay CTA */}
         <div className="mt-5">
-          <OneTapPay
-            token={view.token}
-            advanceAmount={tier.advanceAmount}
-            customerName={view.clientFirstName}
-            slotBusy={!secured && slotBusy}
-            alreadySecured={secured}
-            tierQuotationId={view.tiers.length > 1 ? tier.quotationId : undefined}
-            eventDateLabel={eventDateLabel}
-            slotLabel={view.slotLabel}
-            contact={contact}
-          />
+          {view.needsDateConfirmation && !secured ? (
+            <div className="space-y-3">
+              <div className="flex items-start gap-2 rounded-2xl border border-warning/20 bg-warning/10 p-4 text-detail text-warning">
+                <CalendarDays className="mt-0.5 size-4 shrink-0" />
+                <p>
+                  Your hall and date aren&apos;t confirmed on this quote yet. Contact us to
+                  confirm them and we&apos;ll send you an updated link to pay the advance.
+                </p>
+              </div>
+              <HelpChip variant="banner" contact={contact} />
+            </div>
+          ) : (
+            <OneTapPay
+              token={view.token}
+              advanceAmount={tier.advanceAmount}
+              customerName={view.clientFirstName}
+              slotBusy={!secured && slotBusy}
+              alreadySecured={secured}
+              tierQuotationId={view.tiers.length > 1 ? tier.quotationId : undefined}
+              eventDateLabel={eventDateLabel}
+              slotLabel={view.slotLabel}
+              contact={contact}
+            />
+          )}
         </div>
       </div>
     </div>

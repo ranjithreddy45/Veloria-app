@@ -47,6 +47,7 @@ import {
   ACQ_CONTRACT_PHASE_LABEL,
 } from "@/lib/acq/constants";
 import { createAcqContract } from "@/actions/acq-contract.actions";
+import { parseRupeeAmount } from "@/lib/bd/parse-amount";
 
 export interface ContractRow {
   id: string;
@@ -385,6 +386,11 @@ function CreateContractDialog({ deals, open, onOpenChange }: { deals: DealOption
   }
 
   async function create() {
+    const value = parseRupeeAmount(contractValue);
+    if (value !== undefined && Number.isNaN(value)) {
+      toast.error("Contract value must be an amount in rupees, e.g. 1500000 or 15,00,000.");
+      return;
+    }
     setBusy(true);
     try {
       const res = await createAcqContract({
@@ -394,7 +400,7 @@ function CreateContractDialog({ deals, open, onOpenChange }: { deals: DealOption
         propertyName: propertyName.trim() || undefined,
         ownerEmail: ownerEmail.trim() || undefined,
         ownerPhone: ownerPhone.trim() || undefined,
-        contractValue: contractValue ? Number(contractValue) : undefined,
+        contractValue: value,
         signByDate: signByDate || undefined,
       });
       if (!res.success) { toast.error(res.error); return; }

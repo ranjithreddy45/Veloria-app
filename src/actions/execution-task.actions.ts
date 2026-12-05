@@ -665,6 +665,76 @@ export async function blockTask(taskId: string, reason: string) {
 }
 
 // ============================================================
+// Resume Task — BLOCKED/DELAYED → IN_PROGRESS
+// ------------------------------------------------------------
+// Without this a blocked task could never be completed (startTask needs
+// NOT_STARTED, completeTask needs IN_PROGRESS), so a blocked MANDATORY task
+// froze readiness sign-off and LIVE. Guarded on the from-state so a stale
+// screen can't reopen a task someone else already completed. Keeps the
+// original actualStart; the normal Complete gates (proof, approval) apply.
+// ============================================================
+
+export async function resumeTask(taskId: string) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+
+    if (!hasPermission(session.user.role, "execution:update")) {
+      return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    const existing = await prisma.executionTask.findUnique({
+      where: { id: taskId },
+      include: { phase: { include: { plan: { select: { bookingId: true } } } } },
+    });
+
+    if (!existing) {
+      return { success: false as const, error: "Execution task not found" };
+    }
+
+    if (existing.status !== "BLOCKED" && existing.status !== "DELAYED") {
+      return {
+        success: false as const,
+        error: "Only a blocked or delayed task can be resumed. Refresh the page.",
+      };
+    }
+
+    const task = await prisma.executionTask.update({
+      where: { id: taskId },
+      data: {
+        status: "IN_PROGRESS",
+        actualStart: existing.actualStart ?? new Date(),
+      },
+    });
+
+    await prisma.taskTimeLog.create({
+      data: {
+        action: "resumed",
+        taskId,
+        userId: session.user.id,
+        timestamp: new Date(),
+      },
+    });
+
+    logActivity({
+      userId: session.user.id,
+      action: "status_changed",
+      entityType: "ExecutionTask",
+      entityId: task.id,
+      changes: { from: existing.status, to: "IN_PROGRESS" },
+    });
+
+    revalidatePath(`/bookings/${existing.phase.plan.bookingId}/execution`);
+    return { success: true as const, data: serialize(task) };
+  } catch (error) {
+    console.error("[RESUME_TASK_ERROR]", error);
+    return { success: false as const, error: "Failed to resume task" };
+  }
+}
+
+// ============================================================
 // Approve Task
 // ============================================================
 

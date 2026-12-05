@@ -593,6 +593,7 @@ export async function applyLeave(input: ApplyLeaveInput): Promise<Result<{ id: s
 
     revalidatePath("/people/leave");
     revalidatePath("/people/leave/approvals");
+    revalidatePath("/me/team-requests");
     return { success: true, data: { id: created.id, days } };
   } catch (e) {
     return { success: false, error: e instanceof Error ? e.message : "Could not apply for leave." };
@@ -602,7 +603,7 @@ export async function applyLeave(input: ApplyLeaveInput): Promise<Result<{ id: s
 // ============================================================
 // Approval queue + decide
 // ============================================================
-export async function getLeaveApprovalQueue() {
+export async function getLeaveApprovalQueue(opts?: { routedToMe?: boolean }) {
   const u = await requireUser();
   if (!u?.id) return { canApproveAll: false, rows: [] };
 
@@ -610,7 +611,9 @@ export async function getLeaveApprovalQueue() {
   const me = await myEmployee(u.id);
 
   // HR approvers see all pending; managers see requests routed to them.
-  const where: Prisma.LeaveRequestWhereInput = isHrApprover
+  // `routedToMe` (the /me/team-requests page) narrows HR approvers to their own
+  // reports too, so that page is always "what is waiting on ME".
+  const where: Prisma.LeaveRequestWhereInput = isHrApprover && !opts?.routedToMe
     ? { status: "PENDING" }
     : me
       ? { status: "PENDING", approverId: me.id }
@@ -686,6 +689,7 @@ export async function decideLeave(requestId: string, decision: "APPROVED" | "REJ
 
   revalidatePath("/people/leave");
   revalidatePath("/people/leave/approvals");
+  revalidatePath("/me/team-requests");
   return { success: true, data: { id: requestId } };
 }
 

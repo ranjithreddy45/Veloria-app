@@ -50,6 +50,7 @@ import {
 import { toast } from "sonner";
 import { updateDeal, deleteDeal, moveDeal, getPipelineStages } from "@/actions/pipeline.actions";
 import type { DealItem } from "./pipeline-board";
+import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
 import { DealScoreCard } from "@/components/ai/deal-score-card";
 import { EntityActivityTimeline } from "@/components/shared/entity-activity-timeline";
 
@@ -118,6 +119,8 @@ export function DealDetailSheet({
   const [lostReasonInput, setLostReasonInput] = useState("");
   const [showLostReasonDialog, setShowLostReasonDialog] = useState(false);
   const [targetLostStageId, setTargetLostStageId] = useState<string | null>(null);
+  // Won stage the rep chose when the lead still needs its booking value.
+  const [wonStageId, setWonStageId] = useState<string | null>(null);
 
   // Load stages for the move dropdown
   const loadStages = async () => {
@@ -192,6 +195,8 @@ export function DealDetailSheet({
         }
         onOpenChange(false);
         onDealUpdated?.();
+      } else if ("needsBookingValue" in result && result.needsBookingValue) {
+        setWonStageId(stageId);
       } else {
         toast.error("Failed to move deal", { description: result.error });
       }
@@ -635,6 +640,20 @@ export function DealDetailSheet({
       </Sheet>
 
       {/* Lost Reason Dialog */}
+      <MarkWonDialog
+        leadId={deal.leadId}
+        open={wonStageId !== null}
+        onOpenChange={(o) => !o && setWonStageId(null)}
+        submit={async (booking) => {
+          const r = await moveDeal(deal.id, wonStageId as string, 0, booking);
+          return r.success ? { success: true } : { success: false, error: r.error };
+        }}
+        onWon={() => {
+          onOpenChange(false);
+          onDealUpdated?.();
+        }}
+      />
+
       <AlertDialog open={showLostReasonDialog} onOpenChange={setShowLostReasonDialog}>
         <AlertDialogContent>
           <AlertDialogHeader>

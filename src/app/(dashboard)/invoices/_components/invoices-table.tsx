@@ -35,6 +35,7 @@ import { exportInvoices } from "@/actions/export.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { mayDeleteDraft, mayEditDraft, type DraftInvoiceRights } from "@/lib/payments/draft-invoice-access";
 
 // ============================================================
 // Types
@@ -44,6 +45,8 @@ export type InvoiceRow = {
   id: string;
   invoiceNumber: string;
   status: string;
+  /** Who raised it: a Sales rep may edit or delete only their own drafts. */
+  createdById?: string | null;
   issueDate: Date | string;
   dueDate: Date | string;
   totalAmount: number | string | { toString(): string };
@@ -90,7 +93,18 @@ const INVOICE_STATUS_LABEL: Record<string, string> = {
 // Columns
 // ============================================================
 
-function useColumns(): ColumnDef<InvoiceRow, unknown>[] {
+/** What the viewer may do from the row menu, worked out on the server. */
+export interface InvoiceRowActions {
+  rights: DraftInvoiceRights;
+  canSend: boolean;
+}
+
+const NO_ACTIONS: InvoiceRowActions = {
+  rights: { userId: null, updateAny: false, deleteAny: false, createOwn: false },
+  canSend: false,
+};
+
+function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRow, unknown>[] {
   const router = useRouter();
 
   const handleSend = async (id: string) => {
@@ -262,6 +276,9 @@ function useColumns(): ColumnDef<InvoiceRow, unknown>[] {
       id: "actions",
       cell: ({ row }) => {
         const invoice = row.original;
+        const canEdit = mayEditDraft(rights, invoice);
+        const canDelete = mayDeleteDraft(rights, invoice);
+        const canSendThis = canSend && invoice.status === "DRAFT";
         return (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -277,18 +294,22 @@ function useColumns(): ColumnDef<InvoiceRow, unknown>[] {
                   View
                 </Link>
               </DropdownMenuItem>
-              {invoice.status === "DRAFT" && (
+              {canEdit && (
+                <DropdownMenuItem asChild>
+                  <Link href={`/invoices/${invoice.id}/edit`}>
+                    <PencilIcon className="mr-2 size-4" />
+                    Edit
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              {canSendThis && (
+                <DropdownMenuItem onClick={() => handleSend(invoice.id)}>
+                  <SendIcon className="mr-2 size-4" />
+                  Send Invoice
+                </DropdownMenuItem>
+              )}
+              {canDelete && (
                 <>
-                  <DropdownMenuItem asChild>
-                    <Link href={`/invoices/${invoice.id}/edit`}>
-                      <PencilIcon className="mr-2 size-4" />
-                      Edit
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleSend(invoice.id)}>
-                    <SendIcon className="mr-2 size-4" />
-                    Send Invoice
-                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={() => handleDelete(invoice.id)}
@@ -313,6 +334,7 @@ function useColumns(): ColumnDef<InvoiceRow, unknown>[] {
 
 interface InvoicesTableProps {
   data: InvoiceRow[];
+  actions?: InvoiceRowActions;
 }
 
 function ExportButton() {
@@ -344,8 +366,8 @@ function ExportButton() {
   );
 }
 
-export function InvoicesTable({ data }: InvoicesTableProps) {
-  const columns = useColumns();
+export function InvoicesTable({ data, actions = NO_ACTIONS }: InvoicesTableProps) {
+  const columns = useColumns(actions);
 
   if (data.length === 0) {
     return (

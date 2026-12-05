@@ -13,10 +13,12 @@ import { notify } from "@/lib/notify";
 import { reportSystemFailure } from "@/lib/ops-alert";
 import { after } from "next/server";
 import { postInvoiceIssued } from "@/lib/finance/receivables";
-import { COLLECTIBLE_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
+import { COLLECTIBLE_INVOICE_STATUSES, NOT_ISSUED_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
 import { sendEmail } from "@/lib/email";
 import { invoiceSentEmail } from "@/lib/email-templates/invoice-sent";
 import { format } from "date-fns";
+import { maybeConfirmBookingOnPayment } from "@/lib/sales/confirm-booking";
+import { draftInvoiceRights, mayDeleteDraft, mayEditDraft } from "@/lib/payments/draft-invoice-access";
 
 // ============================================================
 // Helper: Generate Invoice Number (INV-YYYY-NNNN)
@@ -308,7 +310,10 @@ export async function updateInvoice(id: string, data: InvoiceInput) {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role, "invoices:update")) {
+    // Finance edits any draft; whoever can create invoices edits their own
+    // draft (src/lib/payments/draft-invoice-access.ts). Checked per invoice below.
+    const rights = draftInvoiceRights(session.user.role, session.user.id);
+    if (!rights.updateAny && !rights.createOwn) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -323,7 +328,7 @@ export async function updateInvoice(id: string, data: InvoiceInput) {
 
     const existing = await prisma.invoice.findUnique({
       where: { id },
-      select: { status: true, paidAmount: true },
+      select: { status: true, paidAmount: true, createdById: true },
     });
     if (!existing) {
       return { success: false as const, error: "Invoice not found" };
@@ -333,6 +338,13 @@ export async function updateInvoice(id: string, data: InvoiceInput) {
       return {
         success: false as const,
         error: "Only draft invoices can be edited",
+      };
+    }
+
+    if (!mayEditDraft(rights, existing)) {
+      return {
+        success: false as const,
+        error: "You can edit only drafts you created. Ask Finance to change this one.",
       };
     }
 
@@ -408,13 +420,16 @@ export async function deleteInvoice(id: string) {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role, "invoices:delete")) {
+    // Finance deletes any draft; whoever can create invoices deletes their own
+    // draft (src/lib/payments/draft-invoice-access.ts).
+    const rights = draftInvoiceRights(session.user.role, session.user.id);
+    if (!rights.deleteAny && !rights.createOwn) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
     const existing = await prisma.invoice.findUnique({
       where: { id },
-      select: { status: true },
+      select: { status: true, createdById: true },
     });
 
     if (!existing) {
@@ -425,6 +440,13 @@ export async function deleteInvoice(id: string) {
       return {
         success: false as const,
         error: "Only draft invoices can be deleted",
+      };
+    }
+
+    if (!mayDeleteDraft(rights, existing)) {
+      return {
+        success: false as const,
+        error: "You can delete only drafts you created. Ask Finance to remove this one.",
       };
     }
 
@@ -626,7 +648,10 @@ export async function createInstallmentPlan(
     if (hasPaidAllocation) {
       return {
         success: false as const,
-        error: "This invoice already has payments — its installment plan can no longer be replaced",
+        error:
+          invoice.installments.length === 0
+            ? "A payment is already recorded on this invoice, so an installment plan can no longer be added."
+            : "This invoice already has payments — its installment plan can no longer be replaced",
       };
     }
 
@@ -673,6 +698,47 @@ export async function createInstallmentPlan(
 // ============================================================
 // Get Invoice Stats
 // ============================================================
+
+/**
+ * The /invoices headline tiles over EVERY invoice, not just the rows the list
+ * loaded, by the same shared rules the page used on its rows: invoiced = billed
+ * invoices (not DRAFT/CANCELLED), outstanding = balance on owed invoices.
+ */
+export async function getInvoiceListTotals() {
+  try {
+    const session = await auth();
+    if (!session?.user) return { success: false as const, error: "Unauthorized" };
+    if (!hasPermission(session.user.role, "invoices:read")) {
+      return { success: false as const, error: "Insufficient permissions" };
+    }
+    const [billed, outstanding, paid, overdueCount] = await Promise.all([
+      prisma.invoice.aggregate({
+        _sum: { totalAmount: true },
+        _count: { _all: true },
+        where: { status: { notIn: [...NOT_ISSUED_INVOICE_STATUSES] } },
+      }),
+      prisma.invoice.aggregate({
+        _sum: { balanceDue: true },
+        where: { status: { in: [...COLLECTIBLE_INVOICE_STATUSES] } },
+      }),
+      prisma.invoice.aggregate({ _sum: { paidAmount: true } }),
+      prisma.invoice.count({ where: { status: "OVERDUE" } }),
+    ]);
+    return {
+      success: true as const,
+      data: {
+        totalInvoiced: Number(billed._sum.totalAmount ?? 0),
+        billedCount: billed._count._all,
+        outstanding: Number(outstanding._sum.balanceDue ?? 0),
+        paid: Number(paid._sum.paidAmount ?? 0),
+        overdueCount,
+      },
+    };
+  } catch (error) {
+    console.error("[GET_INVOICE_LIST_TOTALS_ERROR]", error);
+    return { success: false as const, error: "Failed to fetch invoice totals" };
+  }
+}
 
 export async function getInvoiceStats() {
   try {
@@ -899,6 +965,12 @@ export async function adjustInvoiceAmounts(
         paidAfter: newPaid,
       },
     });
+    // Cash recorded this way counts towards the booking advance just like a
+    // recorded payment: confirm a HOLD booking once the advance is covered
+    // (no-op otherwise; the confirm is once-only and never throws).
+    if (nextStatus !== "DRAFT" && newPaid > Number(inv.paidAmount)) {
+      await maybeConfirmBookingOnPayment(id);
+    }
     revalidatePath("/invoices");
     revalidatePath(`/invoices/${id}`);
     return { success: true as const, data: { totalAmount: newTotal, paidAmount: newPaid, balanceDue } };

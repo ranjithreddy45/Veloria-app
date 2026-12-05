@@ -5,6 +5,8 @@ import { CallAnalyticsCharts } from "./_components/call-analytics-charts-lazy";
 import { CallDispositionDialog } from "./_components/call-disposition-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
+import { auth } from "@/../auth";
+import { hasPermission } from "@/lib/permissions";
 
 export const metadata = {
   title: "Call Log",
@@ -20,6 +22,10 @@ export default async function CallsPage({
   const direction = params.direction as string | undefined;
   const disposition = params.disposition as string | undefined;
   const agentId = params.agentId as string | undefined;
+
+  // "Log Call" only for people who may log one (logCall needs communications:create).
+  const session = await auth();
+  const canLogCall = !!session?.user?.role && hasPermission(session.user.role, "communications:create");
 
   const [logsResult, analyticsResult] = await Promise.all([
     getCallLogs({
@@ -60,7 +66,7 @@ export default async function CallsPage({
         help={<PageHelp id="call-log" />}
         description="Track and manage all call activities."
       >
-        <CallDispositionDialog />
+        {canLogCall && <CallDispositionDialog />}
       </PageHeader>
 
       {analytics && <CallStatsCards analytics={analytics} />}
