@@ -13,6 +13,10 @@ import {
 } from "@/lib/hr/geo";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
 import { FULL_DAY_MINUTES, HALF_DAY_MINUTES } from "@/lib/hr/constants";
+import {
+  REGULARIZATION_LEAVE_CODES, parseRegularizationOption, istWallToUtc, resolveOvernight,
+  applyAttendanceRegularization,
+} from "@/lib/hr/regularization";
 import { sendEmail } from "@/lib/email";
 import { emailPrefEnabled, ATTENDANCE_PUNCH_PREF } from "@/lib/notification-pref";
 
@@ -518,10 +522,17 @@ export async function getMyAttendance(year?: number, month?: number) {
   const to = new Date(Date.UTC(y, m + 1, 0));
   const today = todayUtcMidnight();
 
-  const [todayRec, monthRecs, siteRows] = await Promise.all([
+  const [todayRec, monthRecs, siteRows, regularizations] = await Promise.all([
     prisma.attendanceRecord.findUnique({ where: { employeeId_date: { employeeId: emp.id, date: today } } }),
     prisma.attendanceRecord.findMany({ where: { employeeId: emp.id, date: { gte: from, lte: to } }, orderBy: { date: "desc" } }),
     prisma.attendanceSite.findMany({ select: { id: true, name: true, isActive: true, lat: true, lng: true } }),
+    // My recent regularization requests (90 days) so I can see and cancel them.
+    prisma.regularization.findMany({
+      where: { employeeId: emp.id, createdAt: { gte: new Date(Date.now() - 90 * 24 * 60 * 60_000) } },
+      include: { leaveType: { select: { code: true, name: true } } },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+      take: 60,
+    }),
   ]);
 
   const presentDays = monthRecs.filter((r) => r.status === "PRESENT" || r.status === "WFH").length;
@@ -535,7 +546,7 @@ export async function getMyAttendance(year?: number, month?: number) {
 
   return {
     linked: true as const, employeeId: emp.id, year: y, month: m,
-    today: todayRec, records: monthRecs, sites, geoEnabled,
+    today: todayRec, records: monthRecs, sites, geoEnabled, regularizations,
     stats: { presentDays, halfDays, totalHours: Math.round(totalMinutes / 60) },
   };
 }
@@ -543,6 +554,63 @@ export async function getMyAttendance(year?: number, month?: number) {
 // ============================================================
 // Regularization
 // ============================================================
+// One request = one day. Attendance options correct the punches; leave options
+// (Sick / Earned / Wellness) deduct a day from that balance; Week Off marks the
+// day off with no deduction. The day's state before approval is snapshotted on
+// the request, so a cancellation puts the original punches back exactly.
+
+const REGN_PATHS = [
+  "/people/attendance", "/people/attendance/regularizations", "/people/attendance/muster",
+  "/me/attendance", "/me/team-requests", "/people/leave", "/me/leave",
+];
+function revalidateRegn() {
+  for (const p of REGN_PATHS) revalidatePath(p);
+}
+
+/** Today in India as a UTC-midnight date (how AttendanceRecord.date is stored). */
+function istTodayUtcMidnight(): Date {
+  const ist = new Date(Date.now() + 330 * 60_000);
+  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()));
+}
+
+const REGN_LEAVE_ERRORS = {
+  INSUFFICIENT: "INSUFFICIENT_BALANCE",
+} as const;
+
+/** Mon–Fri and not a holiday — the same rule the Leave module charges on. */
+async function isLeaveChargeableDay(date: Date): Promise<boolean> {
+  const dow = date.getUTCDay();
+  if (dow === 0 || dow === 6) return false;
+  const next = new Date(date.getTime() + 24 * 60 * 60_000);
+  const hol = await prisma.holiday.findFirst({ where: { date: { gte: date, lt: next } }, select: { id: true } });
+  return !hol;
+}
+
+/** Leave types the Regularize form offers, with this employee's balance for the year. */
+export async function getRegularizationLeaveOptions(date?: string) {
+  const u = await requireUser();
+  if (!u?.id) return [];
+  const emp = await myEmployee(u.id);
+  if (!emp) return [];
+  const d = date ? new Date(date + "T00:00:00.000Z") : istTodayUtcMidnight();
+  const year = isNaN(d.getTime()) ? istTodayUtcMidnight().getUTCFullYear() : d.getUTCFullYear();
+  const types = await prisma.leaveType.findMany({
+    where: { code: { in: [...REGULARIZATION_LEAVE_CODES] }, isActive: true },
+    select: { id: true, code: true, name: true, accrualPerYear: true, allowNegative: true },
+  });
+  const bals = await prisma.leaveBalance.findMany({
+    where: { employeeId: emp.id, year, leaveTypeId: { in: types.map((t) => t.id) } },
+    select: { leaveTypeId: true, entitled: true, carriedForward: true, used: true, pending: true },
+  });
+  return REGULARIZATION_LEAVE_CODES.map((code) => {
+    const t = types.find((x) => x.code === code);
+    if (!t) return { code, leaveTypeId: null, name: null, available: null, allowNegative: false };
+    const b = bals.find((x) => x.leaveTypeId === t.id);
+    const available = b ? b.entitled + b.carriedForward - b.used - b.pending : t.accrualPerYear;
+    return { code, leaveTypeId: t.id, name: t.name, available, allowNegative: t.allowNegative };
+  });
+}
+
 export async function requestRegularization(input: {
   date: string; requestedStatus: string; reason: string; checkIn?: string; checkOut?: string;
 }): Promise<Result<{ id: string }>> {
@@ -552,33 +620,125 @@ export async function requestRegularization(input: {
   if (!emp) return { success: false, error: "No employee record." };
   if (!input.reason?.trim()) return { success: false, error: "Please give a reason." };
 
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date ?? "")) return { success: false, error: "Invalid date." };
   const date = new Date(input.date + "T00:00:00.000Z");
   if (isNaN(date.getTime())) return { success: false, error: "Invalid date." };
+  if (date > istTodayUtcMidnight()) return { success: false, error: "You can only regularize today or an earlier day." };
 
-  // Only statuses an employee may legitimately request a correction to.
-  const ALLOWED_REG_STATUSES = ["PRESENT", "HALF_DAY", "WFH", "ON_LEAVE"] as const;
-  if (!ALLOWED_REG_STATUSES.includes(input.requestedStatus as (typeof ALLOWED_REG_STATUSES)[number]))
-    return { success: false, error: "Invalid requested status." };
+  const option = parseRegularizationOption(input.requestedStatus);
+  if (!option) return { success: false, error: "Pick what to mark the day as." };
 
-  const rec = await prisma.attendanceRecord.findUnique({ where: { employeeId_date: { employeeId: emp.id, date } } });
+  // --- Duplicate guards -------------------------------------------------
+  const [rec, openRegn, leaveOnDay] = await Promise.all([
+    prisma.attendanceRecord.findUnique({ where: { employeeId_date: { employeeId: emp.id, date } } }),
+    prisma.regularization.findFirst({ where: { employeeId: emp.id, date, status: "PENDING" }, select: { id: true } }),
+    prisma.leaveRequest.findFirst({
+      where: { employeeId: emp.id, status: { in: ["PENDING", "APPROVED"] }, startDate: { lte: date }, endDate: { gte: date } },
+      select: { status: true, leaveType: { select: { name: true } } },
+    }),
+  ]);
+  if (openRegn) return { success: false, error: "You already have a regularization waiting for approval on this day." };
+  if (leaveOnDay) {
+    return {
+      success: false,
+      error: `This day already has ${leaveOnDay.status === "PENDING" ? "a pending" : "an approved"} ${leaveOnDay.leaveType.name} request. Cancel it under Leave first if it's wrong.`,
+    };
+  }
+  if (option.kind !== "ATTENDANCE" && (rec?.status === "ON_LEAVE" || rec?.status === "WEEKEND")) {
+    return { success: false, error: `This day is already marked as ${rec.status === "ON_LEAVE" ? "leave" : "a week off"}.` };
+  }
+  if (option.kind === "ATTENDANCE" && rec?.status === "ON_LEAVE") {
+    return { success: false, error: "This day is marked as leave. Cancel that first, then regularize the punches." };
+  }
 
-  const reg = await prisma.regularization.create({
-    data: {
-      employeeId: emp.id,
-      attendanceRecordId: rec?.id ?? null,
-      date,
-      requestedStatus: input.requestedStatus as Prisma.RegularizationCreateInput["requestedStatus"],
-      requestedCheckIn: input.checkIn ? new Date(`${input.date}T${input.checkIn}:00.000Z`) : null,
-      requestedCheckOut: input.checkOut ? new Date(`${input.date}T${input.checkOut}:00.000Z`) : null,
-      reason: input.reason.trim(),
-      approverId: emp.reportingManagerId,
-    },
-  });
-  revalidatePath("/people/attendance");
-  revalidatePath("/people/attendance/regularizations");
-  revalidatePath("/me/team-requests");
-  return { success: true, data: { id: reg.id } };
+  // --- Times (attendance options only) ---------------------------------
+  let requestedCheckIn: Date | null = null;
+  let requestedCheckOut: Date | null = null;
+  if (option.kind === "ATTENDANCE") {
+    if (input.checkIn) {
+      requestedCheckIn = istWallToUtc(input.date, input.checkIn);
+      if (!requestedCheckIn) return { success: false, error: "The In time isn't valid." };
+    }
+    if (input.checkOut) {
+      requestedCheckOut = istWallToUtc(input.date, input.checkOut);
+      if (!requestedCheckOut) return { success: false, error: "The Out time isn't valid." };
+    }
+    if (!requestedCheckIn && !requestedCheckOut)
+      return { success: false, error: "Enter the In time, the Out time, or both." };
+    const effectiveIn = requestedCheckIn ?? rec?.checkInAt ?? null;
+    if (requestedCheckOut && effectiveIn) {
+      const resolved = resolveOvernight(effectiveIn, requestedCheckOut);
+      if (!resolved) return { success: false, error: "The Out time must be after the In time." };
+      requestedCheckOut = resolved;
+    }
+    const now = new Date();
+    if ((requestedCheckIn && requestedCheckIn > now) || (requestedCheckOut && requestedCheckOut > now))
+      return { success: false, error: "That time hasn't happened yet." };
+  }
+
+  const base = {
+    employeeId: emp.id,
+    attendanceRecordId: rec?.id ?? null,
+    date,
+    requestedCheckIn,
+    requestedCheckOut,
+    reason: input.reason.trim(),
+    approverId: emp.reportingManagerId,
+  };
+
+  if (option.kind === "ATTENDANCE" || option.kind === "WEEK_OFF") {
+    const reg = await prisma.regularization.create({
+      data: { ...base, requestedStatus: option.kind === "WEEK_OFF" ? "WEEKEND" : option.status },
+    });
+    await prisma.activityLog.create({
+      data: { action: "REGULARIZATION_REQUESTED", entityType: "REGULARIZATION", entityId: reg.id, userId: u.id, changes: { date: input.date, option: input.requestedStatus } },
+    });
+    revalidateRegn();
+    return { success: true, data: { id: reg.id } };
+  }
+
+  // --- Leave option: reserve one day on the balance --------------------
+  const type = await prisma.leaveType.findFirst({ where: { code: option.leaveCode, isActive: true } });
+  if (!type) return { success: false, error: "That leave type isn't set up yet. Ask HR to add it under Leave settings." };
+  if (!(await isLeaveChargeableDay(date)))
+    return { success: false, error: "That day is a weekend or holiday, so no leave is needed. Choose Week Off if you want it marked off." };
+
+  const year = date.getUTCFullYear();
+  try {
+    const reg = await prisma.$transaction(async (tx) => {
+      const bal = await tx.leaveBalance.upsert({
+        where: { employeeId_leaveTypeId_year: { employeeId: emp.id, leaveTypeId: type.id, year } },
+        create: { employeeId: emp.id, leaveTypeId: type.id, year, entitled: type.accrualPerYear },
+        update: {},
+      });
+      const available = bal.entitled + bal.carriedForward - bal.used - bal.pending;
+      if (!type.allowNegative && available < 1 - 1e-9) throw new Error(`${REGN_LEAVE_ERRORS.INSUFFICIENT}:${available}`);
+      await tx.leaveBalance.update({ where: { id: bal.id }, data: { pending: { increment: 1 } } });
+      const created = await tx.regularization.create({
+        data: { ...base, requestedStatus: "ON_LEAVE", leaveTypeId: type.id },
+      });
+      await tx.activityLog.create({
+        data: { action: "REGULARIZATION_REQUESTED", entityType: "REGULARIZATION", entityId: created.id, userId: u.id, changes: { date: input.date, option: input.requestedStatus, leaveType: type.code } },
+      });
+      return created;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    revalidateRegn();
+    return { success: true, data: { id: reg.id } };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "";
+    if (msg.startsWith(REGN_LEAVE_ERRORS.INSUFFICIENT)) {
+      const avail = Number(msg.split(":")[1] ?? 0);
+      return { success: false, error: `Not enough ${type.name} balance: ${Math.max(0, avail)} day(s) available. Pick another leave type or Present/Half day.` };
+    }
+    return { success: false, error: "Could not submit the request. Please try again." };
+  }
 }
+
+const QUEUE_INCLUDE = {
+  employee: { select: { id: true, firstName: true, lastName: true, empCode: true } },
+  leaveType: { select: { code: true, name: true } },
+  attendanceRecord: { select: { checkInAt: true, checkOutAt: true, status: true, workedMinutes: true } },
+} satisfies Prisma.RegularizationInclude;
 
 export async function getRegularizationQueue(opts?: { routedToMe?: boolean }) {
   const u = await requireUser();
@@ -593,8 +753,22 @@ export async function getRegularizationQueue(opts?: { routedToMe?: boolean }) {
 
   const rows = await prisma.regularization.findMany({
     where,
-    include: { employee: { select: { id: true, firstName: true, lastName: true, empCode: true } } },
+    include: QUEUE_INCLUDE,
     orderBy: { createdAt: "asc" },
+  });
+  return { rows };
+}
+
+/** Approved in the last 45 days, for HR to undo one approved by mistake. */
+export async function getRecentApprovedRegularizations() {
+  const u = await requireUser();
+  if (!u?.id || !can(u.role, "hr:approve")) return { rows: [] };
+  const since = new Date(Date.now() - 45 * 24 * 60 * 60_000);
+  const rows = await prisma.regularization.findMany({
+    where: { status: "APPROVED", decidedAt: { gte: since } },
+    include: QUEUE_INCLUDE,
+    orderBy: { decidedAt: "desc" },
+    take: 200,
   });
   return { rows };
 }
@@ -602,40 +776,225 @@ export async function getRegularizationQueue(opts?: { routedToMe?: boolean }) {
 export async function decideRegularization(id: string, decision: "APPROVED" | "REJECTED", note?: string): Promise<Result<{ id: string }>> {
   const u = await requireUser();
   if (!u?.id) return { success: false, error: "Not signed in." };
+  if (decision !== "APPROVED" && decision !== "REJECTED") return { success: false, error: "Invalid decision." };
+  const isHr = can(u.role, "hr:approve");
+  const me = await myEmployee(u.id);
+
+  const reg = await prisma.regularization.findUnique({ where: { id }, include: { leaveType: true } });
+  if (!reg || reg.status !== "PENDING") return { success: false, error: "Not found or already decided." };
+  if (!isHr && !(me && reg.approverId === me.id)) return { success: false, error: "You're not the approver." };
+  if (me && reg.employeeId === me.id && !isHr) return { success: false, error: "You can't approve your own request." };
+
+  const isLeave = reg.requestedStatus === "ON_LEAVE" && !!reg.leaveTypeId;
+  const year = reg.date.getUTCFullYear();
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Claim PENDING → decision atomically: a double-click or a second approver
+      // matches zero rows, so balances and the attendance row move exactly once.
+      const claimed = await tx.regularization.updateMany({
+        where: { id, status: "PENDING" },
+        data: { status: decision, decidedAt: new Date(), decisionNote: note?.trim() || null, approverId: me?.id ?? reg.approverId },
+      });
+      if (claimed.count === 0) throw new Error("ALREADY_DECIDED");
+
+      if (decision === "REJECTED") {
+        // Nothing was applied to the day, so the original punches are untouched.
+        // A leave request gives back the day it reserved.
+        if (isLeave) {
+          await tx.leaveBalance.updateMany({
+            where: { employeeId: reg.employeeId, leaveTypeId: reg.leaveTypeId!, year, pending: { gte: 1 } },
+            data: { pending: { decrement: 1 } },
+          });
+        }
+        await tx.activityLog.create({
+          data: { action: "REGULARIZATION_REJECTED", entityType: "REGULARIZATION", entityId: id, userId: u.id, changes: { note: note?.trim() || null } },
+        });
+        return;
+      }
+
+      // ---- APPROVED: snapshot the day, then apply ----
+      const before = await tx.attendanceRecord.findUnique({
+        where: { employeeId_date: { employeeId: reg.employeeId, date: reg.date } },
+      });
+      if (isLeave) {
+        const clash = await tx.leaveRequest.findFirst({
+          where: { employeeId: reg.employeeId, status: { in: ["PENDING", "APPROVED"] }, startDate: { lte: reg.date }, endDate: { gte: reg.date } },
+          select: { id: true },
+        });
+        if (clash) throw new Error("LEAVE_CLASH");
+      }
+
+      let after: { checkInAt: Date | null; checkOutAt: Date | null; status: Prisma.AttendanceRecordCreateInput["status"]; workedMinutes: number };
+      if (reg.requestedStatus === "ON_LEAVE" || reg.requestedStatus === "WEEKEND") {
+        // A leave day or week off carries no punches, so it can't show as late.
+        after = { checkInAt: null, checkOutAt: null, status: reg.requestedStatus, workedMinutes: 0 };
+      } else {
+        after = applyAttendanceRegularization({
+          requestedStatus: reg.requestedStatus as "PRESENT" | "WFH" | "HALF_DAY",
+          requestedCheckIn: reg.requestedCheckIn,
+          requestedCheckOut: reg.requestedCheckOut,
+          original: before,
+        });
+      }
+
+      const saved = await tx.attendanceRecord.upsert({
+        where: { employeeId_date: { employeeId: reg.employeeId, date: reg.date } },
+        create: { employeeId: reg.employeeId, date: reg.date, ...after, source: "MANUAL", isRegularized: true },
+        update: { ...after, isRegularized: true },
+      });
+
+      let leaveRequestId: string | null = null;
+      if (isLeave) {
+        const lr = await tx.leaveRequest.create({
+          data: {
+            employeeId: reg.employeeId, leaveTypeId: reg.leaveTypeId!,
+            startDate: reg.date, endDate: reg.date, startPart: "FULL", endPart: "FULL", days: 1,
+            reason: `Via attendance regularization: ${reg.reason}`.slice(0, 500),
+            status: "APPROVED", approverId: me?.id ?? reg.approverId, decidedAt: new Date(),
+          },
+        });
+        leaveRequestId = lr.id;
+        await tx.leaveBalance.updateMany({
+          where: { employeeId: reg.employeeId, leaveTypeId: reg.leaveTypeId!, year },
+          data: { pending: { decrement: 1 }, used: { increment: 1 } },
+        });
+      }
+
+      await tx.regularization.update({
+        where: { id },
+        data: {
+          attendanceRecordId: saved.id,
+          leaveRequestId,
+          originalRecordExisted: !!before,
+          originalCheckIn: before?.checkInAt ?? null,
+          originalCheckOut: before?.checkOutAt ?? null,
+          originalStatus: before?.status ?? null,
+          originalWorkedMinutes: before?.workedMinutes ?? null,
+          originalIsRegularized: before?.isRegularized ?? null,
+        },
+      });
+
+      await tx.activityLog.create({
+        data: {
+          action: "REGULARIZATION_APPROVED", entityType: "REGULARIZATION", entityId: id, userId: u.id,
+          changes: {
+            original: before
+              ? { checkInAt: before.checkInAt?.toISOString() ?? null, checkOutAt: before.checkOutAt?.toISOString() ?? null, status: before.status, workedMinutes: before.workedMinutes }
+              : null,
+            applied: { checkInAt: after.checkInAt?.toISOString() ?? null, checkOutAt: after.checkOutAt?.toISOString() ?? null, status: after.status, workedMinutes: after.workedMinutes },
+            leaveType: reg.leaveType?.code ?? null,
+          },
+        },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "";
+    if (msg === "ALREADY_DECIDED") return { success: false, error: "This request was already decided." };
+    if (msg === "LEAVE_CLASH") return { success: false, error: "This day already has a leave request. Reject this one, or cancel that leave first." };
+    return { success: false, error: "Could not record the decision. Please try again." };
+  }
+  revalidateRegn();
+  return { success: true, data: { id } };
+}
+
+/**
+ * Cancel a regularization.
+ * - PENDING: the employee (or their approver / HR) withdraws it; a reserved leave day is given back.
+ * - APPROVED: the employee, their approver or HR undoes it; the day's original punches, status and
+ *   hours are put back, and a leave day is returned to the balance.
+ * Only the most recent approved regularization on a day can be undone, so restores never cross.
+ */
+export async function cancelRegularization(id: string, note?: string): Promise<Result<{ id: string }>> {
+  const u = await requireUser();
+  if (!u?.id) return { success: false, error: "Not signed in." };
   const isHr = can(u.role, "hr:approve");
   const me = await myEmployee(u.id);
 
   const reg = await prisma.regularization.findUnique({ where: { id } });
-  if (!reg || reg.status !== "PENDING") return { success: false, error: "Not found or already decided." };
-  if (!isHr && !(me && reg.approverId === me.id)) return { success: false, error: "You're not the approver." };
+  if (!reg || (reg.status !== "PENDING" && reg.status !== "APPROVED"))
+    return { success: false, error: "Only a pending or approved request can be cancelled." };
+  const isOwner = !!me && reg.employeeId === me.id;
+  const isApprover = !!me && reg.approverId === me.id;
+  if (!isOwner && !isApprover && !isHr) return { success: false, error: "You can't cancel this request." };
 
-  await prisma.$transaction(async (tx) => {
-    await tx.regularization.update({
-      where: { id }, data: { status: decision, decidedAt: new Date(), decisionNote: note || null, approverId: me?.id ?? reg.approverId },
+  const isLeave = reg.requestedStatus === "ON_LEAVE" && !!reg.leaveTypeId;
+  const year = reg.date.getUTCFullYear();
+  const wasApproved = reg.status === "APPROVED";
+
+  if (wasApproved) {
+    const later = await prisma.regularization.findFirst({
+      where: { employeeId: reg.employeeId, date: reg.date, status: "APPROVED", id: { not: id }, decidedAt: { gt: reg.decidedAt ?? new Date(0) } },
+      select: { id: true },
     });
-    if (decision === "APPROVED") {
-      const workedMinutes = reg.requestedCheckIn && reg.requestedCheckOut
-        ? Math.max(0, Math.round((reg.requestedCheckOut.getTime() - reg.requestedCheckIn.getTime()) / 60000))
-        : reg.requestedStatus === "HALF_DAY" ? HALF_DAY_MINUTES : FULL_DAY_MINUTES;
-      await tx.attendanceRecord.upsert({
-        where: { employeeId_date: { employeeId: reg.employeeId, date: reg.date } },
-        create: {
-          employeeId: reg.employeeId, date: reg.date,
-          checkInAt: reg.requestedCheckIn, checkOutAt: reg.requestedCheckOut,
-          status: reg.requestedStatus, workedMinutes, source: "MANUAL", isRegularized: true,
-        },
-        update: {
-          checkInAt: reg.requestedCheckIn ?? undefined, checkOutAt: reg.requestedCheckOut ?? undefined,
-          status: reg.requestedStatus, workedMinutes, isRegularized: true,
+    if (later) return { success: false, error: "A later regularization was approved for this day. Cancel that one first." };
+    if (reg.originalRecordExisted == null)
+      return { success: false, error: "This request was approved before original punches were recorded, so it can't be undone automatically. Ask HR to correct the day in the muster." };
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const claimed = await tx.regularization.updateMany({
+        where: { id, status: reg.status },
+        data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: u.id, decisionNote: note?.trim() || reg.decisionNote },
+      });
+      if (claimed.count === 0) throw new Error("ALREADY_CHANGED");
+
+      if (!wasApproved) {
+        if (isLeave) {
+          await tx.leaveBalance.updateMany({
+            where: { employeeId: reg.employeeId, leaveTypeId: reg.leaveTypeId!, year, pending: { gte: 1 } },
+            data: { pending: { decrement: 1 } },
+          });
+        }
+      } else {
+        // Put the day back exactly as it was before approval.
+        if (reg.originalRecordExisted) {
+          await tx.attendanceRecord.updateMany({
+            where: { employeeId: reg.employeeId, date: reg.date },
+            data: {
+              checkInAt: reg.originalCheckIn,
+              checkOutAt: reg.originalCheckOut,
+              status: reg.originalStatus ?? "PRESENT",
+              workedMinutes: reg.originalWorkedMinutes ?? 0,
+              isRegularized: reg.originalIsRegularized ?? false,
+            },
+          });
+        } else {
+          await tx.attendanceRecord.deleteMany({ where: { employeeId: reg.employeeId, date: reg.date } });
+        }
+        if (isLeave) {
+          if (reg.leaveRequestId) {
+            await tx.leaveRequest.updateMany({
+              where: { id: reg.leaveRequestId, status: "APPROVED" },
+              data: { status: "CANCELLED", decisionNote: "Attendance regularization cancelled" },
+            });
+          }
+          await tx.leaveBalance.updateMany({
+            where: { employeeId: reg.employeeId, leaveTypeId: reg.leaveTypeId!, year, used: { gte: 1 } },
+            data: { used: { decrement: 1 } },
+          });
+        }
+      }
+
+      await tx.activityLog.create({
+        data: {
+          action: "REGULARIZATION_CANCELLED", entityType: "REGULARIZATION", entityId: id, userId: u.id,
+          changes: {
+            wasStatus: reg.status,
+            restored: wasApproved
+              ? { recordExisted: reg.originalRecordExisted, checkInAt: reg.originalCheckIn?.toISOString() ?? null, checkOutAt: reg.originalCheckOut?.toISOString() ?? null, status: reg.originalStatus, workedMinutes: reg.originalWorkedMinutes }
+              : null,
+            note: note?.trim() || null,
+          },
         },
       });
-    }
-    await tx.activityLog.create({
-      data: { action: decision === "APPROVED" ? "REGULARIZATION_APPROVED" : "REGULARIZATION_REJECTED", entityType: "REGULARIZATION", entityId: id, userId: u.id },
-    });
-  });
-  revalidatePath("/people/attendance/regularizations");
-  revalidatePath("/me/team-requests");
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (e) {
+    if (e instanceof Error && e.message === "ALREADY_CHANGED") return { success: false, error: "This request changed in the meantime. Refresh and try again." };
+    return { success: false, error: "Could not cancel the request. Please try again." };
+  }
+  revalidateRegn();
   return { success: true, data: { id } };
 }
 

@@ -95,6 +95,7 @@ export default async function MyAttendancePage() {
             stats={data.stats}
             canMarkManually={false}
             employees={[]}
+            regularizations={data.regularizations}
           />
           </div>
         </div>

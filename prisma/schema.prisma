@@ -6074,8 +6074,9 @@ model LeaveType {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @default(now()) @updatedAt
 
-  balances LeaveBalance[]
-  requests LeaveRequest[]
+  balances        LeaveBalance[]
+  requests        LeaveRequest[]
+  regularizations Regularization[]
 
   @@index([isActive])
 }
@@ -6257,6 +6258,7 @@ enum RegularizationStatus {
   PENDING
   APPROVED
   REJECTED
+  CANCELLED
 }
 
 model Regularization {
@@ -6276,8 +6278,28 @@ model Regularization {
   decisionNote       String?
   createdAt          DateTime             @default(now())
 
+  // Leave taken through a regularization (Sick / Earned / Wellness). Set only
+  // when requestedStatus = ON_LEAVE. One day is reserved as `pending` on the
+  // balance at request time and moved to `used` on approval, when an APPROVED
+  // LeaveRequest is created so calendar, balances and payroll all see it.
+  leaveTypeId        String?
+  leaveType          LeaveType?           @relation(fields: [leaveTypeId], references: [id])
+  leaveRequestId     String?
+
+  // The day as it was BEFORE this regularization was applied: the audit trail
+  // of the original punches, and what a cancellation restores.
+  originalRecordExisted Boolean?
+  originalCheckIn       DateTime?
+  originalCheckOut      DateTime?
+  originalStatus        AttendanceStatus?
+  originalWorkedMinutes Int?
+  originalIsRegularized Boolean?
+  cancelledAt           DateTime?
+  cancelledById         String?
+
   @@index([employeeId])
   @@index([status])
+  @@index([employeeId, date])
 }
 
 // ============================================================

@@ -124,10 +124,18 @@ export async function generateAttendanceSheet(input: {
   // --- Attendance → present days (PRESENT/WFH = 1, HALF_DAY = 0.5). ---
   const records = await prisma.attendanceRecord.findMany({
     where: { employeeId: { in: empIds }, date: { gte: monthStart, lt: monthEnd } },
-    select: { employeeId: true, status: true },
+    select: { employeeId: true, status: true, date: true },
   });
   const presentByEmp = new Map<string, number>();
+  // A week off granted on a working day (rotating off, approved through
+  // regularization) is a day off, not loss of pay: it leaves that employee's
+  // working-day base. Weekends/holidays are already outside it.
+  const weekOffByEmp = new Map<string, number>();
+  const entityOf = new Map(employees.map((e) => [e.id, e.legalEntityId]));
   for (const r of records) {
+    if (r.status === "WEEKEND" && isWorkingDay(r.date.getUTCDate(), entityOf.get(r.employeeId) ?? null)) {
+      weekOffByEmp.set(r.employeeId, (weekOffByEmp.get(r.employeeId) ?? 0) + 1);
+    }
     let v = 0;
     if (r.status === "PRESENT" || r.status === "WFH") v = 1;
     else if (r.status === "HALF_DAY") v = 0.5;
@@ -184,7 +192,7 @@ export async function generateAttendanceSheet(input: {
         continue;
       }
 
-      const workingDays = workingDaysFor(emp.legalEntityId);
+      const workingDays = Math.max(0, workingDaysFor(emp.legalEntityId) - (weekOffByEmp.get(emp.id) ?? 0));
       const presentDays = round2(presentByEmp.get(emp.id) ?? 0);
       const leaveDays = round2(leaveByEmp.get(emp.id) ?? 0);
       const lopDays = round2(Math.max(0, workingDays - presentDays - leaveDays));
