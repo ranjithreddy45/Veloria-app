@@ -6,6 +6,8 @@ import {
 } from "lucide-react";
 import { auth } from "@/../auth";
 import { getSalesAnalytics, getSalesExecutives } from "@/actions/sales-analytics.actions";
+import { getMyTargetAndIncentiveWallet } from "@/actions/incentive-calc.actions";
+import { TargetIncentiveWalletCard } from "@/app/(dashboard)/performance/_components/target-incentive-wallet-card";
 import { TopPerformers } from "./_components/top-performers";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent } from "@/components/ui/card";
@@ -82,12 +84,14 @@ export default async function SalesDashboardPage({
   // all-staff. Flag it on the tile when an employee filter is active.
   const empFiltered = !!employeeIds?.length;
 
-  const [execRes, aRes, session] = await Promise.all([
+  const [execRes, aRes, session, walletRes] = await Promise.all([
     getSalesExecutives(),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     getSalesAnalytics(params as any),
     auth(),
+    getMyTargetAndIncentiveWallet(),
   ]);
+  const wallet = walletRes.success ? walletRes.data : null;
   // So the board can mark the viewer's own card and tell them their real gap.
   const viewerId = session?.user?.id ?? null;
   const execs = execRes.success ? (execRes.data as { id: string; name: string }[]) : [];
@@ -152,6 +156,8 @@ export default async function SalesDashboardPage({
       >
         <BdFilterBar employees={execs} />
       </PageHeader>
+
+      <TargetIncentiveWalletCard wallet={wallet} />
 
       {!a ? (
         <Card className="gap-0 py-0">

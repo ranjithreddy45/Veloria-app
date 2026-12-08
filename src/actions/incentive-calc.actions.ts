@@ -126,3 +126,70 @@ export async function createComputedIncentives(input: { period: string; items: {
   revalidatePath("/performance/incentives");
   return { success: true, data: { created: items.length } };
 }
+
+export interface MyWalletSummary {
+  period: string;
+  monthlyTarget: number;
+  achievedRevenue: number;
+  progressPct: number;
+  confirmedBookings: number;
+  awardedIncentive: number;
+  pendingIncentive: number;
+}
+
+/**
+ * Returns the logged-in user's monthly target progress and live incentive wallet.
+ */
+export async function getMyTargetAndIncentiveWallet(): Promise<Result<MyWalletSummary>> {
+  const session = await auth();
+  const userId = (session?.user as { id?: string } | undefined)?.id;
+  if (!userId) return { success: false, error: "Unauthorized" };
+
+  const now = new Date();
+  const istNow = new Date(now.getTime() + IST);
+  const period = `${istNow.getUTCFullYear()}-${String(istNow.getUTCMonth() + 1).padStart(2, "0")}`;
+  const bounds = monthBounds(period)!;
+
+  const [deals, incentives] = await Promise.all([
+    prisma.deal.findMany({
+      where: {
+        assignedToId: userId,
+        wonDate: { gte: bounds.start, lte: bounds.end },
+      },
+      select: { value: true },
+    }),
+    prisma.performanceIncentive.findMany({
+      where: { userId, period },
+      select: { bonusAmount: true, isAwarded: true },
+    }),
+  ]);
+
+  const achievedRevenue = Math.round(
+    deals.reduce((sum, d) => sum + num(d.value), 0)
+  );
+  const monthlyTarget = 2_500_000; // ₹25,00,000 default monthly benchmark
+  const progressPct = Math.min(
+    100,
+    Math.round((achievedRevenue / monthlyTarget) * 100)
+  );
+
+  let awardedIncentive = 0;
+  let pendingIncentive = 0;
+  for (const inc of incentives) {
+    if (inc.isAwarded) awardedIncentive += num(inc.bonusAmount);
+    else pendingIncentive += num(inc.bonusAmount);
+  }
+
+  return {
+    success: true,
+    data: {
+      period,
+      monthlyTarget,
+      achievedRevenue,
+      progressPct,
+      confirmedBookings: deals.length,
+      awardedIncentive: Math.round(awardedIncentive),
+      pendingIncentive: Math.round(pendingIncentive),
+    },
+  };
+}

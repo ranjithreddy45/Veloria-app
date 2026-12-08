@@ -513,7 +513,7 @@ function InlineStatusCell({ lead }: { lead: LeadWithContact }) {
     <Select value={lead.status} onValueChange={onChange} disabled={pending}>
       <SelectTrigger
         aria-label="Change status"
-        className="h-auto border-0 bg-transparent p-0 shadow-none focus:ring-0 [&>svg]:opacity-40"
+        className="h-auto border-0 bg-transparent dark:bg-transparent dark:hover:bg-transparent p-0 shadow-none focus:ring-0 [&>svg]:opacity-40"
         onClick={(e) => e.stopPropagation()}
       >
         <LeadStatusPill status={lead.status} size="xs" />

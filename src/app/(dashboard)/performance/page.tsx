@@ -10,8 +10,11 @@ import {
   getVenuePerformance,
   getLeaderboard,
   getTeamMembers,
+  getDailyAccountabilityScorecard,
 } from "@/actions/performance.actions";
+import { getMyTargetAndIncentiveWallet } from "@/actions/incentive-calc.actions";
 import { PerformanceDashboard } from "./_components/performance-dashboard";
+import { TargetIncentiveWalletCard } from "./_components/target-incentive-wallet-card";
 
 export const metadata: Metadata = { title: "Performance" };
 
@@ -27,12 +30,14 @@ export default async function PerformancePage() {
     redirect("/not-authorized");
   }
 
-  const [teamResult, venueResult, leaderboardResult, membersResult] =
+  const [teamResult, venueResult, leaderboardResult, accountabilityResult, membersResult, walletResult] =
     await Promise.all([
       getTeamPerformance(),
       getVenuePerformance(),
       getLeaderboard({ metric: "revenue", period: "month" }),
+      getDailyAccountabilityScorecard(),
       getTeamMembers(),
+      getMyTargetAndIncentiveWallet(),
     ]);
 
   const teamData = teamResult.success ? teamResult.data : [];
@@ -40,7 +45,11 @@ export default async function PerformancePage() {
   const leaderboardData = leaderboardResult.success
     ? leaderboardResult.data
     : [];
+  const dailyAccountability = accountabilityResult.success
+    ? accountabilityResult.data
+    : [];
   const teamMembers = membersResult.success ? membersResult.data : [];
+  const wallet = walletResult.success ? walletResult.data : null;
 
   return (
     <div className="space-y-6">
@@ -51,10 +60,12 @@ export default async function PerformancePage() {
         help={<PageHelp id="performance" />}
         description="Track team performance, venue metrics, and leaderboards across your operations."
       />
+      <TargetIncentiveWalletCard wallet={wallet} />
       <PerformanceDashboard
         initialTeamData={teamData}
         initialVenueData={venueData}
         initialLeaderboard={leaderboardData}
+        initialDailyAccountability={dailyAccountability}
         teamMembers={teamMembers}
       />
     </div>

@@ -193,9 +193,73 @@ export async function evaluateAssignmentRules(
       }
     }
 
+    // Workload-balanced fallback: if no team or custom rule matched, route to
+    // the least-busy active sales rep instead of dropping the lead on Admin.
+    try {
+      const { chooseSmartAssignee, pickLeastBusySalesRep, recordRoutingDecision } =
+        await import("@/lib/routing/smart-router");
+      const smart = await chooseSmartAssignee({
+        team: [],
+        eventType: typeof leadData.eventType === "string" ? leadData.eventType : "",
+        languageHints: leadData.language ? [String(leadData.language)] : [],
+      });
+      if (smart) {
+        const leadId = leadData.id ? String(leadData.id) : null;
+        if (leadId) {
+          await recordRoutingDecision({
+            leadId,
+            assignedToId: smart.assigneeId,
+            method: "SMART",
+            matchedEventType: smart.matchedEventType,
+            matchedLanguage: smart.matchedLanguage,
+            repLoadAtDecision: smart.repLoadAtDecision,
+            scoreBreakdown: smart.scoreBreakdown as unknown as Record<string, unknown>,
+          });
+        }
+        return smart.assigneeId;
+      }
+
+      const leastBusy = await pickLeastBusySalesRep();
+      if (leastBusy) return leastBusy;
+    } catch (e) {
+      console.error("[evaluateAssignmentRules] workload fallback error:", e);
+    }
+
     return null;
   } catch (error) {
     console.error("evaluateAssignmentRules error:", error);
+    // Workload-balanced fallback: if no team or custom rule matched, route to
+    // the least-busy active sales rep instead of dropping the lead on Admin.
+    try {
+      const { chooseSmartAssignee, pickLeastBusySalesRep, recordRoutingDecision } =
+        await import("@/lib/routing/smart-router");
+      const smart = await chooseSmartAssignee({
+        team: [],
+        eventType: typeof leadData.eventType === "string" ? leadData.eventType : "",
+        languageHints: leadData.language ? [String(leadData.language)] : [],
+      });
+      if (smart) {
+        const leadId = leadData.id ? String(leadData.id) : null;
+        if (leadId) {
+          await recordRoutingDecision({
+            leadId,
+            assignedToId: smart.assigneeId,
+            method: "SMART",
+            matchedEventType: smart.matchedEventType,
+            matchedLanguage: smart.matchedLanguage,
+            repLoadAtDecision: smart.repLoadAtDecision,
+            scoreBreakdown: smart.scoreBreakdown as unknown as Record<string, unknown>,
+          });
+        }
+        return smart.assigneeId;
+      }
+
+      const leastBusy = await pickLeastBusySalesRep();
+      if (leastBusy) return leastBusy;
+    } catch (e) {
+      console.error("[evaluateAssignmentRules] workload fallback error:", e);
+    }
+
     return null;
   }
 }

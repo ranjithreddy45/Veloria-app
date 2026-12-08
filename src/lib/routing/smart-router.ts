@@ -205,6 +205,75 @@ export async function chooseSmartAssignee(
   }
 }
 
+/**
+ * Workload-balanced fallback: pick the active front-line sales rep
+ * (SALES_EXEC / SALES_HEAD) with the fewest uncontacted NEW leads.
+ * Skips reps explicitly marked AWAY unless everyone is AWAY.
+ * Never throws; returns null if no active sales reps exist.
+ */
+export async function pickLeastBusySalesRep(): Promise<string | null> {
+  try {
+    const reps = await prisma.user.findMany({
+      where: {
+        isActive: true,
+        role: { in: ["SALES_EXEC", "SALES_HEAD"] },
+      },
+      select: { id: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: 200,
+    });
+    if (reps.length === 0) return null;
+
+    const repIds = reps.map((r) => r.id);
+
+    const [availRows, newLeadCounts] = await Promise.all([
+      prisma.repAvailability.findMany({
+        where: { userId: { in: repIds } },
+        select: { userId: true, status: true },
+      }),
+      prisma.lead.groupBy({
+        by: ["assignedToId"],
+        where: {
+          deletedAt: null,
+          status: "NEW",
+          assignedToId: { in: repIds },
+        },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const awaySet = new Set(
+      availRows.filter((a) => a.status === "AWAY").map((a) => a.userId)
+    );
+    const anyAvailable = repIds.some((id) => !awaySet.has(id));
+    const eligibleIds = anyAvailable
+      ? repIds.filter((id) => !awaySet.has(id))
+      : repIds;
+
+    const countByRep = new Map<string, number>();
+    for (const row of newLeadCounts) {
+      if (row.assignedToId) {
+        countByRep.set(row.assignedToId, row._count._all);
+      }
+    }
+
+    let bestId = eligibleIds[0];
+    let lowestCount = countByRep.get(bestId) ?? 0;
+    for (const id of eligibleIds) {
+      const count = countByRep.get(id) ?? 0;
+      if (count < lowestCount) {
+        lowestCount = count;
+        bestId = id;
+      }
+    }
+
+    return bestId;
+  } catch (e) {
+    console.error("[pickLeastBusySalesRep] error:", e);
+    return null;
+  }
+}
+
 // ------------------------------------------------------------
 // recordRoutingDecision — best-effort audit row
 // ------------------------------------------------------------

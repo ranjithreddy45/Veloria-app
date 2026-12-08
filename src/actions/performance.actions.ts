@@ -613,3 +613,131 @@ export async function getTeamMembers() {
     return { success: false as const, error: "Failed to load team members" };
   }
 }
+
+// ============================================================
+// 6. Daily Accountability Scorecard (EOD Management View)
+// ============================================================
+
+export interface DailyAccountabilityRow {
+  userId: string;
+  name: string;
+  role: string;
+  assignedToday: number;
+  uncontactedNew: number;
+  contactedToday: number;
+  slaBreached: number;
+  wonToday: number;
+}
+
+export async function getDailyAccountabilityScorecard() {
+  try {
+    const session = await auth();
+    if (!session?.user) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    if (!hasPermission(session.user.role as string, "performance:read")) {
+      return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    const now = new Date();
+    const startOfDay = new Date(now);
+    startOfDay.setHours(0, 0, 0, 0);
+
+    const reps = await prisma.user.findMany({
+      where: {
+        isActive: true,
+        role: { in: ["SALES_EXEC", "SALES_HEAD"] },
+      },
+      select: { id: true, name: true, role: true },
+      orderBy: { name: "asc" },
+    });
+
+    if (reps.length === 0) {
+      return serialize({ success: true as const, data: [] as DailyAccountabilityRow[] });
+    }
+
+    const repIds = reps.map((r) => r.id);
+
+    const [assignedTodayRows, openNewRows, contactedTodayRows, slaBreachRows, wonTodayRows] =
+      await Promise.all([
+        prisma.lead.groupBy({
+          by: ["assignedToId"],
+          where: {
+            deletedAt: null,
+            assignedToId: { in: repIds },
+            createdAt: { gte: startOfDay },
+          },
+          _count: { _all: true },
+        }),
+        prisma.lead.groupBy({
+          by: ["assignedToId"],
+          where: {
+            deletedAt: null,
+            assignedToId: { in: repIds },
+            status: "NEW",
+          },
+          _count: { _all: true },
+        }),
+        prisma.lead.groupBy({
+          by: ["assignedToId"],
+          where: {
+            deletedAt: null,
+            assignedToId: { in: repIds },
+            status: { not: "NEW" },
+            updatedAt: { gte: startOfDay },
+          },
+          _count: { _all: true },
+        }),
+        prisma.lead.groupBy({
+          by: ["assignedToId"],
+          where: {
+            deletedAt: null,
+            assignedToId: { in: repIds },
+            status: "NEW",
+            firstContactDue: { lt: now },
+          },
+          _count: { _all: true },
+        }),
+        prisma.lead.groupBy({
+          by: ["assignedToId"],
+          where: {
+            deletedAt: null,
+            assignedToId: { in: repIds },
+            status: "WON",
+            updatedAt: { gte: startOfDay },
+          },
+          _count: { _all: true },
+        }),
+      ]);
+
+    const toMap = (rows: { assignedToId: string | null; _count: { _all: number } }[]) => {
+      const m = new Map<string, number>();
+      for (const r of rows) {
+        if (r.assignedToId) m.set(r.assignedToId, r._count._all);
+      }
+      return m;
+    };
+
+    const mAssigned = toMap(assignedTodayRows);
+    const mNew = toMap(openNewRows);
+    const mContacted = toMap(contactedTodayRows);
+    const mSla = toMap(slaBreachRows);
+    const mWon = toMap(wonTodayRows);
+
+    const data: DailyAccountabilityRow[] = reps.map((r) => ({
+      userId: r.id,
+      name: r.name || "Unnamed Rep",
+      role: r.role,
+      assignedToday: mAssigned.get(r.id) ?? 0,
+      uncontactedNew: mNew.get(r.id) ?? 0,
+      contactedToday: mContacted.get(r.id) ?? 0,
+      slaBreached: mSla.get(r.id) ?? 0,
+      wonToday: mWon.get(r.id) ?? 0,
+    }));
+
+    return serialize({ success: true as const, data });
+  } catch (error) {
+    console.error("[DAILY_ACCOUNTABILITY_ERROR]", error);
+    return { success: false as const, error: "Failed to load daily accountability" };
+  }
+}
