@@ -542,12 +542,24 @@ export async function applyLeave(input: ApplyLeaveInput): Promise<Result<{ id: s
   if (existing.some((e) => rangesOverlap(start, end, e.startDate, e.endDate)))
     return { success: false, error: "You already have a leave request overlapping these dates." };
   // …and against leave / week off asked for through attendance regularization.
+  // Any pending regularization (it could still be approved as present / week off),
+  // or an approved leave / week-off one, already accounts for that day.
   const regnDay = await prisma.regularization.findFirst({
-    where: { employeeId, status: { in: ["PENDING", "APPROVED"] }, requestedStatus: { in: ["ON_LEAVE", "WEEKEND"] }, date: { gte: start, lte: end } },
-    select: { date: true, requestedStatus: true },
+    where: {
+      employeeId, date: { gte: start, lte: end },
+      OR: [{ status: "PENDING" }, { status: "APPROVED", requestedStatus: { in: ["ON_LEAVE", "WEEKEND"] } }],
+    },
+    select: { date: true, status: true, requestedStatus: true },
   });
-  if (regnDay)
-    return { success: false, error: `${regnDay.date.toISOString().slice(0, 10)} is already ${regnDay.requestedStatus === "WEEKEND" ? "a week off" : "leave"} through attendance regularization.` };
+  if (regnDay) {
+    const day = regnDay.date.toISOString().slice(0, 10);
+    return {
+      success: false,
+      error: regnDay.status === "PENDING"
+        ? `${day} has an attendance regularization waiting for approval. Withdraw it under Attendance first, or wait for the decision.`
+        : `${day} is already ${regnDay.requestedStatus === "WEEKEND" ? "a week off" : "leave"} through attendance regularization.`,
+    };
+  }
 
   for (let y = year; y <= endYear; y++) await ensureBalances(employeeId, y);
 

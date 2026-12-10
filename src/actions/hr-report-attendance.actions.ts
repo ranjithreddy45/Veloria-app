@@ -417,9 +417,14 @@ export async function getLateEarly(input: {
 
   const rows: LateEarlyRow[] = records.map((r) => {
     const inMin = r.checkInAt ? istMinutesOfDay(r.checkInAt) : null;
-    const outMin = r.checkOutAt ? istMinutesOfDay(r.checkOutAt) : null;
     const lateInMinutes = inMin != null ? Math.max(0, inMin - expectedInMin) : 0;
-    const earlyOutMinutes = outMin != null ? Math.max(0, expectedOutMin - outMin) : 0;
+    // Compare instants, not clock faces: r.date is UTC-midnight of the India day,
+    // so expected Out = that day at expectedOutMin IST. A check-out after midnight
+    // (late event, overnight regularization) is then correctly NOT early.
+    const expectedOutAtMs = r.date.getTime() + expectedOutMin * 60_000 - 330 * 60_000;
+    const earlyOutMinutes = r.checkOutAt
+      ? Math.max(0, Math.round((expectedOutAtMs - r.checkOutAt.getTime()) / 60_000))
+      : 0;
     return {
       id: r.id,
       employeeId: r.employeeId,

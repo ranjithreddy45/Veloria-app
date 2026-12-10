@@ -309,6 +309,16 @@ export async function checkIn(input: {
     where: { employeeId_date: { employeeId: emp.id, date } },
   });
   if (existing?.checkInAt) return { success: false, error: "You've already checked in today." };
+  // A day given away through an approved leave / week-off regularization can't
+  // also be worked, or payroll counts it as present AND paid leave. Keyed on the
+  // regularization (not the record status) so a muster WEEKEND mark doesn't block
+  // legitimate weekend work.
+  const offViaRegn = await prisma.regularization.findFirst({
+    where: { employeeId: emp.id, date, status: "APPROVED", requestedStatus: { in: ["ON_LEAVE", "WEEKEND"] } },
+    select: { requestedStatus: true },
+  });
+  if (offViaRegn)
+    return { success: false, error: `Today is marked as ${offViaRegn.requestedStatus === "WEEKEND" ? "your week off" : "leave"}. If you're working, undo it under My regularization requests first, then check in.` };
 
   // Resolve client IP.
   const h = await headers();
@@ -578,11 +588,11 @@ const REGN_LEAVE_ERRORS = {
 } as const;
 
 /** Mon–Fri and not a holiday — the same rule the Leave module charges on. */
-async function isLeaveChargeableDay(date: Date): Promise<boolean> {
+async function isLeaveChargeableDay(date: Date, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<boolean> {
   const dow = date.getUTCDay();
   if (dow === 0 || dow === 6) return false;
   const next = new Date(date.getTime() + 24 * 60 * 60_000);
-  const hol = await prisma.holiday.findFirst({ where: { date: { gte: date, lt: next } }, select: { id: true } });
+  const hol = await db.holiday.findFirst({ where: { date: { gte: date, lt: next } }, select: { id: true } });
   return !hol;
 }
 
@@ -787,6 +797,8 @@ export async function decideRegularization(id: string, decision: "APPROVED" | "R
 
   const isLeave = reg.requestedStatus === "ON_LEAVE" && !!reg.leaveTypeId;
   const year = reg.date.getUTCFullYear();
+  if (decision === "APPROVED" && reg.requestedStatus === "ON_LEAVE" && !reg.leaveTypeId)
+    return { success: false, error: "This older leave request has no leave type, so approving it would mark leave without deducting any. Reject it and ask the employee to request again, choosing Sick, Earned or Wellness Leave." };
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -817,13 +829,15 @@ export async function decideRegularization(id: string, decision: "APPROVED" | "R
       const before = await tx.attendanceRecord.findUnique({
         where: { employeeId_date: { employeeId: reg.employeeId, date: reg.date } },
       });
-      if (isLeave) {
-        const clash = await tx.leaveRequest.findFirst({
-          where: { employeeId: reg.employeeId, status: { in: ["PENDING", "APPROVED"] }, startDate: { lte: reg.date }, endDate: { gte: reg.date } },
-          select: { id: true },
-        });
-        if (clash) throw new Error("LEAVE_CLASH");
-      }
+      // Any option: a day already covered by leave can't also be marked present,
+      // a week off, or a second leave, or payroll counts it twice.
+      const clash = await tx.leaveRequest.findFirst({
+        where: { employeeId: reg.employeeId, status: { in: ["PENDING", "APPROVED"] }, startDate: { lte: reg.date }, endDate: { gte: reg.date } },
+        select: { id: true },
+      });
+      if (clash) throw new Error("LEAVE_CLASH");
+      // The day may have become a holiday since the request.
+      if (isLeave && !(await isLeaveChargeableDay(reg.date, tx))) throw new Error("NOT_CHARGEABLE");
 
       let after: { checkInAt: Date | null; checkOutAt: Date | null; status: Prisma.AttendanceRecordCreateInput["status"]; workedMinutes: number };
       if (reg.requestedStatus === "ON_LEAVE" || reg.requestedStatus === "WEEKEND") {
@@ -892,6 +906,7 @@ export async function decideRegularization(id: string, decision: "APPROVED" | "R
     const msg = e instanceof Error ? e.message : "";
     if (msg === "ALREADY_DECIDED") return { success: false, error: "This request was already decided." };
     if (msg === "LEAVE_CLASH") return { success: false, error: "This day already has a leave request. Reject this one, or cancel that leave first." };
+    if (msg === "NOT_CHARGEABLE") return { success: false, error: "This day is now a weekend or holiday, so no leave should be charged. Reject this request; the employee can ask for Week Off instead." };
     return { success: false, error: "Could not record the decision. Please try again." };
   }
   revalidateRegn();
@@ -930,6 +945,15 @@ export async function cancelRegularization(id: string, note?: string): Promise<R
     if (later) return { success: false, error: "A later regularization was approved for this day. Cancel that one first." };
     if (reg.originalRecordExisted == null)
       return { success: false, error: "This request was approved before original punches were recorded, so it can't be undone automatically. Ask HR to correct the day in the muster." };
+    // Payroll already closed for that month: the sheet is frozen, so the day can't change under it.
+    const m = reg.date.getUTCMonth() + 1;
+    const y = reg.date.getUTCFullYear();
+    const fy = m >= 4 ? `${y}-${String((y + 1) % 100).padStart(2, "0")}` : `${y - 1}-${String(y % 100).padStart(2, "0")}`;
+    const finalSheet = await prisma.monthlyAttendanceSheet.findFirst({
+      where: { employeeId: reg.employeeId, fy, month: m, status: "FINAL" },
+      select: { id: true },
+    });
+    if (finalSheet) return { success: false, error: "This month's attendance is already final for payroll. Ask HR to reopen the sheet first." };
   }
 
   try {
@@ -939,6 +963,34 @@ export async function cancelRegularization(id: string, note?: string): Promise<R
         data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: u.id, decisionNote: note?.trim() || reg.decisionNote },
       });
       if (claimed.count === 0) throw new Error("ALREADY_CHANGED");
+
+      if (wasApproved) {
+        // Re-checked inside the transaction so a concurrent approval can't slip in.
+        const laterInTx = await tx.regularization.findFirst({
+          where: { employeeId: reg.employeeId, date: reg.date, status: "APPROVED", id: { not: id }, decidedAt: { gt: reg.decidedAt ?? new Date(0) } },
+          select: { id: true },
+        });
+        if (laterInTx) throw new Error("LATER_APPROVED");
+
+        // Only restore if the day still reads exactly as this approval left it;
+        // a later punch or a muster correction must not be wiped.
+        const cur = await tx.attendanceRecord.findUnique({ where: { employeeId_date: { employeeId: reg.employeeId, date: reg.date } } });
+        const snap = reg.originalRecordExisted
+          ? { checkInAt: reg.originalCheckIn, checkOutAt: reg.originalCheckOut, status: reg.originalStatus ?? "PRESENT", workedMinutes: reg.originalWorkedMinutes ?? 0 }
+          : null;
+        const applied = reg.requestedStatus === "ON_LEAVE" || reg.requestedStatus === "WEEKEND"
+          ? { checkInAt: null, checkOutAt: null, status: reg.requestedStatus, workedMinutes: 0 }
+          : applyAttendanceRegularization({
+              requestedStatus: reg.requestedStatus as "PRESENT" | "WFH" | "HALF_DAY",
+              requestedCheckIn: reg.requestedCheckIn,
+              requestedCheckOut: reg.requestedCheckOut,
+              original: snap,
+            });
+        const same = (a: Date | null | undefined, b: Date | null) => (a?.getTime() ?? null) === (b?.getTime() ?? null);
+        if (!cur || !same(cur.checkInAt, applied.checkInAt) || !same(cur.checkOutAt, applied.checkOutAt)
+          || cur.status !== applied.status || cur.workedMinutes !== applied.workedMinutes)
+          throw new Error("DAY_CHANGED");
+      }
 
       if (!wasApproved) {
         if (isLeave) {
@@ -991,7 +1043,10 @@ export async function cancelRegularization(id: string, note?: string): Promise<R
       });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (e) {
-    if (e instanceof Error && e.message === "ALREADY_CHANGED") return { success: false, error: "This request changed in the meantime. Refresh and try again." };
+    const msg = e instanceof Error ? e.message : "";
+    if (msg === "ALREADY_CHANGED") return { success: false, error: "This request changed in the meantime. Refresh and try again." };
+    if (msg === "LATER_APPROVED") return { success: false, error: "A later regularization was approved for this day. Cancel that one first." };
+    if (msg === "DAY_CHANGED") return { success: false, error: "This day has changed since it was approved (a new punch or an HR correction), so it can't be undone automatically. Ask HR to correct it in the muster." };
     return { success: false, error: "Could not cancel the request. Please try again." };
   }
   revalidateRegn();
