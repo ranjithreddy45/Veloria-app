@@ -73,6 +73,14 @@ export interface PackageLine {
   /** Per-line discount kind + value (capped by the package's maxDiscount*). */
   discountType?: PackageDiscountType;
   discountValue?: number;
+  /**
+   * INTERNAL (never sent to customers): the vendor behind the package and its
+   * per-unit vendor cost (VendorPackage.vendorPrice), frozen server-side when
+   * the quote is approved or revised. Vendor Payments use these so a later
+   * catalogue change can't alter what we owe for a booked event.
+   */
+  vendorId?: string;
+  vendorUnitCost?: number;
 }
 
 /** Customer-facing DTO for a selectable vendor package (see getQuotePackageOptions). */
