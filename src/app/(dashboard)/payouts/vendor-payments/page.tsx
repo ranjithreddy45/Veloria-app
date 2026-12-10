@@ -25,6 +25,7 @@ export default async function VendorPaymentsPage({ searchParams }: { searchParam
   const role = session?.user?.role ?? "";
   if (!hasPermission(role, "payouts:read")) redirect("/payouts");
   const canRecord = hasPermission(role, "payouts:approve");
+  const currentUserId = (session?.user as { id?: string } | undefined)?.id ?? "";
 
   const sp = await searchParams;
   const filters: VendorPaymentFilters = {
@@ -34,7 +35,10 @@ export default async function VendorPaymentsPage({ searchParams }: { searchParam
     search: sp.q?.slice(0, 100) || undefined,
   };
 
-  const [res, unsynced] = await Promise.all([getVendorPayments(filters), canRecord ? countUnsyncedQuotations() : Promise.resolve(0)]);
+  const [res, unsynced] = await Promise.all([
+    getVendorPayments(filters),
+    canRecord ? countUnsyncedQuotations() : Promise.resolve({ ready: 0, needsReview: [] }),
+  ]);
   const data = res.success
     ? res.data
     : { groups: [], totals: { amount: 0, paid: 0, outstanding: 0, count: 0, byStatus: { PENDING: 0, PARTIAL: 0, FULL: 0 } }, vendors: [], truncated: false };
@@ -99,7 +103,9 @@ export default async function VendorPaymentsPage({ searchParams }: { searchParam
         />
       </div>
 
-      {canRecord && unsynced > 0 && <SyncBookedQuotesBanner count={unsynced} />}
+      {canRecord && (unsynced.ready > 0 || unsynced.needsReview.length > 0) && (
+        <SyncBookedQuotesBanner count={unsynced.ready} needsReview={unsynced.needsReview} />
+      )}
 
       <VendorPaymentsView
         groups={data.groups}
@@ -107,6 +113,8 @@ export default async function VendorPaymentsPage({ searchParams }: { searchParam
         vendors={data.vendors}
         truncated={data.truncated}
         canRecord={canRecord}
+        currentUserId={currentUserId}
+        isSuperAdmin={role === "SUPER_ADMIN"}
         filters={{ status: filters.status ?? "ALL", month: filters.month ?? "", vendor: filters.vendorId ?? "", q: filters.search ?? "" }}
       />
     </div>

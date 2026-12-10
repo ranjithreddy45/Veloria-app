@@ -11,10 +11,14 @@
 //   bookedFieldChanges   date / hall / slot changes a booked quote must refuse
 //   stripVendorCosts     drop the internal vendor cost before a quote leaves
 //   applyVendorCosts     freeze vendorId + vendorUnitCost onto package lines
+//   keepFrozenLineTerms  an edit keeps unchanged lines' frozen vendor terms
+//                        and customer price (keyed like the vendor payables)
+//   keptPriceFloorErrors discount caps re-checked against a kept price
 //   quotedValue          the honest "Quoted value" total (one quote per event)
 // ============================================================
 
-import type { PackageLine, QuotationInput, QuotationResult } from "./quotation-calc";
+import { computePackageLine, type PackageLine, type QuotationInput, type QuotationResult } from "./quotation-calc";
+import { lineKeyFor } from "@/lib/finance/vendor-payables-plan";
 
 /** Statuses a quotation can be edited in place from (needs quotes:revise). */
 export const REVISABLE_QUOTE_STATUSES: ReadonlySet<string> = new Set(["APPROVED", "SENT", "CONVERTED"]);
@@ -72,6 +76,179 @@ export function applyVendorCosts(lines: PackageLine[], byPackageId: Map<string, 
     const cost = src.vendorPrice != null && Number.isFinite(src.vendorPrice) && src.vendorPrice >= 0 ? round2(src.vendorPrice) : undefined;
     return { ...rest, vendorId: src.vendorId, ...(cost != null ? { vendorUnitCost: cost } : {}) };
   });
+}
+
+// ------------------------------------------------------------
+// Unchanged lines keep what was agreed.
+//
+// An edit re-reads the catalogue for every package line. Without this, an
+// unrelated change (notes, guest count) on a booked quote would silently
+// re-price the vendor bills accrued from it — or move them to another vendor —
+// and re-price the customer at today's catalogue rate. So a line that is still
+// the same line (same stable key as the vendor payables use, same package)
+// keeps:
+//   - its frozen vendorId / vendorUnitCost (a frozen 0 included), when it had
+//     any. The vendor bill still scales with quantity (unit cost × qty).
+//   - its stored customer unitPrice, when the edit sets no revised price.
+// Catalogue values apply only to new lines, lines switched to another package
+// and legacy lines that were never frozen.
+// ------------------------------------------------------------
+
+/**
+ * Stable key of every package line, derived exactly as resolveVendorLines in
+ * the vendor-payables plan derives it (line id, else vendorPackageId#index; a
+ * repeated id falls back to vendorPackageId#index). "" for a line that is not a
+ * vendor-package line.
+ */
+export function packageLineKeys(lines: readonly unknown[] | null | undefined): string[] {
+  const seen = new Set<string>();
+  return (lines ?? []).map((raw, index) => {
+    const line = (raw && typeof raw === "object" ? raw : {}) as { id?: unknown; vendorPackageId?: unknown };
+    const vendorPackageId = typeof line.vendorPackageId === "string" ? line.vendorPackageId.trim() : "";
+    if (!vendorPackageId) return "";
+    let key = lineKeyFor({ id: typeof line.id === "string" ? line.id : undefined, vendorPackageId: line.vendorPackageId as string }, index);
+    if (seen.has(key)) key = `${vendorPackageId}#${index}`;
+    seen.add(key);
+    return key;
+  });
+}
+
+const finiteNum = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+export interface KeptLineTerms {
+  lines: PackageLine[];
+  /** Indexes (into `lines`) whose stored customer unitPrice was kept. */
+  keptPriceIndexes: number[];
+  /**
+   * The subset of keptPriceIndexes whose kept price is BELOW today's catalogue
+   * price — the only lines whose discount cap needs re-checking against the
+   * kept price (see keptPriceFloorErrors).
+   */
+  belowCatalogIndexes: number[];
+  /** Indexes (into `lines`) whose frozen vendor terms were kept. */
+  keptVendorIndexes: number[];
+}
+
+/**
+ * Merge an edit's freshly priced + frozen lines with the quote's STORED lines
+ * (row.inputsJson.packageLines). Pure; see the block comment above.
+ */
+export function keepFrozenLineTerms(fresh: readonly PackageLine[], stored: unknown): KeptLineTerms {
+  const storedLines: unknown[] = Array.isArray(stored) ? stored : [];
+  const storedKeys = packageLineKeys(storedLines);
+  const byKey = new Map<string, Record<string, unknown>>();
+  storedKeys.forEach((k, i) => {
+    const s = storedLines[i];
+    if (k && s && typeof s === "object") byKey.set(k, s as Record<string, unknown>);
+  });
+
+  const freshKeys = packageLineKeys(fresh);
+  const samePackage = (prev: Record<string, unknown> | undefined, line: PackageLine) =>
+    !!prev && typeof prev.vendorPackageId === "string" && prev.vendorPackageId.trim() === (line.vendorPackageId ?? "").trim();
+
+  // 1) Same key (the normal case: the editor sends each line's id back).
+  const matched: (string | null)[] = freshKeys.map((k, i) => (k && samePackage(byKey.get(k), fresh[i]) ? k : null));
+  const used = new Set(matched.filter((k): k is string => !!k));
+  // 2) A legacy line stored WITHOUT an id is keyed vendorPackageId#index, but
+  //    the editor hands it a new random id on load, so its key never matches.
+  //    Pair it with the edit's line at the same index and package, and give
+  //    that line the stored key as its id so the vendor bill keeps its key.
+  const adoptId: (string | null)[] = fresh.map(() => null);
+  fresh.forEach((line, i) => {
+    if (matched[i] || !freshKeys[i]) return;
+    const legacyKey = storedKeys[i];
+    const s = storedLines[i] as Record<string, unknown> | null | undefined;
+    if (!legacyKey || used.has(legacyKey) || !s || typeof s !== "object") return;
+    if (typeof s.id === "string" && s.id.trim()) return; // had an id: only an id match counts
+    if (!samePackage(s, line)) return;
+    matched[i] = legacyKey;
+    adoptId[i] = legacyKey;
+    used.add(legacyKey);
+  });
+
+  const keptPriceIndexes: number[] = [];
+  const belowCatalogIndexes: number[] = [];
+  const keptVendorIndexes: number[] = [];
+  const lines = fresh.map((line, i) => {
+    const key = matched[i];
+    const prev = key ? byKey.get(key) : undefined;
+    if (!prev) return line; // new line or switched package: catalogue values stand
+    let next: PackageLine = adoptId[i] ? { ...line, id: adoptId[i] as string } : line;
+
+    const prevVendor = typeof prev.vendorId === "string" && prev.vendorId.trim() ? prev.vendorId.trim() : null;
+    const prevCostRaw = finiteNum(prev.vendorUnitCost);
+    const prevCost = prevCostRaw != null && prevCostRaw >= 0 ? round2(prevCostRaw) : null;
+    if (prevVendor != null || prevCost != null) {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { vendorId: freshVendor, vendorUnitCost: _freshCost, ...rest } = next;
+      const vendorId = prevVendor ?? freshVendor;
+      next = { ...rest, ...(vendorId ? { vendorId } : {}), ...(prevCost != null ? { vendorUnitCost: prevCost } : {}) };
+      keptVendorIndexes.push(i);
+    }
+
+    const revised = finiteNum(line.revisedUnitPrice);
+    const hasRevised = revised != null && revised > 0;
+    const prevUnit = finiteNum(prev.unitPrice);
+    if (!hasRevised && prevUnit != null && prevUnit > 0) {
+      const kept = round2(prevUnit);
+      const catalogue = finiteNum(line.unitPrice);
+      next = { ...next, unitPrice: kept };
+      keptPriceIndexes.push(i);
+      if (catalogue != null && kept < catalogue - 0.004) belowCatalogIndexes.push(i);
+    }
+    return next;
+  });
+  return { lines, keptPriceIndexes, belowCatalogIndexes, keptVendorIndexes };
+}
+
+export interface PackageDiscountCap {
+  /** "PERCENT" | "AMOUNT" (anything else = flat rupees, like the catalogue check). */
+  maxDiscountType: string | null;
+  maxDiscountValue: number | null;
+}
+
+/**
+ * The catalogue check (validatePackageLinesAgainstCatalog) caps a line's
+ * discount against TODAY's catalogue price, then the line is priced from its
+ * KEPT price. When the kept price is at or above today's catalogue that check
+ * is already the binding floor (same discount on a higher base never nets
+ * less). When it is BELOW (the catalogue rose since approval), the same cap is
+ * applied again with the kept price as the reference: the line discount must
+ * stay within the package's cap of the kept gross, and a package with no cap
+ * allows none. Same 1-rupee rounding tolerance as the catalogue check. Pass
+ * KeptLineTerms.belowCatalogIndexes. Returns plain-English errors.
+ */
+export function keptPriceFloorErrors(
+  lines: readonly PackageLine[],
+  indexes: readonly number[],
+  caps: ReadonlyMap<string, PackageDiscountCap>,
+): string[] {
+  const errs: string[] = [];
+  for (const i of indexes) {
+    const line = lines[i];
+    if (!line) continue;
+    const qty = Math.max(0, Math.floor(line.qty || 0));
+    const unit = finiteNum(line.unitPrice) ?? 0;
+    const gross = round2(unit * qty);
+    const { amount } = computePackageLine({ ...line, revisedUnitPrice: undefined, unitPrice: unit, qty });
+    const reduction = round2(Math.max(0, gross - amount));
+    if (!(reduction > 0)) continue;
+    const name = line.name?.trim() || "package";
+    const cap = caps.get(line.vendorPackageId);
+    const capVal = cap?.maxDiscountValue;
+    if (cap?.maxDiscountType && capVal != null && Number.isFinite(capVal)) {
+      const maxRupees = cap.maxDiscountType === "PERCENT" ? gross * (Math.min(100, capVal) / 100) : capVal;
+      if (reduction - maxRupees > 1) {
+        const capLabel = cap.maxDiscountType === "PERCENT" ? `${capVal}%` : inrText(capVal);
+        errs.push(
+          `Package "${name}" keeps its agreed price of ${inrText(unit)}, and its discount goes beyond the allowed cap of ${capLabel} below that price.`,
+        );
+      }
+    } else {
+      errs.push(`Package "${name}" can't be discounted below its agreed price of ${inrText(unit)}.`);
+    }
+  }
+  return errs;
 }
 
 // ------------------------------------------------------------

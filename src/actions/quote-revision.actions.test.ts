@@ -229,6 +229,72 @@ describe("reviseSalesQuotation", () => {
     if (!res.success) expect(res.error).toMatch(/Nothing has changed/);
   });
 
+  it("an unrelated edit keeps a booked line's frozen vendor terms and agreed customer price", async () => {
+    // Approved at ₹1,200 with vendor-old at ₹800/unit. Today the catalogue says
+    // ₹1,300 to the customer and vendor-1 at ₹900 — neither may leak in.
+    const frozen = { ...LINE, id: "L1", unitPrice: 1200, revisedUnitPrice: undefined, vendorId: "vendor-old", vendorUnitCost: 800 };
+    h.db.salesQuotation.findUnique.mockResolvedValue({
+      ...ROW,
+      status: "CONVERTED",
+      bookingId: "b-1",
+      inputsJson: { guestCount: 300, packageLines: [frozen], taxRate: 0.05 },
+    });
+    const edited = { guestCount: 300, packageLines: [{ ...frozen, unitPrice: 1300, vendorId: undefined, vendorUnitCost: undefined }] };
+    const res = await reviseSalesQuotation("q-1", edited, "Updated notes", { ...meta, notes: "Stage on the left" });
+    expect(res.success).toBe(true);
+    if (!res.success) return;
+    const upd = h.tx.salesQuotation.updateMany.mock.calls[0][0];
+    expect(upd.data.inputsJson.packageLines[0]).toMatchObject({ vendorId: "vendor-old", vendorUnitCost: 800, unitPrice: 1200 });
+    expect(res.data.grandTotal).toBe(378000); // 300 × 1200 + 5%, unchanged
+    expect(res.data.changeSummary).not.toMatch(/Veg buffet/);
+  });
+
+  it("re-checks the discount cap against a kept price that is below today's catalogue", async () => {
+    const stored = { ...LINE, unitPrice: 1200, revisedUnitPrice: undefined };
+    h.db.salesQuotation.findUnique.mockResolvedValue({ ...ROW, inputsJson: { guestCount: 300, packageLines: [stored], taxRate: 0.05 } });
+    h.db.vendorPackage.findMany.mockResolvedValue([
+      { id: "pkg-veg", vendorId: "vendor-1", vendorPrice: 900, maxDiscountType: "PERCENT", maxDiscountValue: 10 },
+    ]);
+    // 20% off: passed the (mocked) catalogue check, but is beyond the 10% cap of the kept ₹1,200.
+    const edited = { guestCount: 300, packageLines: [{ ...stored, unitPrice: 1300, discountType: "PERCENT" as const, discountValue: 20 }] };
+    const res = await reviseSalesQuotation("q-1", edited, "Extra discount", meta);
+    expect(res.success).toBe(false);
+    if (!res.success) expect(res.error).toMatch(/cap of 10%/);
+    expect(h.db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("caps a kept line's discount against its agreed price, not today's higher catalogue price", async () => {
+    // Approved at ₹1,000 with 10% off under a ₹100 cap (₹100 off — within cap).
+    // Today's catalogue says ₹1,300: 10% of that (₹130) would break the cap,
+    // but the customer still pays the agreed ₹1,000 less ₹100.
+    const stored = { ...LINE, id: "L1", qty: 1, unitPrice: 1000, revisedUnitPrice: undefined, discountType: "PERCENT" as const, discountValue: 10 };
+    h.db.salesQuotation.findUnique.mockResolvedValue({ ...ROW, inputsJson: { guestCount: 300, packageLines: [stored], taxRate: 0.05 } });
+    h.db.vendorPackage.findMany.mockResolvedValue([
+      { id: "pkg-veg", vendorId: "vendor-1", vendorPrice: 900, maxDiscountType: "AMOUNT", maxDiscountValue: 100 },
+    ]);
+    const edited = { guestCount: 300, packageLines: [{ ...stored, unitPrice: 1300 }] };
+    const res = await reviseSalesQuotation("q-1", edited, "Updated notes", { ...meta, notes: "Stage on the left" });
+    expect(res.success).toBe(true);
+    // The catalogue check saw the kept line undiscounted; its discount was capped against ₹1,000.
+    const sentToCatalogue = h.validateLines.mock.calls[0][0] as { discountValue?: number }[];
+    expect(sentToCatalogue[0].discountValue).toBeUndefined();
+    const upd = h.tx.salesQuotation.updateMany.mock.calls[0][0];
+    expect(upd.data.inputsJson.packageLines[0]).toMatchObject({ unitPrice: 1000, discountType: "PERCENT", discountValue: 10 });
+  });
+
+  it("refuses a kept line whose discount breaks the cap of its agreed price, even when the catalogue fell", async () => {
+    const stored = { ...LINE, id: "L1", qty: 1, unitPrice: 1000, revisedUnitPrice: undefined };
+    h.db.salesQuotation.findUnique.mockResolvedValue({ ...ROW, inputsJson: { guestCount: 300, packageLines: [stored], taxRate: 0.05 } });
+    h.db.vendorPackage.findMany.mockResolvedValue([
+      { id: "pkg-veg", vendorId: "vendor-1", vendorPrice: 900, maxDiscountType: "PERCENT", maxDiscountValue: 10 },
+    ]);
+    const edited = { guestCount: 300, packageLines: [{ ...stored, unitPrice: 800, discountType: "AMOUNT" as const, discountValue: 250 }] };
+    const res = await reviseSalesQuotation("q-1", edited, "Extra discount", meta);
+    expect(res.success).toBe(false);
+    if (!res.success) expect(res.error).toMatch(/cap of 10%/);
+    expect(h.db.$transaction).not.toHaveBeenCalled();
+  });
+
   it("reports a concurrent edit instead of overwriting it", async () => {
     h.tx.salesQuotation.updateMany.mockResolvedValue({ count: 0 });
     const res = await reviseSalesQuotation("q-1", { guestCount: 320, packageLines: [{ ...LINE, qty: 320 }] }, "Final guest count", meta);

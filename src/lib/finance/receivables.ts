@@ -38,15 +38,51 @@ async function alreadyPosted(tx: Tx, sourceModule: string, sourceRefId: string):
 }
 
 /**
+ * Postgres serialization failure (40001) or deadlock (40P01), however Prisma
+ * reports it: P2034 from an interactive transaction, or the SQLSTATE in the
+ * meta / message of a raw-query error.
+ */
+export function isSerializationOrDeadlock(e: unknown): boolean {
+  const err = e as { code?: string; message?: string; meta?: { code?: string } } | null;
+  if (!err || typeof err !== "object") return false;
+  return (
+    err.code === "P2034" ||
+    err.meta?.code === "40001" ||
+    err.meta?.code === "40P01" ||
+    /could not serialize access|40001|40P01|write conflict|deadlock/i.test(String(err.message ?? ""))
+  );
+}
+
+/**
+ * Reason returned when posting lost a race with a concurrent change to the
+ * invoice (e.g. a quotation revision committing a new total). Nothing was
+ * posted; the next gl-reconcile sweep posts the invoice's CURRENT figures.
+ * Benign — not an alert.
+ */
+export const RETRY_REASON = "retry";
+
+/**
  * Post revenue recognition for an issued invoice:
  *   Dr Accounts Receivable (total)
  *     Cr Revenue (subtotal − discount)
  *     Cr GST Output Payable (cgst + sgst + igst)
  * Keyed on the invoice id; safe to call repeatedly.
+ *
+ * Concurrency: a quotation revision (Serializable) can rewrite the invoice's
+ * total while this runs. If this read the old total and the revision committed
+ * before our insert, the revision's adjustment saw "issue-not-posted" and
+ * skipped, leaving AR / revenue / GST short by the delta for good. So the
+ * invoice row is LOCKED first (a no-op write), the transaction is Serializable,
+ * and a serialization failure / deadlock returns {posted:false, reason:"retry"}
+ * — nothing posted, and the next sweep posts the current total.
  */
 export async function postInvoiceIssued(invoiceId: string, byId?: string): Promise<BridgeResult> {
   try {
     return await prisma.$transaction(async (tx) => {
+      // Row lock BEFORE any read (also the statement that takes the snapshot):
+      // a concurrent revision either commits before this (we read its total) or
+      // waits for us (and then sees the issue entry and posts its delta).
+      await tx.$executeRaw`UPDATE "Invoice" SET "updatedAt" = "updatedAt" WHERE "id" = ${invoiceId}`;
       const accountCount = await tx.finAccount.count();
       if (accountCount === 0) return { posted: false, reason: "not-seeded" } as BridgeResult;
       if (await alreadyPosted(tx, "RECEIVABLE", invoiceId)) return { posted: false, reason: "already-posted" };
@@ -114,9 +150,10 @@ export async function postInvoiceIssued(invoiceId: string, byId?: string): Promi
         narration: `Revenue — invoice ${inv.invoiceNumber}`,
         sourceModule: "RECEIVABLE", sourceRefId: inv.id, createdById: byId ?? null, lines,
       });
-      return { posted: true, entryId: res.id, entryNo: res.entryNo };
-    });
+      return { posted: true, entryId: res.id, entryNo: res.entryNo } as BridgeResult;
+    }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
   } catch (e) {
+    if (isSerializationOrDeadlock(e)) return { posted: false, reason: RETRY_REASON };
     return { posted: false, reason: e instanceof Error ? e.message : "post-failed" };
   }
 }

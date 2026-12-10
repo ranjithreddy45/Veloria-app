@@ -6,7 +6,10 @@ import {
   buildChangeSummary,
   dayKey,
   joinWords,
+  keepFrozenLineTerms,
+  keptPriceFloorErrors,
   legacyReplacedQuoteNumbers,
+  packageLineKeys,
   quotedValue,
   stripVendorCosts,
 } from "./quote-revision";
@@ -166,5 +169,151 @@ describe("quotedValue", () => {
     const g = { quoteGroupId: "qg1" };
     expect(quotedValue([q("1", "SENT", 50000, g), q("2", "SENT", 70000, g), q("3", "SENT", 90000, g)]).total).toBe(50000);
     expect(quotedValue([q("1", "SENT", 50000, g), q("2", "CONVERTED", 70000, g)]).total).toBe(70000);
+  });
+});
+
+describe("packageLineKeys", () => {
+  it("matches the vendor-payables keying (id, else package#index, repeated id falls back)", () => {
+    expect(
+      packageLineKeys([
+        { id: "a", vendorPackageId: "p1" },
+        { vendorPackageId: "p2" },
+        { id: "a", vendorPackageId: "p3" },
+        { name: "not a package line" },
+      ])
+    ).toEqual(["a", "p2#1", "p3#2", ""]);
+  });
+});
+
+describe("keepFrozenLineTerms", () => {
+  // What the server builds for an edit: catalogue price today + catalogue vendor terms today.
+  const freshLine = (over: Partial<PackageLine> = {}): PackageLine => ({
+    vendorPackageId: "pkg-veg",
+    name: "Veg buffet",
+    category: "Catering",
+    unitPrice: 1300, // catalogue moved since approval
+    qty: 300,
+    vendorId: "vendor-new",
+    vendorUnitCost: 950,
+    ...over,
+  });
+  const storedLine = (over: Record<string, unknown> = {}) => ({
+    vendorPackageId: "pkg-veg",
+    name: "Veg buffet",
+    category: "Catering",
+    unitPrice: 1200,
+    qty: 300,
+    vendorId: "vendor-old",
+    vendorUnitCost: 900,
+    ...over,
+  });
+
+  it("keeps the frozen vendor, cost and customer price on an unchanged line", () => {
+    const r = keepFrozenLineTerms([freshLine({ qty: 350 })], [storedLine()]);
+    expect(r.lines[0]).toMatchObject({ vendorId: "vendor-old", vendorUnitCost: 900, unitPrice: 1200, qty: 350 });
+    expect(r.keptVendorIndexes).toEqual([0]);
+    expect(r.keptPriceIndexes).toEqual([0]);
+    expect(r.belowCatalogIndexes).toEqual([0]); // 1200 < today's 1300
+  });
+
+  it("keeps a frozen 0 vendor cost", () => {
+    const r = keepFrozenLineTerms([freshLine()], [storedLine({ vendorUnitCost: 0 })]);
+    expect(r.lines[0]).toMatchObject({ vendorId: "vendor-old", vendorUnitCost: 0 });
+  });
+
+  it("keeps a frozen vendor with no cost as 'no cost' (not today's catalogue cost)", () => {
+    const r = keepFrozenLineTerms([freshLine()], [storedLine({ vendorUnitCost: undefined })]);
+    expect(r.lines[0].vendorId).toBe("vendor-old");
+    expect(r.lines[0]).not.toHaveProperty("vendorUnitCost");
+  });
+
+  it("uses catalogue values for a legacy line that was never frozen (price still kept)", () => {
+    const r = keepFrozenLineTerms([freshLine()], [storedLine({ vendorId: undefined, vendorUnitCost: undefined })]);
+    expect(r.lines[0]).toMatchObject({ vendorId: "vendor-new", vendorUnitCost: 950, unitPrice: 1200 });
+    expect(r.keptVendorIndexes).toEqual([]);
+  });
+
+  it("uses catalogue values for a switched package and for a new line", () => {
+    const switched = keepFrozenLineTerms([freshLine({ vendorPackageId: "pkg-nonveg" })], [storedLine({ id: "L1" })]);
+    // no id on either → key is package#index, which differs; with ids, same id + other package
+    expect(switched.lines[0]).toMatchObject({ vendorId: "vendor-new", vendorUnitCost: 950, unitPrice: 1300 });
+    const sameId = keepFrozenLineTerms([freshLine({ id: "L1", vendorPackageId: "pkg-nonveg" })], [storedLine({ id: "L1" })]);
+    expect(sameId.lines[0]).toMatchObject({ vendorId: "vendor-new", vendorUnitCost: 950, unitPrice: 1300 });
+    const added = keepFrozenLineTerms([freshLine({ id: "L1" }), freshLine({ id: "L2" })], [storedLine({ id: "L1" })]);
+    expect(added.lines[1]).toMatchObject({ vendorId: "vendor-new", vendorUnitCost: 950, unitPrice: 1300 });
+    expect(added.lines[0]).toMatchObject({ vendorId: "vendor-old", vendorUnitCost: 900, unitPrice: 1200 });
+  });
+
+  it("matches by line id even when lines are reordered", () => {
+    const r = keepFrozenLineTerms(
+      [freshLine({ id: "B", vendorPackageId: "pkg-b" }), freshLine({ id: "A" })],
+      [storedLine({ id: "A" }), storedLine({ id: "B", vendorPackageId: "pkg-b", vendorId: "vendor-b", vendorUnitCost: 50 })]
+    );
+    expect(r.lines[0]).toMatchObject({ vendorId: "vendor-b", vendorUnitCost: 50 });
+    expect(r.lines[1]).toMatchObject({ vendorId: "vendor-old", vendorUnitCost: 900 });
+  });
+
+  it("pairs a legacy id-less stored line with the edit's line at the same index (editor gave it a new id)", () => {
+    const r = keepFrozenLineTerms([freshLine({ id: "rnd-1" }), freshLine({ id: "rnd-2", vendorPackageId: "pkg-dj" })], [storedLine()]);
+    expect(r.lines[0]).toMatchObject({ id: "pkg-veg#0", vendorId: "vendor-old", vendorUnitCost: 900, unitPrice: 1200 });
+    expect(packageLineKeys(r.lines)[0]).toBe("pkg-veg#0"); // the vendor bill's key is unchanged
+    expect(r.lines[1]).toMatchObject({ id: "rnd-2", vendorId: "vendor-new" });
+    // A stored line that HAD an id is matched by id only.
+    const withId = keepFrozenLineTerms([freshLine({ id: "rnd-1" })], [storedLine({ id: "L1" })]);
+    expect(withId.lines[0]).toMatchObject({ id: "rnd-1", vendorId: "vendor-new", unitPrice: 1300 });
+  });
+
+  it("a revised price wins: the stored unitPrice is not kept", () => {
+    const r = keepFrozenLineTerms([freshLine({ revisedUnitPrice: 1250 })], [storedLine()]);
+    expect(r.lines[0]).toMatchObject({ unitPrice: 1300, revisedUnitPrice: 1250, vendorUnitCost: 900 });
+    expect(r.keptPriceIndexes).toEqual([]);
+  });
+
+  it("does not flag a kept price at or above today's catalogue", () => {
+    const r = keepFrozenLineTerms([freshLine({ unitPrice: 1100 })], [storedLine()]);
+    expect(r.lines[0].unitPrice).toBe(1200);
+    expect(r.belowCatalogIndexes).toEqual([]);
+  });
+
+  it("tolerates a missing or malformed stored list", () => {
+    expect(keepFrozenLineTerms([freshLine()], undefined).lines[0]).toMatchObject({ vendorId: "vendor-new", unitPrice: 1300 });
+    expect(keepFrozenLineTerms([freshLine()], [null, 5]).lines[0]).toMatchObject({ vendorId: "vendor-new" });
+  });
+
+  it("vendor cost still scales with quantity (unit cost frozen, qty from the edit)", () => {
+    const r = keepFrozenLineTerms([freshLine({ qty: 400 })], [storedLine()]);
+    expect((r.lines[0].vendorUnitCost ?? 0) * r.lines[0].qty).toBe(360000);
+  });
+});
+
+describe("keptPriceFloorErrors", () => {
+  const line = (over: Partial<PackageLine> = {}): PackageLine => ({
+    vendorPackageId: "pkg-veg",
+    name: "Veg buffet",
+    category: "Catering",
+    unitPrice: 1000,
+    qty: 100,
+    ...over,
+  });
+  const caps = new Map([["pkg-veg", { maxDiscountType: "PERCENT", maxDiscountValue: 10 }]]);
+
+  it("passes a discount within the cap of the kept price", () => {
+    expect(keptPriceFloorErrors([line({ discountType: "PERCENT", discountValue: 10 })], [0], caps)).toEqual([]);
+    expect(keptPriceFloorErrors([line({ discountType: "AMOUNT", discountValue: 10000 })], [0], caps)).toEqual([]);
+  });
+
+  it("refuses a discount beyond the cap of the kept price", () => {
+    const errs = keptPriceFloorErrors([line({ discountType: "AMOUNT", discountValue: 12000 })], [0], caps);
+    expect(errs).toHaveLength(1);
+    expect(errs[0]).toMatch(/Veg buffet.*10%/);
+  });
+
+  it("refuses any discount when the package has no cap, allows none at all", () => {
+    expect(keptPriceFloorErrors([line({ discountType: "PERCENT", discountValue: 5 })], [0], new Map())).toHaveLength(1);
+    expect(keptPriceFloorErrors([line()], [0], new Map())).toEqual([]);
+  });
+
+  it("only checks the indexes it is given", () => {
+    expect(keptPriceFloorErrors([line({ discountType: "PERCENT", discountValue: 50 })], [], caps)).toEqual([]);
   });
 });

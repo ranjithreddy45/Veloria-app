@@ -8,7 +8,9 @@
 // shows two live quotes. Every edit:
 //   1. re-prices the quote on the server with the same engine, catalogue
 //      checks (min pax, discount caps) and frozen GST rate as approval;
-//   2. re-freezes the vendor cost on each package line (internal only);
+//   2. freezes the vendor cost on new / switched package lines (internal
+//      only) — a line that is still the same line keeps its frozen vendor
+//      terms and its agreed customer price (keepFrozenLineTerms);
 //   3. in ONE Serializable transaction updates the quote, writes a
 //      SalesQuotationRevision row, syncs the linked invoice (refusing the
 //      whole edit when the invoice can't take it, e.g. the new total is below
@@ -34,13 +36,21 @@ import {
   type QuotationInput,
   type QuotationResult,
 } from "@/lib/sales/quotation-calc";
-import { freezeVendorCosts, headline, resolveQuoteTax, type QuotationMeta } from "@/lib/sales/quote-pricing";
+import {
+  freezeVendorCosts,
+  headline,
+  packageDiscountCaps,
+  resolveQuoteTax,
+  type QuotationMeta,
+} from "@/lib/sales/quote-pricing";
 import {
   MIN_REVISION_REASON_LENGTH,
   REVISABLE_QUOTE_STATUSES,
   bookedFieldChanges,
   buildChangeSummary,
   joinWords,
+  keepFrozenLineTerms,
+  keptPriceFloorErrors,
   stripVendorCosts,
 } from "@/lib/sales/quote-revision";
 import { syncInvoiceFromQuotation } from "@/lib/finance/quote-invoice-sync";
@@ -151,22 +161,66 @@ export async function reviseSalesQuotation(
       };
   }
 
+  const storedInput = row.inputsJson as unknown as QuotationInput;
+
   // Same authoritative pricing as approval: catalogue-checked package lines
-  // (min pax, discount caps, hall scope), then the vendor cost frozen again.
-  const { errors: pkgErrs, lines: safeLines } = await validatePackageLinesAgainstCatalog(input.packageLines, venueId);
+  // (min pax, discount caps, hall scope), then the vendor cost frozen.
+  // A line that will keep its agreed price (keepFrozenLineTerms) has its
+  // discount capped against THAT price below, exactly as at approval — so the
+  // catalogue check sees it undiscounted (it still checks availability, hall,
+  // quantity and min pax). Capping it against today's catalogue price instead
+  // would refuse an unrelated edit once the catalogue rose (a % discount on the
+  // higher price can pass a rupee cap the agreed price never broke).
+  const pkgInput = Array.isArray(input.packageLines) ? input.packageLines.filter((p) => p && p.vendorPackageId) : null;
+  const keepsPrice = new Set(
+    pkgInput ? keepFrozenLineTerms(pkgInput, storedInput?.packageLines).keptPriceIndexes : []
+  );
+  const { errors: pkgErrs, lines: checkedLines } = await validatePackageLinesAgainstCatalog(
+    pkgInput
+      ? pkgInput.map((l, i) => (keepsPrice.has(i) ? { ...l, discountType: undefined, discountValue: undefined } : l))
+      : input.packageLines,
+    venueId
+  );
   if (pkgErrs.length) return { success: false, error: pkgErrs.join(" ") };
+  // No errors → the catalogue check returned one line per input line, in order.
+  if (pkgInput && checkedLines.length !== pkgInput.length)
+    return { success: false, error: "Some package lines couldn't be checked against the catalogue. Refresh and try again." };
+  const safeLines = pkgInput
+    ? checkedLines.map((l, i) =>
+        keepsPrice.has(i) ? { ...l, discountType: pkgInput[i].discountType, discountValue: pkgInput[i].discountValue } : l
+      )
+    : checkedLines;
   // The GST rate is decided below from the quote / property, never the form:
   // left in, a forged `taxRate: 0` would survive whenever the property has no
   // rate of its own.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { taxRate: _clientTaxRate, ...cleanInput } = stripVendorCosts(input);
-  const withLines: QuotationInput = cleanInput.packageLines
-    ? { ...cleanInput, packageLines: await freezeVendorCosts(safeLines) }
-    : cleanInput;
+  let withLines: QuotationInput = cleanInput;
+  if (cleanInput.packageLines) {
+    // A line that is still the same line (same stable key as the vendor
+    // payables, same package) keeps what was agreed: its frozen vendor / cost —
+    // so an unrelated edit can't re-price accrued vendor bills or move them to
+    // another vendor — and, with no revised price, its stored customer
+    // unitPrice instead of today's catalogue rate. Catalogue values only for
+    // new lines, switched packages and legacy lines never frozen.
+    const kept = keepFrozenLineTerms((await freezeVendorCosts(safeLines)) ?? [], storedInput?.packageLines);
+    // A line that keeps its agreed price has its discount capped against that
+    // price (the catalogue check above saw it undiscounted). keepsPrice and
+    // keptPriceIndexes match (the catalogue check keeps ids, packages and the
+    // revised-price rule); the union makes sure no discount goes unchecked.
+    const discounted = Array.from(new Set([...kept.keptPriceIndexes, ...keepsPrice]))
+      .sort((a, b) => a - b)
+      .filter((i) => (kept.lines[i]?.discountValue ?? 0) > 0);
+    if (discounted.length) {
+      const caps = await packageDiscountCaps(discounted.map((i) => kept.lines[i].vendorPackageId));
+      const floorErrs = keptPriceFloorErrors(kept.lines, discounted, caps);
+      if (floorErrs.length) return { success: false, error: floorErrs.join(" ") };
+    }
+    withLines = { ...cleanInput, packageLines: kept.lines };
+  }
 
   // GST: the rate frozen on the quote stays unless the hall or the chosen rate
   // changes. A property with several rates still has to have one picked.
-  const storedInput = row.inputsJson as unknown as QuotationInput;
   // The rate the customer was actually quoted. A quote approved before
   // property rates existed carries no taxRate in its input — its frozen output
   // (5% fallback) is the rate it went out at, and an unrelated edit must not

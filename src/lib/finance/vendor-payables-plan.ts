@@ -166,8 +166,31 @@ export type VendorBillOp =
 
 const inr = (n: number) => `₹${round2(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
-export function planVendorBillSync(lines: readonly ResolvedVendorLine[], existingBills: readonly PlanExistingBill[]): VendorBillOp[] {
+export interface PlanVendorBillSyncOptions {
+  /**
+   * The booking this quote secured was cancelled or released (or is gone): the
+   * event won't happen, so NO line is wanted any more. Unsettled bills are
+   * cancelled (reversing any accrual); bills with money already paid out are
+   * kept and Finance is told to recover it.
+   */
+  bookingEnded?: boolean;
+  /**
+   * Live bills Finance raised BY HAND for the same booking (quotationId null),
+   * keyed by vendorId. A new quote line for a vendor that already has one is
+   * skipped instead of creating a second bill for the same service.
+   */
+  manualBillsByVendor?: ReadonlyMap<string, { billNumber: string; vendorName?: string | null }>;
+}
+
+export function planVendorBillSync(
+  linesIn: readonly ResolvedVendorLine[],
+  existingBills: readonly PlanExistingBill[],
+  opts: PlanVendorBillSyncOptions = {},
+): VendorBillOp[] {
   const ops: VendorBillOp[] = [];
+  const ended = !!opts.bookingEnded;
+  // A cancelled booking wants nothing: every live bill is "unmatched" below.
+  const lines = ended ? [] : linesIn;
   const live = existingBills.filter((b) => b.status !== "CANCELLED");
   const byKey = new Map<string, PlanExistingBill>();
   for (const b of live) if (b.packageLineKey && !byKey.has(b.packageLineKey)) byKey.set(b.packageLineKey, b);
@@ -186,6 +209,15 @@ export function planVendorBillSync(lines: readonly ResolvedVendorLine[], existin
     }
 
     if (!bill) {
+      const manual = line.vendorId ? opts.manualBillsByVendor?.get(line.vendorId) : undefined;
+      if (manual) {
+        ops.push({
+          kind: "skip",
+          line,
+          reason: `"${line.name}": ${manual.vendorName || "this vendor"} is already billed for this booking as ${manual.billNumber} — raise it manually if it's a separate service`,
+        });
+        continue;
+      }
       ops.push({ kind: "create", line });
       continue;
     }
@@ -233,7 +265,9 @@ export function planVendorBillSync(lines: readonly ResolvedVendorLine[], existin
         kind: "hold",
         billId: bill.id,
         billNumber: bill.billNumber,
-        reason: `${bill.billNumber}'s line was removed from the quote, but ${inr(bill.settled)} has already been paid on it, so it was kept.`,
+        reason: ended
+          ? `The booking for this event was cancelled, but ${inr(bill.settled)} has already been paid to the vendor on ${bill.billNumber}. The bill was kept so the payment stays on record; recover the money from the vendor (or agree to adjust it against another bill) and settle it in Finance. Nothing more can be paid on it.`
+          : `${bill.billNumber}'s line was removed from the quote, but ${inr(bill.settled)} has already been paid on it, so it was kept.`,
       });
       continue;
     }
@@ -243,10 +277,110 @@ export function planVendorBillSync(lines: readonly ResolvedVendorLine[], existin
       billNumber: bill.billNumber,
       amountBefore: bill.amount,
       accrualDelta: bill.accrued ? round2(-bill.amount) : 0,
-      reason: `${bill.billNumber} was cancelled because its line is no longer on the quote.`,
+      reason: ended
+        ? `${bill.billNumber} was cancelled because the booking for this event was cancelled.`
+        : `${bill.billNumber} was cancelled because its line is no longer on the quote.`,
     });
   }
   return ops;
+}
+
+// ------------------------------------------------------------
+// Segregation of duties + "booking ended" guards (pure, shared by the
+// Vendor Bills approval, Vendor Payments and their tests).
+// ------------------------------------------------------------
+export interface SodActor {
+  id: string;
+  role?: string | null;
+}
+
+/** A quotation-sourced bill whose booking was cancelled, released or deleted. */
+export function quoteBillBookingEnded(bill: { source?: string | null; bookingId?: string | null }, bookingStatus: string | null | undefined): boolean {
+  if (bill.source !== "QUOTATION") return false;
+  if (!bill.bookingId) return true;
+  return bookingStatus == null || bookingStatus === "CANCELLED";
+}
+
+/**
+ * Maker-checker on approving (accruing) a bill. A hand-typed bill can never be
+ * approved by the person who typed it. A quotation-sourced bill carries as
+ * maker the person who booked / last re-priced the quote (null when the system
+ * did it, e.g. a customer's one-tap) — the same rule applies, except a
+ * SUPER_ADMIN, who is never gated by approvals (as approvePayout).
+ */
+export function billApprovalRefusal(bill: { createdById?: string | null; source?: string | null }, actor: SodActor): string | null {
+  if (!bill.createdById || bill.createdById !== actor.id) return null;
+  if (bill.source === "QUOTATION") {
+    if (actor.role === "SUPER_ADMIN") return null;
+    return "You booked or re-priced the quotation this bill came from — a different person must approve it.";
+  }
+  return "You created this bill — a different approver must accrue it.";
+}
+
+/**
+ * Two-person rule on recording a vendor payment: the bill must already be
+ * approved, and by someone other than the person recording the payment
+ * (SUPER_ADMIN exempt, as approvePayout). Also refuses a quotation bill whose
+ * booking has ended. Returns the plain-English refusal, or null when allowed.
+ */
+export function vendorPaymentRefusal(
+  bill: { billNumber: string; status: string; approvedById?: string | null; source?: string | null; bookingId?: string | null },
+  bookingStatus: string | null | undefined,
+  actor: SodActor,
+): { code: "CANCELLED" | "BOOKING_CANCELLED" | "NEEDS_APPROVAL" | "TWO_PERSON"; message: string } | null {
+  if (bill.status === "CANCELLED") return { code: "CANCELLED", message: "This vendor bill was cancelled, so it can't be paid." };
+  if (quoteBillBookingEnded(bill, bookingStatus)) {
+    return {
+      code: "BOOKING_CANCELLED",
+      message: `The booking for ${bill.billNumber}'s event was cancelled, so nothing more can be paid on it. If the vendor really is owed for work already done, settle it with Finance as a separate manual bill.`,
+    };
+  }
+  if (bill.status !== "APPROVED") {
+    return { code: "NEEDS_APPROVAL", message: "Approve the bill first — a different person must approve it than the one recording payment." };
+  }
+  if (bill.approvedById && bill.approvedById === actor.id && actor.role !== "SUPER_ADMIN") {
+    return {
+      code: "TWO_PERSON",
+      message: `You approved ${bill.billNumber}, so a different person must record its payment (two-person rule: one approves, another pays).`,
+    };
+  }
+  return null;
+}
+
+// ------------------------------------------------------------
+// One-click "Raise vendor entries" triage: which booked quotes with no
+// vendor entries are safe to raise automatically, and which need a person.
+// ------------------------------------------------------------
+export interface UnsyncedQuoteFacts {
+  id: string;
+  quoteNumber: string;
+  /** YYYY-MM-DD of the event (quote's date, else the booking's). */
+  eventDayKey: string | null;
+  bookingStatus: string | null;
+  /** Live bills Finance raised by hand for the same booking. */
+  manualBillNumbers: string[];
+}
+export type UnsyncedQuoteTriage =
+  | { kind: "ready" }
+  | { kind: "review"; reason: string }
+  | { kind: "ignore" };
+
+export function triageUnsyncedQuote(q: UnsyncedQuoteFacts, todayKey: string): UnsyncedQuoteTriage {
+  if (!q.bookingStatus || q.bookingStatus === "CANCELLED") return { kind: "ignore" }; // nothing to pay for
+  if (q.manualBillNumbers.length > 0) {
+    const shown = q.manualBillNumbers.slice(0, 3).join(", ") + (q.manualBillNumbers.length > 3 ? "…" : "");
+    return {
+      kind: "review",
+      reason: `Finance already raised ${q.manualBillNumbers.length === 1 ? "a bill" : "bills"} by hand for this booking (${shown}). Open the quote and use Refresh — vendors already billed are skipped.`,
+    };
+  }
+  if (q.eventDayKey && q.eventDayKey < todayKey) {
+    return {
+      kind: "review",
+      reason: `The event (${q.eventDayKey}) has already happened, so the vendors may have been paid outside the system. Check before raising entries from the quote.`,
+    };
+  }
+  return { kind: "ready" };
 }
 
 // ------------------------------------------------------------

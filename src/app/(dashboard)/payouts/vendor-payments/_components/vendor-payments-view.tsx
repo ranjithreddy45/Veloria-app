@@ -7,9 +7,11 @@ import { toast } from "sonner";
 import {
   BanknoteIcon,
   CalendarIcon,
+  CheckCircle2Icon,
   ChevronDownIcon,
   ChevronRightIcon,
   HandCoinsIcon,
+  ShieldAlertIcon,
   HistoryIcon,
   Loader2Icon,
   SearchIcon,
@@ -39,6 +41,8 @@ import {
   type VendorPaymentRow,
   type VendorPaymentsData,
 } from "@/actions/vendor-payments.actions";
+import { approveVendorBill } from "@/actions/vendor-bill.actions";
+import { RefreshQuoteVendorBillsButton } from "./refresh-quote-vendor-bills-button";
 import {
   PaymentDetailsFields,
   ViewProofButton,
@@ -76,6 +80,16 @@ function StatusBadge({ status }: { status: VendorPaymentStatus }) {
   return <StatusPill label={VENDOR_PAYMENT_STATUS_LABEL[status]} hue={VENDOR_PAYMENT_STATUS_HUE[status]} size="xs" />;
 }
 
+function RowStatus({ row }: { row: VendorPaymentRow }) {
+  if (row.bookingCancelled) return <StatusPill label="Booking cancelled" hue="rose" size="xs" />;
+  if (row.billStatus === "DRAFT") return <StatusPill label="Needs approval" hue="slate" size="xs" />;
+  return <StatusBadge status={row.status} />;
+}
+
+/** Who is signed in — the person who approved a bill can't also record its payment. */
+type Viewer = { id: string; isSuperAdmin: boolean };
+const approvedByViewer = (row: VendorPaymentRow, viewer: Viewer) => !!row.approvedById && row.approvedById === viewer.id && !viewer.isSuperAdmin;
+
 // ============================================================
 // View
 // ============================================================
@@ -86,6 +100,8 @@ export function VendorPaymentsView({
   vendors,
   truncated,
   canRecord,
+  currentUserId = "",
+  isSuperAdmin = false,
   filters,
 }: {
   groups: VendorPaymentEventGroup[];
@@ -93,8 +109,11 @@ export function VendorPaymentsView({
   vendors: { id: string; name: string }[];
   truncated: boolean;
   canRecord: boolean;
+  currentUserId?: string;
+  isSuperAdmin?: boolean;
   filters: Filters;
 }) {
+  const viewer = React.useMemo<Viewer>(() => ({ id: currentUserId, isSuperAdmin }), [currentUserId, isSuperAdmin]);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -222,12 +241,12 @@ export function VendorPaymentsView({
       ) : (
         <div className="space-y-4">
           {groups.map((g) => (
-            <EventCard key={g.key} group={g} canRecord={canRecord} onPay={(row) => setPaying({ row, group: g })} />
+            <EventCard key={g.key} group={g} canRecord={canRecord} viewer={viewer} onPay={(row) => setPaying({ row, group: g })} />
           ))}
         </div>
       )}
 
-      <RecordPaymentDialog target={paying} onClose={() => setPaying(null)} />
+      <RecordPaymentDialog target={paying} viewer={viewer} onClose={() => setPaying(null)} />
     </div>
   );
 }
@@ -236,7 +255,17 @@ export function VendorPaymentsView({
 // One event
 // ============================================================
 
-function EventCard({ group, canRecord, onPay }: { group: VendorPaymentEventGroup; canRecord: boolean; onPay: (row: VendorPaymentRow) => void }) {
+function EventCard({
+  group,
+  canRecord,
+  viewer,
+  onPay,
+}: {
+  group: VendorPaymentEventGroup;
+  canRecord: boolean;
+  viewer: Viewer;
+  onPay: (row: VendorPaymentRow) => void;
+}) {
   const [open, setOpen] = React.useState<Record<string, boolean>>({});
 
   return (
@@ -245,7 +274,7 @@ function EventCard({ group, canRecord, onPay }: { group: VendorPaymentEventGroup
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="truncate text-base font-semibold">{group.eventName}</h3>
-            <StatusBadge status={group.status} />
+            {group.bookingCancelled ? <StatusPill label="Booking cancelled" hue="rose" size="xs" /> : <StatusBadge status={group.status} />}
           </div>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1">
@@ -271,6 +300,16 @@ function EventCard({ group, canRecord, onPay }: { group: VendorPaymentEventGroup
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-4 text-right text-xs">
+          {/*
+            The booking was cancelled but some entries are still open (the
+            automatic close at cancel time failed, or the books were closed).
+            Once the quote is unlinked its own page no longer offers Refresh, so
+            the re-run lives here: unpaid entries are cancelled (accrual
+            reversed); paid ones stay, flagged for recovery.
+          */}
+          {canRecord && group.bookingCancelled && group.quotationId && group.rows.some((r) => r.paid <= 0.004) && (
+            <RefreshQuoteVendorBillsButton quotationId={group.quotationId} label="Close entries" />
+          )}
           <div>
             <p className="text-muted-foreground">Vendor cost</p>
             <p className="numeric text-sm font-semibold">{money(group.amount)}</p>
@@ -323,7 +362,7 @@ function EventCard({ group, canRecord, onPay }: { group: VendorPaymentEventGroup
                     <span className="block truncate font-medium">{r.vendorName}</span>
                     <span className="block truncate text-xs text-muted-foreground numeric">
                       {r.billNumber}
-                      {r.billStatus === "DRAFT" ? " · awaiting approval" : ""}
+                      {r.billStatus === "DRAFT" ? " · awaiting approval" : r.approvedByName ? ` · approved by ${r.approvedByName}` : ""}
                     </span>
                   </TableCell>
                   <TableCell className="max-w-[220px]">
@@ -338,22 +377,10 @@ function EventCard({ group, canRecord, onPay }: { group: VendorPaymentEventGroup
                     {r.outstanding > 0 ? <span className="text-destructive">{money(r.outstanding)}</span> : <span className="text-muted-foreground">{money(0)}</span>}
                   </TableCell>
                   <TableCell>
-                    <StatusBadge status={r.status} />
+                    <RowStatus row={r} />
                   </TableCell>
                   <TableCell className="text-right">
-                    {canRecord && r.outstanding > 0 ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-8 gap-1.5 border-success/25 text-success hover:bg-success/10 hover:text-success"
-                        onClick={() => onPay(r)}
-                      >
-                        <BanknoteIcon className="size-3.5" />
-                        Record payment
-                      </Button>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">{r.outstanding > 0 ? "—" : "Settled"}</span>
-                    )}
+                    <RowAction row={r} canRecord={canRecord} viewer={viewer} onPay={onPay} />
                   </TableCell>
                 </TableRow>
                 {expanded && (
@@ -371,6 +398,82 @@ function EventCard({ group, canRecord, onPay }: { group: VendorPaymentEventGroup
       </Table>
     </div>
   );
+}
+
+function RowAction({
+  row,
+  canRecord,
+  viewer,
+  onPay,
+}: {
+  row: VendorPaymentRow;
+  canRecord: boolean;
+  viewer: Viewer;
+  onPay: (row: VendorPaymentRow) => void;
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = React.useTransition();
+
+  if (row.bookingCancelled) {
+    return (
+      <span className="text-xs text-muted-foreground" title="The booking was cancelled, so nothing more can be paid on this bill.">
+        {row.paid > 0 ? `Recover ${money(row.paid)} from vendor` : "Booking cancelled"}
+      </span>
+    );
+  }
+
+  if (row.billStatus === "DRAFT") {
+    if (!canRecord) return <span className="text-xs text-muted-foreground">Needs approval</span>;
+    // Approving (accruing) and recording the payment are two people's jobs:
+    // whoever approves here can't record this bill's payment afterwards.
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-8 gap-1.5"
+        disabled={pending}
+        title="Approve the vendor cost (posts it to the books). A different person then records the payment."
+        onClick={() =>
+          startTransition(async () => {
+            try {
+              const res = await approveVendorBill(row.billId);
+              if (res.success) {
+                toast.success(`${row.billNumber} approved`, {
+                  description: `Vendor cost posted to the books (entry ${res.data.entryNo}). A different person now records the payment.`,
+                });
+                router.refresh();
+              } else {
+                toast.error(res.error);
+              }
+            } catch {
+              toast.error("Something went wrong. Nothing was saved — please try again.");
+            }
+          })
+        }
+      >
+        {pending ? <Loader2Icon className="size-3.5 animate-spin" /> : <CheckCircle2Icon className="size-3.5" />}
+        Approve
+      </Button>
+    );
+  }
+
+  if (canRecord && row.outstanding > 0) {
+    const mine = approvedByViewer(row, viewer);
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-8 gap-1.5 border-success/25 text-success hover:bg-success/10 hover:text-success"
+        title={mine ? "You approved this bill, so a different person must record its payment." : undefined}
+        onClick={() => onPay(row)}
+      >
+        <BanknoteIcon className="size-3.5" />
+        Record payment
+      </Button>
+    );
+  }
+
+  return <span className="text-xs text-muted-foreground">{row.outstanding > 0 ? "—" : "Settled"}</span>;
 }
 
 function PaymentHistory({ row }: { row: VendorPaymentRow }) {
@@ -420,11 +523,16 @@ function PaymentHistory({ row }: { row: VendorPaymentRow }) {
 // Record payment
 // ============================================================
 
+const TWO_PERSON_RULE =
+  "Vendor payments follow a two-person rule: one person approves the bill (posting the vendor cost to the books) and a different person records the payment. A Super Admin is exempt.";
+
 function RecordPaymentDialog({
   target,
+  viewer,
   onClose,
 }: {
   target: { row: VendorPaymentRow; group: VendorPaymentEventGroup } | null;
+  viewer: Viewer;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -432,8 +540,11 @@ function RecordPaymentDialog({
   const [amount, setAmount] = React.useState("");
   const [notes, setNotes] = React.useState("");
   const [details, setDetails] = React.useState<PaymentDetailsValue>(emptyPaymentDetails);
+  /** Why the server refused (two-person rule, not approved, booking cancelled), shown in the dialog. */
+  const [refusal, setRefusal] = React.useState<{ code: string; message: string } | null>(null);
 
   const row = target?.row;
+  const blockedForMe = !!row && approvedByViewer(row, viewer);
   // Money already queued in a payout for this bill can't be paid again here.
   const payable = row ? Math.max(0, Math.round((row.outstanding - row.inFlight) * 100) / 100) : 0;
 
@@ -442,6 +553,7 @@ function RecordPaymentDialog({
     setAmount(String(payable));
     setNotes("");
     setDetails(emptyPaymentDetails());
+    setRefusal(null);
   }, [row, payable]);
 
   function submit() {
@@ -472,11 +584,13 @@ function RecordPaymentDialog({
           notes: notes.trim() || undefined,
         });
         if (res.success) {
-          toast.success(`Recorded ${money(res.data.amount)} to ${row.vendorName}`, {
-            description: `${res.data.message}${res.data.approvedNow ? " · bill approved and accrued first" : ""}`,
-          });
+          toast.success(`Recorded ${money(res.data.amount)} to ${row.vendorName}`, { description: res.data.message });
           onClose();
           router.refresh();
+        } else if (res.code === "TWO_PERSON" || res.code === "NEEDS_APPROVAL" || res.code === "BOOKING_CANCELLED") {
+          // Explain it in the dialog rather than a toast that disappears.
+          setRefusal({ code: res.code, message: res.error });
+          if (res.code !== "TWO_PERSON") router.refresh();
         } else {
           toast.error(res.error);
         }
@@ -522,11 +636,19 @@ function RecordPaymentDialog({
                 Payouts page instead.
               </p>
             )}
-            {row.billStatus === "DRAFT" && (
-              <p className="rounded-xl border border-sky-500/25 bg-sky-500/5 px-3 py-2 text-xs">
-                This bill hasn&apos;t been approved yet. Recording a payment approves it first (posts the vendor cost to the books), then
-                records the payment.
-              </p>
+            {(blockedForMe || refusal) && (
+              <div className="flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs">
+                <ShieldAlertIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
+                <div className="space-y-1">
+                  <p className="font-medium text-destructive">
+                    {refusal?.message ??
+                      `You approved ${row.billNumber}, so a different person must record its payment.`}
+                  </p>
+                  {(blockedForMe || refusal?.code === "TWO_PERSON" || refusal?.code === "NEEDS_APPROVAL") && (
+                    <p className="text-muted-foreground">{TWO_PERSON_RULE} Ask a colleague with payment rights to record this transfer.</p>
+                  )}
+                </div>
+              </div>
             )}
 
             <div className="space-y-2">
@@ -556,7 +678,7 @@ function RecordPaymentDialog({
           <Button variant="outline" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={pending || !row || payable <= 0}>
+          <Button onClick={submit} disabled={pending || !row || payable <= 0 || blockedForMe || !!refusal}>
             {pending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
             Record payment
           </Button>

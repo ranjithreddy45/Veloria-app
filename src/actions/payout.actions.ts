@@ -17,7 +17,7 @@ import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
 import { findDuplicatePayouts } from "@/lib/finance/payables";
 import { postPayoutPaidWithAlerts } from "@/lib/finance/vendor-payables";
-import { checkPaymentDetails } from "@/lib/finance/vendor-payables-plan";
+import { checkPaymentDetails, quoteBillBookingEnded } from "@/lib/finance/vendor-payables-plan";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
 import { readFileValueAsDataUrl, storeIncomingFile } from "@/lib/storage/data-url";
 
@@ -232,6 +232,7 @@ export async function createPayout(data: CreatePayoutInput) {
         where: { id: billId },
         select: {
           id: true, vendorId: true, amount: true, status: true, nettedAdvanceAmount: true,
+          source: true, bookingId: true, billNumber: true,
           payouts: { select: { amount: true, status: true } },
         },
       });
@@ -243,6 +244,11 @@ export async function createPayout(data: CreatePayoutInput) {
         return { success: false as const, error: "An advance can't be linked to a bill. Untick \"advance\" to pay this bill, or remove the bill to pay an advance." };
       }
       if (bill.status !== "APPROVED") return { success: false as const, error: "Only an approved bill can be paid." };
+      if (bill.source === "QUOTATION") {
+        const bk = bill.bookingId ? await prisma.booking.findUnique({ where: { id: bill.bookingId }, select: { status: true } }) : null;
+        if (quoteBillBookingEnded(bill, bk?.status ?? null))
+          return { success: false as const, error: `The booking for bill ${bill.billNumber}'s event was cancelled, so nothing more can be paid on it.` };
+      }
       if (vendorId && bill.vendorId !== vendorId) return { success: false as const, error: "That bill belongs to a different vendor." };
       billVendorId = bill.vendorId;
       const paid = bill.payouts.filter((p) => p.status === "PAID").reduce((s, p) => s + Number(p.amount), 0);
@@ -477,7 +483,7 @@ export async function markPayoutPaid(id: string, details?: MarkPayoutPaidDetails
         if (fresh.billId) {
           const bill = await tx.vendorBill.findUnique({
             where: { id: fresh.billId },
-            select: { billNumber: true, status: true, vendorId: true, amount: true, nettedAdvanceAmount: true, payouts: { select: { amount: true, status: true } } },
+            select: { billNumber: true, status: true, vendorId: true, amount: true, nettedAdvanceAmount: true, source: true, bookingId: true, payouts: { select: { amount: true, status: true } } },
           });
           if (bill) {
             // The bill may have changed since this payout was raised: a quote
@@ -488,6 +494,12 @@ export async function markPayoutPaid(id: string, details?: MarkPayoutPaidDetails
               throw new PayoutError(
                 `Bill ${bill.billNumber} is ${bill.status === "CANCELLED" ? "cancelled" : "not approved"}, so this payout can't be paid against it. Cancel this payout.`,
               );
+            }
+            if (bill.source === "QUOTATION") {
+              const bk = bill.bookingId ? await tx.booking.findUnique({ where: { id: bill.bookingId }, select: { status: true } }) : null;
+              if (quoteBillBookingEnded(bill, bk?.status ?? null)) {
+                throw new PayoutError(`The booking for bill ${bill.billNumber}'s event was cancelled, so this payout can't be paid against it. Cancel this payout.`);
+              }
             }
             if (fresh.vendorId && bill.vendorId !== fresh.vendorId) {
               throw new PayoutError(`Bill ${bill.billNumber} now belongs to a different vendor, so this payout can't be paid against it. Cancel this payout.`);

@@ -16,7 +16,7 @@ import { computeQuotation, type PackageLine, type QuotationInput } from "@/lib/s
 import { blocksApproval, resolveTaxSlab, totalRate } from "@/lib/sales/tax-slab";
 import { getVenueSlabs } from "@/lib/sales/venue-tax";
 import { formatContactAddress } from "@/lib/sales/client-address";
-import { applyVendorCosts, type VendorCostSource } from "@/lib/sales/quote-revision";
+import { applyVendorCosts, type PackageDiscountCap, type VendorCostSource } from "@/lib/sales/quote-revision";
 
 // Customer + context metadata captured alongside the calculator inputs.
 export interface QuotationMeta {
@@ -146,4 +146,26 @@ export async function freezeVendorCosts(lines: PackageLine[] | undefined): Promi
     pkgs.map((p) => [p.id, { vendorId: p.vendorId, vendorPrice: p.vendorPrice == null ? null : Number(p.vendorPrice) }])
   );
   return applyVendorCosts(lines, byId);
+}
+
+/**
+ * Each package's discount cap (VendorPackage.maxDiscountType / Value), for
+ * re-checking a line that keeps its earlier price (keptPriceFloorErrors).
+ */
+export async function packageDiscountCaps(ids: readonly string[]): Promise<Map<string, PackageDiscountCap>> {
+  const unique = Array.from(new Set(ids.filter(Boolean)));
+  if (unique.length === 0) return new Map();
+  const pkgs = await prisma.vendorPackage.findMany({
+    where: { id: { in: unique } },
+    select: { id: true, maxDiscountType: true, maxDiscountValue: true },
+  });
+  return new Map(
+    pkgs.map((p) => [
+      p.id,
+      {
+        maxDiscountType: p.maxDiscountType ?? null,
+        maxDiscountValue: p.maxDiscountValue == null ? null : Number(p.maxDiscountValue),
+      },
+    ])
+  );
 }

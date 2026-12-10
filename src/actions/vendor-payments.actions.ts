@@ -11,10 +11,12 @@
 // comes from the one shared rule, vendorPaymentSummary().
 //
 // Recording a payment: amount > 0 and ≤ outstanding, re-checked inside a
-// Serializable transaction; a DRAFT bill is first approved (accrued) through
-// the same tx-level accrual Vendor Bills uses; the Payout is created already
-// PAID (the bank transfer has happened — the UTR is the evidence) and its GL
-// entry is posted by the same postPayoutPaid bridge markPayoutPaid uses.
+// Serializable transaction. Two-person rule (as approvePayout): the bill must
+// already be APPROVED (accrued) — by someone other than the person recording
+// the payment (SUPER_ADMIN exempt) — and a quotation bill whose booking was
+// cancelled can't be paid at all. The Payout is created already PAID (the
+// bank transfer has happened — the UTR is the evidence) and its GL entry is
+// posted by the same postPayoutPaid bridge markPayoutPaid uses.
 // ============================================================
 
 import { auth } from "@/../auth";
@@ -29,15 +31,23 @@ import { storeIncomingFile } from "@/lib/storage/data-url";
 import { VENDOR_MODULE_CATEGORY_LABELS } from "@/lib/constants";
 import { vendorPaymentSummary, type VendorPaymentStatus } from "@/lib/finance/vendor-payment-status";
 import {
-  accrueVendorBillWithinTx,
   glPeriodOpen,
   netVendorAdvancesWithinTx,
   postPayoutPaidWithAlerts,
   syncVendorBillsFromQuotation,
 } from "@/lib/finance/vendor-payables";
-import { checkPaymentDetails, monthRange, parseRupees, round2 } from "@/lib/finance/vendor-payables-plan";
+import {
+  checkPaymentDetails,
+  monthRange,
+  parseRupees,
+  quoteBillBookingEnded,
+  round2,
+  todayIstKey,
+  triageUnsyncedQuote,
+  vendorPaymentRefusal,
+} from "@/lib/finance/vendor-payables-plan";
 
-type Result<T> = { success: true; data: T } | { success: false; error: string };
+type Result<T> = { success: true; data: T } | { success: false; error: string; code?: string };
 
 async function gate(perm: "payouts:read" | "payouts:approve") {
   const session = await auth();
@@ -94,6 +104,11 @@ export type VendorPaymentRow = {
   status: VendorPaymentStatus;
   notes: string | null;
   history: VendorPaymentHistoryItem[];
+  /** Quotation bill whose booking was cancelled / released: nothing more can be paid on it. */
+  bookingCancelled: boolean;
+  /** Who approved (accrued) the bill — they can't also record its payment. */
+  approvedById: string | null;
+  approvedByName: string | null;
 };
 
 export type VendorPaymentEventGroup = {
@@ -109,6 +124,8 @@ export type VendorPaymentEventGroup = {
   paid: number;
   outstanding: number;
   status: VendorPaymentStatus;
+  /** The event's booking was cancelled (every row in it is a quotation bill of that booking). */
+  bookingCancelled: boolean;
   rows: VendorPaymentRow[];
 };
 
@@ -159,6 +176,7 @@ export async function getVendorPayments(filters: VendorPaymentFilters = {}): Pro
           id: true, billNumber: true, status: true, source: true, vendorId: true, bookingId: true, quotationId: true,
           vendorPackageId: true, description: true, amount: true, nettedAdvanceAmount: true, notes: true,
           eventName: true, eventDate: true, clientName: true, category: true, quotedQty: true, unitCost: true, approvedAt: true,
+          approvedById: true,
           payouts: {
             where: { status: { not: "CANCELLED" } },
             orderBy: { createdAt: "asc" },
@@ -178,7 +196,11 @@ export async function getVendorPayments(filters: VendorPaymentFilters = {}): Pro
     const quotationIds = Array.from(new Set(bills.map((b) => b.quotationId).filter((x): x is string => !!x)));
     const packageIds = Array.from(new Set(bills.map((b) => b.vendorPackageId).filter((x): x is string => !!x)));
     const userIds = Array.from(
-      new Set(bills.flatMap((b) => b.payouts.map((p) => p.recordedById ?? p.approvedById)).filter((x): x is string => !!x)),
+      new Set(
+        [...bills.flatMap((b) => b.payouts.map((p) => p.recordedById ?? p.approvedById)), ...bills.map((b) => b.approvedById)].filter(
+          (x): x is string => !!x,
+        ),
+      ),
     );
 
     const [vendors, bookings, quotes, packages, users, withProof, allVendors] = await Promise.all([
@@ -186,7 +208,7 @@ export async function getVendorPayments(filters: VendorPaymentFilters = {}): Pro
       bookingIds.length
         ? prisma.booking.findMany({
             where: { id: { in: bookingIds } },
-            select: { id: true, bookingNumber: true, eventName: true, date: true, contact: { select: { firstName: true, lastName: true } } },
+            select: { id: true, bookingNumber: true, status: true, eventName: true, date: true, contact: { select: { firstName: true, lastName: true } } },
           })
         : Promise.resolve([]),
       quotationIds.length
@@ -222,7 +244,11 @@ export async function getVendorPayments(filters: VendorPaymentFilters = {}): Pro
 
       const paidPayouts = round2(b.payouts.filter((p) => p.status === "PAID").reduce((s, p) => s + Number(p.amount), 0));
       const netted = round2(Number(b.nettedAdvanceAmount ?? 0));
-      const summary = vendorPaymentSummary({ amount: Number(b.amount), paidPayouts, nettedAdvance: netted });
+      // A quotation bill kept after its booking was cancelled (money already
+      // went out): nothing more is owed or payable on it, so it shows as
+      // cancelled with 0 outstanding — what was paid stays visible.
+      const bookingCancelled = quoteBillBookingEnded(b, b.bookingId ? booking?.status ?? null : null);
+      const summary = vendorPaymentSummary({ amount: Number(b.amount), paidPayouts, nettedAdvance: netted, cancelled: bookingCancelled });
       const inFlight = round2(b.payouts.filter((p) => p.status === "PENDING" || p.status === "APPROVED").reduce((s, p) => s + Number(p.amount), 0));
 
       const history: VendorPaymentHistoryItem[] = b.payouts.map((p) => ({
@@ -265,6 +291,9 @@ export async function getVendorPayments(filters: VendorPaymentFilters = {}): Pro
         status: summary.status,
         notes: b.notes,
         history,
+        bookingCancelled,
+        approvedById: b.approvedById,
+        approvedByName: (b.approvedById && userName.get(b.approvedById)) || null,
       };
 
       const quoteNumber = b.quotationId ? quoteNo.get(b.quotationId) ?? null : null;
@@ -291,18 +320,23 @@ export async function getVendorPayments(filters: VendorPaymentFilters = {}): Pro
           key, eventName, eventDate, clientName,
           quotationId: b.quotationId, quoteNumber,
           bookingId: b.bookingId, bookingNumber: booking?.bookingNumber ?? null,
-          amount: 0, paid: 0, outstanding: 0, status: "PENDING", rows: [],
+          amount: 0, paid: 0, outstanding: 0, status: "PENDING", bookingCancelled: true, rows: [],
         };
         groups.set(key, g);
       }
       g.rows.push(row);
+      g.bookingCancelled = g.bookingCancelled && row.bookingCancelled;
       g.amount = round2(g.amount + row.amount);
       g.paid = round2(g.paid + Math.min(row.paid, row.amount));
       g.outstanding = round2(g.outstanding + row.outstanding);
     }
 
     const sorted = Array.from(groups.values())
-      .map((g) => ({ ...g, status: groupStatus(g.amount, g.paid), rows: g.rows.sort((a, b) => a.vendorName.localeCompare(b.vendorName)) }))
+      .map((g) => ({
+        ...g,
+        status: g.bookingCancelled ? ("CANCELLED" as const) : groupStatus(g.amount, g.paid),
+        rows: g.rows.sort((a, b) => a.vendorName.localeCompare(b.vendorName)),
+      }))
       .sort((a, b) => (b.eventDate ?? "").localeCompare(a.eventDate ?? "") || a.eventName.localeCompare(b.eventName));
 
     return {
@@ -337,11 +371,14 @@ export type RecordVendorPaymentResult = {
   status: VendorPaymentStatus;
   /** "₹30,000 outstanding" | "Fully paid" */
   message: string;
-  approvedNow: boolean;
   nettedAdvance: number;
 };
 
-class RefuseError extends Error {}
+class RefuseError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
 
 function payoutReference(): string {
   const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
@@ -376,11 +413,19 @@ export async function recordVendorPayment(input: RecordVendorPaymentInput): Prom
           where: { id: billId },
           select: {
             id: true, billNumber: true, status: true, vendorId: true, bookingId: true, amount: true, nettedAdvanceAmount: true, eventName: true,
+            source: true, approvedById: true,
             payouts: { select: { amount: true, status: true, transactionRef: true, referenceNumber: true } },
           },
         });
         if (!bill) throw new RefuseError("That vendor bill no longer exists.");
-        if (bill.status === "CANCELLED") throw new RefuseError("This vendor bill was cancelled, so it can't be paid.");
+        // Cancelled bill / booking cancelled / not approved yet / approved by
+        // the same person who is recording the payment (two-person rule).
+        const booking =
+          bill.source === "QUOTATION" && bill.bookingId
+            ? await tx.booking.findUnique({ where: { id: bill.bookingId }, select: { status: true } })
+            : null;
+        const refusal = vendorPaymentRefusal(bill, booking?.status ?? null, u);
+        if (refusal) throw new RefuseError(refusal.message, refusal.code);
 
         // Same bank transfer recorded twice (double click, two tabs)?
         if (details.transactionRef) {
@@ -397,21 +442,10 @@ export async function recordVendorPayment(input: RecordVendorPaymentInput): Prom
           if (!period.ok) throw new RefuseError(`The payment can't be posted because ${period.reason}. Ask Finance to reopen it.`);
         }
 
-        // A draft bill is approved (accrued) first — the same accrual Vendor Bills uses.
-        let approvedNow = false;
-        let nettedNow = 0;
-        if (bill.status === "DRAFT") {
-          try {
-            await accrueVendorBillWithinTx(tx, bill.id, u);
-          } catch (e) {
-            throw new RefuseError(`The bill couldn't be approved first: ${e instanceof Error ? e.message : "unknown error"}`);
-          }
-          approvedNow = true;
-        }
         // Apply any paid advance to this vendor that hasn't been netted yet
         // (idempotent; a no-op when there is none) — otherwise we'd pay twice
         // for what the advance already covered.
-        nettedNow = await netVendorAdvancesWithinTx(tx, bill.id, bill.vendorId, Number(bill.amount), u.id);
+        const nettedNow = await netVendorAdvancesWithinTx(tx, bill.id, bill.vendorId, Number(bill.amount), u.id);
 
         const paid = bill.payouts.filter((p) => p.status === "PAID").reduce((s, p) => s + Number(p.amount), 0);
         const netted = Number(bill.nettedAdvanceAmount ?? 0) + nettedNow;
@@ -462,7 +496,7 @@ export async function recordVendorPayment(input: RecordVendorPaymentInput): Prom
         });
 
         const summary = vendorPaymentSummary({ amount: Number(bill.amount), paidPayouts: paid + amount, nettedAdvance: netted });
-        return { payout, summary, approvedNow, nettedNow, billNumber: bill.billNumber };
+        return { payout, summary, nettedNow, billNumber: bill.billNumber };
       },
       { isolationLevel: "Serializable" },
     );
@@ -477,7 +511,7 @@ export async function recordVendorPayment(input: RecordVendorPaymentInput): Prom
       else throw e;
     }
   } catch (e) {
-    if (e instanceof RefuseError) return { success: false, error: e.message };
+    if (e instanceof RefuseError) return { success: false, error: e.message, ...(e.code ? { code: e.code } : {}) };
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2034") {
       return { success: false, error: "Someone else recorded a payment on this bill at the same moment. Refresh and check before trying again." };
     }
@@ -501,7 +535,6 @@ export async function recordVendorPayment(input: RecordVendorPaymentInput): Prom
       paymentMode: details.paymentMode,
       transactionRef: details.transactionRef,
       proofAttached: !!proofUrl,
-      approvedBillFirst: out.approvedNow,
       outstandingAfter: out.summary.outstanding,
     },
   });
@@ -521,7 +554,6 @@ export async function recordVendorPayment(input: RecordVendorPaymentInput): Prom
       outstanding: s.outstanding,
       status: s.status,
       message: s.status === "FULL" ? "Fully paid" : `${inr(s.outstanding)} outstanding`,
-      approvedNow: out.approvedNow,
       nettedAdvance: out.nettedNow,
     },
   };
@@ -539,9 +571,12 @@ export async function refreshQuotationVendorBills(
   if (!u) return { success: false, error: "Only Finance or an admin can refresh vendor payment entries." };
   if (!quotationId) return { success: false, error: "Quotation missing." };
   try {
-    const res = await prisma.$transaction((tx) => syncVendorBillsFromQuotation(tx, { quotationId, actorId: u.id }), {
-      isolationLevel: "Serializable",
-    });
+    // Finance clicking Refresh didn't price anything: the maker of any bill it
+    // raises is whoever blocked the slot (so Finance can still approve it).
+    const res = await prisma.$transaction(
+      (tx) => syncVendorBillsFromQuotation(tx, { quotationId, actorId: u.id, maker: "slot-blocker" }),
+      { isolationLevel: "Serializable" },
+    );
     if (res.created || res.updated || res.cancelled) {
       await logActivity({ userId: u.id, action: "vendor_bills_synced", entityType: "SalesQuotation", entityId: quotationId, changes: { ...res } });
     }
@@ -557,52 +592,110 @@ export async function refreshQuotationVendorBills(
   }
 }
 
-/** Booked quotations with vendor package lines but no vendor entries yet. */
-async function findUnsyncedQuotations(limit: number): Promise<{ id: string; quoteNumber: string }[]> {
+export type UnsyncedQuotationsSummary = {
+  /** Safe for the one-click "Raise vendor entries". */
+  ready: number;
+  /** Need a person: Finance already billed the booking by hand, or the event is past. */
+  needsReview: { id: string; quoteNumber: string; reason: string }[];
+};
+
+/**
+ * Booked quotations with vendor package lines but no vendor entries yet,
+ * triaged (triageUnsyncedQuote): "ready" ones are raised by the one-click
+ * backfill; ones whose booking Finance already billed by hand, or whose event
+ * is already over, are listed for review instead (raising them blindly would
+ * bill a vendor twice, or for an event that may already be settled off-book).
+ */
+async function findUnsyncedQuotations(): Promise<{ ready: { id: string; quoteNumber: string }[]; needsReview: UnsyncedQuotationsSummary["needsReview"] }> {
   const quotes = await prisma.salesQuotation.findMany({
     where: { status: "CONVERTED", bookingId: { not: null } },
     orderBy: { slotBlockedAt: "desc" },
     take: 500,
-    select: { id: true, quoteNumber: true, inputsJson: true },
+    select: { id: true, quoteNumber: true, inputsJson: true, bookingId: true, eventDate: true },
   });
   const withVendorLines = quotes.filter((q) => {
     const lines = (q.inputsJson as { packageLines?: { vendorPackageId?: string }[] } | null)?.packageLines;
     return Array.isArray(lines) && lines.some((l) => l && typeof l.vendorPackageId === "string" && l.vendorPackageId);
   });
-  if (withVendorLines.length === 0) return [];
+  if (withVendorLines.length === 0) return { ready: [], needsReview: [] };
   const billed = await prisma.vendorBill.findMany({
     where: { quotationId: { in: withVendorLines.map((q) => q.id) } },
     select: { quotationId: true },
     distinct: ["quotationId"],
   });
   const has = new Set(billed.map((b) => b.quotationId));
-  return withVendorLines.filter((q) => !has.has(q.id)).slice(0, limit).map((q) => ({ id: q.id, quoteNumber: q.quoteNumber }));
+  const unsynced = withVendorLines.filter((q) => !has.has(q.id));
+  if (unsynced.length === 0) return { ready: [], needsReview: [] };
+
+  const bookingIds = Array.from(new Set(unsynced.map((q) => q.bookingId).filter((x): x is string => !!x)));
+  const [bookings, manual] = await Promise.all([
+    prisma.booking.findMany({ where: { id: { in: bookingIds } }, select: { id: true, status: true, date: true } }),
+    prisma.vendorBill.findMany({
+      where: { bookingId: { in: bookingIds }, quotationId: null, status: { not: "CANCELLED" } },
+      orderBy: { createdAt: "asc" },
+      select: { bookingId: true, billNumber: true },
+    }),
+  ]);
+  const bookingById = new Map(bookings.map((b) => [b.id, b]));
+  const manualByBooking = new Map<string, string[]>();
+  for (const m of manual) {
+    if (!m.bookingId) continue;
+    const list = manualByBooking.get(m.bookingId) ?? [];
+    list.push(m.billNumber);
+    manualByBooking.set(m.bookingId, list);
+  }
+
+  const today = todayIstKey();
+  const ready: { id: string; quoteNumber: string }[] = [];
+  const needsReview: UnsyncedQuotationsSummary["needsReview"] = [];
+  for (const q of unsynced) {
+    const booking = q.bookingId ? bookingById.get(q.bookingId) : undefined;
+    const t = triageUnsyncedQuote(
+      {
+        id: q.id,
+        quoteNumber: q.quoteNumber,
+        eventDayKey: dayKey(q.eventDate ?? booking?.date ?? null),
+        bookingStatus: booking?.status ?? null,
+        manualBillNumbers: (q.bookingId && manualByBooking.get(q.bookingId)) || [],
+      },
+      today,
+    );
+    if (t.kind === "ready") ready.push({ id: q.id, quoteNumber: q.quoteNumber });
+    else if (t.kind === "review") needsReview.push({ id: q.id, quoteNumber: q.quoteNumber, reason: t.reason });
+  }
+  return { ready, needsReview };
 }
 
-export async function countUnsyncedQuotations(): Promise<number> {
+export async function countUnsyncedQuotations(): Promise<UnsyncedQuotationsSummary> {
   const u = await gate("payouts:approve");
-  if (!u) return 0;
+  if (!u) return { ready: 0, needsReview: [] };
   try {
-    return (await findUnsyncedQuotations(500)).length;
+    const { ready, needsReview } = await findUnsyncedQuotations();
+    return { ready: ready.length, needsReview: needsReview.slice(0, 50) };
   } catch (e) {
     console.error("[COUNT_UNSYNCED_QUOTES_ERROR]", e);
-    return 0;
+    return { ready: 0, needsReview: [] };
   }
 }
 
-/** Raise vendor entries for booked quotations that don't have them yet (50 per run). */
+/**
+ * Raise vendor entries for booked quotations that don't have them yet (50 per
+ * run). Only the "ready" ones — see findUnsyncedQuotations for what is left
+ * for review (each can still be raised from its quote with Refresh).
+ */
 export async function syncBookedQuotationsVendorBills(): Promise<Result<{ quotations: number; created: number; notes: string[] }>> {
   const u = await gate("payouts:approve");
   if (!u) return { success: false, error: "Only Finance or an admin can raise vendor payment entries." };
   try {
-    const pending = await findUnsyncedQuotations(50);
+    const pending = (await findUnsyncedQuotations()).ready.slice(0, 50);
     let created = 0;
     const notes: string[] = [];
     for (const q of pending) {
       try {
-        const res = await prisma.$transaction((tx) => syncVendorBillsFromQuotation(tx, { quotationId: q.id, actorId: u.id }), {
-          isolationLevel: "Serializable",
-        });
+        const res = await prisma.$transaction(
+          (tx) => syncVendorBillsFromQuotation(tx, { quotationId: q.id, actorId: u.id, maker: "slot-blocker" }),
+          { isolationLevel: "Serializable" },
+        );
         created += res.created;
         for (const n of res.notes) notes.push(`${q.quoteNumber}: ${n}`);
       } catch (e) {

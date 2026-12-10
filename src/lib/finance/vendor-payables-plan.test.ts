@@ -7,6 +7,10 @@ import {
   checkPaymentDetails,
   parseRupees,
   monthRange,
+  billApprovalRefusal,
+  vendorPaymentRefusal,
+  quoteBillBookingEnded,
+  triageUnsyncedQuote,
   type PlanCatalogPackage,
   type PlanExistingBill,
 } from "./vendor-payables-plan";
@@ -146,6 +150,149 @@ describe("planVendorBillSync", () => {
   it("a line that loses its price keeps the old bill untouched", () => {
     const lines = resolveVendorLines([{ id: "line-1", vendorPackageId: "pkg-noprice", qty: 1 }], catalog);
     expect(planVendorBillSync(lines, [bill({})]).map((o) => o.kind)).toEqual(["skip", "hold"]);
+  });
+});
+
+describe("planVendorBillSync — booking ended (cancelled / released / lapsed)", () => {
+  const lines = resolveVendorLines(
+    [{ id: "line-1", vendorPackageId: "pkg-food", qty: 100, vendorId: "v-food", vendorUnitCost: 450 }],
+    catalog,
+  );
+
+  it("ignores the quote's lines: an unsettled draft is cancelled with no GL delta", () => {
+    const ops = planVendorBillSync(lines, [bill({})], { bookingEnded: true });
+    expect(ops).toHaveLength(1);
+    expect(ops[0]).toMatchObject({ kind: "cancel", accrualDelta: 0 });
+    if (ops[0].kind === "cancel") expect(ops[0].reason).toMatch(/booking for this event was cancelled/);
+  });
+
+  it("an accrued, unpaid bill is cancelled and its accrual reversed", () => {
+    const [op] = planVendorBillSync(lines, [bill({ status: "APPROVED", accrued: true })], { bookingEnded: true });
+    expect(op).toMatchObject({ kind: "cancel", accrualDelta: -45000, amountBefore: 45000 });
+  });
+
+  it("a bill with money already paid (or an advance netted) is kept and Finance told to recover it", () => {
+    const [op] = planVendorBillSync(lines, [bill({ status: "APPROVED", accrued: true, settled: 10000 })], { bookingEnded: true });
+    expect(op.kind).toBe("hold");
+    if (op.kind === "hold") expect(op.reason).toMatch(/recover the money from the vendor/);
+  });
+
+  it("never creates or updates anything, and leaves already-cancelled bills alone", () => {
+    const ops = planVendorBillSync(lines, [bill({ status: "CANCELLED" })], { bookingEnded: true });
+    expect(ops).toEqual([]);
+  });
+
+  it("is idempotent: once the bills are cancelled a re-run plans nothing", () => {
+    const first = planVendorBillSync([], [bill({}), bill({ id: "b2", billNumber: "VB-2612-1002", packageLineKey: "line-2" })], { bookingEnded: true });
+    expect(first.map((o) => o.kind)).toEqual(["cancel", "cancel"]);
+    const second = planVendorBillSync([], [bill({ status: "CANCELLED" }), bill({ id: "b2", status: "CANCELLED" })], { bookingEnded: true });
+    expect(second).toEqual([]);
+  });
+});
+
+describe("planVendorBillSync — Finance already billed the booking by hand", () => {
+  const lines = resolveVendorLines(
+    [
+      { id: "line-1", vendorPackageId: "pkg-food", qty: 100, vendorId: "v-food", vendorUnitCost: 450, name: "Veg Gold" },
+      { id: "line-2", vendorPackageId: "pkg-decor", qty: 1, vendorId: "v-decor", vendorUnitCost: 40000 },
+    ],
+    catalog,
+  );
+  const manual = new Map([["v-food", { billNumber: "VB-2611-0042", vendorName: "Annapurna Caterers" }]]);
+
+  it("skips a new line for a vendor already billed manually, creates the rest", () => {
+    const ops = planVendorBillSync(lines, [], { manualBillsByVendor: manual });
+    expect(ops.map((o) => o.kind)).toEqual(["skip", "create"]);
+    if (ops[0].kind === "skip") {
+      expect(ops[0].reason).toContain("Annapurna Caterers is already billed for this booking as VB-2611-0042");
+      expect(ops[0].reason).toMatch(/separate service/);
+    }
+  });
+
+  it("does not touch a quotation bill that already exists for that line", () => {
+    const ops = planVendorBillSync(lines.slice(0, 1), [bill({})], { manualBillsByVendor: manual });
+    expect(ops[0]).toMatchObject({ kind: "update", billId: "b1" });
+  });
+});
+
+describe("billApprovalRefusal (maker-checker on approving a bill)", () => {
+  it("a hand-typed bill can't be approved by its creator — not even a Super Admin (unchanged)", () => {
+    expect(billApprovalRefusal({ createdById: "u1", source: null }, { id: "u1", role: "FINANCE" })).toMatch(/You created this bill/);
+    expect(billApprovalRefusal({ createdById: "u1", source: "MANUAL" }, { id: "u1", role: "SUPER_ADMIN" })).toMatch(/You created this bill/);
+  });
+
+  it("a quotation bill can't be approved by whoever booked / re-priced the quote, except a Super Admin", () => {
+    expect(billApprovalRefusal({ createdById: "rep", source: "QUOTATION" }, { id: "rep", role: "FINANCE" })).toMatch(/booked or re-priced/);
+    expect(billApprovalRefusal({ createdById: "rep", source: "QUOTATION" }, { id: "rep", role: "SUPER_ADMIN" })).toBeNull();
+  });
+
+  it("a different approver, or a system-raised bill (no maker), is fine", () => {
+    expect(billApprovalRefusal({ createdById: "rep", source: "QUOTATION" }, { id: "fin", role: "FINANCE" })).toBeNull();
+    expect(billApprovalRefusal({ createdById: null, source: "QUOTATION" }, { id: "fin", role: "FINANCE" })).toBeNull();
+  });
+});
+
+describe("vendorPaymentRefusal (two-person rule + booking cancelled)", () => {
+  const approved = { billNumber: "VB-2612-1001", status: "APPROVED", approvedById: "approver", source: "QUOTATION", bookingId: "bk1" };
+
+  it("refuses a draft — approve first, by someone else", () => {
+    expect(vendorPaymentRefusal({ ...approved, status: "DRAFT", approvedById: null }, "CONFIRMED", { id: "fin" })).toMatchObject({
+      code: "NEEDS_APPROVAL",
+      message: expect.stringMatching(/Approve the bill first — a different person must approve it/),
+    });
+  });
+
+  it("refuses the person who approved the bill, unless they are a Super Admin", () => {
+    expect(vendorPaymentRefusal(approved, "CONFIRMED", { id: "approver", role: "FINANCE" })?.code).toBe("TWO_PERSON");
+    expect(vendorPaymentRefusal(approved, "CONFIRMED", { id: "approver", role: "SUPER_ADMIN" })).toBeNull();
+    expect(vendorPaymentRefusal(approved, "CONFIRMED", { id: "someone-else", role: "FINANCE" })).toBeNull();
+  });
+
+  it("refuses a quotation bill whose booking was cancelled or is gone — even for a Super Admin", () => {
+    expect(vendorPaymentRefusal(approved, "CANCELLED", { id: "x", role: "SUPER_ADMIN" })?.code).toBe("BOOKING_CANCELLED");
+    expect(vendorPaymentRefusal({ ...approved, bookingId: null }, null, { id: "x" })?.code).toBe("BOOKING_CANCELLED");
+    expect(vendorPaymentRefusal(approved, null, { id: "x" })?.code).toBe("BOOKING_CANCELLED"); // booking row missing
+  });
+
+  it("a manual bill doesn't need a booking; a cancelled bill is refused", () => {
+    expect(vendorPaymentRefusal({ ...approved, source: null, bookingId: null }, null, { id: "x" })).toBeNull();
+    expect(vendorPaymentRefusal({ ...approved, status: "CANCELLED" }, "CONFIRMED", { id: "x" })?.code).toBe("CANCELLED");
+  });
+
+  it("a legacy bill with no recorded approver can be paid by anyone with the permission", () => {
+    expect(vendorPaymentRefusal({ ...approved, approvedById: null }, "CONFIRMED", { id: "x" })).toBeNull();
+  });
+
+  it("quoteBillBookingEnded only ever applies to quotation bills", () => {
+    expect(quoteBillBookingEnded({ source: "QUOTATION", bookingId: "b" }, "HOLD")).toBe(false);
+    expect(quoteBillBookingEnded({ source: "QUOTATION", bookingId: "b" }, "CANCELLED")).toBe(true);
+    expect(quoteBillBookingEnded({ source: null, bookingId: null }, null)).toBe(false);
+  });
+});
+
+describe("triageUnsyncedQuote (one-click 'Raise vendor entries')", () => {
+  const base = { id: "q1", quoteNumber: "VG-Q-00101", eventDayKey: "2026-12-20", bookingStatus: "CONFIRMED", manualBillNumbers: [] as string[] };
+
+  it("an upcoming booked event with no manual bills is raised in one click", () => {
+    expect(triageUnsyncedQuote(base, "2026-12-10")).toEqual({ kind: "ready" });
+    expect(triageUnsyncedQuote({ ...base, eventDayKey: "2026-12-10" }, "2026-12-10").kind).toBe("ready"); // today still counts
+  });
+
+  it("a booking Finance already billed by hand goes to review, naming the bills", () => {
+    const t = triageUnsyncedQuote({ ...base, manualBillNumbers: ["VB-2611-0042"] }, "2026-12-10");
+    expect(t.kind).toBe("review");
+    if (t.kind === "review") expect(t.reason).toContain("VB-2611-0042");
+  });
+
+  it("a past event goes to review", () => {
+    const t = triageUnsyncedQuote({ ...base, eventDayKey: "2026-11-30" }, "2026-12-10");
+    expect(t.kind).toBe("review");
+    if (t.kind === "review") expect(t.reason).toMatch(/already happened/);
+  });
+
+  it("a cancelled or missing booking is ignored (nothing to pay)", () => {
+    expect(triageUnsyncedQuote({ ...base, bookingStatus: "CANCELLED" }, "2026-12-10").kind).toBe("ignore");
+    expect(triageUnsyncedQuote({ ...base, bookingStatus: null }, "2026-12-10").kind).toBe("ignore");
   });
 });
 

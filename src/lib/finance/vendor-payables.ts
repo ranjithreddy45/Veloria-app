@@ -22,6 +22,7 @@
 // ============================================================
 
 import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 import { postWithinTx, fyForDate, periodForDate } from "./ledger";
 import { FIN_ACCOUNT_CODES } from "./coa-seed";
 import { postPayoutPaid } from "./payables";
@@ -31,6 +32,8 @@ import {
   resolveVendorLines,
   planVendorBillSync,
   expenseCodeForCategory,
+  billApprovalRefusal,
+  quoteBillBookingEnded,
   round2,
   type PlanCatalogPackage,
   type PlanExistingBill,
@@ -91,8 +94,19 @@ export async function accrueVendorBillWithinTx(
   const bill = await tx.vendorBill.findUnique({ where: { id: billId } });
   if (!bill) throw new Error("Bill not found.");
   if (bill.status !== "DRAFT" || bill.accrualJournalEntryId) throw new Error("Only a draft bill that isn't accrued yet can be approved.");
-  // Maker-checker: the person who raised a bill can't also accrue it.
-  if (bill.createdById && bill.createdById === actor.id) throw new Error("You created this bill — a different approver must accrue it.");
+  // Maker-checker: the person who raised a bill (for a quotation bill: who
+  // booked / re-priced the quote) can't also accrue it. SUPER_ADMIN is exempt
+  // for quotation bills only (see billApprovalRefusal).
+  const refusal = billApprovalRefusal(bill, actor);
+  if (refusal) throw new Error(refusal);
+  // A quotation bill for an event whose booking was cancelled must not be
+  // accrued (the booking-ended sync cancels it; this is the backstop).
+  if (bill.source === "QUOTATION") {
+    const booking = bill.bookingId ? await tx.booking.findUnique({ where: { id: bill.bookingId }, select: { status: true } }) : null;
+    if (quoteBillBookingEnded(bill, booking?.status ?? null)) {
+      throw new Error(`The booking for ${bill.billNumber}'s event was cancelled, so this bill can't be approved. Use Close entries on its event in Vendor Payments to close it.`);
+    }
+  }
 
   const ids = await accountIds(tx, [bill.expenseCode, AP_CODE]);
   const expId = ids.get(bill.expenseCode);
@@ -302,7 +316,18 @@ export function quotationEventName(q: { occasion: string | null; clientName: str
  */
 export async function syncVendorBillsFromQuotation(
   tx: Tx,
-  args: { quotationId: string; actorId: string },
+  args: {
+    quotationId: string;
+    actorId: string;
+    /**
+     * Who counts as the MAKER of bills created (or re-priced while still a
+     * draft) by this run, for the approve-maker-checker. Default: the actor
+     * (slot-block / quote-revision). "slot-blocker": the person who blocked
+     * the quote's slot — for Finance's Refresh / one-click backfill, where the
+     * clicker didn't price anything. The automated system user never counts.
+     */
+    maker?: "actor" | "slot-blocker";
+  },
 ): Promise<VendorPayablesSyncResult> {
   const result: VendorPayablesSyncResult = { created: 0, updated: 0, cancelled: 0, skipped: 0, notes: [] };
   const actorId = args.actorId || null;
@@ -315,27 +340,24 @@ export async function syncVendorBillsFromQuotation(
     result.notes.push("Quotation not found — no vendor payment entries were changed.");
     return result;
   }
-  if (q.status !== "CONVERTED" || !q.bookingId) {
-    result.notes.push("Vendor payment entries are raised when the slot is blocked; this quotation isn't booked yet, so only the preview applies.");
-    return result;
-  }
+  // Bills only ever exist for a quote that was CONVERTED (slot blocked). One
+  // that is no longer CONVERTED was unlinked from its cancelled booking and
+  // then reopened to draft (reopenSalesQuotation refuses while a booking is
+  // linked): any bill still live on it must be closed like a cancelled booking.
+  const converted = q.status === "CONVERTED";
 
-  const booking = await tx.booking.findUnique({
-    where: { id: q.bookingId },
-    select: { date: true, eventName: true, contact: { select: { firstName: true, lastName: true } } },
-  });
-  const eventName = quotationEventName(q, booking?.eventName);
-  const eventDate = q.eventDate ?? booking?.date ?? null;
-  const contactName = booking?.contact ? [booking.contact.firstName, booking.contact.lastName].filter(Boolean).join(" ").trim() : "";
-  const clientName = q.clientName || contactName || null;
-
-  const lines = await loadResolvedVendorLines(tx, packageLinesOf(q.inputsJson));
-  const fallbackNames = lines.filter((l) => l.usedFallback && !l.skipReason).map((l) => `"${l.name}"`);
-  if (fallbackNames.length) {
-    result.notes.push(
-      `The quote had no frozen vendor cost for ${fallbackNames.join(", ")}, so today's catalogue vendor and vendor price were used.`,
-    );
-  }
+  // A CONVERTED quote whose booking was cancelled / released (cancelBooking,
+  // releaseHold and the lapsed-hold sweep unlink it; other paths may leave it
+  // pointing at a CANCELLED booking): the event won't happen, so its vendor
+  // bills are reconciled against an EMPTY set of lines instead of being left
+  // live, accrued and payable.
+  const booking = converted && q.bookingId
+    ? await tx.booking.findUnique({
+        where: { id: q.bookingId },
+        select: { status: true, date: true, eventName: true, contact: { select: { firstName: true, lastName: true } } },
+      })
+    : null;
+  const bookingEnded = !converted || !q.bookingId || !booking || booking.status === "CANCELLED";
 
   const existing = await tx.vendorBill.findMany({
     where: { quotationId: q.id },
@@ -346,7 +368,32 @@ export async function syncVendorBillsFromQuotation(
       payouts: { select: { amount: true, status: true, referenceNumber: true } },
     },
   });
+  if (bookingEnded && !existing.some((b) => b.status !== "CANCELLED")) {
+    // Never had (live) bills: nothing to close — the old early return.
+    result.notes.push(
+      converted
+        ? "Vendor payment entries are raised when the slot is blocked; this quotation has no booked slot, so only the preview applies."
+        : "Vendor payment entries are raised when the slot is blocked; this quotation isn't booked yet, so only the preview applies.",
+    );
+    return result;
+  }
   const byId = new Map(existing.map((b) => [b.id, b]));
+
+  const eventName = quotationEventName(q, booking?.eventName);
+  const eventDate = q.eventDate ?? booking?.date ?? null;
+  const contactName = booking?.contact ? [booking.contact.firstName, booking.contact.lastName].filter(Boolean).join(" ").trim() : "";
+  const clientName = q.clientName || contactName || null;
+
+  const lines = bookingEnded ? [] : await loadResolvedVendorLines(tx, packageLinesOf(q.inputsJson));
+  const fallbackNames = lines.filter((l) => l.usedFallback && !l.skipReason).map((l) => `"${l.name}"`);
+  if (fallbackNames.length) {
+    result.notes.push(
+      `The quote had no frozen vendor cost for ${fallbackNames.join(", ")}, so today's catalogue vendor and vendor price were used.`,
+    );
+  }
+  if (bookingEnded) {
+    result.notes.push(`The booking for quotation ${q.quoteNumber} was cancelled, so its vendor payment entries are being closed.`);
+  }
   // Payouts raised against a bill but not paid yet. If the bill is cancelled or
   // moves to another vendor they can no longer be paid (markPayoutPaid refuses),
   // so Finance is told to cancel them.
@@ -370,13 +417,33 @@ export async function syncVendorBillsFromQuotation(
 
   // Vendors must exist (VendorBill.vendorId is a plain ref, not an FK).
   const vendorIds = Array.from(new Set(lines.map((l) => l.vendorId).filter((v): v is string => !!v)));
-  const vendors = vendorIds.length ? await tx.vendor.findMany({ where: { id: { in: vendorIds } }, select: { id: true } }) : [];
+  const vendors = vendorIds.length ? await tx.vendor.findMany({ where: { id: { in: vendorIds } }, select: { id: true, name: true } }) : [];
   const knownVendors = new Set(vendors.map((v) => v.id));
+  const vendorNameOf = new Map(vendors.map((v) => [v.id, v.name]));
   for (const l of lines) {
     if (!l.skipReason && l.vendorId && !knownVendors.has(l.vendorId)) l.skipReason = `"${l.name}"'s vendor no longer exists`;
   }
 
-  const ops = planVendorBillSync(lines, planBills);
+  // Bills Finance already raised BY HAND for this booking (no quotationId): a
+  // new quote line for the same vendor must not bill the vendor a second time.
+  const manualBillsByVendor = new Map<string, { billNumber: string; vendorName: string | null }>();
+  if (!bookingEnded && q.bookingId && lines.length > 0) {
+    const manual = await tx.vendorBill.findMany({
+      where: { bookingId: q.bookingId, quotationId: null, status: { not: "CANCELLED" }, vendorId: { in: vendorIds } },
+      orderBy: { createdAt: "asc" },
+      select: { vendorId: true, billNumber: true },
+    });
+    for (const m of manual) {
+      if (!manualBillsByVendor.has(m.vendorId)) manualBillsByVendor.set(m.vendorId, { billNumber: m.billNumber, vendorName: vendorNameOf.get(m.vendorId) ?? null });
+    }
+  }
+
+  const ops = planVendorBillSync(lines, planBills, { bookingEnded, manualBillsByVendor });
+
+  // Maker of bills this run creates / re-prices as drafts (resolved lazily).
+  let makerPromise: Promise<string | null> | null = null;
+  const maker = (): Promise<string | null> =>
+    (makerPromise ??= resolveBillMaker(tx, q.id, args.maker === "slot-blocker" ? null : actorId, args.maker === "slot-blocker"));
 
   // GL capability, resolved once and only if some op needs a delta posting.
   let gl: { ok: true; ids: Map<string, string> } | { ok: false; reason: string } | null = null;
@@ -415,10 +482,15 @@ export async function syncVendorBillsFromQuotation(
         result.skipped++;
         result.notes.push(`Skipped ${op.reason}.`);
         break;
-      case "hold":
-        result.notes.push(op.reason);
-        await appendNote(tx, byId.get(op.billId)?.notes ?? null, op.billId, op.reason);
+      case "hold": {
+        // A kept bill for a cancelled event: any payout still queued on it can
+        // no longer be paid either (Vendor Payments / markPayoutPaid refuse).
+        const queued = bookingEnded ? queuedNote(op.billId) : null;
+        const reason = queued ? `${op.reason} ${queued}` : op.reason;
+        result.notes.push(reason);
+        await appendNote(tx, byId.get(op.billId)?.notes ?? null, op.billId, reason);
         break;
+      }
       case "create": {
         const billNumber = await allocateVendorBillNumber(tx);
         await tx.vendorBill.create({
@@ -429,10 +501,10 @@ export async function syncVendorBillsFromQuotation(
             quotationId: q.id,
             expenseCode: expenseCodeForCategory(op.line.category),
             status: "DRAFT",
-            // Raised by the system from the approved quote, not typed by a
-            // person — so any Finance approver may accrue it (maker-checker
-            // guards hand-typed amounts; this amount comes from the quote).
-            createdById: null,
+            // Maker = whoever booked / re-priced the quote (null for the
+            // automated system user, e.g. a customer's one-tap), so the same
+            // person can't then approve the vendor cost their own quote set.
+            createdById: await maker(),
             notes: `Raised automatically from quotation ${q.quoteNumber}${op.line.usedFallback ? " (vendor cost taken from today's catalogue — the quote had none frozen)" : ""}.`,
           },
         });
@@ -444,7 +516,7 @@ export async function syncVendorBillsFromQuotation(
         if (Math.abs(op.accrualDelta) > EPS) {
           const g = await glFor(bill.expenseCode);
           if (!g.ok) {
-            const why = `${op.billNumber} is already approved and accrued, and the ${inr(op.amountBefore)} → ${inr(op.line.amount)} change could not be posted to the books (${g.reason}). The bill was left unchanged; post the adjustment in Finance and re-run.`;
+            const why = `${op.billNumber} is already approved and accrued, and the ${inr(op.amountBefore)} → ${inr(op.line.amount)} change could not be posted to the books (${g.reason}). The bill was left unchanged. Don't post the adjustment by hand (it would be posted twice): once the books are open again, re-run Refresh on the quotation and it is posted then.`;
             result.notes.push(why);
             await appendNote(tx, bill.notes, bill.id, why);
             break;
@@ -454,6 +526,7 @@ export async function syncVendorBillsFromQuotation(
             from: op.amountBefore, to: op.line.amount, actorId, why: `quotation ${q.quoteNumber} revised`,
           });
         }
+        const reMaker = bill.status === "DRAFT" && (op.moneyChanged || op.vendorChanged) ? await maker() : null;
         await tx.vendorBill.update({
           where: { id: bill.id },
           data: {
@@ -462,6 +535,8 @@ export async function syncVendorBillsFromQuotation(
             // A draft follows the line's category; an accrued bill keeps the
             // account its accrual (and any adjustment) was posted to.
             ...(bill.status === "DRAFT" ? { expenseCode: expenseCodeForCategory(op.line.category) } : {}),
+            // A draft re-priced by a person: that person is now its maker.
+            ...(reMaker ? { createdById: reMaker } : {}),
           },
         });
         if (op.vendorChanged) {
@@ -488,14 +563,15 @@ export async function syncVendorBillsFromQuotation(
         if (Math.abs(op.accrualDelta) > EPS) {
           const g = await glFor(bill.expenseCode);
           if (!g.ok) {
-            const why = `${op.billNumber}'s line was removed from the quote, but it is already accrued and the reversal could not be posted (${g.reason}). It was kept; reverse it in Finance.`;
+            const why = `${op.billNumber}${bookingEnded ? "'s booking was cancelled" : "'s line was removed from the quote"}, but it is already accrued and the reversal could not be posted (${g.reason}). It was kept. Don't reverse it by hand (that would reverse it twice): once the books are open again, use Close entries on its event in Vendor Payments (or Refresh on the quotation) and the reversal is posted then.`;
             result.notes.push(why);
             await appendNote(tx, bill.notes, bill.id, why);
             break;
           }
           await postAccrualAdjustment(tx, {
             billId: bill.id, billNumber: bill.billNumber, expenseId: g.expenseId, apId: g.apId,
-            from: op.amountBefore, to: 0, actorId, why: `line removed from quotation ${q.quoteNumber}`,
+            from: op.amountBefore, to: 0, actorId,
+            why: bookingEnded ? `booking for quotation ${q.quoteNumber} cancelled` : `line removed from quotation ${q.quoteNumber}`,
           });
         }
         const q3 = queuedNote(bill.id);
@@ -527,4 +603,67 @@ async function appendNote(tx: Tx, existing: string | null, billId: string, line:
   const next = joinNote(existing, line);
   if (next === (existing ?? "").trim()) return;
   await tx.vendorBill.update({ where: { id: billId }, data: { notes: next } });
+}
+
+// ------------------------------------------------------------
+// Maker of quotation-sourced bills (for the approve maker-checker).
+// ------------------------------------------------------------
+async function resolveBillMaker(tx: Tx, quotationId: string, actorId: string | null, fromSlotBlock: boolean): Promise<string | null> {
+  let candidate = actorId;
+  if (fromSlotBlock) {
+    const t = await tx.salesQuotationTransition.findFirst({
+      where: { quotationId, toStatus: "CONVERTED", OR: [{ fromStatus: null }, { fromStatus: { not: "CONVERTED" } }] },
+      orderBy: { createdAt: "desc" },
+      select: { actorId: true },
+    });
+    candidate = t?.actorId ?? null;
+  }
+  if (!candidate) return null;
+  // The automated "system" user (first active admin — one-tap bookings, crons)
+  // is not a person who priced anything; stamping it would wrongly block that
+  // admin from approving as a real Finance approver. Same id the one-tap uses.
+  try {
+    const { getSystemUserId } = await import("@/lib/lead-capture");
+    const systemId = await getSystemUserId();
+    if (systemId && systemId === candidate) return null;
+  } catch (e) {
+    console.error("[VENDOR_BILL_MAKER_LOOKUP_ERROR]", e);
+    return null; // can't tell — don't block a real approver; payment still needs a second person
+  }
+  return candidate;
+}
+
+// ------------------------------------------------------------
+// Booking ended → close its quotation's vendor bills. Called by cancelBooking,
+// releaseHold and the lapsed-hold sweep AFTER they unlink the quotation (pass
+// the quotation ids captured BEFORE the unlink). Best-effort: its own
+// Serializable transaction per quotation, one retry on a serialization
+// conflict, never throws — the booking is already cancelled either way, and
+// Refresh on the quotation (or the next quote edit) re-runs the same sync.
+// ------------------------------------------------------------
+export async function closeVendorBillsForEndedBooking(
+  quotationIds: readonly string[],
+  actorId: string | null,
+  context: string,
+): Promise<void> {
+  for (const quotationId of Array.from(new Set(quotationIds.filter(Boolean)))) {
+    const run = () =>
+      prisma.$transaction((tx) => syncVendorBillsFromQuotation(tx, { quotationId, actorId: actorId ?? "" }), {
+        isolationLevel: "Serializable",
+        maxWait: 10_000,
+        timeout: 30_000,
+      });
+    try {
+      let res: VendorPayablesSyncResult;
+      try {
+        res = await run();
+      } catch (e) {
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2034") res = await run();
+        else throw e;
+      }
+      if (res.cancelled || res.notes.length) console.info(`[${context}_VENDOR_BILLS]`, quotationId, res.notes.join(" | "));
+    } catch (e) {
+      console.error(`[${context}_VENDOR_BILLS_ERROR]`, quotationId, e instanceof Error ? e.message : e);
+    }
+  }
 }

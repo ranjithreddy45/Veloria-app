@@ -12,6 +12,7 @@ import { bookingBalance } from "@/lib/finance/issued-invoices";
 // calendar and the release jobs (src/lib/holds/lapsed-hold.ts).
 import { HOLD_FACTS_SELECT, isHoldPastExpiry } from "@/lib/holds/lapsed-hold";
 import { findLapsedHoldIds, releaseLapsedHoldsForSlot } from "@/lib/holds/release-lapsed-holds";
+import { closeVendorBillsForEndedBooking } from "@/lib/finance/vendor-payables";
 import { occupyingBookings, slotIsFree, withoutLapsedHolds } from "@/lib/holds/slot-occupancy";
 import {
   HOLD_CHANGED_ERROR,
@@ -1167,9 +1168,26 @@ export async function cancelBooking(id: string, reason?: string) {
     // Release the slot on the sales side: unlink any quotation that booked this
     // slot so it can re-block the (now free) slot. Without this the quotation's
     // bookingId guard rejects re-blocking with "already has a booked slot".
+    // The linked quotes are captured FIRST: after the unlink nothing points at
+    // them, and their vendor bills must still be closed below.
+    const linkedQuotes = await prisma.salesQuotation
+      .findMany({ where: { bookingId: id }, select: { id: true } })
+      .catch((e) => {
+        console.error("[CANCEL_FIND_QUOTATION_ERROR]", e);
+        return [] as { id: string }[];
+      });
     await prisma.salesQuotation
       .updateMany({ where: { bookingId: id }, data: { bookingId: null, slotBlockedAt: null } })
       .catch((e) => console.error("[CANCEL_UNLINK_QUOTATION_ERROR]", e));
+    // The event won't happen: close the quotes' vendor bills (unsettled →
+    // cancelled, accrual reversed; already-paid → kept + flagged for Finance).
+    // Best-effort, never blocks the cancel; Refresh on the quote re-runs it.
+    if (linkedQuotes.length) {
+      await closeVendorBillsForEndedBooking(linkedQuotes.map((q) => q.id), session.user.id ?? null, "CANCEL_BOOKING");
+      for (const q of linkedQuotes) revalidatePath(`/quotations/${q.id}`);
+      revalidatePath("/payouts/vendor-payments");
+      revalidatePath("/payouts/bills");
+    }
 
     notify({
       userId: session.user.id as string,
@@ -1384,6 +1402,13 @@ export async function releaseHold(bookingId: string) {
     await prisma.salesQuotation
       .updateMany({ where: { bookingId }, data: { bookingId: null, slotBlockedAt: null } })
       .catch((e) => console.error("[RELEASE_HOLD_UNLINK_QUOTATION_ERROR]", e));
+    // Same as cancelBooking: the released hold's quote vendor bills are closed
+    // (best-effort, never blocks the release).
+    if (linkedQuotes.length) {
+      await closeVendorBillsForEndedBooking(linkedQuotes.map((q) => q.id), session.user.id ?? null, "RELEASE_HOLD");
+      revalidatePath("/payouts/vendor-payments");
+      revalidatePath("/payouts/bills");
+    }
     for (const q of linkedQuotes) revalidatePath(`/quotations/${q.id}`);
 
     revalidatePath("/bookings");

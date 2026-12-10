@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
-import { postInvoiceIssued, postPaymentReceived } from "@/lib/finance/receivables";
+import { RETRY_REASON, postInvoiceIssued, postPaymentReceived } from "@/lib/finance/receivables";
 import { postPayoutPaid } from "@/lib/finance/payables";
 import { reconcileAdvanceNetting } from "@/actions/vendor-bill.actions";
 import { reportSystemFailure } from "@/lib/ops-alert";
@@ -21,6 +21,9 @@ const BENIGN_REASONS = new Set([
   "zero-total",
   "non-positive-amount",
   "accounts-missing", // finance mid-seed / chart incomplete — not a real posting failure
+  // Lost a race with a concurrent invoice change (e.g. a quote revision) and
+  // posted nothing; the next sweep posts the invoice's current total.
+  RETRY_REASON,
 ]);
 
 const RECEIVABLE = "RECEIVABLE" as Prisma.FinJournalEntryWhereInput["sourceModule"];
