@@ -71,9 +71,12 @@ export async function createQuoteShareLink(
       venueId: true,
       shareLinkToken: true,
       bookingId: true,
+      supersededById: true,
     },
   });
   if (!q) return { success: false, error: "Quotation not found." };
+  if (q.supersededById)
+    return { success: false, error: "A newer version of this quote exists. Share the latest version." };
   if (!isBookableQuote(q.status, q.bookingId))
     return { success: false, error: "Approve the quotation before sharing a tracked link." };
 

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Calculator, Loader2, Plus, Save, Send, Trash2 } from "lucide-react";
+import { Calculator, Loader2, Lock, PencilLine, Plus, Save, Send, Trash2, X } from "lucide-react";
 import { getDateDemand, type DateDemandResult } from "@/actions/date-demand.actions";
 import { DateDemandBanner } from "./date-demand-banner";
 
@@ -24,6 +24,8 @@ import {
   type QuotationMeta,
 } from "@/actions/sales-quotation.actions";
 import { getQuotePackageOptions } from "@/actions/quote-packages.actions";
+import { reviseSalesQuotation } from "@/actions/quote-revision.actions";
+import { MIN_REVISION_REASON_LENGTH } from "@/lib/sales/quote-revision";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -93,15 +95,33 @@ export interface QuotationInitial {
   meta: QuotationMeta;
 }
 
+/**
+ * Edit-in-place mode for an APPROVED / SENT / BOOKED quote (quotes:revise).
+ * The same editor, but saving writes a revision with a required reason
+ * instead of a draft, and a booked quote's date / hall / slot are locked.
+ */
+export interface QuotationReviseMode {
+  /** The quote has a booked slot: event date, hall and time slot are locked. */
+  hasBooking: boolean;
+  /** The quote has an invoice that the edit will update. */
+  hasInvoice: boolean;
+  onCancel: () => void;
+}
+
 interface Props {
   leads: LeadOpt[];
   venues: VenueOpt[];
   initial?: QuotationInitial;
+  revise?: QuotationReviseMode;
 }
 
-export function QuotationCalculator({ leads, venues, initial }: Props) {
+export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
+  const [reason, setReason] = useState("");
+  const isRevise = !!revise && !!initial?.id;
+  // A booked quote's date, hall and slot belong to the booking.
+  const placementLocked = isRevise && !!revise?.hasBooking;
 
   // ---- Customer / context ----
   const [leadId, setLeadId] = useState(initial?.meta.leadId ?? "");
@@ -294,8 +314,20 @@ export function QuotationCalculator({ leads, venues, initial }: Props) {
   const chosenRate =
     venueRates.find((r) => r.id === taxSlabId) ??
     (venueRates.length === 1 ? venueRates[0] : venueRates.find((r) => r.isDefault) ?? null);
-  const mustPickRate = venueRates.length > 1 && !chosenRate;
-  const effectiveTaxRate = chosenRate ? slabTotal(chosenRate) / 100 : undefined;
+  // Editing an approved quote keeps the GST rate it was approved with until
+  // someone changes the hall or picks a rate — the server applies the same rule.
+  const frozenTaxRate = initial?.input.taxRate;
+  const keepFrozenTax =
+    isRevise &&
+    frozenTaxRate != null &&
+    venueId === (initial?.meta.venueId ?? "") &&
+    taxSlabId === (initial?.meta.taxSlabId ?? "");
+  const mustPickRate = !keepFrozenTax && venueRates.length > 1 && !chosenRate;
+  const effectiveTaxRate = keepFrozenTax
+    ? frozenTaxRate
+    : chosenRate
+      ? slabTotal(chosenRate) / 100
+      : undefined;
 
   const result = useMemo(
     () => computeQuotation(effectiveTaxRate != null ? { ...input, taxRate: effectiveTaxRate } : input),
@@ -317,7 +349,7 @@ export function QuotationCalculator({ leads, venues, initial }: Props) {
     clientName, clientPhone, clientEmail, clientAddress, occasion,
     eventDate: eventDate || null, timeSlot, notes,
     leadId: leadId || null, venueId: venueId || null,
-    taxSlabId: chosenRate?.id ?? null,
+    taxSlabId: keepFrozenTax ? initial?.meta.taxSlabId ?? null : chosenRate?.id ?? null,
     contactId: leads.find((l) => l.id === leadId)?.contactId ?? null,
   };
 
@@ -330,6 +362,37 @@ export function QuotationCalculator({ leads, venues, initial }: Props) {
       if (lead.clientPhone && !clientPhone) setClientPhone(lead.clientPhone);
       if (lead.clientEmail && !clientEmail) setClientEmail(lead.clientEmail);
       if (lead.clientAddress && !clientAddress) setClientAddress(lead.clientAddress);
+    }
+  }
+
+  async function saveRevision() {
+    if (!initial?.id) return;
+    const why = reason.trim();
+    if (why.length < MIN_REVISION_REASON_LENGTH) {
+      toast.error("Write a short reason for the change before saving.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await reviseSalesQuotation(initial.id, input, why, meta);
+      if (!res.success) {
+        toast.error(res.error);
+        return;
+      }
+      const d = res.data;
+      if (d.invoiceSyncStatus === "FAILED") {
+        toast.warning(`Quote saved (revision ${d.revisionNo}), but the invoice wasn't updated: ${d.invoiceSyncNote}`);
+      } else {
+        toast.success(
+          d.invoiceSyncStatus === "SYNCED"
+            ? `Quote updated (revision ${d.revisionNo}). ${d.invoiceSyncNote}`
+            : `Quote updated (revision ${d.revisionNo}).`
+        );
+      }
+      revise?.onCancel();
+      router.refresh();
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -380,7 +443,7 @@ export function QuotationCalculator({ leads, venues, initial }: Props) {
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <div className={field}>
               <Label>Link to Lead (optional)</Label>
-              <Select value={leadId || NONE} onValueChange={onPickLead}>
+              <Select value={leadId || NONE} onValueChange={onPickLead} disabled={isRevise}>
                 <SelectTrigger><SelectValue placeholder="No lead" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>No lead</SelectItem>
@@ -391,8 +454,8 @@ export function QuotationCalculator({ leads, venues, initial }: Props) {
               </Select>
             </div>
             <div className={field}>
-              <Label>Hall / Venue</Label>
-              <Select value={venueId || NONE} onValueChange={(v) => setVenueId(v === NONE ? "" : v)}>
+              <Label>Hall / Venue{placementLocked && <Lock className="ml-1 inline size-3 text-muted-foreground" />}</Label>
+              <Select value={venueId || NONE} onValueChange={(v) => setVenueId(v === NONE ? "" : v)} disabled={placementLocked}>
                 <SelectTrigger><SelectValue placeholder="Select venue" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>—</SelectItem>
@@ -444,7 +507,9 @@ export function QuotationCalculator({ leads, venues, initial }: Props) {
                 >
                   {mustPickRate
                     ? "This property charges more than one rate. Pick one before sending for approval."
-                    : "From the property type. Change it here if this event is charged differently."}
+                    : keepFrozenTax && frozenTaxRate != null
+                      ? `Kept at ${pct(frozenTaxRate)}, the rate this quote was approved with. Pick a rate to change it.`
+                      : "From the property type. Change it here if this event is charged differently."}
                 </p>
               </div>
             )}
@@ -474,12 +539,12 @@ export function QuotationCalculator({ leads, venues, initial }: Props) {
               <Input value={occasion} onChange={(e) => setOccasion(e.target.value)} placeholder="Baby shower, Birthday..." />
             </div>
             <div className={field}>
-              <Label>Event Date</Label>
-              <Input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+              <Label>Event Date{placementLocked && <Lock className="ml-1 inline size-3 text-muted-foreground" />}</Label>
+              <Input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} disabled={placementLocked} />
             </div>
             <div className={field}>
-              <Label>Time Slot</Label>
-              <Select value={timeSlot || NONE} onValueChange={(v) => setTimeSlot(v === NONE ? "" : v)}>
+              <Label>Time Slot{placementLocked && <Lock className="ml-1 inline size-3 text-muted-foreground" />}</Label>
+              <Select value={timeSlot || NONE} onValueChange={(v) => setTimeSlot(v === NONE ? "" : v)} disabled={placementLocked}>
                 <SelectTrigger><SelectValue placeholder="Select slot" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>—</SelectItem>
@@ -493,6 +558,11 @@ export function QuotationCalculator({ leads, venues, initial }: Props) {
               <Label>Guest Count *</Label>
               <Input type="number" min={1} value={guestCount} onChange={(e) => setGuestCount(e.target.value)} placeholder="e.g. 120" />
             </div>
+            {placementLocked && (
+              <p className="sm:col-span-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-meta text-muted-foreground">
+                The slot is booked, so the hall, event date and time slot are locked. To change them, move the booking first.
+              </p>
+            )}
           </CardContent>
         </Card>
 
@@ -905,15 +975,53 @@ export function QuotationCalculator({ leads, venues, initial }: Props) {
           </CardContent>
         </Card>
 
-        <div className="flex flex-col gap-2">
-          <Button onClick={() => save(true)} disabled={saving}>
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            Save & Submit for Approval
-          </Button>
-          <Button variant="outline" onClick={() => save(false)} disabled={saving}>
-            <Save className="h-4 w-4" /> Save Draft
-          </Button>
-        </div>
+        {isRevise ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <PencilLine className="h-4 w-4" /> Save changes
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="revision-reason">
+                  Reason for change <span className="text-destructive">*</span>
+                </Label>
+                <Textarea
+                  id="revision-reason"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  rows={3}
+                  placeholder="e.g. Customer confirmed 350 guests on call; veg buffet rate revised"
+                />
+              </div>
+              <p className="rounded-md bg-amber-50 px-2.5 py-1.5 text-meta text-amber-800 ring-1 ring-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-800/50">
+                {revise?.hasInvoice
+                  ? "Linked invoice will be updated. If the customer has already paid, the difference is spread over the unpaid instalments; the total can't go below what has been paid."
+                  : "The quote is changed in place and keeps its approval. The change is recorded in its revision history."}
+              </p>
+              <div className="flex flex-col gap-2">
+                <Button onClick={saveRevision} disabled={saving || reason.trim().length < MIN_REVISION_REASON_LENGTH}>
+                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  Save changes
+                </Button>
+                <Button variant="outline" onClick={() => revise?.onCancel()} disabled={saving}>
+                  <X className="h-4 w-4" /> Cancel
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <Button onClick={() => save(true)} disabled={saving}>
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              Save & Submit for Approval
+            </Button>
+            <Button variant="outline" onClick={() => save(false)} disabled={saving}>
+              <Save className="h-4 w-4" /> Save Draft
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

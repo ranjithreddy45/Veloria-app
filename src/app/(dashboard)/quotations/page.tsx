@@ -13,6 +13,8 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { visibleActions } from "@/lib/permission-claims";
 import { hasPermission } from "@/lib/permissions";
 import { formatINR } from "@/lib/utils";
+import { prisma } from "@/lib/prisma";
+import { legacyReplacedQuoteNumbers, quotedValue } from "@/lib/sales/quote-revision";
 import { QuotationsTable, type QuotationListRow } from "./_components/quotations-table";
 
 export const metadata: Metadata = { title: "Quotations" };
@@ -25,11 +27,31 @@ export default async function QuotationsPage() {
   const total = rows.length;
   const pending = rows.filter((r) => r.status === "PENDING_APPROVAL").length;
   const accepted = rows.filter(
-    (r) => r.status === "APPROVED" || r.status === "SENT"
+    (r) => (r.status === "APPROVED" || r.status === "SENT") && !r.supersededById
   ).length;
-  const pipelineValue = rows
-    .filter((r) => r.status !== "REJECTED")
-    .reduce((s, r) => s + Number(r.grandTotal || 0), 0);
+  // Quoted value counts each event ONCE (lib/sales/quote-revision.ts
+  // quotedValue): only quotes actually issued to customers (approved, sent or
+  // booked); a quote replaced by a newer version is out, including copies made
+  // with "New version" before replacements were tracked (found through the
+  // "<new> from <old>" note every copy carries); a Good-Better-Best set counts
+  // one option. Summing every row used to show ₹10k + ₹10k = ₹20k for one event.
+  const versionNotes = res.success
+    ? await prisma.salesQuotationTransition
+        .findMany({
+          where: { fromStatus: null, note: { contains: " from VG-Q-" } },
+          select: { note: true },
+        })
+        .then((t) => t.map((x) => x.note))
+        .catch(() => [] as (string | null)[])
+    : [];
+  const legacyReplaced = legacyReplacedQuoteNumbers(
+    versionNotes,
+    new Map(rows.map((r) => [r.quoteNumber, r.status]))
+  );
+  const { total: pipelineValue, count: quotedEvents } = quotedValue(
+    rows.map((r) => ({ ...r, grandTotal: Number(r.grandTotal || 0) })),
+    legacyReplaced
+  );
 
   // The page's one action: its create, shown only to someone who can save a
   // quotation (/quotations/new saves through createSalesQuotation, which
@@ -95,7 +117,7 @@ export default async function QuotationsPage() {
             value={formatINR(pipelineValue)}
             accent="indigo"
             icon={<IndianRupeeIcon className="size-4" />}
-            sub="Excludes rejected"
+            sub={`${quotedEvents} issued quote${quotedEvents === 1 ? "" : "s"} · latest versions only`}
           />
         </div>
       )}

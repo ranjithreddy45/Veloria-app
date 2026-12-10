@@ -9,6 +9,7 @@ import { checkAvailability, createBooking } from "@/actions/booking.actions";
 import { maybeConfirmBookingOnPayment } from "@/lib/sales/confirm-booking";
 import { updateLeadStatus } from "@/actions/lead.actions";
 import { updateDeal } from "@/actions/pipeline.actions";
+import { syncVendorBillsFromQuotation } from "@/lib/finance/vendor-payables";
 import { BOOKABLE_SLOTS, SLOT_LABEL, plannerSlotToEnum, type TimeSlotEnum } from "@/lib/sales/slot";
 import {
   BOOKING_ADVANCE_PCT,
@@ -123,6 +124,9 @@ export async function blockSlotFromQuotation(
   if (!isBookableQuote(q.status, q.bookingId))
     return { success: false, error: "Only an approved quotation can block a slot." };
   if (q.bookingId) return { success: false, error: "This quotation already has a booked slot." };
+  // One event, one live quote: a copy replaced by a newer version can't book.
+  if (q.supersededById)
+    return { success: false, error: "A newer version of this quote exists. Block the slot from the latest version." };
   if (!opts.venueId) return { success: false, error: "Select a venue to block." };
 
   // Advance-payment gate, two tiers:
@@ -186,6 +190,12 @@ export async function blockSlotFromQuotation(
     where: {
       id: quotationId,
       bookingId: null,
+      supersededById: null,
+      // The booking below is built from `q` (total, date, client): an in-place
+      // edit that landed after we read it must fail the claim, not be booked
+      // at the pre-edit figures. (reviseSalesQuotation, in turn, refuses while
+      // this claim is fresh.)
+      revisionCount: q.revisionCount,
       status: { in: ["APPROVED", "SENT", "CONVERTED"] },
       OR: [{ slotBlockedAt: null }, { slotBlockedAt: { lt: staleBefore } }],
     },
@@ -295,26 +305,59 @@ export async function blockSlotFromQuotation(
   // Link the booking to the quotation. If this fails the HOLD booking would be
   // orphaned (blocking the slot with nothing pointing at it), so cancel it and
   // surface the error rather than leaving a ghost hold.
+  // The link and its history entry commit together (a link without the entry,
+  // or the reverse, would misreport when the slot was blocked).
+  const bookingNumber = res.data.bookingNumber ?? bookingId;
   try {
-    await prisma.salesQuotation.update({
-      where: { id: quotationId },
-      // The quote is now converted into a booking.
-      data: { bookingId, venueId: opts.venueId, slotBlockedAt: new Date(), status: "CONVERTED" },
-    });
-    await prisma.salesQuotationTransition.create({
-      data: {
-        quotationId,
-        fromStatus: q.status,
-        toStatus: "CONVERTED",
-        actorId: user.id,
-        note: `Slot blocked — ${SLOT_LABEL[timeSlot]} on ${date.toLocaleDateString("en-IN")} (booking ${res.data.bookingNumber ?? bookingId})`,
-      },
-    });
+    await prisma.$transaction([
+      prisma.salesQuotation.update({
+        where: { id: quotationId },
+        // The quote is now converted into a booking.
+        data: { bookingId, venueId: opts.venueId, slotBlockedAt: new Date(), status: "CONVERTED" },
+      }),
+      prisma.salesQuotationTransition.create({
+        data: {
+          quotationId,
+          fromStatus: q.status,
+          toStatus: "CONVERTED",
+          actorId: user.id,
+          note: `Slot blocked — ${SLOT_LABEL[timeSlot]} on ${date.toLocaleDateString("en-IN", { timeZone: "UTC" })} (booking ${bookingNumber})`,
+        },
+      }),
+    ]);
   } catch (e) {
     await prisma.booking.update({ where: { id: bookingId }, data: { status: "CANCELLED" } }).catch(() => {});
     await releaseClaim();
     console.error("[BLOCK_SLOT_LINK_ERROR]", e);
     return { success: false, error: "Could not finalize the slot block — please try again." };
+  }
+
+  // Vendor payment entries are created now that the slot is held (owner's
+  // rule: before this the quote only previews them). Deliberately AFTER the
+  // booking commits, in its own transaction: the slot is the customer's and
+  // money has usually been taken, so a vendor-catalogue problem (say a package
+  // with no vendor price) must not cancel the booking. The sync is idempotent
+  // and runs again on every quote edit; a failure is logged and written to the
+  // quote's history so Finance can see it.
+  try {
+    const vendor = await prisma.$transaction(
+      (tx) => syncVendorBillsFromQuotation(tx, { quotationId, actorId: user.id }),
+      { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 }
+    );
+    if (vendor.notes?.length) console.info("[BLOCK_SLOT_VENDOR_BILLS]", quotationId, vendor.notes.join(" | "));
+  } catch (e) {
+    console.error("[BLOCK_SLOT_VENDOR_BILLS_ERROR]", quotationId, e instanceof Error ? e.message : e);
+    await prisma.salesQuotationTransition
+      .create({
+        data: {
+          quotationId,
+          fromStatus: "CONVERTED",
+          toStatus: "CONVERTED",
+          actorId: user.id,
+          note: "Vendor payment entries could not be created at slot block — they will be created on the next quote edit, or ask Finance to check Vendor Payments.",
+        },
+      })
+      .catch(() => {});
   }
 
   // Proforma-first flow: if the advance invoice was already raised (and likely
@@ -334,7 +377,7 @@ export async function blockSlotFromQuotation(
     userId: user.id,
     type: "BOOKING_CREATED",
     title: "Slot blocked",
-    message: `Slot held for ${q.clientName ?? "the customer"} — ${SLOT_LABEL[timeSlot]} on ${date.toLocaleDateString("en-IN")}.`,
+    message: `Slot held for ${q.clientName ?? "the customer"} — ${SLOT_LABEL[timeSlot]} on ${date.toLocaleDateString("en-IN", { timeZone: "UTC" })}.`,
     actionUrl: `/bookings/${bookingId}`,
   });
 
@@ -342,6 +385,7 @@ export async function blockSlotFromQuotation(
   await syncLeadFromQuotation(q.leadId, q.grandTotal);
 
   revalidatePath(`/quotations/${quotationId}`);
+  revalidatePath("/payouts/vendor-payments");
   revalidatePath("/availability");
   if (q.leadId) revalidatePath(`/leads/${q.leadId}`);
   return { success: true, data: { bookingId } };

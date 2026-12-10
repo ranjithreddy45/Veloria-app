@@ -144,9 +144,12 @@ export async function createTierGroup(
       venueId: true,
       notes: true,
       tierLabel: true,
+      supersededById: true,
     },
   });
   if (!base) return { success: false, error: "Base quotation not found." };
+  if (base.supersededById)
+    return { success: false, error: "A newer version of this quote exists. Build tiers from the latest version." };
   if (base.status !== "APPROVED" && base.status !== "SENT")
     return { success: false, error: "Only an approved or sent quotation can seed a tier group." };
   if (base.tierLabel)

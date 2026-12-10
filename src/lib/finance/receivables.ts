@@ -314,3 +314,165 @@ export async function postPaymentReceived(paymentId: string, byId?: string): Pro
     return { posted: false, reason: e instanceof Error ? e.message : "post-failed" };
   }
 }
+
+// ------------------------------------------------------------
+// Quotation revisions — invoice total changed after revenue was recognised.
+// ------------------------------------------------------------
+
+/** sourceRefId of the adjustment entry for one quotation revision of an invoice. */
+export function invoiceRevisionRef(invoiceId: string, revisionNo: number): string {
+  return `${invoiceId}:quote-rev:${revisionNo}`;
+}
+
+export interface InvoiceMoneySnapshot {
+  totalAmount: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+}
+
+/**
+ * Post the GL ADJUSTMENT for an invoice whose total changed because its
+ * quotation was revised in place. Runs inside the CALLER's transaction so the
+ * invoice update and its journal commit (or roll back) together.
+ *
+ * Only acts when the invoice's revenue entry is live (POSTED, not reversed).
+ * If it hasn't been posted yet there is nothing to adjust: postInvoiceIssued
+ * (real-time or the gl-reconcile sweep) reads the invoice's CURRENT figures and
+ * will post the full updated amount.
+ *
+ * The delta is split exactly like the issue entry:
+ *   increase:  Dr Accounts Receivable  /  Cr Revenue, Cr GST Output
+ *   decrease:  Dr Revenue, Dr GST Output  /  Cr Accounts Receivable
+ * (each line takes its own side from the sign of its own delta, so a GST-rate
+ * change that moves revenue and GST in opposite directions still balances).
+ * Revenue delta = total delta − GST delta, so the entry always balances.
+ *
+ * Idempotent per (invoice, revision) via its own sourceRefId — deliberately NOT
+ * the invoice id, so postInvoiceIssued's "already posted" check, the
+ * gl-reconcile sweep and reverseReceivableEntry(invoiceId) keep seeing only the
+ * original issue entry.
+ *
+ * Returns {posted:false, reason} for the benign skips; THROWS when the books are
+ * in use and the adjustment can't be posted (closed period, missing accounts
+ * while the issue entry exists, unbalanced) — the caller's transaction must roll
+ * back rather than leave the invoice and the ledger disagreeing.
+ */
+export async function postInvoiceRevisionAdjustment(
+  tx: Tx,
+  args: {
+    invoiceId: string;
+    invoiceNumber: string;
+    revisionNo: number;
+    before: InvoiceMoneySnapshot;
+    after: InvoiceMoneySnapshot;
+    byId?: string | null;
+  },
+): Promise<BridgeResult> {
+  const accountCount = await tx.finAccount.count();
+  if (accountCount === 0) return { posted: false, reason: "not-seeded" };
+
+  // Only adjust a LIVE issue entry. (postInvoiceIssued's own alreadyPosted check
+  // counts a REVERSED entry too, so it would never re-post one; adjusting a
+  // reversed entry would leave a stray AR/revenue movement, so skip that too.)
+  const issue = await tx.finJournalEntry.findFirst({
+    where: { sourceModule: "RECEIVABLE", sourceRefId: args.invoiceId, status: "POSTED", reversalOfId: null },
+    select: { id: true },
+  });
+  if (!issue) {
+    const anyEntry = await tx.finJournalEntry.findFirst({
+      where: { sourceModule: "RECEIVABLE", sourceRefId: args.invoiceId },
+      select: { id: true },
+    });
+    return { posted: false, reason: anyEntry ? "issue-entry-reversed" : "issue-not-posted" };
+  }
+
+  const ref = invoiceRevisionRef(args.invoiceId, args.revisionNo);
+  const done = await tx.finJournalEntry.findFirst({
+    where: { sourceModule: "RECEIVABLE", sourceRefId: ref },
+    select: { id: true },
+  });
+  if (done) return { posted: false, reason: "already-posted" };
+
+  const p = (n: number) => Math.round(n * 100);
+  const gstP = (s: InvoiceMoneySnapshot) => p(s.cgstAmount) + p(s.sgstAmount) + p(s.igstAmount);
+  const totalDeltaP = p(args.after.totalAmount) - p(args.before.totalAmount);
+  const gstDeltaP = gstP(args.after) - gstP(args.before);
+  const revenueDeltaP = totalDeltaP - gstDeltaP;
+  if (totalDeltaP === 0 && gstDeltaP === 0) return { posted: false, reason: "zero-delta" };
+
+  const [arId, revId, gstId] = await Promise.all([
+    accountId(tx, FIN_ACCOUNT_CODES.debtors),
+    accountId(tx, FIN_ACCOUNT_CODES.venueRental),
+    accountId(tx, FIN_ACCOUNT_CODES.gstOutput),
+  ]);
+  if (!arId || !revId || !gstId) {
+    throw new Error(
+      "The ledger is missing the Receivables, Revenue or GST Output account, so the invoice change can't be posted. Fix the chart of accounts and try again.",
+    );
+  }
+
+  const label = `Quote revision ${args.revisionNo} — invoice ${args.invoiceNumber}`;
+  const r = (paise: number) => Math.abs(paise) / 100;
+  const lines: JournalLineInput[] = [];
+  // AR is an asset: an increase is a debit.
+  if (totalDeltaP > 0) lines.push({ accountId: arId, debit: r(totalDeltaP), narration: label });
+  if (totalDeltaP < 0) lines.push({ accountId: arId, credit: r(totalDeltaP), narration: label });
+  // Revenue and GST output are credit-normal: an increase is a credit.
+  if (revenueDeltaP > 0) lines.push({ accountId: revId, credit: r(revenueDeltaP), narration: "Event revenue (revision)" });
+  if (revenueDeltaP < 0) lines.push({ accountId: revId, debit: r(revenueDeltaP), narration: "Event revenue (revision)" });
+  if (gstDeltaP > 0) lines.push({ accountId: gstId, credit: r(gstDeltaP), narration: "GST output (revision)" });
+  if (gstDeltaP < 0) lines.push({ accountId: gstId, debit: r(gstDeltaP), narration: "GST output (revision)" });
+
+  const res = await postWithinTx(tx, {
+    date: new Date(),
+    narration: `Adjustment — ${label}`,
+    sourceModule: "RECEIVABLE",
+    sourceRefId: ref,
+    createdById: args.byId ?? null,
+    lines,
+  });
+  return { posted: true, entryId: res.id, entryNo: res.entryNo };
+}
+
+/**
+ * Reverse every live quotation-revision adjustment posted against an invoice
+ * (see postInvoiceRevisionAdjustment). Cancelling an invoice reverses its issue
+ * entry via reverseReceivableEntry(invoiceId); call this alongside it so the
+ * revision deltas are unwound too. Idempotent: already-reversed entries and
+ * reversal entries are skipped.
+ */
+export async function reverseInvoiceRevisionAdjustments(
+  invoiceId: string,
+  reason: string,
+  byId?: string,
+): Promise<ReversalOutcome> {
+  try {
+    const accountCount = await prisma.finAccount.count();
+    if (accountCount === 0) return { ok: true, reversed: false };
+    const live = await prisma.finJournalEntry.findMany({
+      where: {
+        sourceModule: "RECEIVABLE",
+        sourceRefId: { startsWith: `${invoiceId}:quote-rev:` },
+        status: "POSTED",
+        reversalOfId: null,
+      },
+      select: { id: true },
+      orderBy: { createdAt: "asc" },
+    });
+    let reversed = false;
+    for (const e of live) {
+      try {
+        await reverseJournalEntry(e.id, reason, byId);
+        reversed = true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        if (/already reversed|Only a posted entry/i.test(msg)) continue;
+        throw err;
+      }
+    }
+    return { ok: true, reversed };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "GL reversal failed" };
+  }
+}

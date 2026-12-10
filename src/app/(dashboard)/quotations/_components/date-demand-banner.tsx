@@ -70,7 +70,7 @@ export function DateDemandBanner({
       {belowFloor && (
         <p className="text-destructive flex items-start gap-1.5 text-xs font-medium">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-          Below the recommended floor for this date — you're leaving about {inr(shortfall)} on the table. Raise the price.
+          Below the recommended floor for this date — you&apos;re leaving about {inr(shortfall)} on the table. Raise the price.
         </p>
       )}
       {discountingPeak && (

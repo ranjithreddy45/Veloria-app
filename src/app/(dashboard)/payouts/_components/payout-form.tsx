@@ -93,8 +93,8 @@ export function PayoutForm({ vendors, bookings, bills = [] }: PayoutFormProps) {
   const router = useRouter();
   const [isPending, setIsPending] = React.useState(false);
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const form = useForm<CreatePayoutInput>({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(createPayoutSchema) as any,
     defaultValues: {
       amount: undefined,

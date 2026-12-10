@@ -19,6 +19,7 @@ import { invoiceSentEmail } from "@/lib/email-templates/invoice-sent";
 import { format } from "date-fns";
 import { maybeConfirmBookingOnPayment } from "@/lib/sales/confirm-booking";
 import { draftInvoiceRights, mayDeleteDraft, mayEditDraft } from "@/lib/payments/draft-invoice-access";
+import { invoiceStatusForAmounts } from "@/lib/finance/quote-invoice-figures";
 
 // ============================================================
 // Helper: Generate Invoice Number (INV-YYYY-NNNN)
@@ -926,17 +927,9 @@ export async function adjustInvoiceAmounts(
       };
 
     const balanceDue = Math.round((newTotal - newPaid) * 100) / 100;
-    // Status follows the money for issued invoices; drafts stay drafts.
-    const nextStatus =
-      inv.status === "DRAFT"
-        ? "DRAFT"
-        : balanceDue <= 0 && newTotal > 0
-          ? "PAID"
-          : newPaid > 0
-            ? "PARTIALLY_PAID"
-            : inv.status === "PAID" || inv.status === "PARTIALLY_PAID"
-              ? "SENT"
-              : inv.status;
+    // Status follows the money for issued invoices; drafts stay drafts. Shared
+    // with the quotation-revision invoice sync so both follow one rule.
+    const nextStatus = invoiceStatusForAmounts(inv.status, newTotal, newPaid);
 
     const stamp = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
     const auditLine = `Amounts corrected on ${stamp} by ${session.user.name ?? "staff"}: total ₹${Number(inv.totalAmount)} → ₹${newTotal}, paid ₹${Number(inv.paidAmount)} → ₹${newPaid}. Reason: ${reason}`;
@@ -947,7 +940,7 @@ export async function adjustInvoiceAmounts(
         totalAmount: newTotal,
         paidAmount: newPaid,
         balanceDue,
-        status: nextStatus as never,
+        status: nextStatus,
         notes: [inv.notes, auditLine].filter(Boolean).join("\n"),
       },
     });

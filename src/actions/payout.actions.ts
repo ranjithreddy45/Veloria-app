@@ -12,10 +12,14 @@ import type { PayoutStatus } from "@prisma/client";
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { notify } from "@/lib/notify";
-import { reportSystemFailure } from "@/lib/ops-alert";
 import { after } from "next/server";
+import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
-import { postPayoutPaid, findDuplicatePayouts } from "@/lib/finance/payables";
+import { findDuplicatePayouts } from "@/lib/finance/payables";
+import { postPayoutPaidWithAlerts } from "@/lib/finance/vendor-payables";
+import { checkPaymentDetails } from "@/lib/finance/vendor-payables-plan";
+import { isSafeReceiptUrl } from "@/lib/sales/receipt";
+import { readFileValueAsDataUrl, storeIncomingFile } from "@/lib/storage/data-url";
 
 // ============================================================
 // Generate Reference Number
@@ -73,9 +77,11 @@ export async function getPayouts(params?: {
       orderBy: { createdAt: "desc" },
     });
 
+    // The proof file can be a multi-MB data-URL (object storage off): never ship
+    // it in the list — the detail page fetches it on demand (getPayoutProof).
     return {
       success: true as const,
-      data: serialize(payouts),
+      data: serialize(payouts.map((p) => ({ ...p, proofUrl: null, hasProof: !!p.proofUrl }))),
     };
   } catch (error) {
     console.error("[GET_PAYOUTS_ERROR]", error);
@@ -135,7 +141,27 @@ export async function getPayoutById(id: string) {
       return { success: false as const, error: "Payout not found" };
     }
 
-    return { success: true as const, data: serialize(payout) };
+    // Who approved / recorded it, by name; the proof file itself is fetched on
+    // demand (getPayoutProof) rather than shipped with every page view.
+    const peopleIds = [payout.approvedById, payout.recordedById].filter((x): x is string => !!x);
+    const people = peopleIds.length
+      ? await prisma.user.findMany({ where: { id: { in: peopleIds } }, select: { id: true, name: true, email: true } })
+      : [];
+    const nameOf = (uid: string | null) => {
+      const p = uid ? people.find((x) => x.id === uid) : undefined;
+      return p ? p.name || p.email : null;
+    };
+
+    return {
+      success: true as const,
+      data: serialize({
+        ...payout,
+        proofUrl: null,
+        hasProof: !!payout.proofUrl,
+        approvedByName: nameOf(payout.approvedById),
+        recordedByName: nameOf(payout.recordedById),
+      }),
+    };
   } catch (error) {
     console.error("[GET_PAYOUT_BY_ID_ERROR]", error);
     return { success: false as const, error: "Failed to fetch payout" };
@@ -210,6 +236,12 @@ export async function createPayout(data: CreatePayoutInput) {
         },
       });
       if (!bill) return { success: false as const, error: "Selected bill does not exist" };
+      // An advance sits in Advances-to-Vendors (1300) and is later netted into a
+      // bill. Linking one straight to a bill would count it twice on that bill:
+      // once as a paid payout, and again when it's netted.
+      if (payoutData.type === "VENDOR_PAYMENT" && payoutData.isAdvance) {
+        return { success: false as const, error: "An advance can't be linked to a bill. Untick \"advance\" to pay this bill, or remove the bill to pay an advance." };
+      }
       if (bill.status !== "APPROVED") return { success: false as const, error: "Only an approved bill can be paid." };
       if (vendorId && bill.vendorId !== vendorId) return { success: false as const, error: "That bill belongs to a different vendor." };
       billVendorId = bill.vendorId;
@@ -375,7 +407,19 @@ export async function approvePayout(id: string) {
 // Mark Payout as Paid
 // ============================================================
 
-export async function markPayoutPaid(id: string) {
+/**
+ * Optional details of the real transfer. When given they are validated and
+ * stored on the payout (date, mode, UTR — required unless cash — and proof).
+ * The GL posting is unchanged (Dr payable / Cr Bank via postPayoutPaid).
+ */
+export type MarkPayoutPaidDetails = {
+  paidOn?: string; // YYYY-MM-DD, India date
+  paymentMode?: string; // one of PAYMENT_MODES
+  transactionRef?: string; // UTR / cheque no. / UPI ref
+  proofUrl?: string; // data-URL or https link
+};
+
+export async function markPayoutPaid(id: string, details?: MarkPayoutPaidDetails) {
   try {
     const session = await auth();
     if (!session?.user?.id) {
@@ -385,6 +429,7 @@ export async function markPayoutPaid(id: string) {
     if (!hasPermission(session.user.role as string, "payouts:approve")) {
       return { success: false as const, error: "Not authorized to mark payouts as paid" };
     }
+    const actorId = session.user.id as string;
 
     const existing = await prisma.payout.findUnique({ where: { id } });
     if (!existing) {
@@ -398,65 +443,95 @@ export async function markPayoutPaid(id: string) {
       };
     }
 
-    const payout = await prisma.payout.update({
-      where: { id },
-      data: {
-        status: "PAID",
-        paidAt: new Date(),
+    // Payment details, when the caller sends them (the payout page always does).
+    const hasDetails = !!details && Object.values(details).some((v) => typeof v === "string" && v.trim() !== "");
+    let paymentData: {
+      paidOn: Date;
+      paymentMode: string;
+      transactionRef: string | null;
+      proofUrl: string | null;
+      recordedById: string;
+    } | null = null;
+    if (hasDetails) {
+      const checked = checkPaymentDetails(details ?? {});
+      if (!checked.ok) return { success: false as const, error: checked.error };
+      const proof = details?.proofUrl?.trim() || null;
+      if (proof && !isSafeReceiptUrl(proof)) {
+        return { success: false as const, error: "The proof must be an image or PDF." };
+      }
+      paymentData = {
+        paidOn: checked.paidOn,
+        paymentMode: checked.paymentMode,
+        transactionRef: checked.transactionRef,
+        proofUrl: proof ? await storeIncomingFile(proof, { prefix: "finance/payouts", ownerType: "Payout", ownerId: id, createdById: actorId }) : null,
+        recordedById: actorId,
+      };
+    }
+
+    // Flip to PAID atomically, and never let a bill-linked payout pay more than
+    // the bill still owes (another payment may have landed since it was raised).
+    const payout = await prisma.$transaction(
+      async (tx) => {
+        const fresh = await tx.payout.findUnique({ where: { id }, select: { status: true, amount: true, billId: true, vendorId: true } });
+        if (!fresh || fresh.status !== "APPROVED") throw new PayoutError("This payout was just updated by someone else — refresh and try again.");
+        if (fresh.billId) {
+          const bill = await tx.vendorBill.findUnique({
+            where: { id: fresh.billId },
+            select: { billNumber: true, status: true, vendorId: true, amount: true, nettedAdvanceAmount: true, payouts: { select: { amount: true, status: true } } },
+          });
+          if (bill) {
+            // The bill may have changed since this payout was raised: a quote
+            // revision can cancel it (line removed — its accrual reversed) or move
+            // it to another vendor. Paying it then would debit Accounts Payable
+            // for nothing owed, or pay the wrong vendor.
+            if (bill.status !== "APPROVED") {
+              throw new PayoutError(
+                `Bill ${bill.billNumber} is ${bill.status === "CANCELLED" ? "cancelled" : "not approved"}, so this payout can't be paid against it. Cancel this payout.`,
+              );
+            }
+            if (fresh.vendorId && bill.vendorId !== fresh.vendorId) {
+              throw new PayoutError(`Bill ${bill.billNumber} now belongs to a different vendor, so this payout can't be paid against it. Cancel this payout.`);
+            }
+            const paid = bill.payouts.filter((p) => p.status === "PAID").reduce((s, p) => s + Number(p.amount), 0);
+            const outstanding = Number(bill.amount) - paid - Number(bill.nettedAdvanceAmount ?? 0);
+            if (Number(fresh.amount) > outstanding + 0.5) {
+              throw new PayoutError(
+                `This would overpay the bill: only ₹${Math.max(0, outstanding).toLocaleString("en-IN", { maximumFractionDigits: 2 })} is still outstanding on it.`,
+              );
+            }
+          }
+        }
+        return tx.payout.update({
+          where: { id },
+          data: {
+            status: "PAID",
+            paidAt: new Date(),
+            ...(paymentData ?? {}),
+          },
+        });
       },
-    });
+      { isolationLevel: "Serializable" },
+    );
 
     logActivity({
-      userId: session.user.id as string,
+      userId: actorId,
       action: "updated",
       entityType: "Payout",
       entityId: id,
-      changes: { status: "PAID" },
+      changes: {
+        status: "PAID",
+        ...(paymentData
+          ? { paidOn: paymentData.paidOn.toISOString().slice(0, 10), paymentMode: paymentData.paymentMode, transactionRef: paymentData.transactionRef, proofAttached: !!paymentData.proofUrl }
+          : {}),
+      },
     });
 
     // Post the disbursement to the General Ledger via after() so it survives a
     // serverless freeze (idempotent; reconcile backstop). Alerts on failure.
-    after(async () => {
-      try {
-        const res = await postPayoutPaid(payout.id, session.user.id as string);
-        // postPayoutPaid never throws — it returns {posted:false,reason} on a
-        // real failure (vs. benign no-ops like "not-seeded"/"already-posted").
-        // Surface only genuine failures so the accounting gap is auditable and
-        // can be retried/investigated, not silently swallowed.
-        const benign = new Set([
-          "not-seeded",
-          "already-posted",
-          "non-positive-amount",
-        ]);
-        if (!res.posted && !benign.has(res.reason)) {
-          console.error("[PAYOUT_GL_POST_ERROR]", payout.id, res.reason);
-          logActivity({
-            userId: session.user.id as string,
-            action: "updated",
-            entityType: "Payout",
-            entityId: payout.id,
-            changes: { glPostingFailed: res.reason },
-          });
-          void reportSystemFailure({
-            area: "GL posting",
-            title: "Vendor payout failed to post",
-            detail: `Payout ${payout.id}: ${res.reason}. AP/cash may be unreconciled.`,
-            actionUrl: "/finance",
-          });
-        }
-      } catch (err) {
-        console.error("[PAYOUT_GL_POST_ERROR]", err);
-        void reportSystemFailure({
-          area: "GL posting",
-          title: "Vendor payout failed to post",
-          detail: `Payout ${payout.id}: ${err instanceof Error ? err.message : "unknown"}. AP/cash may be unreconciled.`,
-          actionUrl: "/finance",
-        });
-      }
-    });
+    after(() => postPayoutPaidWithAlerts(payout.id, actorId));
 
     notify({
-      userId: session.user.id as string,
+      userId: actorId,
       type: "SYSTEM",
       title: "Payout Paid",
       message: `Payout ${payout.referenceNumber} has been marked as paid.`,
@@ -465,11 +540,31 @@ export async function markPayoutPaid(id: string) {
 
     revalidatePath("/payouts");
     revalidatePath(`/payouts/${id}`);
-    return { success: true as const, data: serialize(payout) };
+    revalidatePath("/payouts/vendor-payments");
+    return { success: true as const, data: serialize({ ...payout, proofUrl: null, hasProof: !!payout.proofUrl }) };
   } catch (error) {
+    if (error instanceof PayoutError) return { success: false as const, error: error.message };
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+      return { success: false as const, error: "Someone else updated this payout at the same moment — please try again." };
+    }
     console.error("[MARK_PAYOUT_PAID_ERROR]", error);
     return { success: false as const, error: "Failed to mark payout as paid" };
   }
+}
+
+/** Plain-English refusal raised inside a transaction (rolls it back). */
+class PayoutError extends Error {}
+
+/** The proof file Finance attached when recording a payout paid (as a data-URL). */
+export async function getPayoutProof(id: string) {
+  const session = await auth();
+  if (!session?.user?.id) return { success: false as const, error: "Unauthorized" };
+  if (!hasPermission(session.user.role as string, "payouts:read")) {
+    return { success: false as const, error: "Not authorized to view payouts" };
+  }
+  const p = await prisma.payout.findUnique({ where: { id }, select: { proofUrl: true } });
+  if (!p?.proofUrl) return { success: false as const, error: "No proof was attached to this payment." };
+  return { success: true as const, data: { url: await readFileValueAsDataUrl(p.proofUrl) } };
 }
 
 // ============================================================

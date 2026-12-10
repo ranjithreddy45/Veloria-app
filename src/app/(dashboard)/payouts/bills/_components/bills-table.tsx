@@ -58,6 +58,8 @@ export type BillRow = {
   notes: string | null;
   approvedAt: string | Date | null;
   createdAt: string | Date;
+  /** "QUOTATION" when raised from a booked quote — its amount follows the quote. */
+  source?: string | null;
 };
 
 const inr = new Intl.NumberFormat("en-IN", {
@@ -182,8 +184,14 @@ function EditBillDialog({ bill }: { bill: BillRow }) {
               step="0.01"
               min="0"
               value={amount}
+              disabled={bill.source === "QUOTATION"}
               onChange={(e) => setAmount(e.target.value)}
             />
+            {bill.source === "QUOTATION" && (
+              <p className="text-xs text-muted-foreground">
+                Raised from a quotation — the amount follows the quote&apos;s vendor cost. Revise the quotation to change it.
+              </p>
+            )}
           </div>
           <div className="space-y-2">
             <Label htmlFor="edit-bill-expense">Expense account</Label>

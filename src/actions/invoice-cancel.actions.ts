@@ -21,7 +21,7 @@ import type { UserRole } from "@prisma/client";
 import { serialize, formatINR } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { notifyAwait } from "@/lib/notify";
-import { reverseReceivableEntry, reversePaymentEntry } from "@/lib/finance/receivables";
+import { reverseReceivableEntry, reversePaymentEntry, reverseInvoiceRevisionAdjustments } from "@/lib/finance/receivables";
 import { allocatePaidAmountToInstallments } from "@/lib/payments/apply-capture";
 import Razorpay from "razorpay";
 import { razorpayConfigured, razorpayKeyId, razorpayKeySecret } from "@/lib/payments/razorpay-creds";
@@ -228,6 +228,12 @@ export async function approveInvoiceCancellation(invoiceId: string) {
     );
     if (!rev.ok) {
       console.error("[APPROVE_INVOICE_CANCELLATION_GL]", invoiceId, rev.error);
+    }
+    // Quote edits after issue posted delta entries; unwind those too, or the
+    // cancelled invoice would leave the revision differences in AR/revenue/GST.
+    const revAdj = await reverseInvoiceRevisionAdjustments(invoiceId, `Invoice ${invoice.invoiceNumber} cancelled`, session.user.id);
+    if (!revAdj.ok) {
+      console.error("[APPROVE_INVOICE_CANCELLATION_GL_REVISIONS]", invoiceId, revAdj.error);
     }
 
     await logActivity({
