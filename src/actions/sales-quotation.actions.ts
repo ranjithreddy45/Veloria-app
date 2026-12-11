@@ -57,7 +57,6 @@ function escapeHtml(value: string): string {
 // Customer + context metadata captured alongside the calculator inputs. The
 // shape and the pricing helpers live in lib/sales/quote-pricing.ts so the
 // in-place revision action prices a quote exactly the same way.
-export type { QuotationMeta };
 
 // Quote -> pipeline bridge. When a quote is approved/sent or its slot is
 // blocked, push the quote economics into the linked lead's deal and advance

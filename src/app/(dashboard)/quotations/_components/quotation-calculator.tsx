@@ -21,8 +21,8 @@ import {
   createSalesQuotation,
   updateSalesQuotation,
   submitSalesQuotation,
-  type QuotationMeta,
 } from "@/actions/sales-quotation.actions";
+import type { QuotationMeta } from "@/lib/sales/quote-pricing";
 import { getQuotePackageOptions } from "@/actions/quote-packages.actions";
 import { reviseSalesQuotation } from "@/actions/quote-revision.actions";
 import { MIN_REVISION_REASON_LENGTH } from "@/lib/sales/quote-revision";
