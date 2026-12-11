@@ -42,6 +42,8 @@ export type BillableLine = {
   bookingNumber: string;
   eventName: string;
   eventDate: string | Date | null;
+  /** A live bill already raised for the same booking + vendor from the booked quotation. */
+  quotationBillNumber?: string | null;
 };
 
 const inr = new Intl.NumberFormat("en-IN", {
@@ -79,6 +81,10 @@ export function NewBillButton({
 
   // Mode A — from an agreed vendor line
   const [bookingVendorId, setBookingVendorId] = React.useState("");
+  // The vendor is already billed for this booking from the quotation: the user
+  // must confirm this is a SEPARATE service before a second bill is raised.
+  const [separateService, setSeparateService] = React.useState(false);
+  const selectedLine = React.useMemo(() => billable.find((l) => l.bookingVendorId === bookingVendorId) ?? null, [billable, bookingVendorId]);
 
   // Mode B — manual
   const [vendorId, setVendorId] = React.useState("");
@@ -102,6 +108,7 @@ export function NewBillButton({
 
   function reset() {
     setBookingVendorId("");
+    setSeparateService(false);
     setVendorId("");
     setAmount("");
     setExpenseCode("5230");
@@ -115,6 +122,10 @@ export function NewBillButton({
         toast.error("Pick an agreed vendor line.");
         return;
       }
+      if (selectedLine?.quotationBillNumber && !separateService) {
+        toast.error(`This vendor is already billed for this booking as ${selectedLine.quotationBillNumber}. Tick "separate service" only if this bill is for something else.`);
+        return;
+      }
       startTransition(async () => {
         // Send the classification fields too. This used to post ONLY the id,
         // so every booking-derived bill landed on the default expense account
@@ -126,6 +137,7 @@ export function NewBillButton({
           expenseCode,
           description: description.trim() || undefined,
           notes: notes.trim() || undefined,
+          separateService: separateService || undefined,
         });
         if (res.success) {
           toast.success("Vendor bill created");
@@ -223,7 +235,13 @@ export function NewBillButton({
                 Manual tab.
               </p>
             ) : (
-              <Select value={bookingVendorId} onValueChange={setBookingVendorId}>
+              <Select
+                value={bookingVendorId}
+                onValueChange={(v) => {
+                  setBookingVendorId(v);
+                  setSeparateService(false);
+                }}
+              >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select an agreed line" />
                 </SelectTrigger>
@@ -231,6 +249,7 @@ export function NewBillButton({
                   {billable.map((l) => (
                     <SelectItem key={l.bookingVendorId} value={l.bookingVendorId}>
                       {l.vendorName} — {l.eventName} ({inr.format(l.agreedRate)})
+                      {l.quotationBillNumber ? " · already billed from quote" : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -239,6 +258,24 @@ export function NewBillButton({
             <p className="text-xs text-muted-foreground">
               The vendor and amount are derived from the agreed rate on the booking line.
             </p>
+            {selectedLine?.quotationBillNumber && (
+              <div className="space-y-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs">
+                <p>
+                  {selectedLine.vendorName} is already billed for this booking from the quotation as{" "}
+                  <span className="numeric font-medium">{selectedLine.quotationBillNumber}</span> (see Vendor Payments). A second bill
+                  for the same service would pay the vendor twice.
+                </p>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="size-3.5"
+                    checked={separateService}
+                    onChange={(e) => setSeparateService(e.target.checked)}
+                  />
+                  This bill is for a separate service
+                </label>
+              </div>
+            )}
 
             {/*
               Classification belongs on BOTH paths. These fields existed only on

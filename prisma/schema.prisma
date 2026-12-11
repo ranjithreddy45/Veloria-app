@@ -1255,6 +1255,10 @@ model Invoice {
   payments           Payment[]
   installments       Installment[]
   convertedFromQuote Quote?            @relation("QuoteToInvoice")
+  /// SalesQuotation this invoice was raised from (plain ref; quote edits sync into it).
+  salesQuotationId   String?
+  /// Last quotation revision synced into this invoice.
+  quoteRevisionNo    Int?
 
   @@index([status])
   @@index([contactId])
@@ -2542,8 +2546,16 @@ model Payout {
   nettedAmount Decimal     @default(0) @db.Decimal(12, 2)
   approvedById String?
 
+  // --- Payment details Finance records (the real transfer) ---
+  paidOn         DateTime? // value date of the transfer (UTC midnight of the India day)
+  paymentMode    String? // NEFT | RTGS | IMPS | UPI | CHEQUE | CASH | OTHER
+  transactionRef String? // UTR / cheque no. / UPI ref
+  proofUrl       String?   @db.Text
+  recordedById   String?
+
   @@index([status])
   @@index([vendorId])
+  @@index([paidOn])
   @@index([bookingId])
   @@index([billId])
 }
@@ -2577,9 +2589,22 @@ model VendorBill {
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
+  // --- Raised automatically from a converted quotation (one per vendor package line) ---
+  source          String? // QUOTATION | MANUAL (null = manual, legacy)
+  quotationId     String?
+  vendorPackageId String?
+  packageLineKey  String? // stable key of the quote line it came from
+  eventName       String?
+  eventDate       DateTime?
+  clientName      String?
+  category        String?
+  quotedQty       Int?
+  unitCost        Decimal?  @db.Decimal(12, 2) // vendor price per unit, frozen at quote approval
+
   payouts Payout[]
 
   @@index([vendorId, status])
+  @@index([quotationId])
   @@index([bookingId])
   @@index([status])
 }
@@ -5683,6 +5708,14 @@ model SalesQuotation {
   updatedAt DateTime @updatedAt
 
   transitions    SalesQuotationTransition[]
+  revisions      SalesQuotationRevision[]
+  /// How many in-place revisions (edits after approval) this quote has had.
+  revisionCount  Int       @default(0)
+  lastRevisedAt  DateTime?
+  /// Set on an older copy when "New version" made a newer quote for the same
+  /// event; superseded quotes are left out of every quoted-value total.
+  supersededById String?
+  supersededAt   DateTime?
   quoteGroupId   String?
   tierLabel      String?
   shareLinkToken String?
@@ -7071,6 +7104,7 @@ model FinBankAccount {
   isActive       Boolean      @default(true)
   createdAt      DateTime     @default(now())
   txns           FinBankTxn[]
+  statements     FinBankStatement[]
 
   @@index([entityId])
 }
@@ -10422,4 +10456,55 @@ model WhatsAppWebhookReceipt {
   processedAt    DateTime?
 
   @@index([provider, createdAt])
+}
+
+/// One in-place edit of a quotation after approval / sending / conversion.
+/// Heads and Finance (quotes:revise) edit the SAME quote, so an event never has
+/// two live quotes; each edit leaves this trail and syncs the linked invoice.
+model SalesQuotationRevision {
+  id                String               @id @default(cuid())
+  quotationId       String
+  quotation         SalesQuotation       @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  revisionNo        Int
+  reason            String               @db.Text
+  editedById        String
+  statusAtEdit      SalesQuotationStatus
+  beforeJson        Json
+  afterJson         Json
+  grandTotalBefore  Decimal              @db.Decimal(12, 2)
+  grandTotalAfter   Decimal              @db.Decimal(12, 2)
+  guestsBefore      Int                  @default(0)
+  guestsAfter       Int                  @default(0)
+  changeSummary     String?              @db.Text
+  invoiceSyncStatus String? // SYNCED | NO_INVOICE | BLOCKED | FAILED
+  invoiceSyncNote   String?              @db.Text
+  createdAt         DateTime             @default(now())
+
+  @@index([quotationId, revisionNo])
+}
+
+/// A monthly bank statement (or transaction export) uploaded by Finance.
+model FinBankStatement {
+  id               String          @id @default(cuid())
+  entityId         String          @default("BILLION")
+  bankAccountId    String?
+  bankAccount      FinBankAccount? @relation(fields: [bankAccountId], references: [id])
+  bankLabel        String? // free text when the account isn't set up in Bank & Reconcile
+  periodYear       Int
+  periodMonth      Int // 1..12
+  openingBalance   Decimal?        @db.Decimal(18, 2)
+  closingBalance   Decimal?        @db.Decimal(18, 2)
+  notes            String?         @db.Text
+  fileName         String
+  fileUrl          String          @db.Text // stored data-URL or storage ref (see lib/storage)
+  contentType      String?
+  sizeBytes        Int?
+  importedTxnCount Int? // CSV lines also imported into reconciliation
+  uploadedById     String
+  deletedAt        DateTime?
+  deletedById      String?
+  createdAt        DateTime        @default(now())
+
+  @@index([periodYear, periodMonth])
+  @@index([bankAccountId])
 }

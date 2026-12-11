@@ -12,6 +12,21 @@ import {
 
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  PaymentDetailsFields,
+  emptyPaymentDetails,
+  paymentDetailsError,
+  type PaymentDetailsValue,
+} from "../../_components/payment-details-fields";
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -45,18 +60,13 @@ export function PayoutActions({ payoutId, status }: PayoutActionsProps) {
   const router = useRouter();
   const [loading, setLoading] = React.useState<string | null>(null);
 
-  async function handleAction(
-    action: "approve" | "markPaid" | "cancel"
-  ) {
+  async function handleAction(action: "approve" | "cancel") {
     setLoading(action);
     try {
       let result;
       switch (action) {
         case "approve":
           result = await approvePayout(payoutId);
-          break;
-        case "markPaid":
-          result = await markPayoutPaid(payoutId);
           break;
         case "cancel":
           result = await cancelPayout(payoutId);
@@ -65,11 +75,7 @@ export function PayoutActions({ payoutId, status }: PayoutActionsProps) {
 
       if (result.success) {
         toast.success(
-          action === "approve"
-            ? "Payout approved"
-            : action === "markPaid"
-              ? "Payout marked as paid"
-              : "Payout cancelled"
+          action === "approve" ? "Payout approved" : "Payout cancelled"
         );
         router.refresh();
       } else {
@@ -115,36 +121,8 @@ export function PayoutActions({ payoutId, status }: PayoutActionsProps) {
         </AlertDialog>
       )}
 
-      {/* Mark Paid Button — only shown for APPROVED payouts */}
-      {status === "APPROVED" && (
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button variant="default" disabled={!!loading}>
-              {loading === "markPaid" ? (
-                <Loader2Icon className="mr-2 size-4 animate-spin" />
-              ) : (
-                <BanknoteIcon className="mr-2 size-4" />
-              )}
-              Mark as Paid
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Mark Payout as Paid</AlertDialogTitle>
-              <AlertDialogDescription>
-                Are you sure you want to mark this payout as paid? This will
-                record the payment date and finalize the payout.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={() => handleAction("markPaid")}>
-                Mark as Paid
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      )}
+      {/* Mark Paid — only for APPROVED payouts; records the real transfer */}
+      {status === "APPROVED" && <MarkPaidDialog payoutId={payoutId} disabled={!!loading} />}
 
       {/* Cancel Button — shown for PENDING and APPROVED payouts */}
       {(status === "PENDING" || status === "APPROVED") && (
@@ -180,5 +158,76 @@ export function PayoutActions({ payoutId, status }: PayoutActionsProps) {
         </AlertDialog>
       )}
     </div>
+  );
+}
+
+// ============================================================
+// Mark as paid — collects the transfer details (date, mode, UTR, proof)
+// ============================================================
+
+function MarkPaidDialog({ payoutId, disabled }: { payoutId: string; disabled?: boolean }) {
+  const router = useRouter();
+  const [open, setOpen] = React.useState(false);
+  const [pending, startTransition] = React.useTransition();
+  const [details, setDetails] = React.useState<PaymentDetailsValue>(emptyPaymentDetails);
+
+  React.useEffect(() => {
+    if (open) setDetails(emptyPaymentDetails());
+  }, [open]);
+
+  function onConfirm() {
+    const err = paymentDetailsError(details);
+    if (err) {
+      toast.error(err);
+      return;
+    }
+    startTransition(async () => {
+      try {
+        const res = await markPayoutPaid(payoutId, {
+          paidOn: details.paidOn,
+          paymentMode: details.paymentMode,
+          transactionRef: details.transactionRef.trim(),
+          proofUrl: details.proofUrl || undefined,
+        });
+        if (res.success) {
+          toast.success("Payout marked as paid");
+          setOpen(false);
+          router.refresh();
+        } else {
+          toast.error(res.error);
+        }
+      } catch {
+        toast.error("Something went wrong. Please try again.");
+      }
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
+      <DialogTrigger asChild>
+        <Button variant="default" disabled={disabled || pending}>
+          {pending ? <Loader2Icon className="mr-2 size-4 animate-spin" /> : <BanknoteIcon className="mr-2 size-4" />}
+          Mark as Paid
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Mark payout as paid</DialogTitle>
+          <DialogDescription>
+            Record the transfer that went out from the bank. The UTR (or cheque number) is the evidence Finance reconciles against.
+          </DialogDescription>
+        </DialogHeader>
+        <PaymentDetailsFields idPrefix={`pay-${payoutId}`} value={details} onChange={setDetails} disabled={pending} />
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+            Cancel
+          </Button>
+          <Button onClick={onConfirm} disabled={pending}>
+            {pending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
+            Mark as paid
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

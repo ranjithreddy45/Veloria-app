@@ -58,6 +58,8 @@ export type BillRow = {
   notes: string | null;
   approvedAt: string | Date | null;
   createdAt: string | Date;
+  /** "QUOTATION" when raised from a booked quote — its amount follows the quote. */
+  source?: string | null;
 };
 
 const inr = new Intl.NumberFormat("en-IN", {
@@ -182,8 +184,14 @@ function EditBillDialog({ bill }: { bill: BillRow }) {
               step="0.01"
               min="0"
               value={amount}
+              disabled={bill.source === "QUOTATION"}
               onChange={(e) => setAmount(e.target.value)}
             />
+            {bill.source === "QUOTATION" && (
+              <p className="text-xs text-muted-foreground">
+                Raised from a quotation — the amount follows the quote&apos;s vendor cost. Revise the quotation to change it.
+              </p>
+            )}
           </div>
           <div className="space-y-2">
             <Label htmlFor="edit-bill-expense">Expense account</Label>
@@ -289,20 +297,28 @@ function DraftActions({ bill }: { bill: BillRow }) {
         )}
         Approve
       </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="h-8 gap-1.5 text-muted-foreground hover:text-destructive"
-        disabled={pending}
-        onClick={onCancel}
-      >
-        {pending && action === "cancel" ? (
-          <Loader2Icon className="size-3.5 animate-spin" />
-        ) : (
-          <XCircleIcon className="size-3.5" />
-        )}
-        Cancel
-      </Button>
+      {/*
+        A quotation bill follows its quote: cancelling it here would only see it
+        raised again on the next quote edit or Refresh. It is cancelled by
+        removing / changing the line on the quote (or when the booking is
+        cancelled) — the server refuses it too.
+      */}
+      {bill.source !== "QUOTATION" && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-8 gap-1.5 text-muted-foreground hover:text-destructive"
+          disabled={pending}
+          onClick={onCancel}
+        >
+          {pending && action === "cancel" ? (
+            <Loader2Icon className="size-3.5 animate-spin" />
+          ) : (
+            <XCircleIcon className="size-3.5" />
+          )}
+          Cancel
+        </Button>
+      )}
     </div>
   );
 }

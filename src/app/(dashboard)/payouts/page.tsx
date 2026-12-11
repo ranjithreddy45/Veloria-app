@@ -5,6 +5,7 @@ import {
   CheckCircleIcon,
   PlusIcon,
   WalletIcon,
+  HandCoinsIcon,
 } from "lucide-react";
 
 import { getPayouts, getPayoutStats } from "@/actions/payout.actions";
@@ -65,6 +66,12 @@ export default async function PayoutsPage() {
         }
         description="Manage vendor payments, owner payouts, and commissions."
       >
+        <Button asChild variant="outline" className="hover-lift">
+          <Link href="/payouts/vendor-payments">
+            <HandCoinsIcon className="mr-2 size-4" />
+            Vendor Payments
+          </Link>
+        </Button>
         <Button asChild className="hover-lift">
           <Link href="/payouts/new">
             <PlusIcon className="mr-2 size-4" />

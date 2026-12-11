@@ -94,6 +94,7 @@ export type Permission =
   | "quotes:delete"
   | "quotes:send"
   | "quotes:approve"
+  | "quotes:revise"
   // Contracts
   | "contracts:read"
   | "contracts:create"
@@ -392,6 +393,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   "quotes:delete",
   "quotes:send",
   "quotes:approve",
+  "quotes:revise",
   "contracts:read",
   "contracts:create",
   "contracts:update",
@@ -641,6 +643,7 @@ const ADMIN_PERMISSIONS: Permission[] = [
     "quotes:delete",
     "quotes:send",
     "quotes:approve",
+    "quotes:revise", // edit an approved/sent/converted quote in place
     "contracts:read",
     "contracts:create",
     "contracts:update",
@@ -963,6 +966,7 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "tasks:assign", // assign follow-up tasks to reps
     "pipeline:manage", // manage stages / team pipeline
     "quotes:approve", // approve quotes raised by reps
+    "quotes:revise", // edit an approved/sent/converted quote in place
     "contracts:create",
     "contracts:update",
     "contracts:send",

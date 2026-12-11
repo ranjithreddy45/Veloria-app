@@ -28,6 +28,7 @@ import {
   installmentDueDate,
   PAYMENT_TERMS,
   PAYMENT_TERMS_SENTENCE,
+  QUOTE_TAX_RATE,
   type QuotationInput,
   type QuotationResult,
   isBookableQuote,
@@ -42,10 +43,45 @@ import { findLapsedHoldIds, releaseLapsedHoldsForSlot } from "@/lib/holds/releas
 import { withoutLapsedHolds } from "@/lib/holds/slot-occupancy";
 import { alertOneTapPaidSlotTaken } from "@/lib/holds/paid-without-slot";
 import { resolveQuotationContact } from "@/lib/sales/resolve-quotation-contact";
+import { syncVendorBillsFromQuotation } from "@/lib/finance/vendor-payables";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
 const PENDING = "__pending__";
+
+/**
+ * CGST / SGST / IGST percentages for a quote's invoice, from the quote's own
+ * frozen tax: its property slab when it has one (the exact split a GST invoice
+ * prints), otherwise the rate the quote was priced at, halved into CGST + SGST.
+ * Mirrors createBookingInvoiceFromQuotation so both invoice paths agree.
+ */
+async function quoteGstSplit(
+  taxSlabId: string | null | undefined,
+  result: QuotationResult,
+  input: QuotationInput | null | undefined
+): Promise<{ cgstRate: number; sgstRate: number; igstRate: number }> {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  if (taxSlabId) {
+    const slab = await prisma.venueTaxSlab
+      .findUnique({ where: { id: taxSlabId }, select: { cgstRate: true, sgstRate: true, igstRate: true } })
+      .catch(() => null);
+    if (slab) {
+      const slabPct = Number(slab.cgstRate) + Number(slab.sgstRate) + Number(slab.igstRate);
+      const frozenPct = typeof result?.taxRate === "number" ? result.taxRate * 100 : NaN;
+      if (!Number.isFinite(frozenPct) || Math.abs(slabPct - frozenPct) < 0.001) {
+        return { cgstRate: Number(slab.cgstRate), sgstRate: Number(slab.sgstRate), igstRate: Number(slab.igstRate) };
+      }
+    }
+  }
+  const quoted =
+    typeof result?.taxRate === "number" && Number.isFinite(result.taxRate)
+      ? result.taxRate
+      : typeof input?.taxRate === "number" && Number.isFinite(input.taxRate) && input.taxRate >= 0 && input.taxRate <= 1
+        ? input.taxRate
+        : QUOTE_TAX_RATE;
+  const pct = r2(quoted * 100);
+  return { cgstRate: r2(pct / 2), sgstRate: r2(pct / 2), igstRate: 0 };
+}
 
 /** Slot-enum helper for the scarcity/block path. */
 function resolveSlot(timeSlot?: string | null): TimeSlotEnum {
@@ -126,6 +162,13 @@ export async function ensureProformaForShareLink(
         success: false,
         error: "This quote is being updated and can't be paid right now. Please contact us for the latest version.",
       };
+    // Replaced by a newer version (its links are revoked then, so this is the
+    // belt to that brace): never take money against the old copy.
+    if (!q.bookingId && q.supersededById)
+      return {
+        success: false,
+        error: "This quote has been updated. Please contact us for the latest version.",
+      };
 
     // A CANCELLED (or deleted) proforma is dead: it can't take a payment, so
     // reusing it left the customer's Pay button failing forever. Unlink it from
@@ -199,9 +242,13 @@ export async function ensureProformaForShareLink(
     // Atomic CLAIM (same sentinel the internal action uses) so concurrent taps
     // can't mint two proformas. Reclaim a stale (>5 min) sentinel from a crash.
     const staleBefore = new Date(Date.now() - 5 * 60 * 1000);
+    // The claim also pins the revision we read: the invoice below is built from
+    // `q`, so an in-place edit that lands between that read and this claim must
+    // make the claim fail rather than bill the customer the pre-edit figures.
     const claim = await prisma.salesQuotation.updateMany({
       where: {
         id: quotationId,
+        revisionCount: q.revisionCount,
         OR: [{ invoiceId: null }, { invoiceId: PENDING, updatedAt: { lt: staleBefore } }],
       },
       data: { invoiceId: PENDING },
@@ -210,8 +257,11 @@ export async function ensureProformaForShareLink(
       // Someone else is creating it — re-read shortly (best-effort).
       const fresh = await prisma.salesQuotation.findUnique({
         where: { id: quotationId },
-        select: { invoiceId: true },
+        select: { invoiceId: true, revisionCount: true },
       });
+      if (fresh && fresh.revisionCount !== q.revisionCount && (!fresh.invoiceId || fresh.invoiceId === PENDING)) {
+        return { success: false, error: "This quote was just updated. Please refresh the page and tap Pay again." };
+      }
       if (fresh?.invoiceId && fresh.invoiceId !== PENDING) {
         const advance = await firstInstallmentAmount(fresh.invoiceId);
         await prisma.quoteShareLink.update({
@@ -272,19 +322,21 @@ export async function ensureProformaForShareLink(
         return { success: false, error: "Quotation has no line items to invoice." };
       }
 
-      // Planner's 5% tax (CGST 2.5% + SGST 2.5%) on (subtotal − discount), exactly
-      // like createInvoice. Compute the invoice totals here so installments split
-      // off the INVOICE total (paise-exact).
+      // GST from the quote's OWN frozen rate — the same rule as the rep's
+      // "Generate proforma" (createBookingInvoiceFromQuotation): the property's
+      // slab carries the exact CGST/SGST/IGST split; without one, halve the rate
+      // the quotation was priced at. This used to hardcode 2.5% + 2.5%, so an
+      // 18% hotel quote paid by one-tap was invoiced at 5%. Totals are computed
+      // here so installments split off the INVOICE total (paise-exact).
       const subtotal = round2(lineItems.reduce((s, li) => s + li.amount, 0));
       const discountPct = Number(q.discountPct) || result.discountPct || 0;
       const discountAmount = round2((subtotal * discountPct) / 100);
       const taxable = round2(subtotal - discountAmount);
-      const cgst = round2(taxable * 0.025);
-      const sgst = round2(taxable * 0.025);
-      const grand = round2(taxable + cgst + sgst);
-
-      const dueNow = new Date();
-      dueNow.setDate(dueNow.getDate() + 1);
+      const gst = await quoteGstSplit(q.taxSlabId, result, input);
+      const cgst = round2((taxable * gst.cgstRate) / 100);
+      const sgst = round2((taxable * gst.sgstRate) / 100);
+      const igst = round2((taxable * gst.igstRate) / 100);
+      const grand = round2(taxable + cgst + sgst + igst);
 
       const event = q.eventDate ? new Date(q.eventDate) : null;
       // Canonical PAYMENT_TERMS split + due dates (remainder carries to the last),
@@ -304,16 +356,20 @@ export async function ensureProformaForShareLink(
             invoiceNumber,
             status: "SENT", // payable immediately (recordPayment rejects DRAFT)
             issueDate: new Date(),
-            dueDate: dueNow,
+            // The final instalment's date, like the rep's proforma path: a
+            // tomorrow due date let the overdue job flip the WHOLE invoice
+            // OVERDUE once the advance date passed, overstating receivables.
+            // Each instalment carries its own due date.
+            dueDate: balanceDueDate,
             subtotal: new Prisma.Decimal(subtotal),
             discountPercent: new Prisma.Decimal(discountPct),
             discountAmount: new Prisma.Decimal(discountAmount),
-            cgstRate: new Prisma.Decimal(2.5),
-            sgstRate: new Prisma.Decimal(2.5),
-            igstRate: new Prisma.Decimal(0),
+            cgstRate: new Prisma.Decimal(gst.cgstRate),
+            sgstRate: new Prisma.Decimal(gst.sgstRate),
+            igstRate: new Prisma.Decimal(gst.igstRate),
             cgstAmount: new Prisma.Decimal(cgst),
             sgstAmount: new Prisma.Decimal(sgst),
-            igstAmount: new Prisma.Decimal(0),
+            igstAmount: new Prisma.Decimal(igst),
             totalAmount: new Prisma.Decimal(grand),
             paidAmount: new Prisma.Decimal(0),
             balanceDue: new Prisma.Decimal(grand),
@@ -321,6 +377,9 @@ export async function ensureProformaForShareLink(
             terms: PAYMENT_TERMS_SENTENCE,
             contactId,
             bookingId: q.bookingId ?? undefined,
+            // Back-reference so quote edits sync into this invoice.
+            salesQuotationId: q.id,
+            quoteRevisionNo: q.revisionCount ?? 0,
             createdById: actorId,
             lineItems: {
               create: lineItems.map((li, i) => ({
@@ -677,6 +736,29 @@ export async function finalizeOneTapBlock(
       await releaseClaim();
       console.error("[FINALIZE_ONETAP_LINK_ERROR]", e);
       return { success: false, error: "Could not finalize the slot block." };
+    }
+
+    // Vendor payment entries for the booked event (same as a rep's slot block).
+    // Best-effort: the customer has paid and the slot is held, so a vendor
+    // catalogue problem must not undo the booking; it re-syncs on the next edit.
+    try {
+      await prisma.$transaction(
+        (tx) => syncVendorBillsFromQuotation(tx, { quotationId, actorId: systemUserId }),
+        { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 }
+      );
+    } catch (e) {
+      console.error("[FINALIZE_ONETAP_VENDOR_BILLS_ERROR]", quotationId, e instanceof Error ? e.message : e);
+      await prisma.salesQuotationTransition
+        .create({
+          data: {
+            quotationId,
+            fromStatus: "CONVERTED",
+            toStatus: "CONVERTED",
+            actorId: systemUserId,
+            note: "Vendor payment entries could not be created at one-tap booking — they will be created on the next quote edit, or ask Finance to check Vendor Payments.",
+          },
+        })
+        .catch(() => {});
     }
 
     // Attach the advance invoice + auto-confirm if the 20% has cleared.

@@ -327,7 +327,7 @@ export async function getGuestDocumentsScreen(requestedBookingId?: string): Prom
     (see.invoices || see.receipts) && recordsWhere ? loadInvoices(recordsWhere) : Promise.resolve([] as InvoiceRows),
     see.quotations && recordsWhere
       ? prisma.salesQuotation.findMany({
-          where: { AND: [recordsWhere, { status: { in: ["APPROVED", "SENT", "CONVERTED"] } }] },
+          where: { AND: [recordsWhere, { status: { in: ["APPROVED", "SENT", "CONVERTED"] } }, { supersededById: null }] },
           orderBy: { createdAt: "desc" },
           select: { id: true, quoteNumber: true, version: true, status: true, occasion: true, grandTotal: true, sentAt: true, shareLinkToken: true },
         })

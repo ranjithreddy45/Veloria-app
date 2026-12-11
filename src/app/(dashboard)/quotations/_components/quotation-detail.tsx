@@ -1,7 +1,8 @@
 "use client";
 
 import { formatContactAddress } from "@/lib/sales/client-address";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -10,7 +11,7 @@ import {
   Copy,
   Download,
   FileText,
-  Loader2,
+  History,
   Mail,
   MessageCircle,
   PencilLine,
@@ -49,6 +50,9 @@ import {
 import { QUOTE_STATUS_META } from "./quotations-table";
 import { QuotationCalculator } from "./quotation-calculator";
 import { SlotBlockCard } from "./slot-block-card";
+import { RevisionHistoryCard } from "./revision-history-card";
+import type { QuotationRevisionRow } from "@/actions/quote-revision.actions";
+import { REVISABLE_QUOTE_STATUSES } from "@/lib/sales/quote-revision";
 
 const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 const statusMeta = (s: string) => QUOTE_STATUS_META[s] ?? { label: s, hue: "slate" as const };
@@ -99,6 +103,12 @@ interface QuoteRow {
   invoiceId: string | null;
   /** Which of the property's GST rates this quote was built on. */
   taxSlabId?: string | null;
+  /** Set when "New version" replaced this quote with a newer one. */
+  supersededById?: string | null;
+  supersededAt?: string | null;
+  /** In-place edits since approval (quotes:revise). */
+  revisionCount?: number;
+  lastRevisedAt?: string | null;
   sentChannel: string | null;
   sentTo: string | null;
   sentAt: string | null;
@@ -122,19 +132,54 @@ interface QuoteRow {
   transitions?: { id: string; fromStatus: string | null; toStatus: string; note: string | null; createdAt: string; actor?: { name: string | null } | null }[];
 }
 
+interface QuoteRef {
+  id: string;
+  quoteNumber: string;
+}
+
 interface Props {
   quote: QuoteRow;
-  perms: { canApprove: boolean; canSend: boolean; canCreate: boolean; canEdit: boolean; canBlockSlot: boolean; canDelete?: boolean };
+  perms: {
+    canApprove: boolean;
+    canSend: boolean;
+    canCreate: boolean;
+    canEdit: boolean;
+    canBlockSlot: boolean;
+    canDelete?: boolean;
+    /** quotes:revise — edit an approved / sent / booked quote in place. */
+    canRevise?: boolean;
+  };
   leads: LeadOpt[];
   venues: VenueOpt[];
   advancePaid?: boolean;
   reducedAdvancePaid?: boolean;
   mayUseReducedAdvance?: boolean;
+  /** In-place edit history, newest first. */
+  revisions?: QuotationRevisionRow[];
+  /** The newer version that replaced this quote, if any. */
+  supersededBy?: QuoteRef | null;
+  /** Older versions this quote replaced. */
+  replaces?: QuoteRef[];
+  /** Server-rendered vendor payments section (renders nothing without payouts:read). */
+  vendorPayments?: ReactNode;
 }
 
-export function QuotationDetail({ quote, perms, leads, venues, advancePaid, reducedAdvancePaid, mayUseReducedAdvance }: Props) {
+export function QuotationDetail({
+  quote,
+  perms,
+  leads,
+  venues,
+  advancePaid,
+  reducedAdvancePaid,
+  mayUseReducedAdvance,
+  revisions = [],
+  supersededBy,
+  replaces = [],
+  vendorPayments,
+}: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [sendOpen, setSendOpen] = useState(false);
@@ -142,6 +187,10 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
   const [sendTo, setSendTo] = useState(quote.clientEmail ?? quote.contact?.email ?? "");
 
   const isDraft = quote.status === "DRAFT";
+  const isSuperseded = !!quote.supersededById;
+  const hasInvoice = !!quote.invoiceId && quote.invoiceId !== "__pending__";
+  // Heads / Admin / Finance edit an approved, sent or booked quote in place.
+  const canReviseNow = !!perms.canRevise && REVISABLE_QUOTE_STATUSES.has(quote.status) && !isSuperseded;
   // Frozen snapshot only while approved; otherwise what is being edited.
   const result: QuotationResult = quotationResultFor(quote);
 
@@ -157,11 +206,18 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
     }
   }
 
-  // ---- DRAFT: editable calculator ----
-  if (isDraft && perms.canEdit) {
+  // ---- DRAFT (or an approved quote being edited in place): the calculator ----
+  if ((isDraft && perms.canEdit) || (editing && canReviseNow)) {
+    const revising = editing && canReviseNow;
     const initial = {
       id: quote.id,
-      input: quote.inputsJson,
+      // Editing in place starts from the rate the customer was quoted. A quote
+      // approved before property rates existed has none in its input; its
+      // frozen output carries it (reviseSalesQuotation keeps the same rate).
+      input:
+        revising && quote.inputsJson && quote.inputsJson.taxRate == null && Number.isFinite(result.taxRate)
+          ? { ...quote.inputsJson, taxRate: result.taxRate }
+          : quote.inputsJson,
       meta: {
         leadId: quote.lead?.id ?? null,
         venueId: quote.venue?.id ?? null,
@@ -170,7 +226,11 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
         clientPhone: quote.clientPhone ?? undefined,
         clientEmail: quote.clientEmail ?? undefined,
         // A draft saved before this field existed starts from the enquiry's address.
-        clientAddress: quote.clientAddress ?? formatContactAddress(quote.contact) ?? undefined,
+        // (Not when editing an issued quote: that would record an address
+        // change nobody made.)
+        clientAddress: revising
+          ? quote.clientAddress ?? undefined
+          : quote.clientAddress ?? formatContactAddress(quote.contact) ?? undefined,
         occasion: quote.occasion ?? undefined,
         eventDate: quote.eventDate ?? null,
         timeSlot: quote.timeSlot ?? undefined,
@@ -180,6 +240,31 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
         taxSlabId: quote.taxSlabId ?? null,
       },
     };
+    if (editing && canReviseNow) {
+      return (
+        <div className="space-y-6">
+          <Header quote={quote} />
+          <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-body text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-300">
+            <PencilLine className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="space-y-1">
+              <p className="font-medium">Editing {quote.quoteNumber} in place</p>
+              <p>
+                The quote keeps its number and approval — no second quote is made. Every change is recorded with your
+                reason.
+                {hasInvoice ? " Linked invoice will be updated." : ""}
+                {quote.bookingId ? " The slot is booked, so the hall, date and time slot stay as they are." : ""}
+              </p>
+            </div>
+          </div>
+          <QuotationCalculator
+            leads={leads}
+            venues={venues}
+            initial={initial}
+            revise={{ hasBooking: !!quote.bookingId, hasInvoice, onCancel: () => setEditing(false) }}
+          />
+        </div>
+      );
+    }
     return (
       <div className="space-y-6">
         <Header quote={quote} />
@@ -223,6 +308,11 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
             </Button>
           </>
         )}
+        {canReviseNow && (
+          <Button onClick={() => setEditing(true)} disabled={busy}>
+            <PencilLine className="h-4 w-4" /> Edit quote
+          </Button>
+        )}
         {(quote.status === "APPROVED" || quote.status === "SENT") && (
           <>
             <Button asChild variant="outline">
@@ -230,12 +320,15 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
                 <Download className="h-4 w-4" /> View / Download PDF
               </a>
             </Button>
-            {perms.canSend && (
+            {perms.canSend && !isSuperseded && (
               <Button onClick={() => setSendOpen(true)} disabled={busy}>
                 <Mail className="h-4 w-4" /> Send to Customer
               </Button>
             )}
-            {perms.canCreate && (
+            {/* A quote with an invoice or a booked slot is changed with Edit
+                quote (the invoice follows it); a copy would leave the invoice
+                behind on the old one. */}
+            {perms.canCreate && !isSuperseded && !hasInvoice && !quote.bookingId && (
               <Button variant="outline" onClick={() => run(async () => {
                 const res = await newSalesQuotationVersion(quote.id);
                 if (res.success) router.push(`/quotations/${res.data.id}`);
@@ -247,7 +340,10 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
           </>
         )}
         {(quote.status === "APPROVED" || quote.status === "SENT" || quote.status === "CONVERTED") &&
-          perms.canApprove && (
+          perms.canApprove &&
+          !quote.bookingId &&
+          !hasInvoice &&
+          !isSuperseded && (
             <Button
               variant="outline"
               disabled={busy}
@@ -283,6 +379,37 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
         )}
       </div>
 
+      {supersededBy && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-body text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-300">
+          <span>
+            <strong>Superseded by {supersededBy.quoteNumber}.</strong> This older copy is left out of quoted-value
+            totals and can&apos;t be sent or paid.
+          </span>
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/quotations/${supersededBy.id}`}>Open {supersededBy.quoteNumber}</Link>
+          </Button>
+        </div>
+      )}
+      {!supersededBy && isSuperseded && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-body text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-300">
+          <strong>Superseded.</strong> A newer version replaced this quote; it is left out of quoted-value totals.
+        </div>
+      )}
+      {replaces.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-detail text-muted-foreground">
+          <History className="h-3.5 w-3.5" />
+          <span>Replaces</span>
+          {replaces.map((r, i) => (
+            <span key={r.id}>
+              <Link href={`/quotations/${r.id}`} className="numeric font-medium text-foreground/80 hover:underline">
+                {r.quoteNumber}
+              </Link>
+              {i < replaces.length - 1 ? "," : ""}
+            </span>
+          ))}
+        </div>
+      )}
+
       {quote.sentAt && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-body text-blue-700">
           Sent via {quote.sentChannel} {quote.sentTo ? `to ${quote.sentTo}` : ""} on{" "}
@@ -291,6 +418,7 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
       )}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+        <div className="min-w-0 space-y-5">
         {/* Quote summary */}
         <Card>
           <CardHeader><CardTitle className="text-base">Quotation</CardTitle></CardHeader>
@@ -358,10 +486,13 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
             )}
           </CardContent>
         </Card>
+        {/* Vendor payments (Finance / Admin only — the section renders nothing otherwise). */}
+        {vendorPayments}
+        </div>
 
         {/* Totals + schedule + timeline */}
         <div className="space-y-4">
-          {(quote.status === "APPROVED" || quote.status === "SENT" || quote.status === "CONVERTED") && perms.canBlockSlot && (
+          {(quote.status === "APPROVED" || quote.status === "SENT" || quote.status === "CONVERTED") && perms.canBlockSlot && !isSuperseded && (
             <SlotBlockCard
               quotationId={quote.id}
               venues={venues}
@@ -413,6 +544,8 @@ export function QuotationDetail({ quote, perms, leads, venues, advancePaid, redu
               ))}
             </CardContent>
           </Card>
+
+          <RevisionHistoryCard revisions={revisions} />
 
           {quote.transitions && quote.transitions.length > 0 && (
             <Card>
@@ -535,13 +668,27 @@ function Header({ quote }: { quote: QuoteRow }) {
           <span>Sales · Quotation</span>
           <span className="h-3 w-px bg-border" />
           <span className="numeric text-foreground/80">v{quote.version}</span>
+          {(quote.revisionCount ?? 0) > 0 && (
+            <>
+              <span className="h-3 w-px bg-border" />
+              <span className="text-foreground/80">
+                Edited <span className="numeric">{quote.revisionCount}</span>×
+                {quote.lastRevisedAt ? <> · last <span className="numeric">{formatDate(quote.lastRevisedAt)}</span></> : null}
+              </span>
+            </>
+          )}
         </div>
       }
       title={quote.quoteNumber}
-      help={<StatusPill {...statusMeta(quote.status)} size="sm" />}
+      help={
+        <span className="inline-flex items-center gap-1.5">
+          <StatusPill {...statusMeta(quote.status)} size="sm" />
+          {quote.supersededById && <StatusPill label="Superseded" hue="amber" size="sm" />}
+        </span>
+      }
     >
       <Button asChild variant="outline" size="sm">
-        <a href="/quotations"><ArrowLeft className="h-4 w-4" /> All quotations</a>
+        <Link href="/quotations"><ArrowLeft className="h-4 w-4" /> All quotations</Link>
       </Button>
     </PageHeader>
   );

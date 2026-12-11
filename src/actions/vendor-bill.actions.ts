@@ -18,12 +18,10 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
-import { postWithinTx, fyForDate } from "@/lib/finance/ledger";
-import { FIN_ACCOUNT_CODES } from "@/lib/finance/coa-seed";
+import { accrueVendorBillWithinTx, netVendorAdvancesWithinTx, vendorBillNumberCandidate } from "@/lib/finance/vendor-payables";
+import { billApprovalRefusal, quoteBillBookingEnded } from "@/lib/finance/vendor-payables-plan";
 
-type Result<T> = { success: true; data: T } | { success: false; error: string };
-
-const AP_CODE = FIN_ACCOUNT_CODES.creditors; // 2010 Accounts Payable
+type Result<T> = { success: true; data: T } | { success: false; error: string; code?: string };
 
 async function gate(perm: string) {
   const session = await auth();
@@ -32,12 +30,9 @@ async function gate(perm: string) {
   return { id: u.id, role: u.role ?? "" };
 }
 
+// One bill-number series shared with quotation-sourced bills (lib/finance/vendor-payables).
 function genBillNumber(): string {
-  const now = new Date();
-  const y = String(now.getFullYear()).slice(2);
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const rand = Math.floor(1000 + Math.random() * 9000);
-  return `VB-${y}${m}-${rand}`;
+  return vendorBillNumberCandidate();
 }
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -45,7 +40,7 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 /** Serialize a bill row + derive paid/outstanding/effectiveStatus. Settled = linked
  * PAID payouts + netted advances (both reduce what's still owed). */
 function serializeBill(
-  b: { id: string; billNumber: string; vendorId: string; bookingId: string | null; description: string | null; amount: Prisma.Decimal; expenseCode: string; status: string; accrualJournalEntryId: string | null; nettedAdvanceAmount: Prisma.Decimal; notes: string | null; approvedAt: Date | null; createdAt: Date; payouts: { amount: Prisma.Decimal; status: string }[] },
+  b: { id: string; billNumber: string; vendorId: string; bookingId: string | null; source?: string | null; description: string | null; amount: Prisma.Decimal; expenseCode: string; status: string; accrualJournalEntryId: string | null; nettedAdvanceAmount: Prisma.Decimal; notes: string | null; approvedAt: Date | null; createdAt: Date; payouts: { amount: Prisma.Decimal; status: string }[] },
   vendorName: string,
 ) {
   const amount = Number(b.amount);
@@ -61,7 +56,7 @@ function serializeBill(
     : "APPROVED";
   return {
     id: b.id, billNumber: b.billNumber, vendorId: b.vendorId, vendorName, bookingId: b.bookingId,
-    description: b.description, amount, expenseCode: b.expenseCode, status: b.status, effectiveStatus,
+    description: b.description, amount, expenseCode: b.expenseCode, status: b.status, effectiveStatus, source: b.source ?? null,
     paid, nettedAdvance, outstanding, accrued: !!b.accrualJournalEntryId, notes: b.notes, approvedAt: b.approvedAt, createdAt: b.createdAt,
   };
 }
@@ -122,13 +117,25 @@ export async function getBillableBookingVendors() {
     },
     orderBy: { createdAt: "desc" },
   });
-  return rows
-    .filter((r) => !billedIds.has(r.id))
-    .map((r) => ({
-      bookingVendorId: r.id, vendorId: r.vendor.id, vendorName: r.vendor.name, role: r.role,
-      agreedRate: Number(r.agreedRate), bookingId: r.booking.id, bookingNumber: r.booking.bookingNumber,
-      eventName: r.booking.eventName, eventDate: r.booking.date,
-    }));
+  const open = rows.filter((r) => !billedIds.has(r.id));
+  // The same vendor may already be billed for this booking from the booked
+  // quotation (Vendor Payments). Flag it so the picker warns before a second
+  // bill for the same service is raised (createVendorBill refuses without an
+  // explicit "separate service" confirmation).
+  const quoteBills = open.length
+    ? await prisma.vendorBill.findMany({
+        where: { source: "QUOTATION", status: { not: "CANCELLED" }, bookingId: { in: Array.from(new Set(open.map((r) => r.booking.id))) } },
+        select: { bookingId: true, vendorId: true, billNumber: true },
+      })
+    : [];
+  const quoteBillFor = new Map(quoteBills.map((b) => [`${b.bookingId}|${b.vendorId}`, b.billNumber]));
+  return open.map((r) => ({
+    bookingVendorId: r.id, vendorId: r.vendor.id, vendorName: r.vendor.name, role: r.role,
+    agreedRate: Number(r.agreedRate), bookingId: r.booking.id, bookingNumber: r.booking.bookingNumber,
+    eventName: r.booking.eventName, eventDate: r.booking.date,
+    /** Bill number of a live quotation bill for the same booking + vendor, if any. */
+    quotationBillNumber: quoteBillFor.get(`${r.booking.id}|${r.vendor.id}`) ?? null,
+  }));
 }
 
 /** APPROVED bills with an outstanding balance — for the payout form's bill selector. */
@@ -140,7 +147,19 @@ export async function getBillsForPayout(vendorId?: string) {
     include: { payouts: { select: { amount: true, status: true } } },
     orderBy: { createdAt: "desc" },
   });
+  // A quotation bill kept after its booking was cancelled (money already paid
+  // out, to be recovered) must not be offered for another payment.
+  const quoteBookingIds = Array.from(
+    new Set(bills.filter((b) => b.source === "QUOTATION" && b.bookingId).map((b) => b.bookingId as string)),
+  );
+  const bookingStatus = new Map(
+    (quoteBookingIds.length
+      ? await prisma.booking.findMany({ where: { id: { in: quoteBookingIds } }, select: { id: true, status: true } })
+      : []
+    ).map((b) => [b.id, b.status as string]),
+  );
   return bills
+    .filter((b) => !quoteBillBookingEnded(b, b.bookingId ? bookingStatus.get(b.bookingId) ?? null : null))
     .map((b) => {
       const amount = Number(b.amount);
       const paid = b.payouts.filter((p) => p.status === "PAID").reduce((s, p) => s + Number(p.amount), 0);
@@ -161,6 +180,11 @@ export interface CreateVendorBillInput {
   expenseCode?: string;
   description?: string;
   notes?: string;
+  /**
+   * The vendor is already billed for this booking from the booked quotation;
+   * the user confirmed this bill is for a SEPARATE service, not the same one.
+   */
+  separateService?: boolean;
 }
 
 const EXPENSE_CODES = ["5010", "5020", "5030", "5040", "5230"]; // Catering / Décor / Staffing / AV / Procurement
@@ -200,6 +224,22 @@ export async function createVendorBill(input: CreateVendorBillInput): Promise<Re
 
   if (!vendorId) return { success: false, error: "Select a vendor." };
   if (!Number.isFinite(amount) || amount <= 0) return { success: false, error: "Bill amount must be greater than zero." };
+
+  // Already billed from the booked quotation (Vendor Payments)? A second bill
+  // for the same booking + vendor would pay the vendor twice for one service.
+  if (bookingId && !input.separateService) {
+    const fromQuote = await prisma.vendorBill.findFirst({
+      where: { bookingId, vendorId, source: "QUOTATION", status: { not: "CANCELLED" } },
+      select: { billNumber: true },
+    });
+    if (fromQuote) {
+      return {
+        success: false,
+        code: "QUOTATION_BILL_EXISTS",
+        error: `This vendor is already billed for this booking from the quotation as ${fromQuote.billNumber}. Only raise another bill if it's for a separate service.`,
+      };
+    }
+  }
   const expenseCode = input.expenseCode && EXPENSE_CODES.includes(input.expenseCode) ? input.expenseCode : "5230";
 
   const vendor = await prisma.vendor.findUnique({ where: { id: vendorId }, select: { id: true } });
@@ -242,46 +282,21 @@ export async function approveVendorBill(id: string): Promise<Result<{ entryNo: s
   if (!bill) return { success: false, error: "Bill not found." };
   if (bill.status !== "DRAFT") return { success: false, error: "Only a draft bill can be approved." };
   if (bill.accrualJournalEntryId) return { success: false, error: "This bill is already accrued." };
-  // Maker-checker: the approver must not be the creator.
-  if (bill.createdById && bill.createdById === u.id) return { success: false, error: "You created this bill — a different approver must accrue it." };
-
-  const date = new Date();
-  const codes = [bill.expenseCode, AP_CODE];
-  const accounts = await prisma.finAccount.findMany({ where: { code: { in: codes } }, select: { id: true, code: true } });
-  const idByCode = new Map(accounts.map((a) => [a.code, a.id]));
-  const need = (code: string, label: string) => {
-    const accId = idByCode.get(code);
-    if (!accId) throw new Error(`${label} account (${code}) is missing — seed the chart of accounts in Finance first.`);
-    return accId;
-  };
-  const amount = Number(bill.amount);
+  // Maker-checker: the approver must not be the creator (for a quotation bill,
+  // whoever booked / re-priced the quote; SUPER_ADMIN exempt there). Re-checked
+  // inside accrueVendorBillWithinTx, which also refuses a cancelled booking.
+  const refusal = billApprovalRefusal(bill, u);
+  if (refusal) return { success: false, error: refusal };
 
   try {
-    const entryNo = await prisma.$transaction(async (tx) => {
-      const fresh = await tx.vendorBill.findUnique({ where: { id }, select: { status: true, accrualJournalEntryId: true } });
-      if (!fresh || fresh.status !== "DRAFT" || fresh.accrualJournalEntryId) throw new Error("Bill already accrued or not draft.");
-      const entry = await postWithinTx(tx, {
-        date,
-        narration: `Vendor bill ${bill.billNumber}`,
-        sourceModule: "PAYABLE",
-        sourceRefId: bill.id,
-        createdById: u.id,
-        lines: [
-          { accountId: need(bill.expenseCode, "Event cost"), debit: amount, narration: "Vendor cost accrual" },
-          { accountId: need(AP_CODE, "Accounts Payable"), credit: amount, narration: `Payable to vendor` },
-        ],
-      });
-      await tx.vendorBill.update({
-        where: { id },
-        data: { status: "APPROVED", accrualJournalEntryId: entry.id, approvedById: u.id, approvedAt: new Date() },
-      });
-      return entry.entryNo;
-    });
+    // Same accrual Vendor Payments uses when it approves a draft before paying.
+    const entryNo = await prisma.$transaction(async (tx) => (await accrueVendorBillWithinTx(tx, id, u)).entryNo);
     // Auto-net any paid vendor advances (sitting in 1300) against this bill.
     await netAdvancesAgainstBill(bill.id, bill.vendorId, Number(bill.amount), u.id).catch((e) =>
       console.error("[VENDOR_BILL_NET_ADVANCE_ERR]", bill.id, e),
     );
     revalidatePath("/payouts/bills");
+    revalidatePath("/payouts/vendor-payments");
     revalidatePath("/finance");
     return { success: true, data: { entryNo } };
   } catch (e) {
@@ -300,7 +315,7 @@ export async function updateVendorBill(id: string, input: UpdateVendorBillInput)
   const u = await gate("payouts:create");
   if (!u) return { success: false, error: "Not authorized." };
 
-  const bill = await prisma.vendorBill.findUnique({ where: { id }, select: { status: true } });
+  const bill = await prisma.vendorBill.findUnique({ where: { id }, select: { status: true, source: true, amount: true } });
   if (!bill) return { success: false, error: "Bill not found." };
   // A draft is the only editable state — once approved the amount is accrued to the GL.
   if (bill.status !== "DRAFT") return { success: false, error: "Only a draft bill can be edited" };
@@ -310,6 +325,12 @@ export async function updateVendorBill(id: string, input: UpdateVendorBillInput)
   if (input.amount !== undefined) {
     const amount = Number(input.amount);
     if (!Number.isFinite(amount) || amount <= 0) return { success: false, error: "Bill amount must be greater than zero." };
+    // A bill raised from a quotation carries the vendor cost frozen on the quote
+    // (its maker is whoever booked / re-priced the quote), so a hand-typed amount
+    // here would skip maker-checker — and be overwritten by the next quote sync.
+    if (bill.source === "QUOTATION" && Math.abs(amount - Number(bill.amount)) > 0.005) {
+      return { success: false, error: "This bill's amount comes from the quotation's vendor cost. Revise the quotation to change it." };
+    }
     data.amount = new Prisma.Decimal(amount.toFixed(2));
   }
   if (input.expenseCode !== undefined) {
@@ -331,12 +352,31 @@ export async function updateVendorBill(id: string, input: UpdateVendorBillInput)
 export async function cancelVendorBill(id: string): Promise<Result<{ id: string }>> {
   const u = await gate("payouts:approve");
   if (!u) return { success: false, error: "Not authorized." };
-  const bill = await prisma.vendorBill.findUnique({ where: { id }, select: { status: true } });
+  const bill = await prisma.vendorBill.findUnique({ where: { id }, select: { status: true, source: true, quotationId: true } });
   if (!bill) return { success: false, error: "Bill not found." };
+  // A quotation bill follows its quote: the next quote edit or Refresh would
+  // simply raise it again. It is cancelled by removing / changing the line on
+  // the quote (or automatically when the booking is cancelled).
+  // (A quotation bill whose quotation was deleted has nothing left to follow
+  // and nothing can re-raise it, so it may be cancelled here like a manual one.)
+  if (bill.source === "QUOTATION") {
+    const q = bill.quotationId
+      ? await prisma.salesQuotation.findUnique({ where: { id: bill.quotationId }, select: { quoteNumber: true } })
+      : null;
+    if (q) {
+      return {
+        success: false,
+        error: `This bill follows quotation ${q.quoteNumber}: remove or change the line on the quote to cancel it.`,
+      };
+    }
+  }
   // Only a DRAFT bill can be cancelled here; an APPROVED bill has a GL accrual that
   // must be reversed in Finance first (avoids an unbalanced silent cancel).
   if (bill.status !== "DRAFT") return { success: false, error: "Only a draft bill can be cancelled. Reverse the accrual in Finance to void an approved bill." };
-  await prisma.vendorBill.update({ where: { id }, data: { status: "CANCELLED" } });
+  // Guarded: an approval that landed since the read (accrual posted) must not be
+  // cancelled silently, which would leave its accrual standing.
+  const done = await prisma.vendorBill.updateMany({ where: { id, status: "DRAFT", accrualJournalEntryId: null }, data: { status: "CANCELLED" } });
+  if (done.count === 0) return { success: false, error: "This bill was just approved by someone else, so it can't be cancelled here. Refresh and check." };
   revalidatePath("/payouts/bills");
   return { success: true, data: { id } };
 }
@@ -351,66 +391,8 @@ export async function cancelVendorBill(id: string): Promise<Result<{ id: string 
 // the bill's remaining from the stored total and nets 0 more) and never negative
 // (netted ≤ bill's remaining). Best-effort; never throws.
 async function netAdvancesAgainstBill(billId: string, vendorId: string, billAmount: number, actorId: string | null): Promise<void> {
-  const accounts = await prisma.finAccount.findMany({ where: { code: { in: [AP_CODE, "1300"] } }, select: { id: true, code: true } });
-  const idByCode = new Map(accounts.map((a) => [a.code, a.id]));
-  const apId = idByCode.get(AP_CODE);
-  const advId = idByCode.get("1300");
-  if (!apId || !advId) return; // finance not seeded
-
   await prisma.$transaction(async (tx) => {
-    // Bill's remaining capacity for netting = amount − already-netted − PAID payouts.
-    const bill = await tx.vendorBill.findUnique({
-      where: { id: billId },
-      select: { nettedAdvanceAmount: true, payouts: { select: { amount: true, status: true } } },
-    });
-    if (!bill) return;
-    const paid = bill.payouts.filter((p) => p.status === "PAID").reduce((s, p) => s + Number(p.amount), 0);
-    let remaining = r2(billAmount - Number(bill.nettedAdvanceAmount ?? 0) - paid);
-    if (remaining <= 0.005) return;
-
-    // Advances with an available balance, oldest first.
-    const advances = await tx.payout.findMany({
-      where: { vendorId, isAdvance: true, status: "PAID" },
-      orderBy: { createdAt: "asc" },
-      select: { id: true, amount: true, nettedAmount: true },
-    });
-
-    let netTotal = 0;
-    for (const a of advances) {
-      if (remaining <= 0.005) break;
-      const available = r2(Number(a.amount) - Number(a.nettedAmount ?? 0));
-      if (available <= 0.005) continue;
-      const apply = r2(Math.min(available, remaining));
-      if (apply <= 0.005) continue;
-      const newNetted = r2(Number(a.nettedAmount ?? 0) + apply);
-      // Consume this slice of the advance; mark fully-netted advances for the legacy flag.
-      await tx.payout.update({
-        where: { id: a.id },
-        data: {
-          nettedAmount: new Prisma.Decimal(newNetted.toFixed(2)),
-          ...(newNetted >= Number(a.amount) - 0.005 ? { nettedBillId: billId } : {}),
-        },
-      });
-      remaining = r2(remaining - apply);
-      netTotal = r2(netTotal + apply);
-    }
-    if (netTotal <= 0.005) return;
-
-    await tx.vendorBill.update({
-      where: { id: billId },
-      data: { nettedAdvanceAmount: { increment: new Prisma.Decimal(netTotal.toFixed(2)) } },
-    });
-    await postWithinTx(tx, {
-      date: new Date(),
-      narration: `Vendor advance netting — bill ${billId}`,
-      sourceModule: "PAYABLE",
-      sourceRefId: `net_${billId}`,
-      createdById: actorId,
-      lines: [
-        { accountId: apId, debit: netTotal, narration: "Net advance vs payable" },
-        { accountId: advId, credit: netTotal, narration: "Advance applied to bill" },
-      ],
-    });
+    await netVendorAdvancesWithinTx(tx, billId, vendorId, billAmount, actorId);
   });
 }
 

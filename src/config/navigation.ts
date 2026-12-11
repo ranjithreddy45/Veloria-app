@@ -608,6 +608,8 @@ export const sidebarNavigation: NavItem[] = [
     children: [
       { title: "General Ledger", href: "/finance", icon: "Scale", permissions: ["finance:read"] },
       { title: "Bank & Reconcile", href: "/finance/bank", icon: "Landmark", permissions: ["finance:read"] },
+      // Month-wise bank statements + every vendor payment made that month.
+      { title: "Monthly Transactions", href: "/finance/monthly", icon: "CalendarRange", permissions: ["finance:read"] },
       { title: "Reports", href: "/finance/reports", icon: "TrendingUp", permissions: ["finance:read"] },
       { title: "Event Profitability", href: "/finance/reports/event-profitability", icon: "TrendingUp", permissions: ["finance:read"] },
       { title: "Tax & Compliance", href: "/finance/tax", icon: "Percent", permissions: ["finance:read"] },
@@ -645,6 +647,8 @@ export const sidebarNavigation: NavItem[] = [
     children: [
       { title: "Payouts", href: "/payouts", icon: "Banknote", permissions: ["payouts:read"] },
       { title: "Vendor Bills", href: "/payouts/bills", icon: "Receipt", permissions: ["payouts:read"] },
+      // Every vendor on a confirmed event, with quoted cost, paid and outstanding.
+      { title: "Vendor Payments", href: "/payouts/vendor-payments", icon: "Wallet", permissions: ["payouts:read"] },
       { title: "Commissions", href: "/commissions", icon: "Percent", permissions: ["commissions:read"] },
       { title: "Payroll", href: "/finance/payroll", icon: "Banknote", permissions: ["finance:read"] },
       { title: "Fixed Assets", href: "/finance/assets", icon: "Boxes", permissions: ["finance:read"] },

@@ -9,14 +9,19 @@ const db = vi.hoisted(() => ({
   bookingUpdateMany: vi.fn(),
   publicHoldFindMany: vi.fn(),
   publicHoldUpdateMany: vi.fn(),
+  quoteFindMany: vi.fn(),
+  quoteUpdateMany: vi.fn(),
+  closeVendorBills: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     booking: { findMany: db.bookingFindMany, count: db.bookingCount, updateMany: db.bookingUpdateMany },
     publicHold: { findMany: db.publicHoldFindMany, updateMany: db.publicHoldUpdateMany },
+    salesQuotation: { findMany: db.quoteFindMany, updateMany: db.quoteUpdateMany },
   },
 }));
+vi.mock("@/lib/finance/vendor-payables", () => ({ closeVendorBillsForEndedBooking: db.closeVendorBills }));
 
 import { findLapsedHoldIds, releaseLapsedHolds, releaseLapsedHoldsForSlot } from "./release-lapsed-holds";
 import { lapsedHoldWhere } from "./lapsed-hold";
@@ -33,6 +38,9 @@ beforeEach(() => {
   db.bookingCount.mockResolvedValue(0);
   db.bookingUpdateMany.mockResolvedValue({ count: 1 });
   db.publicHoldFindMany.mockResolvedValue([]);
+  db.quoteFindMany.mockResolvedValue([]);
+  db.quoteUpdateMany.mockResolvedValue({ count: 0 });
+  db.closeVendorBills.mockResolvedValue(undefined);
   db.publicHoldUpdateMany.mockImplementation(async (args: { where: { bookingId: { in: string[] } } }) => ({ count: args.where.bookingId.in.length }));
 });
 
@@ -173,5 +181,44 @@ describe("findLapsedHoldIds (read paths)", () => {
     const ids = await findLapsedHoldIds([{ id: "x", status: "HOLD", holdExpiresAt: PAST }], NOW);
     expect(ids.size).toBe(0);
     spy.mockRestore();
+  });
+});
+
+describe("a released hold closes its quotation's vendor bills", () => {
+  it("captures the linked quotes BEFORE unlinking them, then closes their vendor bills", async () => {
+    db.bookingFindMany.mockResolvedValueOnce([{ id: "b1", status: "HOLD", holdExpiresAt: PAST, invoices: [unpaid] }]);
+    db.quoteFindMany.mockResolvedValueOnce([{ id: "q1" }]);
+    db.quoteUpdateMany.mockResolvedValueOnce({ count: 1 });
+
+    await releaseLapsedHolds(NOW);
+
+    expect(db.quoteFindMany).toHaveBeenCalledWith({ where: { bookingId: "b1" }, select: { id: true } });
+    expect(db.quoteUpdateMany).toHaveBeenCalledWith({ where: { bookingId: "b1" }, data: { bookingId: null, slotBlockedAt: null } });
+    expect(db.quoteFindMany.mock.invocationCallOrder[0]).toBeLessThan(db.quoteUpdateMany.mock.invocationCallOrder[0]);
+    expect(db.closeVendorBills).toHaveBeenCalledWith(["q1"], null, "LAPSED_HOLD");
+  });
+
+  it("does nothing when the hold had no quotation, and never when the release was a no-op", async () => {
+    db.bookingFindMany.mockResolvedValueOnce([{ id: "b1", status: "HOLD", holdExpiresAt: PAST, invoices: [unpaid] }]);
+    await releaseLapsedHolds(NOW);
+    expect(db.closeVendorBills).not.toHaveBeenCalled();
+
+    db.bookingFindMany.mockResolvedValueOnce([{ id: "b2", status: "HOLD", holdExpiresAt: PAST, invoices: [unpaid] }]);
+    db.bookingUpdateMany.mockResolvedValueOnce({ count: 0 }); // a payment landed first
+    db.quoteFindMany.mockResolvedValueOnce([{ id: "q2" }]);
+    await releaseLapsedHolds(NOW);
+    expect(db.quoteFindMany).not.toHaveBeenCalledWith({ where: { bookingId: "b2" }, select: { id: true } });
+    expect(db.closeVendorBills).not.toHaveBeenCalled();
+  });
+
+  it("a failed quotation lookup still unlinks and never breaks the sweep", async () => {
+    db.bookingFindMany.mockResolvedValueOnce([{ id: "b1", status: "HOLD", holdExpiresAt: PAST, invoices: [unpaid] }]);
+    db.quoteFindMany.mockRejectedValueOnce(new Error("db down"));
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await releaseLapsedHolds(NOW);
+    err.mockRestore();
+    expect(res.released).toBe(1);
+    expect(db.quoteUpdateMany).toHaveBeenCalled();
+    expect(db.closeVendorBills).not.toHaveBeenCalled();
   });
 });

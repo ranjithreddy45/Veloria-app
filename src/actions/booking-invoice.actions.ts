@@ -7,14 +7,13 @@ import { hasPermission } from "@/lib/permissions";
 import { resolveQuotationContact } from "@/lib/sales/resolve-quotation-contact";
 import { createInvoice, createInstallmentPlan } from "@/actions/invoice.actions";
 import {
-  computeQuotation,
   buildPaymentSchedule,
   PAYMENT_TERMS,
   PAYMENT_TERMS_SENTENCE,
   installmentDueDate,
-  type QuotationInput,
-  type QuotationResult,
 } from "@/lib/sales/quotation-calc";
+import { buildQuotationInvoiceFigures } from "@/lib/finance/quote-invoice-figures";
+import { syncInvoiceFromQuotation } from "@/lib/finance/quote-invoice-sync";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -43,6 +42,8 @@ export async function createBookingInvoiceFromQuotation(
   if (!q) return { success: false, error: "Quotation not found." };
   if (q.status !== "APPROVED" && q.status !== "SENT")
     return { success: false, error: "Approve the quotation before invoicing." };
+  if (q.supersededById)
+    return { success: false, error: "A newer version of this quote exists. Raise the invoice from the latest version." };
   // The proforma invoice is raised FIRST (to collect the advance) — the slot is
   // only blocked AFTER the advance is paid. So the booking may not exist yet;
   // the invoice attaches to it later, when the slot is blocked (see
@@ -108,67 +109,24 @@ export async function createBookingInvoiceFromQuotation(
       .catch(() => {});
 
   try {
-    const input = q.inputsJson as unknown as QuotationInput;
-    const result: QuotationResult = (q.outputsJson as unknown as QuotationResult) || computeQuotation(input);
-    const guests = Math.max(1, q.guestCount || input.guestCount || 1);
-    const round2 = (n: number) => Math.round(n * 100) / 100;
-
-    // Per-plate line items: food is shown on a per-head basis when it divides
-    // evenly into the guest count (guests × unit reconstructs the total exactly).
-    // When it doesn't divide evenly, a per-unit price would drift the line — and
-    // therefore the invoice subtotal/tax/total — off the quoted grand total. In
-    // that case we carry the indivisible remainder paise as a separate adjustment
-    // line so the food total still sums to the exact quoted amount. Fixed items
-    // stay whole. Drop any non-positive line rather than clamping it to +₹1
-    // (which would overcharge).
-    const lineItems = result.lines
-      .filter((l) => l.amount > 0)
-      .flatMap((l) => {
-        if (l.particulars === "Food Plan") {
-          const totalPaise = Math.round(l.amount * 100);
-          const unitPaise = Math.floor(totalPaise / guests);
-          const remainderPaise = totalPaise - unitPaise * guests;
-          const unit = round2(unitPaise / 100);
-          const lines = [
-            { description: `${l.particulars} — ${l.plan}`, quantity: guests, unitPrice: unit },
-          ];
-          if (remainderPaise > 0) {
-            lines.push({
-              description: `${l.particulars} — ${l.plan} (rounding adjustment)`,
-              quantity: 1,
-              unitPrice: round2(remainderPaise / 100),
-            });
-          }
-          return lines;
-        }
-        return [{ description: `${l.particulars} — ${l.plan}`, quantity: 1, unitPrice: l.amount }];
-      });
-    if (lineItems.length === 0) {
-      await release();
-      return { success: false, error: "Quotation has no line items to invoice." };
-    }
-
-    // GST for the invoice. The property's slab is authoritative: it carries the
-    // exact CGST/SGST/IGST split a GST invoice has to print, which is why the
-    // rate is stored split rather than as one percentage. Without a slab, halve
-    // the rate the quotation actually used — the same thing the flat 5% did as
-    // 2.5 + 2.5 — so a quote raised before rates existed invoices unchanged.
+    // GST for the invoice: the property's slab when the quote has one (it
+    // carries the exact CGST/SGST/IGST split), else half the quote's own rate
+    // each way. The line/GST mapping itself lives in quote-invoice-figures.ts,
+    // shared with syncInvoiceFromQuotation so a revised quote re-bills exactly
+    // the way this first invoice was raised.
     const slab = q.taxSlabId
       ? await prisma.venueTaxSlab.findUnique({
           where: { id: q.taxSlabId },
           select: { cgstRate: true, sgstRate: true, igstRate: true },
         })
       : null;
-    const quotedRatePct = round2(Number(result.taxRate ?? 0) * 100);
-    const gst = slab
-      ? {
-          cgstRate: Number(slab.cgstRate),
-          sgstRate: Number(slab.sgstRate),
-          igstRate: Number(slab.igstRate),
-        }
-      : { cgstRate: round2(quotedRatePct / 2), sgstRate: round2(quotedRatePct / 2), igstRate: 0 };
+    const figures = buildQuotationInvoiceFigures(q, slab);
+    const { lineItems, gst } = figures;
+    if (lineItems.length === 0) {
+      await release();
+      return { success: false, error: "Quotation has no line items to invoice." };
+    }
 
-    const effectivePerPlate = Math.round(result.grandTotal / guests);
     const dueNow = new Date();
     dueNow.setDate(dueNow.getDate() + 1);
 
@@ -179,12 +137,12 @@ export async function createBookingInvoiceFromQuotation(
       bookingId: q.bookingId ?? undefined,
       dueDate: dueNow,
       lineItems,
-      discountPercent: Number(q.discountPct) || 0,
+      discountPercent: figures.discountPercent,
       // From the quotation's own rate — see the split derived above.
       cgstRate: gst.cgstRate,
       sgstRate: gst.sgstRate,
       igstRate: gst.igstRate,
-      notes: `Generated from quotation ${q.quoteNumber}. Effective per-plate: ₹${effectivePerPlate.toLocaleString("en-IN")} (grand total ÷ ${guests} guests).`,
+      notes: figures.note,
       terms: PAYMENT_TERMS_SENTENCE,
     });
 
@@ -233,9 +191,16 @@ export async function createBookingInvoiceFromQuotation(
     // flip the WHOLE invoice OVERDUE once the advance date passes, overstating
     // overdue receivables by the not-yet-due later installments. Per-installment
     // urgency is tracked on the installments themselves.
+    // Back-reference the quotation (and the revision it was raised at) so later
+    // in-place revisions of the quote update THIS invoice.
     await prisma.invoice.update({
       where: { id: invoiceId },
-      data: { status: "SENT", dueDate: balanceDue },
+      data: {
+        status: "SENT",
+        dueDate: balanceDue,
+        salesQuotationId: quotationId,
+        quoteRevisionNo: q.revisionCount ?? 0,
+      },
     });
 
     // Replace the sentinel with the real invoice id. The status stays as it is:
@@ -243,6 +208,50 @@ export async function createBookingInvoiceFromQuotation(
     // CONVERTED here hid its "Block the Slot" card, so the slot could never be
     // blocked from it. A quote becomes CONVERTED when its slot is blocked.
     await prisma.salesQuotation.update({ where: { id: quotationId }, data: { invoiceId } });
+
+    // A revision that landed while this invoice was being raised found only the
+    // "being raised" sentinel and couldn't update it — catch up now so the
+    // invoice matches the quote as it stands.
+    const latest = await prisma.salesQuotation.findUnique({
+      where: { id: quotationId },
+      select: { revisionCount: true },
+    });
+    if (latest && latest.revisionCount > (q.revisionCount ?? 0)) {
+      // The invoice exists either way; a failed catch-up is logged, not
+      // reported as a failed invoice (the next revision re-syncs it).
+      try {
+        const sync = await prisma.$transaction(async (tx) => {
+          const r = await syncInvoiceFromQuotation(tx, {
+            quotationId,
+            revisionNo: latest.revisionCount,
+            actorId: user.id,
+          });
+          // That revision recorded "invoice being raised"; record what actually
+          // happened so its history line doesn't keep saying so. A BLOCKED or
+          // FAILED catch-up changed nothing on the invoice, which the note says.
+          await tx.salesQuotationRevision.updateMany({
+            where: {
+              quotationId,
+              revisionNo: latest.revisionCount,
+              OR: [{ invoiceSyncStatus: "NO_INVOICE" }, { invoiceSyncStatus: null }],
+            },
+            data: {
+              invoiceSyncStatus: r.status,
+              invoiceSyncNote:
+                r.status === "BLOCKED" || r.status === "FAILED"
+                  ? `The invoice raised while this edit was saved still shows the earlier figures. ${r.note}`
+                  : r.note,
+            },
+          });
+          return r;
+        });
+        if (sync.status === "BLOCKED" || sync.status === "FAILED") {
+          console.error("[BOOKING_INVOICE_REVISION_CATCHUP]", quotationId, sync.status, sync.note);
+        }
+      } catch (e) {
+        console.error("[BOOKING_INVOICE_REVISION_CATCHUP_ERROR]", quotationId, e instanceof Error ? e.message : e);
+      }
+    }
 
     revalidatePath(`/quotations/${quotationId}`);
     revalidatePath("/invoices");

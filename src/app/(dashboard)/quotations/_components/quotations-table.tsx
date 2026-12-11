@@ -15,12 +15,13 @@ import {
 
 const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 
-export const QUOTE_STATUS_META: Record<string, { label: string; hue: "slate" | "amber" | "emerald" | "blue" | "rose" }> = {
+export const QUOTE_STATUS_META: Record<string, { label: string; hue: "slate" | "amber" | "emerald" | "blue" | "rose" | "violet" }> = {
   DRAFT: { label: "Draft", hue: "slate" },
   PENDING_APPROVAL: { label: "Pending Approval", hue: "amber" },
   APPROVED: { label: "Approved", hue: "emerald" },
   SENT: { label: "Sent", hue: "blue" },
   REJECTED: { label: "Rejected", hue: "rose" },
+  CONVERTED: { label: "Booked", hue: "violet" },
 };
 const statusMeta = (s: string) => QUOTE_STATUS_META[s] ?? { label: s, hue: "slate" as const };
 
@@ -36,6 +37,12 @@ export interface QuotationListRow {
   createdAt: string;
   createdBy?: { name: string | null } | null;
   contact?: { firstName: string; lastName: string } | null;
+  /** Replaced by a newer version — shown, but left out of quoted-value totals. */
+  supersededById?: string | null;
+  quoteGroupId?: string | null;
+  tierLabel?: string | null;
+  /** In-place edits since approval. */
+  revisionCount?: number;
 }
 
 export function QuotationsTable({ rows }: { rows: QuotationListRow[] }) {
@@ -86,6 +93,7 @@ export function QuotationsTable({ rows }: { rows: QuotationListRow[] }) {
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-detail text-muted-foreground">
                   <StatusPill {...statusMeta(r.status)} size="xs" />
+                  {r.supersededById && <StatusPill label="Superseded" hue="amber" size="xs" />}
                   {r.occasion && <span className="truncate">{r.occasion}</span>}
                   {r.eventDate && (
                     <span className="numeric">
@@ -148,7 +156,15 @@ export function QuotationsTable({ rows }: { rows: QuotationListRow[] }) {
                   {inr(Number(r.grandTotal))}
                 </TableCell>
                 <TableCell>
-                  <StatusPill {...statusMeta(r.status)} />
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    <StatusPill {...statusMeta(r.status)} />
+                    {r.supersededById && <StatusPill label="Superseded" hue="amber" />}
+                    {(r.revisionCount ?? 0) > 0 && (
+                      <span className="text-meta text-muted-foreground">
+                        edited <span className="numeric">{r.revisionCount}</span>×
+                      </span>
+                    )}
+                  </span>
                 </TableCell>
               </TableRow>
             );

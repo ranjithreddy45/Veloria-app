@@ -27,6 +27,8 @@ import { Separator } from "@/components/ui/separator";
 import { PAYOUT_STATUS_COLORS, PAYOUT_TYPE_LABELS } from "@/lib/constants";
 import { formatINR } from "@/lib/utils";
 import { PayoutActions } from "./_components/payout-actions";
+import { ViewProofButton } from "../_components/payment-details-fields";
+import { VENDOR_PAYMENT_MODE_LABEL as PAYMENT_MODE_LABEL } from "@/lib/finance/vendor-payables-plan";
 
 export const metadata: Metadata = { title: "Payout Details" };
 
@@ -189,7 +191,7 @@ export default async function PayoutDetailPage({
                 <UserIcon className="text-muted-foreground size-4 shrink-0" />
                 <div>
                   <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Approved By</p>
-                  <p className="text-sm">{payout.approvedById}</p>
+                  <p className="text-sm">{payout.approvedByName ?? payout.approvedById}</p>
                 </div>
               </div>
             )}
@@ -280,6 +282,50 @@ export default async function PayoutDetailPage({
           </Card>
         )}
 
+        {/* Payment details — the real transfer Finance recorded */}
+        {(payout.paidOn || payout.paymentMode || payout.transactionRef || payout.hasProof) && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center justify-between">
+                <span>Payment details</span>
+                {payout.hasProof && <ViewProofButton payoutId={payout.id} />}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {payout.paidOn && (
+                <div>
+                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Paid on</p>
+                  <p className="numeric text-body font-medium">
+                    {new Date(payout.paidOn).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
+                  </p>
+                </div>
+              )}
+              {payout.paymentMode && (
+                <div>
+                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Mode</p>
+                  <Badge variant="outline" className="mt-0.5">
+                    {PAYMENT_MODE_LABEL[payout.paymentMode] ?? payout.paymentMode}
+                  </Badge>
+                </div>
+              )}
+              {payout.transactionRef && (
+                <div>
+                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">
+                    {payout.paymentMode === "CHEQUE" ? "Cheque number" : "UTR / reference"}
+                  </p>
+                  <p className="numeric text-body font-medium break-all">{payout.transactionRef}</p>
+                </div>
+              )}
+              {payout.recordedByName && (
+                <div>
+                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Recorded by</p>
+                  <p className="text-sm">{payout.recordedByName}</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
         {/* Linked Bill Card */}
         {payout.bill && (
           <Card>
@@ -287,7 +333,7 @@ export default async function PayoutDetailPage({
               <CardTitle className="text-base flex items-center justify-between">
                 <span>Linked Bill</span>
                 <Button variant="ghost" size="sm" asChild>
-                  <Link href="/payouts/bills">View Bills</Link>
+                  <Link href="/payouts/vendor-payments">Vendor Payments</Link>
                 </Button>
               </CardTitle>
             </CardHeader>

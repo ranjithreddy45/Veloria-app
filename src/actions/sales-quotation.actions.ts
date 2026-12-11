@@ -17,10 +17,15 @@ import {
 import { updateLeadStatus } from "@/actions/lead.actions";
 import { updateDeal } from "@/actions/pipeline.actions";
 import { validatePackageLinesAgainstCatalog } from "@/actions/quote-packages.actions";
-import { blocksApproval, resolveTaxSlab, totalRate } from "@/lib/sales/tax-slab";
-import { getVenueSlabs } from "@/lib/sales/venue-tax";
+import {
+  clientFromLead,
+  freezeVendorCosts,
+  headline,
+  resolveQuoteTax,
+  type QuotationMeta,
+} from "@/lib/sales/quote-pricing";
+import { stripVendorCosts } from "@/lib/sales/quote-revision";
 import { ensureQuoteShareLink, quotationPdfShareUrl } from "@/lib/quote-radar/share-link";
-import { formatContactAddress } from "@/lib/sales/client-address";
 import { canonicalPhone } from "@/lib/phone";
 import { Prisma } from "@prisma/client";
 
@@ -49,93 +54,9 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-// Customer + context metadata captured alongside the calculator inputs.
-export interface QuotationMeta {
-  clientName?: string;
-  clientPhone?: string;
-  clientEmail?: string;
-  /** Shown in the quotation's client header (screen and PDF). */
-  clientAddress?: string;
-  occasion?: string;
-  eventDate?: string | Date | null;
-  timeSlot?: string;
-  notes?: string;
-  leadId?: string | null;
-  contactId?: string | null;
-  venueId?: string | null;
-  /** Which of the property's GST rates to use. Omitted = let the property decide. */
-  taxSlabId?: string | null;
-}
-
-// ------------------------------------------------------------
-// Which GST rate does this quotation carry?
-//
-// The property decides. One rate applies itself, a property with several needs
-// someone to pick, and a property with none falls back to the planner's 5% —
-// which is every quotation raised before rates existed, so nothing moves under
-// a quote that was already sent.
-//
-// The resolved rate is written INTO the stored input, so every later recompute
-// (the approval freeze, the PDF, the public view) reproduces the same number
-// without having to re-resolve it against a property whose rates may since
-// have changed.
-// ------------------------------------------------------------
-interface QuoteTaxResolution {
-  /** Fraction, e.g. 0.18. Null = no rates configured, use the fallback. */
-  taxRate: number | null;
-  taxSlabId: string | null;
-  /** Several rates and nobody has picked — must not go for approval. */
-  mustAsk: boolean;
-  options: { id: string; name: string; total: number }[];
-}
-
-async function resolveQuoteTax(
-  venueId: string | null | undefined,
-  chosenSlabId?: string | null
-): Promise<QuoteTaxResolution> {
-  const empty: QuoteTaxResolution = { taxRate: null, taxSlabId: null, mustAsk: false, options: [] };
-  if (!venueId) return empty;
-  try {
-    const slabs = await getVenueSlabs(venueId);
-    const res = resolveTaxSlab(slabs, chosenSlabId);
-    if (res.kind === "NONE") return empty;
-    if (res.kind === "MUST_ASK") {
-      return {
-        taxRate: null,
-        taxSlabId: null,
-        mustAsk: blocksApproval(res),
-        options: res.options.map((o) => ({ id: o.id, name: o.name, total: totalRate(o) })),
-      };
-    }
-    return { taxRate: totalRate(res.slab) / 100, taxSlabId: res.slab.id, mustAsk: false, options: [] };
-  } catch (e) {
-    // A quotation must never fail because the rate lookup did. Falling back is
-    // the same behaviour as a property with no rates.
-    console.error("[QUOTE_TAX_RESOLVE]", venueId, e);
-    return empty;
-  }
-}
-
-// Denormalised headline figures derived from the engine — kept in sync on
-// every create/update so list views and sorting never need to recompute.
-function headline(input: QuotationInput, meta: QuotationMeta) {
-  const out = computeQuotation(input);
-  return {
-    clientName: meta.clientName?.trim() || null,
-    clientPhone: meta.clientPhone?.trim() || null,
-    clientEmail: meta.clientEmail?.trim() || null,
-    clientAddress: meta.clientAddress?.trim() || null,
-    occasion: meta.occasion?.trim() || null,
-    eventDate: meta.eventDate ? new Date(meta.eventDate) : null,
-    timeSlot: meta.timeSlot?.trim() || null,
-    guestCount: Math.max(0, Math.floor(input.guestCount || 0)),
-    subtotal: new Prisma.Decimal(out.subtotal),
-    discountPct: new Prisma.Decimal(out.discountPct),
-    taxAmount: new Prisma.Decimal(out.tax),
-    grandTotal: new Prisma.Decimal(out.grandTotal),
-    notes: meta.notes?.trim() || null,
-  };
-}
+// Customer + context metadata captured alongside the calculator inputs. The
+// shape and the pricing helpers live in lib/sales/quote-pricing.ts so the
+// in-place revision action prices a quote exactly the same way.
 
 // Quote -> pipeline bridge. When a quote is approved/sent or its slot is
 // blocked, push the quote economics into the linked lead's deal and advance
@@ -171,32 +92,14 @@ function isSerializationFailure(e: unknown): boolean {
   return code === "P2034" || code === "P2002"; // write conflict / serialization / unique
 }
 
-// The client a quotation is for, read from its linked lead. The form only knows
-// a lead's contact when that lead is in its picker list, so a quote saved or
-// edited from outside that window was storing no contact, and every version
-// cloned from it inherited the gap, so the enquiry's address never appeared.
-// The server resolves both from the lead instead of trusting the form.
-async function clientFromLead(
-  leadId: string | null | undefined
-): Promise<{ contactId: string | null; address: string | null } | null> {
-  if (!leadId) return null;
-  const lead = await prisma.lead.findUnique({
-    where: { id: leadId },
-    select: {
-      contactId: true,
-      contact: { select: { address: true, city: true, state: true, pincode: true } },
-    },
-  });
-  if (!lead) return null;
-  return { contactId: lead.contactId, address: formatContactAddress(lead.contact) };
-}
-
 // Allocate the next number AND create the row inside a single Serializable
 // transaction so two concurrent creates can't read the same max and collide.
 // The loser hits a serialization failure and retries with the next number.
 // (No @unique on quoteNumber — that would make `prisma db push` destructive.)
 async function createQuotationRow(
-  buildData: (quoteNumber: string) => Prisma.SalesQuotationUncheckedCreateInput
+  buildData: (quoteNumber: string) => Prisma.SalesQuotationUncheckedCreateInput,
+  /** Extra writes that must commit with the new row (or not at all). */
+  afterCreate?: (tx: Prisma.TransactionClient, row: { id: string; quoteNumber: string }) => Promise<void>
 ): Promise<{ id: string; quoteNumber: string }> {
   for (let attempt = 0; attempt < 6; attempt++) {
     try {
@@ -209,10 +112,12 @@ async function createQuotationRow(
           });
           const lastSeq = last ? parseInt(last.quoteNumber.split("-").pop() || "0", 10) : 0;
           const quoteNumber = `VG-Q-${String(lastSeq + 1).padStart(5, "0")}`;
-          return tx.salesQuotation.create({
+          const row = await tx.salesQuotation.create({
             data: buildData(quoteNumber),
             select: { id: true, quoteNumber: true },
           });
+          if (afterCreate) await afterCreate(tx, row);
+          return row;
         },
         { isolationLevel: "Serializable" }
       );
@@ -247,7 +152,10 @@ export async function getSalesQuotations(filter?: {
     },
     orderBy: { createdAt: "desc" },
   });
-  return { success: true, data: serialize(rows) as unknown[] };
+  // The vendor cost frozen on package lines is internal to Finance; nothing a
+  // list or detail screen renders needs it, so it never leaves the server here.
+  const safe = rows.map((r) => ({ ...r, inputsJson: stripVendorCosts(r.inputsJson as unknown as QuotationInput) }));
+  return { success: true, data: serialize(safe) as unknown[] };
 }
 
 export async function getSalesQuotation(id: string): Promise<Result<unknown>> {
@@ -275,7 +183,9 @@ export async function getSalesQuotation(id: string): Promise<Result<unknown>> {
     },
   });
   if (!row) return { success: false, error: "Quotation not found" };
-  return { success: true, data: serialize(row) };
+  // Vendor cost stays on the server (Vendor Payments reads it itself, gated on
+  // payouts:read); the editor never needs it — every save re-freezes it.
+  return { success: true, data: serialize({ ...row, inputsJson: stripVendorCosts(row.inputsJson as unknown as QuotationInput) }) };
 }
 
 // ------------------------------------------------------------
@@ -340,7 +250,8 @@ export async function createSalesQuotation(
   // client's), so the stored snapshot and headline totals can't be forged.
   const { errors: pkgErrs, lines: safeLines } = await validatePackageLinesAgainstCatalog(input.packageLines, meta.venueId ?? null);
   if (pkgErrs.length) return { success: false, error: pkgErrs.join(" ") };
-  const baseInput: QuotationInput = input.packageLines ? { ...input, packageLines: safeLines } : input;
+  // Vendor cost is frozen by the server at approval, never taken from the form.
+  const baseInput: QuotationInput = stripVendorCosts(input.packageLines ? { ...input, packageLines: safeLines } : input);
 
   const tax = await resolveQuoteTax(meta.venueId, meta.taxSlabId);
   const safeInput: QuotationInput =
@@ -388,7 +299,7 @@ export async function updateSalesQuotation(
   if (errs.length) return { success: false, error: errs.join(" ") };
   const { errors: pkgErrs, lines: safeLines } = await validatePackageLinesAgainstCatalog(input.packageLines, meta.venueId !== undefined ? meta.venueId : row.venueId);
   if (pkgErrs.length) return { success: false, error: pkgErrs.join(" ") };
-  const baseInput: QuotationInput = input.packageLines ? { ...input, packageLines: safeLines } : input;
+  const baseInput: QuotationInput = stripVendorCosts(input.packageLines ? { ...input, packageLines: safeLines } : input);
 
   const venueForTax = meta.venueId !== undefined ? meta.venueId : row.venueId;
   const tax = await resolveQuoteTax(
@@ -524,7 +435,12 @@ export async function approveSalesQuotation(id: string): Promise<Result<{ status
   // (re-priced) lines so the stored input and frozen output agree.
   const { errors: pkgErrs, lines: safeLines } = await validatePackageLinesAgainstCatalog(input.packageLines, row.venueId);
   if (pkgErrs.length) return { success: false, error: pkgErrs.join(" ") };
-  const withLines: QuotationInput = input.packageLines ? { ...input, packageLines: safeLines } : input;
+  // Freeze the vendor behind each package and its per-unit vendor cost
+  // (VendorPackage.vendorPrice) now, so a later catalogue change can't alter
+  // what we owe the vendor for this event. Internal only.
+  const withLines: QuotationInput = input.packageLines
+    ? { ...input, packageLines: await freezeVendorCosts(safeLines) }
+    : input;
   // The rate stored on the draft wins. Only a draft raised before rates existed
   // has none, and for that one the property decides at freeze time.
   const frozenTax =
@@ -589,11 +505,12 @@ export async function approveSalesQuotation(id: string): Promise<Result<{ status
 // Reject (PENDING_APPROVAL -> DRAFT) with a required comment.
 // ------------------------------------------------------------
 /**
- * Reopen an APPROVED/SENT quotation back to DRAFT so it can be edited — even
- * after an invoice was raised from it. Approver-gated (quotes:approve): an
- * approved commercial document must not be silently editable by its author.
- * The re-edited quote goes through submit → approve again; an already-issued
- * invoice or blocked slot is NOT touched (adjust those on the invoice itself).
+ * Reopen an APPROVED/SENT quotation back to DRAFT so it can be edited.
+ * Approver-gated (quotes:approve): an approved commercial document must not be
+ * silently editable by its author. The re-edited quote goes through submit →
+ * approve again. A quote with a booked slot or a live invoice is refused —
+ * re-approval never touches either, so they would drift from the quote; Edit
+ * quote (quotes:revise) changes the quote in place and keeps them in step.
  */
 export async function reopenSalesQuotation(id: string): Promise<Result<{ status: string }>> {
   const user = await requireUser();
@@ -603,6 +520,34 @@ export async function reopenSalesQuotation(id: string): Promise<Result<{ status:
   if (!row) return { success: false, error: "Quotation not found" };
   if (row.status !== "APPROVED" && row.status !== "SENT" && row.status !== "CONVERTED")
     return { success: false, error: `Cannot reopen from ${row.status}.`, code: 409 };
+  // A booked quote owns its invoice and vendor payments; sending it back to
+  // Draft would leave both pointing at a quote nobody can see the final figures
+  // of. "Edit quote" changes it in place and keeps the invoice in step.
+  if (row.bookingId)
+    return {
+      success: false,
+      error: "This quote's slot is booked, so it can't go back to draft. Use Edit quote instead — it updates the linked invoice too.",
+      code: 409,
+    };
+  if (row.supersededById)
+    return { success: false, error: "A newer version of this quote exists. Open the latest version instead.", code: 409 };
+  // Same for a quote that already has an invoice: Draft → edit → re-approve
+  // never touches the invoice, so the bill would keep the old figures while the
+  // quote showed new ones. Edit quote changes both together.
+  if (row.invoiceId === "__pending__")
+    return { success: false, error: "An invoice is being raised from this quote right now. Try again in a minute.", code: 409 };
+  if (row.invoiceId) {
+    const inv = await prisma.invoice.findUnique({
+      where: { id: row.invoiceId },
+      select: { invoiceNumber: true, status: true },
+    });
+    if (inv && inv.status !== "CANCELLED")
+      return {
+        success: false,
+        error: `This quote already has invoice ${inv.invoiceNumber}, so it can't go back to draft. Use Edit quote instead — it updates the invoice too.`,
+        code: 409,
+      };
+  }
 
   // The customer's live /q links for this quote. Left live, a customer could pay
   // the advance while the quote is being re-edited (the slot block then refuses a
@@ -611,24 +556,7 @@ export async function reopenSalesQuotation(id: string): Promise<Result<{ status:
   // money has been taken on; the next Share/Send after re-approval makes a fresh
   // one from the edited quote. A link the customer already paid on stays as it
   // is — that payment is handled on the invoice/booking.
-  const liveLinks = await prisma.quoteShareLink.findMany({
-    where: { status: "ACTIVE", OR: [{ primaryQuotationId: id }, { tiers: { some: { quotationId: id } } }] },
-    select: { id: true, token: true, payInvoiceId: true },
-  });
-  const linkInvoiceIds = liveLinks
-    .map((l) => l.payInvoiceId)
-    .filter((v): v is string => !!v && v !== "__pending__");
-  const paidInvoiceIds = new Set(
-    linkInvoiceIds.length
-      ? (
-          await prisma.invoice.findMany({
-            where: { id: { in: linkInvoiceIds }, paidAmount: { gt: 0 } },
-            select: { id: true },
-          })
-        ).map((i) => i.id)
-      : []
-  );
-  const revokeLinks = liveLinks.filter((l) => !l.payInvoiceId || !paidInvoiceIds.has(l.payInvoiceId));
+  const revokeLinks = await unpaidLiveLinks(id);
   const revokeLinkIds = revokeLinks.map((l) => l.id);
 
   const fromStatus = row.status;
@@ -724,6 +652,8 @@ export async function sendSalesQuotation(
   if (!row) return { success: false, error: "Quotation not found" };
   if (row.status !== "APPROVED" && row.status !== "SENT")
     return { success: false, error: "A quotation can only be sent after it is approved.", code: 409 };
+  if (row.supersededById)
+    return { success: false, error: "A newer version of this quote exists. Send the latest version instead.", code: 409 };
 
   const email = opts.to?.trim() || row.clientEmail || row.contact?.email || "";
   if (opts.method === "EMAIL" && !email)
@@ -842,7 +772,40 @@ export async function sendSalesQuotation(
 
 // ------------------------------------------------------------
 // New version: clone an APPROVED/SENT quotation into a fresh DRAFT.
+//
+// The source is marked superseded in the same transaction, so the event never
+// shows two live quotes (the old "₹10k + ₹10k = ₹20k" double count): the old
+// copy drops out of every quoted-value total, can't be sent or paid, and its
+// unpaid customer links stop working. A quote that already has a booked slot
+// or an invoice must be changed with "Edit quote" instead — a fresh copy would
+// leave that invoice (and the money on it) attached to the old one.
 // ------------------------------------------------------------
+class VersionConflictError extends Error {}
+
+/** ACTIVE customer links for a quote that no money has been taken on. */
+async function unpaidLiveLinks(quotationId: string): Promise<{ id: string; token: string }[]> {
+  const liveLinks = await prisma.quoteShareLink.findMany({
+    where: { status: "ACTIVE", OR: [{ primaryQuotationId: quotationId }, { tiers: { some: { quotationId } } }] },
+    select: { id: true, token: true, payInvoiceId: true },
+  });
+  const linkInvoiceIds = liveLinks
+    .map((l) => l.payInvoiceId)
+    .filter((v): v is string => !!v && v !== "__pending__");
+  const paidInvoiceIds = new Set(
+    linkInvoiceIds.length
+      ? (
+          await prisma.invoice.findMany({
+            where: { id: { in: linkInvoiceIds }, paidAmount: { gt: 0 } },
+            select: { id: true },
+          })
+        ).map((i) => i.id)
+      : []
+  );
+  return liveLinks
+    .filter((l) => !l.payInvoiceId || !paidInvoiceIds.has(l.payInvoiceId))
+    .map((l) => ({ id: l.id, token: l.token }));
+}
+
 export async function newSalesQuotationVersion(id: string): Promise<Result<{ id: string }>> {
   const user = await requireUser();
   if (!user || !can(user.role, "quotes:create")) return { success: false, error: "Unauthorized" };
@@ -850,38 +813,135 @@ export async function newSalesQuotationVersion(id: string): Promise<Result<{ id:
   if (!row) return { success: false, error: "Quotation not found" };
   if (row.status !== "APPROVED" && row.status !== "SENT")
     return { success: false, error: "Only an approved or sent quotation can be versioned." };
+  if (row.supersededById) {
+    const newer = await prisma.salesQuotation.findUnique({
+      where: { id: row.supersededById },
+      select: { quoteNumber: true },
+    });
+    return {
+      success: false,
+      error: `A newer version of this quote already exists${newer ? ` (${newer.quoteNumber})` : ""}. Open that one instead.`,
+    };
+  }
+  if (row.bookingId)
+    return {
+      success: false,
+      error: "This quote's slot is already booked. Use Edit quote to change it — the linked invoice is updated with it.",
+    };
+  if (row.invoiceId === "__pending__")
+    return { success: false, error: "An invoice is being raised from this quote right now. Try again in a minute." };
+  if (row.invoiceId) {
+    const inv = await prisma.invoice.findUnique({
+      where: { id: row.invoiceId },
+      select: { invoiceNumber: true, status: true },
+    });
+    if (inv && inv.status !== "CANCELLED")
+      return {
+        success: false,
+        error: `This quote already has invoice ${inv.invoiceNumber}. Use Edit quote so the invoice changes with it, or cancel the invoice first.`,
+      };
+  }
 
+  const revokeLinks = await unpaidLiveLinks(id);
   const fromLead = await clientFromLead(row.leadId);
-  const clone = await createQuotationRow((quoteNumber) => ({
-    quoteNumber,
-    version: row.version + 1,
-    status: "DRAFT",
-    inputsJson: row.inputsJson as Prisma.InputJsonValue,
-    clientName: row.clientName,
-    clientPhone: row.clientPhone,
-    clientEmail: row.clientEmail,
-    clientAddress: row.clientAddress || fromLead?.address || null,
-    occasion: row.occasion,
-    eventDate: row.eventDate,
-    timeSlot: row.timeSlot,
-    guestCount: row.guestCount,
-    subtotal: row.subtotal,
-    discountPct: row.discountPct,
-    taxAmount: row.taxAmount,
-    grandTotal: row.grandTotal,
-    notes: row.notes,
-    leadId: row.leadId,
-    contactId: fromLead?.contactId || row.contactId,
-    venueId: row.venueId,
-    // A revision keeps the rate the previous version was built on; the stored
-    // input carries the same number, so the two cannot drift apart.
-    taxSlabId: row.taxSlabId,
-    createdById: user.id,
-  }));
-  await prisma.salesQuotationTransition.create({
-    data: { quotationId: clone.id, fromStatus: null, toStatus: "DRAFT", actorId: user.id, note: `${clone.quoteNumber} from ${row.quoteNumber}` },
+  let clone: { id: string; quoteNumber: string };
+  try {
+    clone = await createQuotationRow(
+      (quoteNumber) => ({
+        quoteNumber,
+        version: row.version + 1,
+        status: "DRAFT",
+        // A draft carries no vendor cost; approval freezes it again from the catalogue.
+        inputsJson: stripVendorCosts(row.inputsJson as unknown as QuotationInput) as unknown as Prisma.InputJsonValue,
+        clientName: row.clientName,
+        clientPhone: row.clientPhone,
+        clientEmail: row.clientEmail,
+        clientAddress: row.clientAddress || fromLead?.address || null,
+        occasion: row.occasion,
+        eventDate: row.eventDate,
+        timeSlot: row.timeSlot,
+        guestCount: row.guestCount,
+        subtotal: row.subtotal,
+        discountPct: row.discountPct,
+        taxAmount: row.taxAmount,
+        grandTotal: row.grandTotal,
+        notes: row.notes,
+        leadId: row.leadId,
+        contactId: fromLead?.contactId || row.contactId,
+        venueId: row.venueId,
+        // A revision keeps the rate the previous version was built on; the stored
+        // input carries the same number, so the two cannot drift apart.
+        taxSlabId: row.taxSlabId,
+        createdById: user.id,
+      }),
+      async (tx, created) => {
+        // Guarded: only a still-live, unbooked, not-yet-superseded source can be
+        // replaced; a concurrent "New version" or slot block makes this 0. The
+        // copy was built from `row`, so an in-place edit or a proforma raised
+        // since we read it also makes this 0 (no stale copy, no invoice left
+        // behind on a superseded quote).
+        const { count } = await tx.salesQuotation.updateMany({
+          where: {
+            id,
+            supersededById: null,
+            bookingId: null,
+            status: { in: ["APPROVED", "SENT"] },
+            revisionCount: row.revisionCount,
+            invoiceId: row.invoiceId,
+          },
+          data: { supersededById: created.id, supersededAt: new Date() },
+        });
+        if (count === 0) throw new VersionConflictError();
+        if (revokeLinks.length) {
+          await tx.quoteShareLink.updateMany({
+            where: { id: { in: revokeLinks.map((l) => l.id) }, status: "ACTIVE" },
+            data: { status: "REVOKED" },
+          });
+          await tx.salesQuotation.updateMany({
+            where: { id, shareLinkToken: { in: revokeLinks.map((l) => l.token) } },
+            data: { shareLinkToken: null },
+          });
+        }
+        // The "<new> from <old>" note is also how quotes copied before supersede
+        // tracking are recognised as replaced (lib/sales/quote-revision.ts).
+        await tx.salesQuotationTransition.create({
+          data: {
+            quotationId: created.id,
+            fromStatus: null,
+            toStatus: "DRAFT",
+            actorId: user.id,
+            note: `${created.quoteNumber} from ${row.quoteNumber}`,
+          },
+        });
+        await tx.salesQuotationTransition.create({
+          data: {
+            quotationId: id,
+            fromStatus: row.status,
+            toStatus: row.status,
+            actorId: user.id,
+            note: `Replaced by newer version ${created.quoteNumber}`,
+          },
+        });
+      }
+    );
+  } catch (e) {
+    if (e instanceof VersionConflictError)
+      return {
+        success: false,
+        error: "This quote changed while you were working (it was edited, invoiced, booked or a newer version was made). Refresh and try again.",
+      };
+    throw e;
+  }
+  logActivity({
+    userId: user.id,
+    action: "QUOTATION_VERSIONED",
+    entityType: "SalesQuotation",
+    entityId: id,
+    changes: { newQuotationId: clone.id, newQuoteNumber: clone.quoteNumber },
   });
   revalidatePath("/quotations");
+  revalidatePath(`/quotations/${id}`);
+  if (row.leadId) revalidatePath(`/leads/${row.leadId}`);
   return { success: true, data: { id: clone.id } };
 }
 
@@ -899,8 +959,15 @@ export async function deleteSalesQuotation(id: string): Promise<Result<{ id: str
     return { success: false, error: "This quotation has a blocked slot — cancel the booking before deleting." };
   if (row.status !== "DRAFT" && !isAdmin(user.role))
     return { success: false, error: "Only a draft quotation can be deleted." };
-  await prisma.salesQuotationTransition.deleteMany({ where: { quotationId: id } });
-  await prisma.salesQuotation.delete({ where: { id } });
+  // Deleting a newer version hands the event back to the quote it replaced.
+  await prisma.$transaction([
+    prisma.salesQuotation.updateMany({
+      where: { supersededById: id },
+      data: { supersededById: null, supersededAt: null },
+    }),
+    prisma.salesQuotationTransition.deleteMany({ where: { quotationId: id } }),
+    prisma.salesQuotation.delete({ where: { id } }),
+  ]);
   revalidatePath("/quotations");
   return { success: true, data: { id } };
 }

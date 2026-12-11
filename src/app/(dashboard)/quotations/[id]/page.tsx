@@ -8,6 +8,8 @@ import { bookingAdvanceMet, reducedAdvanceMet } from "@/lib/sales/quotation-calc
 import { getSalesQuotation } from "@/actions/sales-quotation.actions";
 import { getQuoteShareLink } from "@/actions/quote-share.actions";
 import { getTierGroupForQuotation } from "@/actions/quote-tiers.actions";
+import { getQuotationRevisions } from "@/actions/quote-revision.actions";
+import { QuoteVendorPayments } from "./_components/quote-vendor-payments";
 import type { QuotationInput } from "@/lib/sales/quotation-calc";
 import { QuotationDetail } from "../_components/quotation-detail";
 import { QuoteRadarPanel } from "../_components/quote-radar-panel";
@@ -37,7 +39,25 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
       isAdmin ||
       hasPermission(role, "bookings:create") ||
       hasPermission(role, "bookings:block-reduced-advance"),
+    // Edit an approved / sent / booked quote in place (Sales Head, Admin,
+    // Finance). reviseSalesQuotation re-checks this on the server.
+    canRevise: hasPermission(role, "quotes:revise"),
   };
+
+  // Version chain: the newer quote that replaced this one, and any it replaced.
+  const supersededById = (res.data as { supersededById?: string | null }).supersededById ?? null;
+  const [supersededBy, replaces, revisionsRes] = await Promise.all([
+    supersededById
+      ? prisma.salesQuotation.findUnique({ where: { id: supersededById }, select: { id: true, quoteNumber: true } })
+      : Promise.resolve(null),
+    prisma.salesQuotation.findMany({
+      where: { supersededById: id },
+      select: { id: true, quoteNumber: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    getQuotationRevisions(id).catch(() => null),
+  ]);
+  const revisions = revisionsRes && revisionsRes.success ? revisionsRes.data : [];
 
   const [leadsRaw, venues] = await Promise.all([
     prisma.lead.findMany({
@@ -115,14 +135,18 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
   // Quote radar: existing share-link signals (best-effort — never block render).
   const radarRes = await getQuoteShareLink(id).catch(() => null);
   const radarSignals = radarRes && radarRes.success ? radarRes.data : null;
-  const canShare = isAdmin || hasPermission(role, "quotes:send") || hasPermission(role, "publicquotes:manage");
-  const canBuildTiers = isAdmin || hasPermission(role, "quotes:create");
+  // A quote replaced by a newer version is never shared or tiered again: the
+  // customer should only ever see the live one.
+  const canShare =
+    !supersededById && (isAdmin || hasPermission(role, "quotes:send") || hasPermission(role, "publicquotes:manage"));
+  const canBuildTiers = !supersededById && (isAdmin || hasPermission(role, "quotes:create"));
   // Same rule publishTierShareLink checks (the rule for sharing one quote link).
   const canPublishTiers =
-    isAdmin ||
+    !supersededById &&
+    (isAdmin ||
     hasPermission(role, "publicquotes:manage") ||
     hasPermission(role, "quotes:send") ||
-    hasPermission(role, "quotes:create");
+    hasPermission(role, "quotes:create"));
   const tierGroupRes = await getTierGroupForQuotation(id).catch(() => null);
   const tierGroup = tierGroupRes && tierGroupRes.success ? tierGroupRes.data : null;
 
@@ -139,8 +163,20 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="space-y-6">
-      {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-      <QuotationDetail quote={quoteForDetail as any} perms={perms} leads={leads} venues={venues} advancePaid={advancePaid} reducedAdvancePaid={reducedAdvancePaid} mayUseReducedAdvance={hasPermission(role, "bookings:block-reduced-advance")} />
+      <QuotationDetail
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        quote={quoteForDetail as any}
+        perms={perms}
+        leads={leads}
+        venues={venues}
+        advancePaid={advancePaid}
+        reducedAdvancePaid={reducedAdvancePaid}
+        mayUseReducedAdvance={hasPermission(role, "bookings:block-reduced-advance")}
+        revisions={revisions}
+        supersededBy={supersededBy}
+        replaces={replaces}
+        vendorPayments={<QuoteVendorPayments quotationId={id} />}
+      />
       <QuoteRadarPanel
         quotationId={id}
         initial={radarSignals}

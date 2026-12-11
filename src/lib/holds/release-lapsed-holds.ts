@@ -1,6 +1,7 @@
 import type { TimeSlot } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { utcDayRange } from "@/lib/sales/slot-util";
+import { closeVendorBillsForEndedBooking } from "@/lib/finance/vendor-payables";
 import {
   HOLD_FACTS_SELECT,
   isHoldLapsed,
@@ -70,6 +71,13 @@ async function cancelIfLapsed(bookingId: string, now: Date): Promise<boolean> {
   // The quotation that blocked this slot must let go of it, or it stays tied to
   // a cancelled booking: it can never be blocked again and the customer's link
   // keeps saying the date is secured (same as a manual Release Hold).
+  // Its id is captured BEFORE the unlink so its vendor bills can be closed.
+  let linkedQuoteIds: string[] = [];
+  try {
+    linkedQuoteIds = (await prisma.salesQuotation.findMany({ where: { bookingId }, select: { id: true } })).map((q) => q.id);
+  } catch (e) {
+    console.error("[LAPSED_HOLD_FIND_QUOTATION_ERROR]", e);
+  }
   try {
     await prisma.salesQuotation.updateMany({
       where: { bookingId },
@@ -78,6 +86,9 @@ async function cancelIfLapsed(bookingId: string, now: Date): Promise<boolean> {
   } catch (e) {
     console.error("[LAPSED_HOLD_UNLINK_QUOTATION_ERROR]", e);
   }
+  // The event won't happen: close those quotes' vendor bills (system actor;
+  // best-effort and never throws, so the sweep carries on).
+  if (linkedQuoteIds.length) await closeVendorBillsForEndedBooking(linkedQuoteIds, null, "LAPSED_HOLD");
   return true;
 }
 
