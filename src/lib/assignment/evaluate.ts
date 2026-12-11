@@ -193,73 +193,58 @@ export async function evaluateAssignmentRules(
       }
     }
 
-    // Workload-balanced fallback: if no team or custom rule matched, route to
-    // the least-busy active sales rep instead of dropping the lead on Admin.
-    try {
-      const { chooseSmartAssignee, pickLeastBusySalesRep, recordRoutingDecision } =
-        await import("@/lib/routing/smart-router");
-      const smart = await chooseSmartAssignee({
-        team: [],
-        eventType: typeof leadData.eventType === "string" ? leadData.eventType : "",
-        languageHints: leadData.language ? [String(leadData.language)] : [],
-      });
-      if (smart) {
-        const leadId = leadData.id ? String(leadData.id) : null;
-        if (leadId) {
-          await recordRoutingDecision({
-            leadId,
-            assignedToId: smart.assigneeId,
-            method: "SMART",
-            matchedEventType: smart.matchedEventType,
-            matchedLanguage: smart.matchedLanguage,
-            repLoadAtDecision: smart.repLoadAtDecision,
-            scoreBreakdown: smart.scoreBreakdown as unknown as Record<string, unknown>,
-          });
-        }
-        return smart.assigneeId;
-      }
-
-      const leastBusy = await pickLeastBusySalesRep();
-      if (leastBusy) return leastBusy;
-    } catch (e) {
-      console.error("[evaluateAssignmentRules] workload fallback error:", e);
-    }
+    const fallback = await workloadFallback(leadData);
+    if (fallback) return fallback;
 
     return null;
   } catch (error) {
     console.error("evaluateAssignmentRules error:", error);
-    // Workload-balanced fallback: if no team or custom rule matched, route to
-    // the least-busy active sales rep instead of dropping the lead on Admin.
-    try {
-      const { chooseSmartAssignee, pickLeastBusySalesRep, recordRoutingDecision } =
-        await import("@/lib/routing/smart-router");
-      const smart = await chooseSmartAssignee({
-        team: [],
-        eventType: typeof leadData.eventType === "string" ? leadData.eventType : "",
-        languageHints: leadData.language ? [String(leadData.language)] : [],
-      });
-      if (smart) {
-        const leadId = leadData.id ? String(leadData.id) : null;
-        if (leadId) {
-          await recordRoutingDecision({
-            leadId,
-            assignedToId: smart.assigneeId,
-            method: "SMART",
-            matchedEventType: smart.matchedEventType,
-            matchedLanguage: smart.matchedLanguage,
-            repLoadAtDecision: smart.repLoadAtDecision,
-            scoreBreakdown: smart.scoreBreakdown as unknown as Record<string, unknown>,
-          });
-        }
-        return smart.assigneeId;
+    const fallback = await workloadFallback(leadData);
+    if (fallback) return fallback;
+
+    return null;
+  }
+}
+
+/**
+ * Workload-balanced fallback (Sourav, 8 Dec): when no team or custom rule
+ * matched, route to the least-busy active sales rep instead of the default
+ * lead owner. OFF unless LEAD_ROUTING_LEAST_BUSY_FALLBACK=on, because it also
+ * re-routes leads parked with the default owner when speed-to-lead re-runs the
+ * rules — a business decision the owner has not made yet.
+ */
+export function workloadFallbackEnabled(): boolean {
+  return (process.env.LEAD_ROUTING_LEAST_BUSY_FALLBACK ?? "").trim().toLowerCase() === "on";
+}
+
+async function workloadFallback(leadData: Record<string, unknown>): Promise<string | null> {
+  if (!workloadFallbackEnabled()) return null;
+  try {
+    const { chooseSmartAssignee, pickLeastBusySalesRep, recordRoutingDecision } =
+      await import("@/lib/routing/smart-router");
+    const smart = await chooseSmartAssignee({
+      team: [],
+      eventType: typeof leadData.eventType === "string" ? leadData.eventType : "",
+      languageHints: leadData.language ? [String(leadData.language)] : [],
+    });
+    if (smart) {
+      const leadId = leadData.id ? String(leadData.id) : null;
+      if (leadId) {
+        await recordRoutingDecision({
+          leadId,
+          assignedToId: smart.assigneeId,
+          method: "SMART",
+          matchedEventType: smart.matchedEventType,
+          matchedLanguage: smart.matchedLanguage,
+          repLoadAtDecision: smart.repLoadAtDecision,
+          scoreBreakdown: smart.scoreBreakdown as unknown as Record<string, unknown>,
+        });
       }
-
-      const leastBusy = await pickLeastBusySalesRep();
-      if (leastBusy) return leastBusy;
-    } catch (e) {
-      console.error("[evaluateAssignmentRules] workload fallback error:", e);
+      return smart.assigneeId;
     }
-
+    return await pickLeastBusySalesRep();
+  } catch (e) {
+    console.error("[evaluateAssignmentRules] workload fallback error:", e);
     return null;
   }
 }
