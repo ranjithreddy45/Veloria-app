@@ -541,6 +541,25 @@ export async function applyLeave(input: ApplyLeaveInput): Promise<Result<{ id: s
   });
   if (existing.some((e) => rangesOverlap(start, end, e.startDate, e.endDate)))
     return { success: false, error: "You already have a leave request overlapping these dates." };
+  // …and against leave / week off asked for through attendance regularization.
+  // Any pending regularization (it could still be approved as present / week off),
+  // or an approved leave / week-off one, already accounts for that day.
+  const regnDay = await prisma.regularization.findFirst({
+    where: {
+      employeeId, date: { gte: start, lte: end },
+      OR: [{ status: "PENDING" }, { status: "APPROVED", requestedStatus: { in: ["ON_LEAVE", "WEEKEND"] } }],
+    },
+    select: { date: true, status: true, requestedStatus: true },
+  });
+  if (regnDay) {
+    const day = regnDay.date.toISOString().slice(0, 10);
+    return {
+      success: false,
+      error: regnDay.status === "PENDING"
+        ? `${day} has an attendance regularization waiting for approval. Withdraw it under Attendance first, or wait for the decision.`
+        : `${day} is already ${regnDay.requestedStatus === "WEEKEND" ? "a week off" : "leave"} through attendance regularization.`,
+    };
+  }
 
   for (let y = year; y <= endYear; y++) await ensureBalances(employeeId, y);
 
@@ -704,6 +723,10 @@ export async function cancelLeave(requestId: string): Promise<Result<{ id: strin
   const ownsIt = me && req.employeeId === me.id;
   if (!ownsIt && !can(u.role, "hr:write")) return { success: false, error: "Not authorized." };
   if (req.status !== "PENDING" && req.status !== "APPROVED") return { success: false, error: "Only pending or approved leave can be cancelled." };
+  // Leave taken through an attendance regularization is undone there, so the
+  // day's original punches are restored along with the balance.
+  const viaRegn = await prisma.regularization.findFirst({ where: { leaveRequestId: requestId, status: "APPROVED" }, select: { id: true } });
+  if (viaRegn) return { success: false, error: "This leave came from an attendance regularization. Cancel it from Attendance → My regularization requests." };
 
   // Per-year split so the release lands on the same year rows that were charged.
   const daysByYear = await requestDaysByYear(req);

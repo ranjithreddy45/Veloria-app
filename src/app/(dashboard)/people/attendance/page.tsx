@@ -60,7 +60,7 @@ export default async function AttendancePage() {
           {canApprove && " You can still review regularizations."}
         </div>
       ) : (
-        <AttendanceHome today={data.today as never} records={data.records as never} stats={data.stats} canMarkManually={canMarkManually} employees={employees} />
+        <AttendanceHome today={data.today as never} records={data.records as never} stats={data.stats} canMarkManually={canMarkManually} employees={employees} regularizations={data.regularizations} />
       )}
     </div>
   );

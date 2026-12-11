@@ -40,7 +40,7 @@ const STATUS_PRINT: Record<MusterStatus, { label: string; code: string; bg: stri
   ON_LEAVE: { label: "On leave", code: "L", bg: "#dbeafe", fg: "#1d4ed8" },
   ABSENT:   { label: "Absent",   code: "A", bg: "#ffe4e6", fg: "#be123c" },
   HOLIDAY:  { label: "Holiday",  code: "H", bg: "#ede9fe", fg: "#6d28d9" },
-  WEEKEND:  { label: "Weekend",  code: "•", bg: "#f1f5f9", fg: "#64748b" },
+  WEEKEND:  { label: "Week off", code: "•", bg: "#f1f5f9", fg: "#64748b" },
 };
 
 function esc(s: string): string {
@@ -161,7 +161,7 @@ export async function GET(req: Request) {
       <td class="mono">${esc(r.empCode)}</td>
       <td>${esc(r.name)}</td>
       <td class="muted">${esc(r.department ?? "—")}</td>
-      <td class="c">${statusChip(r.status)} ${esc(STATUS_PRINT[r.status]?.label ?? r.status)}</td>
+      <td class="c">${statusChip(r.status)} ${esc(STATUS_PRINT[r.status]?.label ?? r.status)}${r.isRegularized ? ` <span class="muted">(R)</span>` : ""}</td>
       <td class="c">${r.checkInAt ? esc(istTime(r.checkInAt)) : "—"}</td>
       <td class="c">${r.checkOutAt ? esc(istTime(r.checkOutAt)) : "—"}</td>
       <td class="r">${r.workedMinutes > 0 ? `${Math.floor(r.workedMinutes / 60)}h ${r.workedMinutes % 60}m` : "—"}</td>
@@ -179,6 +179,7 @@ export async function GET(req: Request) {
         <span class="item"><strong>On leave</strong> ${s.onLeave}</span>
         <span class="item"><strong>Absent</strong> ${s.absent}</span>
         <span class="item"><strong>Flagged</strong> ${s.flagged}</span>
+        <span class="item muted">(R) = regularized; times shown are the approved times</span>
       </p>
       <table>
         <thead><tr>

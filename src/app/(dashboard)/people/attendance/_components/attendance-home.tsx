@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { MapPin, LogIn, LogOut, Loader2, Clock, CalendarPlus, UserCog, CalendarClock } from "lucide-react";
+import { MapPin, LogIn, LogOut, Loader2, Clock, UserCog, CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,8 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { FileUpload } from "@/components/ui/file-upload";
 import { formatDate } from "@/lib/utils";
 import { ATTENDANCE_STATUS_LABELS, ATTENDANCE_STATUS_HUE } from "@/lib/hr/constants";
-import { checkIn, checkOut, requestRegularization, markAttendanceManually } from "@/actions/hr-attendance.actions";
+import { checkIn, checkOut, markAttendanceManually } from "@/actions/hr-attendance.actions";
+import { RegularizeDialog, MyRegularizations, type MyRegnRow } from "./regularize-dialog";
 
 interface Rec {
   id: string; date: string; checkInAt: string | null; checkOutAt: string | null;
@@ -42,10 +43,11 @@ function fmtDur(min: number) {
 }
 
 export function AttendanceHome({
-  today, records, stats, canMarkManually = false, employees = [],
+  today, records, stats, canMarkManually = false, employees = [], regularizations = [],
 }: {
   today: Rec | null; records: Rec[]; stats: Stats;
   canMarkManually?: boolean; employees?: EmployeeOption[];
+  regularizations?: MyRegnRow[];
 }) {
   return (
     <div className="space-y-5">
@@ -110,6 +112,8 @@ export function AttendanceHome({
           </Table>
         )}
       </div>
+
+      <MyRegularizations rows={regularizations} />
     </div>
   );
 }
@@ -296,71 +300,6 @@ function CheckInCard({ today }: { today: Rec | null }) {
       )}
       {msg && <p className="mt-1.5 text-detail text-muted-foreground">{msg}</p>}
     </div>
-  );
-}
-
-function RegularizeDialog() {
-  const router = useRouter();
-  const [open, setOpen] = React.useState(false);
-  const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const [date, setDate] = React.useState("");
-  const [status, setStatus] = React.useState("PRESENT");
-  const [checkIn, setCheckIn] = React.useState("");
-  const [checkOut, setCheckOut] = React.useState("");
-  const [reason, setReason] = React.useState("");
-
-  async function submit() {
-    setError(null);
-    if (!date) { setError("Pick the date."); return; }
-    if (!reason.trim()) { setError("Give a reason."); return; }
-    setSaving(true);
-    const res = await requestRegularization({ date, requestedStatus: status, reason, checkIn: checkIn || undefined, checkOut: checkOut || undefined });
-    setSaving(false);
-    if (!res.success) { setError(res.error); return; }
-    setOpen(false); setDate(""); setReason(""); setCheckIn(""); setCheckOut("");
-    router.refresh();
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-1.5"><CalendarPlus className="size-3.5" /> Regularize</Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Regularize attendance</DialogTitle>
-          <DialogDescription>Forgot to check in, or worked off-system? Request a correction — your manager approves it.</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3 py-2">
-          <div className="space-y-1.5"><Label className="text-detail">Date</Label>
-            <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
-          <div className="space-y-1.5"><Label className="text-detail">Mark as</Label>
-            <Select value={status} onValueChange={setStatus}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {["PRESENT", "WFH", "HALF_DAY"].map((s) => <SelectItem key={s} value={s}>{ATTENDANCE_STATUS_LABELS[s]}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5"><Label className="text-detail">In (optional)</Label>
-              <Input type="time" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></div>
-            <div className="space-y-1.5"><Label className="text-detail">Out (optional)</Label>
-              <Input type="time" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} /></div>
-          </div>
-          <div className="space-y-1.5"><Label className="text-detail">Reason</Label>
-            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Client visit, system down…" /></div>
-        </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>
-          <Button onClick={submit} disabled={saving} className="gap-1.5">
-            {saving && <Loader2 className="size-4 animate-spin" />} Submit
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 

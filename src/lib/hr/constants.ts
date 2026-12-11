@@ -112,7 +112,7 @@ export const HALF_DAY_MINUTES = 4 * 60; // 4h → half day
 
 export const ATTENDANCE_STATUS_LABELS: Record<string, string> = {
   PRESENT: "Present", ABSENT: "Absent", HALF_DAY: "Half day", WFH: "Work from home",
-  ON_LEAVE: "On leave", HOLIDAY: "Holiday", WEEKEND: "Weekend",
+  ON_LEAVE: "On leave", HOLIDAY: "Holiday", WEEKEND: "Week off",
 };
 export const ATTENDANCE_STATUS_HUE: Record<string, "emerald" | "red" | "amber" | "sky" | "violet" | "slate"> = {
   PRESENT: "emerald", ABSENT: "red", HALF_DAY: "amber", WFH: "sky",
