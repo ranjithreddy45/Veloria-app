@@ -53,6 +53,13 @@ const nextConfig: NextConfig = {
     // pm2) that cap is gone, and 4 MB was rejecting real uploads with 413
     // "Body exceeded 4mb limit". 12 MB covers a phone photo batch or a scan.
     serverActions: { bodySizeLimit: "12mb" },
+    // The VPS has 7.7 GB shared with four live app workers. An uncapped
+    // Turbopack build grew past 5 GB and was OOM-killed (4, 8 and 11 Dec 2026),
+    // so the deploy never swapped in. This target makes Turbopack evict its
+    // caches instead (slower build, same output). Override with
+    // TURBOPACK_MEMORY_LIMIT_MB if a machine has more room.
+    turbopackMemoryLimit:
+      (Number(process.env.TURBOPACK_MEMORY_LIMIT_MB) || 2560) * 1024 * 1024,
     optimizePackageImports: [
       "recharts",
       "lucide-react",
