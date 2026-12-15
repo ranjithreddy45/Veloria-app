@@ -54,13 +54,21 @@ export function LeadQualitySelect({
     try {
       const res = await setLeadQuality(leadId, next as LeadQuality);
       if (res.success) {
-        toast.success(`Lead quality: ${QUALITY_LABEL[next as LeadQuality] ?? next}`);
+        const label = QUALITY_LABEL[next as LeadQuality] ?? next;
+        if (res.statusMoved) {
+          toast.success(`Ad quality: ${label}. Status moved to Qualified.`);
+        } else if (res.statusNote) {
+          // Quality saved, but the status couldn't follow: say what's missing.
+          toast.warning(`Ad quality: ${label}. Status not changed — ${res.statusNote}`);
+        } else {
+          toast.success(`Ad quality: ${label}`);
+        }
         router.refresh();
       } else {
         toast.error(res.error);
       }
     } catch {
-      toast.error("Failed to update lead quality");
+      toast.error("Failed to update ad quality");
     } finally {
       setPending(false);
     }
@@ -68,9 +76,14 @@ export function LeadQualitySelect({
 
   return (
     <Select value={currentQuality} onValueChange={onChange} disabled={pending}>
-      <SelectTrigger className="w-[190px]" aria-label="Lead quality">
+      <SelectTrigger
+        className="w-[230px]"
+        aria-label="Ad quality"
+        title="Ad quality: is this a real enquiry? Sent to Google Ads. Qualified also moves the status to Qualified."
+      >
         <ShieldCheck className="mr-1.5 size-3.5 text-muted-foreground" />
-        <SelectValue placeholder="Lead quality" />
+        <span className="mr-1 text-muted-foreground">Ad quality:</span>
+        <SelectValue placeholder="Ad quality" />
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="UNREVIEWED">Unreviewed</SelectItem>

@@ -343,7 +343,7 @@ export async function exportLeads(filters?: LeadListFilters & { ids?: string[] }
       "Area",
       "Status",
       "Source",
-      "Lead Quality",
+      "Ad Quality",
       "Campaign",
       "Click ID",
       // The value itself, not just whether there is one. Without this column an

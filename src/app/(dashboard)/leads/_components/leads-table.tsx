@@ -741,7 +741,9 @@ const columns: ColumnDef<LeadWithContact>[] = [
   },
   {
     id: "leadQuality",
-    header: "Quality",
+    // "Ad quality", not "Quality": this is the Google Ads review, a different
+    // field from Status (whose "Qualified" is the sales stage).
+    header: "Ad quality",
     accessorFn: (row) => QUALITY_LABEL[row.leadQuality ?? "UNREVIEWED"] ?? "Unreviewed",
     cell: ({ row }) => {
       const q = row.original.leadQuality ?? "UNREVIEWED";
@@ -851,7 +853,7 @@ const leadFacets: FacetDef<LeadWithContact>[] = [
   },
   {
     key: "quality",
-    label: "Quality",
+    label: "Ad quality",
     get: (l) => QUALITY_LABEL[l.leadQuality ?? "UNREVIEWED"] ?? "Unreviewed",
     max: 8,
   },
@@ -926,6 +928,7 @@ function ExportButton({ ids }: { ids?: string[] }) {
         status: searchParams.get("status") ?? undefined,
         venueId: searchParams.get("venue") ?? undefined,
         area: searchParams.get("area") ?? undefined,
+        quality: searchParams.get("quality") ?? undefined,
         eventFrom: searchParams.get("eventFrom") ?? undefined,
         eventTo: searchParams.get("eventTo") ?? undefined,
         createdFrom: searchParams.get("createdFrom") ?? undefined,
