@@ -66,6 +66,15 @@ const ANY_VENUE = "ALL";
 const ANY_OCCASION = "__any_occasion";
 const UNASSIGNED_VENUE = "UNASSIGNED";
 const ANY_AREA = "__any_area";
+const ANY_QUALITY = "__any_quality";
+// Ad quality (the Google Ads review) — NOT the sales status. "Qualified" here
+// means "a real enquiry"; Status = Qualified is the sales stage.
+const QUALITY_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: ANY_QUALITY, label: "Any ad quality" },
+  { value: "UNREVIEWED", label: "Ad quality: Unreviewed" },
+  { value: "QUALIFIED", label: "Ad quality: Qualified" },
+  { value: "JUNK", label: "Ad quality: Junk / duplicate" },
+];
 const AREA_OPTIONS = areaFilterOptions();
 // Marketing-channel sentinels. "NONE" is a real, meaningful selection — contacts
 // whose channel was never recorded — not the absence of a filter.
@@ -90,6 +99,7 @@ const FILTER_KEYS = [
   "status",
   "venue",
   "area",
+  "quality",
   "eventFrom",
   "eventTo",
   "createdFrom",
@@ -145,6 +155,7 @@ export function LeadsFilterBar({
   const status = sp.get("status") ?? ANY_STATUS;
   const venue = sp.get("venue") ?? ANY_VENUE;
   const area = sp.get("area") ?? ANY_AREA;
+  const quality = sp.get("quality") ?? ANY_QUALITY;
   const eventFrom = sp.get("eventFrom") ?? "";
   const eventTo = sp.get("eventTo") ?? "";
   const coldFirst = sp.get("sort") === "cold";
@@ -209,6 +220,23 @@ export function LeadsFilterBar({
         </SelectTrigger>
         <SelectContent>
           {STATUS_OPTIONS.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      {/* Ad quality (Google Ads review) — next to Status, labelled so the two "Qualified"s can't be confused */}
+      <Select
+        value={quality}
+        onValueChange={(v) => push({ quality: v === ANY_QUALITY ? null : v })}
+      >
+        <SelectTrigger className="h-9 w-full" aria-label="Filter by ad quality">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {QUALITY_OPTIONS.map((o) => (
             <SelectItem key={o.value} value={o.value}>
               {o.label}
             </SelectItem>

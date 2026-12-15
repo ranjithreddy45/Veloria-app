@@ -6,7 +6,10 @@ import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-logger";
 import { revalidatePath } from "next/cache";
 import { leadHasClickId } from "@/lib/marketing/click-id";
-import type { LeadQuality } from "@prisma/client";
+import { canViewLead } from "@/lib/crm/lead-filters";
+import { leadViewer } from "@/lib/crm/lead-viewer";
+import { updateLeadStatus } from "@/actions/lead.actions";
+import type { LeadQuality, LeadStatus } from "@prisma/client";
 
 // ============================================================
 // Lead quality — Google Ads offline-conversion loop (marketing spec)
@@ -25,6 +28,11 @@ const JUNK_QUALITIES: LeadQuality[] = [
   "JUNK_UNREACHABLE",
   "DUPLICATE",
 ];
+
+// Statuses below Qualified. Marking a lead's ad quality Qualified moves these up
+// to Status = Qualified, the same set convertLeadToDeal promotes. Later statuses
+// (Proposal sent, Negotiation, Won) and Lost are left alone.
+const PROMOTE_FROM: LeadStatus[] = ["NEW", "NOT_CONNECTED", "CONTACT_NOT_CONNECTED", "CONTACTED"];
 
 function isJunk(q: LeadQuality): boolean {
   return JUNK_QUALITIES.includes(q);
@@ -49,9 +57,14 @@ export async function setLeadQuality(
 
     const lead = await prisma.lead.findFirst({
       where: { id: leadId, deletedAt: null },
-      select: { id: true, status: true },
+      select: { id: true, status: true, assignedToId: true, salesTeam: true },
     });
     if (!lead) return { success: false as const, error: "Lead not found" };
+    // Same visibility rule as every other single-lead write: a rep may only
+    // touch leads they can open.
+    if (!canViewLead(await leadViewer(session.user), lead)) {
+      return { success: false as const, error: "Lead not found" };
+    }
 
     // Can't mark a won lead as junk — a booking is proof it was real.
     if (isJunk(quality) && lead.status === "WON") {
@@ -89,9 +102,24 @@ export async function setLeadQuality(
       changes: { quality, reason: reason || null },
     });
 
+    // Megha Wedding, Dec 2026: a rep marked the ad quality Qualified and then
+    // filtered Status = Qualified, which never showed the lead, because the two
+    // were separate fields. Qualified quality now also moves the status up,
+    // through updateLeadStatus so the same rules apply (event date, 50+ guests,
+    // event type) and the pipeline deal is created exactly as a status change
+    // would. If the facts are missing, the quality is still saved and the
+    // reason comes back so the rep knows what to add.
+    let statusMoved = false;
+    let statusNote: string | null = null;
+    if (quality === "QUALIFIED" && PROMOTE_FROM.includes(lead.status)) {
+      const moved = await updateLeadStatus(leadId, "QUALIFIED");
+      if (moved.success) statusMoved = true;
+      else statusNote = moved.error;
+    }
+
     revalidatePath(`/leads/${leadId}`);
     revalidatePath("/leads");
-    return { success: true as const };
+    return { success: true as const, statusMoved, statusNote };
   } catch (error) {
     console.error("[SET_LEAD_QUALITY_ERROR]", error);
     return { success: false as const, error: "Failed to update lead quality" };

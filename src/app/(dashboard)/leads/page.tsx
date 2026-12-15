@@ -57,6 +57,7 @@ export default async function LeadsPage({
     status: first(sp.status),
     venueId: first(sp.venue),
     area: first(sp.area),
+    quality: first(sp.quality),
     eventFrom: first(sp.eventFrom),
     eventTo: first(sp.eventTo),
     createdFrom: first(sp.createdFrom),
@@ -115,6 +116,7 @@ export default async function LeadsPage({
     statusFilter ||
       filters.venueId ||
       filters.area ||
+      filters.quality ||
       filters.eventFrom ||
       filters.eventTo ||
       filters.createdFrom ||
@@ -303,6 +305,7 @@ export default async function LeadsPage({
                               status: filters.status,
                               venue: filters.venueId,
                               area: filters.area,
+                              quality: filters.quality,
                               eventFrom: filters.eventFrom,
                               eventTo: filters.eventTo,
                               createdFrom: filters.createdFrom,

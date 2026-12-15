@@ -35,6 +35,10 @@ const LEAD_SOURCE_VALUES = new Set<string>([
   "JUSTDIAL", "WEDMEGOOD", "INSTAGRAM", "WHATSAPP", "OTHER",
 ]);
 
+/** Every "not a real enquiry" ad quality — the Junk filter bucket. */
+const JUNK_QUALITY_VALUES = [
+  "JUNK_ACCIDENTAL", "JUNK_WRONG_SERVICE", "JUNK_OUT_OF_AREA", "JUNK_PRICE_ONLY", "JUNK_UNREACHABLE", "DUPLICATE",
+];
 
 /**
  * Which leads the list shows. Defaults to "mine" (leads assigned to the signed-in
@@ -92,6 +96,12 @@ export interface LeadListFilters {
   venueId?: string;
   /** Area (crm/areas): one area key, "ZALL_<zone>" for a whole zone, or "NONE". */
   area?: string;
+  /**
+   * Ad quality (Lead.leadQuality, the Google Ads review): "UNREVIEWED",
+   * "QUALIFIED", or "JUNK" for every junk reason plus Duplicate. A different
+   * field from `status`, whose "Qualified" is the sales stage.
+   */
+  quality?: string;
   scope?: LeadScope;
 }
 
@@ -300,6 +310,11 @@ export function buildLeadListWhere(
   const areaKeys = areaFilterKeys(filters?.area);
   if (areaKeys === null) where.area = null;
   else if (areaKeys) where.area = { in: areaKeys };
+
+  // Ad quality. Unknown values are ignored, like the enums above.
+  const quality = filters?.quality?.trim();
+  if (quality === "UNREVIEWED" || quality === "QUALIFIED") where.leadQuality = quality;
+  else if (quality === "JUNK") where.leadQuality = { in: JUNK_QUALITY_VALUES };
 
   return { where, scope, canViewAll, viewerTeam: team, teamFilter };
 }
