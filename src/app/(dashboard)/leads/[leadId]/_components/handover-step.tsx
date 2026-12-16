@@ -54,6 +54,11 @@ export function HandoverStep({ handover, booking, canReadBookings, bookingOutOfS
 
   return (
     <div className="space-y-3">
+      {handover.overdue && (
+        <StepNotice tone="warning" title="Handover is past its 24h deadline">
+          {handover.readOnly ? null : "Schedule or complete the Sales to Ops handover meeting below."}
+        </StepNotice>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {handover.opsReady ? (
           <Badge variant="outline" className="gap-1 border-success/20 bg-success/10 font-medium text-success">

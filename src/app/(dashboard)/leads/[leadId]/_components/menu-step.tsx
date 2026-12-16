@@ -9,6 +9,13 @@
 // Saving writes only the new LeadPlan row through saveLeadMenuChoice;
 // nothing happens until the rep presses Save. The quotation builder is
 // pre-filled from it.
+//
+// The running food + caterer estimate and Save sit in a footer tray at the
+// end of the step (same classes as Step 3). Lines shown on first render (the
+// legacy banner, the "lead's answer" hint) stay until unmount, so saving never
+// shifts the content under the rep's finger. Until a menu is saved, the
+// veg / non-veg filter follows the lead's answer, including an edit made in
+// Step 2 on this same page.
 // ============================================================
 
 import * as React from "react";
@@ -27,6 +34,7 @@ import { cn, formatINR } from "@/lib/utils";
 import { VENDOR_PACKAGE_PRICE_UNIT_LABELS } from "@/lib/constants";
 import { QUOTE_CATALOG, type QuotePackageOption } from "@/lib/sales/quotation-calc";
 import { saveLeadMenuChoice } from "@/actions/lead-plan.actions";
+import { planLineQty } from "@/lib/sales/lead-journey";
 import { isCateringCategory } from "@/schemas/lead-plan.schema";
 import type { JourneyCateringPackage, LeadPlanDTO } from "@/lib/sales/lead-journey.types";
 import { StepNotice } from "./lead-step-section";
@@ -39,7 +47,7 @@ export interface MenuStepProps {
   /** loadLeadJourney().cateringPackage: the saved caterer, looked up live. */
   cateringPackage?: JourneyCateringPackage | null;
   guestCount: number | null;
-  /** Lead.vegNonVeg ("Veg Only" | "Non Veg Only" | "Both Veg & Non Veg" | "Jain"). */
+  /** Lead.vegNonVeg: the lead form's "Veg" | "Non Veg" | "Both" | "Custom" | "None" (older free text tolerated). */
   vegNonVeg: string | null;
   /** access.canReadQuotes. False: "No access". */
   canRead: boolean;
@@ -55,10 +63,15 @@ type Diet = "veg" | "nonveg" | "all";
 const NONE = "__none__";
 const MAX_NOTES = 2000;
 
-/** Which food packages to show first, from the lead's veg / non-veg answer. */
+/**
+ * Which food packages to show first, from the lead's answer (the lead form
+ * offers Veg / Non Veg / Both / Custom / None). "None" and "Custom" are
+ * checked first: "none" contains "non" and must not read as non-veg.
+ */
 function dietFrom(vegNonVeg: string | null | undefined): Diet {
-  const v = (vegNonVeg ?? "").toLowerCase();
+  const v = (vegNonVeg ?? "").trim().toLowerCase();
   if (!v) return "all";
+  if (/\bnone\b/.test(v) || v.includes("custom")) return "all";
   if (v.includes("both")) return "all";
   if (v.includes("non")) return "nonveg";
   if (v.includes("veg") || v.includes("jain")) return "veg";
@@ -93,6 +106,18 @@ function initialState(plan: LeadPlanDTO | null, vegNonVeg: string | null): FormS
   return { mode: null, foodPackageId: suggestedPackage(diet), override: "", cateringPackageId: null, notes: plan?.menuNotes ?? "" };
 }
 
+/** Fingerprint of what Save would send (for the refresh guard and "just saved"). */
+function fingerprint(f: FormState): string {
+  return JSON.stringify(
+    f.mode === "HALL_ONLY"
+      ? [f.mode, f.notes.trim()]
+      : [f.mode, f.foodPackageId, f.override.trim(), f.cateringPackageId, f.notes.trim()],
+  );
+}
+
+/** Classes shared with the Step 3 tray (bleeds to the section's px-4 / sm:px-6 edges). */
+const TRAY = "-mx-4 -mb-4 border-t bg-muted/30 px-4 py-3 sm:-mx-6 sm:px-6";
+
 function same(a: FormState, b: FormState): boolean {
   if (a.mode !== b.mode || a.notes.trim() !== b.notes.trim()) return false;
   if (a.mode === "HALL_ONLY") return true;
@@ -114,12 +139,50 @@ export function MenuStep({
   const [form, setForm] = React.useState<FormState>(() => initialState(plan, vegNonVeg));
   const [diet, setDiet] = React.useState<Diet>(() => dietFrom(vegNonVeg));
   const [saving, setSaving] = React.useState(false);
+  // The fingerprint just saved, until the refreshed plan arrives (keeps the
+  // tray on "Saved" and Save disabled in between).
+  const [justSaved, setJustSaved] = React.useState<string | null>(null);
+  // Decided once, so these lines do not vanish after the first save and shift
+  // everything below them.
+  const [showLegacy] = React.useState(() => !!legacyNote && !plan?.menuStatus);
+  // Once shown, the "Lead's answer" line stays (it may also appear when the
+  // answer is first filled in Step 2, which is above this step).
+  const [showAnswer, setShowAnswer] = React.useState(() => !!vegNonVeg && !plan?.menuStatus);
 
+  // The lead's veg / non-veg answer changed on this page (Step 2's inline
+  // editor): while no menu is saved, follow it: the filter, and the suggested
+  // package if the rep hasn't picked anything themselves (adjusting state
+  // while rendering, not in an effect).
+  const [seenVeg, setSeenVeg] = React.useState(vegNonVeg);
+  if (seenVeg !== vegNonVeg) {
+    setSeenVeg(vegNonVeg);
+    if (!plan?.menuStatus) {
+      setDiet(dietFrom(vegNonVeg));
+      if (vegNonVeg) setShowAnswer(true);
+      const before = initialState(plan, seenVeg);
+      if (same(form, before)) setForm(initialState(plan, vegNonVeg));
+    }
+  }
+
+  // Latest local form, readable from the re-sync effect below.
+  const live = React.useRef(form);
+  React.useEffect(() => {
+    live.current = form;
+  });
+  // Fingerprint sent by the save in flight (null = nothing pending).
+  const pendingRef = React.useRef<string | null>(null);
+
+  // Re-sync after a save + router.refresh() brings a new plan down, unless the
+  // rep changed something while it was in flight (their newer edits win).
   const planKey = `${plan?.menuStatus ?? ""}|${plan?.menuSavedAt ?? ""}`;
   const lastKey = React.useRef(planKey);
   React.useEffect(() => {
     if (lastKey.current === planKey) return;
     lastKey.current = planKey;
+    const pending = pendingRef.current;
+    pendingRef.current = null;
+    setJustSaved(null);
+    if (pending !== null && fingerprint(live.current) !== pending) return;
     setForm(initialState(plan, vegNonVeg));
   }, [planKey, plan, vegNonVeg]);
 
@@ -134,7 +197,7 @@ export function MenuStep({
     );
   }
 
-  const legacyBanner = legacyNote && !plan?.menuStatus ? (
+  const legacyBanner = showLegacy && legacyNote ? (
     <StepNotice tone="info" title={legacyNote}>
       This lead&apos;s food was set directly in its quotation. Nothing is needed here unless you want to record a new choice.
     </StepNotice>
@@ -165,19 +228,33 @@ export function MenuStep({
   const valid =
     form.mode === "HALL_ONLY" ||
     (form.mode === "WITH_FOOD" && withFoodValid && !overrideInvalid && !(overrideNum !== null && !form.foodPackageId));
-  const dirty = !plan?.menuStatus || !same(form, saved) || (savedCatererGone && form.mode === "WITH_FOOD");
+  const changed = !plan?.menuStatus || !same(form, saved) || (savedCatererGone && form.mode === "WITH_FOOD");
+  const dirty = changed && !(justSaved !== null && justSaved === fingerprint(form));
   const canSubmit = !saving && valid && dirty && form.notes.length <= MAX_NOTES;
+  const isSaved = !!plan?.menuSavedAt || justSaved !== null;
 
   const pkg = QUOTE_CATALOG.food.find((f) => f.id === form.foodPackageId) ?? null;
   const rate = overrideNum && !overrideInvalid ? overrideNum : pkg?.perPlate ?? null;
   const guests = guestCount && guestCount > 0 ? guestCount : null;
   const foodList = QUOTE_CATALOG.food.filter((f) => diet === "all" || f.veg === (diet === "veg"));
 
+  // Running estimate (before tax). The caterer line uses the same quantity
+  // rule the quotation prefill uses (planLineQty: guests for per-plate, with
+  // the package minimum).
+  const caterer = catererId ? catererById.get(catererId) ?? null : null;
+  const catererPerPlate = caterer?.priceUnit === "PER_PLATE";
+  const foodTotal = form.foodPackageId && rate && guests ? rate * guests : null;
+  const catererTotal = caterer && (!catererPerPlate || guests) ? caterer.customerPrice * planLineQty(caterer, null, guests) : null;
+  const needsGuests = !guests && (!!(form.foodPackageId && rate) || catererPerPlate);
+  const grandTotal = needsGuests ? null : (foodTotal ?? 0) + (catererTotal ?? 0);
+
   function patch(p: Partial<FormState>) {
     setForm((f) => ({ ...f, ...p }));
   }
 
   async function save() {
+    const snapshot = fingerprint(form);
+    pendingRef.current = snapshot;
     setSaving(true);
     try {
       const notes = form.notes.trim() || null;
@@ -193,11 +270,16 @@ export function MenuStep({
               menuNotes: notes,
             });
       if (!res.success) {
+        pendingRef.current = null;
         toast.error(res.error);
         return;
       }
+      setJustSaved(snapshot);
       toast.success(form.mode === "HALL_ONLY" ? "Saved: no food (hall only)." : "Menu choice saved.");
       router.refresh();
+    } catch (e) {
+      pendingRef.current = null;
+      throw e;
     } finally {
       setSaving(false);
     }
@@ -248,8 +330,8 @@ export function MenuStep({
                 ]}
               />
             </div>
-            {vegNonVeg && !plan?.menuStatus && (
-              <p className="text-meta text-muted-foreground">Suggested from the lead&apos;s answer: {vegNonVeg}.</p>
+            {showAnswer && vegNonVeg && (
+              <p className="text-meta text-muted-foreground">Lead&apos;s answer: {vegNonVeg}.</p>
             )}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Food package">
               {foodList.map((f) => {
@@ -358,14 +440,6 @@ export function MenuStep({
           </div>
 
           {!withFoodValid && <p className="text-meta text-warning">Choose a food package or a caterer, or pick &quot;Without food&quot;.</p>}
-
-          {rate && guests && (
-            <p className="text-body text-muted-foreground">
-              Food estimate: <span className="numeric font-medium text-foreground">{formatINR(rate)}</span> ×{" "}
-              <span className="numeric">{guests.toLocaleString("en-IN")}</span> guests ={" "}
-              <span className="numeric font-semibold text-foreground">{formatINR(rate * guests)}</span> before tax. The quotation works out the final figure.
-            </p>
-          )}
         </>
       )}
 
@@ -387,17 +461,72 @@ export function MenuStep({
         </div>
       )}
 
-      {/* ---- Footer ---- */}
-      <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-end">
-        {plan?.menuSavedAt && !dirty && (
-          <Badge variant="outline" className="border-success/20 bg-success/10 font-medium text-success">
-            <Check /> Saved
-          </Badge>
-        )}
-        <Button type="button" onClick={save} disabled={!canSubmit} className="w-full sm:w-auto">
-          {saving && <Loader2 className="mr-2 size-4 animate-spin" />}
-          Save menu choice
-        </Button>
+      {/* ---- Footer tray: running estimate + Save ---- */}
+      <div className={TRAY}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="min-w-0 flex-1 basis-44 space-y-0.5" aria-live="polite">
+            {form.mode === null ? (
+              <p className="text-body text-muted-foreground">Choose with or without food.</p>
+            ) : form.mode === "HALL_ONLY" ? (
+              <p className="text-sm font-medium">No food (hall only)</p>
+            ) : (
+              <>
+                {form.foodPackageId && rate ? (
+                  <p className="numeric break-words text-meta text-muted-foreground">
+                    Food ≈ {formatINR(rate)}
+                    {guests ? (
+                      <>
+                        {" "}× {guests.toLocaleString("en-IN")} = <span className="font-medium text-foreground">{formatINR(rate * guests)}</span>
+                      </>
+                    ) : (
+                      " per plate"
+                    )}
+                  </p>
+                ) : null}
+                {caterer ? (
+                  <p className="numeric break-words text-meta text-muted-foreground">
+                    + caterer{" "}
+                    {catererTotal != null ? (
+                      <span className="font-medium text-foreground">{formatINR(catererTotal)}</span>
+                    ) : (
+                      <>
+                        {formatINR(caterer.customerPrice)} {VENDOR_PACKAGE_PRICE_UNIT_LABELS[caterer.priceUnit] ?? ""}
+                      </>
+                    )}
+                  </p>
+                ) : null}
+                {grandTotal != null && grandTotal > 0 ? (
+                  <p className="break-words text-sm">
+                    Total <span className="numeric font-semibold text-foreground">≈ {formatINR(grandTotal)}</span>{" "}
+                    <span className="text-meta text-muted-foreground">before tax</span>
+                  </p>
+                ) : null}
+                {needsGuests && (
+                  <p className="text-meta text-warning">
+                    Add a guest count{" "}
+                    <a href="#step-2" className="font-medium underline underline-offset-2">
+                      (Step 2)
+                    </a>{" "}
+                    to see the food total.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+          {dirty && form.mode !== null ? (
+            <Badge variant="outline" className="border-warning/20 bg-warning/10 font-medium text-warning">
+              Unsaved
+            </Badge>
+          ) : !dirty && isSaved ? (
+            <Badge variant="outline" className="border-success/20 bg-success/10 font-medium text-success">
+              <Check /> Saved
+            </Badge>
+          ) : null}
+          <Button id="menu-save" type="button" onClick={save} disabled={!canSubmit} className="w-full sm:w-auto">
+            {saving && <Loader2 className="mr-2 size-4 animate-spin" />}
+            Save menu choice
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -466,6 +595,12 @@ function SavedMenu({
   }
   const pkg = QUOTE_CATALOG.food.find((f) => f.id === plan.foodPackageId) ?? null;
   const rate = plan.foodPerPlateOverride ?? pkg?.perPlate ?? null;
+  const guests = guestCount && guestCount > 0 ? guestCount : null;
+  const catererPerPlate = cateringPackage?.priceUnit === "PER_PLATE";
+  const foodTotal = rate != null && guests ? rate * guests : null;
+  const catererTotal =
+    cateringPackage && (!catererPerPlate || guests) ? cateringPackage.customerPrice * planLineQty({ priceUnit: cateringPackage.priceUnit, minPax: null }, null, guests) : null;
+  const total = (rate != null && !guests) || (catererPerPlate && !guests) ? null : (foodTotal ?? 0) + (catererTotal ?? 0);
   return (
     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div className="min-w-0">
@@ -501,6 +636,14 @@ function SavedMenu({
         <div className="min-w-0 sm:col-span-2">
           <dt className="text-meta uppercase tracking-wide text-muted-foreground">Notes</dt>
           <dd className="whitespace-pre-wrap break-words text-body text-muted-foreground">{plan.menuNotes}</dd>
+        </div>
+      )}
+      {total != null && total > 0 && (
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-muted/30 px-3 py-2.5 sm:col-span-2">
+          <dt className="text-sm font-medium">
+            Estimate <span className="text-meta font-normal text-muted-foreground">food + caterer, before tax</span>
+          </dt>
+          <dd className="numeric text-sm font-semibold">≈ {formatINR(total)}</dd>
         </div>
       )}
     </dl>

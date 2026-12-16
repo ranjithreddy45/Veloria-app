@@ -140,6 +140,7 @@ export function PaymentStep({ payment, invoiceSummary, liveQuote, booking, acces
   else if (liveQuote?.invoiceId) statusNote = "Advance invoice raised; waiting for the advance.";
 
   const invoices = payment?.invoices ?? [];
+  const showSlotCard = !!payment?.slotBlock && !confirmed;
 
   return (
     <div className="space-y-4">
@@ -147,74 +148,79 @@ export function PaymentStep({ payment, invoiceSummary, liveQuote, booking, acces
       {bookingLine}
       {summary}
 
-      {invoices.length > 0 && (
-        <div className="space-y-3">
-          <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Invoices</p>
-          {invoices.map((inv) => (
-            <div key={inv.id} className="space-y-3 rounded-xl border px-3 py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <Link href={`/invoices/${inv.id}`} className="numeric text-sm font-medium hover:underline">
-                  {inv.invoiceNumber}
-                </Link>
-                <StatusBadge status={inv.status} colorMap={INVOICE_STATUS_COLORS} />
-                <span className="numeric ml-auto text-meta text-muted-foreground">
-                  {formatINR(inv.paidAmount)} of {formatINR(inv.totalAmount)} · {formatINR(inv.balanceDue)} due
-                </span>
-              </div>
+      {(invoices.length > 0 || showSlotCard) && (
+        // Stable target for the lead page's next-step bar: the money controls.
+        <div id="payment-actions" className="scroll-mt-24 space-y-4">
+          {invoices.length > 0 && (
+            <div className="space-y-3">
+              <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Invoices</p>
+              {invoices.map((inv) => (
+                <div key={inv.id} className="space-y-3 rounded-xl border px-3 py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link href={`/invoices/${inv.id}`} className="numeric text-sm font-medium hover:underline">
+                      {inv.invoiceNumber}
+                    </Link>
+                    <StatusBadge status={inv.status} colorMap={INVOICE_STATUS_COLORS} />
+                    <span className="numeric ml-auto text-meta text-muted-foreground">
+                      {formatINR(inv.paidAmount)} of {formatINR(inv.totalAmount)} · {formatINR(inv.balanceDue)} due
+                    </span>
+                  </div>
 
-              {inv.installments.length > 0 && (
-                <ul className="divide-y rounded-lg bg-muted/30">
-                  {inv.installments.map((i) => (
-                    <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
-                      <span className="min-w-0 break-words text-sm">{i.label}</span>
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="numeric text-sm font-medium">{formatINR(i.amount)}</span>
-                        <span className="numeric text-meta text-muted-foreground">
-                          {i.paidAt ? `paid ${day(i.paidAt)}` : `due ${day(i.dueDate)}`}
-                        </span>
-                        <StatusBadge
-                          status={i.status}
-                          label={i.status === "COMPLETED" ? "Paid" : undefined}
-                          colorMap={{
-                            COMPLETED: "bg-green-100 text-green-800 border-green-200",
-                            PENDING: "bg-amber-100 text-amber-800 border-amber-200",
-                            PROCESSING: "bg-blue-100 text-blue-800 border-blue-200",
-                            FAILED: "bg-red-100 text-red-800 border-red-200",
-                          }}
-                        />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              {inv.collectible && payment && (payment.canCreatePaymentLink || payment.canRecordPayment) && (
-                <div className="flex flex-wrap gap-2">
-                  {payment.canCreatePaymentLink && (
-                    <PaymentLinkDialog
-                      invoiceId={inv.id}
-                      invoiceNumber={inv.invoiceNumber}
-                      balanceDue={inv.balanceDue}
-                      totalAmount={inv.totalAmount}
-                    />
+                  {inv.installments.length > 0 && (
+                    <ul className="divide-y rounded-lg bg-muted/30">
+                      {inv.installments.map((i) => (
+                        <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+                          <span className="min-w-0 break-words text-sm">{i.label}</span>
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="numeric text-sm font-medium">{formatINR(i.amount)}</span>
+                            <span className="numeric text-meta text-muted-foreground">
+                              {i.paidAt ? `paid ${day(i.paidAt)}` : `due ${day(i.dueDate)}`}
+                            </span>
+                            <StatusBadge
+                              status={i.status}
+                              label={i.status === "COMPLETED" ? "Paid" : undefined}
+                              colorMap={{
+                                COMPLETED: "bg-green-100 text-green-800 border-green-200",
+                                PENDING: "bg-amber-100 text-amber-800 border-amber-200",
+                                PROCESSING: "bg-blue-100 text-blue-800 border-blue-200",
+                                FAILED: "bg-red-100 text-red-800 border-red-200",
+                              }}
+                            />
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
                   )}
-                  {payment.canRecordPayment && <RecordPaymentDialog invoiceId={inv.id} balanceDue={inv.balanceDue} />}
-                </div>
-              )}
 
-              {inv.pendingProofs.length > 0 && payment && (
-                <PendingProofs payments={inv.pendingProofs} canDecide={payment.canDecideProofs} collectible={inv.collectible} />
+                  {inv.collectible && payment && (payment.canCreatePaymentLink || payment.canRecordPayment) && (
+                    <div className="flex flex-wrap gap-2">
+                      {payment.canCreatePaymentLink && (
+                        <PaymentLinkDialog
+                          invoiceId={inv.id}
+                          invoiceNumber={inv.invoiceNumber}
+                          balanceDue={inv.balanceDue}
+                          totalAmount={inv.totalAmount}
+                        />
+                      )}
+                      {payment.canRecordPayment && <RecordPaymentDialog invoiceId={inv.id} balanceDue={inv.balanceDue} />}
+                    </div>
+                  )}
+
+                  {inv.pendingProofs.length > 0 && payment && (
+                    <PendingProofs payments={inv.pendingProofs} canDecide={payment.canDecideProofs} collectible={inv.collectible} />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {showSlotCard && payment?.slotBlock && (
+            <div className="space-y-2">
+              <SlotBlockCard {...payment.slotBlock} />
+              {!payment.slotBlock.invoiceId && !payment.slotBlock.blocked && (
+                <p className="text-meta text-muted-foreground">Raising the advance invoice opens the invoice page.</p>
               )}
             </div>
-          ))}
-        </div>
-      )}
-
-      {payment?.slotBlock && !confirmed && (
-        <div className="space-y-2">
-          <SlotBlockCard {...payment.slotBlock} />
-          {!payment.slotBlock.invoiceId && !payment.slotBlock.blocked && (
-            <p className="text-meta text-muted-foreground">Raising the advance invoice opens the invoice page.</p>
           )}
         </div>
       )}

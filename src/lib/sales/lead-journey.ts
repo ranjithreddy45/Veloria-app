@@ -23,8 +23,9 @@
 // ============================================================
 
 import { qualificationGaps } from "@/lib/marketing/lead-status-rules";
-import { FROZEN_QUOTE_STATUSES, QUOTE_CATALOG } from "@/lib/sales/quotation-calc";
+import { BOOKING_ADVANCE_PCT, FROZEN_QUOTE_STATUSES, QUOTE_CATALOG } from "@/lib/sales/quotation-calc";
 import { isCateringCategory } from "@/schemas/lead-plan.schema";
+import type { JourneyAccess, JourneyFlags } from "@/lib/sales/lead-journey.types";
 
 // ---- Steps ----
 
@@ -44,6 +45,8 @@ export type JourneyStepKey = (typeof LEAD_JOURNEY_STEPS)[number]["key"];
 /** Same union WorkflowStepper's `Step.status` takes. */
 export type JourneyStepStatus = "complete" | "current" | "upcoming";
 
+export type JourneyStepProgress = "started" | "waiting" | "blocked";
+
 export interface JourneyStep {
   key: JourneyStepKey;
   /** 1-based, for "Step N" and the section anchor id="step-N". */
@@ -51,8 +54,12 @@ export interface JourneyStep {
   label: string;
   status: JourneyStepStatus;
   done: boolean;
-  /** One short line for the section header (what is done / what is missing). */
+  /** One short line for the section header (what is done / what is missing).
+   *  Always set by computeLeadJourney, so a header never gains or loses a line on save. */
   note?: string;
+  /** A step that is not done but under way: "started" (in progress), "waiting"
+   *  (on someone else), "blocked" (needs action). Never set on a done step. */
+  progress?: JourneyStepProgress;
   /** Advisory line that never affects done (Step 2 qualification gaps). */
   advisory?: string;
   /** The viewer may not see this step's details (status is still real). */
@@ -96,6 +103,8 @@ export interface JourneyBooking {
   status: string;
   /** HandoverMeeting.status, null when no meeting row exists. */
   handoverStatus?: string | null;
+  /** A PENDING handover past its 24h SLA (the loader computes it). */
+  handoverOverdue?: boolean;
 }
 
 export interface JourneyInput {
@@ -199,7 +208,7 @@ export function computeLeadJourney(input: JourneyInput): LeadJourney {
     const reachable = hasText(lead.phone) || hasText(lead.email);
     const owned = !!lead.assignedToId;
     const missing = [!reachable && "a phone or email", !owned && "an owner"].filter(Boolean);
-    steps.push({ key: "details", done: reachable && owned, note: missing.length ? `Needs ${missing.join(" and ")}` : undefined });
+    steps.push({ key: "details", done: reachable && owned, note: missing.length ? `Needs ${missing.join(" and ")}` : "Contact and owner set" });
   }
 
   // 2 Requirements: type, date, guests, slot. Qualification gaps are advice only.
@@ -214,7 +223,8 @@ export function computeLeadJourney(input: JourneyInput): LeadJourney {
     steps.push({
       key: "requirements",
       done: missing.length === 0,
-      note: missing.length ? `Missing ${missing.join(", ")}` : undefined,
+      note: missing.length ? `Missing ${missing.join(", ")}` : "Type, date, guests and slot in",
+      progress: missing.length > 0 && missing.length < 4 ? "started" : undefined,
       advisory: gaps.length ? `Before it can be marked Qualified: ${gaps.join(", ")}` : undefined,
     });
   }
@@ -233,7 +243,7 @@ export function computeLeadJourney(input: JourneyInput): LeadJourney {
     } else if (legacy.vendors && q) {
       steps.push({ key: "vendors", done: true, legacy: true, note: `Covered in quotation ${q.quoteNumber}`, noAccess: !canQuotes });
     } else {
-      steps.push({ key: "vendors", done: false, noAccess: !canQuotes });
+      steps.push({ key: "vendors", done: false, note: "Not chosen yet", noAccess: !canQuotes });
     }
   }
 
@@ -250,7 +260,7 @@ export function computeLeadJourney(input: JourneyInput): LeadJourney {
     } else if (legacy.menu && q) {
       steps.push({ key: "menu", done: true, legacy: true, note: `Covered in quotation ${q.quoteNumber}`, noAccess: !canQuotes });
     } else {
-      steps.push({ key: "menu", done: false, noAccess: !canQuotes });
+      steps.push({ key: "menu", done: false, note: "Not chosen yet", noAccess: !canQuotes });
     }
   }
 
@@ -258,44 +268,62 @@ export function computeLeadJourney(input: JourneyInput): LeadJourney {
   {
     const done = !!q && QUOTE_DONE_STATUSES.has(q.status);
     const note = !q ? "No quotation yet" : done ? `Quotation ${q.quoteNumber}` : `Draft ${q.quoteNumber} in progress`;
-    steps.push({ key: "quotation", done, note, noAccess: !canQuotes, otherVenue: quoteOtherVenue });
+    const progress = !done && q?.status === "DRAFT" ? "started" : undefined;
+    steps.push({ key: "quotation", done, note, progress, noAccess: !canQuotes, otherVenue: quoteOtherVenue });
   }
 
   // 6 Approval: approved and frozen.
   {
     const done = !!q && !!q.approvedAt && FROZEN_QUOTE_STATUSES.has(q.status);
-    let note: string | undefined;
+    let note: string;
+    let progress: JourneyStepProgress | undefined;
     if (done) note = "Approved";
-    else if (q?.status === "PENDING_APPROVAL") note = "Waiting for approval";
-    else if (q?.status === "DRAFT" && hasText(q.rejectedReason))
+    else if (q?.status === "PENDING_APPROVAL") {
+      note = "Waiting for approval";
+      progress = "waiting";
+    } else if (q?.status === "DRAFT" && hasText(q.rejectedReason)) {
       // The approver's reason is internal: only show it to viewers who may open this quotation.
       note = canQuotes && !quoteOtherVenue ? `Returned: ${q.rejectedReason!.trim()}` : "Returned for changes";
-    else if (q?.status === "DRAFT") note = "Not submitted yet";
-    steps.push({ key: "approval", done, note, noAccess: !canQuotes, otherVenue: quoteOtherVenue });
+      progress = "blocked";
+    } else if (q?.status === "DRAFT") note = "Not submitted yet";
+    else if (!q) note = "After the quotation is submitted";
+    else note = "Not approved yet";
+    steps.push({ key: "approval", done, note, progress, noAccess: !canQuotes, otherVenue: quoteOtherVenue });
   }
 
   // 7 Payment: a confirmed booking (advance met, slot locked).
   const confirmed = !!b && BOOKING_CONFIRMED_STATUSES.has(b.status);
   {
-    let note: string | undefined;
+    let note: string;
+    let progress: JourneyStepProgress | undefined;
     if (confirmed) note = "Booking confirmed";
-    else if (b && (b.status === "HOLD" || b.status === "TENTATIVE")) note = "Slot held, advance pending";
-    else if (q?.invoiceId && realInvoiceId(q.invoiceId)) note = "Invoice raised, advance pending";
-    else note = "No booking yet";
-    steps.push({ key: "payment", done: confirmed, note, noAccess: !canBookings, otherVenue: bookingOtherVenue });
+    else if (b && (b.status === "HOLD" || b.status === "TENTATIVE")) {
+      note = "Slot held, advance pending";
+      progress = "started";
+    } else if (q?.invoiceId && realInvoiceId(q.invoiceId)) {
+      note = "Invoice raised, advance pending";
+      progress = "started";
+    } else note = "No booking yet";
+    steps.push({ key: "payment", done: confirmed, note, progress, noAccess: !canBookings, otherVenue: bookingOtherVenue });
   }
 
   // 8 Handover: the confirmed booking's handover meeting is completed.
   {
     const hs = b?.handoverStatus ?? null;
     const done = confirmed && hs === "COMPLETED";
-    let note: string | undefined;
+    let note: string;
+    let progress: JourneyStepProgress | undefined;
     if (done) note = "Handover completed";
     else if (!confirmed) note = "After the booking is confirmed";
-    else if (hs === "SCHEDULED") note = "Handover scheduled";
-    else if (hs === "CANCELLED") note = "Handover cancelled";
+    else if (b?.handoverOverdue && hs !== "SCHEDULED") {
+      note = "Handover overdue (past its 24h deadline)";
+      progress = "blocked";
+    } else if (hs === "SCHEDULED") {
+      note = "Handover scheduled";
+      progress = "started";
+    } else if (hs === "CANCELLED") note = "Handover cancelled";
     else note = "Handover not scheduled";
-    steps.push({ key: "handover", done, note, noAccess: !canBookings, otherVenue: bookingOtherVenue });
+    steps.push({ key: "handover", done, note, progress, noAccess: !canBookings, otherVenue: bookingOtherVenue });
   }
 
   const firstOpen = steps.findIndex((s) => !s.done);
@@ -309,6 +337,7 @@ export function computeLeadJourney(input: JourneyInput): LeadJourney {
       // Drop the false/undefined flags so the shape stays small and serialisable.
       const out: JourneyStep = { key: def.key, number: i + 1, label: def.label, status, done: s.done };
       if (s.note) out.note = s.note;
+      if (s.progress && !s.done) out.progress = s.progress;
       if (s.advisory) out.advisory = s.advisory;
       if (s.noAccess) out.noAccess = true;
       if (s.otherVenue) out.otherVenue = true;
@@ -434,4 +463,204 @@ export function planLineQty(opt: { priceUnit: string | null | undefined; minPax:
   const min = opt.minPax && opt.minPax > 0 ? opt.minPax : 1;
   if (opt.priceUnit === "PER_PLATE") return Math.max(guestCount && guestCount > 0 ? Math.floor(guestCount) : 0, min);
   return Math.max(savedQty && savedQty > 0 ? Math.floor(savedQty) : 0, min);
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * A lead's event date as "03 May 2027", on India's calendar. The edit form's
+ * calendar stores local (IST) midnight, i.e. 18:30 UTC the day before, so a
+ * plain date-fns format on the UTC server showed the previous day, and the
+ * server and browser disagreed (hydration error). Fixed month names, no Intl,
+ * so every runtime prints the same text. null when missing / invalid.
+ */
+export function formatEventDay(value: Date | string | null | undefined): string | null {
+  if (!value) return null;
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  const [y, m, day] = istDayKey(d).split("-");
+  return `${day} ${MONTHS[Number(m) - 1]} ${y}`;
+}
+
+/** India's calendar day ("yyyy-mm-dd") of an instant. */
+export function istDayKey(d: Date): string {
+  return new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/**
+ * The saved plan's vendor estimate for the Step 3 header: Σ unit price ×
+ * planLineQty over the chosen packages (unit prices are the save-time
+ * snapshot; the quotation re-prices). null when there is no plan, vendors are
+ * NOT_NEEDED / undecided, or nothing is chosen, so the header shows nothing.
+ */
+export function planVendorsEstimate(plan: LeadPlanDTO | null, guestCount: number | null): number | null {
+  if (!plan || plan.vendorsStatus !== "SELECTED" || plan.vendors.length === 0) return null;
+  return plan.vendors.reduce((sum, v) => sum + v.unitPrice * planLineQty(v, v.qty, guestCount), 0);
+}
+
+// ---- What to do next (the bar under the stepper) ----
+
+export type RequirementKey = "slot" | "eventDate" | "guestCount" | "eventType";
+
+const REQUIREMENT_WORDS: Record<RequirementKey, string> = {
+  slot: "slot",
+  eventDate: "event date",
+  guestCount: "guest count",
+  eventType: "event type",
+};
+
+/**
+ * The first Step 2 field still missing, the inline-fixable ones first
+ * (event type is only edited on the full form). null when Step 2 is complete.
+ */
+export function firstMissingRequirement(lead: JourneyInput["lead"]): RequirementKey | null {
+  if (!lead.eventDate) return "eventDate";
+  if (!(lead.guestCount != null && lead.guestCount >= 1)) return "guestCount";
+  if (!hasText(lead.slot)) return "slot";
+  if (!hasText(lead.eventType)) return "eventType";
+  return null;
+}
+
+export interface NextLeadAction {
+  /** The step the action belongs to; null = all done. */
+  stepNumber: number | null;
+  /** "Next: add the slot". Never carries an amount (venue scope stays trivially safe). */
+  label: string;
+  /** null = information only (no button), e.g. the viewer can't act or must wait. */
+  cta: { text: string; href: string } | null;
+  tone: "primary" | "warning" | "destructive" | "success" | "muted";
+  /** Step 2 field the CTA should open after jumping to "#step-2". */
+  focusField?: RequirementKey;
+}
+
+export interface NextLeadActionContext {
+  leadId: string;
+  access: Pick<
+    JourneyAccess,
+    | "canEditLead"
+    | "canAssignLead"
+    | "canReadQuotes"
+    | "canSaveChoices"
+    | "canCreateQuote"
+    | "canApproveQuote"
+    | "selfApprovalBlocked"
+    | "canUpdateBookings"
+  >;
+  liveQuote: { id: string; quoteNumber: string; status: string } | null;
+  flags: Pick<JourneyFlags, "quoteReturned" | "handoverOverdue" | "quoteOutOfScope" | "bookingOutOfScope">;
+  /** JourneyPayment.slotBlock is set (the SlotBlockCard can raise the advance invoice). */
+  paymentSlotBlock: boolean;
+  /** slotBlock.invoiceId is set: the advance (proforma) invoice exists. Defaults to hasCollectibleInvoice. */
+  slotInvoiceRaised?: boolean;
+  /** The SlotBlockCard would let the viewer block the slot now (advance met, or the reduced-advance override applies). */
+  slotCanBlock?: boolean;
+  /** slotBlock.blocked is set: the slot is already blocked. */
+  slotBlocked?: boolean;
+  canCreatePaymentLink: boolean;
+  /** A billed invoice that can still collect money (SENT / PARTIALLY_PAID / OVERDUE). */
+  hasCollectibleInvoice: boolean;
+  missingRequirement: RequirementKey | null;
+}
+
+/** One line (and at most one button) saying what to do next on this lead. Pure. */
+export function nextLeadAction(journey: LeadJourney, ctx: NextLeadActionContext): NextLeadAction {
+  const { access, flags, liveQuote: q, leadId } = ctx;
+  const step = journey.steps.find((s) => !s.done);
+  if (!step) {
+    return { stepNumber: null, label: `All ${journey.steps.length} steps done`, cta: null, tone: "success" };
+  }
+  const n = step.number;
+  const info = (label: string, tone: NextLeadAction["tone"] = "muted"): NextLeadAction => ({ stepNumber: n, label, cta: null, tone });
+  const act = (label: string, cta: { text: string; href: string } | null, tone: NextLeadAction["tone"] = "primary"): NextLeadAction => ({
+    stepNumber: n,
+    label,
+    cta,
+    tone,
+  });
+  const jump = `#step-${n}`;
+
+  if (step.noAccess) return info(`Next: ${step.label}. You don't have access to this step`);
+  if (step.otherVenue) return info(`Next: ${step.label}. Handled at another venue`);
+
+  switch (step.key) {
+    case "details": {
+      if (step.note?.includes("phone or email")) {
+        return act("Next: add a phone or email", access.canEditLead ? { text: "Edit lead", href: `/leads/${leadId}/edit` } : null);
+      }
+      // The owner picker sits right above the stepper: no button needed.
+      return act("Next: assign an owner", null);
+    }
+    case "requirements": {
+      const f = ctx.missingRequirement;
+      if (!f) return act("Next: complete the requirements", access.canEditLead ? { text: "Open requirements", href: jump } : null);
+      const words = REQUIREMENT_WORDS[f];
+      if (f === "eventType") {
+        return act(`Next: add the ${words}`, access.canEditLead ? { text: `Add ${words}`, href: `/leads/${leadId}/edit` } : null);
+      }
+      const a = act(`Next: add the ${words}`, access.canEditLead ? { text: `Add ${words}`, href: jump } : null);
+      return access.canEditLead ? { ...a, focusField: f } : a;
+    }
+    case "vendors":
+      return act("Next: choose vendors", access.canSaveChoices ? { text: "Choose vendors", href: jump } : null);
+    case "menu":
+      return act("Next: choose the menu", access.canSaveChoices ? { text: "Choose menu", href: jump } : null);
+    case "quotation":
+    case "approval": {
+      if (flags.quoteOutOfScope) return info(`Next: ${step.label}. Handled at another venue`);
+      if (q && q.status === "DRAFT" && flags.quoteReturned) {
+        return act(
+          "Quotation returned: fix and resubmit",
+          access.canReadQuotes ? { text: `Open ${q.quoteNumber}`, href: `/quotations/${q.id}` } : null,
+          "destructive",
+        );
+      }
+      if (step.key === "quotation") {
+        if (!q) {
+          return act(
+            "Next: create the quotation",
+            access.canCreateQuote ? { text: "Create quotation", href: `/quotations/new?leadId=${leadId}` } : null,
+          );
+        }
+        return act(
+          `Next: finish draft ${q.quoteNumber}`,
+          access.canReadQuotes ? { text: "Open draft", href: `/quotations/${q.id}` } : null,
+        );
+      }
+      if (q?.status === "PENDING_APPROVAL") {
+        if (access.canApproveQuote && !access.selfApprovalBlocked) {
+          return act(`Next: review & approve ${q.quoteNumber}`, { text: "Review & approve", href: jump });
+        }
+        return info("Waiting for a sales head to approve", "warning");
+      }
+      return info("Next: get the quotation approved");
+    }
+    case "payment": {
+      if (flags.bookingOutOfScope) return info(`Next: ${step.label}. Handled at another venue`);
+      // Same order as the SlotBlockCard: raise the advance invoice, collect it,
+      // then block the slot. A paid invoice is no longer "collectible", so the
+      // invoice's existence (not its collectibility) decides the first row.
+      const invoiceRaised = ctx.slotInvoiceRaised ?? ctx.hasCollectibleInvoice;
+      if (ctx.paymentSlotBlock && !invoiceRaised) {
+        return act(`Next: raise the ${BOOKING_ADVANCE_PCT}% advance invoice`, { text: "Raise invoice", href: jump });
+      }
+      if (ctx.paymentSlotBlock && ctx.slotCanBlock && !ctx.slotBlocked) {
+        return act("Next: block the slot", { text: "Block slot", href: jump });
+      }
+      if (ctx.hasCollectibleInvoice && ctx.canCreatePaymentLink) {
+        return act("Next: collect the advance", { text: "Send payment link", href: jump });
+      }
+      return info("Waiting for the advance", "warning");
+    }
+    case "handover": {
+      if (flags.bookingOutOfScope) return info(`Next: ${step.label}. Handled at another venue`);
+      if (step.progress === "started") {
+        return act("Next: hold the handover meeting", access.canUpdateBookings ? { text: "Open handover", href: jump } : null);
+      }
+      return act(
+        "Next: schedule the handover",
+        access.canUpdateBookings ? { text: "Schedule handover", href: jump } : null,
+        flags.handoverOverdue ? "destructive" : "primary",
+      );
+    }
+  }
 }

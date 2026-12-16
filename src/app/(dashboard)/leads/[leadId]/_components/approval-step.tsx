@@ -33,6 +33,7 @@ import {
   rejectSalesQuotation,
   submitSalesQuotation,
 } from "@/actions/sales-quotation.actions";
+import { formatINR } from "@/lib/utils";
 import type { JourneyLiveQuote } from "@/lib/sales/lead-journey.types";
 import { StepNotice } from "./lead-step-section";
 
@@ -49,6 +50,8 @@ export interface ApprovalStepProps {
   selfApprovalBlocked: boolean;
   /** flags.quoteOutOfScope: the quotation is at a venue outside a CRM's scope. */
   outOfScope: boolean;
+  /** liveQuote.grandTotal, shown next to the number. null / omitted = hidden (e.g. out of the viewer's scope). */
+  amount?: number | null;
 }
 
 const IST = "Asia/Kolkata";
@@ -60,7 +63,7 @@ function when(iso: string | null | undefined): string | null {
 
 const FROZEN = new Set(["APPROVED", "SENT", "CONVERTED"]);
 
-export function ApprovalStep({ liveQuote: q, canRead, canSubmit, canApprove, selfApprovalBlocked, outOfScope }: ApprovalStepProps) {
+export function ApprovalStep({ liveQuote: q, canRead, canSubmit, canApprove, selfApprovalBlocked, outOfScope, amount }: ApprovalStepProps) {
   const router = useRouter();
   const [busy, setBusy] = React.useState<null | "submit" | "approve" | "return">(null);
   const [returnOpen, setReturnOpen] = React.useState(false);
@@ -126,6 +129,7 @@ export function ApprovalStep({ liveQuote: q, canRead, canSubmit, canApprove, sel
           {quote.quoteNumber}
           {quote.version > 1 && <span className="font-normal text-muted-foreground"> · v{quote.version}</span>}
         </span>
+        {amount != null && <span className="numeric text-sm font-semibold">{formatINR(amount)}</span>}
         {approved ? (
           <Badge variant="outline" className="gap-1 border-success/20 bg-success/10 font-medium text-success">
             <CheckCircle2 /> Approved
@@ -180,7 +184,7 @@ export function ApprovalStep({ liveQuote: q, canRead, canSubmit, canApprove, sel
         <p className="text-body text-muted-foreground">The rep who owns the quotation submits it for approval.</p>
       )}
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+      <div id="approval-actions" className="flex scroll-mt-24 flex-col gap-2 sm:flex-row sm:flex-wrap">
         {draft && canSubmit && (
           <Button
             onClick={() => run("submit", () => submitSalesQuotation(quote.id), "Submitted for approval.")}
@@ -229,7 +233,14 @@ export function ApprovalStep({ liveQuote: q, canRead, canSubmit, canApprove, sel
             <DialogTitle>Return for changes</DialogTitle>
             <DialogDescription>Tell the rep what needs to change. This returns the quotation to draft.</DialogDescription>
           </DialogHeader>
-          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason…" rows={3} />
+          <Textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Reason…"
+            rows={3}
+            aria-label="Reason for returning"
+            autoFocus
+          />
           <DialogFooter>
             <Button variant="outline" onClick={() => setReturnOpen(false)} disabled={!!busy}>
               Cancel

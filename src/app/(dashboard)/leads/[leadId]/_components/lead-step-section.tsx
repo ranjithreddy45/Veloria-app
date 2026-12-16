@@ -4,9 +4,11 @@
 // One numbered step on the lead page (1 Lead Details … 8 Handover).
 // ------------------------------------------------------------
 // A collapsible Card with id="step-N". The header shows the number, the
-// label, a status badge (Done / Current / Not started) and the step's
-// one-line note; the body is whatever the server page renders as children
-// (so async server components such as LeadSiteVisits still work inside).
+// label, a status badge (Done / In progress / Waiting / Needs action /
+// Up next / Not started), the step's one-line note and an optional figure
+// (`meta`, e.g. the quotation total) at the right, outside the toggle button;
+// the body is whatever the server page renders as children (so async server
+// components such as LeadSiteVisits still work inside).
 //
 // Steps are never locked: every section can be opened. The current step is
 // open by default; the others start collapsed. A link to "#step-N" (e.g. from
@@ -14,7 +16,7 @@
 // ============================================================
 
 import * as React from "react";
-import { Check, ChevronDown, Info, Lock, MapPinOff, History } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Hourglass, Info, Lock, MapPinOff, History } from "lucide-react";
 
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -23,25 +25,40 @@ import { cn } from "@/lib/utils";
 import type { JourneyStep } from "@/lib/sales/lead-journey.types";
 
 export interface LeadStepSectionProps {
-  step: Pick<JourneyStep, "number" | "label" | "status" | "note" | "advisory" | "noAccess" | "otherVenue" | "legacy">;
+  step: Pick<JourneyStep, "number" | "label" | "status" | "note" | "advisory" | "noAccess" | "otherVenue" | "legacy" | "progress">;
   /** Open on first render. Defaults to `step.status === "current"`. */
   defaultOpen?: boolean;
   /** Optional decorative icon element (rendered, e.g. `<CalendarIcon />`), shown before the label. */
   icon?: React.ReactNode;
   className?: string;
+  /** A short figure for the header's right side (e.g. the quotation total). Rendered
+   *  outside the toggle button, so it may be anything. It stays on the header row at
+   *  every width (on phones it may wrap within its own column), so a figure that
+   *  appears after a save never pushes the step's content down by a whole line. */
+  meta?: React.ReactNode;
   children: React.ReactNode;
 }
 
-const STATUS_BADGE: Record<JourneyStep["status"], { label: string; className: string }> = {
-  complete: { label: "Done", className: "border-success/20 bg-success/10 text-success" },
-  current: { label: "Current", className: "border-primary/20 bg-primary/10 text-primary" },
-  upcoming: { label: "Not started", className: "border-border bg-muted text-muted-foreground" },
-};
+type BadgeSpec = { label: string; className: string; icon?: React.ReactNode };
 
-export function LeadStepSection({ step, defaultOpen, icon, className, children }: LeadStepSectionProps) {
+const WARN = "border-warning/20 bg-warning/10 text-warning";
+const DANGER = "border-destructive/20 bg-destructive/10 text-destructive";
+
+/** Done wins; a step under way says how; otherwise Up next (current) / Not started. */
+function badgeFor(step: Pick<JourneyStep, "status" | "progress">): BadgeSpec {
+  if (step.status === "complete") return { label: "Done", className: "border-success/20 bg-success/10 text-success" };
+  if (step.progress === "waiting") return { label: "Waiting", className: WARN, icon: <Hourglass /> };
+  if (step.progress === "blocked") return { label: "Needs action", className: DANGER, icon: <AlertTriangle /> };
+  if (step.progress === "started") return { label: "In progress", className: WARN };
+  if (step.status === "current") return { label: "Up next", className: "border-primary/20 bg-primary/10 text-primary" };
+  return { label: "Not started", className: "border-border bg-muted text-muted-foreground" };
+}
+
+export function LeadStepSection({ step, defaultOpen, icon, className, meta, children }: LeadStepSectionProps) {
   const anchor = `step-${step.number}`;
   const [open, setOpen] = React.useState<boolean>(defaultOpen ?? step.status === "current");
   const ref = React.useRef<HTMLDivElement>(null);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
 
   // "#step-N" in the URL (on load or when a stepper link is clicked) opens this
   // section and brings it into view. Reading the hash never writes anything.
@@ -51,9 +68,15 @@ export function LeadStepSection({ step, defaultOpen, icon, className, children }
       if (typeof window === "undefined") return;
       if (window.location.hash === `#${anchor}`) {
         setOpen(true);
-        const bring = () => ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-        // After the content expands, so the scroll lands on the header.
-        requestAnimationFrame(bring);
+        const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        const bring = () => ref.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+        // After the content expands, so the scroll lands on the header. Focus
+        // moves to the header (keyboard / screen-reader users land here too)
+        // without a second scroll.
+        requestAnimationFrame(() => {
+          bring();
+          triggerRef.current?.focus({ preventScroll: true });
+        });
         // On phones the step list is a bottom sheet: closing it releases the
         // body scroll lock and restores the old scroll position, undoing the
         // jump above. Bring the section into view again once that has settled.
@@ -68,7 +91,7 @@ export function LeadStepSection({ step, defaultOpen, icon, className, children }
     };
   }, [anchor]);
 
-  const badge = STATUS_BADGE[step.status];
+  const badge = badgeFor(step);
   const contentId = `${anchor}-content`;
 
   return (
@@ -82,11 +105,15 @@ export function LeadStepSection({ step, defaultOpen, icon, className, children }
       )}
     >
       <Collapsible open={open} onOpenChange={setOpen}>
+        {/* Header: the toggle button, then `meta` (outside the button, so it may
+            hold anything), then the chevron, all on one row. */}
+        <div className="flex items-start transition-colors hover:bg-muted/40">
         <CollapsibleTrigger asChild>
           <button
+            ref={triggerRef}
             type="button"
             aria-controls={contentId}
-            className="flex w-full items-start gap-3 px-4 py-4 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:px-6"
+            className="flex min-w-0 flex-1 items-start gap-3 py-4 pl-4 pr-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 sm:pl-6"
           >
             <StepNumber number={step.number} status={step.status} />
             <span className="min-w-0 flex-1 space-y-1">
@@ -100,7 +127,8 @@ export function LeadStepSection({ step, defaultOpen, icon, className, children }
                   <span className="sr-only">Step {step.number}: </span>
                   {step.label}
                 </span>
-                <Badge variant="outline" className={cn("font-medium", badge.className)}>
+                <Badge variant="outline" className={cn("font-medium", badge.icon && "gap-1", badge.className)}>
+                  {badge.icon}
                   {badge.label}
                 </Badge>
                 {step.legacy && (
@@ -121,12 +149,22 @@ export function LeadStepSection({ step, defaultOpen, icon, className, children }
               </span>
               {step.note && <span className="block break-words text-body text-muted-foreground">{step.note}</span>}
             </span>
-            <ChevronDown
-              className={cn("mt-1 size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
-              aria-hidden
-            />
           </button>
         </CollapsibleTrigger>
+        {meta != null && meta !== false && (
+          <div className="max-w-[40%] shrink-0 self-center break-words py-2 pl-1 text-right sm:max-w-none sm:pl-2 sm:pr-2">
+            {meta}
+          </div>
+        )}
+        {/* Decorative: the button above is the keyboard / screen-reader toggle. */}
+        <span
+          aria-hidden
+          onClick={() => setOpen((o) => !o)}
+          className="flex shrink-0 cursor-pointer self-stretch py-4 pl-1 pr-4 sm:pr-6"
+        >
+          <ChevronDown className={cn("mt-1 size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
+        </span>
+        </div>
         <CollapsibleContent id={contentId}>
           <div className="space-y-4 border-t px-4 py-4 sm:px-6">
             {step.advisory && (
@@ -148,7 +186,7 @@ function StepNumber({ number, status }: { number: number; status: JourneyStep["s
   if (status === "complete") {
     return (
       <span className={cn(base, "bg-success text-white")} aria-hidden>
-        <Check className="size-3.5" strokeWidth={3} />
+        <Check className="size-3.5 animate-check-pop" strokeWidth={3} />
       </span>
     );
   }

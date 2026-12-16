@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { formatFollowUp } from "@/lib/crm/follow-up-time";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -12,16 +13,16 @@ import {
   UsersIcon,
   IndianRupeeIcon,
   TagIcon,
-  ClockIcon,
   TrendingUpIcon,
   FileTextIcon,
   ImageIcon,
   UserPlus as UserPlusIcon,
   Megaphone as MegaphoneIcon,
+  MessageSquarePlus as MessageSquarePlusIcon,
 } from "lucide-react";
 
 import { getLead } from "@/actions/lead.actions";
-import { leadOwnerOptions } from "@/lib/crm-venue-leads/pickers";
+import { leadOwnerOptions, leadVenueOptions } from "@/lib/crm-venue-leads/pickers";
 import { calculateLeadScoreWithBreakdown } from "@/lib/lead-scoring";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/layout/page-header";
@@ -39,7 +40,7 @@ import {
   LEAD_STATUS_COLORS,
   LEAD_SOURCE_LABELS,
 } from "@/lib/constants";
-import { cn } from "@/lib/utils";
+import { cn, formatINR } from "@/lib/utils";
 import { MacroButton } from "@/components/shared/macro-button";
 import { LeadStatusSelect } from "./_components/lead-status-select";
 import { LeadTeamSelect } from "./_components/lead-team-select";
@@ -70,7 +71,15 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { WorkflowStepper } from "@/app/(dashboard)/projects/_components/workflow-stepper";
 import { loadLeadJourney } from "@/lib/sales/lead-journey.server";
-import { LEAD_JOURNEY_STEPS, type JourneyStep, type JourneyStepKey } from "@/lib/sales/lead-journey";
+import {
+  LEAD_JOURNEY_STEPS,
+  firstMissingRequirement,
+  formatEventDay,
+  nextLeadAction,
+  planVendorsEstimate,
+  type JourneyStep,
+  type JourneyStepKey,
+} from "@/lib/sales/lead-journey";
 import type { LeadJourneyData } from "@/lib/sales/lead-journey.types";
 import type { QuotePackageOption } from "@/lib/sales/quotation-calc";
 import { getQuotePackageOptions } from "@/actions/quote-packages.actions";
@@ -82,6 +91,8 @@ import { MenuStep } from "./_components/menu-step";
 import { ApprovalStep } from "./_components/approval-step";
 import { PaymentStep } from "./_components/payment-step";
 import { HandoverStep } from "./_components/handover-step";
+import { NextStepBar } from "./_components/next-step-bar";
+import { RequirementField } from "./_components/requirement-field";
 
 export const metadata: Metadata = { title: "Lead Details" };
 
@@ -115,15 +126,13 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
 
   // Assignable users for the inline owner editor (mirrors the edit form's list).
   // (Shared list; it includes Customer Relationship Managers, who can own leads.)
-  // Assignable users for the inline owner editor (mirrors the edit form's list).
-  // (Shared list; it includes Customer Relationship Managers, who can own leads.)
   // The 8-step journey (read only: viewing never writes) and, for Steps 3-4,
   // the vendor packages offered at the lead's preferred venue load alongside.
   // A journey failure (e.g. the LeadPlan table not pushed yet) must not take
   // the lead page down: the steps then fall back to "couldn't load" notices
   // and every existing section still renders.
   const mayReadQuotes = hasPermission(role, "quotes:read");
-  const [users, journeyData, packageOptions, categoryLabels] = await Promise.all([
+  const [users, journeyData, packageOptions, categoryLabels, venueOptions] = await Promise.all([
     leadOwnerOptions(),
     loadLeadJourney(lead, { id: session?.user?.id ?? null, role: session?.user?.role ?? null }).catch(
       (e: unknown): LeadJourneyData | null => {
@@ -142,6 +151,13 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
           .then((r) => (r.success ? Object.fromEntries(r.data.map((c) => [c.key, c.label])) : undefined))
           .catch(() => undefined)
       : Promise.resolve(undefined),
+    // Step 2's inline preferred-venue editor (same list as the edit form), editors only.
+    canUpdate
+      ? leadVenueOptions(session?.user, lead.preferredVenueId ?? null).catch((e: unknown): { id: string; name: string }[] => {
+          console.error("[LEAD_VENUE_OPTIONS]", leadId, e);
+          return [];
+        })
+      : Promise.resolve([] as { id: string; name: string }[]),
   ]);
 
   const journeyFailed = !journeyData;
@@ -166,6 +182,45 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   // Step 5 list: getLead's quotations (as before), enriched with the
   // journey's live / superseded / tier / venue-scope view of each row.
   const quoteMeta = new Map((journeyData?.quotes ?? []).map((q) => [q.id, q]));
+
+  // What to do next (the line under the stepper): pure, from the journey and
+  // the viewer's access. Its label never carries an amount.
+  const nextAction = journeyData
+    ? nextLeadAction(journeyData.journey, {
+        leadId: lead.id,
+        access: journeyData.access,
+        liveQuote: journeyData.liveQuote,
+        flags: journeyData.flags,
+        paymentSlotBlock: !!journeyData.payment?.slotBlock,
+        slotInvoiceRaised: !!journeyData.payment?.slotBlock?.invoiceId,
+        // Same rule as SlotBlockCard's "Block this slot" button.
+        slotCanBlock:
+          !!journeyData.payment?.slotBlock &&
+          (journeyData.payment.slotBlock.advancePaid ||
+            (journeyData.payment.slotBlock.mayUseReducedAdvance && journeyData.payment.slotBlock.reducedAdvancePaid)),
+        slotBlocked: !!journeyData.payment?.slotBlock?.blocked,
+        canCreatePaymentLink: !!journeyData.payment?.canCreatePaymentLink,
+        hasCollectibleInvoice: !!journeyData.payment?.invoices.some((i) => i.collectible),
+        missingRequirement: firstMissingRequirement({
+          eventType: lead.eventType ?? null,
+          eventDate: lead.eventDate ?? null,
+          guestCount: lead.guestCount ?? null,
+          slot: lead.slot ?? null,
+        }),
+      })
+    : null;
+  const doneCount = steps.filter((s) => s.done).length;
+
+  // Step header figures (each hidden when null; all null out of venue scope
+  // or without the read permission, because the loader returns null then).
+  const figure = (text: ReactNode) => <span className="numeric text-body font-semibold text-foreground">{text}</span>;
+  const vendorsEstimate = planVendorsEstimate(journeyData?.plan ?? null, lead.guestCount ?? null);
+  const liveQuote = journeyData?.liveQuote ?? null;
+  const quoteTotal = liveQuote?.inScope && liveQuote.grandTotal != null ? liveQuote.grandTotal : null;
+  const inv = journeyData?.invoiceSummary ?? null;
+  const payTotal = inv ? (inv.invoiced > 0 ? inv.invoiced : inv.quoteTotal) : null;
+  const approvalOpen =
+    liveQuote?.status === "PENDING_APPROVAL" && !!journeyData?.access.canApproveQuote && journeyData?.access.selfApprovalBlocked !== true;
 
 
   // Calculate score breakdown
@@ -315,13 +370,58 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
         </div>
       </PageHeader>
 
+      {/* Follow-up, owner and area: always in view (reps change the follow-up
+          many times a day), never inside a collapsed step. */}
+      <Card className="gap-3 py-4">
+        <CardContent className="flex flex-col gap-3 lg:flex-row lg:items-end">
+          <div className="min-w-0 flex-1">
+            <LeadInlineFields
+              variant="bar"
+              leadId={lead.id}
+              assignedToId={lead.assignedToId ?? null}
+              followUpDate={lead.followUpDate ?? null}
+              area={lead.area ?? null}
+              users={users}
+              canEdit={canUpdate}
+              canAssign={canAssign}
+              viewerId={session?.user?.id ?? null}
+            />
+          </div>
+          {canUpdate && (
+            <Button size="sm" variant="ghost" asChild className="self-start lg:self-end">
+              <a href="#lead-notes">
+                <MessageSquarePlusIcon className="size-4" />
+                Log call / note
+              </a>
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+
       {/* The lead's journey: 8 numbered steps. Never locked: every step can be
           opened; status (done / current / not started) comes from real data and
-          "current" is the first step that isn't done. Click a stage to jump. */}
+          "current" is the first step that isn't done. Click a stage to jump.
+          Underneath: what to do next, with at most one button. */}
       {!journeyFailed && (
         <WorkflowStepper
           stages={steps.map((s) => ({ key: s.key, label: s.label, status: s.status, href: `#step-${s.number}` }))}
           currentIndex={journeyData.journey.currentIndex}
+          doneCount={doneCount}
+          sheetTitle="Lead steps"
+          fillMode="done"
+          className="gap-0 overflow-hidden pt-1 pb-0 sm:pt-2"
+          footer={
+            nextAction && (
+              <NextStepBar
+                action={nextAction}
+                inline={
+                  nextAction.focusField === "slot" && canUpdate ? (
+                    <RequirementField leadId={lead.id} field="slot" value={lead.slot ?? null} compact />
+                  ) : undefined
+                }
+              />
+            )
+          }
         />
       )}
       {journeyFailed && (
@@ -410,7 +510,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                 <div className="space-y-1">
                   <p className="text-meta uppercase tracking-wide text-muted-foreground">Event Date</p>
                   <p className="numeric text-sm font-medium">
-                    {format(new Date(lead.eventDate), "dd MMM yyyy")}
+                    {formatEventDay(lead.eventDate)}
                   </p>
                 </div>
               </div>
@@ -446,35 +546,8 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                 </div>
               </div>
             )}
-            {lead.followUpDate && (
-              <div className="flex items-start gap-3">
-                <ClockIcon className="text-muted-foreground mt-0.5 size-4" />
-                <div className="space-y-1">
-                  <p className="text-meta uppercase tracking-wide text-muted-foreground">Next follow-up</p>
-                  <p className="numeric text-sm font-medium">
-                    {formatFollowUp(lead.followUpDate)}
-                  </p>
-                </div>
-              </div>
-            )}
           </div>
-
-          {/* Inline (auto-save) editors — owner + next follow-up. Quick
-              edits without opening the full Edit form. */}
-          <Separator className="my-4" />
-          <p className="mb-3 text-meta font-medium uppercase tracking-wide text-muted-foreground">
-            Quick edit
-          </p>
-          <LeadInlineFields
-            leadId={lead.id}
-            assignedToId={lead.assignedToId ?? null}
-            followUpDate={lead.followUpDate ?? null}
-            area={lead.area ?? null}
-            users={users}
-            canEdit={canUpdate}
-            canAssign={canAssign}
-            viewerId={session?.user?.id ?? null}
-          />
+          {/* Owner, area and the next follow-up are edited in the strip above the steps. */}
 
           {lead.description && (
             <>
@@ -552,11 +625,20 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
             area={lead.area ?? null}
             estimatedValue={lead.estimatedValue ?? null}
             editHref={canUpdate ? `/leads/${lead.id}/edit` : null}
+            leadId={lead.id}
+            canEdit={canUpdate}
+            venues={venueOptions}
+            preferredVenueId={lead.preferredVenueId ?? null}
+            hasPlanPackages={!!journeyData?.plan?.vendors.length}
           />
         </LeadStepSection>
 
         {/* Step 3: Vendor Selection (catering lives in Step 4) */}
-        <LeadStepSection step={stepOf("vendors")} icon={<StoreIcon />}>
+        <LeadStepSection
+          step={stepOf("vendors")}
+          icon={<StoreIcon />}
+          meta={vendorsEstimate != null ? figure(`≈ ${formatINR(vendorsEstimate)} est.`) : null}
+        >
           {journeyData ? (
             <VendorStep
               leadId={lead.id}
@@ -594,7 +676,12 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
         </LeadStepSection>
 
         {/* Step 5: Quotation Creation (the former Quotations card) */}
-        <LeadStepSection step={stepOf("quotation")} icon={<FileTextIcon />} defaultOpen={journeyFailed || undefined}>
+        <LeadStepSection
+          step={stepOf("quotation")}
+          icon={<FileTextIcon />}
+          defaultOpen={journeyFailed || undefined}
+          meta={quoteTotal != null ? figure(formatINR(quoteTotal)) : null}
+        >
           {canQuote && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-body text-muted-foreground">
@@ -710,7 +797,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
         </LeadStepSection>
 
         {/* Step 6: Approval */}
-        <LeadStepSection step={stepOf("approval")} icon={<BadgeCheckIcon />}>
+        <LeadStepSection step={stepOf("approval")} icon={<BadgeCheckIcon />} defaultOpen={approvalOpen || undefined}>
           {journeyData ? (
             <ApprovalStep
               liveQuote={journeyData.liveQuote}
@@ -719,6 +806,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
               canApprove={journeyData.access.canApproveQuote}
               selfApprovalBlocked={journeyData.access.selfApprovalBlocked}
               outOfScope={journeyData.flags.quoteOutOfScope}
+              amount={journeyData.liveQuote?.grandTotal ?? null}
             />
           ) : (
             loadFailed
@@ -726,7 +814,19 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
         </LeadStepSection>
 
         {/* Step 7: Payment */}
-        <LeadStepSection step={stepOf("payment")} icon={<WalletIcon />}>
+        <LeadStepSection
+          step={stepOf("payment")}
+          icon={<WalletIcon />}
+          meta={
+            inv && payTotal != null
+              ? figure(
+                  <>
+                    {formatINR(inv.paid)} <span className="font-normal text-muted-foreground">of</span> {formatINR(payTotal)}
+                  </>,
+                )
+              : null
+          }
+        >
           {journeyData ? (
             <PaymentStep
               payment={journeyData.payment}
@@ -774,8 +874,11 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
               error={callsResult.success ? undefined : callsResult.error}
             />
 
-            {/* Notes & call log — editable, multiple entries per user */}
-            <CrmNotesPanel leadId={lead.id} canWrite={canUpdate} />
+            {/* Notes & call log — editable, multiple entries per user.
+                "Log call / note" at the top of the page jumps here. */}
+            <div id="lead-notes" className="scroll-mt-24">
+              <CrmNotesPanel leadId={lead.id} canWrite={canUpdate} />
+            </div>
 
             {/* Site visits / tastings booked for this lead */}
             <LeadSiteVisits leadId={lead.id} />
@@ -950,7 +1053,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                     <div className="flex items-center justify-between text-sm">
                       <span className="text-muted-foreground">Event Date</span>
                       <span className="numeric">
-                        {format(new Date(lead.eventDate), "dd MMM yyyy")}
+                        {formatEventDay(lead.eventDate)}
                       </span>
                     </div>
                   )}

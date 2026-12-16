@@ -100,6 +100,9 @@ const money = (v: MoneyLike): number => {
 };
 const realInvoiceId = (id: string | null | undefined): string | null => (id && id !== "__pending__" ? id : null);
 const decided = (s: string | null | undefined) => s === "SELECTED" || s === "NOT_NEEDED";
+/** A PENDING handover meeting past its 24h SLA. Read only. */
+const isHandoverOverdue = (hm: { status: string; slaDueAt: DateLike } | null | undefined): boolean =>
+  !!hm && hm.status === "PENDING" && !!hm.slaDueAt && new Date(hm.slaDueAt).getTime() < Date.now();
 
 export async function loadLeadJourney(lead: JourneyLeadSource, user: JourneyViewer): Promise<LeadJourneyData> {
   const role = String(user?.role ?? "");
@@ -213,7 +216,14 @@ export async function loadLeadJourney(lead: JourneyLeadSource, user: JourneyView
           inputsJson: liveInputs,
         }
       : null,
-    booking: liveBooking ? { id: liveBooking.id, status: liveBooking.status, handoverStatus: liveBooking.handoverMeeting?.status ?? null } : null,
+    booking: liveBooking
+      ? {
+          id: liveBooking.id,
+          status: liveBooking.status,
+          handoverStatus: liveBooking.handoverMeeting?.status ?? null,
+          handoverOverdue: isHandoverOverdue(liveBooking.handoverMeeting),
+        }
+      : null,
     access: { quotes: canReadQuotes, bookings: canReadBookings, quoteInScope: liveInScope, bookingInScope },
   });
 
@@ -410,8 +420,7 @@ export async function loadLeadJourney(lead: JourneyLeadSource, user: JourneyView
   // ---- Step 8: handover (bookings:read, in scope, confirmed) ----
   let handover: JourneyHandover | null = null;
   const hm = liveBooking?.handoverMeeting ?? null;
-  const handoverOverdue =
-    !!hm && hm.status === "PENDING" && !!hm.slaDueAt && new Date(hm.slaDueAt).getTime() < Date.now();
+  const handoverOverdue = isHandoverOverdue(hm);
   if (liveBooking && bookingVisible && confirmed) {
     handover = {
       bookingId: liveBooking.id,

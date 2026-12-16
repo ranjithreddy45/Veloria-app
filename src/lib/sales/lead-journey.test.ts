@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   computeLeadJourney,
+  firstMissingRequirement,
   legacyCoverage,
+  formatEventDay,
+  nextLeadAction,
+  planVendorsEstimate,
   pickLiveBooking,
   pickLiveQuote,
   planLineQty,
   toLeadPlanDTO,
   type JourneyInput,
   type JourneyQuote,
+  type LeadPlanDTO,
+  type NextLeadActionContext,
 } from "./lead-journey";
+import { BOOKING_ADVANCE_PCT } from "./quotation-calc";
 
 const fullLead: JourneyInput["lead"] = {
   phone: "9876543210",
@@ -352,5 +359,276 @@ describe("toLeadPlanDTO", () => {
     expect(dto.foodPackageLabel).toBe("Classic Non-veg");
     expect(dto.foodPerPlateOverride).toBe(850.5);
     expect(dto.vendors[0].unitPrice).toBe(15000);
+  });
+});
+
+// ---- Round 2: notes on every step, progress, next action, estimate ----
+
+const planned = { vendorsStatus: "NOT_NEEDED", menuStatus: "NOT_NEEDED" };
+const approvedQ = quote({ status: "APPROVED", approvedAt: "2026-12-02" });
+
+const FIXTURES: Record<string, JourneyInput> = {
+  brandNew: base({ lead: { phone: null, email: null, assignedToId: null } }),
+  requirementsGap: base({ lead: { ...fullLead, slot: null } }),
+  planned: base({ plan: planned }),
+  draft: base({ plan: planned, liveQuote: quote() }),
+  returned: base({ plan: planned, liveQuote: quote({ rejectedReason: "Too low" }) }),
+  pending: base({ plan: planned, liveQuote: quote({ status: "PENDING_APPROVAL" }) }),
+  hold: base({ plan: planned, liveQuote: approvedQ, booking: { id: "b1", status: "HOLD" } }),
+  invoiced: base({ plan: planned, liveQuote: { ...approvedQ, invoiceId: "inv1" } }),
+  confirmed: base({ plan: planned, liveQuote: approvedQ, booking: { id: "b1", status: "CONFIRMED", handoverStatus: "PENDING" } }),
+  scheduled: base({ plan: planned, liveQuote: approvedQ, booking: { id: "b1", status: "CONFIRMED", handoverStatus: "SCHEDULED" } }),
+  overdue: base({ plan: planned, liveQuote: approvedQ, booking: { id: "b1", status: "CONFIRMED", handoverStatus: "PENDING", handoverOverdue: true } }),
+  allDone: base({
+    plan: planned,
+    liveQuote: quote({ status: "CONVERTED", approvedAt: "2026-12-02", bookingId: "b1" }),
+    booking: { id: "b1", status: "CONFIRMED", handoverStatus: "COMPLETED" },
+  }),
+  noAccess: base({ plan: planned, access: { quotes: false, bookings: false } }),
+};
+
+describe("notes: every step always has one (headers never gain/lose a line)", () => {
+  it.each(Object.entries(FIXTURES))("%s", (_name, input) => {
+    const j = computeLeadJourney(input);
+    for (const s of j.steps) expect(s.note, `step ${s.number}`).toBeTruthy();
+  });
+
+  it("done / undecided wording", () => {
+    const j = computeLeadJourney(FIXTURES.planned);
+    expect(j.steps[0].note).toBe("Contact and owner set");
+    expect(j.steps[1].note).toBe("Type, date, guests and slot in");
+    const open = computeLeadJourney(base());
+    expect(open.steps[2].note).toBe("Not chosen yet");
+    expect(open.steps[3].note).toBe("Not chosen yet");
+  });
+});
+
+describe("progress (only on steps that are not done)", () => {
+  const p = (name: string, i: number) => computeLeadJourney(FIXTURES[name]).steps[i].progress;
+
+  it("requirements: 1-3 of 4 present = started; none present = nothing; all = done", () => {
+    expect(p("requirementsGap", 1)).toBe("started");
+    const none = computeLeadJourney(base({ lead: { phone: "1", assignedToId: "u" } }));
+    expect(none.steps[1].progress).toBeUndefined();
+    expect(p("planned", 1)).toBeUndefined();
+  });
+  it("quotation: a draft is started", () => expect(p("draft", 4)).toBe("started"));
+  it("approval: pending = waiting, returned = blocked", () => {
+    expect(p("pending", 5)).toBe("waiting");
+    expect(p("returned", 5)).toBe("blocked");
+    expect(p("returned", 4)).toBe("started");
+  });
+  it("payment: slot held or invoice raised = started", () => {
+    expect(p("hold", 6)).toBe("started");
+    expect(p("invoiced", 6)).toBe("started");
+    expect(p("planned", 6)).toBeUndefined();
+  });
+  it("handover: scheduled = started, overdue = blocked", () => {
+    expect(p("scheduled", 7)).toBe("started");
+    expect(p("overdue", 7)).toBe("blocked");
+    expect(p("confirmed", 7)).toBeUndefined();
+  });
+  it("never on a done step", () => {
+    for (const input of Object.values(FIXTURES)) {
+      for (const s of computeLeadJourney(input).steps) if (s.done) expect(s.progress).toBeUndefined();
+    }
+  });
+});
+
+describe("firstMissingRequirement", () => {
+  it("inline-fixable fields first, event type last", () => {
+    expect(firstMissingRequirement(fullLead)).toBeNull();
+    expect(firstMissingRequirement({ ...fullLead, slot: " " })).toBe("slot");
+    expect(firstMissingRequirement({ ...fullLead, eventType: null, slot: null })).toBe("slot");
+    expect(firstMissingRequirement({ ...fullLead, eventType: null })).toBe("eventType");
+    expect(firstMissingRequirement({ ...fullLead, guestCount: 0, eventDate: null })).toBe("eventDate");
+  });
+});
+
+describe("nextLeadAction", () => {
+  const FULL: NextLeadActionContext["access"] = {
+    canEditLead: true,
+    canAssignLead: true,
+    canReadQuotes: true,
+    canSaveChoices: true,
+    canCreateQuote: true,
+    canApproveQuote: true,
+    selfApprovalBlocked: false,
+    canUpdateBookings: true,
+  };
+  const NONE: NextLeadActionContext["access"] = {
+    canEditLead: false,
+    canAssignLead: false,
+    canReadQuotes: false,
+    canSaveChoices: false,
+    canCreateQuote: false,
+    canApproveQuote: false,
+    selfApprovalBlocked: false,
+    canUpdateBookings: false,
+  };
+  const ctxFor = (input: JourneyInput, over: Partial<NextLeadActionContext> = {}): NextLeadActionContext => ({
+    leadId: "L1",
+    access: FULL,
+    liveQuote: input.liveQuote ? { id: input.liveQuote.id, quoteNumber: input.liveQuote.quoteNumber, status: input.liveQuote.status } : null,
+    flags: {
+      quoteReturned: !!input.liveQuote && input.liveQuote.status === "DRAFT" && !!input.liveQuote.rejectedReason,
+      handoverOverdue: !!input.booking?.handoverOverdue,
+      quoteOutOfScope: false,
+      bookingOutOfScope: false,
+    },
+    paymentSlotBlock: false,
+    canCreatePaymentLink: false,
+    hasCollectibleInvoice: false,
+    missingRequirement: firstMissingRequirement(input.lead),
+    ...over,
+  });
+  const next = (input: JourneyInput, over: Partial<NextLeadActionContext> = {}) => nextLeadAction(computeLeadJourney(input), ctxFor(input, over));
+
+  it("1: no phone or email -> Edit lead", () => {
+    const a = next(FIXTURES.brandNew);
+    expect(a).toMatchObject({ stepNumber: 1, label: "Next: add a phone or email", cta: { href: "/leads/L1/edit" } });
+  });
+  it("1: no owner -> info only (the owner picker is right above)", () => {
+    const a = next(base({ lead: { ...fullLead, assignedToId: null } }));
+    expect(a).toMatchObject({ stepNumber: 1, label: "Next: assign an owner", cta: null });
+  });
+  it("2: missing slot -> jump to step 2 and focus the slot", () => {
+    const a = next(FIXTURES.requirementsGap);
+    expect(a).toMatchObject({ stepNumber: 2, label: "Next: add the slot", cta: { text: "Add slot", href: "#step-2" }, focusField: "slot" });
+  });
+  it("2: missing event type -> the full edit form", () => {
+    const a = next(base({ lead: { ...fullLead, eventType: null } }));
+    expect(a).toMatchObject({ label: "Next: add the event type", cta: { href: "/leads/L1/edit" } });
+    expect(a.focusField).toBeUndefined();
+  });
+  it("3 and 4: choose vendors, then the menu", () => {
+    expect(next(base())).toMatchObject({ stepNumber: 3, label: "Next: choose vendors", cta: { href: "#step-3" } });
+    expect(next(base({ plan: { vendorsStatus: "NOT_NEEDED" } }))).toMatchObject({ stepNumber: 4, label: "Next: choose the menu", cta: { href: "#step-4" } });
+  });
+  it("5: no quote -> create; draft -> finish it", () => {
+    expect(next(FIXTURES.planned)).toMatchObject({ stepNumber: 5, label: "Next: create the quotation", cta: { href: "/quotations/new?leadId=L1" } });
+    expect(next(FIXTURES.draft)).toMatchObject({ label: "Next: finish draft VG-Q-00001", cta: { href: "/quotations/q1" } });
+  });
+  it("returned draft -> fix and resubmit (destructive)", () => {
+    expect(next(FIXTURES.returned)).toMatchObject({ label: "Quotation returned: fix and resubmit", tone: "destructive", cta: { href: "/quotations/q1" } });
+  });
+  it("6: pending -> review & approve, or wait when the viewer can't approve / submitted it", () => {
+    expect(next(FIXTURES.pending)).toMatchObject({ stepNumber: 6, label: "Next: review & approve VG-Q-00001", cta: { href: "#step-6" } });
+    expect(next(FIXTURES.pending, { access: { ...FULL, selfApprovalBlocked: true } })).toMatchObject({
+      label: "Waiting for a sales head to approve",
+      tone: "warning",
+      cta: null,
+    });
+    expect(next(FIXTURES.pending, { access: { ...FULL, canApproveQuote: false } }).cta).toBeNull();
+  });
+  it("7: raise the advance invoice, collect it, or wait", () => {
+    expect(next(FIXTURES.hold, { paymentSlotBlock: true })).toMatchObject({
+      stepNumber: 7,
+      label: `Next: raise the ${BOOKING_ADVANCE_PCT}% advance invoice`,
+      cta: { href: "#step-7" },
+    });
+    expect(next(FIXTURES.invoiced, { paymentSlotBlock: true, hasCollectibleInvoice: true, canCreatePaymentLink: true })).toMatchObject({
+      label: "Next: collect the advance",
+      cta: { text: "Send payment link", href: "#step-7" },
+    });
+    expect(next(FIXTURES.invoiced, { hasCollectibleInvoice: true })).toMatchObject({ label: "Waiting for the advance", cta: null });
+  });
+  it("7: advance paid but slot not blocked -> block the slot (part-paid or fully paid)", () => {
+    // Part-paid: the invoice is still collectible, but blocking comes first.
+    expect(
+      next(FIXTURES.invoiced, {
+        paymentSlotBlock: true,
+        slotInvoiceRaised: true,
+        slotCanBlock: true,
+        slotBlocked: false,
+        hasCollectibleInvoice: true,
+        canCreatePaymentLink: true,
+      }),
+    ).toMatchObject({ stepNumber: 7, label: "Next: block the slot", cta: { text: "Block slot", href: "#step-7" } });
+    // Fully paid: no longer collectible, and the invoice must not be "raised" again.
+    expect(
+      next(FIXTURES.invoiced, { paymentSlotBlock: true, slotInvoiceRaised: true, slotCanBlock: true, slotBlocked: false, hasCollectibleInvoice: false }),
+    ).toMatchObject({ label: "Next: block the slot" });
+  });
+  it("7: invoice raised but unpaid -> collect, never raise again", () => {
+    expect(
+      next(FIXTURES.invoiced, { paymentSlotBlock: true, slotInvoiceRaised: true, slotCanBlock: false, hasCollectibleInvoice: true, canCreatePaymentLink: true }),
+    ).toMatchObject({ label: "Next: collect the advance" });
+    expect(
+      next(FIXTURES.invoiced, { paymentSlotBlock: true, slotInvoiceRaised: true, slotCanBlock: false, hasCollectibleInvoice: false }),
+    ).toMatchObject({ label: "Waiting for the advance", cta: null });
+  });
+  it("7: slot already blocked -> collect the rest or wait", () => {
+    expect(
+      next(FIXTURES.hold, { paymentSlotBlock: true, slotInvoiceRaised: true, slotCanBlock: true, slotBlocked: true, hasCollectibleInvoice: true, canCreatePaymentLink: true }),
+    ).toMatchObject({ label: "Next: collect the advance" });
+  });
+  it("8: schedule the handover; destructive when overdue", () => {
+    expect(next(FIXTURES.confirmed)).toMatchObject({ stepNumber: 8, label: "Next: schedule the handover", tone: "primary", cta: { href: "#step-8" } });
+    expect(next(FIXTURES.overdue)).toMatchObject({ label: "Next: schedule the handover", tone: "destructive" });
+  });
+  it("all done", () => {
+    expect(next(FIXTURES.allDone)).toEqual({ stepNumber: null, label: "All 8 steps done", cta: null, tone: "success" });
+  });
+  it("a read-only viewer never gets a button", () => {
+    for (const input of Object.values(FIXTURES)) {
+      expect(next(input, { access: NONE, paymentSlotBlock: false, canCreatePaymentLink: false }).cta).toBeNull();
+    }
+  });
+  it("out of scope / no access: an info line, no button", () => {
+    const other = base({ plan: planned, liveQuote: quote({ status: "PENDING_APPROVAL" }), access: { quotes: true, bookings: true, quoteInScope: false } });
+    const a = next(other, { flags: { quoteReturned: false, handoverOverdue: false, quoteOutOfScope: true, bookingOutOfScope: false } });
+    expect(a.cta).toBeNull();
+    expect(a.tone).toBe("muted");
+    expect(next(FIXTURES.noAccess).cta).toBeNull();
+  });
+  it("labels never carry an amount", () => {
+    for (const input of Object.values(FIXTURES)) expect(next(input).label).not.toMatch(/₹|Rs\.?\s?\d/);
+  });
+});
+
+describe("planVendorsEstimate", () => {
+  const plan = (over: Partial<LeadPlanDTO> = {}): LeadPlanDTO => ({
+    id: "p",
+    leadId: "l",
+    vendorsStatus: "SELECTED",
+    vendorsSavedAt: null,
+    vendorsSavedById: null,
+    menuStatus: null,
+    foodMode: null,
+    foodPackageId: null,
+    foodPackageLabel: null,
+    foodPerPlateOverride: null,
+    cateringPackageId: null,
+    menuNotes: null,
+    menuSavedAt: null,
+    menuSavedById: null,
+    updatedAt: "",
+    vendors: [
+      { id: "a", vendorPackageId: "pa", category: "decor", name: "Stage", vendorName: null, unitPrice: 20000, priceUnit: "PER_EVENT", qty: 2, minPax: null },
+      { id: "b", vendorPackageId: "pb", category: "bar", name: "Mocktails", vendorName: null, unitPrice: 100, priceUnit: "PER_PLATE", qty: null, minPax: 150 },
+    ],
+    ...over,
+  });
+  it("sums unit price × qty, per-plate lines at the guest count but never below min pax", () => {
+    expect(planVendorsEstimate(plan(), 100)).toBe(2 * 20000 + 150 * 100);
+    expect(planVendorsEstimate(plan(), 300)).toBe(2 * 20000 + 300 * 100);
+    expect(planVendorsEstimate(plan(), null)).toBe(2 * 20000 + 150 * 100);
+  });
+  it("null when there is no plan, vendors are not needed / undecided, or nothing is chosen", () => {
+    expect(planVendorsEstimate(null, 100)).toBeNull();
+    expect(planVendorsEstimate(plan({ vendorsStatus: "NOT_NEEDED" }), 100)).toBeNull();
+    expect(planVendorsEstimate(plan({ vendorsStatus: null }), 100)).toBeNull();
+    expect(planVendorsEstimate(plan({ vendors: [] }), 100)).toBeNull();
+  });
+});
+
+describe("formatEventDay", () => {
+  it("prints the India calendar day, whatever the runtime's timezone", () => {
+    // The edit form stores IST midnight: 3 May 2027 00:00 IST = 2 May 18:30 UTC.
+    expect(formatEventDay(new Date("2027-05-02T18:30:00.000Z"))).toBe("03 May 2027");
+    expect(formatEventDay("2027-09-14T00:00:00.000Z")).toBe("14 Sep 2027");
+    expect(formatEventDay(null)).toBeNull();
+    expect(formatEventDay("not a date")).toBeNull();
   });
 });
