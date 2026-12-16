@@ -46,8 +46,8 @@ describe("follow-up times in India time", () => {
     expect(isDateOnlyFollowUp(at)).toBe(false);
     expect(effectiveDue(at)).toBe(at);
     expect(formatFollowUp(at)).toMatch(/^15 Dec 2026, 5:00 PM$/);
-    // The old automatic default (09:00 UTC) shows as 2:30 PM IST, which is the truth.
-    expect(formatFollowUp(new Date("2026-12-15T09:00:00Z"))).toMatch(/2:30 PM$/);
+    // A rep's own 2:30 PM (from 22 Dec, when no old automatic value can exist) shows its time.
+    expect(formatFollowUp(new Date("2026-12-22T09:00:00Z"))).toMatch(/2:30 PM$/);
   });
 
   it("time slots run 8 AM to 9:30 PM in half hours", () => {
@@ -56,5 +56,22 @@ describe("follow-up times in India time", () => {
     expect(FOLLOW_UP_TIME_SLOTS.at(-1)).toEqual({ value: "21:30", label: "9:30 PM" });
     expect(parseSlot("17:00")).toEqual({ hour: 17, minute: 0 });
     expect(parseSlot("bad")).toBeNull();
+  });
+});
+
+import { isLegacyAutoFollowUp, isUntimedFollowUp } from "./follow-up-time";
+
+describe("old automatic follow-ups (09:00 UTC = 2:30 PM IST)", () => {
+  it("before 22 Dec are treated as 'no time chosen': due 6 PM, shown as a date", () => {
+    const legacy = new Date("2026-12-17T09:00:00.000Z");
+    expect(isLegacyAutoFollowUp(legacy)).toBe(true);
+    expect(isUntimedFollowUp(legacy)).toBe(true);
+    expect(effectiveDue(legacy).toISOString()).toBe(istAt("2026-12-17", 18).toISOString());
+    expect(formatFollowUp(legacy)).toBe("17 Dec 2026");
+  });
+  it("from 22 Dec a 2:30 PM follow-up is a real choice", () => {
+    const chosen = new Date("2026-12-22T09:00:00.000Z");
+    expect(isLegacyAutoFollowUp(chosen)).toBe(false);
+    expect(effectiveDue(chosen)).toBe(chosen);
   });
 });

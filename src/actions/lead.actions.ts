@@ -1,8 +1,8 @@
 "use server";
 
 import { auth } from "@/../auth";
-import { nextBusinessDayIst } from "@/lib/crm/follow-up-time";
-import { sortWorklist, worklistItem } from "@/lib/crm/lead-worklist";
+import { effectiveDue, nextBusinessDayIst } from "@/lib/crm/follow-up-time";
+import { QUALIFYING_CALL, sortWorklist, worklistItem } from "@/lib/crm/lead-worklist";
 import { isLeadArea, resolveLeadArea } from "@/lib/crm/areas";
 import { ownerChangeError, newLeadOwnerError } from "@/lib/crm/owner-rule";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
@@ -189,6 +189,18 @@ export async function getLeadOccasionOptions(params?: LeadListFilters) {
  */
 async function lastContactByLead(
   leads: { id: string; contactId: string; status: unknown }[],
+): Promise<Map<string, Date> | null> {
+  try {
+    return await readLastContact(leads);
+  } catch (e) {
+    // Never blank the lead list over an ordering hint: fall back to score order.
+    console.error("[LEAD_WORKLIST_CONTACT_READ_FAILED]", e);
+    return null;
+  }
+}
+
+async function readLastContact(
+  leads: { id: string; contactId: string; status: unknown }[],
 ): Promise<Map<string, Date>> {
   const open = leads.filter((l) => String(l.status) !== "WON" && String(l.status) !== "LOST");
   const out = new Map<string, Date>();
@@ -196,7 +208,7 @@ async function lastContactByLead(
   const [calls, notes] = await Promise.all([
     prisma.callLog.groupBy({
       by: ["contactId"],
-      where: { contactId: { in: [...new Set(open.map((l) => l.contactId))] } },
+      where: { contactId: { in: [...new Set(open.map((l) => l.contactId))] }, ...QUALIFYING_CALL },
       _max: { createdAt: true },
     }),
     prisma.crmNote.groupBy({
@@ -258,8 +270,8 @@ export async function getLeads(params?: LeadListFilters & {
     const [leads, total] = await Promise.all([
       prisma.lead.findMany({
         where,
-        // Default to a hot-lead worklist: highest score first so reps work the
-        // best opportunities before cold ones. "recent" restores newest-first.
+        // Database order: score (then newest). The default "todo" view is
+        // re-sorted below (lib/crm/lead-worklist); "recent" = newest first.
         orderBy:
           params?.sort === "recent"
             ? { createdAt: "desc" }
@@ -318,21 +330,25 @@ export async function getLeads(params?: LeadListFilters & {
     const now = new Date();
     const withNext = leads.map((l) => ({
       ...l,
-      nextStep: worklistItem(
-        {
-          status: String(l.status),
-          createdAt: l.createdAt,
-          followUpDate: l.followUpDate,
-          score: l.score,
-          lastContactAt: lastContact.get(l.id) ?? null,
-        },
-        now,
-      ),
+      nextStep: lastContact
+        ? worklistItem(
+            {
+              status: String(l.status),
+              source: String(l.source),
+              createdAt: l.createdAt,
+              followUpDate: l.followUpDate,
+              score: l.score,
+              lastContactAt: lastContact.get(l.id) ?? null,
+            },
+            now,
+          )
+        : undefined,
     }));
-    // Only reorder when this page holds the whole list; a partial page keeps
-    // the database's score order so paging stays consistent.
-    const todo = (params?.sort ?? "todo") === "todo" && page === 1 && leads.length === total;
-    const rows = todo ? sortWorklist(withNext, (l) => l.nextStep) : withNext;
+    // Only reorder when this page holds the whole list (fewer rows than the
+    // page size); a partial page keeps the database's score order.
+    const todo =
+      !!lastContact && (params?.sort ?? "todo") === "todo" && page === 1 && leads.length < limit;
+    const rows = todo ? sortWorklist(withNext, (l) => l.nextStep!) : withNext;
 
     return {
       success: true as const,
@@ -1234,27 +1250,41 @@ export async function getSalesFollowupQueue(): Promise<
   if (scope.scoped) where.AND = [leadScopeWhere(scope)];
   else if (!isManager) where.assignedToId = session.user.id as string;
 
-  const leads = await prisma.lead.findMany({
-    where,
-    select: {
-      id: true, title: true, status: true, estimatedValue: true, followUpDate: true,
-      contact: { select: { firstName: true, lastName: true } },
-      assignedTo: { select: { name: true } },
-    },
-    orderBy: { followUpDate: "asc" },
-    take: 300,
-  });
+  const select = {
+    id: true, title: true, status: true, estimatedValue: true, followUpDate: true,
+    contact: { select: { firstName: true, lastName: true } },
+    assignedTo: { select: { name: true } },
+  } satisfies Prisma.LeadSelect;
 
-  // "Today" is India's day (the server runs on UTC), the same window the
-  // morning follow-up reminder counts, so the page and the reminder agree.
-  const { start: startToday, end: endToday } = istDayWindow(new Date());
-  const overdue: typeof leads = [], today: typeof leads = [], upcoming: typeof leads = [];
-  for (const l of leads) {
-    const t = l.followUpDate!.getTime();
-    if (t < startToday.getTime()) overdue.push(l);
-    else if (t < endToday.getTime()) today.push(l);
-    else upcoming.push(l);
+  // "Today" is India's day (the server runs on UTC). Two reads, so ~900 old
+  // overdue follow-ups can never crowd today's out of a single capped list
+  // (the missed-follow-up alerts link here and must find their leads).
+  const now = new Date();
+  const { end: endToday } = istDayWindow(now);
+  const [past, later] = await Promise.all([
+    prisma.lead.findMany({
+      where: { AND: [where, { followUpDate: { lt: endToday } }] },
+      select,
+      orderBy: { followUpDate: "desc" },
+      take: 300,
+    }),
+    prisma.lead.findMany({
+      where: { AND: [where, { followUpDate: { gte: endToday } }] },
+      select,
+      orderBy: { followUpDate: "asc" },
+      take: 100,
+    }),
+  ]);
+
+  // Overdue = its due time has passed (a follow-up with no time chosen is due
+  // by 6 PM), most recently missed first. Today = due later today, earliest first.
+  const overdue: typeof past = [], today: typeof past = [];
+  for (const l of past) {
+    if (effectiveDue(l.followUpDate!).getTime() < now.getTime()) overdue.push(l);
+    else today.push(l);
   }
+  today.sort((x, y) => effectiveDue(x.followUpDate!).getTime() - effectiveDue(y.followUpDate!).getTime());
+  const upcoming = later;
   return { success: true, data: serialize({ overdue, today, upcoming }) as { overdue: unknown[]; today: unknown[]; upcoming: unknown[] } };
 }
 

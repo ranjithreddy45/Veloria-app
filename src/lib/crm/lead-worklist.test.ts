@@ -20,7 +20,11 @@ describe("worklistItem", () => {
   });
   it("only New leads count as uncalled, and only for 7 days", () => {
     expect(item({ status: "NOT_CONNECTED", createdAt: new Date(now.getTime() - H) }).bucket).not.toBe("NEW_UNCALLED");
-    expect(item({ status: "NEW", createdAt: new Date(now.getTime() - 8 * 24 * H) }).bucket).toBe("OTHER_OPEN");
+    expect(item({ status: "NEW", createdAt: new Date(now.getTime() - 8 * 24 * H) })).toMatchObject({
+      bucket: "STALE_NEW",
+      label: "New: no call logged (waiting 8 d)",
+      urgent: false,
+    });
   });
   it("follow-up due earlier today with nothing since → DUE_NOW", () => {
     const w = item({ followUpDate: istAt("2026-12-18", 11, 30) });
@@ -37,8 +41,21 @@ describe("worklistItem", () => {
     expect(item({ followUpDate: istAt("2026-12-18", 17) })).toMatchObject({ bucket: "LATER_TODAY", label: "Today 5:00 PM" });
     expect(item({ followUpDate: istAt("2026-12-19", 11) }).bucket).toBe("OTHER_OPEN");
   });
-  it("a date-only follow-up for today is due at 6 PM, so later today", () => {
-    expect(item({ followUpDate: istAt("2026-12-18", 0) }).bucket).toBe("LATER_TODAY");
+  it("a follow-up with no time chosen is due by 6 PM and never shows 12:00 AM", () => {
+    expect(item({ followUpDate: istAt("2026-12-18", 0) })).toMatchObject({ bucket: "LATER_TODAY", label: "Today, by 6:00 PM" });
+    const late = worklistItem({ ...base, followUpDate: istAt("2026-12-18", 0) }, istAt("2026-12-18", 19));
+    expect(late).toMatchObject({ bucket: "DUE_NOW", label: "Follow-up due today (no time set)" });
+  });
+  it("a phone-enquiry lead counts the call it came from, even if synced up to 3 h later", () => {
+    const created = new Date(now.getTime() - H);
+    const call = new Date(created.getTime() - 2 * H);
+    expect(item({ status: "NEW", source: "PHONE_INQUIRY", createdAt: created, lastContactAt: call }).bucket).not.toBe("NEW_UNCALLED");
+    expect(item({ status: "NEW", source: "GOOGLE_ADS", createdAt: created, lastContactAt: call }).bucket).toBe("NEW_UNCALLED");
+  });
+  it("labels: just now, and no next follow-up after a handled one", () => {
+    expect(item({ status: "NEW", createdAt: new Date(now.getTime() - 20_000) }).label).toBe("New: no call logged (just now)");
+    const due = istAt("2026-12-17", 11);
+    expect(item({ followUpDate: due, lastContactAt: new Date(due.getTime() + H) }).label).toBe("No next follow-up set");
   });
   it("Won / Lost go last", () => {
     expect(item({ status: "WON", followUpDate: istAt("2026-12-18", 11) }).bucket).toBe("CLOSED");

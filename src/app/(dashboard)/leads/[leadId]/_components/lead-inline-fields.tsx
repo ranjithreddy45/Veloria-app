@@ -36,7 +36,7 @@ import {
   FOLLOW_UP_TIME_SLOTS,
   effectiveDue,
   formatFollowUp,
-  isDateOnlyFollowUp,
+  isUntimedFollowUp,
   istAt,
   istClock,
   istDateKeyOf,
@@ -139,7 +139,7 @@ export function LeadInlineFields({
     if (open) {
       const current = followUpDate ? new Date(followUpDate) : null;
       setDraftDay(current ? istDateKeyOf(current) : null);
-      if (current && !isDateOnlyFollowUp(current)) {
+      if (current && !isUntimedFollowUp(current)) {
         const { hour, minute } = istClock(current);
         const slot = `${String(hour).padStart(2, "0")}:${minute < 30 ? "00" : "30"}`;
         setDraftTime(FOLLOW_UP_TIME_SLOTS.some((t) => t.value === slot) ? slot : DEFAULT_FOLLOW_UP_TIME);
@@ -264,6 +264,10 @@ export function LeadInlineFields({
                 ))}
               </div>
               <Calendar
+                // Re-mount on a new day so the calendar opens on that month
+                // (react-day-picker ignores `selected` when picking the month).
+                key={draftDay ?? "none"}
+                defaultMonth={draftDay ? localDateOf(draftDay) : undefined}
                 mode="single"
                 selected={draftDay ? localDateOf(draftDay) : undefined}
                 onSelect={(d) => d && setDraftDay(dateKeyOfLocal(d))}
@@ -292,7 +296,15 @@ export function LeadInlineFields({
                   size="sm"
                   className="w-full"
                   disabled={!draftDay || draftInPast || savingFollowUp}
-                  onClick={() => draftInstant && saveFollowUp(draftInstant)}
+                  onClick={() => {
+                    if (!draftInstant) return;
+                    // The popover may have sat open past the chosen slot.
+                    if (draftInstant.getTime() < Date.now()) {
+                      toast.error("That time has already passed. Pick a later time.");
+                      return;
+                    }
+                    saveFollowUp(draftInstant);
+                  }}
                 >
                   {draftInstant ? `Save: ${formatFollowUp(draftInstant)}` : "Pick a date"}
                 </Button>

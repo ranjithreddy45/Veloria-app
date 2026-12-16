@@ -17,9 +17,11 @@ const jobs = vi.hoisted(() => ({
   releaseLapsedHolds: vi.fn(),
   processDueCallVibePushJobs: vi.fn(),
   processDueLeadAlerts: vi.fn(),
+  sendMissedFollowUpAlerts: vi.fn(),
 }));
 
 // The lease always grants in these tests (lease behaviour has its own tests).
+vi.mock("@/lib/crm/follow-up-missed", () => ({ sendMissedFollowUpAlerts: jobs.sendMissedFollowUpAlerts }));
 vi.mock("@/lib/cron/lease", () => ({ claimCronLease: vi.fn(async () => "holder"), releaseCronLease: vi.fn(async () => {}) }));
 vi.mock("@/lib/cadence-executor", () => ({ processDueCadenceSteps: jobs.processDueCadenceSteps }));
 vi.mock("@/lib/lead-pipeline", () => ({

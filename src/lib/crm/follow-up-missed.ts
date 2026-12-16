@@ -5,6 +5,8 @@ import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import { canonicalPhone } from "@/lib/phone";
 import { waParam } from "@/lib/crm/lead-assigned-notify";
 import { effectiveDue, formatFollowUp } from "@/lib/crm/follow-up-time";
+import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
+import { INTERNAL_ROLES } from "@/lib/roles";
 
 // ============================================================
 // Missed follow-up alert.
@@ -73,6 +75,32 @@ export function missedStage(due: Date, now: Date, handledAt: Date | null): Misse
   if (late >= ALERT_GRACE_MIN * MIN) return "rep";
   return "none";
 }
+
+/**
+ * A name that is really a phone number (missed-call leads are saved with the
+ * caller's number as the name) must not reach a lock-screen push or WhatsApp
+ * preview. Emails keep the full name.
+ */
+export function pushName(name: string): string {
+  const digits = name.replace(/\D/g, "");
+  return digits.length >= 6 ? `Phone enquiry …${digits.slice(-2)}` : name;
+}
+
+/**
+ * CallVibe calls arrive by an hourly pull. Hold a rep alert until the last
+ * pull has covered the grace window, so a rep who rang on time is not told
+ * "no call logged" — but never longer than MAX_SYNC_WAIT_MIN, so a broken
+ * sync cannot silence alerts.
+ */
+export const MAX_SYNC_WAIT_MIN = 90;
+export function waitForCallSync(due: Date, now: Date, lastSyncAt: Date | null | undefined): boolean {
+  if (lastSyncAt === undefined) return false; // CallVibe not in use
+  if (now.getTime() - due.getTime() >= MAX_SYNC_WAIT_MIN * MIN) return false;
+  return (lastSyncAt?.getTime() ?? 0) < due.getTime() + (ALERT_GRACE_MIN + 15) * MIN;
+}
+
+/** Sales Heads hear about a lead only this long after its rep was told. */
+export const ESCALATE_AFTER_REP_MIN = ESCALATE_AFTER_MIN - ALERT_GRACE_MIN;
 
 export function repMarker(leadId: string, followUp: Date): string {
   return `fu-missed:${leadId}:${followUp.getTime()}`;
@@ -169,7 +197,8 @@ export async function sendMissedFollowUpAlerts(now: Date = new Date()): Promise<
         gte: new Date(Math.max(now.getTime() - LOOKBACK_MS, ALERTS_START.getTime()) - 18 * 60 * MIN),
         lte: new Date(now.getTime() - ALERT_GRACE_MIN * MIN),
       },
-      assignedTo: { isActive: true, role: { not: "VENUE_OWNER" } },
+      // Staff only (allowlist): never alert a venue owner, client or vendor.
+      assignedTo: { isActive: true, role: { in: [...INTERNAL_ROLES] } },
     },
     select: {
       id: true,
@@ -180,17 +209,27 @@ export async function sendMissedFollowUpAlerts(now: Date = new Date()): Promise<
       contact: { select: { firstName: true, lastName: true } },
       assignedTo: { select: { id: true, name: true, email: true, phone: true } },
     },
+    orderBy: { followUpDate: "desc" },
     take: 500,
   });
   if (rows.length === 0) return { ...empty };
 
-  // Latest call (any direction, CallVibe or logged) per contact and latest
-  // note per lead, in two queries.
+  // undefined = CallVibe not configured/syncing; then logged calls are live.
+  const callVibe = await prisma.callVibeConfig.findFirst({
+    where: { isActive: true, syncEnabled: true },
+    orderBy: { updatedAt: "desc" },
+    select: { lastSyncAt: true },
+  });
+  const lastSyncAt = callVibe ? callVibe.lastSyncAt : undefined;
+
+  // Latest qualifying call per contact (one we placed, or one that connected;
+  // an unanswered inbound ring is the client waiting on us) and latest note
+  // per lead, in two queries.
   const earliest = new Date(Math.min(...rows.map((r) => effectiveDue(r.followUpDate!).getTime())) - HANDLED_LEAD_MIN * MIN);
   const [calls, notes] = await Promise.all([
     prisma.callLog.groupBy({
       by: ["contactId"],
-      where: { contactId: { in: [...new Set(rows.map((r) => r.contactId))] }, createdAt: { gte: earliest } },
+      where: { contactId: { in: [...new Set(rows.map((r) => r.contactId))] }, createdAt: { gte: earliest }, ...QUALIFYING_CALL },
       _max: { createdAt: true },
     }),
     prisma.crmNote.groupBy({
@@ -225,12 +264,24 @@ export async function sendMissedFollowUpAlerts(now: Date = new Date()): Promise<
       owner: r.assignedTo,
     };
 
-    // The rep is told first, even if the run that sees it is already past the
-    // escalation line (e.g. it fell due overnight).
-    if (await claim(repMarker(r.id, r.followUpDate), now)) {
-      toRep.set(lead.owner.id, [...(toRep.get(lead.owner.id) ?? []), lead]);
+    // The rep is always told first, and the Sales Heads only once the rep
+    // has had ESCALATE_AFTER_REP_MIN to act — even when the first run that
+    // sees the lead is already past 3 h (due late evening, cron outage).
+    const repLane = repMarker(r.id, r.followUpDate);
+    const repTold = await prisma.cronLaneLease.findUnique({ where: { lane: repLane }, select: { leaseUntil: true } });
+    if (!repTold) {
+      if (waitForCallSync(due, now, lastSyncAt)) continue;
+      if (await claim(repLane, now)) {
+        toRep.set(lead.owner.id, [...(toRep.get(lead.owner.id) ?? []), lead]);
+      }
+      continue;
     }
-    if (stage === "escalate" && (await claim(escalationMarker(r.id, r.followUpDate), now))) {
+    const toldAt = repTold.leaseUntil.getTime() - MARKER_TTL_MS;
+    if (
+      stage === "escalate" &&
+      now.getTime() - toldAt >= ESCALATE_AFTER_REP_MIN * MIN &&
+      (await claim(escalationMarker(r.id, r.followUpDate), now))
+    ) {
       toEscalate.push(lead);
     }
   }
@@ -253,10 +304,10 @@ export async function sendMissedFollowUpAlerts(now: Date = new Date()): Promise<
 async function alertRep(leads: MissedLead[], opts: { emailOn: boolean; template?: string }): Promise<void> {
   const owner = leads[0].owner;
   const one = leads.length === 1 ? leads[0] : null;
-  const title = one ? `Missed follow-up: ${one.name}` : `${leads.length} missed follow-ups`;
+  const title = one ? `Missed follow-up: ${pushName(one.name)}` : `${leads.length} missed follow-ups`;
   const list = leads
     .slice(0, 5)
-    .map((l) => `${l.name} (due ${formatFollowUp(l.followUp)})`)
+    .map((l) => `${pushName(l.name)} (due ${formatFollowUp(l.followUp)})`)
     .join(" · ") + (leads.length > 5 ? ` and ${leads.length - 5} more` : "");
   const link = one ? appUrl(`/leads/${one.id}`) : appUrl("/leads/followups");
   const results = await Promise.allSettled([
@@ -272,7 +323,11 @@ async function alertRep(leads: MissedLead[], opts: { emailOn: boolean; template?
       metadata: { kind: "FOLLOW_UP_MISSED", leadIds: leads.map((l) => l.id) },
     }),
     opts.emailOn && owner.email
-      ? sendEmail({ to: owner.email, subject: title, html: repEmailHtml(owner.name ?? "", leads) })
+      ? sendEmail({
+          to: owner.email,
+          subject: one ? `Missed follow-up: ${one.name}` : title,
+          html: repEmailHtml(owner.name ?? "", leads),
+        })
       : Promise.resolve(null),
     opts.template && owner.phone?.trim()
       ? sendWhatsApp({
@@ -291,8 +346,16 @@ async function alertRep(leads: MissedLead[], opts: { emailOn: boolean; template?
   console.log("[FOLLOW_UP_MISSED]", {
     ownerId: owner.id,
     leads: leads.length,
-    channels: results.map((r) => (r.status === "fulfilled" ? "ok" : "failed")),
+    channels: results.map(outcome),
   });
+}
+
+/** "ok" | "skipped" | "failed" for one channel of a send. */
+function outcome(r: PromiseSettledResult<unknown>): string {
+  if (r.status === "rejected") return "failed";
+  if (r.value === null) return "skipped";
+  const v = r.value as { success?: boolean } | undefined;
+  return v && v.success === false ? "failed" : "ok";
 }
 
 async function alertHeads(leads: MissedLead[], emailOn: boolean): Promise<number> {
@@ -309,10 +372,10 @@ async function alertHeads(leads: MissedLead[], emailOn: boolean): Promise<number
       notifyAwait({
         userId: h.id,
         type: "TASK_OVERDUE",
-        title: mine.length === 1 ? `Follow-up 3h overdue: ${mine[0].name}` : `${mine.length} follow-ups 3h overdue`,
+        title: mine.length === 1 ? `Follow-up 3h overdue: ${pushName(mine[0].name)}` : `${mine.length} follow-ups 3h overdue`,
         message: mine
           .slice(0, 5)
-          .map((l) => `${l.name} (${l.owner.name ?? "no owner"}, due ${formatFollowUp(l.followUp)})`)
+          .map((l) => `${pushName(l.name)} (${l.owner.name ?? "no owner"}, due ${formatFollowUp(l.followUp)})`)
           .join(" · ") + (mine.length > 5 ? ` and ${mine.length - 5} more` : ""),
         actionUrl: mine.length === 1 ? `/leads/${mine[0].id}` : "/leads/followups",
         metadata: { kind: "FOLLOW_UP_ESCALATED", leadIds: mine.map((l) => l.id) },

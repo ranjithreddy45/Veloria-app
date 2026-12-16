@@ -84,7 +84,7 @@ import { cn } from "@/lib/utils";
 export interface LeadWithContact {
   id: string;
   /** Server-computed to-do position + label (lib/crm/lead-worklist). */
-  nextStep?: { bucket: string; rank: number; label: string; urgent: boolean };
+  nextStep?: { bucket: string; rank: number; label: string; urgent: boolean; key: number };
   title: string;
   status: string;
   source: string;
@@ -591,7 +591,7 @@ const columns: ColumnDef<LeadWithContact>[] = [
   {
     // Why this lead sits where it does in the list (the to-do order).
     id: "nextStep",
-    accessorFn: (row) => row.nextStep?.rank ?? 9,
+    accessorFn: (row) => (row.nextStep ? row.nextStep.rank * 1e14 + row.nextStep.key : 9e14),
     header: ({ column }) => <DataTableColumnHeader column={column} title="Next step" />,
     cell: ({ row }) => {
       const n = row.original.nextStep;

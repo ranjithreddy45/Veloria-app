@@ -1,4 +1,12 @@
-import { effectiveDue, formatIstTime, formatFollowUp, istAt, istDateKeyOf } from "@/lib/crm/follow-up-time";
+import type { Prisma } from "@prisma/client";
+import {
+  effectiveDue,
+  formatIstTime,
+  formatFollowUp,
+  istAt,
+  istDateKeyOf,
+  isUntimedFollowUp,
+} from "@/lib/crm/follow-up-time";
 
 // ============================================================
 // The lead list as a to-do list (owner request, 16 Dec 2026).
@@ -20,40 +28,69 @@ import { effectiveDue, formatIstTime, formatFollowUp, istAt, istDateKeyOf } from
 //                    more than one missed in October, and ~870 old automatic
 //                    follow-ups would otherwise bury today's.
 //   4. LATER_TODAY   Follow-up later today. Earliest first.
-//   5. OTHER_OPEN    Everything else still open, by score (the old order).
-//   6. CLOSED        Won / Lost, by score.
+//   5. STALE_NEW     Still at New, no call or note logged, older than 7 days.
+//                    Web/ad/push leads carry no follow-up date, so without this
+//                    they would vanish into the score-ordered mass.
+//   6. OTHER_OPEN    Everything else still open, by score (the old order).
+//   7. CLOSED        Won / Lost, by score.
 //
-// "Handled" = a call to the client or a note on the lead (the same test the
-// missed-follow-up alert uses). Display only: nothing here writes to a lead.
-// Pure: no database, safe in tests.
+// "Handled" = a qualifying call to the client or a note on the lead — the same
+// test the missed-follow-up alert uses (QUALIFYING_CALL below). Display only:
+// nothing here writes to a lead. Pure: no database, safe in tests.
 // ============================================================
 
-export type WorklistBucket = "NEW_UNCALLED" | "DUE_NOW" | "OVERDUE" | "LATER_TODAY" | "OTHER_OPEN" | "CLOSED";
+/**
+ * A call that counts as us reaching (or trying to reach) the client: one we
+ * placed, or one that connected / ended in a callback or wrong-number outcome.
+ * An inbound ring nobody answered is a client waiting on US, not contact.
+ */
+export const QUALIFYING_CALL = {
+  OR: [
+    { communication: { direction: "OUTBOUND" } },
+    { disposition: { in: ["COMPLETED", "CALLBACK_REQUESTED", "WRONG_NUMBER"] } },
+  ],
+} satisfies Prisma.CallLogWhereInput;
+
+export type WorklistBucket =
+  | "NEW_UNCALLED"
+  | "DUE_NOW"
+  | "OVERDUE"
+  | "LATER_TODAY"
+  | "STALE_NEW"
+  | "OTHER_OPEN"
+  | "CLOSED";
 
 const RANK: Record<WorklistBucket, number> = {
   NEW_UNCALLED: 0,
   DUE_NOW: 1,
   OVERDUE: 2,
   LATER_TODAY: 3,
-  OTHER_OPEN: 4,
-  CLOSED: 5,
+  STALE_NEW: 4,
+  OTHER_OPEN: 5,
+  CLOSED: 6,
 };
 
-/** How far back "new" reaches. Older untouched leads still surface via their follow-up. */
+/** How far back "new" reaches before a lead drops to STALE_NEW. */
 export const NEW_LEAD_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 /** Contact this long before a follow-up was due counts as handling it. */
 const HANDLED_LEAD_MS = 60 * 60 * 1000;
-/** A call made just before the lead was saved (a phone enquiry) still counts. */
+/** A call made just before a web/ad lead was saved still counts. */
 const CALL_BEFORE_CREATE_MS = 10 * 60 * 1000;
+/**
+ * A phone-enquiry lead is created FROM a call, and the call row carries the
+ * real call time while the lead carries the (up to hourly) sync time.
+ */
+const PHONE_CALL_BEFORE_CREATE_MS = 3 * 60 * 60 * 1000;
 
 const CLOSED_STATUSES = new Set(["WON", "LOST"]);
 
 export interface WorklistInput {
   status: string;
+  source?: string | null;
   createdAt: Date;
   followUpDate: Date | null;
   score: number;
-  /** Latest call to the lead's contact or note on the lead, or null. */
+  /** Latest qualifying call to the lead's contact or note on the lead, or null. */
   lastContactAt: Date | null;
 }
 
@@ -69,7 +106,8 @@ export interface WorklistItem {
 }
 
 function waited(ms: number): string {
-  const min = Math.max(0, Math.round(ms / 60000));
+  const min = Math.floor(Math.max(0, ms) / 60000);
+  if (min < 1) return "just now";
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
   if (h < 24) return `${h} h`;
@@ -82,25 +120,30 @@ export function worklistItem(l: WorklistInput, now: Date = new Date()): Worklist
     return { bucket: "CLOSED", rank: RANK.CLOSED, label: "", urgent: false, key: -l.score };
   }
 
-  const contacted = l.lastContactAt && l.lastContactAt.getTime() >= l.createdAt.getTime() - CALL_BEFORE_CREATE_MS;
   // Only leads still at New: a rep who rang from a personal phone and moved
   // the lead on has spoken to them, even though no call was logged.
-  if (l.status === "NEW" && !contacted && nowMs - l.createdAt.getTime() <= NEW_LEAD_WINDOW_MS) {
-    return {
-      bucket: "NEW_UNCALLED",
-      rank: RANK.NEW_UNCALLED,
-      label: `New: no call logged (waiting ${waited(nowMs - l.createdAt.getTime())})`,
-      urgent: true,
-      key: l.createdAt.getTime(),
-    };
+  if (l.status === "NEW") {
+    const before = l.source === "PHONE_INQUIRY" ? PHONE_CALL_BEFORE_CREATE_MS : CALL_BEFORE_CREATE_MS;
+    const contacted = !!l.lastContactAt && l.lastContactAt.getTime() >= l.createdAt.getTime() - before;
+    if (!contacted) {
+      const age = nowMs - l.createdAt.getTime();
+      const fresh = age <= NEW_LEAD_WINDOW_MS;
+      return {
+        bucket: fresh ? "NEW_UNCALLED" : "STALE_NEW",
+        rank: fresh ? RANK.NEW_UNCALLED : RANK.STALE_NEW,
+        label: `New: no call logged (${age < 60_000 ? "just now" : `waiting ${waited(age)}`})`,
+        urgent: fresh,
+        key: l.createdAt.getTime(),
+      };
+    }
   }
 
   if (l.followUpDate) {
     const due = effectiveDue(l.followUpDate);
     const dueMs = due.getTime();
+    const untimed = isUntimedFollowUp(l.followUpDate);
     const handled = !!l.lastContactAt && l.lastContactAt.getTime() >= dueMs - HANDLED_LEAD_MS;
-    const today = istDateKeyOf(now);
-    const startToday = istAt(today, 0).getTime();
+    const startToday = istAt(istDateKeyOf(now), 0).getTime();
     const endToday = startToday + 24 * 60 * 60 * 1000;
 
     if (dueMs <= nowMs && !handled) {
@@ -108,7 +151,7 @@ export function worklistItem(l: WorklistInput, now: Date = new Date()): Worklist
         return {
           bucket: "DUE_NOW",
           rank: RANK.DUE_NOW,
-          label: `Follow-up due ${formatIstTime(l.followUpDate)}`,
+          label: untimed ? "Follow-up due today (no time set)" : `Follow-up due ${formatIstTime(l.followUpDate)}`,
           urgent: true,
           key: dueMs,
         };
@@ -125,16 +168,24 @@ export function worklistItem(l: WorklistInput, now: Date = new Date()): Worklist
       return {
         bucket: "LATER_TODAY",
         rank: RANK.LATER_TODAY,
-        label: `Today ${formatIstTime(l.followUpDate)}`,
+        label: untimed ? `Today, by ${formatIstTime(due)}` : `Today ${formatIstTime(l.followUpDate)}`,
         urgent: false,
         key: dueMs,
       };
     }
     if (dueMs >= endToday) {
-      return { bucket: "OTHER_OPEN", rank: RANK.OTHER_OPEN, label: `Next: ${formatFollowUp(l.followUpDate)}`, urgent: false, key: -l.score };
+      return {
+        bucket: "OTHER_OPEN",
+        rank: RANK.OTHER_OPEN,
+        label: `Next: ${formatFollowUp(l.followUpDate)}`,
+        urgent: false,
+        key: -l.score,
+      };
     }
+    // Past and handled: contact happened, but no next follow-up was set.
+    return { bucket: "OTHER_OPEN", rank: RANK.OTHER_OPEN, label: "No next follow-up set", urgent: false, key: -l.score };
   }
-  return { bucket: "OTHER_OPEN", rank: RANK.OTHER_OPEN, label: l.followUpDate ? "" : "No follow-up set", urgent: false, key: -l.score };
+  return { bucket: "OTHER_OPEN", rank: RANK.OTHER_OPEN, label: "No follow-up set", urgent: false, key: -l.score };
 }
 
 /**

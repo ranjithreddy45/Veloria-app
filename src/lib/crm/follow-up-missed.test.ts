@@ -66,3 +66,30 @@ describe("emails", () => {
     expect(html).toContain("This follow-up is more than 3 hours overdue");
   });
 });
+
+import { pushName, waitForCallSync, MAX_SYNC_WAIT_MIN } from "./follow-up-missed";
+
+describe("pushName", () => {
+  it("hides a phone number used as a name, keeps real names", () => {
+    expect(pushName("+919876543210")).toBe("Phone enquiry …10");
+    expect(pushName("98765 43210")).toBe("Phone enquiry …10");
+    expect(pushName("Nikitha Ravi")).toBe("Nikitha Ravi");
+    expect(pushName("Flat 12 wedding")).toBe("Flat 12 wedding");
+  });
+});
+
+describe("waitForCallSync", () => {
+  const MIN = 60_000;
+  it("does not wait when CallVibe is not in use", () => {
+    expect(waitForCallSync(due, new Date(due.getTime() + 30 * MIN), undefined)).toBe(false);
+  });
+  it("waits until the hourly pull has covered due + 45 min", () => {
+    const at = new Date(due.getTime() + 40 * MIN);
+    expect(waitForCallSync(due, at, new Date(due.getTime() + 5 * MIN))).toBe(true);
+    expect(waitForCallSync(due, at, new Date(due.getTime() + 46 * MIN))).toBe(false);
+    expect(waitForCallSync(due, at, null)).toBe(true);
+  });
+  it("never waits past the cap, so a broken sync cannot silence alerts", () => {
+    expect(waitForCallSync(due, new Date(due.getTime() + MAX_SYNC_WAIT_MIN * MIN), null)).toBe(false);
+  });
+});

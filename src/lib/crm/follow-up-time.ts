@@ -64,9 +64,33 @@ export function isDateOnlyFollowUp(instant: Date): boolean {
   return hour === 0 && minute === 0 && instant.getUTCSeconds() === 0 && instant.getUTCMilliseconds() === 0;
 }
 
-/** When a follow-up actually falls due: its own time, or 6 PM for a date-only one. */
+/**
+ * Automatic follow-ups saved before this change sit at exactly 09:00:00.000
+ * UTC (2:30 PM IST), a time nobody chose. Those dated before LEGACY_AUTO_UNTIL
+ * are treated like date-only ones (due by 6 PM, shown without a time). After
+ * that date no old automatic value can exist, so a rep's own "2:30 PM" is
+ * taken at face value.
+ */
+export const LEGACY_AUTO_UNTIL = new Date("2026-12-21T18:30:00.000Z"); // 22 Dec 00:00 IST
+
+export function isLegacyAutoFollowUp(instant: Date): boolean {
+  return (
+    instant.getTime() < LEGACY_AUTO_UNTIL.getTime() &&
+    instant.getUTCHours() === 9 &&
+    instant.getUTCMinutes() === 0 &&
+    instant.getUTCSeconds() === 0 &&
+    instant.getUTCMilliseconds() === 0
+  );
+}
+
+/** No time was really chosen: date-only picker, or the old automatic default. */
+export function isUntimedFollowUp(instant: Date): boolean {
+  return isDateOnlyFollowUp(instant) || isLegacyAutoFollowUp(instant);
+}
+
+/** When a follow-up actually falls due: its own time, or 6 PM when no time was chosen. */
 export function effectiveDue(instant: Date): Date {
-  return isDateOnlyFollowUp(instant)
+  return isUntimedFollowUp(instant)
     ? istAt(istDateKeyOf(instant), DATE_ONLY_DUE_HOUR_IST)
     : instant;
 }
@@ -99,7 +123,7 @@ export function formatFollowUp(value: Date | string | null | undefined): string 
   if (!value) return "Not set";
   const d = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(d.getTime())) return "Not set";
-  return isDateOnlyFollowUp(d) ? formatIstDate(d) : `${formatIstDate(d)}, ${formatIstTime(d)}`;
+  return isUntimedFollowUp(d) ? formatIstDate(d) : `${formatIstDate(d)}, ${formatIstTime(d)}`;
 }
 
 /** Times offered in the picker: every 30 minutes, 8:00 AM to 9:30 PM (India time). */
