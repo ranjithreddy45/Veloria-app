@@ -14,7 +14,8 @@
 //     orphan "Unknown Caller" contact with no lead and no SLA, which is the
 //     exact outcome missed-call-rescue was built to prevent.
 //
-//  2. Every write is keyed on CallLog.externalCallId = "callvibe:<call id>",
+//  2. Every write is keyed on CallLog.externalCallId = "callvibe:<callId>" —
+//     CallVibe's callId, the same value its push sends as external_call_id,
 //     so re-running the sync over an overlapping window imports nothing twice.
 //     (externalCallId has no unique index, so the write goes through
 //     insertCallOnce, which checks and inserts under an advisory lock — the
@@ -215,8 +216,14 @@ export async function syncCallVibeCalls(opts?: {
         }
 
         const externalCallId = `callvibe:${call.id}`;
+        // Also match the key older pulls used, so a call pulled before the
+        // callId fix is not imported a second time.
         const existing = await prisma.callLog.findFirst({
-          where: { externalCallId },
+          where: {
+            externalCallId: {
+              in: call.legacyId ? [externalCallId, `callvibe:${call.legacyId}`] : [externalCallId],
+            },
+          },
           select: { id: true },
         });
         if (existing) {

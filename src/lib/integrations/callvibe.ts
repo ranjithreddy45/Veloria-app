@@ -311,7 +311,12 @@ export function extractList(body: unknown): Raw[] {
 }
 
 export interface CallVibeCall {
+  /** CallVibe's callId — the same id its push to /api/v1/push/call-activity
+   *  sends as external_call_id, so both paths key a call identically. */
   id: string;
+  /** The record's other id (its row `id`), which pulls before Dec 2026 keyed
+   *  on. Only checked for duplicates; never written. */
+  legacyId: string | null;
   phone: string | null;
   agentName: string | null;
   agentEmail: string | null;
@@ -352,8 +357,12 @@ function normalizeSentiment(v: unknown): string | null {
 export function normalizeCall(raw: Raw): CallVibeCall | null {
   const m = keyMap(raw);
 
-  const id = asStr(pick(m, ["id", "call_id", "callId", "uuid", "_id", "callUuid", "external_id"]));
+  // callId first: it is what CallVibe's push calls external_call_id. Keying the
+  // pull on the row `id` instead made every pulled call a duplicate of its push.
+  const id = asStr(pick(m, ["callId", "id", "uuid", "_id", "callUuid", "external_id"]));
   if (!id) return null;
+  const rowId = asStr(pick(m, ["id"]));
+  const legacyId = rowId && rowId !== id ? rowId : null;
 
   const direction = asStr(pick(m, ["direction", "call_type", "callType", "type"]))?.toLowerCase();
   const inboundFlag = asBool(pick(m, ["inbound", "is_inbound", "isInbound", "incoming"]));
@@ -396,6 +405,7 @@ export function normalizeCall(raw: Raw): CallVibeCall | null {
 
   return {
     id,
+    legacyId,
     phone: asStr(
       pick(m, [
         "phone",
