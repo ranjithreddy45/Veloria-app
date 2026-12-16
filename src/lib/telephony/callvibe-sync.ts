@@ -55,6 +55,33 @@ const DEFAULT_MAX_PAGES = 10;
 /** Re-read a little before the cursor: a call is written to CallVibe after it
  *  ends, so a call still in progress at the last run appears just behind it. */
 const OVERLAP_MINUTES = 15;
+/** The furthest back a cursor-driven run reads. CallVibe also PUSHES every call
+ *  to /api/v1/push/call-activity, so a pull that was broken for weeks has
+ *  nothing to catch up on — and catching up would put weeks-old unknown callers
+ *  through missed-call rescue (a new lead, an SLA clock and an instant WhatsApp
+ *  reply to someone who rang a month ago). An explicit startDate or sinceHours
+ *  (the manual sync) is never clamped. */
+export const MAX_CATCH_UP_HOURS = 24;
+
+/** Where a run starts reading. Pure, so the clamp is unit-tested. */
+export function syncWindowStart(input: {
+  now: Date;
+  lastCallAt: Date | null;
+  syncWindowHours: number;
+  startDate?: string;
+  sinceHours?: number;
+}): { start: Date; clamped: boolean } {
+  if (input.startDate) return { start: new Date(`${input.startDate}T00:00:00.000Z`), clamped: false };
+  if (input.sinceHours !== undefined && Number.isFinite(input.sinceHours) && input.sinceHours > 0) {
+    return { start: new Date(input.now.getTime() - input.sinceHours * 3_600_000), clamped: false };
+  }
+  const floor = input.now.getTime() - Math.max(input.syncWindowHours, MAX_CATCH_UP_HOURS) * 3_600_000;
+  if (!input.lastCallAt) {
+    return { start: new Date(input.now.getTime() - input.syncWindowHours * 3_600_000), clamped: false };
+  }
+  const fromCursor = input.lastCallAt.getTime() - OVERLAP_MINUTES * 60_000;
+  return fromCursor < floor ? { start: new Date(floor), clamped: true } : { start: new Date(fromCursor), clamped: false };
+}
 
 function ymd(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -137,13 +164,13 @@ export async function syncCallVibeCalls(opts?: {
   };
 
   const now = new Date();
-  const windowStart = opts?.startDate
-    ? new Date(`${opts.startDate}T00:00:00.000Z`)
-    : new Date(
-        (config.lastCallAt
-          ? config.lastCallAt.getTime() - OVERLAP_MINUTES * 60_000
-          : now.getTime() - (opts?.sinceHours ?? config.syncWindowHours) * 3_600_000)
-      );
+  const { start: windowStart, clamped } = syncWindowStart({
+    now,
+    lastCallAt: config.lastCallAt,
+    syncWindowHours: config.syncWindowHours,
+    startDate: opts?.startDate,
+    sinceHours: opts?.sinceHours,
+  });
   const windowEnd = opts?.endDate ? new Date(`${opts.endDate}T23:59:59.999Z`) : now;
 
   const summary: CallVibeSyncSummary = { ...empty };
@@ -156,6 +183,11 @@ export async function syncCallVibeCalls(opts?: {
       offset: page * PAGE_SIZE,
       startDate: ymd(windowStart),
       endDate: ymd(windowEnd),
+      // Oldest first: when the page cap stops a run early, the cursor has only
+      // moved past calls that were actually read. Newest-first (CallVibe's
+      // default) would jump the cursor over every call left unread.
+      sortBy: "startTime",
+      sortDir: "asc",
     });
 
     if (!res.success) {
@@ -317,6 +349,7 @@ export async function syncCallVibeCalls(opts?: {
   summary.latestCallAt = latestCallAt ? latestCallAt.toISOString() : null;
   if (!summary.note) {
     summary.note = `${summary.imported} imported, ${summary.deduped} already had, ${summary.rescued} turned into leads`;
+    if (clamped) summary.note += ` (last ${MAX_CATCH_UP_HOURS}h only; older calls arrive by push)`;
   }
 
   if (!opts?.dryRun) {
