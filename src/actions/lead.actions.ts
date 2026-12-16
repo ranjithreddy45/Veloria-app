@@ -1,6 +1,7 @@
 "use server";
 
 import { auth } from "@/../auth";
+import { nextBusinessDayIst } from "@/lib/crm/follow-up-time";
 import { isLeadArea, resolveLeadArea } from "@/lib/crm/areas";
 import { ownerChangeError, newLeadOwnerError } from "@/lib/crm/owner-rule";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
@@ -82,14 +83,10 @@ export async function getAssignableUsers(): Promise<
 // Next business day (skips Sat/Sun) at 09:00 local — used as a default
 // follow-up when a lead is created without one, so active leads always surface
 // in the Sales Follow-ups queue instead of silently falling out of it (S-11).
+// Next working day at 9 am INDIA time. This used the server's clock, which
+// runs in UTC, so "9 am" landed at 2:30 PM IST (crm/follow-up-time.ts).
 function nextBusinessDay(from: Date = new Date()): Date {
-  const d = new Date(from);
-  d.setDate(d.getDate() + 1);
-  // Sat (6) -> Mon, Sun (0) -> Mon
-  if (d.getDay() === 6) d.setDate(d.getDate() + 2);
-  else if (d.getDay() === 0) d.setDate(d.getDate() + 1);
-  d.setHours(9, 0, 0, 0);
-  return d;
+  return nextBusinessDayIst(from);
 }
 
 // Keep only safe image values. A NEW upload must be a base64 image data-URL.

@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill } from "@/components/shared/status-pill";
-import { formatDate } from "@/lib/utils";
+import { formatFollowUp } from "@/lib/crm/follow-up-time";
 
 export const metadata: Metadata = { title: "Sales Follow-ups" };
 export const dynamic = "force-dynamic";
@@ -59,7 +59,7 @@ function Bucket({ title, hue, icon: Icon, leads }: { title: string; hue: "rose" 
               </div>
               <div className="shrink-0 space-y-1 text-right">
                 <StatusPill label={l.status} hue="blue" size="xs" />
-                <div className={`numeric text-meta ${hue === "rose" ? "text-destructive" : "text-muted-foreground"}`}>{formatDate(l.followUpDate)}</div>
+                <div className={`numeric text-meta ${hue === "rose" ? "text-destructive" : "text-muted-foreground"}`}>{formatFollowUp(l.followUpDate)}</div>
               </div>
             </Link>
           ))

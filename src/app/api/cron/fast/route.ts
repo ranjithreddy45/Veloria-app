@@ -12,6 +12,7 @@ import { sendEventDayTaskReminders } from "@/lib/ops/event-reminders";
 import { releaseLapsedHolds } from "@/lib/holds/release-lapsed-holds";
 import { processDueCallVibePushJobs } from "@/lib/integrations/callvibe/push";
 import { processDueLeadAlerts } from "@/lib/crm/new-lead-alert";
+import { sendMissedFollowUpAlerts } from "@/lib/crm/follow-up-missed";
 import { retryDueNewLeadWhatsApps } from "@/lib/crm/new-lead-whatsapp";
 import { backfillLeadAreas } from "@/lib/crm/area-backfill";
 import { drainMetaLeadJobs } from "@/lib/meta/queue";
@@ -147,6 +148,14 @@ async function runFast() {
     results.leadAlerts = await processDueLeadAlerts(20);
   } catch (e) {
     results.leadAlerts = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
+    // A follow-up that passed 30 min ago with no call or note: tell the rep;
+    // at 3 hours, the Sales Heads (src/lib/crm/follow-up-missed.ts). Never
+    // writes to a lead; each alert is sent once.
+    results.missedFollowUps = await sendMissedFollowUpAlerts();
+  } catch (e) {
+    results.missedFollowUps = `error: ${e instanceof Error ? e.message : "unknown"}`;
   }
   // Managers' WhatsApp for new website / Google leads: one retry, and any send
   // a restart cut short. Never throws.

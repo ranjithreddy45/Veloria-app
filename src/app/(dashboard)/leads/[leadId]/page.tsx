@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { formatFollowUp } from "@/lib/crm/follow-up-time";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
@@ -361,9 +362,9 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                   <div className="flex items-start gap-3">
                     <ClockIcon className="text-muted-foreground mt-0.5 size-4" />
                     <div className="space-y-1">
-                      <p className="text-meta uppercase tracking-wide text-muted-foreground">Follow-up Date</p>
+                      <p className="text-meta uppercase tracking-wide text-muted-foreground">Next follow-up</p>
                       <p className="numeric text-sm font-medium">
-                        {format(new Date(lead.followUpDate), "dd MMM yyyy")}
+                        {formatFollowUp(lead.followUpDate)}
                       </p>
                     </div>
                   </div>
@@ -695,9 +696,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                 {lead.followUpDate && (
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">Follow-up</span>
-                    <span className="numeric">
-                      {format(new Date(lead.followUpDate), "dd MMM yyyy")}
-                    </span>
+                    <span className="numeric">{formatFollowUp(lead.followUpDate)}</span>
                   </div>
                 )}
                 {lead.eventDate && (
