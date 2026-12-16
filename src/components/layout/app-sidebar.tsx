@@ -98,6 +98,7 @@ import {
   BookOpen,
   UserCheck,
   CheckCircle2,
+  LayoutGrid,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -107,6 +108,7 @@ import {
   filterNavigationByPermissions,
   type NavItem,
 } from "@/config/navigation";
+import { foldRarelyUsed, isInMoreTools, type MoreToolsSection } from "@/config/nav-more-tools";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { MAX_PINS, flattenPinnable, resolvePins } from "@/lib/workspace/pins";
@@ -579,6 +581,154 @@ function SidebarCollapsibleItem({
 }
 
 // ============================================================
+// "More tools" — rarely-opened pages, folded at the bottom (nav-more-tools.ts)
+// ============================================================
+
+function SidebarMoreTools({
+  sections,
+  pathname,
+  onNavigate,
+  pinFor,
+}: {
+  sections: MoreToolsSection[];
+  pathname: string;
+  onNavigate: (href: string) => void;
+  pinFor: (item: NavItem) => PinControl;
+}) {
+  const { state } = useSidebar();
+  const count = sections.reduce((n, s) => n + s.items.length, 0);
+  const isActive = isInMoreTools(sections, pathname);
+  const label = "More tools";
+
+  if (state === "collapsed") {
+    return (
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <SidebarMenuButton
+              tooltip={label}
+              className={cn(
+                "group/nav rounded-xl px-2 font-medium text-sidebar-foreground/80 transition-all duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] active:scale-[0.98]",
+                NAV_ROW_TOUCH,
+                "hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                "group-data-[collapsible=icon]:!justify-center group-data-[collapsible=icon]:!p-0",
+                isActive &&
+                  "bg-primary/[0.06] font-semibold text-sidebar-accent-foreground shadow-[inset_0_0_0_1px_oklch(0.45_0.11_352/0.12)]"
+              )}
+            >
+              <span className={cn(
+                "flex size-6 shrink-0 items-center justify-center transition-colors duration-200",
+                "group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:left-1/2 group-data-[collapsible=icon]:top-1/2 group-data-[collapsible=icon]:-translate-x-1/2 group-data-[collapsible=icon]:-translate-y-1/2",
+                isActive ? "text-primary" : "text-sidebar-foreground/55 group-hover/nav:text-sidebar-foreground"
+              )}>
+                <LayoutGrid className="size-[18px]" strokeWidth={2} />
+              </span>
+            </SidebarMenuButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="end" sideOffset={12} className="max-h-[70vh] w-56 overflow-y-auto rounded-xl border-sidebar-border/40 bg-sidebar text-sidebar-foreground">
+            <DropdownMenuLabel className="font-semibold">{label}</DropdownMenuLabel>
+            {sections.map((section) => (
+              <Fragment key={section.section}>
+                <DropdownMenuSeparator className="bg-sidebar-border/40" />
+                <DropdownMenuLabel>
+                  {/* Inner span: DropdownMenuLabel runs its className through
+                      cn(), which drops text-meta next to a colour class. */}
+                  <span className="text-meta font-semibold uppercase tracking-[0.06em] text-sidebar-foreground/45">
+                    {section.section}
+                  </span>
+                </DropdownMenuLabel>
+                {section.items.map((child) => {
+                  const isChildActive = pathname === child.href;
+                  return (
+                    <DropdownMenuItem asChild key={child.href} className="cursor-pointer">
+                      <Link href={child.href} onClick={() => onNavigate(child.href)} className="flex items-center gap-2">
+                        <NavIcon name={child.icon} className={cn("size-4", isChildActive ? "text-primary" : "text-sidebar-foreground/50")} />
+                        <span className={isChildActive ? "font-medium text-sidebar-foreground" : ""}>{child.title}</span>
+                      </Link>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </Fragment>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    );
+  }
+
+  return (
+    <Collapsible defaultOpen={isActive} className="group/collapsible">
+      <SidebarMenuItem>
+        <CollapsibleTrigger asChild>
+          <SidebarMenuButton
+            tooltip={label}
+            className={cn(
+              "group/nav rounded-xl px-2 font-medium text-sidebar-foreground/80 transition-all duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] active:scale-[0.98]",
+              NAV_ROW_TOUCH,
+              "hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+              "group-data-[collapsible=icon]:!justify-center group-data-[collapsible=icon]:!p-0",
+              isActive &&
+                "bg-primary/[0.06] font-semibold text-sidebar-accent-foreground shadow-[inset_0_0_0_1px_oklch(0.45_0.11_352/0.12)]"
+            )}
+          >
+            <span className={cn(
+              "flex size-6 shrink-0 items-center justify-center transition-colors duration-200",
+              isActive ? "text-primary" : "text-sidebar-foreground/55 group-hover/nav:text-sidebar-foreground"
+            )}>
+              <LayoutGrid className="size-[18px]" strokeWidth={2} />
+            </span>
+            <span className={cn(isActive && "tracking-[-0.01em]")}>{label}</span>
+            <span className="ml-auto rounded-full bg-sidebar-accent px-1.5 text-meta font-medium tabular-nums text-sidebar-foreground/55">
+              {count}
+            </span>
+            <ChevronRight className="size-3.5 text-sidebar-foreground/40 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+          </SidebarMenuButton>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <SidebarMenuSub className="border-sidebar-border/40">
+            <li className="px-2 pb-1 pt-0.5 text-meta leading-snug text-sidebar-foreground/45">
+              Pages the team rarely opens. Star one to keep it at the top.
+            </li>
+            {sections.map((section) => (
+              <Fragment key={section.section}>
+                <li className="px-2 pb-0.5 pt-2 text-meta font-semibold uppercase tracking-[0.06em] text-sidebar-foreground/45">
+                  {section.section}
+                </li>
+                {section.items.map((child) => {
+                  const isChildActive = pathname === child.href;
+                  return (
+                    <SidebarMenuSubItem key={child.href}>
+                      <SidebarMenuSubButton
+                        asChild
+                        isActive={isChildActive}
+                        className={cn(
+                          "rounded-lg text-sidebar-foreground/70 transition-all duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] active:scale-[0.98]",
+                          NAV_SUBROW_TOUCH,
+                          "hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
+                          "pr-8 pointer-coarse:pr-11",
+                          isChildActive &&
+                            "data-[active=true]:bg-primary/[0.11] data-[active=true]:font-semibold data-[active=true]:text-primary shadow-[inset_0_0_0_1px_oklch(0.45_0.11_352/0.16)] data-[active=true]:hover:bg-primary/[0.14] data-[active=true]:hover:text-primary"
+                        )}
+                      >
+                        <Link href={child.href} onClick={() => onNavigate(child.href)}>
+                          <NavIcon name={child.icon} className={cn("size-3.5", isChildActive ? "text-primary" : "text-sidebar-foreground/50")} />
+                          <span>{child.title}</span>
+                        </Link>
+                      </SidebarMenuSubButton>
+                      <PinToggle title={child.title} control={pinFor(child)} sub />
+                    </SidebarMenuSubItem>
+                  );
+                })}
+              </Fragment>
+            ))}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </SidebarMenuItem>
+    </Collapsible>
+  );
+}
+
+// ============================================================
 // Sidebar Loading Skeleton
 // ============================================================
 
@@ -629,6 +779,25 @@ export function AppSidebar() {
     permissions,
     user?.role
   );
+  // Rarely-opened entries leave the main list for a folded "More tools"
+  // group. Built from the permission-filtered menu, so it never offers a page
+  // this role cannot open. Pins still resolve against the FULL filtered menu,
+  // so a folded page can be starred back to the top.
+  const { main: mainNavigation, more: moreTools } = foldRarelyUsed(filteredNavigation);
+  // Band headers are worked out on the UNFOLDED menu, so a group keeps the
+  // band it always had even when the group that carried the band's label
+  // folded away (e.g. My HR stays under "People" when Recruitment folds).
+  const bandOf = new Map<string, string>();
+  {
+    let band: string | undefined;
+    for (const item of filteredNavigation) {
+      band = SECTIONS[item.href] ?? band;
+      if (band) bandOf.set(item.href, band);
+    }
+  }
+  // On a folded page only "More tools" is highlighted: a main-menu group whose
+  // own href is (or prefixes) that page must not light up as well.
+  const mainPath = isInMoreTools(moreTools, currentPath) ? "" : currentPath;
 
   // ---- Personal workspace: pins ------------------------------------------
   // Pins are stored as bare hrefs and are NEVER rendered directly. They are
@@ -752,18 +921,18 @@ export function AppSidebar() {
               )}
               {(() => {
                 const seenSections = new Set<string>();
-                return filteredNavigation.map((item) => {
-                  const section = SECTIONS[item.href];
+                return mainNavigation.map((item) => {
+                  const section = bandOf.get(item.href);
                   const showHeader = !!section && !seenSections.has(section);
                   if (section) seenSections.add(section);
 
                   const node =
                     item.children && item.children.length > 0 ? (
-                      <SidebarCollapsibleItem item={item} pathname={currentPath} onNavigate={handleNavigate} pinFor={pinFor} />
+                      <SidebarCollapsibleItem item={item} pathname={mainPath} onNavigate={handleNavigate} pinFor={pinFor} />
                     ) : (
                       <SidebarNavItem
                         item={item}
-                        isActive={currentPath === item.href || currentPath.startsWith(item.href + "/")}
+                        isActive={mainPath === item.href || mainPath.startsWith(item.href + "/")}
                         onNavigate={handleNavigate}
                         pin={pinFor(item)}
                       />
@@ -781,6 +950,12 @@ export function AppSidebar() {
                   );
                 });
               })()}
+              {moreTools.length > 0 && (
+                <>
+                  <li aria-hidden className="mx-2 mb-1 mt-4 h-px bg-sidebar-border/60" />
+                  <SidebarMoreTools sections={moreTools} pathname={currentPath} onNavigate={handleNavigate} pinFor={pinFor} />
+                </>
+              )}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
