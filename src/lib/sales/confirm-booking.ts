@@ -9,6 +9,7 @@ import { sendSMS, isSmsConfigured } from "@/lib/sms";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import { provisionEventOperations } from "@/lib/ops/provision";
 import { reportSystemFailure } from "@/lib/ops-alert";
+import { extraCrmRecipients } from "@/lib/crm/venue-scope";
 import {
   notifyOpsAssignees,
   triggerVendorsForBooking,
@@ -228,6 +229,7 @@ export async function maybeConfirmBookingOnPayment(invoiceId: string): Promise<v
             createdById: true,
             contactId: true,
             eventType: true,
+            venueId: true,
             contact: { select: { firstName: true, lastName: true, email: true, phone: true } },
             venue: { select: { name: true } },
             createdBy: { select: { name: true, email: true, phone: true } },
@@ -254,7 +256,7 @@ export async function maybeConfirmBookingOnPayment(invoiceId: string): Promise<v
     // tasks, BEO auto-create), so none of them ever run twice.
     const confirmed = await prisma.booking.updateMany({
       where: { id: b.id, status: "HOLD" },
-      data: { status: "CONFIRMED" },
+      data: { status: "CONFIRMED", confirmedAt: new Date() },
     });
     if (confirmed.count === 0) return;
 
@@ -291,6 +293,11 @@ export async function maybeConfirmBookingOnPayment(invoiceId: string): Promise<v
       where: { isActive: true, role: { in: ["OPERATIONS", "EVENT_COORDINATOR", "ADMIN", "SUPER_ADMIN"] } },
       select: { id: true },
     });
+    // CRM venue scope: the venue's own CRM takes over the event too (only
+    // that venue's CRM, never every CRM; deduped against the list above).
+    for (const id of await extraCrmRecipients(b.venueId, opsUsers.map((o) => o.id))) {
+      opsUsers.push({ id });
+    }
     for (const o of opsUsers) {
       if (o.id === b.createdById) continue;
       notify({

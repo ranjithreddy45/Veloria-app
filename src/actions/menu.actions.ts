@@ -12,6 +12,7 @@ import {
 } from "@/schemas/menu.schema";
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Get Menu Items (Filtered)
@@ -301,6 +302,10 @@ export async function getBookingMenu(bookingId: string) {
     ) {
       return { success: false as const, error: "Insufficient permissions" };
     }
+    // CRM venue scope: another venue's booking reads as "no menu yet".
+    if (await bookingOutOfScope(session.user, bookingId)) {
+      return { success: true as const, data: null };
+    }
 
     const bookingMenu = await prisma.bookingMenu.findUnique({
       where: { bookingId },
@@ -364,7 +369,8 @@ export async function saveBookingMenu(
       select: { id: true, bookingNumber: true },
     });
 
-    if (!booking) {
+    // CRM venue scope
+    if (!booking || (await bookingOutOfScope(session.user, booking.id))) {
       return { success: false as const, error: "Booking not found" };
     }
 

@@ -23,6 +23,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getHostScope, getHostUser, isStaffUser, staffCan, type HostUser } from "@/lib/guest/host-scope";
 import { logActivity } from "@/lib/activity-logger";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { COLLABORATOR_ROLE_LABEL, COLLABORATOR_STATUS_LABEL, customerLabel } from "@/lib/customer-app/status-labels";
@@ -403,6 +404,8 @@ async function teamMember(): Promise<HostUser | null> {
 export async function getBookingCollaboratorsForTeam(bookingId: string): Promise<TeamCollaboratorsData | null> {
   const staff = await teamMember();
   if (!staff || typeof bookingId !== "string" || !bookingId) return null;
+  // CRM venue scope: another venue's booking shows nothing (no-op for other roles).
+  if (await bookingOutOfScope(staff, bookingId)) return null;
 
   const rows = await prisma.bookingCollaborator.findMany({ where: { bookingId } });
   const userIds = [...new Set(rows.flatMap((r) => [r.userId, r.invitedById]).filter((x): x is string => !!x))];
@@ -442,7 +445,8 @@ export async function revokeCollaboratorAsTeam(collaboratorId: string): Promise<
   if (typeof collaboratorId !== "string" || !collaboratorId) return { success: false, error: "Not found." };
 
   const row = await prisma.bookingCollaborator.findUnique({ where: { id: collaboratorId } });
-  if (!row) return { success: false, error: "Not found." };
+  // CRM venue scope: another venue's booking reads as "not found" (no-op for other roles).
+  if (!row || (await bookingOutOfScope(staff, row.bookingId))) return { success: false, error: "Not found." };
   if (row.status !== "REVOKED") {
     await markRevoked(row.id);
     await logActivity({

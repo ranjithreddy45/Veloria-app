@@ -5,6 +5,9 @@ import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+// CRM venue scope: a no-op for every role except CUSTOMER_RELATIONSHIP_MANAGER.
+import { leadScopeWhere, venueInScope, venueScopeFor, type VenueScope } from "@/lib/crm-venue/scope";
+import { scopedVenueFilter, withScope } from "@/lib/crm-venue-sales/guards";
 import { findLapsedHoldIds } from "@/lib/holds/release-lapsed-holds";
 import { withoutLapsedHolds } from "@/lib/holds/slot-occupancy";
 import { SLOT_LABEL, type TimeSlotEnum } from "@/lib/sales/slot";
@@ -36,16 +39,17 @@ type Result<T> = { success: true; data: T } | { success: false; error: string };
 const OPEN_LEAD_STATUSES = ["NEW", "CONTACTED", "QUALIFIED"] as const;
 const TARGET_STATUSES = ["OPEN", "WORKING", "FILLED", "EXPIRED"] as const;
 
-async function requireRead(): Promise<boolean> {
+/** The caller's CRM venue scope when they may read the board, else null. */
+async function requireRead(): Promise<VenueScope | null> {
   const session = await auth();
   const role = (session?.user as { role?: string } | undefined)?.role;
   if (
     !session?.user ||
     !(role === "SUPER_ADMIN" || role === "ADMIN" || hasPermission(role ?? "", "bookings:read"))
   ) {
-    return false;
+    return null;
   }
-  return true;
+  return venueScopeFor(session.user);
 }
 
 async function sessionUserId(): Promise<string | null> {
@@ -70,10 +74,13 @@ export interface SellDownBoardParams {
 export async function getSellDownBoard(
   params?: SellDownBoardParams
 ): Promise<Result<SellDownBoardData>> {
-  if (!(await requireRead())) return { success: false, error: "Unauthorized" };
+  const scope = await requireRead();
+  if (!scope) return { success: false, error: "Unauthorized" };
 
   const where: Prisma.SellDownTargetWhereInput = {};
-  if (params?.venueId) where.venueId = params.venueId;
+  // CRM venue scope: only the CRM's own venues' open slots.
+  if (scope.scoped) where.venueId = scopedVenueFilter(scope, params?.venueId);
+  else if (params?.venueId) where.venueId = params.venueId;
   if (params?.peakOnly) where.isPeakDate = true;
   if (params?.status && (TARGET_STATUSES as readonly string[]).includes(params.status)) {
     where.status = params.status;
@@ -120,11 +127,15 @@ export async function getSellDownBoard(
   const allLeadIds = Array.from(new Set(rows.flatMap((r) => r.matchedLeadIds)));
   const leads = allLeadIds.length
     ? await prisma.lead.findMany({
-        where: {
-          id: { in: allLeadIds },
-          deletedAt: null,
-          status: { in: [...OPEN_LEAD_STATUSES] },
-        },
+        // CRM venue scope: only leads the CRM may see are listed as matches.
+        where: withScope<Prisma.LeadWhereInput>(
+          {
+            id: { in: allLeadIds },
+            deletedAt: null,
+            status: { in: [...OPEN_LEAD_STATUSES] },
+          },
+          leadScopeWhere(scope),
+        ),
         select: {
           id: true,
           title: true,
@@ -203,7 +214,9 @@ export async function getSellDownBoard(
 // + upsert path the cron uses. Gated. Idempotent.
 // ------------------------------------------------------------
 export async function computeSellDownNow(): Promise<Result<{ upserts: number }>> {
-  if (!(await requireRead())) return { success: false, error: "Unauthorized" };
+  const scope = await requireRead();
+  // CRM venue scope: the company-wide rebuild is not a CRM action.
+  if (!scope || scope.scoped) return { success: false, error: "Unauthorized" };
 
   const ranAt = new Date();
   const todayKey = ranAt.toISOString().slice(0, 10);
@@ -343,7 +356,8 @@ export async function markSellDownTargetStatus(
   id: string,
   status: "WORKING" | "FILLED" | "EXPIRED"
 ): Promise<Result<{ id: string }>> {
-  if (!(await requireRead())) return { success: false, error: "Unauthorized" };
+  const scope = await requireRead();
+  if (!scope) return { success: false, error: "Unauthorized" };
   if (!id) return { success: false, error: "Missing target id." };
   if (!["WORKING", "FILLED", "EXPIRED"].includes(status)) {
     return { success: false, error: "Invalid status." };
@@ -351,9 +365,11 @@ export async function markSellDownTargetStatus(
 
   const existing = await prisma.sellDownTarget.findUnique({
     where: { id },
-    select: { id: true },
+    select: { id: true, venueId: true },
   });
   if (!existing) return { success: false, error: "Target not found." };
+  // CRM venue scope.
+  if (!venueInScope(scope, existing.venueId)) return { success: false, error: "Target not found." };
 
   await prisma.sellDownTarget.update({
     where: { id },

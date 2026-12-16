@@ -4,6 +4,9 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
+import type { Prisma } from "@prisma/client";
+import { venueScopeFor, contactInScope, invoiceScopeWhere, leadScopeWhere } from "@/lib/crm-venue/scope";
+import { andScope } from "@/lib/crm-venue-leads/guards";
 
 // ============================================================
 // Types
@@ -61,6 +64,25 @@ export async function getContact360Timeline(
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: the contact must be theirs, and the leads, bookings,
+    // invoices, quotes, contracts, tasks and booking-linked messages shown are
+    // only those at their venues. Every fragment below is {} for other roles.
+    const scope = await venueScopeFor(session.user);
+    if (!(await contactInScope(scope, contactId))) {
+      return { success: false as const, error: "Contact not found" };
+    }
+    const bookingVenue = scope.scoped ? { venueId: { in: scope.venueIds } } : {};
+    const invoiceScope = await invoiceScopeWhere(scope);
+    const leadScope = scope.scoped ? { AND: [leadScopeWhere(scope)] } : {};
+    const quoteScope = scope.scoped ? { lead: { is: leadScopeWhere(scope) } } : {};
+    const contractScope = scope.scoped ? { booking: { is: { venueId: { in: scope.venueIds } } } } : {};
+    const scopedBookingIds = scope.scoped
+      ? (await prisma.booking.findMany({ where: { contactId, ...bookingVenue }, select: { id: true } })).map((b) => b.id)
+      : null;
+    const commScope = scopedBookingIds
+      ? { OR: [{ bookingId: null }, { bookingId: { in: scopedBookingIds } }] }
+      : {};
+
     const items: TimelineItem[] = [];
 
     // Build type filter set
@@ -88,7 +110,7 @@ export async function getContact360Timeline(
       // 1. Communications
       !types || types.has("communication")
         ? prisma.communication.findMany({
-            where: { contactId },
+            where: { contactId, ...commScope },
             orderBy: { createdAt: "desc" },
             take: HIGH_VOLUME_TAKE,
             select: {
@@ -105,7 +127,7 @@ export async function getContact360Timeline(
       // 2. Bookings
       !types || types.has("booking")
         ? prisma.booking.findMany({
-            where: { contactId },
+            where: { contactId, ...bookingVenue },
             orderBy: { createdAt: "desc" },
             select: {
               id: true,
@@ -123,7 +145,7 @@ export async function getContact360Timeline(
       // 3. Invoices + Payments
       !types || types.has("invoice") || types.has("payment")
         ? prisma.invoice.findMany({
-            where: { contactId },
+            where: andScope<Prisma.InvoiceWhereInput>({ contactId }, invoiceScope),
             orderBy: { createdAt: "desc" },
             include: {
               payments: {
@@ -143,7 +165,7 @@ export async function getContact360Timeline(
       // 4. Quotes
       !types || types.has("quote")
         ? prisma.quote.findMany({
-            where: { contactId },
+            where: { contactId, ...quoteScope },
             orderBy: { createdAt: "desc" },
             select: {
               id: true,
@@ -158,7 +180,7 @@ export async function getContact360Timeline(
       // 5. Leads + Deals
       !types || types.has("lead") || types.has("deal")
         ? prisma.lead.findMany({
-            where: { contactId },
+            where: { contactId, ...leadScope },
             orderBy: { createdAt: "desc" },
             include: {
               deal: {
@@ -195,7 +217,7 @@ export async function getContact360Timeline(
       // 7. Contracts
       !types || types.has("contract")
         ? prisma.contract.findMany({
-            where: { contactId },
+            where: { contactId, ...contractScope },
             orderBy: { createdAt: "desc" },
             select: {
               id: true,
@@ -211,7 +233,7 @@ export async function getContact360Timeline(
       // 8a. Booking ids for tasks
       !types || types.has("task")
         ? prisma.booking.findMany({
-            where: { contactId },
+            where: { contactId, ...bookingVenue },
             select: { id: true },
           })
         : Promise.resolve([]),

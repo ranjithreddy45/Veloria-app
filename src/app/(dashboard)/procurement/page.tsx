@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { PageHeader } from "@/components/layout/page-header";
 import { getPurchaseRequisitions } from "@/actions/procurement.actions";
 import { ProcurementList } from "./_components/procurement-list";
@@ -20,6 +21,8 @@ export default async function ProcurementPage({
 
   const user = session.user as { id?: string; role?: string };
   if (!user.role || !hasPermission(user.role, "procurement:read")) redirect("/dashboard");
+  // CRM venue scope: procurement stays with central operations.
+  if (isVenueScopedRole(user.role)) redirect("/dashboard");
 
   const canWrite = hasPermission(user.role, "procurement:write");
 

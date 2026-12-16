@@ -13,6 +13,7 @@ import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { hasPermission } from "@/lib/permissions";
 import { getVerifiedContactIds } from "@/lib/portal-identity";
+import { venueScopeFor, bookingScopeWhere } from "@/lib/crm-venue/scope";
 
 // ============================================================
 // Helper: Get contact IDs linked to this user's email
@@ -86,6 +87,10 @@ export async function getReviews(params?: {
     if (params?.rating) {
       where.rating = params.rating;
     }
+
+    // CRM venue scope: only reviews of their venues' events.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) where.AND = [{ booking: bookingScopeWhere(scope) }];
 
     const [reviews, total] = await Promise.all([
       prisma.review.findMany({
@@ -332,16 +337,20 @@ export async function getAverageRating() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: their venues' rating only (no-op for other roles).
+    const scope = await venueScopeFor(session.user);
+    const scopeWhere = scope.scoped ? { booking: bookingScopeWhere(scope) } : {};
+
     const result = await prisma.review.aggregate({
       _avg: { rating: true },
       _count: { id: true },
-      where: { isApproved: true },
+      where: { isApproved: true, ...scopeWhere },
     });
 
     const ratingDistribution = await prisma.review.groupBy({
       by: ["rating"],
       _count: { id: true },
-      where: { isApproved: true },
+      where: { isApproved: true, ...scopeWhere },
       orderBy: { rating: "desc" },
     });
 

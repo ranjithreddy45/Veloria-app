@@ -14,6 +14,8 @@ import {
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { hasPermission } from "@/lib/permissions";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
+import { bookingRelationScope, venueScopeFor } from "@/lib/crm-venue/scope";
 
 // ============================================================
 // Get Inventory Items (Paginated + Filtered)
@@ -109,10 +111,15 @@ export async function getItem(id: string) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: the stock item stays visible; its reservation history
+    // lists only bookings at the CRM's venues. No filter for any other role.
+    const scope = await venueScopeFor(session.user);
+
     const item = await prisma.inventoryItem.findUnique({
       where: { id },
       include: {
         reservations: {
+          ...(scope.scoped ? { where: { booking: bookingRelationScope(scope) } } : {}),
           orderBy: { createdAt: "desc" },
           include: {
             booking: {
@@ -389,7 +396,8 @@ export async function reserveForBooking(data: InventoryReservationInput) {
       select: { id: true, bookingNumber: true },
     });
 
-    if (!booking) {
+    // CRM venue scope
+    if (!booking || (await bookingOutOfScope(session.user, booking.id))) {
       return { success: false as const, error: "Booking not found" };
     }
 
@@ -500,7 +508,8 @@ export async function releaseReservation(
       where: { id: reservationId },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Reservation not found" };
     }
 

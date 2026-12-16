@@ -4,6 +4,8 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
+import { venueScopeFor, leadScopeWhere } from "@/lib/crm-venue/scope";
+import { scopedLeadIds } from "@/lib/crm-venue-leads/ids";
 import type { WinbackStatus } from "@prisma/client";
 import {
   catchCoolingLeads,
@@ -70,10 +72,14 @@ export async function getCoolingLeadStats(): Promise<Result<CoolingLeadStats>> {
 
     const quietBefore = new Date(Date.now() - COOLING_QUIET_DAYS * DAY_MS);
 
+    // CRM venue scope: only leads they can see (no filter for other roles).
+    const scope = await venueScopeFor(session.user);
+    const scopeLeadIds = await scopedLeadIds(scope);
+
     const [grouped, atRiskBacklog] = await Promise.all([
       prisma.winbackTarget.groupBy({
         by: ["status"],
-        where: { kind: "COOLING_LEAD" },
+        where: { kind: "COOLING_LEAD", ...(scopeLeadIds ? { leadId: { in: scopeLeadIds } } : {}) },
         _count: { _all: true },
       }),
       prisma.lead.count({
@@ -83,6 +89,7 @@ export async function getCoolingLeadStats(): Promise<Result<CoolingLeadStats>> {
           coolingEnrolledAt: null,
           score: { lt: COOLING_SCORE_THRESHOLD },
           updatedAt: { lt: quietBefore },
+          ...(scope.scoped ? { AND: [leadScopeWhere(scope)] } : {}),
         },
       }),
     ]);
@@ -137,9 +144,12 @@ export async function listCoolingTargets(params?: {
     const page = Math.max(1, params?.page ?? 1);
     const limit = Math.min(100, Math.max(1, params?.limit ?? 25));
 
+    // CRM venue scope: only targets on leads they can see (no filter for other roles).
+    const scopeLeadIds = await scopedLeadIds(await venueScopeFor(session.user));
     const where = {
       kind: "COOLING_LEAD" as const,
       ...(params?.status ? { status: params.status } : {}),
+      ...(scopeLeadIds ? { leadId: { in: scopeLeadIds } } : {}),
     };
 
     const [targets, total] = await Promise.all([

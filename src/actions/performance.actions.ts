@@ -4,7 +4,8 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
-import { INTERNAL_ROLES } from "@/lib/roles";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { INTERNAL_ROLES, isVenueScopedRole } from "@/lib/roles";
 
 // ============================================================
 // Types
@@ -77,6 +78,10 @@ export async function getTeamPerformance(params?: {
     }
 
     if (!hasPermission(session.user.role as string, "performance:read")) {
+      return { success: false as const, error: "Insufficient permissions" };
+    }
+    // CRM venue scope: company-wide team analytics are not for a venue-scoped user.
+    if (isVenueScopedRole(session.user.role as string)) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -226,8 +231,10 @@ export async function getVenuePerformance(params?: {
 
     const dateFilter = buildDateFilter(params?.startDate, params?.endDate);
 
+    // CRM venue scope: only their own venues (no filter for other roles).
+    const scope = await venueScopeFor(session.user);
     const venues = await prisma.venue.findMany({
-      where: { isActive: true },
+      where: scope.scoped ? { isActive: true, id: { in: scope.venueIds } } : { isActive: true },
       select: {
         id: true,
         name: true,
@@ -341,6 +348,10 @@ export async function getLeaderboard(params?: {
     }
 
     if (!hasPermission(session.user.role as string, "performance:read")) {
+      return { success: false as const, error: "Insufficient permissions" };
+    }
+    // CRM venue scope: company-wide team analytics are not for a venue-scoped user.
+    if (isVenueScopedRole(session.user.role as string)) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -597,6 +608,10 @@ export async function getTeamMembers() {
     if (!hasPermission(session.user.role as string, "performance:read")) {
       return { success: false as const, error: "Insufficient permissions" };
     }
+    // CRM venue scope: company-wide team analytics are not for a venue-scoped user.
+    if (isVenueScopedRole(session.user.role as string)) {
+      return { success: false as const, error: "Insufficient permissions" };
+    }
 
     const users = await prisma.user.findMany({
       where: {
@@ -636,6 +651,10 @@ export async function getDailyAccountabilityScorecard() {
       return { success: false as const, error: "Unauthorized" };
     }
     if (!hasPermission(session.user.role as string, "performance:read")) {
+      return { success: false as const, error: "Insufficient permissions" };
+    }
+    // CRM venue scope: company-wide team analytics are not for a venue-scoped user.
+    if (isVenueScopedRole(session.user.role as string)) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 

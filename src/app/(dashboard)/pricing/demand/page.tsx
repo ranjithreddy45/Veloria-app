@@ -5,6 +5,7 @@ import { ArrowLeftIcon, FlameIcon } from "lucide-react";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { getDemandConfig } from "@/actions/date-demand.actions";
 import { listPeakDates } from "@/actions/peak-dates.actions";
 import { DEFAULT_DEMAND_CONFIG } from "@/lib/pricing/date-demand";
@@ -27,7 +28,8 @@ export const metadata: Metadata = { title: "Date Demand Pricing" };
 export default async function DateDemandPage() {
   const session = await auth();
   const role = (session?.user as { role?: string } | undefined)?.role ?? "";
-  if (!hasPermission(role, "pricing:read")) {
+  // CRM venue scope: company-wide demand calendar (middleware also redirects).
+  if (!hasPermission(role, "pricing:read") || isVenueScopedRole(role)) {
     return (
       <div className="p-6 text-sm text-muted-foreground">
         You don&apos;t have access to pricing.

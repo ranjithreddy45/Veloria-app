@@ -2,6 +2,7 @@ import { formatContactAddress } from "@/lib/sales/client-address";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/../auth";
 import { getVerifiedContactIds } from "@/lib/portal-identity";
+import { quotationInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import {
   computeQuotation,
   PAYMENT_TERMS_LINES,
@@ -104,6 +105,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     now: new Date(),
   });
   if (!access.allowed) return notAvailable();
+  // CRM venue scope: the staff path opens only the CRM's own venues' quotations.
+  if (access.via === "STAFF" && !(await quotationInScope(await venueScopeFor(user), q.id))) return notAvailable();
 
   if (!CUSTOMER_VISIBLE_STATUSES.has(q.status)) {
     return new Response("This quotation is not finalized.", { status: 403, headers: PRIVATE_HEADERS });

@@ -24,6 +24,8 @@ import { notifyAwait } from "@/lib/notify";
 import { reverseReceivableEntry, reversePaymentEntry, reverseInvoiceRevisionAdjustments } from "@/lib/finance/receivables";
 import { allocatePaidAmountToInstallments } from "@/lib/payments/apply-capture";
 import Razorpay from "razorpay";
+// CRM venue scope: a no-op for every role except CUSTOMER_RELATIONSHIP_MANAGER.
+import { invoiceInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { razorpayConfigured, razorpayKeyId, razorpayKeySecret } from "@/lib/payments/razorpay-creds";
 
 // ---- Money helpers (paise-exact; never persist a micro-balance) ----
@@ -32,6 +34,19 @@ function toPaise(rupees: number): number {
 }
 function toRupees(paise: number): number {
   return paise / 100;
+}
+
+// CRM venue scope (none of these permissions is a CRM permission today; kept
+// fail-closed should one ever be granted). Always false, with no query, for
+// unscoped roles. Callers answer "not found".
+async function invoiceOutOfScope(user: { id?: string | null; role?: string | null }, invoiceId: string): Promise<boolean> {
+  return !(await invoiceInScope(await venueScopeFor(user), invoiceId));
+}
+async function paymentOutOfScope(user: { id?: string | null; role?: string | null }, paymentId: string): Promise<boolean> {
+  const scope = await venueScopeFor(user);
+  if (!scope.scoped) return false;
+  const p = await prisma.payment.findUnique({ where: { id: paymentId }, select: { invoiceId: true } });
+  return !p || !(await invoiceInScope(scope, p.invoiceId));
 }
 
 // ---- Manager helpers ----
@@ -97,6 +112,7 @@ export async function requestInvoiceCancellation(invoiceId: string, reason: stri
       select: { id: true, status: true, paidAmount: true, cancelPending: true, invoiceNumber: true, createdById: true },
     });
     if (!invoice) return { success: false as const, error: "Invoice not found" };
+    if (await invoiceOutOfScope(session.user, invoiceId)) return { success: false as const, error: "Invoice not found" };
     if (invoice.status === "CANCELLED") {
       return { success: false as const, error: "Invoice is already cancelled" };
     }
@@ -172,6 +188,7 @@ export async function approveInvoiceCancellation(invoiceId: string) {
       },
     });
     if (!invoice) return { success: false as const, error: "Invoice not found" };
+    if (await invoiceOutOfScope(session.user, invoiceId)) return { success: false as const, error: "Invoice not found" };
     if (invoice.status === "CANCELLED") {
       return { success: false as const, error: "Invoice is already cancelled" };
     }
@@ -278,6 +295,7 @@ export async function rejectInvoiceCancellation(invoiceId: string) {
       select: { id: true, cancelPending: true, cancelRequestedById: true, invoiceNumber: true },
     });
     if (!invoice) return { success: false as const, error: "Invoice not found" };
+    if (await invoiceOutOfScope(session.user, invoiceId)) return { success: false as const, error: "Invoice not found" };
     if (!invoice.cancelPending) {
       return { success: false as const, error: "There is no pending cancellation to reject" };
     }
@@ -338,6 +356,7 @@ export async function requestPaymentCancellation(paymentId: string, reason: stri
       select: { id: true, status: true, cancelPending: true, invoiceId: true, receiptNumber: true },
     });
     if (!payment) return { success: false as const, error: "Payment not found" };
+    if (await paymentOutOfScope(session.user, paymentId)) return { success: false as const, error: "Payment not found" };
     if (payment.status === "CANCELLED") {
       return { success: false as const, error: "Payment is already cancelled" };
     }
@@ -407,6 +426,7 @@ export async function approvePaymentCancellation(paymentId: string) {
       },
     });
     if (!payment) return { success: false as const, error: "Payment not found" };
+    if (await paymentOutOfScope(session.user, paymentId)) return { success: false as const, error: "Payment not found" };
     if (payment.status === "CANCELLED") {
       return { success: false as const, error: "Payment is already cancelled" };
     }
@@ -519,6 +539,7 @@ export async function rejectPaymentCancellation(paymentId: string) {
       select: { id: true, cancelPending: true, cancelRequestedById: true, invoiceId: true, receiptNumber: true },
     });
     if (!payment) return { success: false as const, error: "Payment not found" };
+    if (await paymentOutOfScope(session.user, paymentId)) return { success: false as const, error: "Payment not found" };
     if (!payment.cancelPending) {
       return { success: false as const, error: "There is no pending cancellation to reject" };
     }
@@ -583,6 +604,7 @@ export async function refundPayment(paymentId: string, reason: string) {
       select: { id: true, status: true, amount: true, invoiceId: true, receiptNumber: true, method: true, transactionId: true, refundId: true },
     });
     if (!payment) return { success: false as const, error: "Payment not found" };
+    if (await paymentOutOfScope(session.user, paymentId)) return { success: false as const, error: "Payment not found" };
     if (payment.status === "REFUNDED") return { success: false as const, error: "Payment is already refunded" };
     if (payment.status !== "COMPLETED") return { success: false as const, error: "Only a completed payment can be refunded" };
 

@@ -9,6 +9,14 @@ import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { coarseContactWhere, matchesContactKey } from "@/lib/dedup";
 import { isEnquirySource } from "@/lib/enquiry-source";
+import {
+  venueScopeFor,
+  contactInScope,
+  contactScopeWhere,
+  invoiceScopeWhere,
+  leadScopeWhere,
+} from "@/lib/crm-venue/scope";
+import { chooseCrmVenue, crmVenueChangeError } from "@/lib/crm-venue-leads/guards";
 
 // ============================================================
 // Enquiry status (Sales CRM) — the pipeline state of an enquiry (Contact).
@@ -141,6 +149,10 @@ export async function getContacts(params?: {
       where.leads = { some: { deletedAt: null } };
     }
 
+    // CRM venue scope: only contacts tied to their venues ({} for other roles).
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) where.AND = [contactScopeWhere(scope)];
+
     const [contacts, total] = await Promise.all([
       prisma.contact.findMany({
         where,
@@ -193,12 +205,20 @@ export async function getContact(id: string) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: the contact must be theirs, and the leads, bookings and
+    // invoices shown are only those at their venues. Unscoped: no change.
+    const scope = await venueScopeFor(session.user);
+    if (!(await contactInScope(scope, id))) {
+      return { success: false as const, error: "Contact not found" };
+    }
+    const invoiceScope = await invoiceScopeWhere(scope);
+
     const contact = await prisma.contact.findFirst({
       where: { id, deletedAt: null },
       include: {
         enquiryVenue: { select: { id: true, name: true } },
         leads: {
-          where: { deletedAt: null },
+          where: scope.scoped ? { AND: [{ deletedAt: null }, leadScopeWhere(scope)] } : { deletedAt: null },
           orderBy: { createdAt: "desc" },
           include: {
             assignedTo: {
@@ -207,12 +227,14 @@ export async function getContact(id: string) {
           },
         },
         bookings: {
+          ...(scope.scoped ? { where: { venueId: { in: scope.venueIds } } } : {}),
           orderBy: { createdAt: "desc" },
           include: {
             venue: { select: { id: true, name: true } },
           },
         },
         invoices: {
+          ...(scope.scoped ? { where: invoiceScope } : {}),
           orderBy: { createdAt: "desc" },
           select: {
             id: true,
@@ -264,9 +286,20 @@ export async function createContact(data: ContactInput) {
 
     const contactData = parsed.data;
 
-    // Check for duplicates
+    // CRM venue scope: a CRM's new enquiry is for one of their venues
+    // (defaulted when they own exactly one), so they can see it afterwards.
+    // No-op for every other role.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      const venue = chooseCrmVenue(scope, contactData.enquiryVenueId, { required: true });
+      if (!venue.ok) return { success: false as const, error: venue.error };
+      contactData.enquiryVenueId = venue.venueId ?? undefined;
+    }
+
+    // Check for duplicates (company-wide, never venue-scoped: a CRM must not
+    // mint a second record for a customer another venue already has).
     if (contactData.email || contactData.phone) {
-      const duplicateResult = await checkDuplicates(
+      const duplicateResult = await findContactDuplicates(
         contactData.email || undefined,
         contactData.phone || undefined
       );
@@ -351,6 +384,17 @@ export async function updateContact(id: string, data: ContactInput) {
     }
 
     const contactData = parsed.data;
+
+    // CRM venue scope: only their contacts, and the enquiry venue may only
+    // move to one of their own venues. No-op for every other role.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      if (!(await contactInScope(scope, id))) {
+        return { success: false as const, error: "Contact not found" };
+      }
+      const venueErr = crmVenueChangeError(scope, existing.enquiryVenueId, contactData.enquiryVenueId);
+      if (venueErr) return { success: false as const, error: venueErr };
+    }
 
     // Check duplicates excluding current contact.
     // (Audit fix) Use the SAME normalized, format-insensitive matching as the
@@ -453,7 +497,8 @@ export async function setEnquiryStatus(contactId: string, status: string | null)
       where: { id: contactId, deletedAt: null },
       select: { id: true, enquiryStatus: true },
     });
-    if (!existing) {
+    // CRM venue scope: only their contacts (no-op for other roles).
+    if (!existing || !(await contactInScope(await venueScopeFor(session.user), contactId))) {
       return { success: false as const, error: "Contact not found" };
     }
 
@@ -513,6 +558,17 @@ export async function assignEnquiryVenue(contactId: string, venueId: string | nu
     });
     if (!existing) {
       return { success: false as const, error: "Contact not found" };
+    }
+
+    // CRM venue scope: only their contacts, and only to one of their own
+    // venues. No-op for every other role.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      if (!(await contactInScope(scope, contactId))) {
+        return { success: false as const, error: "Contact not found" };
+      }
+      const venueErr = crmVenueChangeError(scope, existing.enquiryVenueId, venueId);
+      if (venueErr) return { success: false as const, error: venueErr };
     }
 
     // Reject an unknown venue id rather than store a dangling FK.
@@ -591,7 +647,8 @@ export async function assignEnquirySource(contactId: string, source: string | nu
       where: { id: contactId, deletedAt: null },
       select: { id: true, enquirySource: true },
     });
-    if (!existing) {
+    // CRM venue scope: only their contacts (no-op for other roles).
+    if (!existing || !(await contactInScope(await venueScopeFor(session.user), contactId))) {
       return { success: false as const, error: "Contact not found" };
     }
 
@@ -786,6 +843,22 @@ export async function checkDuplicates(email?: string, phone?: string) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: this returns names / phones of matches, so a CRM only
+    // learns about contacts they can already see. No-op for other roles.
+    return findContactDuplicates(email, phone, await venueScopeFor(session.user));
+  } catch (error) {
+    console.error("[CHECK_DUPLICATES_ERROR]", error);
+    return { success: false as const, error: "Failed to check duplicates" };
+  }
+}
+
+/** The duplicate lookup itself, unexported. createContact calls it unscoped. */
+async function findContactDuplicates(
+  email?: string,
+  phone?: string,
+  scope?: Awaited<ReturnType<typeof venueScopeFor>>,
+) {
+  try {
     // Normalised, format-insensitive match: "+91 98765 43210" == "9876543210",
     // "A@B.com" == "a@b.com". A coarse DB filter narrows the set, then
     // matchesContactKey does the exact comparison the DB cannot.
@@ -796,7 +869,9 @@ export async function checkDuplicates(email?: string, phone?: string) {
 
     const candidates = await prisma.contact.findMany({
       // Ignore trashed contacts so a soft-deleted record can't block re-creation.
-      where: { AND: [{ deletedAt: null }, where] },
+      where: {
+        AND: [{ deletedAt: null }, where, ...(scope?.scoped ? [contactScopeWhere(scope)] : [])],
+      },
       select: {
         id: true,
         firstName: true,
@@ -842,7 +917,11 @@ export async function getEmptyFacebookEnquiriesCount(): Promise<
   if (!hasPermission(session.user.role, "contacts:read")) {
     return { success: false as const, error: "Insufficient permissions" };
   }
-  const count = await prisma.contact.count({ where: EMPTY_FB_WHERE });
+  // CRM venue scope: only their contacts ({} for other roles).
+  const scope = await venueScopeFor(session.user);
+  const count = await prisma.contact.count({
+    where: scope.scoped ? { AND: [EMPTY_FB_WHERE, contactScopeWhere(scope)] } : EMPTY_FB_WHERE,
+  });
   return { success: true as const, count };
 }
 

@@ -30,6 +30,7 @@ import { humanizeWhatsAppContent } from "@/lib/whatsapp-render";
 import { getConversation, sendWhatsAppMessage } from "@/actions/whatsapp.actions";
 import { logCommunication } from "@/actions/communication.actions";
 import { computeSessionWindow } from "@/lib/whatsapp/session-window";
+import { venueScopeFor, contactInScope, leadScopeWhere, type VenueScope } from "@/lib/crm-venue/scope";
 import {
   generateWhatsAppReplyVariants,
   type ReplyVariant,
@@ -79,9 +80,10 @@ function formatEventDateIST(date?: Date | null): string | null {
  * Resolve the most relevant (latest, not soft-deleted) lead for a contact for
  * co-pilot headline + SLA linkage. Returns a non-sensitive subset only.
  */
-async function getLeadHeadlineForContact(contactId: string) {
+async function getLeadHeadlineForContact(contactId: string, scope?: VenueScope) {
   const lead = await prisma.lead.findFirst({
-    where: { contactId, deletedAt: null },
+    // CRM venue scope: only a lead they can see ({} for other roles).
+    where: { contactId, deletedAt: null, ...(scope?.scoped ? { AND: [leadScopeWhere(scope)] } : {}) },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
@@ -115,6 +117,12 @@ export async function getConsoleThread(contactId: string) {
       return { success: false as const, error: "Contact ID is required" };
     }
 
+    // CRM venue scope: only a contact they can see (no-op for other roles).
+    const scope = await venueScopeFor(session.user);
+    if (!(await contactInScope(scope, contactId))) {
+      return { success: false as const, error: "Contact not found" };
+    }
+
     // Reuse the existing thread loader (already gated whatsapp:read; messages
     // come newest-first / serialized).
     const conversationResult = await getConversation(contactId);
@@ -132,7 +140,7 @@ export async function getConsoleThread(contactId: string) {
         select: { id: true, firstName: true, lastName: true, phone: true },
       }),
       computeSessionWindow(contactId),
-      getLeadHeadlineForContact(contactId),
+      getLeadHeadlineForContact(contactId, scope),
     ]);
 
     if (!contact) {
@@ -194,7 +202,9 @@ export async function generateReplyDrafts(input: GenerateReplyDraftsInput) {
       where: { id: contactId },
       select: { id: true, firstName: true, lastName: true },
     });
-    if (!contact) {
+    // CRM venue scope: only a contact they can see (no-op for other roles).
+    const scope = await venueScopeFor(session.user);
+    if (!contact || !(await contactInScope(scope, contactId))) {
       return { success: false as const, error: "Contact not found" };
     }
 
@@ -207,7 +217,7 @@ export async function generateReplyDrafts(input: GenerateReplyDraftsInput) {
         select: { direction: true, content: true, templateName: true },
       }),
       computeSessionWindow(contactId),
-      getLeadHeadlineForContact(contactId),
+      getLeadHeadlineForContact(contactId, scope),
     ]);
 
     // Oldest→newest, humanized for the prompt.
@@ -297,6 +307,11 @@ export async function sendReplyVariant(input: SendReplyVariantInput) {
       parsed.data;
     const trimmedText = text?.trim() || undefined;
     const resolvedTemplate = templateName?.trim() || undefined;
+
+    // CRM venue scope: only to a contact they can see (no-op for other roles).
+    if (!(await contactInScope(await venueScopeFor(session.user), contactId))) {
+      return { success: false as const, error: "Contact not found" };
+    }
 
     // One-shot guard: reject re-send of an already-sent draft (double-click /
     // retry idempotency). Load the draft up front when supplied.

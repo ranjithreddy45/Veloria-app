@@ -3,6 +3,7 @@
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { isStaffRole } from "@/lib/roles";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 import { prisma } from "@/lib/prisma";
 import { recalcGuestListTotals as recalculateGuestListTotals } from "@/lib/guests/totals";
 import { revalidatePath } from "next/cache";
@@ -32,6 +33,10 @@ export async function getGuestList(bookingId: string) {
     // their own guests through the scoped portal-guest actions instead.
     if (!isStaffRole(session.user.role)) {
       return { success: false as const, error: "Unauthorized" };
+    }
+    // CRM venue scope: another venue's event reads as "no guest list".
+    if (await bookingOutOfScope(session.user, bookingId)) {
+      return { success: true as const, data: null };
     }
 
     const guestList = await prisma.guestList.findUnique({
@@ -85,7 +90,8 @@ export async function createGuestList(bookingId: string) {
       select: { id: true, bookingNumber: true },
     });
 
-    if (!booking) {
+    // CRM venue scope
+    if (!booking || (await bookingOutOfScope(session.user, booking.id))) {
       return { success: false as const, error: "Booking not found" };
     }
 
@@ -149,7 +155,8 @@ export async function addGuest(guestListId: string, data: GuestInput) {
       select: { id: true, bookingId: true },
     });
 
-    if (!guestList) {
+    // CRM venue scope
+    if (!guestList || (await bookingOutOfScope(session.user, guestList.bookingId))) {
       return { success: false as const, error: "Guest list not found" };
     }
 
@@ -218,7 +225,8 @@ export async function updateGuest(guestId: string, data: GuestInput) {
       },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.guestList.bookingId))) {
       return { success: false as const, error: "Guest not found" };
     }
 
@@ -277,7 +285,8 @@ export async function removeGuest(guestId: string) {
       },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.guestList.bookingId))) {
       return { success: false as const, error: "Guest not found" };
     }
 
@@ -331,7 +340,8 @@ export async function bulkImportGuests(guestListId: string, data: BulkImportInpu
       select: { id: true, bookingId: true },
     });
 
-    if (!guestList) {
+    // CRM venue scope
+    if (!guestList || (await bookingOutOfScope(session.user, guestList.bookingId))) {
       return { success: false as const, error: "Guest list not found" };
     }
 
@@ -397,7 +407,8 @@ export async function checkInGuest(guestId: string) {
       },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.guestList.bookingId))) {
       return { success: false as const, error: "Guest not found" };
     }
 
@@ -460,7 +471,8 @@ export async function updateRSVP(guestId: string, data: UpdateRSVPInput) {
       },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.guestList.bookingId))) {
       return { success: false as const, error: "Guest not found" };
     }
 
@@ -515,7 +527,8 @@ export async function getCheckInStats(guestListId: string) {
       },
     });
 
-    if (!guestList) {
+    // CRM venue scope
+    if (!guestList || (await bookingOutOfScope(session.user, guestList.bookingId))) {
       return { success: false as const, error: "Guest list not found" };
     }
 

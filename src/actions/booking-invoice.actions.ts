@@ -4,6 +4,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
+import { quotationInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { resolveQuotationContact } from "@/lib/sales/resolve-quotation-contact";
 import { createInvoice, createInstallmentPlan } from "@/actions/invoice.actions";
 import {
@@ -40,6 +41,8 @@ export async function createBookingInvoiceFromQuotation(
 
   const q = await prisma.salesQuotation.findUnique({ where: { id: quotationId } });
   if (!q) return { success: false, error: "Quotation not found." };
+  // CRM venue scope.
+  if (!(await quotationInScope(await venueScopeFor(user), q.id))) return { success: false, error: "Quotation not found." };
   if (q.status !== "APPROVED" && q.status !== "SENT")
     return { success: false, error: "Approve the quotation before invoicing." };
   if (q.supersededById)
@@ -144,7 +147,9 @@ export async function createBookingInvoiceFromQuotation(
       igstRate: gst.igstRate,
       notes: figures.note,
       terms: PAYMENT_TERMS_SENTENCE,
-    });
+      // CRM venue scope: lets a CRM raise this booking-less advance on its own
+      // venue's quote (ignored for every other role).
+    }, { salesQuotationId: quotationId });
 
     if (!inv.success || !inv.data) {
       await release();

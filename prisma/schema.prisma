@@ -44,6 +44,10 @@ enum UserRole {
   // the venue portal (/venue-portal) — lead and booking COUNTS for the venues
   // in VenueOwnerAccess; never contact details or money. Not a staff role.
   VENUE_OWNER
+  // Customer Relationship Manager: staff who own one or more venues (see
+  // VenueCrmAssignment) and work Sales + Operations for THOSE venues only,
+  // against the venue's monthly targets (VenueMonthlyTarget).
+  CUSTOMER_RELATIONSHIP_MANAGER
 }
 
 enum ContactType {
@@ -359,6 +363,7 @@ model User {
   /// they see that team's leads. Managed at Settings → Sales teams.
   salesTeam               String?
   venueOwnerAccess        VenueOwnerAccess[] @relation("VenueOwnerAccessUser")
+  crmVenues               VenueCrmAssignment[] @relation("VenueCrmUser")
   // User notification preferences (per-event-type email/SMS toggles).
   // Shape: Array<{ key: string; emailEnabled: boolean; smsEnabled: boolean }>
   // Null = use system defaults.
@@ -962,6 +967,44 @@ model Venue {
   otaChannels         OtaChannel[]         @relation("VenueOtaChannels")
   siteVisits          SiteVisitBooking[]   @relation("VenueSiteVisits")
   ownerAccess         VenueOwnerAccess[]   @relation("VenueOwnerAccessVenue")
+  crmAssignment       VenueCrmAssignment?  @relation("VenueCrmVenue")
+  monthlyTargets      VenueMonthlyTarget[] @relation("VenueMonthlyTargets")
+}
+
+// The Customer Relationship Manager who owns a venue. One CRM per venue
+// (venueId is unique); one CRM may own several venues. A user's venue scope is
+// read from here on every request, never stored in the session cookie.
+model VenueCrmAssignment {
+  id           String   @id @default(cuid())
+  venueId      String   @unique
+  venue        Venue    @relation("VenueCrmVenue", fields: [venueId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation("VenueCrmUser", fields: [userId], references: [id], onDelete: Cascade)
+  assignedById String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  @@index([userId])
+}
+
+// A venue's targets for one IST calendar month: value of bookings confirmed,
+// number of events booked, and money collected. Set by admins; the venue's
+// CRM sees progress against them on their home page.
+model VenueMonthlyTarget {
+  id                String   @id @default(cuid())
+  venueId           String
+  venue             Venue    @relation("VenueMonthlyTargets", fields: [venueId], references: [id], onDelete: Cascade)
+  year              Int
+  month             Int // 1-12
+  bookedValueTarget Decimal  @default(0) @db.Decimal(14, 2)
+  eventsTarget      Int      @default(0)
+  collectedTarget   Decimal  @default(0) @db.Decimal(14, 2)
+  setById           String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @default(now()) @updatedAt
+
+  @@unique([venueId, year, month])
+  @@index([year, month])
 }
 
 /// Which venues a VENUE_OWNER login may see in the venue portal (/venue-portal).
@@ -1027,6 +1070,9 @@ model Booking {
   venueGroupId String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+  // When the booking first became CONFIRMED (advance met). Null for bookings
+  // confirmed before this column existed: venue targets fall back to createdAt.
+  confirmedAt  DateTime?
 
   venueId     String
   venue       Venue   @relation(fields: [venueId], references: [id])

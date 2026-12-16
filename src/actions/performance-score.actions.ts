@@ -15,6 +15,7 @@ import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { notify } from "@/lib/notify";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { calculateScoresForPeriod } from "@/lib/performance-calculator";
 
 // ============================================================
@@ -92,6 +93,11 @@ export async function getPerformanceScores(params?: {
     if (params?.vendorId) {
       where.vendorId = params.vendorId;
     }
+    // CRM venue scope: a venue-scoped CRM sees its own score and the vendor
+    // catalogue's scores, not every colleague's.
+    if (isVenueScopedRole(session.user.role)) {
+      where.OR = [{ userId: session.user.id }, { vendorId: { not: null } }];
+    }
 
     const scores = await prisma.performanceScore.findMany({
       where,
@@ -139,6 +145,10 @@ export async function getPerformanceLeaderboard(params?: {
     } else {
       where.userId = { not: null };
     }
+    // CRM venue scope: same rule as getPerformanceScores — a CRM sees its own
+    // staff score, not every colleague's. Vendor boards are unchanged.
+    const ownOnly = isVenueScopedRole(session.user.role) && params?.type !== "vendor";
+    if (ownOnly) where.userId = session.user.id;
 
     const scores = await prisma.performanceScore.findMany({
       where,
@@ -155,7 +165,7 @@ export async function getPerformanceLeaderboard(params?: {
     if (params?.type === "vendor") {
       badgeWhere.vendorId = { not: null };
     } else {
-      badgeWhere.userId = { not: null };
+      badgeWhere.userId = ownOnly ? session.user.id : { not: null };
     }
 
     const badges = await prisma.badge.findMany({

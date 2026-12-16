@@ -122,9 +122,11 @@ interface Props {
   /** Server-resolved: may this viewer switch to "All leads" / "Unassigned"? */
   canViewAll: boolean;
   /** Server-resolved effective scope (a downgraded "all" shows as "mine"). */
-  scope: "mine" | "team" | "all" | "unassigned";
+  scope: "mine" | "team" | "all" | "unassigned" | "venue";
   /** The viewer's own sales team — adds the "Team leads" tab. */
   viewerTeam?: string | null;
+  /** A venue-scoped viewer (Customer Relationship Manager): venue / mine tabs. */
+  isVenueViewer?: boolean;
   /** The team a manager narrowed to (a key or UNSORTED), or null for every team. */
   teamFilter?: string | null;
   /** Active halls/properties for the venue filter. */
@@ -142,6 +144,7 @@ export function LeadsFilterBar({
   canViewAll,
   scope,
   viewerTeam = null,
+  isVenueViewer = false,
   teamFilter = null,
   venues,
   unassignedCount = 0,
@@ -388,7 +391,17 @@ export function LeadsFilterBar({
   const teamTab = viewerTeam
     ? [{ value: "team" as const, label: `${salesTeamLabel(viewerTeam)} team`, icon: Users }]
     : [];
-  const scopeTabs = canViewAll ? (
+  // A Customer Relationship Manager: their venues' leads (default) / My leads.
+  const scopeTabs = scope === "venue" || (scope === "mine" && isVenueViewer) ? (
+    <ViewTabs
+      value={scope}
+      onValueChange={(v) => push({ scope: v })}
+      options={[
+        { value: "venue", label: "My venue leads", icon: Users },
+        { value: "mine", label: "My leads", icon: User },
+      ]}
+    />
+  ) : canViewAll ? (
     <ViewTabs
       value={scope}
       onValueChange={(v) => push({ scope: v })}

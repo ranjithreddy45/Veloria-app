@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import {
@@ -32,6 +33,10 @@ export async function getChart(bookingId: string) {
 
     if (!hasPermission(session.user.role, "operations:read")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+    // CRM venue scope: another venue's event reads as "no chart".
+    if (await bookingOutOfScope(session.user, bookingId)) {
+      return { success: true as const, data: null };
     }
 
     const chart = await prisma.seatingChart.findUnique({
@@ -89,7 +94,8 @@ export async function createChart(bookingId: string, data: CreateChartInput) {
       select: { id: true, bookingNumber: true },
     });
 
-    if (!booking) {
+    // CRM venue scope
+    if (!booking || (await bookingOutOfScope(session.user, booking.id))) {
       return { success: false as const, error: "Booking not found" };
     }
 
@@ -161,7 +167,8 @@ export async function updateChart(chartId: string, data: UpdateChartInput) {
       select: { id: true, bookingId: true },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Seating chart not found" };
     }
 
@@ -226,7 +233,8 @@ export async function addTable(chartId: string, data: AddTableInput) {
       select: { id: true, bookingId: true, rows: true, columns: true },
     });
 
-    if (!chart) {
+    // CRM venue scope
+    if (!chart || (await bookingOutOfScope(session.user, chart.bookingId))) {
       return { success: false as const, error: "Seating chart not found" };
     }
 
@@ -314,7 +322,8 @@ export async function updateTable(tableId: string, data: UpdateTableInput) {
       },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.chart.bookingId))) {
       return { success: false as const, error: "Table not found" };
     }
 
@@ -398,7 +407,8 @@ export async function removeTable(tableId: string) {
       },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.chart.bookingId))) {
       return { success: false as const, error: "Table not found" };
     }
 
@@ -454,7 +464,8 @@ export async function assignGuest(tableId: string, data: AssignGuestInput) {
       },
     });
 
-    if (!table) {
+    // CRM venue scope
+    if (!table || (await bookingOutOfScope(session.user, table.chart.bookingId))) {
       return { success: false as const, error: "Table not found" };
     }
 
@@ -517,7 +528,8 @@ export async function removeGuest(guestId: string) {
       },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.table.chart.bookingId))) {
       return { success: false as const, error: "Guest not found" };
     }
 
@@ -565,7 +577,8 @@ export async function moveGuest(guestId: string, newTableId: string) {
       },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.table.chart.bookingId))) {
       return { success: false as const, error: "Guest not found" };
     }
 

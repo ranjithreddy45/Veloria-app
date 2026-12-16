@@ -22,10 +22,13 @@ import {
 import { revalidatePath } from "next/cache";
 
 import { guardLeadStatusChangeMany } from "@/lib/crm/lead-status";
+import { REASSIGN_DENIED } from "@/lib/crm/owner-rule";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { filterContactIdsInScope, filterLeadIdsInScope } from "@/lib/crm-venue-leads/ids";
 
 // Roles a lead may be assigned to — mirrors ASSIGNABLE_ROLES in lead.actions.ts
 // so bulk-assign can't route leads to a deleted/disabled/non-sales user.
-const ASSIGNABLE_ROLES = ["SALES_EXEC", "SALES_HEAD", "EVENT_COORDINATOR", "ADMIN", "SUPER_ADMIN"];
+const ASSIGNABLE_ROLES = ["SALES_EXEC", "SALES_HEAD", "EVENT_COORDINATOR", "ADMIN", "SUPER_ADMIN", "CUSTOMER_RELATIONSHIP_MANAGER"];
 
 // Returns an error string if the id is not a real, active, assignable user; null if OK.
 async function assigneeInvalid(userId: string): Promise<string | null> {
@@ -61,7 +64,9 @@ export async function bulkUpdateContacts(
       return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation failed" };
     }
 
-    const { ids, data } = parsed.data;
+    const { data } = parsed.data;
+    // CRM venue scope: only contacts they can see (unchanged for other roles).
+    const ids = await filterContactIdsInScope(await venueScopeFor(session.user), parsed.data.ids);
 
     const result = await prisma.contact.updateMany({
       where: { id: { in: ids } },
@@ -166,7 +171,14 @@ export async function bulkUpdateLeads(
       return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation failed" };
     }
 
-    const { ids, data } = parsed.data;
+    const { data } = parsed.data;
+    // CRM venue scope: only leads they can see, and no reassigning without
+    // leads:assign (unchanged for other roles).
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped && data.assignedToId !== undefined && !hasPermission(session.user.role, "leads:assign")) {
+      return { success: false as const, error: REASSIGN_DENIED };
+    }
+    const ids = await filterLeadIdsInScope(scope, parsed.data.ids);
 
     // When the payload carries a status, the same hard rule applies here as
     // everywhere else — this action is exported, so it is a real way in even
@@ -390,7 +402,9 @@ export async function bulkEnrollInCadence(
       return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation failed" };
     }
 
-    const { ids, cadenceId } = parsed.data;
+    const { cadenceId } = parsed.data;
+    // CRM venue scope: only leads they can see (unchanged for other roles).
+    const ids = await filterLeadIdsInScope(await venueScopeFor(session.user), parsed.data.ids);
 
     // Verify cadence exists
     const cadence = await prisma.cadence.findUnique({
@@ -483,7 +497,9 @@ export async function bulkChangeLeadStatus(
       return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation failed" };
     }
 
-    const { ids, status } = parsed.data;
+    const { status } = parsed.data;
+    // CRM venue scope: only leads they can see (unchanged for other roles).
+    const ids = await filterLeadIdsInScope(await venueScopeFor(session.user), parsed.data.ids);
 
     // A lead can't be marked Won without an owner (SCRM-004) — accountability for the close.
     // Mirror the single-lead updateLeadStatus guard so bulk ops can't bypass it.

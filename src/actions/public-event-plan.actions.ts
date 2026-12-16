@@ -23,6 +23,7 @@ import { randomBytes } from "crypto";
 import { z } from "zod";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 import { SLOT_LABEL, slotTimeText, type TimeSlotEnum } from "@/lib/sales/slot";
 import { loadBookingMenu, loadBookingServices, buildDefaultRunOfShow } from "@/lib/ops/beo-content";
 import { eventStartUtc } from "@/lib/ops/schedule";
@@ -227,6 +228,10 @@ export async function ensureClientToken(
     // permission the rest of the ops actions use.
     if (!hasPermission(session.user.role, "operations:update"))
       return { success: false, error: "You don't have permission to do that." };
+
+    // CRM venue scope: no share link for another venue's event.
+    if (await bookingOutOfScope(session.user, bookingId))
+      return { success: false, error: "No operation exists for this booking yet." };
 
     const op = await prisma.eventOperation.findUnique({
       where: { bookingId },

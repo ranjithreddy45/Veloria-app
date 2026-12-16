@@ -22,6 +22,8 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { hasPermission } from "@/lib/permissions";
+import { quotationInScope, venueScopeFor } from "@/lib/crm-venue/scope";
+import { shareLinkInScope } from "@/lib/crm-venue-sales/share-link-scope";
 import { logActivity } from "@/lib/activity-logger";
 import { ensureQuoteShareLink } from "@/lib/quote-radar/share-link";
 import { ensureProformaForShareLink } from "@/lib/sales/quote-onetap";
@@ -75,6 +77,8 @@ export async function createQuoteShareLink(
     },
   });
   if (!q) return { success: false, error: "Quotation not found." };
+  // CRM venue scope.
+  if (!(await quotationInScope(await venueScopeFor(user), q.id))) return { success: false, error: "Quotation not found." };
   if (q.supersededById)
     return { success: false, error: "A newer version of this quote exists. Share the latest version." };
   if (!isBookableQuote(q.status, q.bookingId))
@@ -151,6 +155,8 @@ export async function getQuoteShareLink(
   const user = await requireUser();
   if (!user || !canAny(user.role, ["quotes:read", "publicquotes:read"]))
     return { success: false, error: "Unauthorized" };
+  // CRM venue scope: no radar for another venue's quotation.
+  if (!(await quotationInScope(await venueScopeFor(user), quotationId))) return { success: true, data: null };
 
   try {
     const link = await prisma.quoteShareLink.findFirst({
@@ -249,9 +255,12 @@ export async function revokeQuoteShareLink(id: string): Promise<Result<{ id: str
   try {
     const link = await prisma.quoteShareLink.findUnique({
       where: { id },
-      select: { id: true, status: true, primaryQuotationId: true, token: true },
+      select: { id: true, status: true, primaryQuotationId: true, token: true, venueId: true },
     });
     if (!link) return { success: false, error: "Share link not found." };
+    // CRM venue scope.
+    if (!(await shareLinkInScope(await venueScopeFor(user), link)))
+      return { success: false, error: "Share link not found." };
     if (link.status === "REVOKED") return { success: true, data: { id } };
 
     await prisma.quoteShareLink.update({ where: { id }, data: { status: "REVOKED" } });

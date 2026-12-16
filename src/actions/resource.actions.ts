@@ -12,6 +12,8 @@ import type { ResourceType } from "@prisma/client";
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { notify } from "@/lib/notify";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
+import { bookingRelationScope, venueScopeFor } from "@/lib/crm-venue/scope";
 
 // ============================================================
 // Get Resources (Paginated + Filtered)
@@ -106,10 +108,15 @@ export async function getResource(id: string) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: the resource stays visible; its allocation history
+    // lists only bookings at the CRM's venues. No filter for any other role.
+    const scope = await venueScopeFor(session.user);
+
     const resource = await prisma.resource.findUnique({
       where: { id },
       include: {
         allocations: {
+          ...(scope.scoped ? { where: { booking: bookingRelationScope(scope) } } : {}),
           orderBy: { date: "desc" },
           include: {
             booking: {
@@ -321,10 +328,11 @@ export async function deallocateResource(allocationId: string) {
 
     const existing = await prisma.resourceAllocation.findUnique({
       where: { id: allocationId },
-      select: { id: true, resourceId: true },
+      select: { id: true, resourceId: true, bookingId: true },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Allocation not found" };
     }
 

@@ -18,6 +18,11 @@ import { releaseLapsedHoldsForSlot } from "@/lib/holds/release-lapsed-holds";
 import { resolveTeamView } from "@/lib/crm/lead-filters";
 import { leadViewer } from "@/lib/crm/lead-viewer";
 import { UNSORTED } from "@/lib/crm/sales-team";
+import { isVenueScopedRole } from "@/lib/roles";
+import { venueScopeFor, venueInScope, leadInScope, leadScopeWhere } from "@/lib/crm-venue/scope";
+import { CRM_OUT_OF_SCOPE_VENUE } from "@/lib/crm-venue-leads/guards";
+import { dealScopeWhere } from "@/lib/crm-venue-leads/where";
+import { dealInScope } from "@/lib/crm-venue-leads/ids";
 
 /**
  * The deal filter for one sales team's board: a rep in a team sees only their
@@ -28,6 +33,10 @@ async function pipelineTeamScope(
   user: { id?: string | null; role?: string | null },
   requested?: string | null,
 ): Promise<{ team: string | null; dealWhere: Prisma.DealWhereInput }> {
+  // CRM venue scope: a venue-scoped user's board is their venues' deals (and
+  // their own), never a sales team's and never the whole company's.
+  const scope = await venueScopeFor(user);
+  if (scope.scoped) return { team: null, dealWhere: dealScopeWhere(scope) };
   const team = resolveTeamView(await leadViewer(user), requested);
   if (!team) return { team: null, dealWhere: {} };
   return { team, dealWhere: { lead: { salesTeam: team === UNSORTED ? null : team } } };
@@ -246,6 +255,18 @@ export async function createDeal(data: CreateDealInput) {
       return { success: false as const, error: "Lead not found" };
     }
 
+    // CRM venue scope: only on a lead they can see, and owned by themselves
+    // (no deal reassigning without leads:assign). No-op for other roles.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      if (!(await leadInScope(scope, data.leadId))) {
+        return { success: false as const, error: "Lead not found" };
+      }
+      if (data.assignedToId && data.assignedToId !== session.user.id && !hasPermission(role, "leads:assign")) {
+        return { success: false as const, error: "Only a Sales Head can reassign leads." };
+      }
+    }
+
     if (lead.deal) {
       return {
         success: false as const,
@@ -367,6 +388,21 @@ export async function updateDeal(id: string, data: UpdateDealInput) {
     if (!existing) {
       return { success: false as const, error: "Deal not found" };
     }
+    // CRM venue scope: only their deals, and no reassigning without
+    // leads:assign. No-op for other roles.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      if (!(await dealInScope(scope, id))) {
+        return { success: false as const, error: "Deal not found" };
+      }
+      if (
+        data.assignedToId !== undefined &&
+        (data.assignedToId || null) !== (existing.assignedToId || null) &&
+        !hasPermission(role, "leads:assign")
+      ) {
+        return { success: false as const, error: "Only a Sales Head can reassign leads." };
+      }
+    }
 
     const updateData: Record<string, unknown> = {};
 
@@ -450,7 +486,8 @@ export async function moveDeal(
       select: { id: true, stageId: true, orderInStage: true, leadId: true, assignedToId: true, lead: { select: { assignedToId: true, status: true } } },
     });
 
-    if (!deal) {
+    // CRM venue scope: only their deals (no-op for other roles).
+    if (!deal || !(await dealInScope(await venueScopeFor(session.user), dealId))) {
       return { success: false as const, error: "Deal not found" };
     }
 
@@ -717,7 +754,8 @@ export async function getDeal(id: string) {
       },
     });
 
-    if (!deal) {
+    // CRM venue scope: only their deals (no-op for other roles).
+    if (!deal || !(await dealInScope(await venueScopeFor(session.user), id))) {
       return { success: false as const, error: "Deal not found" };
     }
 
@@ -741,6 +779,11 @@ export async function deleteDeal(id: string) {
 
     const role = (session.user as { role?: string }).role ?? "";
     if (!hasPermission(role, "pipeline:update")) {
+      return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    // CRM venue scope: a venue-scoped user does not delete deals.
+    if (isVenueScopedRole(role)) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -1043,6 +1086,10 @@ export async function getAvailableLeads(search?: string) {
       ];
     }
 
+    // CRM venue scope: only leads they can see ({} for other roles).
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) where.AND = [leadScopeWhere(scope)];
+
     const leads = await prisma.lead.findMany({
       where,
       take: 20,
@@ -1112,6 +1159,18 @@ export async function convertDealToBooking(data: {
 
     if (!deal) {
       return { success: false as const, error: "Deal not found" };
+    }
+
+    // CRM venue scope: only their deals, booked at one of their venues.
+    // No-op for other roles.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      if (!(await dealInScope(scope, data.dealId))) {
+        return { success: false as const, error: "Deal not found" };
+      }
+      if (!venueInScope(scope, data.venueId)) {
+        return { success: false as const, error: CRM_OUT_OF_SCOPE_VENUE };
+      }
     }
 
     if (!deal.lead?.contact?.id) {

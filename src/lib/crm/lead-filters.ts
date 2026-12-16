@@ -1,4 +1,5 @@
 import { hasPermission } from "@/lib/permissions";
+import { leadScopeWhere } from "@/lib/crm-venue/where";
 import { isEnquirySource } from "@/lib/enquiry-source";
 import { OCCASION_NONE } from "@/lib/crm/occasion";
 import { resolveBdRange, istDateStr } from "@/lib/acq/analytics-range";
@@ -46,13 +47,21 @@ const JUNK_QUALITY_VALUES = [
  * "unassigned" is the routing inbox: leads with no owner yet (assignedToId=null).
  */
 /** "team" = every lead of the viewer's own sales team (Wedding / Corporate / Social). */
-export type LeadScope = "mine" | "team" | "all" | "unassigned";
+/** "venue" = every lead at a Customer Relationship Manager's own venues (venue-scoped roles only). */
+export type LeadScope = "mine" | "team" | "all" | "unassigned" | "venue";
 
 /** Who is looking: their sales team decides the "team" scope and team leads they may open. */
 export interface LeadViewer {
   id: string;
   role: string;
   salesTeam?: string | null;
+  /**
+   * Set ONLY for venue-scoped roles (Customer Relationship Manager): the venues
+   * they own. A viewer with this set sees their own leads plus leads at these
+   * venues, and nothing else — never "all", never a sales team's leads.
+   * Undefined/null = not venue-scoped (every other role, unchanged).
+   */
+  venueIds?: string[] | null;
 }
 
 export interface LeadListFilters {
@@ -125,7 +134,17 @@ export function canSeeAllLeads(role: string): boolean {
  * team's, never Unsorted. Every single-lead loader uses this, so a rep can't
  * open a lead outside that by typing its id. Refusals answer "not found".
  */
-export function canViewLead(viewer: LeadViewer, lead: { assignedToId: string | null; salesTeam?: string | null }): boolean {
+export function canViewLead(
+  viewer: LeadViewer,
+  lead: { assignedToId: string | null; salesTeam?: string | null; preferredVenueId?: string | null },
+): boolean {
+  if (viewer.venueIds) {
+    // Venue-scoped (CRM): own leads, or a lead whose preferred venue is theirs.
+    // A lead at their venue only through a quotation/booking needs the DB —
+    // use canViewLeadAsync (lead-viewer.ts); this sync check fails closed.
+    if (lead.assignedToId && lead.assignedToId === viewer.id) return true;
+    return !!lead.preferredVenueId && viewer.venueIds.includes(lead.preferredVenueId);
+  }
   if (canSeeAllLeads(viewer.role)) return true;
   if (lead.assignedToId && lead.assignedToId === viewer.id) return true;
   return !!viewer.salesTeam && !!lead.salesTeam && lead.salesTeam === viewer.salesTeam;
@@ -179,6 +198,22 @@ export function buildLeadListWhere(
 } {
   // Exclude soft-deleted records by default
   const where: Record<string, unknown> = { deletedAt: null };
+
+  // ---- Venue scoping (Customer Relationship Manager) ----
+  // Checked before anything else: a venue-scoped viewer gets "mine" or
+  // "venue" and nothing wider, whatever the client asked for or whatever
+  // permissions a Settings override might add.
+  if (viewer.venueIds) {
+    const venueScope: LeadScope = filters?.scope === "mine" ? "mine" : "venue";
+    const scoped = buildLeadListWhere({ ...filters, scope: "mine", team: undefined }, { id: viewer.id, role: "" });
+    const w = scoped.where;
+    if (venueScope === "venue") {
+      delete w.assignedToId;
+      const and = Array.isArray(w.AND) ? (w.AND as unknown[]) : w.AND ? [w.AND] : [];
+      w.AND = [...and, leadScopeWhere({ scoped: true, venueIds: viewer.venueIds, userId: viewer.id })];
+    }
+    return { where: w, scope: venueScope, canViewAll: false, viewerTeam: null, teamFilter: null };
+  }
 
   // ---- Ownership scoping (server-authoritative) ----
   const canViewAll = canSeeAllLeads(viewer.role);
@@ -326,6 +361,7 @@ export function buildLeadListWhere(
  * unfiltered view those screens always had.
  */
 export function resolveTeamView(viewer: LeadViewer, requested?: string | null): string | null {
+  if (viewer.venueIds) return null;
   if (canSeeAllLeads(viewer.role)) {
     return requested === UNSORTED || isSalesTeam(requested) ? requested : null;
   }

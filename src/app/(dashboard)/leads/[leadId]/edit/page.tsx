@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { prisma } from "@/lib/prisma";
+import { auth } from "@/../auth";
+import { leadFormOptions } from "@/lib/crm-venue-leads/pickers";
 import { getLead } from "@/actions/lead.actions";
 import { PencilIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -19,37 +20,19 @@ interface EditLeadPageProps {
 export default async function EditLeadPage({ params }: EditLeadPageProps) {
   const { leadId } = await params;
 
-  const [leadResult, contacts, venues, users] = await Promise.all([
-    getLead(leadId),
-    prisma.contact.findMany({
-      where: { deletedAt: null, isActive: true },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        phone: true,
-      },
-      orderBy: { firstName: "asc" },
-    }),
-    prisma.venue.findMany({
-      where: { isActive: true },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
-    prisma.user.findMany({
-      where: {
-        isActive: true,
-        role: { in: ["SALES_EXEC", "SALES_HEAD", "EVENT_COORDINATOR", "ADMIN", "SUPER_ADMIN"] },
-      },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
-  ]);
+  const [leadResult, session] = await Promise.all([getLead(leadId), auth()]);
 
   if (!leadResult.success || !leadResult.data) {
     notFound();
   }
+
+  // Pickers. CRM venue scope: a Customer Relationship Manager is offered
+  // only their venues' contacts and venues (plus this lead's own); every other
+  // role gets the same lists as before.
+  const { contacts, venues, users } = await leadFormOptions(session?.user, {
+    contactId: leadResult.data.contact?.id ?? null,
+    venueId: leadResult.data.preferredVenueId ?? null,
+  });
 
   const lead = leadResult.data;
 

@@ -21,6 +21,7 @@ import { hasPermission } from "@/lib/permissions";
 import { computeOperationReadiness } from "@/lib/ops/state-machine";
 import { logActivity } from "@/lib/activity-logger";
 import { revalidatePath } from "next/cache";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -50,7 +51,8 @@ export async function getEventSignOff(bookingId: string): Promise<Result<SignOff
     where: { bookingId },
     select: { id: true, signedOffAt: true, signedOffBy: { select: { name: true } } },
   });
-  if (!op) return { success: false, error: "No operation for this booking yet." };
+  // CRM venue scope
+  if (!op || (await bookingOutOfScope(user, bookingId))) return { success: false, error: "No operation for this booking yet." };
 
   const readiness = await computeOperationReadiness(op.id);
   const blockingGates = readiness ? readiness.gates.filter((g) => g.required && !g.ready).map((g) => g.label) : [];
@@ -80,7 +82,8 @@ export async function signOffEventReadiness(bookingId: string, note?: string): P
     where: { bookingId },
     select: { id: true, signedOffAt: true },
   });
-  if (!op) return { success: false, error: "No operation for this booking yet." };
+  // CRM venue scope
+  if (!op || (await bookingOutOfScope(user, bookingId))) return { success: false, error: "No operation for this booking yet." };
   if (op.signedOffAt) return { success: false, error: "This event is already signed off." };
 
   const isSuper = user.role === "SUPER_ADMIN";
@@ -118,7 +121,8 @@ export async function revokeEventSignOff(bookingId: string): Promise<Result<{ re
     return { success: false, error: "You don't have permission to change sign-off." };
 
   const op = await prisma.eventOperation.findUnique({ where: { bookingId }, select: { id: true } });
-  if (!op) return { success: false, error: "No operation for this booking yet." };
+  // CRM venue scope
+  if (!op || (await bookingOutOfScope(user, bookingId))) return { success: false, error: "No operation for this booking yet." };
 
   await prisma.eventOperation.update({ where: { id: op.id }, data: { signedOffAt: null, signedOffById: null } });
   await logActivity({

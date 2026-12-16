@@ -3,6 +3,8 @@
 import { auth } from "@/../auth";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { leadOrContactPlainScope, parentInScope } from "@/lib/crm-venue-leads/ids";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-logger";
 import {
@@ -87,15 +89,19 @@ export async function getCatalogSessions(
     if (stage) where.stage = stage;
     if (eventType) where.selectedEventType = eventType;
     if (search) where.phone = { contains: search.replace(/[\s\-()+]/g, "") };
+    // CRM venue scope: only sessions on a lead / contact they may see; others
+    // keep the exact same query.
+    const crmScope = await leadOrContactPlainScope(await venueScopeFor(session.user));
+    const scopedWhere = crmScope ? { AND: [where, crmScope] } : where;
 
     const [rows, total] = await Promise.all([
       prisma.whatsAppCatalogSession.findMany({
-        where,
+        where: scopedWhere,
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * limit,
         take: limit,
       }),
-      prisma.whatsAppCatalogSession.count({ where }),
+      prisma.whatsAppCatalogSession.count({ where: scopedWhere }),
     ]);
 
     // Resolve contact names in one batch (plain ref → Contact.id).
@@ -149,8 +155,11 @@ export async function getCatalogStats(): Promise<Result<CatalogStats>> {
       return { success: false, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: only sessions on a lead / contact they may see.
+    const crmScope = await leadOrContactPlainScope(await venueScopeFor(session.user));
     const grouped = await prisma.whatsAppCatalogSession.groupBy({
       by: ["stage"],
+      where: crmScope ?? undefined,
       _count: { _all: true },
     });
     const countOf = (s: Stage) =>
@@ -260,6 +269,11 @@ export async function resendCatalogPrompt(
       orderBy: { createdAt: "desc" },
       select: { id: true, contactId: true, leadId: true },
     });
+    // CRM venue scope: only a number already tied to a lead / contact they may
+    // see (no-op for other roles).
+    if (!(await parentInScope(await venueScopeFor(session.user), { leadId: existing?.leadId, contactId: existing?.contactId }))) {
+      return { success: false, error: "Contact not found" };
+    }
 
     // Clear the prompt window so the engine treats this as a fresh prompt:
     // bump promptedAt back so the within-window guard fails, and reset stage.

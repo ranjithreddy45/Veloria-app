@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { generateSuggestions } from "@/lib/ai/suggestions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { clientIpOfHeaders } from "@/lib/hr/geo";
@@ -25,7 +26,8 @@ export async function GET(request: Request) {
 
     // Permission check
     const role = (session.user as { role?: string }).role ?? "";
-    if (!hasPermission(role, "ai:use")) {
+    // CRM venue scope: AI tools read company-wide data, so a venue-scoped role is refused.
+    if (!hasPermission(role, "ai:use") || isVenueScopedRole(role)) {
       return NextResponse.json(
         { error: "Insufficient permissions" },
         { status: 403 }

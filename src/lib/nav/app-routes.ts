@@ -368,6 +368,7 @@ export const APP_ROUTES: readonly string[] = [
   "/settings/system-health",
   "/settings/trash",
   "/settings/users",
+  "/settings/venue-crm",
   "/settings/venue-owners",
   "/settings/venues",
   "/settings/webforms",

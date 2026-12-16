@@ -140,13 +140,14 @@ export function ConciergeInbox({
   React.useEffect(() => {
     if (!canReply) return;
     let cancelled = false;
-    getConciergeAssignees().then((res) => {
+    // The selected thread adds its venue's Customer Relationship Manager.
+    getConciergeAssignees(selectedId ? { threadId: selectedId } : undefined).then((res) => {
       if (!cancelled && res.success) setAssignees(res.data);
     });
     return () => {
       cancelled = true;
     };
-  }, [canReply]);
+  }, [canReply, selectedId]);
 
   React.useEffect(() => {
     const timer = window.setInterval(() => {

@@ -5,6 +5,9 @@ import { PlusIcon, Sparkles as SparklesIcon, FilterX as FilterXIcon } from "luci
 import { getLeads, getLeadOccasionOptions, getLeadStats, getTestLeadsCount, getUnassignedLeadsCount, type LeadListFilters } from "@/actions/lead.actions";
 import { getVenues } from "@/actions/booking.actions";
 import { auth } from "@/../auth";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { isVenueScopedRole } from "@/lib/roles";
+import { clampVenueFilter } from "@/lib/crm-venue-leads/guards";
 import { hasPermission } from "@/lib/permissions";
 import { visibleActions } from "@/lib/permission-claims";
 import { PageHeader } from "@/components/layout/page-header";
@@ -40,6 +43,12 @@ export default async function LeadsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const sp = await searchParams;
+  const session = await auth();
+  // CRM venue scope: a ?venue outside a Customer Relationship Manager's venues
+  // narrows to nothing (getLeads also ANDs the scope; this is defence in depth).
+  // Every other role keeps the raw URL value, exactly as before.
+  const venueScope = await venueScopeFor(session?.user);
+  const rawVenue = first(sp.venue);
 
   // Filter/scope input straight from the URL. Every value is re-validated
   // server-side in getLeads — including `scope`, which is downgraded to "mine"
@@ -55,7 +64,7 @@ export default async function LeadsPage({
     // A manager's team switcher (WEDDING / CORPORATE / SOCIAL / UNSORTED).
     team: first(sp.team),
     status: first(sp.status),
-    venueId: first(sp.venue),
+    venueId: venueScope.scoped ? clampVenueFilter(venueScope, rawVenue) : rawVenue,
     area: first(sp.area),
     quality: first(sp.quality),
     eventFrom: first(sp.eventFrom),
@@ -71,7 +80,7 @@ export default async function LeadsPage({
 
   // Ceiling lets the client-side table page through records without the
   // default-50 cutoff, while keeping the payload far lighter than 1000.
-  const [result, statsResult, orgStatsResult, testCountResult, unassignedResult, venuesResult, occasionsResult, session, stranded] =
+  const [result, statsResult, orgStatsResult, testCountResult, unassignedResult, venuesResult, occasionsResult, stranded] =
     await Promise.all([
       // `?sort=cold` is the follow-up worklist: least-recently-touched first,
       // never-touched at the very top. Anything else falls through to the
@@ -92,7 +101,6 @@ export default async function LeadsPage({
       getUnassignedLeadsCount(),
       getVenues({ activeOnly: true }),
       getLeadOccasionOptions(filters),
-      auth(),
       // Leads still owned by deactivated staff (leads:assign only; fails closed).
       getStrandedLeads(),
     ]);
@@ -268,6 +276,7 @@ export default async function LeadsPage({
         canViewAll={canViewAll}
         scope={scope}
         viewerTeam={viewerTeam}
+        isVenueViewer={isVenueScopedRole(session?.user?.role)}
         teamFilter={teamFilter}
         venues={venues}
         unassignedCount={unassignedCount}

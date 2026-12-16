@@ -27,6 +27,7 @@ import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import { formatWhatsAppFailure } from "@/lib/whatsapp/failure-reason";
 import { captureLeadFromExternal, getSystemUserId } from "@/lib/lead-capture";
 import { evaluateAssignmentRules } from "@/lib/assignment/evaluate";
+import { crmUserIdsForVenue } from "@/lib/crm-venue/scope";
 import type { SiteVisitKind } from "@prisma/client";
 import {
   SITE_VISIT_DEFAULT_DURATION_MIN,
@@ -284,6 +285,28 @@ export async function createSiteVisitBooking(
         });
       } catch (e) {
         console.error("[SITE_VISIT_NOTIFY_ERROR]", e);
+      }
+    }
+
+    // (7b) CRM venue scope: tell the venue's Customer Relationship Manager(s)
+    // about a visit booked at their venue. Additive only — routing above is
+    // unchanged; a venue without a CRM notifies nobody extra.
+    if (venueId) {
+      try {
+        const crmIds = (await crmUserIdsForVenue(venueId)).filter((id) => id !== hostRepId);
+        for (const crmId of crmIds) {
+          await notifyAwait({
+            userId: crmId,
+            type: "TASK_ASSIGNED",
+            title: `New ${kindLabel.toLowerCase()} at ${venueName ?? "your venue"}`,
+            message: `${name} requested a ${kindLabel.toLowerCase()} on ${dateLabel} at ${timeLabel}${
+              venueName ? ` · ${venueName}` : ""
+            }.`,
+            actionUrl: "/site-visits",
+          });
+        }
+      } catch (e) {
+        console.error("[SITE_VISIT_CRM_NOTIFY_ERROR]", e);
       }
     }
 

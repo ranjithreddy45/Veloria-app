@@ -4,6 +4,7 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Per-Event Financial Control
@@ -88,7 +89,8 @@ export async function getEventOpsFinancials(
       where: { id: bookingId },
       select: { id: true, totalAmount: true },
     });
-    if (!booking) {
+    // CRM venue scope
+    if (!booking || (await bookingOutOfScope(session.user, booking.id))) {
       return { success: false, error: "Booking not found" };
     }
 

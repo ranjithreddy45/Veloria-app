@@ -3,7 +3,7 @@
 import { auth } from "@/../auth";
 import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 import { hasPermission } from "@/lib/permissions";
-import { isStaffRole } from "@/lib/roles";
+import { isStaffRole, isVenueScopedRole } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { serialize, type Serialized } from "@/lib/utils";
 import { COLLECTIBLE_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
@@ -212,6 +212,10 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
 
   const role = (session.user as { role?: string }).role ?? "";
   if (!hasPermission(role, "dashboard:read")) return null;
+  // CRM venue scope: this is the company-wide dashboard (cash, bookings,
+  // overdue invoices across every venue). A venue-scoped CRM has its own
+  // venue home and must not reach these figures by calling the action.
+  if (isVenueScopedRole(role)) return null;
 
   const userName = session.user.name ?? "Team Member";
   const now = new Date();
@@ -781,6 +785,9 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
 export async function getHallOccupancyForDate(dateISO: string) {
   const session = await auth();
   if (!session?.user?.id) return { success: false, error: "Unauthorized" };
+  // CRM venue scope: every venue's slots with event names. Company-wide
+  // dashboard data, refused for a venue-scoped CRM.
+  if (isVenueScopedRole(session.user.role)) return { success: false, error: "Unauthorized" };
 
   const availabilityGridRes = await getAvailabilityGrid(dateISO);
   if (!availabilityGridRes.success) {
@@ -813,6 +820,8 @@ export async function getEventsForDate(dateISO: string) {
   if (!isStaffRole(role) || !hasPermission(role, "dashboard:read")) {
     return { success: false, error: "Unauthorized" };
   }
+  // CRM venue scope: the company dashboard's event list, every venue.
+  if (isVenueScopedRole(role)) return { success: false, error: "Unauthorized" };
 
   const parts = dateISO.split("-").map(Number);
   const yyyy = parts[0] || new Date().getFullYear();

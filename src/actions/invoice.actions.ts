@@ -5,7 +5,20 @@ import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { invoiceSchema, type InvoiceInput } from "@/schemas/invoice.schema";
-import type { InvoiceStatus } from "@prisma/client";
+import type { InvoiceStatus, Prisma } from "@prisma/client";
+// CRM venue scope: a no-op for every role except CUSTOMER_RELATIONSHIP_MANAGER.
+import {
+  bookingInScope,
+  bookingScopeWhere,
+  contactInScope,
+  contactScopeWhere,
+  invoiceInScope,
+  invoiceScopeWhere,
+  paymentScopeWhere,
+  quotationInScope,
+  venueScopeFor,
+} from "@/lib/crm-venue/scope";
+import { OUT_OF_SCOPE_VENUE, withScope } from "@/lib/crm-venue-sales/guards";
 import { serialize, formatINR } from "@/lib/utils";
 import { calculateInvoiceTotals } from "@/lib/invoice-calc";
 import { logActivity } from "@/lib/activity-logger";
@@ -113,9 +126,12 @@ export async function getInvoices(params?: {
       where.contactId = params.contactId;
     }
 
+    // CRM venue scope: only invoices tied to the CRM's venues.
+    const scopedWhere = withScope<Prisma.InvoiceWhereInput>(where, await invoiceScopeWhere(await venueScopeFor(session.user)));
+
     const [invoices, total] = await Promise.all([
       prisma.invoice.findMany({
-        where,
+        where: scopedWhere,
         include: {
           contact: {
             select: {
@@ -142,7 +158,7 @@ export async function getInvoices(params?: {
         skip,
         take: limit,
       }),
-      prisma.invoice.count({ where }),
+      prisma.invoice.count({ where: scopedWhere }),
     ]);
 
     return {
@@ -204,6 +220,10 @@ export async function getInvoice(id: string) {
     if (!invoice) {
       return { success: false as const, error: "Invoice not found" };
     }
+    // CRM venue scope.
+    if (!(await invoiceInScope(await venueScopeFor(session.user), invoice.id))) {
+      return { success: false as const, error: "Invoice not found" };
+    }
 
     return { success: true as const, data: serialize(invoice) };
   } catch (error) {
@@ -216,7 +236,12 @@ export async function getInvoice(id: string) {
 // Create Invoice
 // ============================================================
 
-export async function createInvoice(data: InvoiceInput) {
+export async function createInvoice(
+  data: InvoiceInput,
+  // CRM venue scope only: the quotation a booking-less advance invoice is raised
+  // from (createBookingInvoiceFromQuotation). Ignored for every other role.
+  scopeOpts?: { salesQuotationId?: string }
+) {
   try {
     const session = await auth();
     if (!session?.user?.id) {
@@ -237,6 +262,27 @@ export async function createInvoice(data: InvoiceInput) {
     }
 
     const invoiceData = parsed.data;
+
+    // CRM venue scope: a CRM bills only a booking at its venues, or the advance
+    // of a quotation at its venues (stamped on the invoice so it stays in scope).
+    const scope = await venueScopeFor(session.user);
+    let scopedQuotationId: string | undefined;
+    if (scope.scoped) {
+      if (invoiceData.bookingId) {
+        if (!(await bookingInScope(scope, invoiceData.bookingId))) {
+          return { success: false as const, error: OUT_OF_SCOPE_VENUE };
+        }
+      } else if (scopeOpts?.salesQuotationId && (await quotationInScope(scope, scopeOpts.salesQuotationId))) {
+        scopedQuotationId = scopeOpts.salesQuotationId;
+      } else {
+        return { success: false as const, error: "Pick a booking at one of your venues." };
+      }
+      // Only bill a customer it can already see (an out-of-scope contact on
+      // its own booking would pull that customer's record into its scope).
+      if (!(await contactInScope(scope, invoiceData.contactId))) {
+        return { success: false as const, error: "Contact not found" };
+      }
+    }
 
     // Single source of truth for all money math (see lib/invoice-calc.ts)
     const calc = calculateInvoiceTotals({
@@ -272,6 +318,7 @@ export async function createInvoice(data: InvoiceInput) {
         placeOfSupply: invoiceData.placeOfSupply || null,
         contactId: invoiceData.contactId,
         bookingId: invoiceData.bookingId || null,
+        ...(scopedQuotationId ? { salesQuotationId: scopedQuotationId } : {}),
         createdById: session.user.id,
         lineItems: {
           create: calc.lineItems,
@@ -329,10 +376,24 @@ export async function updateInvoice(id: string, data: InvoiceInput) {
 
     const existing = await prisma.invoice.findUnique({
       where: { id },
-      select: { status: true, paidAmount: true, createdById: true },
+      select: { status: true, paidAmount: true, createdById: true, bookingId: true, contactId: true },
     });
     if (!existing) {
       return { success: false as const, error: "Invoice not found" };
+    }
+    // CRM venue scope: its own venues' invoices, kept on one of its bookings.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      if (!(await invoiceInScope(scope, id))) {
+        return { success: false as const, error: "Invoice not found" };
+      }
+      const nextBookingId = parsed.data.bookingId || null;
+      if (nextBookingId ? !(await bookingInScope(scope, nextBookingId)) : !!existing.bookingId) {
+        return { success: false as const, error: OUT_OF_SCOPE_VENUE };
+      }
+      if (parsed.data.contactId !== existing.contactId && !(await contactInScope(scope, parsed.data.contactId))) {
+        return { success: false as const, error: "Contact not found" };
+      }
     }
 
     if (existing.status !== "DRAFT") {
@@ -436,6 +497,10 @@ export async function deleteInvoice(id: string) {
     if (!existing) {
       return { success: false as const, error: "Invoice not found" };
     }
+    // CRM venue scope.
+    if (!(await invoiceInScope(await venueScopeFor(session.user), id))) {
+      return { success: false as const, error: "Invoice not found" };
+    }
 
     if (existing.status !== "DRAFT") {
       return {
@@ -482,6 +547,10 @@ export async function sendInvoice(id: string) {
     });
 
     if (!existing) {
+      return { success: false as const, error: "Invoice not found" };
+    }
+    // CRM venue scope.
+    if (!(await invoiceInScope(await venueScopeFor(session.user), id))) {
       return { success: false as const, error: "Invoice not found" };
     }
 
@@ -632,6 +701,10 @@ export async function createInstallmentPlan(
     if (!invoice) {
       return { success: false as const, error: "Invoice not found" };
     }
+    // CRM venue scope.
+    if (!(await invoiceInScope(await venueScopeFor(session.user), invoiceId))) {
+      return { success: false as const, error: "Invoice not found" };
+    }
 
     // Don't (re)build a plan for an invoice that's settled or dead.
     if (invoice.status === "PAID" || invoice.status === "CANCELLED") {
@@ -712,18 +785,23 @@ export async function getInvoiceListTotals() {
     if (!hasPermission(session.user.role, "invoices:read")) {
       return { success: false as const, error: "Insufficient permissions" };
     }
+    // CRM venue scope: totals over the CRM's venues only ({} otherwise).
+    const sw = await invoiceScopeWhere(await venueScopeFor(session.user));
+    const scoped = (where: Prisma.InvoiceWhereInput) => withScope(where, sw);
     const [billed, outstanding, paid, overdueCount] = await Promise.all([
       prisma.invoice.aggregate({
         _sum: { totalAmount: true },
         _count: { _all: true },
-        where: { status: { notIn: [...NOT_ISSUED_INVOICE_STATUSES] } },
+        where: scoped({ status: { notIn: [...NOT_ISSUED_INVOICE_STATUSES] } }),
       }),
       prisma.invoice.aggregate({
         _sum: { balanceDue: true },
-        where: { status: { in: [...COLLECTIBLE_INVOICE_STATUSES] } },
+        where: scoped({ status: { in: [...COLLECTIBLE_INVOICE_STATUSES] } }),
       }),
-      prisma.invoice.aggregate({ _sum: { paidAmount: true } }),
-      prisma.invoice.count({ where: { status: "OVERDUE" } }),
+      Object.keys(sw).length
+        ? prisma.invoice.aggregate({ _sum: { paidAmount: true }, where: sw })
+        : prisma.invoice.aggregate({ _sum: { paidAmount: true } }),
+      prisma.invoice.count({ where: scoped({ status: "OVERDUE" }) }),
     ]);
     return {
       success: true as const,
@@ -756,6 +834,10 @@ export async function getInvoiceStats() {
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
 
+    // CRM venue scope: every figure over the CRM's venues only ({} otherwise).
+    const scope = await venueScopeFor(session.user);
+    const [isw, psw] = await Promise.all([invoiceScopeWhere(scope), paymentScopeWhere(scope)]);
+
     const [outstandingResult, overdueResult, collectedResult] =
       await Promise.all([
         // Total outstanding: balance due on the invoices customers still OWE, by
@@ -763,24 +845,24 @@ export async function getInvoiceStats() {
         // OVERDUE). Never a draft, paid, cancelled or refunded invoice.
         prisma.invoice.aggregate({
           _sum: { balanceDue: true },
-          where: {
+          where: withScope<Prisma.InvoiceWhereInput>({
             status: { in: [...COLLECTIBLE_INVOICE_STATUSES] },
-          },
+          }, isw),
         }),
         // Overdue amount: owed and past due. markOverdue and the daily
         // invoice-due job move a SENT or PARTIALLY_PAID invoice past its due
         // date to OVERDUE; getPaymentStats counts the same status.
         prisma.invoice.aggregate({
           _sum: { balanceDue: true },
-          where: { status: "OVERDUE" },
+          where: withScope<Prisma.InvoiceWhereInput>({ status: "OVERDUE" }, isw),
         }),
         // Collected this month
         prisma.payment.aggregate({
           _sum: { amount: true },
-          where: {
+          where: withScope<Prisma.PaymentWhereInput>({
             status: "COMPLETED",
             paidAt: { gte: monthStart, lte: monthEnd },
-          },
+          }, psw),
         }),
       ]);
 
@@ -813,8 +895,12 @@ export async function getContacts() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: only contacts tied to the CRM's venues.
     const contacts = await prisma.contact.findMany({
-      where: { deletedAt: null, isActive: true },
+      where: withScope<Prisma.ContactWhereInput>(
+        { deletedAt: null, isActive: true },
+        contactScopeWhere(await venueScopeFor(session.user)),
+      ),
       select: {
         id: true,
         firstName: true,
@@ -861,8 +947,9 @@ export async function getBookingsForInvoice(contactId?: string) {
       where.contactId = contactId;
     }
 
+    // CRM venue scope: only bookings at the CRM's venues.
     const bookings = await prisma.booking.findMany({
-      where,
+      where: withScope<Prisma.BookingWhereInput>(where, bookingScopeWhere(await venueScopeFor(session.user))),
       select: {
         id: true,
         bookingNumber: true,
@@ -909,6 +996,10 @@ export async function adjustInvoiceAmounts(
       select: { status: true, totalAmount: true, paidAmount: true, notes: true, invoiceNumber: true },
     });
     if (!inv) return { success: false as const, error: "Invoice not found" };
+    // CRM venue scope (invoices:update is not a CRM permission today).
+    if (!(await invoiceInScope(await venueScopeFor(session.user), id))) {
+      return { success: false as const, error: "Invoice not found" };
+    }
     if (inv.status === "CANCELLED")
       return { success: false as const, error: "A cancelled invoice can't be adjusted." };
 

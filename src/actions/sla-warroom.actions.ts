@@ -17,6 +17,7 @@ import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { stampLeadResponded } from "@/lib/lead-pipeline";
+import { venueScopeFor, leadInScope, leadScopeWhere } from "@/lib/crm-venue/scope";
 import {
   resolveOpenEscalations,
   resolveOpenEscalationsForContact,
@@ -105,9 +106,13 @@ export async function getSlaWarRoomBoard(): Promise<Result<WarRoomBoard>> {
     const now = new Date();
     const warnWindowMs = SLA_WARN_MINUTES * 60_000;
 
+    // CRM venue scope: only leads they can see ({} for other roles).
+    const scope = await venueScopeFor(session.user);
+
     // Every open, unanswered lead with the SLA clock running.
     const leads = await prisma.lead.findMany({
       where: {
+        ...(scope.scoped ? { AND: [leadScopeWhere(scope)] } : {}),
         deletedAt: null,
         status: { in: SLA_WATCHED_STATUSES },
         firstRespondedAt: null,
@@ -271,7 +276,8 @@ export async function resolveSlaLead(
       where: { id: leadId, deletedAt: null },
       select: { id: true, contactId: true },
     });
-    if (!lead) {
+    // CRM venue scope: only a lead they can see (no-op for other roles).
+    if (!lead || !(await leadInScope(await venueScopeFor(session.user), leadId))) {
       return { success: false as const, error: "Lead not found" };
     }
 

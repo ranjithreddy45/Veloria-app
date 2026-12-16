@@ -23,10 +23,14 @@ import {
   isValidHoldHours,
 } from "@/lib/holds/hold-extension";
 import { revalidatePath } from "next/cache";
+// CRM venue scope: a no-op for every role except CUSTOMER_RELATIONSHIP_MANAGER.
+import { bookingInScope, bookingScopeWhere, contactInScope, leadScopeWhere, venueInScope, venueScopeFor } from "@/lib/crm-venue/scope";
+import { extraCrmRecipients } from "@/lib/crm/venue-scope";
+import { OUT_OF_SCOPE_VENUE, resolveScopedVenue, scopedVenueFilter, withScope } from "@/lib/crm-venue-sales/guards";
 
 import { ensureVenueSlabs } from "@/lib/sales/venue-tax";
 import { bookingSchema, type BookingInput } from "@/schemas/booking.schema";
-import type { BookingStatus, TimeSlot } from "@prisma/client";
+import type { BookingStatus, Prisma, TimeSlot } from "@prisma/client";
 import { serialize, formatINR } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { advanceRefusal, checkAdvance } from "@/lib/sales/advance-gate";
@@ -106,7 +110,11 @@ export async function getBookings(params?: {
       where.status = params.status;
     }
 
-    if (params?.venueId) {
+    // CRM venue scope: the venue filter stays inside the CRM's own venues.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      where.venueId = scopedVenueFilter(scope, params?.venueId);
+    } else if (params?.venueId) {
       where.venueId = params.venueId;
     }
 
@@ -202,6 +210,11 @@ export async function getBookingStats() {
     ];
     const pipelineStatuses: BookingStatus[] = ["HOLD", "TENTATIVE"];
 
+    // CRM venue scope: every tile counts only the CRM's own venues ({} otherwise).
+    const scope = await venueScopeFor(session.user);
+    const sw = bookingScopeWhere(scope);
+    const scoped = (where: Prisma.BookingWhereInput) => withScope(where, sw);
+
     const [
       total,
       confirmedCount,
@@ -210,21 +223,21 @@ export async function getBookingStats() {
       confirmedRevenueAgg,
       holdsValueAgg,
     ] = await Promise.all([
-      prisma.booking.count(),
-      prisma.booking.count({ where: { status: "CONFIRMED" } }),
-      prisma.booking.count({ where: { status: { in: pipelineStatuses } } }),
+      scope.scoped ? prisma.booking.count({ where: sw }) : prisma.booking.count(),
+      prisma.booking.count({ where: scoped({ status: "CONFIRMED" }) }),
+      prisma.booking.count({ where: scoped({ status: { in: pipelineStatuses } }) }),
       prisma.booking.count({
-        where: {
+        where: scoped({
           date: { gte: monthStart, lt: nextMonthStart },
           status: { not: "CANCELLED" },
-        },
+        }),
       }),
       prisma.booking.aggregate({
-        where: { status: { in: confirmedRevenueStatuses } },
+        where: scoped({ status: { in: confirmedRevenueStatuses } }),
         _sum: { totalAmount: true },
       }),
       prisma.booking.aggregate({
-        where: { status: { in: pipelineStatuses } },
+        where: scoped({ status: { in: pipelineStatuses } }),
         _sum: { totalAmount: true },
       }),
     ]);
@@ -298,6 +311,10 @@ export async function getBooking(id: string) {
     if (!booking) {
       return { success: false as const, error: "Booking not found" };
     }
+    // CRM venue scope: another venue's booking reads as not found.
+    if (!venueInScope(await venueScopeFor(session.user), booking.venueId)) {
+      return { success: false as const, error: "Booking not found" };
+    }
 
     return { success: true as const, data: serialize(booking) };
   } catch (error) {
@@ -325,6 +342,11 @@ export async function checkAvailability(
 
     if (!hasPermission(session.user.role, "bookings:read")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    // CRM venue scope: no availability (or clashing customer names) for other venues.
+    if (!venueInScope(await venueScopeFor(session.user), venueId)) {
+      return { success: false as const, error: OUT_OF_SCOPE_VENUE };
     }
 
     // Match by UTC day range (not local-midnight equality) — see utcDayRange.
@@ -445,6 +467,18 @@ export async function createBooking(data: BookingInput) {
     }
 
     const bookingData = parsed.data;
+
+    // CRM venue scope: a CRM books only at its own venues, and only for a
+    // customer it can already see. Booking an out-of-scope contact at its own
+    // venue would otherwise pull that customer's whole record into its scope.
+    const createScope = await venueScopeFor(session.user);
+    const venueCheck = resolveScopedVenue(createScope, bookingData.venueId, { required: true });
+    if (!venueCheck.ok) {
+      return { success: false as const, error: venueCheck.error };
+    }
+    if (createScope.scoped && !(await contactInScope(createScope, bookingData.contactId))) {
+      return { success: false as const, error: "Contact not found" };
+    }
 
     // Fast pre-check for a friendly message (not authoritative on its own).
     const availability = await checkAvailability(
@@ -700,6 +734,21 @@ export async function updateBooking(id: string, data: BookingInput) {
     if (!existing) {
       return { success: false as const, error: "Booking not found" };
     }
+    // CRM venue scope: only its own venues' bookings, and never moved to another venue.
+    const updateScope = await venueScopeFor(session.user);
+    if (!venueInScope(updateScope, existing.venueId)) {
+      return { success: false as const, error: "Booking not found" };
+    }
+    if (!venueInScope(updateScope, parsed.data.venueId)) {
+      return { success: false as const, error: OUT_OF_SCOPE_VENUE };
+    }
+    if (
+      updateScope.scoped &&
+      parsed.data.contactId !== existing.contactId &&
+      !(await contactInScope(updateScope, parsed.data.contactId))
+    ) {
+      return { success: false as const, error: "Contact not found" };
+    }
 
     // A cancelled or completed booking is terminal — editing it could silently
     // re-activate it and re-occupy a slot that's since been freed/rebooked.
@@ -857,6 +906,10 @@ export async function completeBooking(
       },
     });
     if (!booking) return { success: false, error: "Booking not found" };
+    // CRM venue scope.
+    if (!(await bookingInScope(await venueScopeFor(session.user), id))) {
+      return { success: false, error: "Booking not found" };
+    }
 
     // BEO is one-to-many on the booking (no singular relation) — fetch the latest.
     const beo = await prisma.beo.findFirst({
@@ -994,12 +1047,17 @@ export async function confirmBooking(id: string) {
         date: true,
         timeSlot: true,
         createdById: true,
+        venueId: true,
         contact: { select: { firstName: true, lastName: true, email: true, phone: true } },
         venue: { select: { name: true } },
         createdBy: { select: { name: true, email: true, phone: true } },
       },
     });
     if (!booking) {
+      return { success: false as const, error: "Booking not found" };
+    }
+    // CRM venue scope.
+    if (!(await bookingInScope(await venueScopeFor(session.user), id))) {
       return { success: false as const, error: "Booking not found" };
     }
 
@@ -1044,7 +1102,7 @@ export async function confirmBooking(id: string) {
     // it, this sees count 0 and bails BEFORE any side effects.
     const confirmed = await prisma.booking.updateMany({
       where: { id, status: { in: ["HOLD", "TENTATIVE"] } },
-      data: { status: "CONFIRMED" },
+      data: { status: "CONFIRMED", confirmedAt: new Date() },
     });
     if (confirmed.count === 0) {
       return { success: false as const, error: "Booking could not be confirmed (status changed)" };
@@ -1082,6 +1140,19 @@ export async function confirmBooking(id: string) {
           type: "BOOKING_CREATED",
           title: "Slot confirmed",
           message: `${booking.bookingNumber} (${booking.eventName}) is now CONFIRMED for ${dateStr}, ${slot}.`,
+          actionUrl: `/bookings/${id}`,
+        });
+      }
+
+      // CRM venue scope: the venue's own CRM takes over the event too, the same
+      // way maybeConfirmBookingOnPayment tells them (only that venue's CRM,
+      // never every CRM; deduped against the owner and whoever confirmed).
+      for (const crmId of await extraCrmRecipients(booking.venueId, [booking.createdById, session.user.id])) {
+        notify({
+          userId: crmId,
+          type: "BOOKING_CREATED",
+          title: "New confirmed booking for ops",
+          message: `${booking.bookingNumber} — ${name} on ${dateStr} (${slot}) at ${booking.venue?.name ?? "venue"}.`,
           actionUrl: `/bookings/${id}`,
         });
       }
@@ -1139,6 +1210,10 @@ export async function cancelBooking(id: string, reason?: string) {
 
     const existing = await prisma.booking.findUnique({ where: { id } });
     if (!existing) {
+      return { success: false as const, error: "Booking not found" };
+    }
+    // CRM venue scope.
+    if (!venueInScope(await venueScopeFor(session.user), existing.venueId)) {
       return { success: false as const, error: "Booking not found" };
     }
 
@@ -1240,6 +1315,10 @@ export async function placeHold(bookingId: string, expiresInHours: number = 48) 
       select: { id: true, bookingNumber: true, status: true, holdExpiresAt: true, venueId: true, date: true, timeSlot: true },
     });
     if (!existing) {
+      return { success: false as const, error: "Booking not found" };
+    }
+    // CRM venue scope.
+    if (!venueInScope(await venueScopeFor(session.user), existing.venueId)) {
       return { success: false as const, error: "Booking not found" };
     }
 
@@ -1369,6 +1448,10 @@ export async function releaseHold(bookingId: string) {
     if (!existing) {
       return { success: false as const, error: "Booking not found" };
     }
+    // CRM venue scope.
+    if (!venueInScope(await venueScopeFor(session.user), existing.venueId)) {
+      return { success: false as const, error: "Booking not found" };
+    }
 
     // Only a HOLD can be released. Releasing a CONFIRMED/COMPLETED/etc. booking
     // here would silently cancel a live booking.
@@ -1450,12 +1533,16 @@ export async function getBookingsForCalendar(
     const startDate = new Date(Date.UTC(year, month - 1, 1));
     const endDate = new Date(Date.UTC(year, month, 1) - 1);
 
+    // CRM venue scope: the calendar shows only the CRM's own venues.
+    const scope = await venueScopeFor(session.user);
+    const venueFilter = scope.scoped ? { venueId: scopedVenueFilter(scope, venueId) } : venueId ? { venueId } : {};
+
     const rows = await prisma.booking.findMany({
       where: {
         date: { gte: startDate, lte: endDate },
         // Exclude cancelled bookings to match the grid/heatmap occupancy view.
         status: { not: "CANCELLED" },
-        ...(venueId ? { venueId } : {}),
+        ...venueFilter,
       },
       select: {
         id: true,
@@ -1499,7 +1586,7 @@ export async function getBookingsForCalendar(
     const dateWindow = {
       date: { gte: startDate, lte: endDate },
       status: "CANCELLED" as const,
-      ...(venueId ? { venueId } : {}),
+      ...venueFilter,
     };
     const [cancelled, cancelledPaid] = await Promise.all([
       prisma.booking.count({ where: dateWindow }),
@@ -1553,14 +1640,20 @@ export async function getLeadsForCalendar(
     const startDate = new Date(Date.UTC(year, month - 1, 1));
     const endDate = new Date(Date.UTC(year, month, 1) - 1);
 
+    // CRM venue scope: only leads at the CRM's venues or assigned to them.
+    const leadScope = leadScopeWhere(await venueScopeFor(session.user));
+
     const leads = await prisma.lead.findMany({
-      where: {
-        eventDate: { gte: startDate, lte: endDate },
-        deletedAt: null,
-        // Open enquiries only — WON leads have converted to bookings, LOST are dead.
-        status: { notIn: ["WON", "LOST"] },
-        ...(venueId ? { preferredVenueId: venueId } : {}),
-      },
+      where: withScope<Prisma.LeadWhereInput>(
+        {
+          eventDate: { gte: startDate, lte: endDate },
+          deletedAt: null,
+          // Open enquiries only — WON leads have converted to bookings, LOST are dead.
+          status: { notIn: ["WON", "LOST"] },
+          ...(venueId ? { preferredVenueId: venueId } : {}),
+        },
+        leadScope,
+      ),
       select: {
         id: true,
         title: true,
@@ -1601,8 +1694,14 @@ export async function getVenues(opts?: { activeOnly?: boolean; includeTaxSlabs?:
     // separate halls) never appear in booking/quote/calendar pickers. Management
     // screens pass { activeOnly: false } to still see and manage inactive venues.
     const activeOnly = opts?.activeOnly ?? true;
+    // CRM venue scope: pickers list only the CRM's own venues.
+    const scope = await venueScopeFor(session.user);
     const venues = await prisma.venue.findMany({
-      where: activeOnly ? { isActive: true } : undefined,
+      where: scope.scoped
+        ? { id: { in: scope.venueIds }, ...(activeOnly ? { isActive: true } : {}) }
+        : activeOnly
+          ? { isActive: true }
+          : undefined,
       orderBy: { name: "asc" },
       include: {
         _count: { select: { bookings: true } },
@@ -1773,7 +1872,11 @@ export async function getBlackoutDates(params?: {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const where: any = {};
 
-    if (params?.venueId) {
+    // CRM venue scope: only the CRM's own venues' blackouts.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      where.venueId = scopedVenueFilter(scope, params?.venueId);
+    } else if (params?.venueId) {
       where.venueId = params.venueId;
     }
 
@@ -1822,6 +1925,10 @@ export async function createBlackoutDate(data: {
     if (!mayBlock) {
       return { success: false as const, error: "Insufficient permissions" };
     }
+    // CRM venue scope: a CRM blacks out only its own venues.
+    if (!venueInScope(await venueScopeFor(session.user), data.venueId)) {
+      return { success: false as const, error: OUT_OF_SCOPE_VENUE };
+    }
 
     // Pin to UTC midnight of the input's UTC calendar day so the stored
     // @db.Date day agrees with the availability scans (getUTCDate-bucketed) on
@@ -1865,6 +1972,14 @@ export async function deleteBlackoutDate(id: string) {
       hasPermission(session.user.role, "settings:venues");
     if (!mayBlock) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+    // CRM venue scope: a CRM lifts only its own venues' blackouts.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      const row = await prisma.blackoutDate.findUnique({ where: { id }, select: { venueId: true } });
+      if (!row || !venueInScope(scope, row.venueId)) {
+        return { success: false as const, error: OUT_OF_SCOPE_VENUE };
+      }
     }
 
     await prisma.blackoutDate.delete({ where: { id } });

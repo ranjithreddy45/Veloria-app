@@ -10,7 +10,10 @@ import {
   type ContractInput,
   type ContractTemplateInput,
 } from "@/schemas/contract.schema";
-import type { ContractStatus } from "@prisma/client";
+import type { ContractStatus, Prisma } from "@prisma/client";
+// CRM venue scope: a no-op for every role except CUSTOMER_RELATIONSHIP_MANAGER.
+import { bookingInScope, bookingScopeWhere, contactScopeWhere, venueScopeFor, type VenueScope } from "@/lib/crm-venue/scope";
+import { contractScopeWhere, OUT_OF_SCOPE_VENUE, withScope } from "@/lib/crm-venue-sales/guards";
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { notify } from "@/lib/notify";
@@ -74,9 +77,12 @@ export async function getContracts(params?: {
       where.contactId = params.contactId;
     }
 
+    // CRM venue scope: only contracts on bookings at the CRM's venues.
+    const scopedWhere = withScope<Prisma.ContractWhereInput>(where, contractScopeWhere(await venueScopeFor(session.user)));
+
     const [contracts, total] = await Promise.all([
       prisma.contract.findMany({
-        where,
+        where: scopedWhere,
         include: {
           contact: {
             select: {
@@ -108,7 +114,7 @@ export async function getContracts(params?: {
         skip,
         take: limit,
       }),
-      prisma.contract.count({ where }),
+      prisma.contract.count({ where: scopedWhere }),
     ]);
 
     return {
@@ -125,6 +131,14 @@ export async function getContracts(params?: {
     console.error("[GET_CONTRACTS_ERROR]", error);
     return { success: false as const, error: "Failed to fetch contracts" };
   }
+}
+
+// CRM venue scope: is this contract at one of the scope's venues? Always true,
+// with no query, for unscoped roles. A contract with no booking is outside.
+async function contractInScope(scope: VenueScope, contractId: string): Promise<boolean> {
+  if (!scope.scoped) return true;
+  const n = await prisma.contract.count({ where: { AND: [{ id: contractId }, contractScopeWhere(scope)] } });
+  return n > 0;
 }
 
 // ============================================================
@@ -176,6 +190,10 @@ export async function getContract(id: string) {
     if (!contract) {
       return { success: false as const, error: "Contract not found" };
     }
+    // CRM venue scope.
+    if (!(await contractInScope(await venueScopeFor(session.user), contract.id))) {
+      return { success: false as const, error: "Contract not found" };
+    }
 
     return { success: true as const, data: serialize(contract) };
   } catch (error) {
@@ -209,6 +227,13 @@ export async function createContract(data: ContractInput) {
     }
 
     const contractData = parsed.data;
+
+    // CRM venue scope (contracts:create is not a CRM permission today): a
+    // scoped user's contract must sit on a booking at one of its venues.
+    const createScope = await venueScopeFor(session.user);
+    if (createScope.scoped && !(contractData.bookingId && (await bookingInScope(createScope, contractData.bookingId)))) {
+      return { success: false as const, error: OUT_OF_SCOPE_VENUE };
+    }
 
     // If a template is selected, apply variable replacement
     let content = contractData.content;
@@ -322,6 +347,16 @@ export async function updateContract(id: string, data: ContractInput) {
     if (!existing) {
       return { success: false as const, error: "Contract not found" };
     }
+    // CRM venue scope: its own venues' contracts, kept on one of its bookings.
+    const updateScope = await venueScopeFor(session.user);
+    if (updateScope.scoped) {
+      if (!(await contractInScope(updateScope, id))) {
+        return { success: false as const, error: "Contract not found" };
+      }
+      if (!(parsed.data.bookingId && (await bookingInScope(updateScope, parsed.data.bookingId)))) {
+        return { success: false as const, error: OUT_OF_SCOPE_VENUE };
+      }
+    }
 
     if (existing.status !== "DRAFT") {
       return {
@@ -395,6 +430,10 @@ export async function deleteContract(id: string) {
     if (!existing) {
       return { success: false as const, error: "Contract not found" };
     }
+    // CRM venue scope.
+    if (!(await contractInScope(await venueScopeFor(session.user), id))) {
+      return { success: false as const, error: "Contract not found" };
+    }
 
     if (existing.status !== "DRAFT") {
       return {
@@ -444,6 +483,10 @@ export async function sendContract(id: string) {
     });
 
     if (!existing) {
+      return { success: false as const, error: "Contract not found" };
+    }
+    // CRM venue scope.
+    if (!(await contractInScope(await venueScopeFor(session.user), id))) {
       return { success: false as const, error: "Contract not found" };
     }
 
@@ -582,6 +625,10 @@ export async function markContractSigned(
     });
 
     if (!existing) {
+      return { success: false as const, error: "Contract not found" };
+    }
+    // CRM venue scope.
+    if (!(await contractInScope(await venueScopeFor(session.user), id))) {
       return { success: false as const, error: "Contract not found" };
     }
 
@@ -927,8 +974,12 @@ export async function getContactsForContract() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: only contacts tied to the CRM's venues.
     const contacts = await prisma.contact.findMany({
-      where: { isActive: true, deletedAt: null },
+      where: withScope<Prisma.ContactWhereInput>(
+        { isActive: true, deletedAt: null },
+        contactScopeWhere(await venueScopeFor(session.user)),
+      ),
       select: {
         id: true,
         firstName: true,
@@ -971,8 +1022,9 @@ export async function getBookingsForContract(contactId?: string) {
       where.contactId = contactId;
     }
 
+    // CRM venue scope: only bookings at the CRM's venues.
     const bookings = await prisma.booking.findMany({
-      where,
+      where: withScope<Prisma.BookingWhereInput>(where, bookingScopeWhere(await venueScopeFor(session.user))),
       select: {
         id: true,
         bookingNumber: true,

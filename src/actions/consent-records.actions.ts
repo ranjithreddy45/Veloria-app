@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { bookingInScope, bookingScopeWhere, contactInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { POLICY_KEYS, policyPath, type PolicyKey } from "@/lib/public/policies";
 
 // ============================================================
@@ -63,11 +64,23 @@ export async function getConsentRecords(target: {
     if (bookingId && !mayRead(role, "bookings:read")) return { success: false, error: "Unauthorized" };
     if (contactId && !mayRead(role, "contacts:read")) return { success: false, error: "Unauthorized" };
 
+    // CRM venue scope: only their own venues' bookings and contacts, and of a
+    // contact only the bookings at their venues. No-op for every other role.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      if (bookingId && !(await bookingInScope(scope, bookingId))) return { success: false, error: "Unauthorized" };
+      if (contactId && !(await contactInScope(scope, contactId))) return { success: false, error: "Unauthorized" };
+    }
+
     const or: Prisma.ConsentRecordWhereInput[] = [];
     if (bookingId) or.push({ bookingId }, { subjectType: "BOOKING", subjectId: bookingId });
     if (contactId) {
       or.push({ subjectType: "CONTACT", subjectId: contactId });
-      const bookings = await prisma.booking.findMany({ where: { contactId }, select: { id: true }, take: 500 });
+      const bookings = await prisma.booking.findMany({
+        where: scope.scoped ? { AND: [{ contactId }, bookingScopeWhere(scope)] } : { contactId },
+        select: { id: true },
+        take: 500,
+      });
       const ids = bookings.map((b) => b.id);
       if (ids.length > 0) or.push({ bookingId: { in: ids } }, { subjectType: "BOOKING", subjectId: { in: ids } });
     }

@@ -28,6 +28,9 @@ import { stripVendorCosts } from "@/lib/sales/quote-revision";
 import { ensureQuoteShareLink, quotationPdfShareUrl } from "@/lib/quote-radar/share-link";
 import { canonicalPhone } from "@/lib/phone";
 import { Prisma } from "@prisma/client";
+// CRM venue scope: a no-op for every role except CUSTOMER_RELATIONSHIP_MANAGER.
+import { contactInScope, leadInScope, quotationInScope, quotationScopeWhere, venueScopeFor } from "@/lib/crm-venue/scope";
+import { resolveScopedVenue, withScope } from "@/lib/crm-venue-sales/guards";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string; code?: number };
 
@@ -42,6 +45,12 @@ function can(role: string | undefined, perm: string) {
 }
 function isAdmin(role?: string) {
   return role === "SUPER_ADMIN" || role === "ADMIN";
+}
+
+// CRM venue scope: true when this quotation is outside the caller's venues
+// (always false for unscoped roles, with no query). Callers answer "not found".
+async function quoteOutOfScope(user: { id: string; role?: string }, quotationId: string): Promise<boolean> {
+  return !(await quotationInScope(await venueScopeFor(user), quotationId));
 }
 
 // Escape user-controlled values before interpolating into HTML email bodies.
@@ -138,11 +147,16 @@ export async function getSalesQuotations(filter?: {
 }): Promise<Result<unknown[]>> {
   const user = await requireUser();
   if (!user || !can(user.role, "quotes:read")) return { success: false, error: "Unauthorized" };
+  // CRM venue scope: only quotations at the CRM's venues (or venue-less ones on its leads).
+  const scopeWhere = quotationScopeWhere(await venueScopeFor(user));
   const rows = await prisma.salesQuotation.findMany({
-    where: {
-      ...(filter?.leadId ? { leadId: filter.leadId } : {}),
-      ...(filter?.status ? { status: filter.status as never } : {}),
-    },
+    where: withScope<Prisma.SalesQuotationWhereInput>(
+      {
+        ...(filter?.leadId ? { leadId: filter.leadId } : {}),
+        ...(filter?.status ? { status: filter.status as never } : {}),
+      },
+      scopeWhere,
+    ),
     include: {
       createdBy: { select: { name: true } },
       submittedBy: { select: { name: true } },
@@ -183,6 +197,7 @@ export async function getSalesQuotation(id: string): Promise<Result<unknown>> {
     },
   });
   if (!row) return { success: false, error: "Quotation not found" };
+  if (await quoteOutOfScope(user, row.id)) return { success: false, error: "Quotation not found" };
   // Vendor cost stays on the server (Vendor Payments reads it itself, gated on
   // payouts:read); the editor never needs it — every save re-freezes it.
   return { success: true, data: serialize({ ...row, inputsJson: stripVendorCosts(row.inputsJson as unknown as QuotationInput) }) };
@@ -243,6 +258,19 @@ export async function createSalesQuotation(
   const user = await requireUser();
   if (!user || !can(user.role, "quotes:create")) return { success: false, error: "Unauthorized" };
 
+  // CRM venue scope: a CRM's quote carries one of its venues (defaulted when it
+  // owns exactly one), and may only be raised on a lead it can see.
+  const scope = await venueScopeFor(user);
+  if (scope.scoped) {
+    const v = resolveScopedVenue(scope, meta.venueId, { required: true });
+    if (!v.ok) return { success: false, error: v.error };
+    meta = { ...meta, venueId: v.venueId ?? null };
+    if (meta.leadId && !(await leadInScope(scope, meta.leadId))) return { success: false, error: "Lead not found" };
+    // A quote for a bare customer (no lead): only one it can already see.
+    if (!meta.leadId && meta.contactId && !(await contactInScope(scope, meta.contactId)))
+      return { success: false, error: "Contact not found" };
+  }
+
   const errs = validateQuotationInput(input);
   if (errs.length) return { success: false, error: errs.join(" ") };
   // DB-authoritative min-pax + max-discount cap check on vendor-package lines.
@@ -292,6 +320,19 @@ export async function updateSalesQuotation(
   if (!user || !can(user.role, "quotes:update")) return { success: false, error: "Unauthorized" };
   const row = await prisma.salesQuotation.findUnique({ where: { id } });
   if (!row) return { success: false, error: "Quotation not found" };
+  // CRM venue scope: only its own quotes, kept on one of its venues and its leads.
+  const scope = await venueScopeFor(user);
+  if (scope.scoped) {
+    if (!(await quotationInScope(scope, row.id))) return { success: false, error: "Quotation not found" };
+    const nextVenue = meta.venueId !== undefined ? meta.venueId : row.venueId;
+    const v = resolveScopedVenue(scope, nextVenue, { required: true });
+    if (!v.ok) return { success: false, error: v.error };
+    meta = { ...meta, venueId: v.venueId ?? null };
+    if (meta.leadId && meta.leadId !== row.leadId && !(await leadInScope(scope, meta.leadId)))
+      return { success: false, error: "Lead not found" };
+    if (meta.contactId && meta.contactId !== row.contactId && !(await contactInScope(scope, meta.contactId)))
+      return { success: false, error: "Contact not found" };
+  }
   if (row.status !== "DRAFT")
     return { success: false, error: "Only a draft quotation can be edited. Create a new version instead.", code: 409 };
 
@@ -354,6 +395,8 @@ export async function submitSalesQuotation(id: string): Promise<Result<{ status:
   if (!user || !can(user.role, "quotes:create")) return { success: false, error: "Unauthorized" };
   const row = await prisma.salesQuotation.findUnique({ where: { id } });
   if (!row) return { success: false, error: "Quotation not found" };
+  // CRM venue scope.
+  if (await quoteOutOfScope(user, row.id)) return { success: false, error: "Quotation not found" };
   if (row.status !== "DRAFT") return { success: false, error: `Cannot submit from ${row.status}.`, code: 409 };
 
   const errs = validateQuotationInput(row.inputsJson as unknown as QuotationInput);
@@ -417,6 +460,8 @@ export async function approveSalesQuotation(id: string): Promise<Result<{ status
     return { success: false, error: "Only a sales manager / head can approve quotations." };
   const row = await prisma.salesQuotation.findUnique({ where: { id } });
   if (!row) return { success: false, error: "Quotation not found" };
+  // CRM venue scope.
+  if (await quoteOutOfScope(user, row.id)) return { success: false, error: "Quotation not found" };
   if (row.status !== "PENDING_APPROVAL")
     return { success: false, error: `Cannot approve from ${row.status}.`, code: 409 };
 
@@ -518,6 +563,8 @@ export async function reopenSalesQuotation(id: string): Promise<Result<{ status:
     return { success: false, error: "Only a sales manager / head can reopen an approved quotation." };
   const row = await prisma.salesQuotation.findUnique({ where: { id } });
   if (!row) return { success: false, error: "Quotation not found" };
+  // CRM venue scope.
+  if (await quoteOutOfScope(user, row.id)) return { success: false, error: "Quotation not found" };
   if (row.status !== "APPROVED" && row.status !== "SENT" && row.status !== "CONVERTED")
     return { success: false, error: `Cannot reopen from ${row.status}.`, code: 409 };
   // A booked quote owns its invoice and vendor payments; sending it back to
@@ -606,6 +653,8 @@ export async function rejectSalesQuotation(id: string, reason: string): Promise<
   if (!reason?.trim()) return { success: false, error: "A rejection comment is required." };
   const row = await prisma.salesQuotation.findUnique({ where: { id } });
   if (!row) return { success: false, error: "Quotation not found" };
+  // CRM venue scope.
+  if (await quoteOutOfScope(user, row.id)) return { success: false, error: "Quotation not found" };
   if (row.status !== "PENDING_APPROVAL")
     return { success: false, error: `Cannot reject from ${row.status}.`, code: 409 };
 
@@ -650,6 +699,8 @@ export async function sendSalesQuotation(
     include: { contact: { select: { email: true, phone: true, firstName: true } } },
   });
   if (!row) return { success: false, error: "Quotation not found" };
+  // CRM venue scope.
+  if (await quoteOutOfScope(user, row.id)) return { success: false, error: "Quotation not found" };
   if (row.status !== "APPROVED" && row.status !== "SENT")
     return { success: false, error: "A quotation can only be sent after it is approved.", code: 409 };
   if (row.supersededById)
@@ -811,6 +862,8 @@ export async function newSalesQuotationVersion(id: string): Promise<Result<{ id:
   if (!user || !can(user.role, "quotes:create")) return { success: false, error: "Unauthorized" };
   const row = await prisma.salesQuotation.findUnique({ where: { id } });
   if (!row) return { success: false, error: "Quotation not found" };
+  // CRM venue scope.
+  if (await quoteOutOfScope(user, row.id)) return { success: false, error: "Quotation not found" };
   if (row.status !== "APPROVED" && row.status !== "SENT")
     return { success: false, error: "Only an approved or sent quotation can be versioned." };
   if (row.supersededById) {
@@ -953,6 +1006,8 @@ export async function deleteSalesQuotation(id: string): Promise<Result<{ id: str
   if (!user || !can(user.role, "quotes:delete")) return { success: false, error: "Unauthorized" };
   const row = await prisma.salesQuotation.findUnique({ where: { id } });
   if (!row) return { success: false, error: "Quotation not found" };
+  // CRM venue scope.
+  if (await quoteOutOfScope(user, row.id)) return { success: false, error: "Quotation not found" };
   // A quotation with a blocked slot owns a booking — deleting it would orphan
   // that booking (and leave the slot held). Refuse for everyone, admins included.
   if (row.bookingId)

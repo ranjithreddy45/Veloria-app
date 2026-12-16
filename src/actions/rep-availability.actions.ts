@@ -2,6 +2,8 @@
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { filterLeadIdsInScope, scopedLeadIds } from "@/lib/crm-venue-leads/ids";
 import { isStaffRole } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
@@ -309,8 +311,17 @@ export async function getRoutingDecisions(args?: {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: only decisions on leads they may see. No-op for other roles.
+    const scope = await venueScopeFor(session.user);
+    let leadFilter: { leadId?: string | { in: string[] } } = args?.leadId ? { leadId: args.leadId } : {};
+    if (scope.scoped) {
+      leadFilter = args?.leadId
+        ? { leadId: { in: await filterLeadIdsInScope(scope, [args.leadId]) } }
+        : { leadId: { in: (await scopedLeadIds(scope)) ?? [] } };
+    }
+
     const decisions = await prisma.leadRoutingDecision.findMany({
-      where: args?.leadId ? { leadId: args.leadId } : {},
+      where: leadFilter,
       orderBy: { createdAt: "desc" },
       take: 100,
     });

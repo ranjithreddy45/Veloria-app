@@ -4,6 +4,8 @@ import {
   getActiveTemplates,
 } from "@/actions/contract.actions";
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/../auth";
+import { venueInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { PageHeader } from "@/components/layout/page-header";
 import { ContractForm } from "../_components/contract-form";
 import type { ContractInput } from "@/schemas/contract.schema";
@@ -37,10 +39,13 @@ export default async function NewContractPage({
         id: true,
         eventName: true,
         contactId: true,
+        venueId: true,
         contact: { select: { firstName: true, lastName: true, email: true } },
       },
     });
-    if (b) {
+    // CRM venue scope: no prefill from another venue's booking.
+    const scope = await venueScopeFor((await auth())?.user);
+    if (b && venueInScope(scope, b.venueId)) {
       initialData = {
         title: `Contract — ${b.eventName}`,
         content: "",

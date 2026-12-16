@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
+// CRM venue scope: a no-op for every role except CUSTOMER_RELATIONSHIP_MANAGER.
+import { bookingInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import {
   upsertReminderTemplateSchema,
   type UpsertReminderTemplateInput,
@@ -27,6 +29,10 @@ export async function getReminderStatus(bookingId: string) {
 
     if (!hasPermission(session.user.role as string, "reminders:manage")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+    // CRM venue scope.
+    if (!(await bookingInScope(await venueScopeFor(session.user), bookingId))) {
+      return { success: false as const, error: "Booking not found" };
     }
 
     if (!bookingId) {
@@ -96,6 +102,10 @@ export async function getReminderSchedule(bookingId: string) {
     if (!hasPermission(session.user.role as string, "reminders:manage")) {
       return { success: false as const, error: "Insufficient permissions" };
     }
+    // CRM venue scope.
+    if (!(await bookingInScope(await venueScopeFor(session.user), bookingId))) {
+      return { success: false as const, error: "Booking not found" };
+    }
 
     if (!bookingId) {
       return { success: false as const, error: "Booking ID is required" };
@@ -131,6 +141,10 @@ export async function getCustomTemplates(bookingId: string) {
 
     if (!hasPermission(session.user.role as string, "reminders:manage")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+    // CRM venue scope.
+    if (!(await bookingInScope(await venueScopeFor(session.user), bookingId))) {
+      return { success: false as const, error: "Booking not found" };
     }
 
     const templates = await prisma.reminderTemplate.findMany({
@@ -170,6 +184,10 @@ export async function upsertReminderTemplate(data: UpsertReminderTemplateInput) 
     }
 
     const { bookingId, stage, subject, messageTemplate } = parsed.data;
+    // CRM venue scope.
+    if (!(await bookingInScope(await venueScopeFor(session.user), bookingId))) {
+      return { success: false as const, error: "Booking not found" };
+    }
 
     const template = await prisma.reminderTemplate.upsert({
       where: {
@@ -212,6 +230,10 @@ export async function resetToDefaultTemplate(
     if (!hasPermission(session.user.role as string, "reminders:manage")) {
       return { success: false as const, error: "Insufficient permissions" };
     }
+    // CRM venue scope.
+    if (!(await bookingInScope(await venueScopeFor(session.user), bookingId))) {
+      return { success: false as const, error: "Booking not found" };
+    }
 
     await prisma.reminderTemplate.deleteMany({
       where: { bookingId, stage: stage as any },
@@ -241,6 +263,10 @@ export async function retryFailedReminders(
 
     if (!hasPermission(session.user.role as string, "reminders:manage")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+    // CRM venue scope.
+    if (!(await bookingInScope(await venueScopeFor(session.user), bookingId))) {
+      return { success: false as const, error: "Booking not found" };
     }
 
     const where: Record<string, unknown> = {
@@ -282,6 +308,15 @@ export async function skipReminder(reminderId: string) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      const row = await prisma.guestReminder.findUnique({ where: { id: reminderId }, select: { bookingId: true } });
+      if (!row || !(await bookingInScope(scope, row.bookingId))) {
+        return { success: false as const, error: "Reminder not found" };
+      }
+    }
+
     const reminder = await prisma.guestReminder.update({
       where: { id: reminderId },
       data: { status: "REMINDER_SKIPPED" },
@@ -311,6 +346,10 @@ export async function previewReminderMessage(
 
     if (!hasPermission(session.user.role as string, "reminders:manage")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+    // CRM venue scope.
+    if (!(await bookingInScope(await venueScopeFor(session.user), bookingId))) {
+      return { success: false as const, error: "Booking not found" };
     }
 
     // Check for custom template

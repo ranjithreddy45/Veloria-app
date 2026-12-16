@@ -21,6 +21,8 @@
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { scopedContactIds } from "@/lib/crm-venue-leads/ids";
 
 // ------------------------------------------------------------
 // Normalized DTO — one shape for every channel.
@@ -111,6 +113,16 @@ export async function getCommsTimeline(params: {
   }
 
   const { contactId, channel } = params;
+
+  // CRM venue scope: only their venues' contacts. Unscoped (every other
+  // role): exactly the old filter — the one contact, or none.
+  const scopeIds = await scopedContactIds(await venueScopeFor(session.user));
+  if (scopeIds && contactId && !scopeIds.includes(contactId)) return { success: true, data: [] };
+  const contactFilter: { contactId?: string | { in: string[] } } = contactId
+    ? { contactId }
+    : scopeIds
+      ? { contactId: { in: scopeIds } }
+      : {};
   const limit = Math.max(1, Math.min(params.limit ?? DEFAULT_LIMIT, 500));
   // Over-fetch per source so the merged+capped result is accurate.
   const perSource = limit;
@@ -141,7 +153,7 @@ export async function getCommsTimeline(params: {
 
     const comms = await prisma.communication.findMany({
       where: {
-        ...(contactId ? { contactId } : {}),
+        ...contactFilter,
         ...(typeFilter ? { type: typeFilter as never } : {}),
       },
       orderBy: { createdAt: "desc" },
@@ -184,7 +196,7 @@ export async function getCommsTimeline(params: {
   if (wantChannel("CALL")) {
     try {
       const calls = await prisma.callLog.findMany({
-        where: { ...(contactId ? { contactId } : {}) },
+        where: { ...contactFilter },
         orderBy: { createdAt: "desc" },
         take: perSource,
         select: {
@@ -227,7 +239,7 @@ export async function getCommsTimeline(params: {
   if (wantChannel("WHATSAPP")) {
     try {
       const wa = await prisma.whatsAppMessage.findMany({
-        where: { ...(contactId ? { contactId } : {}) },
+        where: { ...contactFilter },
         orderBy: { sentAt: "desc" },
         take: perSource,
         select: {
@@ -263,7 +275,7 @@ export async function getCommsTimeline(params: {
   if (wantChannel("SMS")) {
     try {
       const sms = await prisma.smsMessage.findMany({
-        where: { ...(contactId ? { contactId } : {}) },
+        where: { ...contactFilter },
         orderBy: { sentAt: "desc" },
         take: perSource,
         select: {
@@ -300,7 +312,7 @@ export async function getCommsTimeline(params: {
     try {
       const events = await prisma.emailTrackingEvent.findMany({
         where: {
-          ...(contactId ? { pixel: { contactId } } : {}),
+          ...(contactFilter.contactId ? { pixel: contactFilter } : {}),
         },
         orderBy: { occurredAt: "desc" },
         take: perSource,
@@ -402,6 +414,10 @@ export async function getCommsStats(): Promise<ActionResult<CommsStats>> {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
+  // CRM venue scope: count only their venues' contacts ({} for other roles).
+  const scopeIds = await scopedContactIds(await venueScopeFor(session.user));
+  const cf = scopeIds ? { contactId: { in: scopeIds } } : {};
+
   const stats: CommsStats = {
     call: 0,
     email: 0,
@@ -416,7 +432,7 @@ export async function getCommsStats(): Promise<ActionResult<CommsStats>> {
   try {
     const grouped = await prisma.communication.groupBy({
       by: ["type"],
-      where: { createdAt: { gte: monthStart } },
+      where: { createdAt: { gte: monthStart }, ...cf },
       _count: { _all: true },
     });
     for (const g of grouped) {
@@ -449,7 +465,7 @@ export async function getCommsStats(): Promise<ActionResult<CommsStats>> {
   // CallLog (this month) — adds to call.
   try {
     stats.call += await prisma.callLog.count({
-      where: { createdAt: { gte: monthStart } },
+      where: { createdAt: { gte: monthStart }, ...cf },
     });
   } catch {
     /* degrade */
@@ -458,7 +474,7 @@ export async function getCommsStats(): Promise<ActionResult<CommsStats>> {
   // WhatsAppMessage (this month).
   try {
     stats.whatsapp += await prisma.whatsAppMessage.count({
-      where: { sentAt: { gte: monthStart } },
+      where: { sentAt: { gte: monthStart }, ...cf },
     });
   } catch {
     /* degrade */
@@ -467,7 +483,7 @@ export async function getCommsStats(): Promise<ActionResult<CommsStats>> {
   // SmsMessage (this month).
   try {
     stats.sms += await prisma.smsMessage.count({
-      where: { sentAt: { gte: monthStart } },
+      where: { sentAt: { gte: monthStart }, ...cf },
     });
   } catch {
     /* degrade */
@@ -476,7 +492,7 @@ export async function getCommsStats(): Promise<ActionResult<CommsStats>> {
   // EmailTrackingEvent (this month) — engagement adds to email.
   try {
     stats.email += await prisma.emailTrackingEvent.count({
-      where: { occurredAt: { gte: monthStart } },
+      where: { occurredAt: { gte: monthStart }, ...(scopeIds ? { pixel: cf } : {}) },
     });
   } catch {
     /* degrade */

@@ -3,6 +3,7 @@
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { INTERNAL_ROLES, isStaffRole } from "@/lib/roles";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { serialize } from "@/lib/utils";
@@ -32,6 +33,10 @@ export async function getTimeline(bookingId: string) {
     // Staff only: any booking's run-of-show (and the staff assigned to it) by id.
     if (!isStaffRole(session.user.role)) {
       return { success: false as const, error: "Unauthorized" };
+    }
+    // CRM venue scope: another venue's event reads as "no timeline".
+    if (await bookingOutOfScope(session.user, bookingId)) {
+      return { success: true as const, data: null };
     }
 
     const timeline = await prisma.eventTimeline.findUnique({
@@ -80,7 +85,8 @@ export async function createTimeline(bookingId: string) {
       select: { id: true, eventName: true },
     });
 
-    if (!booking) {
+    // CRM venue scope
+    if (!booking || (await bookingOutOfScope(session.user, booking.id))) {
       return { success: false as const, error: "Booking not found" };
     }
 
@@ -159,7 +165,8 @@ export async function addTimelineItem(
       select: { id: true, bookingId: true },
     });
 
-    if (!timeline) {
+    // CRM venue scope
+    if (!timeline || (await bookingOutOfScope(session.user, timeline.bookingId))) {
       return { success: false as const, error: "Timeline not found" };
     }
 
@@ -235,7 +242,8 @@ export async function updateTimelineItem(
       include: { timeline: { select: { bookingId: true } } },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.timeline.bookingId))) {
       return { success: false as const, error: "Timeline item not found" };
     }
 
@@ -304,7 +312,8 @@ export async function updateItemStatus(itemId: string, status: string) {
       include: { timeline: { select: { bookingId: true } } },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.timeline.bookingId))) {
       return { success: false as const, error: "Timeline item not found" };
     }
 
@@ -370,7 +379,8 @@ export async function removeTimelineItem(itemId: string) {
       include: { timeline: { select: { bookingId: true } } },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.timeline.bookingId))) {
       return { success: false as const, error: "Timeline item not found" };
     }
 
@@ -423,7 +433,8 @@ export async function reorderItems(
       select: { id: true, bookingId: true },
     });
 
-    if (!timeline) {
+    // CRM venue scope
+    if (!timeline || (await bookingOutOfScope(session.user, timeline.bookingId))) {
       return { success: false as const, error: "Timeline not found" };
     }
 
@@ -483,7 +494,8 @@ export async function updateTimelineStatus(
       select: { id: true, bookingId: true, status: true },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Timeline not found" };
     }
 

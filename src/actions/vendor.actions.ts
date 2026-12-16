@@ -19,6 +19,8 @@ import type { VendorCategory, VendorStatus } from "@prisma/client";
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { notify } from "@/lib/notify";
+import { venueScopeFor, bookingScopeWhere } from "@/lib/crm-venue/scope";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Get Vendors (Paginated + Filtered)
@@ -115,10 +117,15 @@ export async function getVendor(id: string) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: the catalogue entry stays visible, but its booking
+    // history and bids are limited to their venues' events.
+    const scope = await venueScopeFor(session.user);
+    const historyWhere = scope.scoped ? { where: { booking: bookingScopeWhere(scope) } } : {};
     const vendor = await prisma.vendor.findUnique({
       where: { id },
       include: {
         bookingVendors: {
+          ...historyWhere,
           orderBy: { createdAt: "desc" },
           include: {
             booking: {
@@ -133,6 +140,7 @@ export async function getVendor(id: string) {
           },
         },
         bids: {
+          ...historyWhere,
           orderBy: { submittedAt: "desc" },
           include: {
             booking: {
@@ -402,7 +410,8 @@ export async function assignVendorToBooking(
       prisma.vendor.findUnique({ where: { id: vendorId }, select: { id: true, name: true } }),
     ]);
 
-    if (!booking) {
+    // CRM venue scope
+    if (!booking || (await bookingOutOfScope(session.user, booking.id))) {
       return { success: false as const, error: "Booking not found" };
     }
     if (!vendor) {
@@ -481,7 +490,8 @@ export async function removeVendorFromBooking(bookingVendorId: string) {
       select: { id: true, bookingId: true, vendorId: true },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Assignment not found" };
     }
 
@@ -541,7 +551,8 @@ export async function updateVendorAssignment(
       where: { id: bookingVendorId },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Assignment not found" };
     }
 
@@ -651,7 +662,8 @@ export async function submitBid(
       prisma.vendor.findUnique({ where: { id: vendorId }, select: { id: true, name: true } }),
     ]);
 
-    if (!booking) {
+    // CRM venue scope
+    if (!booking || (await bookingOutOfScope(session.user, booking.id))) {
       return { success: false as const, error: "Booking not found" };
     }
     if (!vendor) {
@@ -713,7 +725,8 @@ export async function acceptBid(bidId: string) {
       },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Bid not found" };
     }
 
@@ -782,7 +795,8 @@ export async function rejectBid(bidId: string) {
       where: { id: bidId },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Bid not found" };
     }
 
@@ -833,6 +847,11 @@ export async function getBookingVendors(bookingId: string) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: another venue's event lists no vendors.
+    if (await bookingOutOfScope(session.user, bookingId)) {
+      return { success: true as const, data: [] };
+    }
+
     const bookingVendors = await prisma.bookingVendor.findMany({
       where: { bookingId },
       include: {
@@ -870,6 +889,11 @@ export async function getVendorBids(bookingId: string) {
 
     if (!hasPermission(session.user.role, "vendors:read")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    // CRM venue scope: another venue's event has no bids to show.
+    if (await bookingOutOfScope(session.user, bookingId)) {
+      return { success: true as const, data: [] };
     }
 
     const bids = await prisma.vendorBid.findMany({

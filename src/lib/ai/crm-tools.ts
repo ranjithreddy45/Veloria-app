@@ -4,6 +4,7 @@ import { startOfDay, startOfWeek, startOfMonth, subMonths, startOfQuarter, endOf
 import { chatCompletionWithSystem } from "./openai-client";
 import { buildEmailSystemPrompt } from "./system-prompt";
 import { hasPermission, type Permission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { logActivity } from "@/lib/activity-logger";
 import { utcDayRange } from "@/lib/sales/slot-util";
 import { findLapsedHoldIds } from "@/lib/holds/release-lapsed-holds";
@@ -368,6 +369,11 @@ export async function executeCRMTool(
   args: Record<string, unknown>,
   ctx?: ToolContext
 ): Promise<string> {
+  // CRM venue scope: none of these tools filters by venue, so a venue-scoped
+  // CRM gets nothing from them (the chat route refuses it before this too).
+  if (isVenueScopedRole(ctx?.role)) {
+    return JSON.stringify({ error: "The assistant is not available for your role." });
+  }
   try {
     switch (name) {
       case "getLeadsData":

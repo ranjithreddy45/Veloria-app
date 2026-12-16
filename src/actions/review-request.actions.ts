@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { hasPermission } from "@/lib/permissions";
+import { venueScopeFor, bookingScopeWhere } from "@/lib/crm-venue/scope";
 import { enqueueReviewRequestForBooking } from "@/lib/reputation/review-request";
 
 // ============================================================
@@ -37,10 +38,13 @@ export async function getReviewRequests(input?: {
     const page = Math.max(1, input?.page ?? 1);
     const limit = Math.min(100, Math.max(1, input?.limit ?? PAGE_SIZE));
 
+    // CRM venue scope: only their venues' events (no-op for other roles).
+    const scope = await venueScopeFor(session.user);
+    const scopeWhere = scope.scoped ? { booking: bookingScopeWhere(scope) } : {};
     const where = input?.status
       ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        { status: input.status as any }
-      : {};
+        { status: input.status as any, ...scopeWhere }
+      : scopeWhere;
 
     const [rows, total] = await Promise.all([
       prisma.reviewRequest.findMany({
@@ -127,13 +131,20 @@ export async function getReviewRequestStats() {
       return { success: false as const, error: "You do not have permission to view feedback" };
     }
 
+    // CRM venue scope: only their venues' events (no-op for other roles).
+    const scope = await venueScopeFor(session.user);
+    const scopeWhere = scope.scoped ? { booking: bookingScopeWhere(scope) } : {};
+
     const [grouped, total, unresolvedPrivate] = await Promise.all([
       prisma.reviewRequest.groupBy({
         by: ["status"],
         _count: { _all: true },
+        where: scopeWhere,
       }),
-      prisma.reviewRequest.count(),
-      prisma.publicFeedback.count({ where: { isResolved: false } }),
+      prisma.reviewRequest.count({ where: scopeWhere }),
+      prisma.publicFeedback.count({
+        where: { isResolved: false, ...(scope.scoped ? { reviewRequest: scopeWhere } : {}) },
+      }),
     ]);
 
     const byStatus: Record<string, number> = {

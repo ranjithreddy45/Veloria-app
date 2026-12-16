@@ -15,6 +15,8 @@ import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { notify } from "@/lib/notify";
 import { hasPermission } from "@/lib/permissions";
+import { venueScopeFor, bookingScopeWhere } from "@/lib/crm-venue/scope";
+import { bookingOutOfScope, isVenueScopedUser, roleRecipientIdsForVenue } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Get Escalation Rules
@@ -258,7 +260,7 @@ export async function triggerEscalation(taskId: string, ruleId?: string) {
             plan: {
               include: {
                 booking: {
-                  select: { id: true, eventName: true, bookingNumber: true },
+                  select: { id: true, eventName: true, bookingNumber: true, venueId: true },
                 },
               },
             },
@@ -267,7 +269,8 @@ export async function triggerEscalation(taskId: string, ruleId?: string) {
       },
     });
 
-    if (!task) {
+    // CRM venue scope
+    if (!task || (await bookingOutOfScope(session.user, task.phase?.plan?.bookingId))) {
       return { success: false as const, error: "Task not found" };
     }
 
@@ -331,15 +334,14 @@ export async function triggerEscalation(taskId: string, ruleId?: string) {
 
     // Notify users matching the rule's notifyRoles
     if (rule.notifyRoles.length > 0) {
-      const roleUsers = await prisma.user.findMany({
-        where: { role: { in: rule.notifyRoles as import("@prisma/client").UserRole[] }, isActive: true },
-        select: { id: true },
-      });
+      // CRM venue scope: a venue-scoped role in notifyRoles means THIS venue's
+      // CRM only; every other role resolves exactly as before.
+      const roleUserIds = await roleRecipientIdsForVenue(rule.notifyRoles, task.phase?.plan?.booking?.venueId);
 
-      for (const user of roleUsers) {
-        if (!rule.notifyUserIds.includes(user.id)) {
+      for (const userId of roleUserIds) {
+        if (!rule.notifyUserIds.includes(userId)) {
           notify({
-            userId: user.id,
+            userId,
             type: "TASK_ESCALATED",
             title: `Escalation: ${task.title}`,
             message: `Task "${task.title}" for ${bookingName} has been escalated (${rule.level}). Overdue by ${delayMinutes} minutes.`,
@@ -384,12 +386,13 @@ export async function acknowledgeEscalation(id: string) {
       where: { id },
       include: {
         task: {
-          select: { id: true, title: true },
+          select: { id: true, title: true, phase: { select: { plan: { select: { bookingId: true } } } } },
         },
       },
     });
 
-    if (!escalation) {
+    // CRM venue scope
+    if (!escalation || (await bookingOutOfScope(session.user, escalation.task.phase.plan.bookingId))) {
       return { success: false as const, error: "Escalation not found" };
     }
 
@@ -473,7 +476,8 @@ export async function resolveEscalation(id: string, data: ResolveEscalationInput
       },
     });
 
-    if (!escalation) {
+    // CRM venue scope
+    if (!escalation || (await bookingOutOfScope(session.user, escalation.task.phase.plan.bookingId))) {
       return { success: false as const, error: "Escalation not found" };
     }
 
@@ -516,6 +520,17 @@ export async function getTaskEscalations(taskId: string) {
 
     if (!hasPermission(session.user.role as string, "escalations:read")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    // CRM venue scope: another venue's task has no escalations to show.
+    if (isVenueScopedUser(session.user)) {
+      const t = await prisma.executionTask.findUnique({
+        where: { id: taskId },
+        select: { phase: { select: { plan: { select: { bookingId: true } } } } },
+      });
+      if (!t || (await bookingOutOfScope(session.user, t.phase.plan.bookingId))) {
+        return { success: true as const, data: [] };
+      }
     }
 
     const escalations = await prisma.escalation.findMany({
@@ -571,6 +586,12 @@ export async function getActiveEscalations(bookingId?: string) {
       };
     }
 
+    // CRM venue scope: only escalations on their venues' events.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      where.AND = [{ task: { phase: { plan: { booking: bookingScopeWhere(scope) } } } }];
+    }
+
     const escalations = await prisma.escalation.findMany({
       where,
       orderBy: { createdAt: "desc" },
@@ -618,6 +639,11 @@ export async function checkAndEscalateOverdueTasks(bookingId: string) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope
+    if (await bookingOutOfScope(session.user, bookingId)) {
+      return { success: false as const, error: "Booking not found" };
+    }
+
     const now = new Date();
 
     // Find all overdue tasks for this booking
@@ -638,7 +664,7 @@ export async function checkAndEscalateOverdueTasks(bookingId: string) {
             plan: {
               include: {
                 booking: {
-                  select: { id: true, eventName: true },
+                  select: { id: true, eventName: true, venueId: true },
                 },
               },
             },
@@ -704,15 +730,13 @@ export async function checkAndEscalateOverdueTasks(bookingId: string) {
 
           // Notify users matching the rule's notifyRoles
           if (rule.notifyRoles.length > 0) {
-            const roleUsers = await prisma.user.findMany({
-              where: { role: { in: rule.notifyRoles as import("@prisma/client").UserRole[] }, isActive: true },
-              select: { id: true },
-            });
+            // CRM venue scope: this venue's CRM only (see triggerEscalation).
+            const roleUserIds = await roleRecipientIdsForVenue(rule.notifyRoles, task.phase?.plan?.booking?.venueId);
 
-            for (const user of roleUsers) {
-              if (!rule.notifyUserIds.includes(user.id)) {
+            for (const userId of roleUserIds) {
+              if (!rule.notifyUserIds.includes(userId)) {
                 notify({
-                  userId: user.id,
+                  userId,
                   type: "TASK_ESCALATED",
                   title: `Escalation: ${task.title}`,
                   message: `Task "${task.title}" for ${bookingName} has been escalated (${rule.level}). Overdue by ${delayMinutes} minutes.`,

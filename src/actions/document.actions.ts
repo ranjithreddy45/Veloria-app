@@ -6,6 +6,9 @@ import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { hasPermission } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { documentInVenueScope } from "@/lib/crm-denials/entity-scope";
+import { documentLinksError, documentScopeWhere } from "@/lib/crm-venue-docs/where";
 import {
   documentSchema,
   documentUpdateSchema,
@@ -69,6 +72,11 @@ export async function getDocuments(params?: {
       where.venueId = params.venueId;
     }
 
+    // CRM venue scope: own uploads plus documents of in-scope bookings,
+    // venues and contacts. No-op for every other role.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) where.AND = [await documentScopeWhere(scope)];
+
     const [documents, total] = await Promise.all([
       prisma.document.findMany({
         where,
@@ -115,7 +123,8 @@ export async function getDocument(id: string) {
       where: { id },
     });
 
-    if (!document) {
+    // CRM venue scope: an out-of-scope document reads as "not found".
+    if (!document || !(await documentInVenueScope(await venueScopeFor(session.user), document))) {
       return { success: false as const, error: "Document not found" };
     }
 
@@ -151,6 +160,11 @@ export async function uploadDocument(data: DocumentInput) {
     }
 
     const docData = parsed.data;
+
+    // CRM venue scope: a document may only be filed on their own bookings,
+    // contacts and venues. No-op for every other role.
+    const linkError = await documentLinksError(await venueScopeFor(session.user), docData);
+    if (linkError) return { success: false as const, error: linkError };
 
     const document = await prisma.document.create({
       data: {
@@ -204,7 +218,8 @@ export async function deleteDocument(id: string) {
       where: { id },
     });
 
-    if (!existing) {
+    // CRM venue scope: an out-of-scope document reads as "not found".
+    if (!existing || !(await documentInVenueScope(await venueScopeFor(session.user), existing))) {
       return { success: false as const, error: "Document not found" };
     }
 
@@ -282,6 +297,11 @@ export async function getDocumentsByEntity(
       default:
         return { success: false as const, error: "Invalid entity type" };
     }
+
+    // CRM venue scope: only documents they may see on this entity. No-op for
+    // every other role.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) where.AND = [await documentScopeWhere(scope)];
 
     const [documents, total] = await Promise.all([
       prisma.document.findMany({

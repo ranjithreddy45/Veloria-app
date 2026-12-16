@@ -415,10 +415,16 @@ async function handleUpdateStatus(
     return { ok: true, details: `Lead ${ctx.leadId} → ${newStatus}` };
   }
   if (ctx.bookingId) {
+    // First confirmation stamps confirmedAt (venue targets count a booking in
+    // the month it was confirmed); a booking already confirmed keeps its date.
+    const stampConfirmed =
+      newStatus === "CONFIRMED"
+        ? (await prisma.booking.count({ where: { id: ctx.bookingId, confirmedAt: null } })) > 0
+        : false;
     await prisma.booking.update({
       where: { id: ctx.bookingId },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      data: { status: newStatus as any },
+      data: { status: newStatus as any, ...(stampConfirmed ? { confirmedAt: new Date() } : {}) },
     });
     return { ok: true, details: `Booking ${ctx.bookingId} → ${newStatus}` };
   }

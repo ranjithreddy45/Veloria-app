@@ -16,6 +16,8 @@ import { logActivity } from "@/lib/activity-logger";
 import { hasPermission } from "@/lib/permissions";
 import { notify } from "@/lib/notify";
 import type { Prisma } from "@prisma/client";
+import { venueScopeFor, venueInScope } from "@/lib/crm-venue/scope";
+import { bookingIdInWhere, bookingOutOfScope, scopedBookingIds, VENUE_SCOPE_REFUSAL } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Get Emergency Protocols (Filtered)
@@ -52,6 +54,12 @@ export async function getProtocols(params?: {
         { name: { contains: params.search.trim(), mode: "insensitive" } },
         { procedures: { contains: params.search.trim(), mode: "insensitive" } },
       ];
+    }
+
+    // CRM venue scope: company-wide protocols plus their own venues' ones.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      where.AND = [{ OR: [{ venueId: null }, { venueId: { in: scope.venueIds } }] }];
     }
 
     const protocols = await prisma.emergencyProtocol.findMany({
@@ -102,6 +110,16 @@ export async function getProtocol(id: string) {
     if (!protocol) {
       return { success: false as const, error: "Protocol not found" };
     }
+    // CRM venue scope: another venue's protocol is not found; the incident
+    // history under a company-wide protocol shows only their venues' events.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      if (protocol.venueId && !venueInScope(scope, protocol.venueId)) {
+        return { success: false as const, error: "Protocol not found" };
+      }
+      const ids = new Set((await scopedBookingIds(scope)) ?? []);
+      protocol.incidents = protocol.incidents.filter((i) => !!i.bookingId && ids.has(i.bookingId));
+    }
 
     return { success: true as const, data: serialize(protocol) };
   } catch (error) {
@@ -139,11 +157,22 @@ export async function createProtocol(data: EmergencyProtocolInput) {
 
     const protocolData = parsed.data;
 
+    // CRM venue scope: a CRM writes protocols for their own venue only
+    // (defaulted when they own exactly one), never company-wide ones.
+    let venueId = protocolData.venueId || null;
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      if (!venueId && scope.venueIds.length === 1) venueId = scope.venueIds[0];
+      if (!venueId || !venueInScope(scope, venueId)) {
+        return { success: false as const, error: VENUE_SCOPE_REFUSAL };
+      }
+    }
+
     const protocol = await prisma.emergencyProtocol.create({
       data: {
         name: protocolData.name,
         type: protocolData.type,
-        venueId: protocolData.venueId || null,
+        venueId,
         procedures: protocolData.procedures,
         contactNumbers: protocolData.contactNumbers as Prisma.InputJsonValue,
         isActive: protocolData.isActive,
@@ -189,8 +218,13 @@ export async function updateProtocol(
     const existing = await prisma.emergencyProtocol.findUnique({
       where: { id },
     });
-    if (!existing) {
+    // CRM venue scope: only their own venues' protocols, and not moved out.
+    const scope = await venueScopeFor(session.user);
+    if (!existing || (scope.scoped && !venueInScope(scope, existing.venueId))) {
       return { success: false as const, error: "Protocol not found" };
+    }
+    if (scope.scoped && data.venueId !== undefined && !venueInScope(scope, data.venueId)) {
+      return { success: false as const, error: VENUE_SCOPE_REFUSAL };
     }
 
     // For partial updates (e.g., toggling isActive), we only validate what's provided
@@ -260,7 +294,9 @@ export async function deleteProtocol(id: string) {
       where: { id },
       include: { _count: { select: { incidents: true } } },
     });
-    if (!existing) {
+    // CRM venue scope
+    const scope = await venueScopeFor(session.user);
+    if (!existing || (scope.scoped && !venueInScope(scope, existing.venueId))) {
       return { success: false as const, error: "Protocol not found" };
     }
 
@@ -316,6 +352,12 @@ export async function reportIncident(data: EmergencyIncidentInput) {
     }
 
     const incidentData = parsed.data;
+
+    // CRM venue scope: a CRM's incident must be linked to one of their events
+    // (an unlinked incident cannot be tied to a venue and would be hidden).
+    if (await bookingOutOfScope(session.user, incidentData.bookingId || null)) {
+      return { success: false as const, error: VENUE_SCOPE_REFUSAL };
+    }
 
     const incident = await prisma.emergencyIncident.create({
       data: {
@@ -375,7 +417,8 @@ export async function resolveIncident(id: string, data?: ResolveIncidentInput) {
     const existing = await prisma.emergencyIncident.findUnique({
       where: { id },
     });
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Incident not found" };
     }
 
@@ -471,6 +514,10 @@ export async function getIncidents(params?: {
       ];
     }
 
+    // CRM venue scope: only incidents on their venues' events.
+    const scopeIds = await scopedBookingIds(await venueScopeFor(session.user));
+    if (scopeIds) where.AND = [{ bookingId: { in: scopeIds } }];
+
     const incidents = await prisma.emergencyIncident.findMany({
       where,
       include: {
@@ -510,9 +557,12 @@ export async function getActiveIncidents() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: only incidents on their venues' events.
+    const scopeIds = await scopedBookingIds(await venueScopeFor(session.user));
     const incidents = await prisma.emergencyIncident.findMany({
       where: {
         status: { in: ["OPEN", "RESPONDING"] },
+        ...bookingIdInWhere(scopeIds),
       },
       include: {
         protocol: {

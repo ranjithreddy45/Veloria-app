@@ -15,6 +15,7 @@ import { prisma } from "@/lib/prisma";
 import { notifyAwait } from "@/lib/notify";
 import { computeOperationReadiness } from "@/lib/ops/state-machine";
 import { loadBookingMenu } from "@/lib/ops/beo-content";
+import { crmUserIdsForVenue } from "@/lib/crm-venue/scope";
 
 const HORIZON_DAYS = 3; // look at events happening within this many days
 const ALERT_THROTTLE_MS = 18 * 3_600_000; // re-escalate at most ~once a day
@@ -43,7 +44,7 @@ export async function runEventReadinessWatchdog(): Promise<WatchdogResult> {
         date: { gte: todayUtc, lte: horizon },
       },
       select: {
-        id: true, bookingNumber: true, eventName: true, date: true, guestCount: true, createdById: true,
+        id: true, bookingNumber: true, eventName: true, date: true, guestCount: true, createdById: true, venueId: true,
         operation: { select: { id: true, opsProvisionedAt: true, signedOffAt: true, lastWatchdogAlertAt: true } },
       },
       orderBy: { date: "asc" },
@@ -117,6 +118,8 @@ export async function runEventReadinessWatchdog(): Promise<WatchdogResult> {
         const dateStr = new Date(b.date).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
         const body = `${b.eventName} (${b.bookingNumber}) on ${dateStr} needs attention:\n• ${issues.join("\n• ")}`;
         const recipients = new Set<string>([...headIds, b.createdById].filter(Boolean));
+        // CRM venue scope: plus this venue's CRM (never every CRM); the Set dedupes.
+        for (const id of await crmUserIdsForVenue(b.venueId)) recipients.add(id);
         for (const userId of recipients) {
           await notifyAwait({
             userId,

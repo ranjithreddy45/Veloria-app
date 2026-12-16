@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { isValidCronSecret } from "@/lib/cron-auth";
 import { notifyAwait } from "@/lib/notify";
 import { COLLECTIBLE_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
+import { crmUserIdsForVenue, invoiceVenueIds } from "@/lib/crm-venue/scope";
 
 export const maxDuration = 60;
 
@@ -23,6 +24,46 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 type ReminderWindow = "T15" | "T2";
 
+/**
+ * CRM venue scope (additive): the Customer Relationship Manager of the
+ * invoice's venue is reminded too, with the same text and the same per-user
+ * dedupe. The venue comes from invoiceVenueIds — the same links the CRM's own
+ * invoice list and targets use. Never the invoice owner again (they get the
+ * reminder above).
+ * Best-effort: a failure here never affects the owner's reminder.
+ */
+async function remindVenueCrms(
+  inv: { id: string; createdById: string; booking: { id: string; venueId: string } | null; salesQuotationId: string | null },
+  text: { title: string; message: string },
+  window: ReminderWindow,
+  dayKey: string,
+  now: Date,
+): Promise<void> {
+  const venueId = inv.booking?.venueId ?? (await invoiceVenueIds([inv.id])).get(inv.id) ?? null;
+  const crmIds = (await crmUserIdsForVenue(venueId)).filter((id) => id !== inv.createdById);
+  for (const userId of crmIds) {
+    const key = `${inv.id}:${window}:${dayKey}`;
+    const already = await prisma.notification.findFirst({
+      where: {
+        userId,
+        type: "PAYMENT_OVERDUE",
+        createdAt: { gte: new Date(now.getTime() - DAY_MS) },
+        metadata: { path: ["paymentReminder"], equals: key },
+      },
+      select: { id: true },
+    });
+    if (already) continue;
+    await notifyAwait({
+      userId,
+      type: "PAYMENT_OVERDUE",
+      title: text.title,
+      message: text.message,
+      actionUrl: `/invoices/${inv.id}`,
+      metadata: { paymentReminder: key, invoiceId: inv.id, bookingId: inv.booking?.id ?? null, window },
+    });
+  }
+}
+
 export async function GET(request: Request) {
   try {
     if (!isValidCronSecret(request.headers.get("authorization"))) {
@@ -41,7 +82,8 @@ export async function GET(request: Request) {
       dueDate: Date;
       balanceDue: unknown;
       createdById: string;
-      booking: { id: string } | null;
+      booking: { id: string; venueId: string } | null;
+      salesQuotationId: string | null;
     }> = [];
     try {
       invoices = await prisma.invoice.findMany({
@@ -56,7 +98,8 @@ export async function GET(request: Request) {
           dueDate: true,
           balanceDue: true,
           createdById: true,
-          booking: { select: { id: true } },
+          booking: { select: { id: true, venueId: true } },
+          salesQuotationId: true,
         },
       });
     } catch (e) {
@@ -79,6 +122,24 @@ export async function GET(request: Request) {
         if (daysToDue <= 2) window = "T2";
         else if (daysToDue <= 15) window = "T15";
         if (!window) continue;
+
+        // CRM venue scope: also remind the venue's CRM (same text as below).
+        {
+          const bal = `₹${Number(inv.balanceDue).toLocaleString("en-IN")}`;
+          const overdue = daysToDue < 0;
+          await remindVenueCrms(
+            inv,
+            {
+              title: overdue ? "Overdue payment needs chasing" : "Payment due soon",
+              message: overdue
+                ? `Invoice ${inv.invoiceNumber} is overdue with ${bal} still outstanding.`
+                : `Invoice ${inv.invoiceNumber} has ${bal} due in ${Math.max(daysToDue, 0)} day${daysToDue === 1 ? "" : "s"}.`,
+            },
+            window,
+            dayKey,
+            now,
+          ).catch((e) => console.error("[PAYMENT_REMINDERS] venue CRM reminder failed:", e));
+        }
 
         const userId = inv.createdById;
         if (!userId) continue;

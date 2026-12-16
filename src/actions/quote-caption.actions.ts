@@ -22,6 +22,8 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { shareLinkIdInScope } from "@/lib/crm-venue-sales/share-link-scope";
 import { logActivity } from "@/lib/activity-logger";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import { formatWhatsAppFailure } from "@/lib/whatsapp/failure-reason";
@@ -93,6 +95,9 @@ export async function generateAndPreviewQuoteCaption(
   try {
     const link = await loadCaptionContext(shareLinkId);
     if (!link) return { success: false, error: "Share link not found." };
+    // CRM venue scope.
+    if (!(await shareLinkIdInScope(await venueScopeFor(user), shareLinkId)))
+      return { success: false, error: "Share link not found." };
 
     const out = await buildCaption(link, "SHARE");
     await prisma.quoteShareLink.update({
@@ -131,6 +136,9 @@ export async function sendQuoteCaptionWhatsApp(
   try {
     const link = await loadCaptionContext(shareLinkId);
     if (!link) return { success: false, error: "Share link not found." };
+    // CRM venue scope.
+    if (!(await shareLinkIdInScope(await venueScopeFor(user), shareLinkId)))
+      return { success: false, error: "Share link not found." };
 
     // Resolve the recipient phone: link.clientPhone, else the linked contact's.
     let phone = (link.clientPhone ?? "").trim();

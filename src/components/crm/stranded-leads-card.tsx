@@ -41,6 +41,7 @@ interface Destination {
 }
 
 const ROLE_LABEL: Record<string, string> = {
+  CUSTOMER_RELATIONSHIP_MANAGER: "Relationship Mgr",
   SALES_EXEC: "Sales Exec",
   SALES_HEAD: "Sales Head",
   EVENT_COORDINATOR: "Event Coordinator",

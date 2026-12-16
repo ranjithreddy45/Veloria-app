@@ -6,8 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-logger";
 import { revalidatePath } from "next/cache";
 import { leadHasClickId } from "@/lib/marketing/click-id";
-import { canViewLead } from "@/lib/crm/lead-filters";
-import { leadViewer } from "@/lib/crm/lead-viewer";
+import { leadViewer, canViewLeadAsync } from "@/lib/crm/lead-viewer";
+import { venueScopeFor, leadInScope } from "@/lib/crm-venue/scope";
 import { updateLeadStatus } from "@/actions/lead.actions";
 import type { LeadQuality, LeadStatus } from "@prisma/client";
 
@@ -62,7 +62,7 @@ export async function setLeadQuality(
     if (!lead) return { success: false as const, error: "Lead not found" };
     // Same visibility rule as every other single-lead write: a rep may only
     // touch leads they can open.
-    if (!canViewLead(await leadViewer(session.user), lead)) {
+    if (!(await canViewLeadAsync(await leadViewer(session.user), lead))) {
       return { success: false as const, error: "Lead not found" };
     }
 
@@ -151,6 +151,11 @@ export async function setLeadBooking(
       select: { id: true, qualifiedAt: true, status: true, leadQuality: true },
     });
     if (!lead) return { success: false as const, error: "Lead not found" };
+    // CRM venue scope: only a lead they can see (no-op for other roles; the
+    // pre-existing missing canViewLead for reps is left as it was).
+    if (!(await leadInScope(await venueScopeFor(session.user), leadId))) {
+      return { success: false as const, error: "Lead not found" };
+    }
 
     // Audit fix: a booking conversion may only be recorded on a WON lead, and
     // never on one marked junk. Without these gates, any lead could be armed as

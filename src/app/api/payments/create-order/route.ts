@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { clientIpOfHeaders } from "@/lib/hr/geo";
 import { isStaffRole } from "@/lib/roles";
+import { invoiceInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { razorpayKeyId, razorpayKeySecret } from "@/lib/payments/razorpay-creds";
 import { HOLD_FACTS_SELECT } from "@/lib/holds/lapsed-hold";
 import {
@@ -83,6 +84,10 @@ export async function POST(request: NextRequest) {
     // login — a vendor, a venue owner — has no invoices of its own and gets
     // the same "not found" (this used to treat any role but CLIENT as staff).
     const role = session.user.role;
+    // CRM venue scope: a CRM may only open a checkout on its own venues' invoices.
+    if (isStaffRole(role) && !(await invoiceInScope(await venueScopeFor(session.user), invoice.id))) {
+      return NextResponse.json({ success: false, error: "Invoice not found" }, { status: 404 });
+    }
     if (!isStaffRole(role)) {
       if (role !== "CLIENT") {
         return NextResponse.json({ success: false, error: "Invoice not found" }, { status: 404 });

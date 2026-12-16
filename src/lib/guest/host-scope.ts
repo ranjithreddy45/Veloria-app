@@ -1,8 +1,10 @@
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { getVerifiedContactIds } from "@/lib/portal-identity";
 import { hasPermission } from "@/lib/permissions";
 import { isStaffRole } from "@/lib/roles";
+import { bookingScopeWhere, venueScopeFor } from "@/lib/crm-venue/scope";
 
 // ============================================================
 // Signed-in guest app: who is the customer, and which bookings may they see?
@@ -152,6 +154,9 @@ export async function getHostScope(bookingId?: string): Promise<HostScope | null
   ]);
   let contactIds = verifiedContactIds;
   let preview = false;
+  // CRM venue scope: a venue-scoped team member previews only its own venues'
+  // bookings ({} for every other role, so their preview is unchanged).
+  let previewVenueWhere: Prisma.BookingWhereInput = {};
   let rows: HostBooking[] = [];
   const collaboratorRoles: Record<string, CollaboratorRole> = {};
 
@@ -181,8 +186,9 @@ export async function getHostScope(bookingId?: string): Promise<HostScope | null
     }
   } else if (isStaffUser(user)) {
     preview = true;
+    previewVenueWhere = bookingScopeWhere(await venueScopeFor(user));
     rows = await prisma.booking.findMany({
-      where: { status: { in: ["HOLD", "TENTATIVE", "CONFIRMED", "IN_PROGRESS"] } },
+      where: { status: { in: ["HOLD", "TENTATIVE", "CONFIRMED", "IN_PROGRESS"] }, ...previewVenueWhere },
       select: HOST_BOOKING_SELECT,
       orderBy: { date: "asc" },
       take: 25,
@@ -203,7 +209,7 @@ export async function getHostScope(bookingId?: string): Promise<HostScope | null
   ];
   let booking: HostBooking | null = bookingId ? bookings.find((b) => b.id === bookingId) ?? null : bookings[0] ?? null;
   if (!booking && bookingId && preview) {
-    booking = await prisma.booking.findFirst({ where: { id: bookingId }, select: HOST_BOOKING_SELECT });
+    booking = await prisma.booking.findFirst({ where: { id: bookingId, ...previewVenueWhere }, select: HOST_BOOKING_SELECT });
   }
   if (preview && booking) contactIds = [booking.contactId];
   return { user, contactIds, bookings, booking, preview, collaboratorRoles };

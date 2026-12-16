@@ -17,6 +17,7 @@ import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { notify } from "@/lib/notify";
 import { hasPermission } from "@/lib/permissions";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Cross-team handoff signal
@@ -88,7 +89,8 @@ export async function addExecutionTask(
       include: { plan: { select: { bookingId: true } } },
     });
 
-    if (!phase) {
+    // CRM venue scope
+    if (!phase || (await bookingOutOfScope(session.user, phase.plan.bookingId))) {
       return { success: false as const, error: "Phase not found" };
     }
 
@@ -180,7 +182,8 @@ export async function updateExecutionTask(
       include: { phase: { include: { plan: { select: { bookingId: true } } } } },
     });
 
-    if (!existing) {
+    // CRM venue scope: another venue's task reads as not found.
+    if (!existing || (await bookingOutOfScope(session.user, existing.phase.plan.bookingId))) {
       return { success: false as const, error: "Execution task not found" };
     }
 
@@ -276,7 +279,8 @@ export async function updateExecutionTaskStatus(
       },
     });
 
-    if (!existing) {
+    // CRM venue scope: another venue's task reads as not found.
+    if (!existing || (await bookingOutOfScope(session.user, existing.phase.plan.bookingId))) {
       return { success: false as const, error: "Execution task not found" };
     }
 
@@ -393,7 +397,8 @@ export async function assignExecutionTask(
       include: { phase: { include: { plan: { select: { bookingId: true } } } } },
     });
 
-    if (!existing) {
+    // CRM venue scope: another venue's task reads as not found.
+    if (!existing || (await bookingOutOfScope(session.user, existing.phase.plan.bookingId))) {
       return { success: false as const, error: "Execution task not found" };
     }
 
@@ -462,7 +467,8 @@ export async function startTask(taskId: string) {
       include: { phase: { include: { plan: { select: { bookingId: true } } } } },
     });
 
-    if (!existing) {
+    // CRM venue scope: another venue's task reads as not found.
+    if (!existing || (await bookingOutOfScope(session.user, existing.phase.plan.bookingId))) {
       return { success: false as const, error: "Execution task not found" };
     }
 
@@ -530,7 +536,8 @@ export async function completeTask(taskId: string) {
       },
     });
 
-    if (!existing) {
+    // CRM venue scope: another venue's task reads as not found.
+    if (!existing || (await bookingOutOfScope(session.user, existing.phase.plan.bookingId))) {
       return { success: false as const, error: "Execution task not found" };
     }
 
@@ -617,7 +624,8 @@ export async function blockTask(taskId: string, reason: string) {
       include: { phase: { include: { plan: { select: { bookingId: true } } } } },
     });
 
-    if (!existing) {
+    // CRM venue scope: another venue's task reads as not found.
+    if (!existing || (await bookingOutOfScope(session.user, existing.phase.plan.bookingId))) {
       return { success: false as const, error: "Execution task not found" };
     }
 
@@ -690,7 +698,8 @@ export async function resumeTask(taskId: string) {
       include: { phase: { include: { plan: { select: { bookingId: true } } } } },
     });
 
-    if (!existing) {
+    // CRM venue scope: another venue's task reads as not found.
+    if (!existing || (await bookingOutOfScope(session.user, existing.phase.plan.bookingId))) {
       return { success: false as const, error: "Execution task not found" };
     }
 
@@ -754,7 +763,8 @@ export async function approveTask(taskId: string) {
       include: { phase: { include: { plan: { select: { bookingId: true } } } } },
     });
 
-    if (!existing) {
+    // CRM venue scope: another venue's task reads as not found.
+    if (!existing || (await bookingOutOfScope(session.user, existing.phase.plan.bookingId))) {
       return { success: false as const, error: "Execution task not found" };
     }
 
@@ -826,7 +836,8 @@ export async function addTaskProof(taskId: string, data: AddProofInput) {
       include: { phase: { include: { plan: { select: { bookingId: true } } } } },
     });
 
-    if (!existing) {
+    // CRM venue scope: another venue's task reads as not found.
+    if (!existing || (await bookingOutOfScope(session.user, existing.phase.plan.bookingId))) {
       return { success: false as const, error: "Execution task not found" };
     }
 
@@ -876,7 +887,8 @@ export async function addExecutionChecklist(taskId: string, title: string) {
       include: { phase: { include: { plan: { select: { bookingId: true } } } } },
     });
 
-    if (!existing) {
+    // CRM venue scope: another venue's task reads as not found.
+    if (!existing || (await bookingOutOfScope(session.user, existing.phase.plan.bookingId))) {
       return { success: false as const, error: "Execution task not found" };
     }
 
@@ -932,7 +944,8 @@ export async function toggleExecutionChecklist(checklistId: string) {
       },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.task.phase.plan.bookingId))) {
       return {
         success: false as const,
         error: "Checklist item not found",
@@ -974,6 +987,10 @@ export async function getEventControlDashboard(bookingId: string) {
 
     if (!hasPermission(session.user.role, "execution:read")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+    // CRM venue scope: another venue's event reads as "no plan".
+    if (await bookingOutOfScope(session.user, bookingId)) {
+      return { success: true as const, data: null };
     }
 
     const plan = await prisma.executionPlan.findUnique({

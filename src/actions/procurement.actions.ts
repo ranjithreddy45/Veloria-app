@@ -4,6 +4,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { Prisma } from "@prisma/client";
 import { assertTransition } from "@/lib/ops/state-machine";
 import { postPurchaseReceivedWithinTx } from "@/lib/finance/procurement";
@@ -18,8 +19,11 @@ async function requireUser() {
   if (!session?.user?.id) return null;
   return session.user as { id: string; role?: string };
 }
-const canRead = (r?: string) => !!r && hasPermission(r, "procurement:read");
-const canWrite = (r?: string) => !!r && hasPermission(r, "procurement:write");
+// CRM venue scope: procurement is central (general/department requisitions
+// have no venue, and approvePR shares procurement:write), so venue-scoped
+// roles are refused outright, even if a permission override grants it.
+const canRead = (r?: string) => !!r && !isVenueScopedRole(r) && hasPermission(r, "procurement:read");
+const canWrite = (r?: string) => !!r && !isVenueScopedRole(r) && hasPermission(r, "procurement:write");
 
 // ------------------------------------------------------------
 // DTOs (Decimal -> Number, Date -> ISO string)

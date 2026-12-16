@@ -167,6 +167,10 @@ export async function getSalesTeamDashboard(input?: { team?: string; days?: numb
   if (!hasPermission(session.user.role ?? "", "leads:read")) return { success: false, error: "Insufficient permissions" };
   try {
     const viewer = await leadViewer(session.user);
+    // CRM venue scope: a venue-scoped user is on no sales team and sees no team's figures.
+    if (viewer.venueIds) {
+      return { success: true, data: { rows: [], canSwitch: false, viewerTeam: null, days: 30 } };
+    }
     const canSwitch = canSeeAllLeads(viewer.role);
     const only = resolveTeamView(viewer, input?.team);
     // A rep in no team has no team to report on.

@@ -12,6 +12,7 @@
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 import { logActivity } from "@/lib/activity-logger";
 import { serialize } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
@@ -890,8 +891,9 @@ export async function snapshotPackageToEvent(input: {
     },
   });
   if (!pkg) return { success: false, error: "Package not found" };
-  const beo = await prisma.beo.findUnique({ where: { id: input.beoId }, select: { id: true, status: true, packageSnapshotJson: true } });
-  if (!beo) return { success: false, error: "BEO not found" };
+  const beo = await prisma.beo.findUnique({ where: { id: input.beoId }, select: { id: true, status: true, packageSnapshotJson: true, bookingId: true } });
+  // CRM venue scope
+  if (!beo || (await bookingOutOfScope(u, beo.bookingId))) return { success: false, error: "BEO not found" };
   if (beo.status === "LOCKED") return { success: false, error: "This BEO is locked." };
 
   const snapshot = {
@@ -919,16 +921,18 @@ export async function getBeoPackageSnapshots(beoId: string): Promise<Result<unkn
   // function sheet (beo:read) may see them — not just vendor-catalogue users.
   const u = (await requirePerm("vendors:read")) ?? (await requireBeoRead());
   if (!u) return { success: false, error: "You don't have access to this function sheet." };
-  const beo = await prisma.beo.findUnique({ where: { id: beoId }, select: { packageSnapshotJson: true } });
-  if (!beo) return { success: false, error: "BEO not found" };
+  const beo = await prisma.beo.findUnique({ where: { id: beoId }, select: { packageSnapshotJson: true, bookingId: true } });
+  // CRM venue scope
+  if (!beo || (await bookingOutOfScope(u, beo.bookingId))) return { success: false, error: "BEO not found" };
   return { success: true, data: Array.isArray(beo.packageSnapshotJson) ? (beo.packageSnapshotJson as unknown[]) : [] };
 }
 
 export async function removeBeoPackageSnapshot(beoId: string, snapshotId: string): Promise<Result<{ count: number }>> {
   const u = await requireBeoEdit();
   if (!u) return { success: false, error: "Unauthorized" };
-  const beo = await prisma.beo.findUnique({ where: { id: beoId }, select: { id: true, status: true, packageSnapshotJson: true } });
-  if (!beo) return { success: false, error: "BEO not found" };
+  const beo = await prisma.beo.findUnique({ where: { id: beoId }, select: { id: true, status: true, packageSnapshotJson: true, bookingId: true } });
+  // CRM venue scope
+  if (!beo || (await bookingOutOfScope(u, beo.bookingId))) return { success: false, error: "BEO not found" };
   if (beo.status === "LOCKED") return { success: false, error: "This BEO is locked." };
   const existing = Array.isArray(beo.packageSnapshotJson) ? (beo.packageSnapshotJson as { snapshotId?: string }[]) : [];
   const next = existing.filter((s) => s?.snapshotId !== snapshotId);

@@ -9,6 +9,7 @@ import { Prisma } from "@prisma/client";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { isDrawMonthKey, drawMonthRange, maskPhone, drawEventLabel } from "@/lib/draw";
 
 const json = (data: unknown, status = 200) =>
@@ -42,7 +43,8 @@ export async function GET(req: Request) {
   const session = await auth();
   const role = session?.user?.role;
   if (!role) return json({ error: "Unauthorized" }, 401);
-  if (!hasPermission(role, "bookings:read")) return json({ error: "Forbidden" }, 403);
+  // CRM venue scope: the draw register is company-wide (every entrant's details).
+  if (!hasPermission(role, "bookings:read") || isVenueScopedRole(role)) return json({ error: "Forbidden" }, 403);
 
   const { drawMonthKey } = await import("@/lib/draw");
   const month = new URL(req.url).searchParams.get("draw_month") || drawMonthKey(new Date());
@@ -56,7 +58,8 @@ export async function POST(req: Request) {
   const session = await auth();
   const role = session?.user?.role;
   if (!role) return json({ error: "Unauthorized" }, 401);
-  if (!hasPermission(role, "bookings:read")) return json({ error: "Forbidden" }, 403);
+  // CRM venue scope: the draw register is company-wide (every entrant's details).
+  if (!hasPermission(role, "bookings:read") || isVenueScopedRole(role)) return json({ error: "Forbidden" }, 403);
 
   let body: { draw_month?: unknown };
   try { body = (await req.json()) as { draw_month?: unknown }; } catch { return json({ error: "Invalid body." }, 400); }
@@ -98,7 +101,8 @@ export async function PATCH(req: Request) {
   const session = await auth();
   const role = session?.user?.role;
   if (!role) return json({ error: "Unauthorized" }, 401);
-  if (!hasPermission(role, "bookings:read")) return json({ error: "Forbidden" }, 403);
+  // CRM venue scope: the draw register is company-wide (every entrant's details).
+  if (!hasPermission(role, "bookings:read") || isVenueScopedRole(role)) return json({ error: "Forbidden" }, 403);
 
   let body: { draw_month?: unknown; prize_delivered?: unknown; announced?: unknown };
   try { body = (await req.json()) as typeof body; } catch { return json({ error: "Invalid body." }, 400); }

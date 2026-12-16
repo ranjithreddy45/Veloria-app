@@ -19,8 +19,8 @@ import {
   Megaphone as MegaphoneIcon,
 } from "lucide-react";
 
-import { prisma } from "@/lib/prisma";
 import { getLead } from "@/actions/lead.actions";
+import { leadOwnerOptions } from "@/lib/crm-venue-leads/pickers";
 import { calculateLeadScoreWithBreakdown } from "@/lib/lead-scoring";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/layout/page-header";
@@ -89,14 +89,8 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   const lead = result.data;
 
   // Assignable users for the inline owner editor (mirrors the edit form's list).
-  const users = await prisma.user.findMany({
-    where: {
-      isActive: true,
-      role: { in: ["SALES_EXEC", "SALES_HEAD", "EVENT_COORDINATOR", "ADMIN", "SUPER_ADMIN"] },
-    },
-    select: { id: true, name: true },
-    orderBy: { name: "asc" },
-  });
+  // (Shared list; it includes Customer Relationship Managers, who can own leads.)
+  const users = await leadOwnerOptions();
 
   // Calculate score breakdown
   const scoreBreakdown = calculateLeadScoreWithBreakdown({

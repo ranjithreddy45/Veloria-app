@@ -6,6 +6,8 @@ import { hasPermission } from "@/lib/permissions";
 import { assertTransition } from "@/lib/ops/state-machine";
 import { composeBeoContent } from "@/lib/ops/beo-content";
 import { revalidatePath } from "next/cache";
+import { venueScopeFor, bookingScopeWhere } from "@/lib/crm-venue/scope";
+import { bookingOutOfScope, bookingIdInWhere, scopedBookingIds } from "@/lib/crm/venue-scope";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -171,7 +173,9 @@ export async function getBeos(): Promise<Result<BeoListItem[]>> {
   if (!u) return { success: false, error: "Unauthorized" };
   if (!canRead(u.role)) return { success: false, error: "Not authorized" };
 
-  const rows = await prisma.beo.findMany({ orderBy: { createdAt: "desc" } });
+  // CRM venue scope: only function sheets for their venues' bookings.
+  const scopeIds = await scopedBookingIds(await venueScopeFor(u));
+  const rows = await prisma.beo.findMany({ where: bookingIdInWhere(scopeIds), orderBy: { createdAt: "desc" } });
   const events = await loadEvents(rows.map((r) => r.bookingId));
   const openByBeo = new Map<string, number>();
   const grouped = await prisma.beoIncident.groupBy({
@@ -192,7 +196,8 @@ export async function getBeo(id: string): Promise<Result<BeoDetail>> {
   if (!canRead(u.role)) return { success: false, error: "Not authorized" };
 
   const b = await prisma.beo.findUnique({ where: { id }, include: { incidents: { orderBy: { createdAt: "desc" } } } });
-  if (!b) return { success: false, error: "Function sheet not found" };
+  // CRM venue scope
+  if (!b || (await bookingOutOfScope(u, b.bookingId))) return { success: false, error: "Function sheet not found" };
 
   const events = await loadEvents([b.bookingId]);
   const base = serializeBeoRow(b, events.get(b.bookingId) ?? emptyEvent());
@@ -237,8 +242,10 @@ export async function getBookableEvents(): Promise<Result<BookableEvent[]>> {
   if (!u) return { success: false, error: "Unauthorized" };
   if (!canRead(u.role)) return { success: false, error: "Not authorized" };
 
+  // CRM venue scope: the picker lists only their venues' events.
+  const scope = await venueScopeFor(u);
   const bookings = await prisma.booking.findMany({
-    where: { status: { in: ["CONFIRMED", "IN_PROGRESS"] } },
+    where: { status: { in: ["CONFIRMED", "IN_PROGRESS"] }, ...bookingScopeWhere(scope) },
     select: { id: true, eventName: true, date: true, guestCount: true, venue: { select: { name: true } } },
     orderBy: { date: "desc" },
   });
@@ -273,7 +280,8 @@ export async function createBeo(input: { bookingId: string; covers?: number }): 
   if (!input.bookingId) return { success: false, error: "A booking is required" };
 
   const booking = await prisma.booking.findUnique({ where: { id: input.bookingId }, select: { id: true, guestCount: true } });
-  if (!booking) return { success: false, error: "Booking not found" };
+  // CRM venue scope
+  if (!booking || (await bookingOutOfScope(u, booking.id))) return { success: false, error: "Booking not found" };
 
   // Idempotent: one Function Sheet per booking. If one already exists (e.g.
   // auto-created when the booking was confirmed), return it rather than
@@ -346,8 +354,9 @@ export async function updateBeo(id: string, patch: BeoPatch): Promise<Result<{ i
   const u = await requireUser();
   if (!u || !canWrite(u.role)) return { success: false, error: "Not authorized" };
 
-  const b = await prisma.beo.findUnique({ where: { id }, select: { status: true } });
-  if (!b) return { success: false, error: "Function sheet not found" };
+  const b = await prisma.beo.findUnique({ where: { id }, select: { status: true, bookingId: true } });
+  // CRM venue scope
+  if (!b || (await bookingOutOfScope(u, b.bookingId))) return { success: false, error: "Function sheet not found" };
   if (b.status === "LOCKED") return { success: false, error: "This function sheet is locked and read-only." };
 
   const data: Record<string, unknown> = {};
@@ -388,8 +397,9 @@ export async function setBeoStatus(id: string, status: BeoStatus): Promise<Resul
   if (!u || !canWrite(u.role)) return { success: false, error: "Not authorized" };
   if (!BEO_STATUSES.includes(status)) return { success: false, error: "Invalid status" };
 
-  const b = await prisma.beo.findUnique({ where: { id }, select: { status: true } });
-  if (!b) return { success: false, error: "Function sheet not found" };
+  const b = await prisma.beo.findUnique({ where: { id }, select: { status: true, bookingId: true } });
+  // CRM venue scope
+  if (!b || (await bookingOutOfScope(u, b.bookingId))) return { success: false, error: "Function sheet not found" };
   const from = b.status as BeoStatus;
   if (from === status) return { success: true, data: { id } };
   const gate = assertTransition("beo", from, status);
@@ -425,8 +435,9 @@ export async function addBeoIncident(
   if (!title) return { success: false, error: "A title is required" };
   const severity = SEVERITIES.includes(input.severity) ? input.severity : "LOW";
 
-  const b = await prisma.beo.findUnique({ where: { id: beoId }, select: { id: true } });
-  if (!b) return { success: false, error: "Function sheet not found" };
+  const b = await prisma.beo.findUnique({ where: { id: beoId }, select: { id: true, bookingId: true } });
+  // CRM venue scope
+  if (!b || (await bookingOutOfScope(u, b.bookingId))) return { success: false, error: "Function sheet not found" };
 
   const created = await prisma.beoIncident.create({
     data: {
@@ -453,8 +464,9 @@ export async function resolveBeoIncident(id: string): Promise<Result<{ id: strin
 
   // Verify the parent function sheet exists / is accessible before allowing
   // the resolve, so a crafted incident id can't be acted on out of context.
-  const beo = await prisma.beo.findUnique({ where: { id: i.beoId }, select: { id: true } });
-  if (!beo) return { success: false, error: "Function sheet not found" };
+  const beo = await prisma.beo.findUnique({ where: { id: i.beoId }, select: { id: true, bookingId: true } });
+  // CRM venue scope
+  if (!beo || (await bookingOutOfScope(u, beo.bookingId))) return { success: false, error: "Function sheet not found" };
 
   if (i.status === "RESOLVED") return { success: true, data: { id } };
 

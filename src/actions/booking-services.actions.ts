@@ -18,6 +18,7 @@ import { notify } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -134,7 +135,8 @@ export async function getBookingServices(bookingId: string): Promise<Result<Book
     where: { id: bookingId },
     select: { id: true, createdAt: true, date: true, servicesLockedAt: true, servicesSummarySentAt: true },
   });
-  if (!booking) return { success: false, error: "Booking not found" };
+  // CRM venue scope
+  if (!booking || (await bookingOutOfScope(u, booking.id))) return { success: false, error: "Booking not found" };
 
   const rows = await prisma.bookingServiceSelection.findMany({
     where: { bookingId },
@@ -191,7 +193,8 @@ export async function upsertBookingService(
     where: { id: bookingId },
     select: { id: true, servicesLockedAt: true },
   });
-  if (!booking) return { success: false, error: "Booking not found" };
+  // CRM venue scope
+  if (!booking || (await bookingOutOfScope(u, booking.id))) return { success: false, error: "Booking not found" };
   // Editing is blocked once services are locked.
   if (booking.servicesLockedAt) {
     return { success: false, error: "Services are locked and can no longer be edited." };
@@ -236,7 +239,8 @@ export async function removeBookingService(id: string): Promise<Result<{ id: str
     where: { id },
     select: { id: true, bookingId: true },
   });
-  if (!row) return { success: false, error: "Service not found" };
+  // CRM venue scope
+  if (!row || (await bookingOutOfScope(u, row.bookingId))) return { success: false, error: "Service not found" };
 
   const booking = await prisma.booking.findUnique({
     where: { id: row.bookingId },
@@ -262,7 +266,8 @@ export async function lockServices(bookingId: string): Promise<Result<{ id: stri
     where: { id: bookingId },
     select: { id: true, servicesLockedAt: true },
   });
-  if (!booking) return { success: false, error: "Booking not found" };
+  // CRM venue scope
+  if (!booking || (await bookingOutOfScope(u, booking.id))) return { success: false, error: "Booking not found" };
   if (booking.servicesLockedAt) {
     return { success: false, error: "Services are already locked." };
   }
@@ -294,7 +299,8 @@ export async function sendServiceSummary(bookingId: string): Promise<Result<{ id
     where: { id: bookingId },
     select: { id: true, eventName: true, bookingNumber: true, createdById: true },
   });
-  if (!booking) return { success: false, error: "Booking not found" };
+  // CRM venue scope
+  if (!booking || (await bookingOutOfScope(u, booking.id))) return { success: false, error: "Booking not found" };
 
   await prisma.booking.update({
     where: { id: bookingId },

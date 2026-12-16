@@ -20,6 +20,8 @@ import {
   WHATSAPP_TEMPLATES,
 } from "@/lib/integrations/whatsapp";
 import { formatWhatsAppFailure } from "@/lib/whatsapp/failure-reason";
+import { venueScopeFor, contactInScope, contactScopeWhere } from "@/lib/crm-venue/scope";
+import { filterContactIdsInScope, scopedContactIds } from "@/lib/crm-venue-leads/ids";
 
 // Helper to interpolate template body with params
 async function resolveTemplateMessageContent(
@@ -90,7 +92,8 @@ export async function sendWhatsAppMessage(data: SendWhatsAppMessageInput) {
       select: { id: true, phone: true, firstName: true, lastName: true },
     });
 
-    if (!contact) {
+    // CRM venue scope: only to a contact they can see (no-op for other roles).
+    if (!contact || !(await contactInScope(await venueScopeFor(session.user), contactId))) {
       return { success: false as const, error: "Contact not found" };
     }
 
@@ -186,6 +189,10 @@ export async function getConversation(contactId: string) {
 
     if (!contactId) {
       return { success: false as const, error: "Contact ID is required" };
+    }
+    // CRM venue scope: only a contact they can see (no-op for other roles).
+    if (!(await contactInScope(await venueScopeFor(session.user), contactId))) {
+      return { success: true as const, data: [] };
     }
 
     const messages = await prisma.whatsAppMessage.findMany({
@@ -287,10 +294,14 @@ export async function getConversationsList(search?: string) {
       return { success: false as const, error: "You do not have permission to view WhatsApp messages" };
     }
 
+    // CRM venue scope: only their venues' contacts ({} for other roles).
+    const scope = await venueScopeFor(session.user);
+
     // Find contacts that have WhatsApp messages OR are active leads
     const contacts = await prisma.contact.findMany({
       where: {
         AND: [
+          ...(scope.scoped ? [contactScopeWhere(scope)] : []),
           { deletedAt: null },
           { phone: { not: null } },
           {
@@ -434,12 +445,17 @@ export async function getWhatsAppStats() {
     // Tallies derive directly from the actual message rows' statuses, so the
     // Sent/Delivered/Read/Failed cards always reconcile with what's in the DB
     // (E-3). `total` is the true row count, not a sum that could drift.
+    // CRM venue scope: count only messages with their venues' contacts. No
+    // filter (identical queries) for every other role.
+    const scopeIds = await scopedContactIds(await venueScopeFor(session.user));
+    const msgWhere = scopeIds ? { contactId: { in: scopeIds } } : undefined;
     const [counts, total, config] = await Promise.all([
       prisma.whatsAppMessage.groupBy({
         by: ["status"],
+        where: msgWhere,
         _count: { id: true },
       }),
-      prisma.whatsAppMessage.count(),
+      prisma.whatsAppMessage.count(msgWhere ? { where: msgWhere } : undefined),
       getWhatsAppApiConfig(),
     ]);
 
@@ -521,7 +537,11 @@ export async function bulkSendWhatsApp(data: BulkSendWhatsAppInput) {
     // De-duplicate the requested contact ids up front. A double-click or a
     // retried request can repeat ids; without this the same contact would
     // receive the template twice in a single call.
-    const contactIds = Array.from(new Set(parsed.data.contactIds));
+    // CRM venue scope: only contacts they can see (unchanged for other roles).
+    const contactIds = await filterContactIdsInScope(
+      await venueScopeFor(session.user),
+      Array.from(new Set(parsed.data.contactIds)),
+    );
 
     // Fetch contacts with phone numbers
     const contacts = await prisma.contact.findMany({

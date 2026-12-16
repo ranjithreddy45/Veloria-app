@@ -6,6 +6,8 @@ import { hasPermission } from "@/lib/permissions";
 import { utcDayRange } from "@/lib/sales/slot-util";
 import { findLapsedHoldIds } from "@/lib/holds/release-lapsed-holds";
 import { withoutLapsedHolds } from "@/lib/holds/slot-occupancy";
+import { venueInScope, venueScopeFor } from "@/lib/crm-venue/scope";
+import { OUT_OF_SCOPE_VENUE } from "@/lib/crm-venue-sales/guards";
 import {
   classifyDateDemand,
   DEFAULT_DEMAND_CONFIG,
@@ -56,6 +58,12 @@ export async function getDateDemand(
   // Any rep who can read/build quotes may see pricing guidance.
   if (!hasPermission(user.role ?? "", "quotes:read") && !hasPermission(user.role ?? "", "pricing:read"))
     return { success: false, error: "Insufficient permissions" };
+  // CRM venue scope: demand/scarcity only for the CRM's own venues. A CRM
+  // without a venue gets the venue-less (calendar-only) answer.
+  const scope = await venueScopeFor(user);
+  if (scope.scoped && venueId && !venueInScope(scope, venueId)) {
+    return { success: false, error: OUT_OF_SCOPE_VENUE };
+  }
 
   try {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateISO ?? "");

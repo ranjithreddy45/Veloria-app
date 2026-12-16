@@ -7,6 +7,7 @@ import { notify } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
 import { revalidatePath } from "next/cache";
+import { bookingOutOfScope, isVenueScopedUser } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // OMS CR-005 — Vendor Notification & Work Orders (Stage 3)
@@ -106,6 +107,8 @@ export async function getWorkOrders(bookingId: string): Promise<Result<WorkOrder
   if (!u) return { success: false, error: "Unauthorized" };
   if (!canWrite(u.role)) return { success: false, error: "Not authorized" };
   if (!bookingId) return { success: false, error: "A booking is required" };
+  // CRM venue scope: another venue's event has no work orders to show.
+  if (await bookingOutOfScope(u, bookingId)) return { success: true, data: [] };
 
   const rows = await prisma.workOrder.findMany({
     where: { bookingId },
@@ -138,7 +141,8 @@ export async function createWorkOrder(
     prisma.booking.findUnique({ where: { id: bookingId }, select: { id: true } }),
     prisma.vendor.findUnique({ where: { id: vendorId }, select: { id: true } }),
   ]);
-  if (!booking) return { success: false, error: "Booking not found" };
+  // CRM venue scope
+  if (!booking || (await bookingOutOfScope(u, booking.id))) return { success: false, error: "Booking not found" };
   if (!vendor) return { success: false, error: "Vendor not found" };
 
   let advanceAmount: number | null = null;
@@ -210,7 +214,8 @@ export async function sendWorkOrder(id: string): Promise<Result<{ id: string }>>
   if (!u || !canWrite(u.role)) return { success: false, error: "Not authorized" };
 
   const ctx = await loadWoContext(id);
-  if (!ctx) return { success: false, error: "Work order not found" };
+  // CRM venue scope
+  if (!ctx || (await bookingOutOfScope(u, ctx.wo.bookingId))) return { success: false, error: "Work order not found" };
   if (ctx.wo.status !== "DRAFT") {
     return { success: false, error: `Only a draft work order can be sent (currently ${ctx.wo.status}).` };
   }
@@ -261,7 +266,8 @@ export async function acknowledgeWorkOrder(id: string): Promise<Result<{ id: str
   if (!u || !canWrite(u.role)) return { success: false, error: "Not authorized" };
 
   const wo = await prisma.workOrder.findUnique({ where: { id }, select: { status: true, bookingId: true } });
-  if (!wo) return { success: false, error: "Work order not found" };
+  // CRM venue scope
+  if (!wo || (await bookingOutOfScope(u, wo.bookingId))) return { success: false, error: "Work order not found" };
   if (wo.status !== "SENT") {
     return { success: false, error: `Only a sent work order can be acknowledged (currently ${wo.status}).` };
   }
@@ -297,7 +303,8 @@ export async function signWorkOrder(
   }
 
   const wo = await prisma.workOrder.findUnique({ where: { id }, select: { status: true, bookingId: true } });
-  if (!wo) return { success: false, error: "Work order not found" };
+  // CRM venue scope
+  if (!wo || (await bookingOutOfScope(u, wo.bookingId))) return { success: false, error: "Work order not found" };
   if (wo.status !== "ACKNOWLEDGED") {
     return { success: false, error: `Only an acknowledged work order can be signed (currently ${wo.status}).` };
   }
@@ -326,7 +333,8 @@ export async function declineWorkOrder(id: string, reason: string): Promise<Resu
   if (!trimmed) return { success: false, error: "A decline reason is required" };
 
   const wo = await prisma.workOrder.findUnique({ where: { id }, select: { status: true, bookingId: true } });
-  if (!wo) return { success: false, error: "Work order not found" };
+  // CRM venue scope
+  if (!wo || (await bookingOutOfScope(u, wo.bookingId))) return { success: false, error: "Work order not found" };
   if (wo.status !== "SENT" && wo.status !== "ACKNOWLEDGED") {
     return { success: false, error: `Only a sent or acknowledged work order can be declined (currently ${wo.status}).` };
   }
@@ -349,6 +357,9 @@ export async function declineWorkOrder(id: string, reason: string): Promise<Resu
 export async function releaseAdvance(id: string): Promise<Result<{ id: string }>> {
   const u = await requireUser();
   if (!u || !canWrite(u.role)) return { success: false, error: "Not authorized" };
+  // CRM venue scope: releasing a vendor advance moves money. canWrite also
+  // admits operations:update, which a CRM holds, so refuse venue-scoped roles.
+  if (isVenueScopedUser(u)) return { success: false, error: "Not authorized" };
 
   const ctx = await loadWoContext(id);
   if (!ctx) return { success: false, error: "Work order not found" };
@@ -399,6 +410,8 @@ export async function bulkSendWorkOrders(bookingId: string): Promise<Result<{ se
   const u = await requireUser();
   if (!u || !canWrite(u.role)) return { success: false, error: "Not authorized" };
   if (!bookingId) return { success: false, error: "A booking is required" };
+  // CRM venue scope
+  if (await bookingOutOfScope(u, bookingId)) return { success: false, error: "No draft work orders to send." };
 
   const drafts = await prisma.workOrder.findMany({
     where: { bookingId, status: "DRAFT" },

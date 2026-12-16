@@ -20,6 +20,8 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
 import { getVerifiedContactIds } from "@/lib/portal-identity";
+// CRM venue scope: a no-op for every role except CUSTOMER_RELATIONSHIP_MANAGER.
+import { bookingInScope, invoiceInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { logActivity } from "@/lib/activity-logger";
 import { razorpayConfigured, razorpayKeyId, razorpayKeySecret } from "@/lib/payments/razorpay-creds";
 import {
@@ -75,6 +77,8 @@ async function authorizeInvoice(
   if (!invoice) return null;
   const role = (session.user as { role?: string }).role ?? "";
   if (hasPermission(role, need === "create" ? "payments:create" : "payments:read")) {
+    // CRM venue scope: staff access only to the CRM's venues' invoices.
+    if (!(await invoiceInScope(await venueScopeFor(session.user), invoice.id))) return null;
     return { actor: { kind: "STAFF", userId: uid }, invoice };
   }
   const contactIds = await getVerifiedContactIds(uid);
@@ -207,6 +211,8 @@ export async function getBookingSplitTargets(bookingId: string): Promise<SplitTa
     if (!session?.user) return [];
     const role = (session.user as { role?: string }).role ?? "";
     if (!hasPermission(role, "payments:read")) return [];
+    // CRM venue scope.
+    if (!(await bookingInScope(await venueScopeFor(session.user), bookingId))) return [];
     const invoices = await prisma.invoice.findMany({
       where: {
         bookingId,

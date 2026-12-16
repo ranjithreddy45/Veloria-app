@@ -3,6 +3,7 @@
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { computeSigma, dpmoToSigma, controlLimits } from "@/lib/quality/sigma";
 import { CTQ_CATALOG } from "@/lib/quality/metrics";
 
@@ -51,6 +52,9 @@ async function authorize(): Promise<boolean> {
     const role = session?.user?.role as string | undefined;
     if (!role) return false;
     if (role === "SUPER_ADMIN" || role === "ADMIN") return true;
+    // CRM venue scope: company-wide quality analytics are denied to
+    // venue-scoped roles, even if a permission override grants quality:read.
+    if (isVenueScopedRole(role)) return false;
     return hasPermission(role, "quality:read");
   } catch {
     return false;

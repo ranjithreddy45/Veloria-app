@@ -35,6 +35,8 @@ export const INTERNAL_ROLES = [
   "HR_EXECUTIVE",
   "AUDITOR",
   "MARKETING",
+  // Customer Relationship Manager — Sales + Operations for their own venue(s)
+  "CUSTOMER_RELATIONSHIP_MANAGER",
 ] as const;
 
 /** Logins that belong to people outside the company: customers, vendors, venue owners. */
@@ -47,6 +49,17 @@ export function isStaffRole(role: string | null | undefined): boolean {
 
 export function isExternalRole(role: string | null | undefined): boolean {
   return !!role && (EXTERNAL_ROLES as readonly string[]).includes(role);
+}
+
+/**
+ * Roles whose Sales and Operations data is limited to the venues they are
+ * allocated (VenueCrmAssignment). Everything such a user reads or changes must
+ * go through src/lib/crm-venue/scope.ts. Edge-safe: no Prisma here.
+ */
+export const VENUE_SCOPED_ROLES = ["CUSTOMER_RELATIONSHIP_MANAGER"] as const;
+
+export function isVenueScopedRole(role: string | null | undefined): boolean {
+  return !!role && (VENUE_SCOPED_ROLES as readonly string[]).includes(role);
 }
 
 /** Where a signed-in user of this role belongs. */

@@ -18,15 +18,17 @@ import { prisma } from "@/lib/prisma";
 import { getActiveCallVibeConfig } from "@/lib/integrations/callvibe/credentials";
 import { pushContactsToCallVibe } from "@/lib/integrations/callvibe/push";
 import { addLeadNote, listAgentNames, toE164, upsertLeadByPhone } from "@/lib/integrations/callvibe/write-client";
+import { contactInScope, leadInScope, venueScopeFor } from "@/lib/crm-venue/scope";
+import { filterContactIdsInScope } from "@/lib/crm-venue-leads/ids";
 
 const NOT_CONNECTED = "CallVibe isn't connected yet. Add the account in Settings → Integrations → CallVibe.";
 
 async function requireSession(permission: string) {
   const session = await auth();
-  if (!session?.user?.id) return { error: "Unauthorized" as const, userId: null };
+  if (!session?.user?.id) return { error: "Unauthorized" as const, userId: null, role: "" };
   const role = (session.user as { role?: string }).role ?? "";
-  if (!hasPermission(role, permission)) return { error: "Insufficient permissions" as const, userId: null };
-  return { error: null, userId: session.user.id as string };
+  if (!hasPermission(role, permission)) return { error: "Insufficient permissions" as const, userId: null, role };
+  return { error: null, userId: session.user.id as string, role };
 }
 
 /** Why CallVibe can't take this number, or null when it can. */
@@ -44,6 +46,10 @@ function undialable(phone: string | null): string | null {
 export async function pushContactToCallVibe(contactId: string) {
   const gate = await requireSession("contacts:update");
   if (gate.error) return { success: false as const, error: gate.error };
+  // A venue-scoped user (CRM) may only push contacts at their own venues.
+  if (!(await contactInScope(await venueScopeFor({ id: gate.userId, role: gate.role }), contactId))) {
+    return { success: false as const, error: "Contact not found" };
+  }
   if (!(await getActiveCallVibeConfig())) return { success: false as const, error: NOT_CONNECTED };
 
   const contact = await prisma.contact.findFirst({ where: { id: contactId, deletedAt: null }, select: { phone: true } });
@@ -76,9 +82,12 @@ export async function bulkPushContactsToCallVibe(input: { ids: string[] }) {
   if (!parsed.success) return { success: false as const, error: "Select between 1 and 500 contacts" };
   if (!(await getActiveCallVibeConfig())) return { success: false as const, error: NOT_CONNECTED };
 
+  // A venue-scoped user (CRM): out-of-scope ids are dropped (unchanged for everyone else).
+  const ids = await filterContactIdsInScope(await venueScopeFor({ id: gate.userId, role: gate.role }), parsed.data.ids);
+
   // Contacts CallVibe can't dial are reported, not queued to fail.
   const contacts = await prisma.contact.findMany({
-    where: { id: { in: parsed.data.ids }, deletedAt: null },
+    where: { id: { in: ids }, deletedAt: null },
     select: { id: true, phone: true },
   });
   const dialable = contacts.filter((c) => !undialable(c.phone)).map((c) => c.id);
@@ -100,6 +109,10 @@ export async function bulkPushContactsToCallVibe(input: { ids: string[] }) {
 export async function pushLeadContactToCallVibe(leadId: string) {
   const gate = await requireSession("leads:update");
   if (gate.error) return { success: false as const, error: gate.error };
+  // A venue-scoped user (CRM) may only push leads they can see.
+  if (!(await leadInScope(await venueScopeFor({ id: gate.userId, role: gate.role }), leadId))) {
+    return { success: false as const, error: "Lead not found" };
+  }
   if (!(await getActiveCallVibeConfig())) return { success: false as const, error: NOT_CONNECTED };
 
   const lead = await prisma.lead.findFirst({
