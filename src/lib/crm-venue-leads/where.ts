@@ -5,7 +5,7 @@
 // ============================================================
 
 import type { Prisma } from "@prisma/client";
-import { type VenueScope, leadScopeWhere } from "@/lib/crm-venue/where";
+import { type VenueScope, leadScopeWhere, SCOPED_USERS_SEE_ALL_LEADS } from "@/lib/crm-venue/where";
 
 /** Deals a scoped user may see: on a lead they may see, booked at their venue, or assigned to them. */
 export function dealScopeWhere(scope: VenueScope): Prisma.DealWhereInput {
@@ -33,9 +33,12 @@ export function siteVisitScopeWhere(
     OR: [
       { venueId: { in: scope.venueIds } },
       ...(scope.userId ? [{ assignedToId: scope.userId }] : []),
-      ...(visibleLeadIds && visibleLeadIds.length
-        ? [{ AND: [{ venueId: null }, { leadId: { in: visibleLeadIds } }] }]
-        : []),
+      // null visibleLeadIds while every lead is open to them: any venue-less visit on a lead.
+      ...(visibleLeadIds === null && SCOPED_USERS_SEE_ALL_LEADS
+        ? [{ AND: [{ venueId: null }, { leadId: { not: null } }] }]
+        : visibleLeadIds && visibleLeadIds.length
+          ? [{ AND: [{ venueId: null }, { leadId: { in: visibleLeadIds } }] }]
+          : []),
     ],
   };
 }

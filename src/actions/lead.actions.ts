@@ -8,7 +8,7 @@ import { withOccasionValues } from "@/lib/crm/occasion-values";
 import { buildLeadListWhere, canSeeAllLeads, type LeadListFilters, type LeadScope } from "@/lib/crm/lead-filters";
 import { leadViewer, canViewLeadAsync } from "@/lib/crm/lead-viewer";
 import { venueScopeFor, leadScopeWhere, contactInScope } from "@/lib/crm-venue/scope";
-import { chooseCrmVenue, crmVenueChangeError } from "@/lib/crm-venue-leads/guards";
+import { chooseLeadVenue } from "@/lib/crm-venue-leads/guards";
 import { isEnquirySource } from "@/lib/enquiry-source";
 import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
@@ -472,14 +472,13 @@ export async function createLead(data: LeadInput & { images?: string[] }) {
 
     const leadData = parsed.data;
 
-    // CRM venue scope: a Customer Relationship Manager's lead must be at one
-    // of their venues (defaulted when they own exactly one), and only on a
-    // contact they can see. No-op for every other role.
+    // CRM venue scope: full lead access, so a Customer Relationship Manager's
+    // lead may name any venue (defaulted to theirs when they own exactly one
+    // and gave none), but only on a contact they can see. No-op for every
+    // other role.
     const scope = await venueScopeFor(session.user);
     if (scope.scoped) {
-      const venue = chooseCrmVenue(scope, leadData.preferredVenueId, { required: true });
-      if (!venue.ok) return { success: false as const, error: venue.error };
-      leadData.preferredVenueId = venue.venueId ?? undefined;
+      leadData.preferredVenueId = chooseLeadVenue(scope, leadData.preferredVenueId) ?? undefined;
       if (!(await contactInScope(scope, leadData.contactId))) {
         return { success: false as const, error: "Contact not found" };
       }
@@ -681,15 +680,11 @@ export async function updateLead(
       return { success: false as const, error: "Lead not found" };
     }
 
-    // CRM venue scope: a CRM may only set / move the venue to one of their
-    // own, and only re-point the lead at a contact they can see. No-op for
-    // every other role.
+    // CRM venue scope: full lead access, so a CRM may set the lead's venue to
+    // any venue, but only re-point the lead at a contact they can see. No-op
+    // for every other role.
     const scope = await venueScopeFor(session.user);
     if (scope.scoped) {
-      if (data.preferredVenueId !== undefined) {
-        const venueErr = crmVenueChangeError(scope, existing.preferredVenueId, data.preferredVenueId);
-        if (venueErr) return { success: false as const, error: venueErr };
-      }
       if (data.contactId !== undefined && data.contactId !== existing.contactId) {
         if (!(await contactInScope(scope, data.contactId))) {
           return { success: false as const, error: "Contact not found" };
@@ -1602,8 +1597,6 @@ export async function setLeadSalesTeam(leadId: string, team: string | null) {
     if (!hasPermission(session.user.role, "leads:update")) {
       return { success: false as const, error: "Insufficient permissions" };
     }
-    // CRM venue scope: a CRM is never on a sales team and does not sort leads between them.
-    if (isVenueScopedRole(session.user.role)) return { success: false as const, error: "Insufficient permissions" };
     if (team !== null && !isSalesTeam(team)) return { success: false as const, error: "Pick a sales team." };
     const lead = await prisma.lead.findFirst({
       where: { id: leadId, deletedAt: null },

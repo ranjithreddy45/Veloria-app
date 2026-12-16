@@ -5,7 +5,7 @@ import type { LeadStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { resolveBdRange, istDateStr } from "@/lib/acq/analytics-range";
-import { venueScopeFor, leadScopeWhere } from "@/lib/crm-venue/scope";
+import { venueScopeFor, venueLeadsWhere } from "@/lib/crm-venue/scope";
 
 // ============================================================
 // The rep's working strip — score and next actions, on the leads page.
@@ -61,7 +61,7 @@ export async function getSalesWorkStrip() {
   // so the overdue / untouched doors count that same set. Every other role
   // keeps "assigned to me".
   const scope = await venueScopeFor(session.user);
-  const mine = scope.scoped ? { AND: [leadScopeWhere(scope)] } : { assignedToId: userId };
+  const mine = scope.scoped ? { AND: [venueLeadsWhere(scope)] } : { assignedToId: userId };
 
   const [todayPoints, monthRows, callsToday, quotesToday, overdue, untouched] =
     await Promise.all([

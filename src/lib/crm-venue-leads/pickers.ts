@@ -11,7 +11,7 @@
 // ============================================================
 
 import { prisma } from "@/lib/prisma";
-import { venueScopeFor, contactScopeWhere } from "@/lib/crm-venue/scope";
+import { venueScopeFor, contactScopeWhere, SCOPED_USERS_SEE_ALL_LEADS } from "@/lib/crm-venue/scope";
 
 /** Roles a lead may be owned by (mirrors ASSIGNABLE_ROLES in lead.actions.ts). */
 export const LEAD_OWNER_ROLES = [
@@ -60,7 +60,11 @@ export async function leadFormOptions(
       orderBy: { firstName: "asc" },
     }),
     prisma.venue.findMany({
-      where: scope.scoped ? { isActive: true, id: { in: [...scope.venueIds, ...keepVenue] } } : { isActive: true },
+      // Full lead access: a lead may name any venue, so a CRM picks from all of them.
+      where:
+        scope.scoped && !SCOPED_USERS_SEE_ALL_LEADS
+          ? { isActive: true, id: { in: [...scope.venueIds, ...keepVenue] } }
+          : { isActive: true },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),

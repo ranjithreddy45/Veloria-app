@@ -5,7 +5,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
-import { chooseCrmVenue } from "@/lib/crm-venue-leads/guards";
+import { chooseLeadVenue } from "@/lib/crm-venue-leads/guards";
 import { coarseContactWhere, matchesContactKey } from "@/lib/dedup";
 import { revalidatePath } from "next/cache";
 import { INTERNAL_ROLES } from "@/lib/roles";
@@ -139,17 +139,14 @@ export async function importSalesLeads(
     };
 
     // Owner + venue of an imported row. Unscoped: exactly what the sheet
-    // resolved to. CRM venue scope: an unmatched hall defaults to their only
-    // venue; a row still tied to neither a venue nor an owner is given to the
-    // importing CRM, so it never lands somewhere they cannot see it.
+    // resolved to. CRM (full lead access): the sheet's venue is kept; an
+    // unmatched hall defaults to their only venue.
     const scopedImportPlacement = (
       assignedToId: string | null,
       preferredVenueId: string | null,
     ): { assignedToId: string | null; preferredVenueId: string | null } => {
       if (!scope.scoped) return { assignedToId, preferredVenueId };
-      const venue = chooseCrmVenue(scope, preferredVenueId);
-      const venueId = venue.ok ? venue.venueId : null;
-      return { assignedToId: assignedToId ?? (venueId ? null : userId), preferredVenueId: venueId };
+      return { assignedToId, preferredVenueId: chooseLeadVenue(scope, preferredVenueId) };
     };
 
     const summary: ImportSummary = {

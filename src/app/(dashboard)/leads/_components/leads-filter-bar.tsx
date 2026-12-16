@@ -391,14 +391,21 @@ export function LeadsFilterBar({
   const teamTab = viewerTeam
     ? [{ value: "team" as const, label: `${salesTeamLabel(viewerTeam)} team`, icon: Users }]
     : [];
-  // A Customer Relationship Manager: their venues' leads (default) / My leads.
-  const scopeTabs = scope === "venue" || (scope === "mine" && isVenueViewer) ? (
+  const unassignedTab = {
+    value: "unassigned" as const,
+    label: unassignedCount > 0 ? `Unassigned (${unassignedCount})` : "Unassigned",
+    icon: Inbox,
+  };
+  // A Customer Relationship Manager: their venues' leads (default) / My leads,
+  // plus every lead in the company when they hold leads:assign.
+  const scopeTabs = isVenueViewer || scope === "venue" ? (
     <ViewTabs
       value={scope}
       onValueChange={(v) => push({ scope: v })}
       options={[
         { value: "venue", label: "My venue leads", icon: Users },
         { value: "mine", label: "My leads", icon: User },
+        ...(canViewAll ? [{ value: "all" as const, label: "All leads", icon: Users }, unassignedTab] : []),
       ]}
     />
   ) : canViewAll ? (
@@ -409,12 +416,7 @@ export function LeadsFilterBar({
         { value: "mine", label: "My leads", icon: User },
         ...teamTab,
         { value: "all", label: "All leads", icon: Users },
-        {
-          value: "unassigned",
-          label:
-            unassignedCount > 0 ? `Unassigned (${unassignedCount})` : "Unassigned",
-          icon: Inbox,
-        },
+        unassignedTab,
       ]}
     />
   ) : viewerTeam ? (
@@ -431,7 +433,7 @@ export function LeadsFilterBar({
   const teamSwitcher = canViewAll ? (
     <TeamSwitcher
       value={teamFilter}
-      alsoSet={scope === "mine" || scope === "team" ? { scope: "all" } : undefined}
+      alsoSet={scope === "mine" || scope === "team" || scope === "venue" ? { scope: "all" } : undefined}
     />
   ) : null;
 

@@ -5,7 +5,8 @@ import { PlusIcon, Sparkles as SparklesIcon, FilterX as FilterXIcon } from "luci
 import { getLeads, getLeadOccasionOptions, getLeadStats, getTestLeadsCount, getUnassignedLeadsCount, type LeadListFilters } from "@/actions/lead.actions";
 import { getVenues } from "@/actions/booking.actions";
 import { auth } from "@/../auth";
-import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { venueScopeFor, SCOPED_USERS_SEE_ALL_LEADS } from "@/lib/crm-venue/scope";
+import { prisma } from "@/lib/prisma";
 import { isVenueScopedRole } from "@/lib/roles";
 import { clampVenueFilter } from "@/lib/crm-venue-leads/guards";
 import { hasPermission } from "@/lib/permissions";
@@ -44,9 +45,9 @@ export default async function LeadsPage({
 }) {
   const sp = await searchParams;
   const session = await auth();
-  // CRM venue scope: a ?venue outside a Customer Relationship Manager's venues
-  // narrows to nothing (getLeads also ANDs the scope; this is defence in depth).
-  // Every other role keeps the raw URL value, exactly as before.
+  // CRM venue scope: since 16 Dec 2026 a Customer Relationship Manager has
+  // full access to leads, so the ?venue filter (and its dropdown) covers every
+  // venue for them too. Narrowing CRMs back is one switch in crm-venue/where.ts.
   const venueScope = await venueScopeFor(session?.user);
   const rawVenue = first(sp.venue);
 
@@ -64,7 +65,7 @@ export default async function LeadsPage({
     // A manager's team switcher (WEDDING / CORPORATE / SOCIAL / UNSORTED).
     team: first(sp.team),
     status: first(sp.status),
-    venueId: venueScope.scoped ? clampVenueFilter(venueScope, rawVenue) : rawVenue,
+    venueId: venueScope.scoped && !SCOPED_USERS_SEE_ALL_LEADS ? clampVenueFilter(venueScope, rawVenue) : rawVenue,
     area: first(sp.area),
     quality: first(sp.quality),
     eventFrom: first(sp.eventFrom),
@@ -99,7 +100,11 @@ export default async function LeadsPage({
       getLeadStats({ scope: "all" }),
       getTestLeadsCount(),
       getUnassignedLeadsCount(),
-      getVenues({ activeOnly: true }),
+      venueScope.scoped && SCOPED_USERS_SEE_ALL_LEADS
+        ? prisma.venue
+            .findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } })
+            .then((data) => ({ success: true as const, data }))
+        : getVenues({ activeOnly: true }),
       getLeadOccasionOptions(filters),
       // Leads still owned by deactivated staff (leads:assign only; fails closed).
       getStrandedLeads(),

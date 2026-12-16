@@ -1,5 +1,5 @@
 import { hasPermission } from "@/lib/permissions";
-import { leadScopeWhere } from "@/lib/crm-venue/where";
+import { venueLeadsWhere } from "@/lib/crm-venue/where";
 import { isEnquirySource } from "@/lib/enquiry-source";
 import { OCCASION_NONE } from "@/lib/crm/occasion";
 import { resolveBdRange, istDateStr } from "@/lib/acq/analytics-range";
@@ -138,6 +138,10 @@ export function canViewLead(
   viewer: LeadViewer,
   lead: { assignedToId: string | null; salesTeam?: string | null; preferredVenueId?: string | null },
 ): boolean {
+  // A lead manager (leads:assign) sees every lead — a CRM included, since full
+  // lead access was granted on 16 Dec 2026. A CRM whose leads:assign is taken
+  // away by a Settings override falls back to the venue rule below.
+  if (canSeeAllLeads(viewer.role)) return true;
   if (viewer.venueIds) {
     // Venue-scoped (CRM): own leads, or a lead whose preferred venue is theirs.
     // A lead at their venue only through a quotation/booking needs the DB —
@@ -145,7 +149,6 @@ export function canViewLead(
     if (lead.assignedToId && lead.assignedToId === viewer.id) return true;
     return !!lead.preferredVenueId && viewer.venueIds.includes(lead.preferredVenueId);
   }
-  if (canSeeAllLeads(viewer.role)) return true;
   if (lead.assignedToId && lead.assignedToId === viewer.id) return true;
   return !!viewer.salesTeam && !!lead.salesTeam && lead.salesTeam === viewer.salesTeam;
 }
@@ -199,20 +202,27 @@ export function buildLeadListWhere(
   // Exclude soft-deleted records by default
   const where: Record<string, unknown> = { deletedAt: null };
 
-  // ---- Venue scoping (Customer Relationship Manager) ----
-  // Checked before anything else: a venue-scoped viewer gets "mine" or
-  // "venue" and nothing wider, whatever the client asked for or whatever
-  // permissions a Settings override might add.
+  // ---- Customer Relationship Manager views ----
+  // A venue-scoped viewer opens on "venue" (their venues' leads plus their
+  // own). Since 16 Dec 2026 a CRM has full access to leads, so with
+  // leads:assign they may also switch to the company-wide "all" and
+  // "unassigned" views below; without it (a Settings override took it away)
+  // they stay on "venue" / "mine", exactly as before.
   if (viewer.venueIds) {
-    const venueScope: LeadScope = filters?.scope === "mine" ? "mine" : "venue";
-    const scoped = buildLeadListWhere({ ...filters, scope: "mine", team: undefined }, { id: viewer.id, role: "" });
-    const w = scoped.where;
-    if (venueScope === "venue") {
-      delete w.assignedToId;
-      const and = Array.isArray(w.AND) ? (w.AND as unknown[]) : w.AND ? [w.AND] : [];
-      w.AND = [...and, leadScopeWhere({ scoped: true, venueIds: viewer.venueIds, userId: viewer.id })];
+    const canAll = canSeeAllLeads(viewer.role);
+    const wantsWide = filters?.scope === "all" || filters?.scope === "unassigned";
+    if (!(canAll && wantsWide)) {
+      const venueScope: LeadScope = filters?.scope === "mine" ? "mine" : "venue";
+      const scoped = buildLeadListWhere({ ...filters, scope: "mine", team: undefined }, { id: viewer.id, role: "" });
+      const w = scoped.where;
+      if (venueScope === "venue") {
+        delete w.assignedToId;
+        const and = Array.isArray(w.AND) ? (w.AND as unknown[]) : w.AND ? [w.AND] : [];
+        w.AND = [...and, venueLeadsWhere({ scoped: true, venueIds: viewer.venueIds, userId: viewer.id })];
+      }
+      return { where: w, scope: venueScope, canViewAll: canAll, viewerTeam: null, teamFilter: null };
     }
-    return { where: w, scope: venueScope, canViewAll: false, viewerTeam: null, teamFilter: null };
+    // "all" / "unassigned": fall through to the company-wide views.
   }
 
   // ---- Ownership scoping (server-authoritative) ----

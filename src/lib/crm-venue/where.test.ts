@@ -5,10 +5,11 @@ import {
   contactScopeWhere,
   leadScopeWhere,
   quotationScopeWhere,
+  venueLeadsWhere,
   venueInScope,
   type VenueScope,
 } from "./where";
-import { buildLeadListWhere, canViewLead, resolveTeamView } from "@/lib/crm/lead-filters";
+import { buildLeadListWhere, canViewLead } from "@/lib/crm/lead-filters";
 import { isVenueScopedRole } from "@/lib/roles";
 import { monthElapsedFraction, pctOf, sumProgress } from "./targets";
 
@@ -34,15 +35,27 @@ describe("venue scope where-builders", () => {
     expect(venueInScope(crm, null)).toBe(false);
   });
 
-  it("let a CRM see own leads plus leads at their venues", () => {
-    const w = leadScopeWhere(crm) as { OR: unknown[] };
+  it("open every lead to a CRM (full lead access), venue or not", () => {
+    expect(leadScopeWhere(crm)).toEqual({});
+    expect(leadScopeWhere(crmNoVenues)).toEqual({});
+  });
+
+  it("still show a CRM's contacts only through a lead or their venues", () => {
+    const w = contactScopeWhere(crm) as { OR: unknown[] };
+    expect(w.OR).toContainEqual({ enquiryVenueId: { in: ["v1", "v2"] } });
+    expect(w.OR).toContainEqual({ leads: { some: { AND: [{ deletedAt: null }, {}] } } });
+  });
+
+  it("'My venue leads' view: own leads plus leads at their venues", () => {
+    expect(venueLeadsWhere(unscoped)).toEqual({});
+    const w = venueLeadsWhere(crm) as { OR: unknown[] };
     expect(w.OR).toContainEqual({ assignedToId: "crm1" });
     expect(w.OR).toContainEqual({ preferredVenueId: { in: ["v1", "v2"] } });
     expect(w.OR).toContainEqual({ salesQuotations: { some: { venueId: { in: ["v1", "v2"] } } } });
   });
 
-  it("fail closed for a CRM with no venues: only their own leads, never everyone's", () => {
-    const w = leadScopeWhere(crmNoVenues) as { OR: unknown[] };
+  it("'My venue leads' fails closed for a CRM with no venues: only their own leads", () => {
+    const w = venueLeadsWhere(crmNoVenues) as { OR: unknown[] };
     expect(w.OR).toEqual([{ assignedToId: "crm2" }, { id: "__no_lead__" }]);
     expect(bookingScopeWhere(crmNoVenues)).toEqual({ venueId: { in: [] } });
   });
@@ -51,14 +64,24 @@ describe("venue scope where-builders", () => {
 describe("lead list and lead access for a CRM", () => {
   const viewer = { id: "crm1", role: "CUSTOMER_RELATIONSHIP_MANAGER", venueIds: ["v1"] };
 
-  it("defaults to the venue scope and never widens to all / team", () => {
-    for (const scope of [undefined, "all", "team", "unassigned", "venue"] as const) {
+  it("defaults to their venues' leads", () => {
+    for (const scope of [undefined, "team", "venue"] as const) {
       const r = buildLeadListWhere({ scope }, viewer);
       expect(r.scope).toBe("venue");
-      expect(r.canViewAll).toBe(false);
+      expect(r.canViewAll).toBe(true);
       expect(r.where.assignedToId).toBeUndefined();
       expect(JSON.stringify(r.where.AND)).toContain("v1");
     }
+  });
+
+  it("can switch to every lead, and to the unassigned inbox", () => {
+    const all = buildLeadListWhere({ scope: "all" }, viewer);
+    expect(all.scope).toBe("all");
+    expect(all.where.assignedToId).toBeUndefined();
+    expect(JSON.stringify(all.where.AND ?? null)).not.toContain("v1");
+    const un = buildLeadListWhere({ scope: "unassigned" }, viewer);
+    expect(un.scope).toBe("unassigned");
+    expect(un.where.assignedToId).toBeNull();
   });
 
   it("'mine' shows only their own leads", () => {
@@ -67,10 +90,9 @@ describe("lead list and lead access for a CRM", () => {
     expect(r.where.assignedToId).toBe("crm1");
   });
 
-  it("ignores a manager-only team filter", () => {
-    const r = buildLeadListWhere({ team: "WEDDING" }, viewer);
-    expect(r.where.salesTeam).toBeUndefined();
-    expect(resolveTeamView(viewer, "WEDDING")).toBeNull();
+  it("can narrow All leads to one sales team, like a Sales Head", () => {
+    const r = buildLeadListWhere({ scope: "all", team: "WEDDING" }, viewer);
+    expect(r.where.salesTeam).toBe("WEDDING");
   });
 
   it("keeps the other filters", () => {
@@ -79,11 +101,11 @@ describe("lead list and lead access for a CRM", () => {
     expect(r.where.OR).toBeDefined();
   });
 
-  it("canViewLead: own lead or own-venue lead only", () => {
+  it("canViewLead: every lead", () => {
     expect(canViewLead(viewer, { assignedToId: "crm1" })).toBe(true);
-    expect(canViewLead(viewer, { assignedToId: "x", preferredVenueId: "v1" })).toBe(true);
-    expect(canViewLead(viewer, { assignedToId: "x", preferredVenueId: "v2" })).toBe(false);
-    expect(canViewLead(viewer, { assignedToId: "x", salesTeam: "WEDDING" })).toBe(false);
+    expect(canViewLead(viewer, { assignedToId: "x", preferredVenueId: "v2" })).toBe(true);
+    expect(canViewLead(viewer, { assignedToId: "x", salesTeam: "WEDDING" })).toBe(true);
+    expect(canViewLead(viewer, { assignedToId: null })).toBe(true);
   });
 
   it("leaves other roles' lead rules unchanged", () => {
