@@ -6,6 +6,8 @@ import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
 import { assertTransition } from "@/lib/ops/state-machine";
 import { revalidatePath } from "next/cache";
+import { venueScopeFor, bookingScopeWhere } from "@/lib/crm-venue/scope";
+import { bookingOutOfScope, isVenueScopedUser, scopedBookingIds, VENUE_SCOPE_REFUSAL } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Logistics / equipment-dispatch server actions.
@@ -139,6 +141,10 @@ export async function getDispatches(opts?: {
 
   const where: Record<string, unknown> = {};
   if (opts?.status) where.status = opts.status;
+  // CRM venue scope: only dispatches linked to their venues' bookings
+  // (unlinked dispatches cannot be tied to a venue, so they stay hidden).
+  const scopeIds = await scopedBookingIds(await venueScopeFor(u));
+  if (scopeIds) where.bookingId = { in: scopeIds };
 
   const rows = await prisma.dispatchOrder.findMany({
     where,
@@ -164,7 +170,8 @@ export async function getDispatch(id: string): Promise<Result<DispatchDTO>> {
     where: { id },
     include: { items: { orderBy: { name: "asc" } } },
   });
-  if (!d) return { success: false, error: "Dispatch not found" };
+  // CRM venue scope
+  if (!d || (await bookingOutOfScope(u, d.bookingId))) return { success: false, error: "Dispatch not found" };
 
   let event: { name: string; date: string | null } | null = null;
   if (d.bookingId) {
@@ -185,8 +192,10 @@ export async function getBookableEvents(): Promise<
   if (!u) return { success: false, error: "Unauthorized" };
   if (!canRead(u.role)) return { success: false, error: "Not authorized" };
 
+  // CRM venue scope: the picker lists only their venues' events.
+  const scope = await venueScopeFor(u);
   const rows = await prisma.booking.findMany({
-    where: { status: "CONFIRMED" },
+    where: { status: "CONFIRMED", ...bookingScopeWhere(scope) },
     select: {
       id: true,
       bookingNumber: true,
@@ -323,12 +332,17 @@ export async function createDispatch(input: {
   // committed status. Dispatching goods against a HOLD/TENTATIVE/CANCELLED
   // booking would link them to an event that may never happen. (IN_PROGRESS /
   // COMPLETED are allowed because dispatch/return happens around event time.)
+  // CRM venue scope: a CRM's dispatch must be linked to one of their events
+  // (an unlinked one would be invisible to them afterwards).
+  if (isVenueScopedUser(u) && !input.bookingId)
+    return { success: false, error: "Link the dispatch to one of your venues' events." };
   if (input.bookingId) {
     const booking = await prisma.booking.findUnique({
       where: { id: input.bookingId },
       select: { status: true },
     });
     if (!booking) return { success: false, error: "Linked booking not found." };
+    if (await bookingOutOfScope(u, input.bookingId)) return { success: false, error: VENUE_SCOPE_REFUSAL };
     if (!(DISPATCHABLE_BOOKING_STATUSES as readonly string[]).includes(booking.status))
       return {
         success: false,
@@ -382,14 +396,18 @@ export async function updateDispatch(
 
   const d = await prisma.dispatchOrder.findUnique({
     where: { id },
-    select: { status: true },
+    select: { status: true, bookingId: true },
   });
-  if (!d) return { success: false, error: "Dispatch not found" };
+  // CRM venue scope
+  if (!d || (await bookingOutOfScope(u, d.bookingId))) return { success: false, error: "Dispatch not found" };
   if (d.status !== "PLANNED")
     return { success: false, error: "Only a planned dispatch can be edited." };
 
   const data: Record<string, unknown> = {};
   if ("bookingId" in patch) {
+    // CRM venue scope: may not unlink, or move to another venue's event.
+    if (isVenueScopedUser(u) && (!patch.bookingId || (await bookingOutOfScope(u, patch.bookingId))))
+      return { success: false, error: VENUE_SCOPE_REFUSAL };
     if (patch.bookingId) {
       // Same guard as createDispatch: booking must exist AND be in a
       // committed (dispatchable) status.
@@ -438,9 +456,10 @@ export async function addDispatchItem(
 
   const d = await prisma.dispatchOrder.findUnique({
     where: { id: dispatchId },
-    select: { status: true },
+    select: { status: true, bookingId: true },
   });
-  if (!d) return { success: false, error: "Dispatch not found" };
+  // CRM venue scope
+  if (!d || (await bookingOutOfScope(u, d.bookingId))) return { success: false, error: "Dispatch not found" };
   if (d.status !== "PLANNED")
     return { success: false, error: "Items can only change while planned." };
 
@@ -471,9 +490,10 @@ export async function updateDispatchItem(
 
   const item = await prisma.dispatchItem.findUnique({
     where: { id: itemId },
-    select: { id: true, dispatchId: true, dispatch: { select: { status: true } } },
+    select: { id: true, dispatchId: true, dispatch: { select: { status: true, bookingId: true } } },
   });
-  if (!item) return { success: false, error: "Item not found" };
+  // CRM venue scope
+  if (!item || (await bookingOutOfScope(u, item.dispatch.bookingId))) return { success: false, error: "Item not found" };
   if (item.dispatch.status !== "PLANNED")
     return { success: false, error: "Items can only change while planned." };
 
@@ -502,9 +522,10 @@ export async function removeDispatchItem(
 
   const item = await prisma.dispatchItem.findUnique({
     where: { id: itemId },
-    select: { id: true, dispatchId: true, dispatch: { select: { status: true } } },
+    select: { id: true, dispatchId: true, dispatch: { select: { status: true, bookingId: true } } },
   });
-  if (!item) return { success: false, error: "Item not found" };
+  // CRM venue scope
+  if (!item || (await bookingOutOfScope(u, item.dispatch.bookingId))) return { success: false, error: "Item not found" };
   if (item.dispatch.status !== "PLANNED")
     return { success: false, error: "Items can only change while planned." };
 
@@ -532,9 +553,10 @@ export async function markDispatched(
 
   const d = await prisma.dispatchOrder.findUnique({
     where: { id },
-    select: { status: true, items: { select: { inventoryItemId: true, quantity: true } } },
+    select: { status: true, bookingId: true, items: { select: { inventoryItemId: true, quantity: true } } },
   });
-  if (!d) return { success: false, error: "Dispatch not found" };
+  // CRM venue scope
+  if (!d || (await bookingOutOfScope(u, d.bookingId))) return { success: false, error: "Dispatch not found" };
   if (d.status !== "PLANNED")
     return {
       success: false,
@@ -630,9 +652,10 @@ export async function markDelivered(
 
   const d = await prisma.dispatchOrder.findUnique({
     where: { id },
-    select: { status: true },
+    select: { status: true, bookingId: true },
   });
-  if (!d) return { success: false, error: "Dispatch not found" };
+  // CRM venue scope
+  if (!d || (await bookingOutOfScope(u, d.bookingId))) return { success: false, error: "Dispatch not found" };
   if (d.status !== "DISPATCHED")
     return {
       success: false,
@@ -662,7 +685,8 @@ export async function recordReturn(
   if (!canWrite(u.role)) return { success: false, error: "Not authorized" };
 
   const d = await loadForTransition(id);
-  if (!d) return { success: false, error: "Dispatch not found" };
+  // CRM venue scope
+  if (!d || (await bookingOutOfScope(u, d.bookingId))) return { success: false, error: "Dispatch not found" };
   if (d.status !== "DELIVERED" && d.status !== "RETURNED")
     return {
       success: false,
@@ -764,10 +788,12 @@ export async function cancelDispatch(
     where: { id },
     select: {
       status: true,
+      bookingId: true,
       items: { select: { inventoryItemId: true, quantity: true, returnedQty: true } },
     },
   });
-  if (!d) return { success: false, error: "Dispatch not found" };
+  // CRM venue scope
+  if (!d || (await bookingOutOfScope(u, d.bookingId))) return { success: false, error: "Dispatch not found" };
   if (d.status !== "PLANNED" && d.status !== "DISPATCHED")
     return {
       success: false,

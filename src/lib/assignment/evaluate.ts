@@ -26,6 +26,9 @@ const ASSIGNABLE_ROLES = [
   "EVENT_COORDINATOR",
   "ADMIN",
   "SUPER_ADMIN",
+  // A Customer Relationship Manager can own leads (CRM venue scope). Only
+  // reached when a rule names one; never added to SMART / team pools.
+  "CUSTOMER_RELATIONSHIP_MANAGER",
 ];
 
 // Returns true if the id is a real, active, assignable user.

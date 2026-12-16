@@ -1,5 +1,7 @@
 import { getContacts, getBookingsForInvoice } from "@/actions/invoice.actions";
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/../auth";
+import { venueInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { PageHeader } from "@/components/layout/page-header";
 import { InvoiceForm } from "../_components/invoice-form";
 
@@ -38,9 +40,12 @@ export default async function NewInvoicePage({
         totalAmount: true,
         contactId: true,
         status: true,
+        venueId: true,
       },
     });
-    if (booking && booking.status !== "CANCELLED") {
+    // CRM venue scope: no prefill from another venue's booking.
+    const scope = await venueScopeFor((await auth())?.user);
+    if (booking && booking.status !== "CANCELLED" && venueInScope(scope, booking.venueId)) {
       initialData = {
         contactId: booking.contactId,
         bookingId: booking.id,

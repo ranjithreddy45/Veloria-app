@@ -25,6 +25,7 @@ import { logActivity } from "@/lib/activity-logger";
 import { notify } from "@/lib/notify";
 import { randomUUID } from "crypto";
 import type { Prisma } from "@prisma/client";
+import { bookingOutOfScope, VENUE_SCOPE_REFUSAL } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Get Operation by Booking ID
@@ -39,6 +40,10 @@ export async function getOperation(bookingId: string) {
     // Staff only: any booking's ops plan, crew and vendor contacts by id.
     if (!isStaffRole(session.user.role)) {
       return { success: false as const, error: "Unauthorized" };
+    }
+    // CRM venue scope: another venue's event reads as "no plan".
+    if (await bookingOutOfScope(session.user, bookingId)) {
+      return { success: true as const, data: null };
     }
 
     const operation = await prisma.eventOperation.findUnique({
@@ -120,6 +125,10 @@ export async function createOperation(data: CreateOperationInput) {
     });
 
     if (!booking) {
+      return { success: false as const, error: "Booking not found" };
+    }
+    // CRM venue scope
+    if (await bookingOutOfScope(session.user, booking.id)) {
       return { success: false as const, error: "Booking not found" };
     }
 
@@ -234,6 +243,10 @@ export async function updateOperation(
     if (!existing) {
       return { success: false as const, error: "Operation not found" };
     }
+    // CRM venue scope
+    if (await bookingOutOfScope(session.user, existing.bookingId)) {
+      return { success: false as const, error: "Operation not found" };
+    }
 
     const updateData = parsed.data;
 
@@ -327,6 +340,10 @@ export async function updateRunOfShow(
     if (!existing) {
       return { success: false as const, error: "Operation not found" };
     }
+    // CRM venue scope
+    if (await bookingOutOfScope(session.user, existing.bookingId)) {
+      return { success: false as const, error: "Operation not found" };
+    }
 
     const operation = await prisma.eventOperation.update({
       where: { id: operationId },
@@ -384,6 +401,10 @@ export async function assignStaff(
     });
 
     if (!existing) {
+      return { success: false as const, error: "Operation not found" };
+    }
+    // CRM venue scope
+    if (await bookingOutOfScope(session.user, existing.bookingId)) {
       return { success: false as const, error: "Operation not found" };
     }
 
@@ -464,6 +485,10 @@ export async function removeStaffAssignment(assignmentId: string) {
     if (!existing) {
       return { success: false as const, error: "Assignment not found" };
     }
+    // CRM venue scope
+    if (await bookingOutOfScope(session.user, existing.operation.bookingId)) {
+      return { success: false as const, error: "Assignment not found" };
+    }
 
     await prisma.staffAssignment.delete({ where: { id: assignmentId } });
 
@@ -517,6 +542,10 @@ export async function updateStaffStatus(
     });
 
     if (!existing) {
+      return { success: false as const, error: "Assignment not found" };
+    }
+    // CRM venue scope
+    if (await bookingOutOfScope(session.user, existing.operation.bookingId)) {
       return { success: false as const, error: "Assignment not found" };
     }
 
@@ -581,6 +610,10 @@ export async function assignVendor(
     if (!existing) {
       return { success: false as const, error: "Operation not found" };
     }
+    // CRM venue scope
+    if (await bookingOutOfScope(session.user, existing.bookingId)) {
+      return { success: false as const, error: "Operation not found" };
+    }
 
     const vendorData = parsed.data;
 
@@ -592,6 +625,10 @@ export async function assignVendor(
 
     if (!bookingVendor) {
       return { success: false as const, error: "Booking vendor not found" };
+    }
+    // CRM venue scope: the vendor line must belong to one of their events too.
+    if (await bookingOutOfScope(session.user, bookingVendor.bookingId)) {
+      return { success: false as const, error: VENUE_SCOPE_REFUSAL };
     }
 
     // Guard against assigning the same booking-vendor to this operation twice.
@@ -680,6 +717,10 @@ export async function removeVendorAssignment(assignmentId: string) {
     });
 
     if (!existing) {
+      return { success: false as const, error: "Assignment not found" };
+    }
+    // CRM venue scope
+    if (await bookingOutOfScope(session.user, existing.operation.bookingId)) {
       return { success: false as const, error: "Assignment not found" };
     }
 

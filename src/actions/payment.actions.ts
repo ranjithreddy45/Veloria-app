@@ -5,7 +5,10 @@ import { minPaymentLinkPercent } from "@/lib/sales/quotation-calc";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { velosOnPaymentCollected } from "@/lib/velos/triggers";
-import type { PaymentMethod, PaymentStatus } from "@prisma/client";
+import type { PaymentMethod, PaymentStatus, Prisma } from "@prisma/client";
+// CRM venue scope: a no-op for every role except CUSTOMER_RELATIONSHIP_MANAGER.
+import { invoiceInScope, invoiceScopeWhere, paymentScopeWhere, venueScopeFor } from "@/lib/crm-venue/scope";
+import { withScope } from "@/lib/crm-venue-sales/guards";
 import { serialize, formatINR } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { notify } from "@/lib/notify";
@@ -123,9 +126,12 @@ export async function getPayments(params?: {
       where.NOT = abandonedCheckoutWhere(new Date());
     }
 
+    // CRM venue scope: only payments on invoices tied to the CRM's venues.
+    const scopedWhere = withScope<Prisma.PaymentWhereInput>(where, await paymentScopeWhere(await venueScopeFor(session.user)));
+
     const [payments, total] = await Promise.all([
       prisma.payment.findMany({
-        where,
+        where: scopedWhere,
         include: {
           invoice: {
             select: {
@@ -147,7 +153,7 @@ export async function getPayments(params?: {
         skip,
         take: limit,
       }),
-      prisma.payment.count({ where }),
+      prisma.payment.count({ where: scopedWhere }),
     ]);
 
     return {
@@ -196,17 +202,20 @@ export async function getPaymentListTotals() {
 
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    // CRM venue scope: figures over the CRM's venues only ({} otherwise).
+    const sw = await paymentScopeWhere(await venueScopeFor(session.user));
+    const scoped = (where: Prisma.PaymentWhereInput) => withScope(where, sw);
     const [collected, thisMonth, pendingCount] = await Promise.all([
-      prisma.payment.aggregate({ _sum: { amount: true }, where: { status: "COMPLETED" } }),
+      prisma.payment.aggregate({ _sum: { amount: true }, where: scoped({ status: "COMPLETED" }) }),
       prisma.payment.aggregate({
         _sum: { amount: true },
-        where: {
+        where: scoped({
           status: "COMPLETED",
           OR: [{ paidAt: { gte: monthStart } }, { paidAt: null, createdAt: { gte: monthStart } }],
-        },
+        }),
       }),
       prisma.payment.count({
-        where: { status: { in: ["PENDING", "PROCESSING"] }, NOT: abandonedCheckoutWhere(now) },
+        where: scoped({ status: { in: ["PENDING", "PROCESSING"] }, NOT: abandonedCheckoutWhere(now) }),
       }),
     ]);
     return {
@@ -262,6 +271,10 @@ export async function recordPayment(data: {
     });
 
     if (!invoice) {
+      return { success: false as const, error: "Invoice not found" };
+    }
+    // CRM venue scope (payments:create is not a CRM permission today).
+    if (!(await invoiceInScope(await venueScopeFor(session.user), invoice.id))) {
       return { success: false as const, error: "Invoice not found" };
     }
 
@@ -473,6 +486,10 @@ export async function rejectPaymentProof(paymentId: string, reason: string) {
       select: { id: true, status: true, receiptUrl: true, notes: true, invoiceId: true },
     });
     if (!payment) return { success: false as const, error: "Payment not found" };
+    // CRM venue scope (payments:update is not a CRM permission today).
+    if (!(await invoiceInScope(await venueScopeFor(session.user), payment.invoiceId))) {
+      return { success: false as const, error: "Payment not found" };
+    }
     if (payment.status !== "PENDING" || !payment.receiptUrl) {
       return { success: false as const, error: "Only a pending payment proof can be rejected" };
     }
@@ -519,6 +536,10 @@ export async function verifyPaymentProof(paymentId: string) {
       include: { invoice: { select: { id: true, status: true } } },
     });
     if (!payment) return { success: false as const, error: "Payment not found" };
+    // CRM venue scope (payments:update is not a CRM permission today).
+    if (!(await invoiceInScope(await venueScopeFor(session.user), payment.invoiceId))) {
+      return { success: false as const, error: "Payment not found" };
+    }
     // STRICT allow-list: only a genuine PENDING proof can be verified (blocks
     // already-COMPLETED, plus FAILED / REFUNDED / PROCESSING).
     if (payment.status !== "PENDING")
@@ -822,6 +843,10 @@ export async function createRazorpayOrder(invoiceId: string, amount: number) {
     });
 
     if (!invoice) {
+      return { success: false as const, error: "Invoice not found" };
+    }
+    // CRM venue scope: payment requests only on the CRM's venues' invoices.
+    if (!(await invoiceInScope(await venueScopeFor(session.user), invoice.id))) {
       return { success: false as const, error: "Invoice not found" };
     }
 
@@ -1200,27 +1225,31 @@ export async function getPaymentStats() {
       now.getDate() + 1
     );
 
+    // CRM venue scope: figures over the CRM's venues only ({} otherwise).
+    const scope = await venueScopeFor(session.user);
+    const [isw, psw] = await Promise.all([invoiceScopeWhere(scope), paymentScopeWhere(scope)]);
+
     const [todayCollections, pendingPayments, overdueAmount] = await Promise.all(
       [
         // Today's collections
         prisma.payment.aggregate({
           _sum: { amount: true },
-          where: {
+          where: withScope<Prisma.PaymentWhereInput>({
             status: "COMPLETED",
             paidAt: { gte: todayStart, lt: todayEnd },
-          },
+          }, psw),
         }),
         // Pending payments
         prisma.invoice.aggregate({
           _sum: { balanceDue: true },
-          where: {
+          where: withScope<Prisma.InvoiceWhereInput>({
             status: { in: ["SENT", "PARTIALLY_PAID"] },
-          },
+          }, isw),
         }),
         // Overdue amount
         prisma.invoice.aggregate({
           _sum: { balanceDue: true },
-          where: { status: "OVERDUE" },
+          where: withScope<Prisma.InvoiceWhereInput>({ status: "OVERDUE" }, isw),
         }),
       ]
     );
@@ -1290,6 +1319,10 @@ export async function generatePaymentLink(
     });
 
     if (!invoice) {
+      return { success: false as const, error: "Invoice not found" };
+    }
+    // CRM venue scope: payment links only on the CRM's venues' invoices.
+    if (!(await invoiceInScope(await venueScopeFor(session.user), invoice.id))) {
       return { success: false as const, error: "Invoice not found" };
     }
 

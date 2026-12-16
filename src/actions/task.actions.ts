@@ -7,6 +7,38 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { taskSchema, type TaskInput } from "@/schemas/task.schema";
 import { velosOnTaskDone } from "@/lib/velos/triggers";
+import { venueScopeFor, bookingInScope, bookingScopeWhere } from "@/lib/crm-venue/scope";
+import { taskInScope, taskScopeWhere } from "@/lib/crm-venue-leads/ids";
+
+const TASK_NOT_YOURS = "You can only assign tasks to yourself.";
+
+/**
+ * CRM venue scope for a task write: the booking (if any) must be at their
+ * venue, and without tasks:assign the assignee may only be themselves (or
+ * left as it was). Always null (allowed) for every other role.
+ */
+async function crmTaskWriteError(
+  user: { id?: string | null; role?: string | null },
+  next: { bookingId?: string | null; assigneeId?: string | null },
+  current?: { bookingId?: string | null; assigneeId?: string | null },
+): Promise<string | null> {
+  const scope = await venueScopeFor(user);
+  if (!scope.scoped) return null;
+  const booking = next.bookingId || null;
+  if (booking && booking !== (current?.bookingId || null) && !(await bookingInScope(scope, booking))) {
+    return "Booking not found";
+  }
+  const assignee = next.assigneeId || null;
+  if (
+    assignee &&
+    assignee !== user.id &&
+    assignee !== (current?.assigneeId || null) &&
+    !hasPermission(user.role ?? "", "tasks:assign")
+  ) {
+    return TASK_NOT_YOURS;
+  }
+  return null;
+}
 
 // Whitelist of valid task statuses (must match Prisma TaskStatus enum).
 const TASK_STATUSES = ["TODO", "IN_PROGRESS", "IN_REVIEW", "DONE"] as const;
@@ -69,6 +101,11 @@ export async function getTasks(params?: {
       where.bookingId = params.bookingId;
     }
 
+    // CRM venue scope: only their own tasks and tasks on their venues'
+    // bookings / leads / contacts. No filter for other roles.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) where.AND = [await taskScopeWhere(scope)];
+
     const [tasks, total] = await Promise.all([
       prisma.task.findMany({
         where,
@@ -125,6 +162,11 @@ export async function getTask(id: string) {
 
     if (!hasPermission(session.user.role, "tasks:read")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    // CRM venue scope: only a task they can see (no-op for other roles).
+    if (!(await taskInScope(await venueScopeFor(session.user), id))) {
+      return { success: false as const, error: "Task not found" };
     }
 
     const task = await prisma.task.findUnique({
@@ -193,6 +235,10 @@ export async function createTask(data: TaskInput) {
 
     const taskData = parsed.data;
 
+    // CRM venue scope (no-op for other roles).
+    const scopeErr = await crmTaskWriteError(session.user, taskData);
+    if (scopeErr) return { success: false as const, error: scopeErr };
+
     // Get the max order for TODO status
     const maxOrder = await prisma.task.aggregate({
       where: { status: "TODO", parentId: null },
@@ -245,11 +291,14 @@ export async function updateTask(id: string, data: TaskInput) {
     }
 
     const existing = await prisma.task.findUnique({ where: { id } });
-    if (!existing) {
+    // CRM venue scope: only a task they can see (no-op for other roles).
+    if (!existing || !(await taskInScope(await venueScopeFor(session.user), id))) {
       return { success: false as const, error: "Task not found" };
     }
 
     const taskData = parsed.data;
+    const scopeErr = await crmTaskWriteError(session.user, taskData, existing);
+    if (scopeErr) return { success: false as const, error: scopeErr };
 
     const task = await prisma.task.update({
       where: { id },
@@ -292,7 +341,8 @@ export async function deleteTask(id: string) {
       include: { _count: { select: { subtasks: true } } },
     });
 
-    if (!task) {
+    // CRM venue scope: only a task they can see (no-op for other roles).
+    if (!task || !(await taskInScope(await venueScopeFor(session.user), id))) {
       return { success: false as const, error: "Task not found" };
     }
 
@@ -336,7 +386,8 @@ export async function updateTaskStatus(id: string, status: string) {
       where: { id },
       select: { id: true },
     });
-    if (!existing) {
+    // CRM venue scope: only a task they can see (no-op for other roles).
+    if (!existing || !(await taskInScope(await venueScopeFor(session.user), id))) {
       return { success: false as const, error: "Task not found" };
     }
 
@@ -393,7 +444,8 @@ export async function moveTask(
       where: { id: taskId },
       select: { id: true },
     });
-    if (!existing) {
+    // CRM venue scope: only a task they can see (no-op for other roles).
+    if (!existing || !(await taskInScope(await venueScopeFor(session.user), taskId))) {
       return { success: false as const, error: "Task not found" };
     }
 
@@ -442,7 +494,8 @@ export async function createSubtask(
       select: { id: true, bookingId: true },
     });
 
-    if (!parent) {
+    // CRM venue scope: only under a task they can see (no-op for other roles).
+    if (!parent || !(await taskInScope(await venueScopeFor(session.user), parentId))) {
       return { success: false as const, error: "Parent task not found" };
     }
 
@@ -490,6 +543,11 @@ export async function addChecklistItem(taskId: string, title: string) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: only on a task they can see (no-op for other roles).
+    if (!(await taskInScope(await venueScopeFor(session.user), taskId))) {
+      return { success: false as const, error: "Task not found" };
+    }
+
     const maxOrder = await prisma.checklistItem.aggregate({
       where: { taskId },
       _max: { order: true },
@@ -530,7 +588,8 @@ export async function toggleChecklistItem(itemId: string) {
       where: { id: itemId },
     });
 
-    if (!item) {
+    // CRM venue scope: only on a task they can see (no-op for other roles).
+    if (!item || !(await taskInScope(await venueScopeFor(session.user), item.taskId))) {
       return { success: false as const, error: "Checklist item not found" };
     }
 
@@ -572,7 +631,8 @@ export async function deleteChecklistItem(itemId: string) {
       where: { id: itemId },
     });
 
-    if (!item) {
+    // CRM venue scope: only on a task they can see (no-op for other roles).
+    if (!item || !(await taskInScope(await venueScopeFor(session.user), item.taskId))) {
       return { success: false as const, error: "Checklist item not found" };
     }
 
@@ -604,6 +664,21 @@ export async function reorderChecklistItems(
 
     if (!hasPermission(session.user.role, "tasks:update")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    // CRM venue scope: every item must sit on a task they can see (no-op for other roles).
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped && items.length > 0) {
+      const rows = await prisma.checklistItem.findMany({
+        where: { id: { in: items.map((i) => i.id) } },
+        select: { taskId: true },
+      });
+      const taskIds = [...new Set(rows.map((r) => r.taskId))];
+      for (const tid of taskIds) {
+        if (!(await taskInScope(scope, tid))) {
+          return { success: false as const, error: "Checklist item not found" };
+        }
+      }
     }
 
     await prisma.$transaction(
@@ -730,6 +805,10 @@ export async function applyTemplate(templateId: string, bookingId?: string) {
       return { success: false as const, error: "Template not found" };
     }
 
+    // CRM venue scope: only onto a booking at their venue (no-op for other roles).
+    const scopeErr = await crmTaskWriteError(session.user, { bookingId });
+    if (scopeErr) return { success: false as const, error: scopeErr };
+
     const items = template.items as Array<{
       title: string;
       priority?: string;
@@ -815,9 +894,12 @@ export async function getBookingsForSelect() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: only bookings at their venues ({} for other roles).
+    const scope = await venueScopeFor(session.user);
     const bookings = await prisma.booking.findMany({
       where: {
         status: { in: ["HOLD", "TENTATIVE", "CONFIRMED", "IN_PROGRESS"] },
+        ...bookingScopeWhere(scope),
       },
       select: { id: true, eventName: true, bookingNumber: true },
       orderBy: { date: "desc" },

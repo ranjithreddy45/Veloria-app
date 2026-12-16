@@ -12,6 +12,7 @@ import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { notify } from "@/lib/notify";
 import { hasPermission } from "@/lib/permissions";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Get Execution Plan by Booking ID
@@ -26,6 +27,10 @@ export async function getExecutionPlan(bookingId: string) {
 
     if (!hasPermission(session.user.role, "execution:read")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+    // CRM venue scope: another venue's event reads as "no plan".
+    if (await bookingOutOfScope(session.user, bookingId)) {
+      return { success: true as const, data: null };
     }
 
     const plan = await prisma.executionPlan.findUnique({
@@ -105,7 +110,8 @@ export async function createExecutionPlan(data: CreateExecutionPlanInput) {
       select: { id: true, date: true },
     });
 
-    if (!booking) {
+    // CRM venue scope
+    if (!booking || (await bookingOutOfScope(session.user, booking.id))) {
       return { success: false as const, error: "Booking not found" };
     }
 
@@ -184,7 +190,8 @@ export async function updateExecutionPlanStatus(
       },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Execution plan not found" };
     }
 
@@ -256,7 +263,8 @@ export async function deleteExecutionPlan(planId: string) {
       select: { id: true, status: true, bookingId: true },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Execution plan not found" };
     }
 

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { notify } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
+import { roleRecipientIdsForVenue } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Escalation Engine — Cron-triggered overdue task checker
@@ -41,7 +42,7 @@ export async function checkAllOverdueEscalations(): Promise<{
             plan: {
               include: {
                 booking: {
-                  select: { id: true, eventName: true },
+                  select: { id: true, eventName: true, venueId: true },
                 },
               },
             },
@@ -113,15 +114,14 @@ export async function checkAllOverdueEscalations(): Promise<{
 
         // Notify users matching the rule's notifyRoles
         if (rule.notifyRoles.length > 0) {
-          const roleUsers = await prisma.user.findMany({
-            where: { role: { in: rule.notifyRoles as import("@prisma/client").UserRole[] }, isActive: true },
-            select: { id: true },
-          });
+          // CRM venue scope: a venue-scoped role in notifyRoles means THIS
+          // venue's CRM only; every other role resolves exactly as before.
+          const roleUserIds = await roleRecipientIdsForVenue(rule.notifyRoles, task.phase?.plan?.booking?.venueId);
 
-          for (const user of roleUsers) {
-            if (!rule.notifyUserIds.includes(user.id)) {
+          for (const userId of roleUserIds) {
+            if (!rule.notifyUserIds.includes(userId)) {
               notify({
-                userId: user.id,
+                userId,
                 type: "TASK_ESCALATED",
                 title: `Escalation: ${task.title}`,
                 message: `Task "${task.title}" for ${bookingName} has been escalated (${rule.level}). Overdue by ${delayMinutes} minutes.`,

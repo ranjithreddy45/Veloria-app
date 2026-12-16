@@ -1,6 +1,10 @@
 import { formatContactAddress } from "@/lib/sales/client-address";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
+import { auth } from "@/../auth";
+import { leadScopeWhere, venueScopeFor } from "@/lib/crm-venue/scope";
+import { withScope } from "@/lib/crm-venue-sales/guards";
 import { FileTextIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { QUOTE_CATALOG } from "@/lib/sales/quotation-calc";
@@ -15,6 +19,12 @@ export default async function NewQuotationPage({
   searchParams: Promise<{ leadId?: string }>;
 }) {
   const { leadId } = await searchParams;
+
+  // CRM venue scope: a CRM picks only its own leads and venues ({} otherwise).
+  const session = await auth();
+  const scope = await venueScopeFor(session?.user);
+  const leadScope = leadScopeWhere(scope);
+  const venueScope = scope.scoped ? { id: { in: scope.venueIds } } : {};
 
   // Field shape shared by the dropdown list and the single-lead lookup below.
   const leadSelect = {
@@ -33,13 +43,13 @@ export default async function NewQuotationPage({
 
   const [leadsRaw, venues, targetLead] = await Promise.all([
     prisma.lead.findMany({
-      where: { deletedAt: null, status: { notIn: ["WON", "LOST"] } },
+      where: withScope<Prisma.LeadWhereInput>({ deletedAt: null, status: { notIn: ["WON", "LOST"] } }, leadScope),
       select: leadSelect,
       orderBy: { createdAt: "desc" },
       take: 300,
     }),
     prisma.venue.findMany({
-      where: { isActive: true },
+      where: { isActive: true, ...venueScope },
       select: {
         id: true,
         name: true,
@@ -67,7 +77,10 @@ export default async function NewQuotationPage({
     // or already-closed lead silently dropped the link and the quotation saved
     // unassigned — the dropdown never held the lead, so it couldn't prefill.
     leadId
-      ? prisma.lead.findFirst({ where: { id: leadId, deletedAt: null }, select: leadSelect })
+      ? prisma.lead.findFirst({
+          where: withScope<Prisma.LeadWhereInput>({ id: leadId, deletedAt: null }, leadScope),
+          select: leadSelect,
+        })
       : Promise.resolve(null),
   ]);
 
@@ -116,7 +129,9 @@ export default async function NewQuotationPage({
         meta: {
           leadId: preRaw.id,
           contactId: preRaw.contactId,
-          venueId: preRaw.preferredVenueId ?? null,
+          // CRM venue scope: a CRM owning one venue gets it preselected.
+          venueId:
+            preRaw.preferredVenueId ?? (scope.scoped && scope.venueIds.length === 1 ? scope.venueIds[0] : null),
           clientName:
             [preRaw.contact?.firstName, preRaw.contact?.lastName].filter(Boolean).join(" ") ||
             undefined,

@@ -8,6 +8,7 @@ import {
   computeOperationReadiness,
   type OperationReadiness,
 } from "@/lib/ops/state-machine";
+import { bookingOutOfScope, isVenueScopedUser } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Ops Readiness — thin, RBAC-gated read wrappers around
@@ -33,6 +34,14 @@ export async function getOperationReadiness(
     }
     if (!hasPermission(session.user.role, "operations:read")) {
       return { success: false, error: "Insufficient permissions" };
+    }
+
+    // CRM venue scope
+    if (isVenueScopedUser(session.user)) {
+      const op = await prisma.eventOperation.findUnique({ where: { id: operationId }, select: { bookingId: true } });
+      if (!op || (await bookingOutOfScope(session.user, op.bookingId))) {
+        return { success: false, error: "Operation not found" };
+      }
     }
 
     const readiness = await computeOperationReadiness(operationId);
@@ -69,7 +78,8 @@ export async function getOperationReadinessForBooking(
       where: { bookingId },
       select: { id: true },
     });
-    if (!operation) {
+    // CRM venue scope
+    if (!operation || (await bookingOutOfScope(session.user, bookingId))) {
       return { success: false, error: "No operation for this booking" };
     }
 

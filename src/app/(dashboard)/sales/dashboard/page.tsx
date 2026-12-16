@@ -4,7 +4,9 @@ import {
   Sparkles, TrendingUp, Trophy, Flame, Megaphone, Inbox,
   AlertTriangle, CalendarRange, Gauge, PieChart, ThumbsUp,
 } from "lucide-react";
+import { redirect } from "next/navigation";
 import { auth } from "@/../auth";
+import { isVenueScopedRole } from "@/lib/roles";
 import { getSalesAnalytics, getSalesExecutives } from "@/actions/sales-analytics.actions";
 import { getMyTargetAndIncentiveWallet } from "@/actions/incentive-calc.actions";
 import { TargetIncentiveWalletCard } from "@/app/(dashboard)/performance/_components/target-incentive-wallet-card";
@@ -91,6 +93,9 @@ export default async function SalesDashboardPage({
     auth(),
     getMyTargetAndIncentiveWallet(),
   ]);
+  // CRM venue scope: company-wide sales figures; a venue-scoped CRM has its
+  // own venue home (middleware redirects too; the actions above refuse it).
+  if (isVenueScopedRole(session?.user?.role)) redirect("/dashboard");
   const wallet = walletRes.success ? walletRes.data : null;
   // So the board can mark the viewer's own card and tell them their real gap.
   const viewerId = session?.user?.id ?? null;

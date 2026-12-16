@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { contactInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import {
   CUSTOMER_ACCESS_ACTIVITY,
   createCustomerLogin,
@@ -53,14 +54,19 @@ export interface CustomerAccessData {
   logins: CustomerAccessLogin[];
 }
 
-async function requireManager(): Promise<{ id: string } | { error: string; forbidden: true }> {
+async function requireManager(): Promise<{ id: string; role: string } | { error: string; forbidden: true }> {
   const session = await auth();
   if (!session?.user?.id) return { error: "Unauthorized", forbidden: true };
   const role = (session.user as { role?: string }).role ?? "";
   if (!hasPermission(role, "contacts:update") && !hasPermission(role, "bookings:update")) {
     return { error: "You don't have permission to manage customer access.", forbidden: true };
   }
-  return { id: session.user.id };
+  return { id: session.user.id, role };
+}
+
+/** CRM venue scope: may this manager touch this contact? Always true for other roles. */
+async function contactAllowed(manager: { id: string; role: string }, contactId: string): Promise<boolean> {
+  return contactInScope(await venueScopeFor(manager), contactId);
 }
 
 function displayName(c: { firstName: string | null; lastName: string | null }): string {
@@ -80,7 +86,7 @@ export async function getCustomerAccess(contactId: string): Promise<AccessResult
       where: { id: String(contactId ?? ""), deletedAt: null },
       select: { id: true, firstName: true, lastName: true, email: true, phone: true, alternatePhone: true },
     });
-    if (!contact) return { success: false, error: "Contact not found." };
+    if (!contact || !(await contactAllowed(manager, contact.id))) return { success: false, error: "Contact not found." };
 
     const links = await prisma.customerLink.findMany({
       where: { contactId: contact.id },
@@ -171,7 +177,7 @@ export async function grantCustomerAccessByPhone(input: {
       where: { id: contactId, deletedAt: null },
       select: { id: true, firstName: true, lastName: true },
     });
-    if (!contact) return { success: false, error: "Contact not found." };
+    if (!contact || !(await contactAllowed(manager, contact.id))) return { success: false, error: "Contact not found." };
 
     type GrantOutcome =
       | { ok: false; error: string }
@@ -247,6 +253,7 @@ export async function removeCustomerAccess(input: {
     if (!link || link.contactId !== input.contactId) {
       return { success: false, error: "That access has already been removed." };
     }
+    if (!(await contactAllowed(manager, link.contactId))) return { success: false, error: "Contact not found." };
 
     const removed = await prisma.$transaction(async (tx) => {
       const deleted = await tx.customerLink.deleteMany({ where: { id: link.id } });

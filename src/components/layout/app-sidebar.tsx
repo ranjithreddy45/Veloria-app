@@ -329,6 +329,7 @@ const ROLE_LABELS: Record<string, string> = {
   OPERATIONS: "Operations",
   MARKETING: "Marketing",
   LEGAL: "Legal",
+  CUSTOMER_RELATIONSHIP_MANAGER: "Relationship Manager",
 };
 
 // ============================================================
@@ -625,7 +626,8 @@ export function AppSidebar() {
   // Filter navigation based on user permissions
   const filteredNavigation = filterNavigationByPermissions(
     sidebarNavigation,
-    permissions
+    permissions,
+    user?.role
   );
 
   // ---- Personal workspace: pins ------------------------------------------

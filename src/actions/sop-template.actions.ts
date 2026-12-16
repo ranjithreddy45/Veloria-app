@@ -23,6 +23,7 @@ import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { notify } from "@/lib/notify";
 import { hasPermission } from "@/lib/permissions";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 import { Prisma } from "@prisma/client";
 
 // ============================================================
@@ -880,7 +881,8 @@ export async function applySOPToBooking(
       },
     });
 
-    if (!booking) {
+    // CRM venue scope
+    if (!booking || (await bookingOutOfScope(session.user, booking.id))) {
       return { success: false as const, error: "Booking not found" };
     }
 

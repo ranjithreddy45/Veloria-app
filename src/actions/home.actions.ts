@@ -32,6 +32,7 @@ import type { Prisma } from "@prisma/client";
 import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { COLLECTIBLE_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
 import { bookedValue, cashCollected } from "@/lib/metrics/revenue";
@@ -74,6 +75,10 @@ export async function getHomeView(): Promise<HomeView | null> {
   const role = (session.user.role as string | undefined) ?? "";
   // Same gate as getDashboardStats: the home screen is the dashboard.
   if (!hasPermission(role, "dashboard:read")) return null;
+  // CRM venue scope: this home aggregates company-wide figures (bookings,
+  // collections, events across every venue). A venue-scoped role gets its own
+  // venue home instead, so it is refused here (fail closed).
+  if (isVenueScopedRole(role)) return null;
 
   const lens = resolveLens(role);
   const teamScope = seesWholeTeam(role);

@@ -24,6 +24,7 @@ import { revalidatePath } from "next/cache";
 import { serialize } from "@/lib/utils";
 import { assertTransition } from "@/lib/ops/state-machine";
 import { sendVendorAssignmentNotification } from "@/lib/ops/vendor-reminders";
+import { bookingOutOfScope, isVenueScopedUser } from "@/lib/crm/venue-scope";
 
 type Result<T> =
   | { success: true; data: T }
@@ -40,6 +41,14 @@ export async function getVendorAssignmentsForOperation(operationId: string) {
     }
     if (!hasPermission(session.user.role, "operations:read")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    // CRM venue scope: another venue's operation lists no vendors.
+    if (isVenueScopedUser(session.user)) {
+      const op = await prisma.eventOperation.findUnique({ where: { id: operationId }, select: { bookingId: true } });
+      if (!op || (await bookingOutOfScope(session.user, op.bookingId))) {
+        return { success: true as const, data: [] };
+      }
     }
 
     const rows = await prisma.operationVendorAssignment.findMany({
@@ -84,9 +93,13 @@ async function loadForTransition(
 
   const row = await prisma.operationVendorAssignment.findUnique({
     where: { id },
-    select: { id: true, status: true, operationId: true },
+    select: { id: true, status: true, operationId: true, operation: { select: { bookingId: true } } },
   });
   if (!row) return { ok: false, error: "Vendor assignment not found" };
+  // CRM venue scope
+  if (await bookingOutOfScope(session.user, row.operation.bookingId)) {
+    return { ok: false, error: "Vendor assignment not found" };
+  }
 
   const check = assertTransition("vendorAssignment", row.status, to);
   if (!check.ok) return { ok: false, error: check.error ?? "Invalid status change" };
@@ -174,9 +187,12 @@ export async function remindVendorAssignment(id: string): Promise<Result<{ sent:
 
     const row = await prisma.operationVendorAssignment.findUnique({
       where: { id },
-      select: { id: true, status: true, operationId: true },
+      select: { id: true, status: true, operationId: true, operation: { select: { bookingId: true } } },
     });
-    if (!row) return { success: false, error: "Vendor assignment not found" };
+    // CRM venue scope
+    if (!row || (await bookingOutOfScope(session.user, row.operation.bookingId))) {
+      return { success: false, error: "Vendor assignment not found" };
+    }
     if (row.status !== "NOTIFIED") {
       return { success: false, error: "This vendor has already responded." };
     }

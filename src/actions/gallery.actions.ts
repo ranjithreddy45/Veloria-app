@@ -13,6 +13,29 @@ import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { hasPermission } from "@/lib/permissions";
 import { getVerifiedContactIds } from "@/lib/portal-identity";
+import { venueScopeFor, venueInScope, bookingInScope } from "@/lib/crm-venue/scope";
+import { scopedBookingIds, VENUE_SCOPE_REFUSAL } from "@/lib/crm/venue-scope";
+
+// CRM venue scope: a venue-scoped user sees gallery items tied to one of their
+// events or venues; general items with neither link are hidden from them.
+// Both helpers are no-ops for every other role.
+async function galleryScopeWhere(user: { id?: string | null; role?: string | null }) {
+  const scope = await venueScopeFor(user);
+  if (!scope.scoped) return null;
+  const bookingIds = (await scopedBookingIds(scope)) ?? [];
+  return { OR: [{ bookingId: { in: bookingIds } }, { venueId: { in: scope.venueIds } }] };
+}
+
+async function galleryItemOutOfScope(
+  user: { id?: string | null; role?: string | null },
+  item: { bookingId: string | null; venueId: string | null },
+): Promise<boolean> {
+  const scope = await venueScopeFor(user);
+  if (!scope.scoped) return false;
+  if (item.venueId && venueInScope(scope, item.venueId)) return false;
+  if (item.bookingId && (await bookingInScope(scope, item.bookingId))) return false;
+  return true;
+}
 
 // ============================================================
 // Get Gallery Items (Paginated + Filtered)
@@ -68,6 +91,10 @@ export async function getGalleryItems(params?: {
     if (params?.isPublic !== undefined) {
       where.isPublic = params.isPublic;
     }
+
+    // CRM venue scope
+    const scopeWhere = await galleryScopeWhere(session.user);
+    if (scopeWhere) where.AND = [scopeWhere];
 
     const [items, total] = await Promise.all([
       prisma.galleryItem.findMany({
@@ -138,7 +165,8 @@ export async function getGalleryItem(id: string) {
       where: { id },
     });
 
-    if (!item) {
+    // CRM venue scope
+    if (!item || (await galleryItemOutOfScope(session.user, item))) {
       return { success: false as const, error: "Gallery item not found" };
     }
 
@@ -174,6 +202,24 @@ export async function createGalleryItem(data: GalleryItemInput) {
     }
 
     const itemData = parsed.data;
+
+    // CRM venue scope: a CRM's upload must belong to one of their events or
+    // venues (defaulting the venue when they own exactly one).
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      if (!itemData.bookingId && !itemData.venueId && scope.venueIds.length === 1) {
+        itemData.venueId = scope.venueIds[0];
+      }
+      if (itemData.bookingId && !(await bookingInScope(scope, itemData.bookingId))) {
+        return { success: false as const, error: VENUE_SCOPE_REFUSAL };
+      }
+      if (itemData.venueId && !venueInScope(scope, itemData.venueId)) {
+        return { success: false as const, error: VENUE_SCOPE_REFUSAL };
+      }
+      if (!itemData.bookingId && !itemData.venueId) {
+        return { success: false as const, error: VENUE_SCOPE_REFUSAL };
+      }
+    }
 
     const item = await prisma.galleryItem.create({
       data: {
@@ -358,6 +404,12 @@ export async function getGalleryByBooking(bookingId: string) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: another venue's event has no photos to show.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped && !(await bookingInScope(scope, bookingId))) {
+      return { success: true as const, data: [] };
+    }
+
     const items = await prisma.galleryItem.findMany({
       where: { bookingId },
       orderBy: [{ order: "asc" }, { createdAt: "desc" }],
@@ -386,6 +438,12 @@ export async function getGalleryByVenue(venueId: string) {
 
     if (!hasPermission(session.user.role as string, "gallery:read")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    // CRM venue scope: another venue's gallery is empty to them.
+    const scope = await venueScopeFor(session.user);
+    if (!venueInScope(scope, venueId)) {
+      return { success: true as const, data: [] };
     }
 
     const items = await prisma.galleryItem.findMany({

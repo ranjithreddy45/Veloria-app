@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import type { TimeSlot } from "@prisma/client";
 import { findLapsedHoldIds } from "@/lib/holds/release-lapsed-holds";
+import { venueScopeFor, type VenueScope } from "@/lib/crm-venue/scope";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -35,20 +36,28 @@ function localDate(iso: string): Date {
   return d;
 }
 
-async function requireRead() {
+/** The caller's CRM venue scope when they may read availability, else null. */
+async function requireRead(): Promise<VenueScope | null> {
   const session = await auth();
   const role = (session?.user as { role?: string } | undefined)?.role;
   if (!session?.user || !(role === "SUPER_ADMIN" || role === "ADMIN" || hasPermission(role ?? "", "bookings:read"))) {
-    return false;
+    return null;
   }
-  return true;
+  return venueScopeFor(session.user);
+}
+
+// CRM venue scope: a CRM sees availability (and the booking names on it) only
+// for its own venues. Unscoped roles get the original, company-wide filters.
+function venueWhere(scope: VenueScope) {
+  return scope.scoped ? { venueId: { in: scope.venueIds } } : {};
 }
 
 // ------------------------------------------------------------
 // Day grid: every active venue × 4 slots for one date.
 // ------------------------------------------------------------
 export async function getAvailabilityGrid(dateISO: string): Promise<Result<VenueRow[]>> {
-  if (!(await requireRead())) return { success: false, error: "Unauthorized" };
+  const scope = await requireRead();
+  if (!scope) return { success: false, error: "Unauthorized" };
   const date = localDate(dateISO);
   if (Number.isNaN(date.getTime())) return { success: false, error: "Invalid date." };
 
@@ -65,13 +74,17 @@ export async function getAvailabilityGrid(dateISO: string): Promise<Result<Venue
   const targetUTCDay = dayStart.getUTCDate();
 
   const [venues, allBookings, allBlackouts] = await Promise.all([
-    prisma.venue.findMany({ where: { isActive: true }, select: { id: true, name: true, capacity: true }, orderBy: { name: "asc" } }),
+    prisma.venue.findMany({
+      where: { isActive: true, ...(scope.scoped ? { id: { in: scope.venueIds } } : {}) },
+      select: { id: true, name: true, capacity: true },
+      orderBy: { name: "asc" },
+    }),
     prisma.booking.findMany({
       // Match the form's conflict semantics: any non-CANCELLED booking occupies a slot.
-      where: { date: { gte: dayStart, lte: dayEnd }, status: { not: "CANCELLED" } },
+      where: { date: { gte: dayStart, lte: dayEnd }, status: { not: "CANCELLED" }, ...venueWhere(scope) },
       select: { id: true, venueId: true, date: true, timeSlot: true, status: true, bookingNumber: true, eventName: true, holdExpiresAt: true },
     }),
-    prisma.blackoutDate.findMany({ where: { date: { gte: dayStart, lte: dayEnd } }, select: { venueId: true, date: true, timeSlot: true, reason: true } }),
+    prisma.blackoutDate.findMany({ where: { date: { gte: dayStart, lte: dayEnd }, ...venueWhere(scope) }, select: { venueId: true, date: true, timeSlot: true, reason: true } }),
   ]);
 
   const dayBookings = allBookings.filter((b) => new Date(b.date).getUTCDate() === targetUTCDay);
@@ -149,7 +162,8 @@ export interface MonthDay { day: number; booked: number; blackout: boolean }
 export interface VenueMonth { venueId: string; venueName: string; days: MonthDay[] }
 
 export async function getAvailabilityMonth(year: number, month: number): Promise<Result<{ days: number; rows: VenueMonth[] }>> {
-  if (!(await requireRead())) return { success: false, error: "Unauthorized" };
+  const scope = await requireRead();
+  if (!scope) return { success: false, error: "Unauthorized" };
   // Validate month/year before any Date math: the Date constructor silently rolls
   // over out-of-range months (month=13 → next Jan, month=0 → prev Dec), which would
   // quietly query the wrong period instead of erroring. Reject anything that isn't a
@@ -172,9 +186,9 @@ export async function getAvailabilityMonth(year: number, month: number): Promise
   const end = new Date(Date.UTC(year, month - 1, daysInMonth, 23, 59, 59, 999));
 
   const [venues, occupied, blackouts] = await Promise.all([
-    prisma.venue.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    prisma.booking.findMany({ where: { date: { gte: start, lte: end }, status: { not: "CANCELLED" } }, select: { id: true, venueId: true, date: true, timeSlot: true, status: true, holdExpiresAt: true } }),
-    prisma.blackoutDate.findMany({ where: { date: { gte: start, lte: end } }, select: { venueId: true, date: true, timeSlot: true } }),
+    prisma.venue.findMany({ where: { isActive: true, ...(scope.scoped ? { id: { in: scope.venueIds } } : {}) }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.booking.findMany({ where: { date: { gte: start, lte: end }, status: { not: "CANCELLED" }, ...venueWhere(scope) }, select: { id: true, venueId: true, date: true, timeSlot: true, status: true, holdExpiresAt: true } }),
+    prisma.blackoutDate.findMany({ where: { date: { gte: start, lte: end }, ...venueWhere(scope) }, select: { venueId: true, date: true, timeSlot: true } }),
   ]);
   // Lapsed holds don't count towards occupancy — the same decision as the day
   // grid above and the customer's month view.

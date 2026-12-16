@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { isStaffRole } from "@/lib/roles";
 import { logActivity } from "@/lib/activity-logger";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 import { notifyCustomer } from "@/lib/customer-notify";
 import { CUSTOMER_REQUEST_STATUS_LABEL, customerLabel } from "@/lib/customer-app/status-labels";
 import {
@@ -107,7 +108,8 @@ export async function getMenuRequestsForBooking(bookingId: string): Promise<Resu
   if (!canReadMenus(u)) return { success: false, error: "Insufficient permissions" };
   try {
     const booking = await prisma.booking.findUnique({ where: { id: bookingId }, select: { id: true, bookingNumber: true, guestCount: true } });
-    if (!booking) return { success: false, error: "Booking not found" };
+    // CRM venue scope: another venue's booking reads as not found.
+    if (!booking || (await bookingOutOfScope(u, booking.id))) return { success: false, error: "Booking not found" };
     const [rows, menu, rules] = await Promise.all([
       prisma.menuSelectionRequest.findMany({ where: { bookingId }, orderBy: { createdAt: "desc" }, take: 30 }),
       prisma.bookingMenu.findUnique({
@@ -179,7 +181,8 @@ export async function acceptMenuRequest(
     where: { id: requestId },
     select: { id: true, bookingId: true, contactId: true, status: true, items: true, notes: true },
   });
-  if (!req) return { success: false, error: "Menu request not found" };
+  // CRM venue scope
+  if (!req || (await bookingOutOfScope(u, req.bookingId))) return { success: false, error: "Menu request not found" };
   const step = menuRequestTransition(req.status, "ACCEPT", "TEAM");
   if (!step.ok) return { success: false, error: step.error };
   const booking = await prisma.booking.findUnique({ where: { id: req.bookingId }, select: { id: true, eventName: true, guestCount: true, status: true } });
@@ -278,7 +281,8 @@ export async function declineMenuRequest(requestId: string, reviewNote: string):
 
   try {
     const req = await prisma.menuSelectionRequest.findUnique({ where: { id: requestId }, select: { id: true, bookingId: true, contactId: true, status: true } });
-    if (!req) return { success: false, error: "Menu request not found" };
+    // CRM venue scope
+    if (!req || (await bookingOutOfScope(u, req.bookingId))) return { success: false, error: "Menu request not found" };
     const step = menuRequestTransition(req.status, "DECLINE", "TEAM");
     if (!step.ok) return { success: false, error: step.error };
     const booking = await prisma.booking.findUnique({ where: { id: req.bookingId }, select: { id: true, eventName: true } });

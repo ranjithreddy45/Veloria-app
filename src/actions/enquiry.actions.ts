@@ -8,6 +8,8 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { inquiryInScope } from "@/lib/crm-venue-leads/ids";
 // NOTE: a "use server" file may ONLY export async functions. The status
 // constants + type therefore live in a plain module and are imported here.
 import { ENQUIRY_STATUSES, type EnquiryStatus } from "@/lib/enquiry-status";
@@ -23,6 +25,8 @@ export async function setEnquiryStatus(inquiryId: string, status: EnquiryStatus 
 
   const exists = await prisma.widgetInquiry.findUnique({ where: { id: inquiryId }, select: { id: true } });
   if (!exists) return { success: false, error: "Enquiry not found." };
+  // CRM venue scope: only an inquiry for one of their venues (no-op for other roles).
+  if (!(await inquiryInScope(await venueScopeFor(user), inquiryId))) return { success: false, error: "Enquiry not found." };
 
   await prisma.widgetInquiry.update({ where: { id: inquiryId }, data: { enquiryStatus: status } });
   revalidatePath("/inquiries");

@@ -4,7 +4,9 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
-import { INTERNAL_ROLES, isStaffRole } from "@/lib/roles";
+import { INTERNAL_ROLES, isStaffRole, isVenueScopedRole } from "@/lib/roles";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { entityInVenueScope } from "@/lib/crm-denials/entity-scope";
 
 // ============================================================
 // Activity Log Types
@@ -70,6 +72,10 @@ export async function getActivityLogs(params?: {
       }
       where.userId = params.userId;
     }
+    // CRM venue scope: the team feed names customers and amounts across every
+    // venue and has no venue link (polymorphic entity refs). A venue-scoped
+    // CRM sees only its own activity.
+    if (isVenueScopedRole(role)) where.userId = selfId;
 
     const [logs, total] = await Promise.all([
       prisma.activityLog.findMany({
@@ -142,8 +148,13 @@ export async function getEntityActivity(
 
     const take = Math.min(100, Math.max(1, Math.floor(Number(limit) || 30)));
 
+    // CRM venue scope: a venue-scoped CRM reads an entity's timeline only when
+    // the entity is at one of its venues; otherwise only its own entries.
+    const scope = await venueScopeFor(session.user);
+    const ownOnly = scope.scoped && !(await entityInVenueScope(scope, entityType, entityId));
+
     const logs = await prisma.activityLog.findMany({
-      where: { entityType, entityId },
+      where: { entityType, entityId, ...(ownOnly ? { userId: scope.userId } : {}) },
       include: {
         user: {
           select: { id: true, name: true, email: true, image: true },

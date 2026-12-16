@@ -10,6 +10,7 @@ import {
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { utcDayRange } from "@/lib/sales/slot-util";
 import { findLapsedHoldIds } from "@/lib/holds/release-lapsed-holds";
 import { withoutLapsedHolds } from "@/lib/holds/slot-occupancy";
@@ -26,7 +27,8 @@ export async function getVenueHierarchy() {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role, "multi-venue:read")) {
+    // CRM venue scope: the company-wide venue group view is denied to venue-scoped roles.
+    if (!hasPermission(session.user.role, "multi-venue:read") || isVenueScopedRole(session.user.role)) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -159,7 +161,8 @@ export async function getVenueGroup(parentVenueId: string) {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role, "multi-venue:read")) {
+    // CRM venue scope: the company-wide venue group view is denied to venue-scoped roles.
+    if (!hasPermission(session.user.role, "multi-venue:read") || isVenueScopedRole(session.user.role)) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -204,7 +207,8 @@ export async function getCoordinatedSchedule(venueIds: string[], date: Date) {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role, "multi-venue:read")) {
+    // CRM venue scope: the company-wide venue group view is denied to venue-scoped roles.
+    if (!hasPermission(session.user.role, "multi-venue:read") || isVenueScopedRole(session.user.role)) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -371,7 +375,8 @@ export async function getMultiVenueBookings() {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role, "multi-venue:read")) {
+    // CRM venue scope: the company-wide venue group view is denied to venue-scoped roles.
+    if (!hasPermission(session.user.role, "multi-venue:read") || isVenueScopedRole(session.user.role)) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 

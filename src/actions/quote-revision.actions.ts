@@ -25,6 +25,8 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
+import { quotationInScope, venueInScope, venueScopeFor } from "@/lib/crm-venue/scope";
+import { OUT_OF_SCOPE_VENUE } from "@/lib/crm-venue-sales/guards";
 import { notify } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
 import { updateDeal } from "@/actions/pipeline.actions";
@@ -114,6 +116,14 @@ export async function reviseSalesQuotation(
     include: { venue: { select: { name: true } } },
   });
   if (!row) return { success: false, error: "Quotation not found." };
+  // CRM venue scope (quotes:revise is not a CRM permission today; kept fail-closed
+  // should it ever be granted): only its own quotes, never moved to another venue.
+  const scope = await venueScopeFor(user);
+  if (scope.scoped) {
+    if (!(await quotationInScope(scope, row.id))) return { success: false, error: "Quotation not found." };
+    const nextVenue = meta.venueId !== undefined ? meta.venueId : row.venueId;
+    if (!venueInScope(scope, nextVenue)) return { success: false, error: OUT_OF_SCOPE_VENUE };
+  }
   if (row.supersededById) {
     const newer = await prisma.salesQuotation.findUnique({
       where: { id: row.supersededById },
@@ -494,6 +504,8 @@ export interface QuotationRevisionRow {
 export async function getQuotationRevisions(id: string): Promise<Result<QuotationRevisionRow[]>> {
   const user = await requireUser();
   if (!user || !can(user.role, "quotes:read")) return { success: false, error: "Unauthorized" };
+  // CRM venue scope: no history for another venue's quotation.
+  if (!(await quotationInScope(await venueScopeFor(user), id))) return { success: false, error: "Quotation not found." };
   // Only the summary columns: before/after JSON carries internal vendor cost.
   const rows = await prisma.salesQuotationRevision.findMany({
     where: { quotationId: id },

@@ -3,7 +3,7 @@
 import { auth } from "@/../auth";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
-import { isStaffRole } from "@/lib/roles";
+import { isStaffRole, isVenueScopedRole } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
@@ -1121,6 +1121,12 @@ export async function getApprovalHistory(params?: {
     }
     if (params?.status) {
       where.status = params.status;
+    }
+    // CRM venue scope: requests carry no venue link (polymorphic entity ref +
+    // a metadata snapshot with amounts). A venue-scoped CRM sees only the
+    // requests it submitted itself.
+    if (isVenueScopedRole(session.user.role)) {
+      where.submittedById = session.user.id;
     }
 
     const [requests, total] = await Promise.all([

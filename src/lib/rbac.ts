@@ -24,6 +24,7 @@ export const EDITABLE_ROLES = [
   "HR_EXECUTIVE",
   "AUDITOR",
   "MARKETING",
+  "CUSTOMER_RELATIONSHIP_MANAGER",
 ] as const;
 
 /** Resolve the effective permission list for a role (defaults ± overrides). */

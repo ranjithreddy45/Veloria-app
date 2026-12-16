@@ -18,6 +18,7 @@
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { resolveBdRange, type BdRangeKey } from "@/lib/acq/analytics-range";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -27,6 +28,9 @@ async function requireSales() {
   const user = session?.user as { id: string; role?: string } | undefined;
   if (!user?.id) return null;
   const r = user.role ?? "";
+  // CRM venue scope: company-wide sales revenue, advance collected and per-rep
+  // figures. A venue-scoped CRM holds leads:read but must not reach these.
+  if (isVenueScopedRole(r)) return null;
   const ok = r === "SUPER_ADMIN" || r === "ADMIN" || hasPermission(r, "leads:read") || hasPermission(r, "bookings:read");
   return ok ? user : null;
 }

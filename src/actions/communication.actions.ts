@@ -13,6 +13,7 @@ import {
 } from "@/schemas/communication.schema";
 import { processEmailForTracking } from "@/lib/email-tracking";
 import { stampLeadResponded } from "@/lib/lead-pipeline";
+import { venueScopeFor, bookingInScope, contactInScope, contactScopeWhere } from "@/lib/crm-venue/scope";
 
 // ============================================================
 // Get Communications (for a Contact or Booking)
@@ -48,6 +49,10 @@ export async function getCommunications(params: {
     if (params.type) {
       where.type = params.type;
     }
+
+    // CRM venue scope: only communications with their venues' contacts.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) where.contact = contactScopeWhere(scope);
 
     const communications = await prisma.communication.findMany({
       where,
@@ -101,6 +106,18 @@ export async function logCommunication(data: LogCommunicationInput) {
     }
 
     const commData = parsed.data;
+
+    // CRM venue scope: only with a contact (and booking) they can see.
+    // No-op for every other role.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      if (!(await contactInScope(scope, commData.contactId))) {
+        return { success: false as const, error: "Contact not found" };
+      }
+      if (commData.bookingId && !(await bookingInScope(scope, commData.bookingId))) {
+        return { success: false as const, error: "Booking not found" };
+      }
+    }
 
     const communication = await prisma.communication.create({
       data: {

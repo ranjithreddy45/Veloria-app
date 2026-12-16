@@ -11,6 +11,7 @@ import { ScoreAllDealsButton } from "./_components/score-all-deals-button";
 import { SyncLeadsButton } from "./_components/sync-leads-button";
 import { TeamSwitcher, TeamChip } from "@/components/crm/team-switcher";
 import { canSeeAllLeads } from "@/lib/crm/lead-filters";
+import { isVenueScopedRole } from "@/lib/roles";
 
 export const metadata: Metadata = { title: "Sales Pipeline" };
 
@@ -60,7 +61,9 @@ export default async function PipelinePage({
   // override would otherwise show a button whose click gets an
   // "Insufficient permissions" toast.
   const role = session?.user?.role ?? "";
-  const canSyncLeads = sessionAllows(session, "pipeline:update") && hasPermission(role, "pipeline:update");
+  // CRM venue scope: Sync leads is a company-wide backfill, refused to a venue-scoped user.
+  const canSyncLeads =
+    sessionAllows(session, "pipeline:update") && hasPermission(role, "pipeline:update") && !isVenueScopedRole(role);
   const canScoreDeals = sessionAllows(session, "ai:admin") && hasPermission(role, "ai:admin");
 
   // R6 exception (the second, after Vendors): this cluster has no primary pill.

@@ -6,6 +6,8 @@ import { ChevronRightIcon, PencilIcon, PlusIcon, StoreIcon } from "lucide-react"
 import { getVendor } from "@/actions/vendor.actions";
 import { getCatalogVendor } from "@/actions/vendor-catalog.actions";
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/../auth";
+import { venueScopeFor, bookingScopeWhere } from "@/lib/crm-venue/scope";
 import { serialize } from "@/lib/utils";
 import { VENDOR_TYPE_LABELS } from "@/lib/constants";
 import { Badge } from "@/components/ui/badge";
@@ -82,9 +84,12 @@ export default async function VendorDetailPage({
       : "No venues assigned";
 
   // Fetch available bookings for assignment dialog
+  // CRM venue scope: only their venues' events (no filter for other roles).
+  const scope = await venueScopeFor((await auth())?.user);
   const bookings = await prisma.booking.findMany({
     where: {
       status: { notIn: ["CANCELLED", "COMPLETED"] },
+      ...bookingScopeWhere(scope),
     },
     select: {
       id: true,

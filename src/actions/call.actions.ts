@@ -8,8 +8,9 @@ import { revalidatePath } from "next/cache";
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { stampLeadResponded } from "@/lib/lead-pipeline";
-import { canViewLead } from "@/lib/crm/lead-filters";
-import { leadViewer } from "@/lib/crm/lead-viewer";
+import { leadViewer, canViewLeadAsync } from "@/lib/crm/lead-viewer";
+import { venueScopeFor, bookingInScope, contactInScope, contactScopeWhere } from "@/lib/crm-venue/scope";
+import { scopedContactIds } from "@/lib/crm-venue-leads/ids";
 import { summariseLeadCalls } from "@/lib/crm/call-insights";
 import { callDispositionReachedCustomer } from "@/lib/crm/call-outcome";
 import {
@@ -42,6 +43,18 @@ export async function logCall(data: LogCallInput) {
         error: "Validation failed",
         details: parsed.error.flatten().fieldErrors,
       };
+    }
+
+    // CRM venue scope: only against a contact (and booking) they can see.
+    // No-op for every other role.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      if (!(await contactInScope(scope, parsed.data.contactId))) {
+        return { success: false as const, error: "Contact not found" };
+      }
+      if (parsed.data.bookingId && !(await bookingInScope(scope, parsed.data.bookingId))) {
+        return { success: false as const, error: "Booking not found" };
+      }
     }
 
     // Look up the contact for follow-up task title
@@ -167,6 +180,8 @@ export async function searchContactsForCall(query: string) {
         { company: { contains: t, mode: "insensitive" } },
       ],
     });
+    // CRM venue scope: only their venues' contacts ({} for other roles).
+    const scope = await venueScopeFor(session.user);
     const contacts = await prisma.contact.findMany({
       where: {
         deletedAt: null,
@@ -175,6 +190,7 @@ export async function searchContactsForCall(query: string) {
           // A phone typed with spaces/dashes ("98450 12345") still matches.
           ...(digits.length >= 5 ? [{ phone: { contains: digits } }] : []),
         ],
+        ...(scope.scoped ? { AND: [contactScopeWhere(scope)] } : {}),
       },
       orderBy: { updatedAt: "desc" },
       take: 10,
@@ -253,6 +269,10 @@ export async function getCallLogs(filters?: CallFiltersInput) {
     if (agentId) {
       where.agentId = agentId;
     }
+
+    // CRM venue scope: only calls with their venues' contacts.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) where.contact = contactScopeWhere(scope);
 
     // Contact filter
     if (contactId) {
@@ -345,6 +365,11 @@ export async function getCallAnalytics(params?: {
       where.agentId = params.agentId;
     }
 
+    // CRM venue scope: every figure counts only calls with their venues'
+    // contacts. null (no filter) for every other role.
+    const scopeContactIds = await scopedContactIds(await venueScopeFor(session.user));
+    if (scopeContactIds) where.contactId = { in: scopeContactIds };
+
     // Total calls count
     const totalCalls = await prisma.callLog.count({ where });
 
@@ -370,6 +395,7 @@ export async function getCallAnalytics(params?: {
       if (params?.startDate) commWhere.createdAt.gte = params.startDate;
       if (params?.endDate) commWhere.createdAt.lte = params.endDate;
     }
+    if (scopeContactIds) commWhere.contactId = { in: scopeContactIds };
 
     const callsByDirection = await prisma.communication.groupBy({
       by: ["direction"],
@@ -400,6 +426,13 @@ export async function getCallAnalytics(params?: {
     }
     if (params?.agentId) {
       conditions.push(Prisma.sql`"agentId" = ${params.agentId}`);
+    }
+    if (scopeContactIds) {
+      conditions.push(
+        scopeContactIds.length
+          ? Prisma.sql`"contactId" IN (${Prisma.join(scopeContactIds)})`
+          : Prisma.sql`1=0`,
+      );
     }
     const whereClause = Prisma.join(conditions, " AND ");
 
@@ -507,7 +540,7 @@ export async function getLeadCallInsights(leadId: string) {
       select: { id: true, contactId: true, assignedToId: true, salesTeam: true },
     });
     if (!lead) return { success: false as const, error: "Lead not found" };
-    if (!canViewLead(await leadViewer(session.user), lead)) {
+    if (!(await canViewLeadAsync(await leadViewer(session.user), lead))) {
       return { success: false as const, error: "Lead not found" };
     }
 

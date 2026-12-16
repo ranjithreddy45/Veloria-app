@@ -1,10 +1,25 @@
 "use server";
 
 import { UserRole } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import {
+  bookingOrContactInWhere,
+  bookingOrContactOutOfScope,
+  isVenueScopedUser,
+  scopedBookingIds,
+  scopedContactIds,
+} from "@/lib/crm/venue-scope";
+import {
+  CRM_ASSIGNEE_REFUSAL,
+  assigneeOutOfRowScope,
+  crmAssigneesForRow,
+  withoutVenueScopedRoles,
+} from "@/lib/crm-venue-assignees/eligible";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
-import { isStaffRole } from "@/lib/roles";
+import { isStaffRole, isVenueScopedRole } from "@/lib/roles";
 import { logActivity } from "@/lib/activity-logger";
 import { notify } from "@/lib/notify";
 import {
@@ -77,6 +92,29 @@ function can(u: TeamUser, permission: string): boolean {
 }
 const canRead = (u: TeamUser) => can(u, READ);
 const canWrite = (u: TeamUser) => canRead(u) && WRITE.some((p) => can(u, p));
+
+// CRM venue scope: a venue-scoped user sees only conversations tied to a
+// booking or contact at their venues. `{}` (no filter) for every other role.
+async function threadScopeWhere(u: TeamUser): Promise<Prisma.ConciergeThreadWhereInput> {
+  const scope = await venueScopeFor(u);
+  if (!scope.scoped) return {};
+  const [bookingIds, contactIds] = await Promise.all([scopedBookingIds(scope), scopedContactIds(scope)]);
+  return bookingOrContactInWhere(bookingIds, contactIds);
+}
+
+/** Message-level filter for the unread counts: null when unscoped (no filter). */
+async function scopedThreadIds(u: TeamUser): Promise<string[] | null> {
+  if (!isVenueScopedUser(u)) return null;
+  const rows = await prisma.conciergeThread.findMany({ where: await threadScopeWhere(u), select: { id: true } });
+  return rows.map((r) => r.id);
+}
+
+/** CRM venue scope: may this user NOT see the thread? Always false for other roles. */
+async function threadOutOfScope(u: TeamUser, threadId: string): Promise<boolean> {
+  if (!isVenueScopedUser(u)) return false;
+  const t = await prisma.conciergeThread.findUnique({ where: { id: threadId }, select: { contactId: true, bookingId: true } });
+  return !t || (await bookingOrContactOutOfScope(u, t.bookingId, t.contactId));
+}
 
 const UNAUTHORIZED = { success: false as const, error: "Unauthorized" };
 const NO_READ = { success: false as const, error: "You don't have access to customer conversations." };
@@ -366,10 +404,14 @@ export async function listConciergeThreads(filter?: {
   const assignee: InboxAssigneeFilter = filter?.assignee === "mine" || filter?.assignee === "unassigned" ? filter.assignee : "all";
   const status: InboxStatusFilter = filter?.status === "CLOSED" || filter?.status === "ALL" ? filter.status : "OPEN";
 
+  // CRM venue scope (both are no-ops for every other role).
+  const scopeWhere = await threadScopeWhere(u);
+  const scopeThreadIds = await scopedThreadIds(u);
   const rows = await prisma.conciergeThread.findMany({
     where: {
       ...(status === "ALL" ? {} : { status }),
       ...(assignee === "mine" ? { assignedToId: u.id } : assignee === "unassigned" ? { assignedToId: null } : {}),
+      ...scopeWhere,
     },
     orderBy: { lastMessageAt: "desc" },
     take: 150,
@@ -377,10 +419,13 @@ export async function listConciergeThreads(filter?: {
   });
   const [threads, mineOpen, unassignedOpen, allOpen, unreadGroups] = await Promise.all([
     shapeRows(rows),
-    prisma.conciergeThread.count({ where: { status: "OPEN", assignedToId: u.id } }),
-    prisma.conciergeThread.count({ where: { status: "OPEN", assignedToId: null } }),
-    prisma.conciergeThread.count({ where: { status: "OPEN" } }),
-    prisma.conciergeMessage.groupBy({ by: ["threadId"], where: { authorType: "CUSTOMER", staffReadAt: null } }),
+    prisma.conciergeThread.count({ where: { status: "OPEN", assignedToId: u.id, ...scopeWhere } }),
+    prisma.conciergeThread.count({ where: { status: "OPEN", assignedToId: null, ...scopeWhere } }),
+    prisma.conciergeThread.count({ where: { status: "OPEN", ...scopeWhere } }),
+    prisma.conciergeMessage.groupBy({
+      by: ["threadId"],
+      where: { authorType: "CUSTOMER", staffReadAt: null, ...(scopeThreadIds ? { threadId: { in: scopeThreadIds } } : {}) },
+    }),
   ]);
   return {
     success: true,
@@ -396,9 +441,11 @@ export async function listConciergeThreads(filter?: {
 export async function getConciergeInboxBadge(): Promise<number> {
   const u = await teamUser();
   if (!u || !canRead(u)) return 0;
+  // CRM venue scope
+  const scopeThreadIds = await scopedThreadIds(u);
   const groups = await prisma.conciergeMessage.groupBy({
     by: ["threadId"],
-    where: { authorType: "CUSTOMER", staffReadAt: null },
+    where: { authorType: "CUSTOMER", staffReadAt: null, ...(scopeThreadIds ? { threadId: { in: scopeThreadIds } } : {}) },
   });
   return groups.length;
 }
@@ -410,7 +457,8 @@ export async function getConciergeThread(threadId: string, opts?: { markRead?: b
   if (!canRead(u)) return NO_READ;
   if (typeof threadId !== "string" || !threadId) return NOT_FOUND;
   const thread = await prisma.conciergeThread.findUnique({ where: { id: threadId }, select: THREAD_SELECT });
-  if (!thread) return NOT_FOUND;
+  // CRM venue scope
+  if (!thread || (await bookingOrContactOutOfScope(u, thread.bookingId, thread.contactId))) return NOT_FOUND;
   if (opts?.markRead) await markReadBy("STAFF", thread.id);
   return { success: true, data: await buildDetail(thread) };
 }
@@ -424,15 +472,19 @@ export async function getConciergePanel(
   if (!u) return UNAUTHORIZED;
   if (!canRead(u)) return NO_READ;
   const target = await resolveTarget(input ?? {});
-  if (!target) return { success: false, error: "Booking or contact not found." };
+  // CRM venue scope: the booking (or, with no booking, the contact) must be theirs.
+  if (!target || (await bookingOrContactOutOfScope(u, target.bookingId, target.bookingId ? null : target.contactId)))
+    return { success: false, error: "Booking or contact not found." };
 
   let thread: ThreadRow | null = null;
   let threads: PanelThreadOption[] = [];
   if (target.bookingId) {
     thread = (await findThread({ contactIds: [target.contactId], bookingId: target.bookingId })).thread;
   } else {
+    // CRM venue scope: only this contact's conversations a CRM may see —
+    // never one about another venue's booking. `{}` for every other role.
     const all = await prisma.conciergeThread.findMany({
-      where: { contactId: target.contactId },
+      where: { AND: [{ contactId: target.contactId }, await threadScopeWhere(u)] },
       orderBy: { lastMessageAt: "desc" },
       take: 20,
       select: THREAD_SELECT,
@@ -459,12 +511,24 @@ export async function getConciergePanel(
   };
 }
 
-export async function getConciergeAssignees(): Promise<Result<AssigneeOption[]>> {
+/**
+ * Who a conversation can be assigned to. CRM venue scope: a venue-scoped role
+ * (Customer Relationship Manager) is never offered company-wide; pass the row
+ * the picker is for (a thread, or the booking / contact page it is opened on)
+ * and only the CRM(s) who can see that row are added. With no row, no CRM.
+ */
+export async function getConciergeAssignees(row?: {
+  threadId?: string | null;
+  bookingId?: string | null;
+  contactId?: string | null;
+}): Promise<Result<AssigneeOption[]>> {
   const u = await teamUser();
   if (!u) return UNAUTHORIZED;
   if (!canRead(u)) return NO_READ;
-  const roles = (Object.values(UserRole) as UserRole[]).filter(
-    (r) => isStaffRole(r) && hasPermission(r, READ) && WRITE.some((p) => hasPermission(r, p))
+  const roles = withoutVenueScopedRoles(
+    (Object.values(UserRole) as UserRole[]).filter(
+      (r) => isStaffRole(r) && hasPermission(r, READ) && WRITE.some((p) => hasPermission(r, p))
+    )
   );
   const rows = await prisma.user.findMany({
     where: { isActive: true, role: { in: roles } },
@@ -472,7 +536,37 @@ export async function getConciergeAssignees(): Promise<Result<AssigneeOption[]>>
     orderBy: { name: "asc" },
     take: 300,
   });
-  return { success: true, data: rows.map((r) => ({ id: r.id, name: r.name ?? r.email, role: String(r.role) })) };
+  const link = await assigneeRowLink(u, row);
+  const crms = link
+    ? (await crmAssigneesForRow(link.bookingId, link.contactId)).filter(
+        (c) => hasPermission(c.role, READ) && WRITE.some((p) => hasPermission(c.role, p))
+      )
+    : [];
+  const all = crms.length === 0 ? rows : [...rows, ...crms].sort((a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email));
+  return { success: true, data: all.map((r) => ({ id: r.id, name: r.name ?? r.email, role: String(r.role) })) };
+}
+
+/**
+ * The booking / contact a picker row stands for, when the caller may see it;
+ * null otherwise (then no CRM is offered). A thread counts through its booking
+ * OR contact; a booking or contact page the way replyToConcierge checks it.
+ */
+async function assigneeRowLink(
+  u: TeamUser,
+  row: { threadId?: string | null; bookingId?: string | null; contactId?: string | null } | undefined
+): Promise<{ bookingId: string | null; contactId: string | null } | null> {
+  if (!row) return null;
+  if (typeof row.threadId === "string" && row.threadId) {
+    const t = await prisma.conciergeThread.findUnique({ where: { id: row.threadId }, select: { contactId: true, bookingId: true } });
+    if (!t || (await bookingOrContactOutOfScope(u, t.bookingId, t.contactId))) return null;
+    return { bookingId: t.bookingId, contactId: t.contactId };
+  }
+  if (!row.bookingId && !row.contactId) return null;
+  const place = await resolveTarget(row);
+  if (!place) return null;
+  const link = { bookingId: place.bookingId, contactId: place.bookingId ? null : place.contactId };
+  if (await bookingOrContactOutOfScope(u, link.bookingId, link.contactId)) return null;
+  return link;
 }
 
 // ------------------------------------------------------------ writes
@@ -498,6 +592,9 @@ export async function replyToConcierge(input: {
   if (!body) return { success: false, error: "Type a reply first." };
 
   const place = input.bookingId || input.contactId ? await resolveTarget(input) : null;
+  // CRM venue scope: both the thread and the page it is replied from.
+  if (typeof input.threadId === "string" && input.threadId && (await threadOutOfScope(u, input.threadId))) return NOT_FOUND;
+  if (place && (await bookingOrContactOutOfScope(u, place.bookingId, place.bookingId ? null : place.contactId))) return NOT_FOUND;
   let where: Pick<TeamMessageInput, "threadId" | "contactId" | "bookingId">;
   if (typeof input.threadId === "string" && input.threadId) {
     where = { threadId: input.threadId };
@@ -575,6 +672,8 @@ export async function assignConciergeThread(
   if (!u) return UNAUTHORIZED;
   if (!canWrite(u)) return NO_WRITE;
   if (typeof threadId !== "string" || !threadId) return NOT_FOUND;
+  // CRM venue scope
+  if (await threadOutOfScope(u, threadId)) return NOT_FOUND;
   const nextId = typeof assigneeId === "string" && assigneeId ? assigneeId : null;
 
   let assigneeName: string | null = null;
@@ -585,6 +684,13 @@ export async function assignConciergeThread(
     });
     if (!person || !person.isActive || !isStaffRole(person.role) || !hasPermission(person.role, READ)) {
       return { success: false, error: "Choose an active team member who can see bookings." };
+    }
+    // CRM venue scope: a CRM may only be given conversations they can see.
+    if (isVenueScopedRole(person.role)) {
+      const t = await prisma.conciergeThread.findUnique({ where: { id: threadId }, select: { contactId: true, bookingId: true } });
+      if (!t || (await assigneeOutOfRowScope({ id: nextId, role: person.role }, t.bookingId, t.contactId))) {
+        return { success: false, error: CRM_ASSIGNEE_REFUSAL };
+      }
     }
     assigneeName = person.name ?? person.email;
   }
@@ -625,6 +731,8 @@ export async function setConciergeThreadStatus(
   if (!canWrite(u)) return NO_WRITE;
   if (status !== "OPEN" && status !== "CLOSED") return { success: false, error: "Unknown status." };
   if (typeof threadId !== "string" || !threadId) return NOT_FOUND;
+  // CRM venue scope
+  if (await threadOutOfScope(u, threadId)) return NOT_FOUND;
   const res = await setThreadStatus({ threadId, status, staffUserId: u.id });
   if (!res) return NOT_FOUND;
   if (res.changed) {

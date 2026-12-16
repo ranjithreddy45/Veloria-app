@@ -3,6 +3,8 @@
 // ============================================================
 
 import { LEAD_OPS_PAGES_ENABLED, PROJECTS_MODULE_ENABLED } from "@/config/feature-flags";
+import { isVenueScopedRole } from "@/lib/roles";
+import { isCompanyWidePath } from "@/lib/crm-denials/routes";
 
 export interface NavItem {
   title: string;
@@ -961,6 +963,13 @@ export const sidebarNavigation: NavItem[] = [
       },
       { title: "Privacy & Consent", href: "/settings/privacy", icon: "ShieldCheck", permissions: ["users:manage-roles"] },
       {
+        // One Customer Relationship Manager per venue + monthly venue targets.
+        title: "Venue CRMs & Targets",
+        href: "/settings/venue-crm",
+        icon: "Target",
+        permissions: ["settings:venues"],
+      },
+      {
         // Owner logins for the venue portal: lead / booking counts only.
         title: "Venue Owners",
         href: "/settings/venue-owners",
@@ -1114,17 +1123,26 @@ export const sidebarNavigation: NavItem[] = [
  */
 export function filterNavigationByPermissions(
   items: NavItem[],
-  userPermissions: string[]
+  userPermissions: string[],
+  /**
+   * The user's role. For a venue-scoped role (Customer Relationship Manager)
+   * company-wide pages it is redirected away from (src/lib/crm-denials) are
+   * hidden too, so the menu never offers a link that bounces. Omit for the
+   * old permission-only behaviour.
+   */
+  role?: string | null
 ): NavItem[] {
+  const hideCompanyWide = isVenueScopedRole(role);
   return items
     .filter((item) =>
       item.permissions.length === 0 ||
       item.permissions.some((p) => userPermissions.includes(p))
     )
+    .filter((item) => !(hideCompanyWide && !item.children && item.href && isCompanyWidePath(item.href)))
     .map((item) => ({
       ...item,
       children: item.children
-        ? filterNavigationByPermissions(item.children, userPermissions)
+        ? filterNavigationByPermissions(item.children, userPermissions, role)
         : undefined,
     }))
     .filter(

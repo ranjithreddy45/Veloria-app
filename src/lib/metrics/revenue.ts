@@ -84,3 +84,12 @@ export function collectionRate(booked: number, collected: number): number | null
   if (booked <= 0) return null;
   return Math.round((collected / booked) * 100);
 }
+
+/**
+ * Booking statuses that count as BOOKED (sold): confirmed, running, or held.
+ * The KRA scorecards and the venue-owner portal already use this set; the
+ * CRM venue home's targets use it too. Additive: existing screens that count
+ * "CONFIRMED" only are unchanged.
+ */
+export const BOOKED_STATUSES = ["CONFIRMED", "IN_PROGRESS", "COMPLETED"] as const;
+export type BookedStatus = (typeof BOOKED_STATUSES)[number];

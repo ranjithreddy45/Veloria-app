@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { contactInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { prisma } from "@/lib/prisma";
 import { getTelephonyAdapter } from "@/lib/telephony";
 import { telephonyConfigSchema, initiateCallSchema, type TelephonyConfigInput, type InitiateCallInput } from "@/schemas/telephony.schema";
@@ -206,6 +207,11 @@ export async function initiateCall(input: InitiateCallInput) {
     const parsed = initiateCallSchema.safeParse(input);
     if (!parsed.success) {
       return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation failed" };
+    }
+
+    // CRM venue scope: only their venues' contacts (no-op for other roles).
+    if (!(await contactInScope(await venueScopeFor(session.user), parsed.data.contactId))) {
+      return { success: false as const, error: "Contact not found" };
     }
 
     const config = await prisma.telephonyConfig.findFirst({

@@ -26,6 +26,8 @@ import { Prisma, type QuoteTierLabel } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { hasPermission } from "@/lib/permissions";
+import { quotationInScope, quotationScopeWhere, venueScopeFor, type VenueScope } from "@/lib/crm-venue/scope";
+import { shareLinkIdInScope } from "@/lib/crm-venue-sales/share-link-scope";
 import { logActivity } from "@/lib/activity-logger";
 import { serialize } from "@/lib/utils";
 import {
@@ -53,6 +55,18 @@ async function requireUser() {
 
 function can(role: string | undefined, perm: string): boolean {
   return !!role && hasPermission(role, perm);
+}
+
+// CRM venue scope: a tier group is in scope only when it has options and every
+// one of them is (tiers copy the base quote's venue). Always true, with no
+// query, for unscoped roles.
+async function tierGroupInScope(scope: VenueScope, quoteGroupId: string): Promise<boolean> {
+  if (!scope.scoped) return true;
+  const [all, inScope] = await Promise.all([
+    prisma.salesQuotation.count({ where: tierSiblingsWhere(quoteGroupId) }),
+    prisma.salesQuotation.count({ where: { AND: [tierSiblingsWhere(quoteGroupId), quotationScopeWhere(scope)] } }),
+  ]);
+  return all > 0 && all === inScope;
 }
 
 /** Who may publish a tier link: the same people who may share one quote link. */
@@ -148,6 +162,9 @@ export async function createTierGroup(
     },
   });
   if (!base) return { success: false, error: "Base quotation not found." };
+  // CRM venue scope.
+  if (!(await quotationInScope(await venueScopeFor(user), base.id)))
+    return { success: false, error: "Base quotation not found." };
   if (base.supersededById)
     return { success: false, error: "A newer version of this quote exists. Build tiers from the latest version." };
   if (base.status !== "APPROVED" && base.status !== "SENT")
@@ -247,6 +264,9 @@ export async function submitAndApproveTier(
     select: { status: true },
   });
   if (!q) return { success: false, error: "Tier quotation not found." };
+  // CRM venue scope.
+  if (!(await quotationInScope(await venueScopeFor(user), quotationId)))
+    return { success: false, error: "Tier quotation not found." };
   if (q.status === "APPROVED" || q.status === "SENT") return { success: true, data: { status: "APPROVED" } };
 
   if (q.status === "DRAFT") {
@@ -279,6 +299,9 @@ export async function setRecommendedTier(
   const user = await requireUser();
   if (!user || !can(user.role, "publicquotes:manage"))
     return { success: false, error: "Unauthorized" };
+  // CRM venue scope.
+  if (!(await shareLinkIdInScope(await venueScopeFor(user), shareLinkId)))
+    return { success: false, error: "Share link not found." };
   try {
     await prisma.$transaction([
       prisma.quoteTier.updateMany({ where: { shareLinkId }, data: { isRecommended: false } }),
@@ -301,6 +324,9 @@ export async function removeTier(
   const user = await requireUser();
   if (!user || !can(user.role, "publicquotes:manage"))
     return { success: false, error: "Unauthorized" };
+  // CRM venue scope.
+  if (!(await shareLinkIdInScope(await venueScopeFor(user), shareLinkId)))
+    return { success: false, error: "Share link not found." };
   try {
     await prisma.quoteTier.deleteMany({ where: { shareLinkId, quotationId } });
     return { success: true, data: { removed: true } };
@@ -330,6 +356,9 @@ export async function publishTierShareLink(
   const user = await requireUser();
   if (!user || !canPublish(user.role))
     return { success: false, error: "You don't have permission to publish a tier link." };
+  // CRM venue scope.
+  if (!(await tierGroupInScope(await venueScopeFor(user), quoteGroupId)))
+    return { success: false, error: "No tiers found for this group." };
 
   const siblings = await prisma.salesQuotation.findMany({
     where: tierSiblingsWhere(quoteGroupId),
@@ -460,6 +489,9 @@ export async function publishTierShareLink(
 export async function getTierGroup(quoteGroupId: string): Promise<Result<unknown>> {
   const user = await requireUser();
   if (!user || !can(user.role, "quotes:read")) return { success: false, error: "Unauthorized" };
+  // CRM venue scope.
+  if (!(await tierGroupInScope(await venueScopeFor(user), quoteGroupId)))
+    return { success: false, error: "Could not load the tier group." };
   try {
     const [siblings, link] = await Promise.all([
       prisma.salesQuotation.findMany({
@@ -539,6 +571,8 @@ export async function getTierGroupForQuotation(
     });
     if (!q?.quoteGroupId) return { success: true, data: null };
     const quoteGroupId = q.quoteGroupId;
+    // CRM venue scope: nothing for another venue's quote.
+    if (!(await tierGroupInScope(await venueScopeFor(user), quoteGroupId))) return { success: true, data: null };
     const [siblings, link] = await Promise.all([
       prisma.salesQuotation.findMany({
         where: tierSiblingsWhere(quoteGroupId),
@@ -598,6 +632,9 @@ export async function revokeTierShareLink(shareLinkId: string): Promise<Result<{
       select: { id: true, status: true, primaryQuotationId: true, token: true },
     });
     if (!link) return { success: false, error: "Share link not found." };
+    // CRM venue scope.
+    if (!(await shareLinkIdInScope(await venueScopeFor(user), shareLinkId)))
+      return { success: false, error: "Share link not found." };
     if (link.status !== "REVOKED")
       await prisma.quoteShareLink.update({ where: { id: shareLinkId }, data: { status: "REVOKED" } });
     if (link.primaryQuotationId)

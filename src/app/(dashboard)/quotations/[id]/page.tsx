@@ -3,6 +3,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
+import { leadScopeWhere, venueScopeFor } from "@/lib/crm-venue/scope";
+import { withScope } from "@/lib/crm-venue-sales/guards";
 import { hasPermission } from "@/lib/permissions";
 import { bookingAdvanceMet, reducedAdvanceMet } from "@/lib/sales/quotation-calc";
 import { getSalesQuotation } from "@/actions/sales-quotation.actions";
@@ -59,9 +62,11 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
   ]);
   const revisions = revisionsRes && revisionsRes.success ? revisionsRes.data : [];
 
+  // CRM venue scope: the lead and venue pickers list only the CRM's own ({} otherwise).
+  const scope = await venueScopeFor(session?.user);
   const [leadsRaw, venues] = await Promise.all([
     prisma.lead.findMany({
-      where: { deletedAt: null, status: { notIn: ["WON", "LOST"] } },
+      where: withScope<Prisma.LeadWhereInput>({ deletedAt: null, status: { notIn: ["WON", "LOST"] } }, leadScopeWhere(scope)),
       select: {
         id: true,
         title: true,
@@ -74,7 +79,7 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
       take: 300,
     }),
     prisma.venue.findMany({
-      where: { isActive: true },
+      where: { isActive: true, ...(scope.scoped ? { id: { in: scope.venueIds } } : {}) },
       select: {
         id: true,
         name: true,

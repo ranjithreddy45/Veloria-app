@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { venueScopeFor, bookingScopeWhere } from "@/lib/crm-venue/scope";
 import { getDispatches, getBookableEvents } from "@/actions/logistics.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { DispatchBoard } from "./_components/dispatch-board";
@@ -42,8 +43,10 @@ export default async function LogisticsPage({
   if (canWrite && bookingId) {
     initialBookingId = bookingId;
     if (!events.some((e) => e.id === bookingId)) {
-      const b = await prisma.booking.findUnique({
-        where: { id: bookingId },
+      // CRM venue scope: only one of their venues' bookings can be preselected.
+      const scope = await venueScopeFor(session?.user);
+      const b = await prisma.booking.findFirst({
+        where: { id: bookingId, ...bookingScopeWhere(scope) },
         select: { id: true, bookingNumber: true, eventName: true, date: true, venue: { select: { name: true } } },
       });
       if (b) {

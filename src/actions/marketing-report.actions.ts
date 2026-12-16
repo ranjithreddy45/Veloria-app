@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 
 // ============================================================
@@ -27,7 +28,8 @@ export async function getMarketingAttribution(): Promise<
 > {
   const session = await auth();
   if (!session?.user) return { success: false as const, error: "Unauthorized" };
-  if (!hasPermission(session.user.role as string, "leads:read")) {
+  // CRM venue scope: marketing attribution is company-wide analytics.
+  if (!hasPermission(session.user.role as string, "leads:read") || isVenueScopedRole(session.user.role)) {
     return { success: false as const, error: "Insufficient permissions" };
   }
 

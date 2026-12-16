@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { getStorageDriver, isValidObjectKey, ObjectNotFoundError } from "@/lib/storage";
 import { readS3Config } from "@/lib/storage/s3";
 import { isStaffRole } from "@/lib/roles";
+import { leadInScope, venueScopeFor } from "@/lib/crm-venue/scope";
+import { documentInVenueScope } from "@/lib/crm-denials/entity-scope";
+import { decideScopedFileAccess, type StoredFileOwner } from "@/lib/crm-denials/file-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,14 +52,44 @@ export async function GET(_req: Request, { params }: { params: Promise<{ key: st
   // are enough on their own.
   let bucket = cfg.bucket;
   let registeredType: string | null = null;
+  let owner: StoredFileOwner | null = null;
   try {
-    const row = await prisma.storedFile.findUnique({ where: { key }, select: { bucket: true, contentType: true } });
+    const row = await prisma.storedFile.findUnique({
+      where: { key },
+      select: { bucket: true, contentType: true, ownerType: true, ownerId: true, createdById: true },
+    });
     if (row) {
       bucket = row.bucket;
       registeredType = row.contentType;
+      owner = { ownerType: row.ownerType, ownerId: row.ownerId, createdById: row.createdById };
     }
   } catch {
     // Registry unavailable — fall through to the configured bucket.
+  }
+
+  // CRM venue scope: a venue-scoped CRM may only fetch files tied to its own
+  // venues (or its own uploads); keys it was never handed are refused with
+  // the same answer as a missing key. Skipped entirely for every other role.
+  const scope = await venueScopeFor(session.user);
+  if (scope.scoped) {
+    const decision = decideScopedFileAccess(key, owner, scope.userId);
+    let allowed = false;
+    try {
+      if (decision.kind === "allow") allowed = true;
+      else if (decision.kind === "lead") allowed = await leadInScope(scope, decision.leadId);
+      else if (decision.kind === "document") {
+        const doc = await prisma.document.findUnique({
+          where: { id: decision.documentId },
+          select: { isPublic: true, bookingId: true, venueId: true, contactId: true, uploadedById: true },
+        });
+        allowed = !!doc && (doc.isPublic || (await documentInVenueScope(scope, doc)));
+      }
+    } catch {
+      allowed = false; // fail closed
+    }
+    if (!allowed) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
   }
 
   try {

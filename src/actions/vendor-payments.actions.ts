@@ -47,12 +47,17 @@ import {
   vendorPaymentRefusal,
 } from "@/lib/finance/vendor-payables-plan";
 
+import { isVenueScopedRole } from "@/lib/roles";
+
 type Result<T> = { success: true; data: T } | { success: false; error: string; code?: string };
 
 async function gate(perm: "payouts:read" | "payouts:approve") {
   const session = await auth();
   const u = session?.user as { id?: string; role?: string } | undefined;
   if (!u?.id || !hasPermission(u.role ?? "", perm)) return null;
+  // CRM venue scope: company-wide vendor payables are a Finance surface, denied
+  // to venue-scoped roles even if a payouts permission is ever granted.
+  if (isVenueScopedRole(u.role)) return null;
   return { id: u.id, role: u.role ?? "" };
 }
 

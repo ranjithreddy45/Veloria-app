@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
 import { assertTransition } from "@/lib/ops/state-machine";
+import { venueScopeFor, bookingScopeWhere } from "@/lib/crm-venue/scope";
+import { bookingOutOfScope, bookingIdInWhere, scopedBookingIds } from "@/lib/crm/venue-scope";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -134,10 +136,13 @@ function itemToDTO(it: {
 // Reads
 // ------------------------------------------------------------
 export async function getKitchenPlans(): Promise<Result<KitchenPlanRowDTO[]>> {
-  const { error } = await requireRead();
+  const { user, error } = await requireRead();
   if (error) return { success: false, error };
 
+  // CRM venue scope: only plans for their venues' bookings.
+  const scopeIds = await scopedBookingIds(await venueScopeFor(user));
   const plans = await prisma.kitchenPlan.findMany({
+    where: bookingIdInWhere(scopeIds),
     orderBy: { createdAt: "desc" },
     include: { _count: { select: { items: true } } },
   });
@@ -176,14 +181,15 @@ export async function getKitchenPlans(): Promise<Result<KitchenPlanRowDTO[]>> {
 }
 
 export async function getKitchenPlan(id: string): Promise<Result<KitchenPlanDTO>> {
-  const { error } = await requireRead();
+  const { user, error } = await requireRead();
   if (error) return { success: false, error };
 
   const p = await prisma.kitchenPlan.findUnique({
     where: { id },
     include: { items: { orderBy: { name: "asc" } } },
   });
-  if (!p) return { success: false, error: "Kitchen plan not found" };
+  // CRM venue scope
+  if (!p || (await bookingOutOfScope(user, p.bookingId))) return { success: false, error: "Kitchen plan not found" };
 
   const b = await prisma.booking.findUnique({
     where: { id: p.bookingId },
@@ -230,11 +236,13 @@ export interface BookableEventDTO {
 
 /** Confirmed bookings for the new-plan picker. */
 export async function getBookableEvents(): Promise<Result<BookableEventDTO[]>> {
-  const { error } = await requireRead();
+  const { user, error } = await requireRead();
   if (error) return { success: false, error };
 
+  // CRM venue scope: the picker lists only their venues' events.
+  const scope = await venueScopeFor(user);
   const bookings = await prisma.booking.findMany({
-    where: { status: { in: ["CONFIRMED", "IN_PROGRESS"] } },
+    where: { status: { in: ["CONFIRMED", "IN_PROGRESS"] }, ...bookingScopeWhere(scope) },
     orderBy: { date: "asc" },
     select: {
       id: true,
@@ -275,7 +283,8 @@ export async function createKitchenPlan(input: {
     where: { id: input.bookingId },
     select: { id: true, guestCount: true },
   });
-  if (!booking) return { success: false, error: "Booking not found" };
+  // CRM venue scope
+  if (!booking || (await bookingOutOfScope(user, booking.id))) return { success: false, error: "Booking not found" };
 
   // Idempotent: one kitchen plan per booking. If one already exists, return it
   // rather than creating a duplicate (mirrors createBeo's one-per-booking guard).
@@ -328,11 +337,12 @@ export async function updateKitchenPlan(
   id: string,
   patch: { covers?: number; status?: string; notes?: string; actualFoodCost?: number },
 ): Promise<Result<{ id: string }>> {
-  const { error } = await requireWrite();
+  const { user, error } = await requireWrite();
   if (error) return { success: false, error };
 
-  const plan = await prisma.kitchenPlan.findUnique({ where: { id }, select: { id: true, status: true } });
-  if (!plan) return { success: false, error: "Kitchen plan not found" };
+  const plan = await prisma.kitchenPlan.findUnique({ where: { id }, select: { id: true, status: true, bookingId: true } });
+  // CRM venue scope
+  if (!plan || (await bookingOutOfScope(user, plan.bookingId))) return { success: false, error: "Kitchen plan not found" };
 
   const data: Record<string, unknown> = {};
   if (patch.covers != null) {
@@ -391,11 +401,12 @@ export async function addPlanItem(
     estUnitCost: number;
   },
 ): Promise<Result<{ id: string }>> {
-  const { error } = await requireWrite();
+  const { user, error } = await requireWrite();
   if (error) return { success: false, error };
 
-  const plan = await prisma.kitchenPlan.findUnique({ where: { id: planId }, select: { id: true } });
-  if (!plan) return { success: false, error: "Kitchen plan not found" };
+  const plan = await prisma.kitchenPlan.findUnique({ where: { id: planId }, select: { id: true, bookingId: true } });
+  // CRM venue scope
+  if (!plan || (await bookingOutOfScope(user, plan.bookingId))) return { success: false, error: "Kitchen plan not found" };
 
   if (!item.name?.trim()) return { success: false, error: "Ingredient name is required" };
   if (item.quantity < 0 || item.estUnitCost < 0)
@@ -430,14 +441,15 @@ export async function updatePlanItem(
     actualUnitCost?: number | null;
   },
 ): Promise<Result<{ id: string }>> {
-  const { error } = await requireWrite();
+  const { user, error } = await requireWrite();
   if (error) return { success: false, error };
 
   const existing = await prisma.kitchenPlanItem.findUnique({
     where: { id: itemId },
-    select: { id: true, planId: true },
+    select: { id: true, planId: true, plan: { select: { bookingId: true } } },
   });
-  if (!existing) return { success: false, error: "Ingredient not found" };
+  // CRM venue scope
+  if (!existing || (await bookingOutOfScope(user, existing.plan.bookingId))) return { success: false, error: "Ingredient not found" };
 
   const data: Record<string, unknown> = {};
   if (patch.name !== undefined) {
@@ -469,14 +481,15 @@ export async function updatePlanItem(
 }
 
 export async function deletePlanItem(itemId: string): Promise<Result<{ id: string }>> {
-  const { error } = await requireWrite();
+  const { user, error } = await requireWrite();
   if (error) return { success: false, error };
 
   const existing = await prisma.kitchenPlanItem.findUnique({
     where: { id: itemId },
-    select: { id: true, planId: true },
+    select: { id: true, planId: true, plan: { select: { bookingId: true } } },
   });
-  if (!existing) return { success: false, error: "Ingredient not found" };
+  // CRM venue scope
+  if (!existing || (await bookingOutOfScope(user, existing.plan.bookingId))) return { success: false, error: "Ingredient not found" };
 
   await prisma.kitchenPlanItem.delete({ where: { id: itemId } });
   await recomputeRollup(existing.planId);

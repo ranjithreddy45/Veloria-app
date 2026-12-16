@@ -5,10 +5,25 @@ import { hasPermission } from "@/lib/permissions";
 import { sessionAllows, visibleActions } from "@/lib/permission-claims";
 import type { HubActionSpec } from "@/components/ui/quick-actions";
 import { FullDashboardView } from "./_components/full-dashboard-view";
+import { isVenueScopedRole } from "@/lib/roles";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { getCrmHomeData } from "@/lib/crm-venue/home-data";
+import { CrmHome } from "@/components/crm-venue/crm-home";
 
 export const metadata: Metadata = { title: "Dashboard · Veloria Grand" };
 
 export default async function DashboardPage() {
+  // A Customer Relationship Manager gets their own venue home. The company-wide
+  // team dashboard (cash, booked value, every venue's events) is never loaded
+  // for that role — getDashboardFullData refuses it server-side as well.
+  const crmSession = await auth();
+  if (isVenueScopedRole(crmSession?.user?.role)) {
+    const scope = await venueScopeFor(crmSession!.user);
+    const data = await getCrmHomeData(scope);
+    const firstName = (crmSession?.user?.name ?? "").trim().split(/\s+/)[0] || "there";
+    return <CrmHome data={data} firstName={firstName} />;
+  }
+
   const [fullData, session] = await Promise.all([getDashboardFullData(), auth()]);
 
   if (!fullData) {

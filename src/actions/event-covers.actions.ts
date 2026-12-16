@@ -23,6 +23,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity-logger";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 import { summariseHeadcount, COVERS_SOURCE, type Headcount } from "@/lib/guests/headcount";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -73,7 +74,8 @@ export async function getBookingCovers(bookingId: string): Promise<Result<Bookin
       },
     },
   });
-  if (!booking) return { success: false, error: "Booking not found" };
+  // CRM venue scope
+  if (!booking || (await bookingOutOfScope(user, booking.id))) return { success: false, error: "Booking not found" };
 
   const guests = booking.guestList?.guests ?? [];
   const [beo, kitchenPlan] = await Promise.all([
@@ -129,7 +131,8 @@ export async function setBeoCoversFromRsvp(beoId: string): Promise<Result<{ cove
     where: { id: beoId },
     select: { id: true, bookingId: true, status: true, covers: true },
   });
-  if (!beo) return { success: false, error: "Function Sheet not found" };
+  // CRM venue scope
+  if (!beo || (await bookingOutOfScope(user, beo.bookingId))) return { success: false, error: "Function Sheet not found" };
   if (beo.status === "LOCKED") {
     return { success: false, error: "This Function Sheet is locked. Unlock it before changing covers." };
   }
@@ -177,7 +180,8 @@ export async function setKitchenCoversFromRsvp(planId: string): Promise<Result<{
     where: { id: planId },
     select: { id: true, bookingId: true, status: true, covers: true },
   });
-  if (!plan) return { success: false, error: "Kitchen plan not found" };
+  // CRM venue scope
+  if (!plan || (await bookingOutOfScope(user, plan.bookingId))) return { success: false, error: "Kitchen plan not found" };
   if (plan.status === "COMPLETED") {
     return { success: false, error: "This kitchen plan is completed. Covers can't be changed." };
   }

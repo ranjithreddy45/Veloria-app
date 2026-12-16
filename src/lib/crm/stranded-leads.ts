@@ -18,7 +18,8 @@ import { pickTeamAssignee } from "@/lib/crm/sales-team-db";
 // ============================================================
 
 /** Only roles a lead may be assigned to (mirrors ASSIGNABLE_ROLES in lead.actions.ts). */
-export const ASSIGNABLE_ROLES = ["SALES_EXEC", "SALES_HEAD", "EVENT_COORDINATOR", "ADMIN", "SUPER_ADMIN"];
+// A Customer Relationship Manager can own leads (CRM venue scope).
+export const ASSIGNABLE_ROLES = ["SALES_EXEC", "SALES_HEAD", "EVENT_COORDINATOR", "ADMIN", "SUPER_ADMIN", "CUSTOMER_RELATIONSHIP_MANAGER"];
 
 const OPEN_LEAD = { deletedAt: null, status: { notIn: ["WON", "LOST"] as ("WON" | "LOST")[] } };
 

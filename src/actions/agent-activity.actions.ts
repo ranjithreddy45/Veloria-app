@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
 
@@ -19,7 +20,8 @@ export async function getAgentActivity(params?: {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role, "performance:read")) {
+    // CRM venue scope: every agent's calls and messages are company-wide data.
+    if (!hasPermission(session.user.role, "performance:read") || isVenueScopedRole(session.user.role)) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -122,7 +124,8 @@ export async function getAgentActivityTimeline(userId: string) {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role, "performance:read")) {
+    // CRM venue scope: every agent's calls and messages are company-wide data.
+    if (!hasPermission(session.user.role, "performance:read") || isVenueScopedRole(session.user.role)) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 

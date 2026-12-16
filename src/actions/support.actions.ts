@@ -6,6 +6,20 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
 import { assertTransition } from "@/lib/ops/state-machine";
+import { venueScopeFor, contactScopeWhere } from "@/lib/crm-venue/scope";
+import {
+  bookingOrContactInWhere,
+  bookingOrContactOutOfScope,
+  scopedBookingIds,
+  scopedContactIds,
+  VENUE_SCOPE_REFUSAL,
+} from "@/lib/crm/venue-scope";
+import {
+  CRM_ASSIGNEE_REFUSAL,
+  assigneeOutOfRowScope,
+  crmAssigneesForRow,
+  withoutVenueScopedRoles,
+} from "@/lib/crm-venue-assignees/eligible";
 
 // ============================================================
 // Customer Support / Ticketing actions
@@ -36,8 +50,12 @@ const canWrite = (r?: string) => !!r && hasPermission(r, "support:write");
 // ADMIN (no support permission, so every pick was refused) and left out
 // OPERATIONS_HEAD (who can work tickets). Taken from the UserRole enum so the
 // Prisma `in` filter never sees an unknown value.
+//
+// CRM venue scope: a venue-scoped role (Customer Relationship Manager) is never
+// offered company-wide. It is added per ticket, and only the CRM(s) who can see
+// that ticket (see getTicketFormOptions / assignTicket).
 function supportAssignableRoles(): UserRole[] {
-  return (Object.values(UserRole) as UserRole[]).filter((r) => canWrite(r));
+  return withoutVenueScopedRoles((Object.values(UserRole) as UserRole[]).filter((r) => canWrite(r)));
 }
 
 function statusHueless(s: string): TicketStatus | null {
@@ -126,6 +144,13 @@ export async function getTickets(opts?: {
 
   const where: Prisma.SupportTicketWhereInput = {};
   if (opts?.status && statusHueless(opts.status)) where.status = opts.status;
+  // CRM venue scope: tickets tied to a booking or contact at their venues;
+  // unlinked tickets cannot be tied to a venue and stay hidden.
+  const scope = await venueScopeFor(u);
+  if (scope.scoped) {
+    const [bookingIds, contactIds] = await Promise.all([scopedBookingIds(scope), scopedContactIds(scope)]);
+    Object.assign(where, bookingOrContactInWhere(bookingIds, contactIds));
+  }
 
   const rawLimit = Number(opts?.limit);
   const take =
@@ -184,7 +209,8 @@ export async function getTicket(id: string): Promise<Result<TicketDTO>> {
     where: { id },
     include: { messages: { orderBy: { createdAt: "asc" } } },
   });
-  if (!t) return { success: false, error: "Ticket not found" };
+  // CRM venue scope
+  if (!t || (await bookingOrContactOutOfScope(u, t.bookingId, t.contactId))) return { success: false, error: "Ticket not found" };
 
   const userIds = [
     t.createdById,
@@ -226,7 +252,12 @@ export async function getTicket(id: string): Promise<Result<TicketDTO>> {
   };
 }
 
-export async function getTicketFormOptions(): Promise<
+/**
+ * Pickers for the ticket form and the ticket detail. Pass `ticketId` when the
+ * assignee picker is for one ticket: the venue's CRM(s) who can see that
+ * ticket are added to the usual staff list. Without it no CRM is listed.
+ */
+export async function getTicketFormOptions(ticketId?: string): Promise<
   Result<{
     contacts: { id: string; name: string }[];
     staff: { id: string; name: string }[];
@@ -236,9 +267,24 @@ export async function getTicketFormOptions(): Promise<
   if (!u) return { success: false, error: "Unauthorized" };
   if (!canRead(u.role)) return { success: false, error: "Not authorized" };
 
-  const [contacts, staff] = await Promise.all([
+  // CRM venue scope: the contact picker lists only their venues' contacts.
+  const scope = await venueScopeFor(u);
+  // CRM venue scope: for one ticket, add the CRM(s) who can see it. The
+  // ticket must itself be visible to the caller.
+  const ticket =
+    typeof ticketId === "string" && ticketId
+      ? await prisma.supportTicket.findUnique({
+          where: { id: ticketId },
+          select: { bookingId: true, contactId: true },
+        })
+      : null;
+  const rowCrms =
+    ticket && !(await bookingOrContactOutOfScope(u, ticket.bookingId, ticket.contactId))
+      ? (await crmAssigneesForRow(ticket.bookingId, ticket.contactId)).filter((c) => canWrite(c.role))
+      : [];
+  const [contacts, companyStaff] = await Promise.all([
     prisma.contact.findMany({
-      where: { deletedAt: null, isActive: true },
+      where: { deletedAt: null, isActive: true, ...contactScopeWhere(scope) },
       select: { id: true, firstName: true, lastName: true, company: true },
       orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
       take: 500,
@@ -249,6 +295,10 @@ export async function getTicketFormOptions(): Promise<
       orderBy: { name: "asc" },
     }),
   ]);
+  const staff: { id: string; name: string | null; email: string }[] =
+    rowCrms.length === 0
+      ? companyStaff
+      : [...companyStaff, ...rowCrms].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
 
   return {
     success: true,
@@ -317,6 +367,11 @@ export async function createTicket(input: {
       select: { id: true },
     });
     if (!booking) return { success: false, error: "Selected booking was not found" };
+  }
+  // CRM venue scope: a CRM's ticket must be tied to their venues through its
+  // booking or contact (an unlinked ticket would be invisible to them).
+  if (await bookingOrContactOutOfScope(u, bookingId, contactId)) {
+    return { success: false, error: VENUE_SCOPE_REFUSAL };
   }
 
   // Link to the per-booking EventOperation aggregate root if one exists.
@@ -387,9 +442,10 @@ export async function addTicketMessage(
 
   const ticket = await prisma.supportTicket.findUnique({
     where: { id: ticketId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, bookingId: true, contactId: true },
   });
-  if (!ticket) return { success: false, error: "Ticket not found" };
+  // CRM venue scope
+  if (!ticket || (await bookingOrContactOutOfScope(u, ticket.bookingId, ticket.contactId))) return { success: false, error: "Ticket not found" };
 
   const internal = !!input.internal;
 
@@ -439,9 +495,10 @@ export async function setTicketStatus(
 
   const ticket = await prisma.supportTicket.findUnique({
     where: { id },
-    select: { id: true, status: true },
+    select: { id: true, status: true, bookingId: true, contactId: true },
   });
-  if (!ticket) return { success: false, error: "Ticket not found" };
+  // CRM venue scope
+  if (!ticket || (await bookingOrContactOutOfScope(u, ticket.bookingId, ticket.contactId))) return { success: false, error: "Ticket not found" };
 
   const current = ticket.status as TicketStatus;
   if (current === next) return { success: true, data: { id } }; // no-op
@@ -475,9 +532,10 @@ export async function assignTicket(
 
   const ticket = await prisma.supportTicket.findUnique({
     where: { id },
-    select: { id: true },
+    select: { id: true, bookingId: true, contactId: true },
   });
-  if (!ticket) return { success: false, error: "Ticket not found" };
+  // CRM venue scope
+  if (!ticket || (await bookingOrContactOutOfScope(u, ticket.bookingId, ticket.contactId))) return { success: false, error: "Ticket not found" };
 
   if (userId) {
     const target = await prisma.user.findUnique({
@@ -492,6 +550,10 @@ export async function assignTicket(
         success: false,
         error: "Selected user cannot be assigned support tickets",
       };
+    }
+    // CRM venue scope: a CRM may only be given tickets they can see.
+    if (await assigneeOutOfRowScope(target, ticket.bookingId, ticket.contactId)) {
+      return { success: false, error: CRM_ASSIGNEE_REFUSAL };
     }
   }
 

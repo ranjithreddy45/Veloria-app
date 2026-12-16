@@ -3,6 +3,7 @@ import authConfig from "./auth.config";
 import { NextResponse } from "next/server";
 import { routePermission, hasPermission } from "@/lib/permissions";
 import { INTERNAL_ROLES } from "@/lib/roles";
+import { isDeniedForVenueScopedRole } from "@/lib/crm-denials/routes";
 
 /**
  * Use the edge-safe authConfig (no Prisma, no bcryptjs) for middleware.
@@ -116,6 +117,15 @@ export default auth((req) => {
     signInUrl.searchParams.set("callbackUrl", pathname + nextUrl.search);
     return NextResponse.redirect(signInUrl);
   };
+
+  // CRM venue scope: a venue-scoped role (Customer Relationship Manager) holds
+  // dashboard:read / leads:read / bookings:read for its own venues, which
+  // would otherwise open company-wide pages (sales dashboard, reports,
+  // approvals, settings, ...). Those go back to its venue home. The explicit
+  // list lives in src/lib/crm-denials/routes.ts; a no-op for every other role.
+  if (user && isDeniedForVenueScopedRole(role, pathname)) {
+    return NextResponse.redirect(new URL("/dashboard", nextUrl));
+  }
 
   // Check if the route is an internal route
   const isInternalRoute = INTERNAL_ROUTES.some((route) =>

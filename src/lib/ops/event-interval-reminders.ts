@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import { sendSMSFireAndForget } from "@/lib/sms";
 import { notifyAwait } from "@/lib/notify";
+import { extraCrmRecipients } from "@/lib/crm/venue-scope";
 // Event start for hours-to-event: the slot start in IST, shared with ops schedules and the public event page.
 import { eventStartUtc } from "@/lib/ops/schedule";
 
@@ -46,6 +47,7 @@ export async function runEventIntervalReminders(): Promise<{ fired: number; read
         id: true, bookingNumber: true, eventName: true, date: true, timeSlot: true, eventStartAt: true,
         contact: { select: { phone: true, firstName: true } },
         venue: { select: { name: true } },
+        venueId: true,
         createdById: true,
       },
       take: 500,
@@ -107,6 +109,8 @@ export async function runEventIntervalReminders(): Promise<{ fired: number; read
               where: { isActive: true, role: { in: ["OPERATIONS", "EVENT_COORDINATOR", "PROPERTY_MANAGER", "OPERATIONS_HEAD", "ADMIN", "SUPER_ADMIN"] } },
               select: { id: true },
             });
+            // CRM venue scope: plus this venue's CRM (never every CRM), deduped.
+            for (const id of await extraCrmRecipients(b.venueId, ops.map((o) => o.id))) ops.push({ id });
             for (const o of ops) {
               await notifyAwait({ userId: o.id, type: "SYSTEM", title: `Event in ~${off}h`, message: label, actionUrl: `/bookings/${b.id}` }).catch(() => {});
             }
@@ -122,6 +126,8 @@ export async function runEventIntervalReminders(): Promise<{ fired: number; read
               where: { isActive: true, role: { in: ["OPERATIONS", "EVENT_COORDINATOR", "PROPERTY_MANAGER", "OPERATIONS_HEAD", "ADMIN", "SUPER_ADMIN"] } },
               select: { id: true },
             });
+            // CRM venue scope: plus this venue's CRM (never every CRM), deduped.
+            for (const id of await extraCrmRecipients(b.venueId, ops.map((o) => o.id))) ops.push({ id });
             for (const o of ops) {
               await notifyAwait({ userId: o.id, type: "SYSTEM", title: "Property readiness photos missing (T-1h)", message: `No pre-readiness photos uploaded for ${label}. Upload them now.`, actionUrl: `/bookings/${b.id}` }).catch(() => {});
             }

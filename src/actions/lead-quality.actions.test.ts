@@ -15,7 +15,10 @@ vi.mock("@/lib/activity-logger", () => ({ logActivity: vi.fn(async () => undefin
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/marketing/click-id", () => ({ leadHasClickId: vi.fn(async () => true) }));
 vi.mock("@/lib/crm/lead-filters", () => ({ canViewLead: m.canView }));
-vi.mock("@/lib/crm/lead-viewer", () => ({ leadViewer: vi.fn(async () => ({ id: "rishav", role: "SALES_EXEC", salesTeam: null })) }));
+vi.mock("@/lib/crm/lead-viewer", () => ({
+  leadViewer: vi.fn(async () => ({ id: "rishav", role: "SALES_EXEC", salesTeam: null })),
+  canViewLeadAsync: vi.fn(async () => m.canView()),
+}));
 vi.mock("@/actions/lead.actions", () => ({ updateLeadStatus: m.updateLeadStatus }));
 
 import { setLeadQuality } from "./lead-quality.actions";

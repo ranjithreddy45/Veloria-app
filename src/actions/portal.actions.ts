@@ -6,6 +6,7 @@ import { serialize } from "@/lib/utils";
 import { revalidatePath } from "next/cache";
 import { notify } from "@/lib/notify";
 import { hasPermission } from "@/lib/permissions";
+import { contactInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { isSafeReceiptDataUrl } from "@/lib/sales/receipt";
 import { getVerifiedContactIds } from "@/lib/portal-identity";
 import { createPortalInvite, acceptPortalInvite } from "@/lib/portal-invite";
@@ -833,7 +834,8 @@ export async function generatePortalInvite(contactId: string) {
     where: { id: contactId, deletedAt: null },
     select: { id: true, email: true, firstName: true, lastName: true },
   });
-  if (!contact) {
+  // CRM venue scope: another venue's contact reads as "not found" (no-op for other roles).
+  if (!contact || !(await contactInScope(await venueScopeFor(session.user), contact.id))) {
     return { success: false as const, error: "Contact not found" };
   }
   if (!contact.email) {

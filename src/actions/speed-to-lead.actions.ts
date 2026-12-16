@@ -15,6 +15,7 @@ import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { runSpeedToLead } from "@/lib/lead-first-response";
+import { venueScopeFor, leadInScope, leadScopeWhere } from "@/lib/crm-venue/scope";
 
 // ============================================================
 // Types
@@ -77,6 +78,12 @@ export async function getSpeedToLeadDashboard(): Promise<
     const now = new Date();
     const since24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
+    // CRM venue scope: every figure counts only leads they can see. Both
+    // fragments are {} — identical queries — for every other role.
+    const scope = await venueScopeFor(session.user);
+    const ls = scope.scoped ? { AND: [leadScopeWhere(scope)] } : {};
+    const fr = scope.scoped ? { lead: { is: leadScopeWhere(scope) } } : {};
+
     const [
       pendingSla,
       breachedSla,
@@ -94,6 +101,7 @@ export async function getSpeedToLeadDashboard(): Promise<
           status: { in: SLA_WATCHED_STATUSES },
           firstRespondedAt: null,
           firstContactDue: { not: null, gte: now },
+          ...ls,
         },
       }),
       // Breached: past due, still unanswered.
@@ -103,24 +111,25 @@ export async function getSpeedToLeadDashboard(): Promise<
           status: { in: SLA_WATCHED_STATUSES },
           firstRespondedAt: null,
           firstContactDue: { not: null, lt: now },
+          ...ls,
         },
       }),
       // Automated first-responses successfully sent in the last 24h.
       prisma.leadFirstResponse.count({
-        where: { status: "SENT", sentAt: { gte: since24h } },
+        where: { status: "SENT", sentAt: { gte: since24h }, ...fr },
       }),
       // Avg send latency across all SENT responses with a measured latency.
       prisma.leadFirstResponse.aggregate({
-        where: { status: "SENT", latencyMs: { not: null } },
+        where: { status: "SENT", latencyMs: { not: null }, ...fr },
         _avg: { latencyMs: true },
       }),
       // Count of SENT responses under the 60s controllable target.
       prisma.leadFirstResponse.count({
-        where: { status: "SENT", latencyMs: { not: null, lte: 60_000 } },
+        where: { status: "SENT", latencyMs: { not: null, lte: 60_000 }, ...fr },
       }),
       // Denominator for the under-60s percentage.
       prisma.leadFirstResponse.count({
-        where: { status: "SENT", latencyMs: { not: null } },
+        where: { status: "SENT", latencyMs: { not: null }, ...fr },
       }),
       // Breach table — surface unanswered overdue leads (incl. SKIPPED/no-phone).
       prisma.lead.findMany({
@@ -129,6 +138,7 @@ export async function getSpeedToLeadDashboard(): Promise<
           status: { in: SLA_WATCHED_STATUSES },
           firstRespondedAt: null,
           firstContactDue: { not: null, lt: now },
+          ...ls,
         },
         orderBy: { firstContactDue: "asc" },
         take: 50,
@@ -142,6 +152,7 @@ export async function getSpeedToLeadDashboard(): Promise<
       }),
       // Recent automated first-response feed.
       prisma.leadFirstResponse.findMany({
+        where: fr,
         orderBy: { createdAt: "desc" },
         take: 30,
         select: {
@@ -253,7 +264,8 @@ export async function retrySpeedToLead(
         firstResponse: { select: { status: true } },
       },
     });
-    if (!lead) {
+    // CRM venue scope: only a lead they can see (no-op for other roles).
+    if (!lead || !(await leadInScope(await venueScopeFor(session.user), leadId))) {
       return { success: false as const, error: "Lead not found" };
     }
 

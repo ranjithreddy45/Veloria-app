@@ -5,8 +5,10 @@ import { isLeadArea, resolveLeadArea } from "@/lib/crm/areas";
 import { ownerChangeError, newLeadOwnerError } from "@/lib/crm/owner-rule";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
-import { buildLeadListWhere, canSeeAllLeads, canViewLead, type LeadListFilters, type LeadScope } from "@/lib/crm/lead-filters";
-import { leadViewer } from "@/lib/crm/lead-viewer";
+import { buildLeadListWhere, canSeeAllLeads, type LeadListFilters, type LeadScope } from "@/lib/crm/lead-filters";
+import { leadViewer, canViewLeadAsync } from "@/lib/crm/lead-viewer";
+import { venueScopeFor, leadScopeWhere, contactInScope } from "@/lib/crm-venue/scope";
+import { chooseCrmVenue, crmVenueChangeError } from "@/lib/crm-venue-leads/guards";
 import { isEnquirySource } from "@/lib/enquiry-source";
 import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
@@ -39,12 +41,14 @@ import { scheduleLeadsAssignedNotify } from "@/lib/crm/lead-assigned-notify";
 import { istDayWindow } from "@/lib/home/ist";
 import { after } from "next/server";
 import { isSalesTeam, teamForEventType } from "@/lib/crm/sales-team";
+import { isVenueScopedRole } from "@/lib/roles";
 // LeadStatus enum values matching Prisma schema
 type LeadStatus = "NEW" | "NOT_CONNECTED" | "CONTACT_NOT_CONNECTED" | "CONTACTED" | "QUALIFIED" | "PROPOSAL_SENT" | "NEGOTIATION" | "WON" | "LOST";
 
 
 // Roles a lead can be assigned to (mirrors the new/edit form's user list).
-const ASSIGNABLE_ROLES = ["SALES_EXEC", "SALES_HEAD", "EVENT_COORDINATOR", "ADMIN", "SUPER_ADMIN"];
+// A Customer Relationship Manager can own leads (e.g. the ones they create).
+const ASSIGNABLE_ROLES = ["SALES_EXEC", "SALES_HEAD", "EVENT_COORDINATOR", "ADMIN", "SUPER_ADMIN", "CUSTOMER_RELATIONSHIP_MANAGER"];
 
 /** Active users a lead may be assigned to — powers the inline Assign control
  *  on the leads list. Gated on leads:read (names only, no contact details). */
@@ -426,7 +430,9 @@ export async function getLead(id: string) {
     if (!lead) {
       return { success: false as const, error: "Lead not found" };
     }
-    if (!canViewLead(await leadViewer(session.user), lead)) {
+    // canViewLeadAsync = canViewLead for every role; CRM venue scope also
+    // counts leads at their venue through a quotation / booking.
+    if (!(await canViewLeadAsync(await leadViewer(session.user), lead))) {
       return { success: false as const, error: "Lead not found" };
     }
 
@@ -465,6 +471,19 @@ export async function createLead(data: LeadInput & { images?: string[] }) {
     }
 
     const leadData = parsed.data;
+
+    // CRM venue scope: a Customer Relationship Manager's lead must be at one
+    // of their venues (defaulted when they own exactly one), and only on a
+    // contact they can see. No-op for every other role.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      const venue = chooseCrmVenue(scope, leadData.preferredVenueId, { required: true });
+      if (!venue.ok) return { success: false as const, error: venue.error };
+      leadData.preferredVenueId = venue.venueId ?? undefined;
+      if (!(await contactInScope(scope, leadData.contactId))) {
+        return { success: false as const, error: "Contact not found" };
+      }
+    }
 
     // Verify the contact exists
     const contact = await prisma.contact.findUnique({
@@ -658,8 +677,24 @@ export async function updateLead(
     if (!existing) {
       return { success: false as const, error: "Lead not found" };
     }
-    if (!canViewLead(await leadViewer(session.user), existing)) {
+    if (!(await canViewLeadAsync(await leadViewer(session.user), existing))) {
       return { success: false as const, error: "Lead not found" };
+    }
+
+    // CRM venue scope: a CRM may only set / move the venue to one of their
+    // own, and only re-point the lead at a contact they can see. No-op for
+    // every other role.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) {
+      if (data.preferredVenueId !== undefined) {
+        const venueErr = crmVenueChangeError(scope, existing.preferredVenueId, data.preferredVenueId);
+        if (venueErr) return { success: false as const, error: venueErr };
+      }
+      if (data.contactId !== undefined && data.contactId !== existing.contactId) {
+        if (!(await contactInScope(scope, data.contactId))) {
+          return { success: false as const, error: "Contact not found" };
+        }
+      }
     }
 
     // Server-side guards (updateLead doesn't run the full leadSchema). Reject
@@ -867,7 +902,7 @@ export async function deleteLead(id: string) {
     if (!lead) {
       return { success: false as const, error: "Lead not found" };
     }
-    if (!canViewLead(await leadViewer(session.user), lead)) {
+    if (!(await canViewLeadAsync(await leadViewer(session.user), lead))) {
       return { success: false as const, error: "Lead not found" };
     }
 
@@ -936,8 +971,12 @@ export async function getTestLeadsCount(): Promise<{ success: true; count: numbe
   if (!hasPermission(session.user.role, "leads:read")) {
     return { success: false as const, error: "Insufficient permissions" };
   }
+  // CRM venue scope: count only the leads they can see ({} for other roles).
+  const scope = await venueScopeFor(session.user);
   const count = await prisma.lead.count({
-    where: { deletedAt: null, title: { contains: "[TEST]" } },
+    where: scope.scoped
+      ? { AND: [{ deletedAt: null, title: { contains: "[TEST]" } }, leadScopeWhere(scope)] }
+      : { deletedAt: null, title: { contains: "[TEST]" } },
   });
   return { success: true as const, count };
 }
@@ -1140,7 +1179,10 @@ export async function getSalesFollowupQueue(): Promise<
     status: { notIn: ["WON", "LOST"] },
     followUpDate: { not: null },
   };
-  if (!isManager) where.assignedToId = session.user.id as string;
+  // CRM venue scope: their own leads plus the leads at their venues.
+  const scope = await venueScopeFor(session.user);
+  if (scope.scoped) where.AND = [leadScopeWhere(scope)];
+  else if (!isManager) where.assignedToId = session.user.id as string;
 
   const leads = await prisma.lead.findMany({
     where,
@@ -1184,7 +1226,7 @@ export async function updateLeadStatus(id: string, status: LeadStatus, booking?:
     if (!existing) {
       return { success: false as const, error: "Lead not found" };
     }
-    if (!canViewLead(await leadViewer(session.user), existing)) {
+    if (!(await canViewLeadAsync(await leadViewer(session.user), existing))) {
       return { success: false as const, error: "Lead not found" };
     }
 
@@ -1346,7 +1388,7 @@ export async function convertLeadToDeal(leadId: string) {
     if (!existing) {
       return { success: false as const, error: "Lead not found" };
     }
-    if (!canViewLead(await leadViewer(session.user), existing)) {
+    if (!(await canViewLeadAsync(await leadViewer(session.user), existing))) {
       return { success: false as const, error: "Lead not found" };
     }
 
@@ -1479,6 +1521,10 @@ export async function backfillLeadPipeline() {
     if (!hasPermission(session.user.role, "pipeline:update")) {
       return { success: false as const, error: "Insufficient permissions" };
     }
+    // CRM venue scope: a company-wide mutation, never for a venue-scoped user.
+    if (isVenueScopedRole(session.user.role)) {
+      return { success: false as const, error: "Insufficient permissions" };
+    }
 
     // Only statuses that syncPipelineDealForLead actually creates a deal for.
     // LOST is excluded: the sync only moves an EXISTING deal to the lost stage and
@@ -1556,6 +1602,8 @@ export async function setLeadSalesTeam(leadId: string, team: string | null) {
     if (!hasPermission(session.user.role, "leads:update")) {
       return { success: false as const, error: "Insufficient permissions" };
     }
+    // CRM venue scope: a CRM is never on a sales team and does not sort leads between them.
+    if (isVenueScopedRole(session.user.role)) return { success: false as const, error: "Insufficient permissions" };
     if (team !== null && !isSalesTeam(team)) return { success: false as const, error: "Pick a sales team." };
     const lead = await prisma.lead.findFirst({
       where: { id: leadId, deletedAt: null },
@@ -1563,7 +1611,7 @@ export async function setLeadSalesTeam(leadId: string, team: string | null) {
     });
     if (!lead) return { success: false as const, error: "Lead not found" };
     const viewer = await leadViewer(session.user);
-    if (!canViewLead(viewer, lead)) return { success: false as const, error: "Lead not found" };
+    if (!(await canViewLeadAsync(viewer, lead))) return { success: false as const, error: "Lead not found" };
     if (lead.salesTeam === team) return { success: true as const, data: { salesTeam: team } };
 
     await prisma.lead.update({ where: { id: leadId }, data: { salesTeam: team, salesTeamManual: true } });

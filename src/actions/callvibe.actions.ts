@@ -18,6 +18,7 @@ import {
 import { syncCallVibeCalls } from "@/lib/telephony/callvibe-sync";
 import { pushLeadContactToCallVibe } from "@/actions/callvibe-push.actions";
 import { callVibeConfigSchema, type CallVibeConfigInput } from "@/schemas/callvibe.schema";
+import { venueScopeFor, contactInScope, leadInScope } from "@/lib/crm-venue/scope";
 
 const MASK = "********";
 
@@ -261,6 +262,11 @@ export async function syncCallVibeNow(hours?: number) {
  * background) instead of pushing inline.
  */
 export async function sendLeadToCallVibe(leadId: string) {
+  // CRM venue scope: only a lead they can see. No-op for every other role.
+  const session = await auth();
+  if (session?.user && !(await leadInScope(await venueScopeFor(session.user), leadId))) {
+    return { success: false as const, error: "Lead not found" };
+  }
   return pushLeadContactToCallVibe(leadId);
 }
 
@@ -275,8 +281,12 @@ export async function getCallVibeRecordingUrl(callLogId: string) {
   try {
     const log = await prisma.callLog.findUnique({
       where: { id: callLogId },
-      select: { externalCallId: true },
+      select: { externalCallId: true, contactId: true },
     });
+    // CRM venue scope: only a call with a contact they can see. No-op for every other role.
+    if (log && !(await contactInScope(await venueScopeFor(session.user), log.contactId))) {
+      return { success: false as const, error: "This call did not come from CallVibe" };
+    }
     const externalId = log?.externalCallId ?? "";
     if (!externalId.startsWith("callvibe:")) {
       return { success: false as const, error: "This call did not come from CallVibe" };

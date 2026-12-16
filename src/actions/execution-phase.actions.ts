@@ -12,6 +12,7 @@ import {
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { hasPermission } from "@/lib/permissions";
+import { bookingOutOfScope, isVenueScopedUser } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Add Phase to Execution Plan
@@ -43,7 +44,8 @@ export async function addPhase(planId: string, data: AddPhaseInput) {
       select: { id: true, bookingId: true },
     });
 
-    if (!plan) {
+    // CRM venue scope
+    if (!plan || (await bookingOutOfScope(session.user, plan.bookingId))) {
       return { success: false as const, error: "Execution plan not found" };
     }
 
@@ -112,7 +114,8 @@ export async function updatePhase(phaseId: string, data: UpdatePhaseInput) {
       include: { plan: { select: { bookingId: true } } },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.plan.bookingId))) {
       return { success: false as const, error: "Phase not found" };
     }
 
@@ -185,7 +188,8 @@ export async function removePhase(phaseId: string) {
       include: { plan: { select: { id: true, bookingId: true, status: true } } },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.plan.bookingId))) {
       return { success: false as const, error: "Phase not found" };
     }
 
@@ -240,8 +244,20 @@ export async function reorderPhases(
       select: { id: true, bookingId: true },
     });
 
-    if (!plan) {
+    // CRM venue scope
+    if (!plan || (await bookingOutOfScope(session.user, plan.bookingId))) {
       return { success: false as const, error: "Execution plan not found" };
+    }
+
+    // CRM venue scope: the plan is checked above, but the phase ids come from
+    // the client, so a venue-scoped user may only reorder THIS plan's phases.
+    if (isVenueScopedUser(session.user) && items.length > 0) {
+      const own = await prisma.executionPhase.count({
+        where: { planId, id: { in: items.map((i) => i.id) } },
+      });
+      if (own !== new Set(items.map((i) => i.id)).size) {
+        return { success: false as const, error: "Execution plan not found" };
+      }
     }
 
     await prisma.$transaction(

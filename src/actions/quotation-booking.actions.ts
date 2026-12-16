@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { notify } from "@/lib/notify";
 import { hasPermission } from "@/lib/permissions";
+import { quotationInScope, venueInScope, venueScopeFor } from "@/lib/crm-venue/scope";
+import { OUT_OF_SCOPE_VENUE } from "@/lib/crm-venue-sales/guards";
 import { checkAvailability, createBooking } from "@/actions/booking.actions";
 import { maybeConfirmBookingOnPayment } from "@/lib/sales/confirm-booking";
 import { updateLeadStatus } from "@/actions/lead.actions";
@@ -80,6 +82,8 @@ export async function getDaySlotAvailability(
   if (!user || !hasPermission(user.role ?? "", "bookings:read"))
     return { success: false, error: "Unauthorized" };
   if (!venueId || !dateISO) return { success: false, error: "Venue and date are required." };
+  // CRM venue scope: availability only for the CRM's own venues.
+  if (!venueInScope(await venueScopeFor(user), venueId)) return { success: false, error: OUT_OF_SCOPE_VENUE };
 
   const date = parseLocalDate(dateISO);
   if (Number.isNaN(date.getTime())) return { success: false, error: "Invalid date." };
@@ -119,6 +123,13 @@ export async function blockSlotFromQuotation(
     include: { contact: { select: { id: true } } },
   });
   if (!q) return { success: false, error: "Quotation not found." };
+  // CRM venue scope: its own quotes only, and the slot only at one of its venues
+  // (opts.venueId comes from the client and overwrites the quote's venue).
+  const scope = await venueScopeFor(user);
+  if (scope.scoped) {
+    if (!(await quotationInScope(scope, q.id))) return { success: false, error: "Quotation not found." };
+    if (opts.venueId && !venueInScope(scope, opts.venueId)) return { success: false, error: OUT_OF_SCOPE_VENUE };
+  }
   // CONVERTED without a booking = a quote stranded by the old proforma button
   // (it set CONVERTED on raising the invoice); it may still block its slot.
   if (!isBookableQuote(q.status, q.bookingId))

@@ -23,6 +23,9 @@ import { formatWhatsAppFailure } from "@/lib/whatsapp/failure-reason";
 import { sendEmail } from "@/lib/email";
 import { scheduleCrmTask } from "@/actions/crm-task.actions";
 import { revalidatePath } from "next/cache";
+import { venueScopeFor, leadInScope } from "@/lib/crm-venue/scope";
+import { siteVisitInScope, siteVisitScopeWhereFor } from "@/lib/crm-venue-leads/ids";
+import { chooseCrmVenue } from "@/lib/crm-venue-leads/guards";
 import type { SiteVisitStatus, SiteVisitKind } from "@prisma/client";
 import {
   updateSiteVisitStatusSchema,
@@ -109,6 +112,10 @@ export async function getSiteVisits(
     if (filter?.assignedToId) where.assignedToId = filter.assignedToId;
     if (filter?.scope === "upcoming") where.scheduledAt = { gte: now };
     else if (filter?.scope === "past") where.scheduledAt = { lt: now };
+    // CRM venue scope: visits at their venues, hosted by them, or (venue-less)
+    // on their leads. No filter for other roles.
+    const scope = await venueScopeFor(g.user);
+    if (scope.scoped) where.AND = [await siteVisitScopeWhereFor(scope)];
 
     const rows = await prisma.siteVisitBooking.findMany({
       where,
@@ -186,6 +193,10 @@ export async function getSiteVisit(id: string): Promise<Result<SiteVisitRow>> {
   const g = await gate("tastings:read");
   if (!g.ok) return { success: false, error: g.error };
   if (!id) return { success: false, error: "Visit not found." };
+  // CRM venue scope: only a visit they can see (no-op for other roles).
+  if (!(await siteVisitInScope(await venueScopeFor(g.user), id))) {
+    return { success: false, error: "Visit not found." };
+  }
 
   const list = await getSiteVisitsById(id);
   if (!list) return { success: false, error: "Visit not found." };
@@ -274,7 +285,10 @@ export async function confirmSiteVisit(id: string): Promise<Result<{ id: string 
         venue: { select: { name: true } },
       },
     });
-    if (!v) return { success: false, error: "Visit not found." };
+    // CRM venue scope: only a visit they can see (no-op for other roles).
+    if (!v || !(await siteVisitInScope(await venueScopeFor(g.user), id))) {
+      return { success: false, error: "Visit not found." };
+    }
     if (v.status !== "REQUESTED" && v.status !== "RESCHEDULED") {
       return { success: false, error: "Only a requested visit can be confirmed." };
     }
@@ -359,7 +373,10 @@ export async function updateSiteVisitStatus(
       where: { id },
       select: { id: true, status: true, notes: true },
     });
-    if (!v) return { success: false, error: "Visit not found." };
+    // CRM venue scope: only a visit they can see (no-op for other roles).
+    if (!v || !(await siteVisitInScope(await venueScopeFor(g.user), id))) {
+      return { success: false, error: "Visit not found." };
+    }
 
     const data: Record<string, unknown> = { status: p.status };
     data.completedAt = p.status === "COMPLETED" ? new Date() : null;
@@ -429,7 +446,10 @@ export async function reassignSiteVisit(
         select: { id: true, name: true },
       }),
     ]);
-    if (!v) return { success: false, error: "Visit not found." };
+    // CRM venue scope: only a visit they can see (no-op for other roles).
+    if (!v || !(await siteVisitInScope(await venueScopeFor(g.user), id))) {
+      return { success: false, error: "Visit not found." };
+    }
     if (!rep) return { success: false, error: "That team member isn't available." };
 
     await prisma.siteVisitBooking.update({
@@ -483,10 +503,13 @@ export async function getSiteVisitStats(): Promise<Result<SiteVisitStats>> {
 
   try {
     const now = new Date();
+    // CRM venue scope: count only visits they can see ({} for other roles).
+    const sv = await siteVisitScopeWhereFor(await venueScopeFor(g.user));
+    const scoped = Object.keys(sv).length > 0;
     const [grouped, upcoming] = await Promise.all([
-      prisma.siteVisitBooking.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.siteVisitBooking.groupBy({ by: ["status"], where: scoped ? sv : undefined, _count: { _all: true } }),
       prisma.siteVisitBooking.count({
-        where: { status: { in: OPEN_STATUSES }, scheduledAt: { gte: now } },
+        where: { status: { in: OPEN_STATUSES }, scheduledAt: { gte: now }, ...(scoped ? { AND: [sv] } : {}) },
       }),
     ]);
     const by = (s: SiteVisitStatus) =>
@@ -613,13 +636,24 @@ export async function scheduleSiteVisitForLead(
     });
     if (!lead) return { success: false, error: "Lead not found." };
 
+    // CRM venue scope: only for a lead they can see, at one of their venues
+    // (defaulted when they own exactly one). No-op for other roles.
+    const vscope = await venueScopeFor(g.user);
+    let requestedVenueId = p.venueId || null;
+    if (vscope.scoped) {
+      if (!(await leadInScope(vscope, lead.id))) return { success: false, error: "Lead not found." };
+      const choice = chooseCrmVenue(vscope, requestedVenueId);
+      if (!choice.ok) return { success: false, error: choice.error };
+      requestedVenueId = choice.venueId;
+    }
+
     // (2) Resolve venue (optional) — confirm it exists + is active, and grab its
     // name for the guest copy / task description.
     let venueId: string | null = null;
     let venueName: string | null = null;
-    if (p.venueId) {
+    if (requestedVenueId) {
       const venue = await prisma.venue.findFirst({
-        where: { id: p.venueId, isActive: true },
+        where: { id: requestedVenueId, isActive: true },
         select: { id: true, name: true },
       });
       if (!venue) return { success: false, error: "That venue isn't available." };
@@ -819,6 +853,10 @@ export async function getLeadSiteVisits(
   const g = await gate("leads:read");
   if (!g.ok) return { success: false, error: g.error };
   if (!leadId) return { success: false, error: "Lead not found." };
+  // CRM venue scope: only a lead they can see (no-op for other roles).
+  if (!(await leadInScope(await venueScopeFor(g.user), leadId))) {
+    return { success: false, error: "Lead not found." };
+  }
 
   try {
     const rows = await prisma.siteVisitBooking.findMany({
@@ -885,8 +923,12 @@ export async function getLeadVisitVenues(): Promise<Result<LeadVisitVenueOption[
   const g = await gate("leads:read");
   if (!g.ok) return { success: false, error: g.error };
   try {
+    // CRM venue scope: only their own venues (no filter for other roles).
+    const scope = await venueScopeFor(g.user);
     const venues = await prisma.venue.findMany({
-      where: { isActive: true, parentVenueId: null },
+      where: scope.scoped
+        ? { isActive: true, id: { in: scope.venueIds } }
+        : { isActive: true, parentVenueId: null },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     });

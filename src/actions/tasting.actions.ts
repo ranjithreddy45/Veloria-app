@@ -17,6 +17,7 @@ import type { Prisma } from "@prisma/client";
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { hasPermission } from "@/lib/permissions";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Get Tastings by Booking
@@ -31,6 +32,10 @@ export async function getTastingsByBooking(bookingId: string) {
 
     if (!hasPermission(session.user.role, "tastings:read")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+    // CRM venue scope: another venue's event has no tastings to show.
+    if (await bookingOutOfScope(session.user, bookingId)) {
+      return { success: true as const, data: [] };
     }
 
     const tastings = await prisma.menuTasting.findMany({
@@ -64,7 +69,8 @@ export async function getTasting(id: string) {
       where: { id },
     });
 
-    if (!tasting) {
+    // CRM venue scope
+    if (!tasting || (await bookingOutOfScope(session.user, tasting.bookingId))) {
       return { success: false as const, error: "Tasting not found" };
     }
 
@@ -108,7 +114,8 @@ export async function createTasting(
       select: { id: true, bookingNumber: true },
     });
 
-    if (!booking) {
+    // CRM venue scope
+    if (!booking || (await bookingOutOfScope(session.user, booking.id))) {
       return { success: false as const, error: "Booking not found" };
     }
 
@@ -180,7 +187,8 @@ export async function updateTasting(id: string, data: UpdateTastingInput) {
       where: { id },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Tasting not found" };
     }
 
@@ -252,7 +260,8 @@ export async function deleteTasting(id: string) {
       where: { id },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Tasting not found" };
     }
 
@@ -303,7 +312,8 @@ export async function confirmTasting(id: string) {
       where: { id },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Tasting not found" };
     }
 
@@ -363,7 +373,8 @@ export async function completeTasting(id: string, data: CompleteTastingInput) {
       where: { id },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Tasting not found" };
     }
 
@@ -430,7 +441,8 @@ export async function cancelTasting(id: string, data: CancelTastingInput) {
       where: { id },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Tasting not found" };
     }
 
@@ -490,7 +502,8 @@ export async function markTastingNoShow(id: string) {
       where: { id },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Tasting not found" };
     }
 

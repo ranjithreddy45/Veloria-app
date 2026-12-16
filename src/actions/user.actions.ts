@@ -33,6 +33,7 @@ const ASSIGNABLE_ROLES = [
   "HR_EXECUTIVE",
   "MARKETING",
   "AUDITOR",
+  "CUSTOMER_RELATIONSHIP_MANAGER",
 ] as const;
 
 type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];

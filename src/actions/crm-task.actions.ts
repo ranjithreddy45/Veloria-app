@@ -14,6 +14,8 @@ import { hasPermission } from "@/lib/permissions";
 import { INTERNAL_ROLES } from "@/lib/roles";
 import { notifyAwait } from "@/lib/notify";
 import { revalidatePath } from "next/cache";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { parentInScope } from "@/lib/crm-venue-leads/ids";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 type TaskType = "FOLLOW_UP" | "CALL" | "MEETING" | "SHOW_AROUND" | "TASK";
@@ -63,6 +65,15 @@ export async function scheduleCrmTask(input: {
   const scope = scopeOf(input);
   if (!scope.ok) return { success: false, error: "A lead or enquiry is required." };
   if (!hasPermission(u.role ?? "", scope.write)) return { success: false, error: "You don't have permission to schedule tasks." };
+  // CRM venue scope: only on a lead / enquiry / inquiry they can see, and —
+  // without tasks:assign — only for themselves. No-op for other roles.
+  const vs = await venueScopeFor(u);
+  if (vs.scoped) {
+    if (!(await parentInScope(vs, input))) return { success: false, error: "A lead or enquiry is required." };
+    if (input.assigneeId && input.assigneeId !== u.id && !hasPermission(u.role ?? "", "tasks:assign")) {
+      return { success: false, error: "You can only schedule tasks for yourself." };
+    }
+  }
 
   // Untrusted input — whitelist the type before it reaches Prisma.
   if (!TYPE_LABEL[input.taskType]) return { success: false, error: "Invalid task type." };
@@ -185,6 +196,10 @@ export async function listCrmTasksFor(params: {
   const scope = scopeOf(params);
   if (!scope.ok) return { success: false, error: "A lead or enquiry is required." };
   if (!hasPermission(u.role ?? "", scope.read)) return { success: false, error: "Insufficient permissions" };
+  // CRM venue scope: only a lead / enquiry / inquiry they can see (no-op for other roles).
+  if (!(await parentInScope(await venueScopeFor(u), params))) {
+    return { success: false, error: "A lead or enquiry is required." };
+  }
 
   const rows = await prisma.task.findMany({
     where: {

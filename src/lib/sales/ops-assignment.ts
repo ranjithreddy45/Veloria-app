@@ -4,6 +4,7 @@ import { sendEmail } from "@/lib/email";
 import { sendSMSFireAndForget } from "@/lib/sms";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import type { TaskCategory, UserRole } from "@prisma/client";
+import { extraCrmRecipients } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Ops auto-assignment + vendor trigger for a confirmed booking.
@@ -180,6 +181,12 @@ export async function triggerVendorsForBooking(bookingId: string, info: BookingE
       where: { isActive: true, role: { in: ["ADMIN", "SUPER_ADMIN", "OPERATIONS"] } },
       select: { id: true },
     });
+    // CRM venue scope: the venue's own CRM coordinates its vendors too (only
+    // that venue's CRM, never every CRM; deduped against the list above).
+    const venue = await prisma.booking.findUnique({ where: { id: bookingId }, select: { venueId: true } });
+    for (const id of await extraCrmRecipients(venue?.venueId, coordinators.map((c) => c.id))) {
+      coordinators.push({ id });
+    }
     const vendorSummary =
       bookingVendors.length > 0
         ? `${bookingVendors.length} vendor${bookingVendors.length === 1 ? "" : "s"} to confirm`

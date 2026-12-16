@@ -4,6 +4,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { revalidatePath } from "next/cache";
 
 // ============================================================
@@ -41,7 +42,7 @@ export async function getAnomalies(params?: AnomalyFilters) {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role as string, "analytics:read")) {
+    if (!hasPermission(session.user.role as string, "analytics:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -88,7 +89,7 @@ export async function getAnomalyStats() {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role as string, "analytics:read")) {
+    if (!hasPermission(session.user.role as string, "analytics:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -163,7 +164,7 @@ export async function acknowledgeAnomaly(alertId: string) {
     // anomaly READ path and the /analytics/anomalies route (analytics:read).
     // Gating on the unrelated ai:use left the buttons dead for read-only roles
     // (e.g. AUDITOR) that can open the page and see the controls.
-    if (!hasPermission(session.user.role as string, "analytics:read")) {
+    if (!hasPermission(session.user.role as string, "analytics:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -212,7 +213,7 @@ export async function resolveAnomaly(alertId: string) {
     }
 
     // Same gate as acknowledge / read: analytics:read, not the unrelated ai:use.
-    if (!hasPermission(session.user.role as string, "analytics:read")) {
+    if (!hasPermission(session.user.role as string, "analytics:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -260,7 +261,7 @@ export async function getActiveHighCriticalCount() {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role as string, "analytics:read")) {
+    if (!hasPermission(session.user.role as string, "analytics:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 

@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
 import { Prisma } from "@prisma/client";
 import { classifyIntent } from "@/lib/ai/intent";
+import { venueScopeFor, leadInScope, leadScopeWhere } from "@/lib/crm-venue/scope";
+import { parentInScope } from "@/lib/crm-venue-leads/ids";
 
 // ============================================================
 // Intent actions — read history, hot worklist, manual reclassify
@@ -57,6 +59,10 @@ export async function getLeadIntentHistory(
     if (!leadId) {
       return { success: false as const, error: "Lead is required" };
     }
+    // CRM venue scope: only a lead they can see (no-op for other roles).
+    if (!(await leadInScope(await venueScopeFor(session.user), leadId))) {
+      return { success: true as const, data: [] };
+    }
 
     const rows = await prisma.messageIntentClassification.findMany({
       where: { leadId },
@@ -84,8 +90,11 @@ export async function getHotIntentLeads(): Promise<Result<HotIntentLead[]>> {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: only leads they can see ({} for other roles).
+    const scope = await venueScopeFor(session.user);
     const leads = await prisma.lead.findMany({
       where: {
+        ...(scope.scoped ? { AND: [leadScopeWhere(scope)] } : {}),
         intent: "READY_TO_BUY",
         deletedAt: null,
         status: { in: ["NEW", "NOT_CONNECTED", "CONTACT_NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"] },
@@ -131,9 +140,10 @@ export async function reclassifyMessage(
 
     const existing = await prisma.messageIntentClassification.findUnique({
       where: { id: classificationId },
-      select: { id: true, rawText: true, leadId: true },
+      select: { id: true, rawText: true, leadId: true, contactId: true },
     });
-    if (!existing) {
+    // CRM venue scope: only a message on a lead / contact they can see (no-op for other roles).
+    if (!existing || !(await parentInScope(await venueScopeFor(session.user), existing))) {
       return { success: false as const, error: "Classification not found" };
     }
     if (!existing.rawText) {

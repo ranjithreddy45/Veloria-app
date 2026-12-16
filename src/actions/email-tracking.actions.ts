@@ -4,6 +4,8 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
+import { venueScopeFor, contactInScope } from "@/lib/crm-venue/scope";
+import { scopedContactIds } from "@/lib/crm-venue-leads/ids";
 import {
   emailTrackingFilterSchema,
   type TrackingStats,
@@ -60,6 +62,9 @@ export async function getTrackingStats(params?: EmailTrackingFilterInput) {
     if (filters?.campaignId) {
       pixelWhere.campaignId = filters.campaignId;
     }
+    // CRM venue scope: only emails to their venues' contacts (no filter for other roles).
+    const scopeIds = await scopedContactIds(await venueScopeFor(session.user));
+    if (scopeIds) pixelWhere.AND = [{ contactId: { in: scopeIds } }];
 
     // Total tracked emails
     const totalTracked = await prisma.emailTrackingPixel.count({
@@ -138,6 +143,11 @@ export async function getTrackingForCommunication(communicationId: string) {
     if (!pixel) {
       return { success: true as const, data: null };
     }
+    // CRM venue scope: only an email to one of their contacts (no-op for other roles).
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped && !(await contactInScope(scope, pixel.contactId))) {
+      return { success: true as const, data: null };
+    }
 
     return { success: true as const, data: serialize(pixel) };
   } catch (error) {
@@ -163,6 +173,11 @@ export async function getContactEngagement(contactId: string) {
     const role = (session.user as { role?: string }).role ?? "";
     if (!hasPermission(role, "communications:read")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    // CRM venue scope: only their contacts (no-op for other roles).
+    if (!(await contactInScope(await venueScopeFor(session.user), contactId))) {
+      return { success: false as const, error: "Contact not found" };
     }
 
     // Get contact info
@@ -266,6 +281,9 @@ export async function getTrackingEvents(params?: EmailTrackingFilterInput) {
     if (filters?.campaignId) {
       pixelWhere.campaignId = filters.campaignId;
     }
+    // CRM venue scope: only emails to their venues' contacts (no filter for other roles).
+    const scopeIds = await scopedContactIds(await venueScopeFor(session.user));
+    if (scopeIds) pixelWhere.AND = [{ contactId: { in: scopeIds } }];
 
     if (Object.keys(pixelWhere).length > 0) {
       where.pixel = pixelWhere;
@@ -329,9 +347,12 @@ export async function getTopEngagedContacts(limit: number = 10) {
     }
 
     // Get all pixels with their events, grouped by contact
+    // CRM venue scope: only their venues' contacts (no filter for other roles).
+    const scopeIds = await scopedContactIds(await venueScopeFor(session.user));
     const pixels = await prisma.emailTrackingPixel.findMany({
       where: {
         contactId: { not: null },
+        ...(scopeIds ? { AND: [{ contactId: { in: scopeIds } }] } : {}),
       },
       include: {
         events: {

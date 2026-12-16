@@ -5,6 +5,15 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { acqHasAnyAccess } from "@/lib/acq/rbac";
 import { isStaffRole } from "@/lib/roles";
+import {
+  venueScopeFor,
+  bookingScopeWhere,
+  contactScopeWhere,
+  invoiceScopeWhere,
+  leadScopeWhere,
+} from "@/lib/crm-venue/scope";
+import { taskScopeWhere } from "@/lib/crm-venue-leads/ids";
+import { andScope } from "@/lib/crm-venue-leads/guards";
 
 // ============================================================
 // Global Search Types
@@ -101,13 +110,23 @@ export async function globalSearch(
     const role = (session.user as { role?: string }).role ?? "";
     const canBd = acqHasAnyAccess(role);
 
+    // CRM venue scope: every customer-facing type is narrowed to their venues;
+    // the company catalogue (vendors, packages) stays; campaigns are not
+    // searched. Each fragment is {} — no change — for every other role.
+    const scope = await venueScopeFor(session.user);
+    const [invoiceScope, taskScope] = await Promise.all([invoiceScopeWhere(scope), taskScopeWhere(scope)]);
+    const legacyQuoteScope: Prisma.QuoteWhereInput = scope.scoped ? { lead: { is: leadScopeWhere(scope) } } : {};
+    const contractScope: Prisma.ContractWhereInput = scope.scoped
+      ? { booking: { is: { venueId: { in: scope.venueIds } } } }
+      : {};
+
     const [contacts, leads, bookings, invoices, tasks, quotes, contracts, vendors, packages, campaigns] =
       await Promise.all([
         // Contacts — name, email, phone, company
         prisma.contact.findMany({
-          where: { deletedAt: null, ...allTokens<Prisma.ContactWhereInput>(tokens, (tok) => [
+          where: andScope<Prisma.ContactWhereInput>({ deletedAt: null, ...allTokens<Prisma.ContactWhereInput>(tokens, (tok) => [
             ci("firstName", tok), ci("lastName", tok), ci("email", tok), ci("phone", tok), ci("company", tok),
-          ]) },
+          ]) }, contactScopeWhere(scope)),
           select: { id: true, firstName: true, lastName: true, email: true, phone: true, company: true },
           take: PER_TYPE,
           orderBy: { firstName: "asc" },
@@ -115,10 +134,10 @@ export async function globalSearch(
 
         // Leads — title, description, eventType + the linked contact's name/phone/email
         prisma.lead.findMany({
-          where: { deletedAt: null, ...allTokens<Prisma.LeadWhereInput>(tokens, (tok) => [
+          where: andScope<Prisma.LeadWhereInput>({ deletedAt: null, ...allTokens<Prisma.LeadWhereInput>(tokens, (tok) => [
             ci("title", tok), ci("description", tok), ci("eventType", tok),
             { contact: { OR: [ci("firstName", tok), ci("lastName", tok), ci("phone", tok), ci("email", tok)] } },
-          ]) },
+          ]) }, leadScopeWhere(scope)),
           select: {
             id: true, title: true, status: true,
             contact: { select: { firstName: true, lastName: true } },
@@ -129,11 +148,11 @@ export async function globalSearch(
 
         // Bookings — number, event name/type + contact name + venue name
         prisma.booking.findMany({
-          where: allTokens<Prisma.BookingWhereInput>(tokens, (tok) => [
+          where: andScope(allTokens<Prisma.BookingWhereInput>(tokens, (tok) => [
             ci("bookingNumber", tok), ci("eventName", tok), ci("eventType", tok),
             { contact: { OR: [ci("firstName", tok), ci("lastName", tok), ci("phone", tok)] } },
             { venue: { name: { contains: tok, mode: "insensitive" } } },
-          ]),
+          ]), bookingScopeWhere(scope)),
           select: {
             id: true, bookingNumber: true, eventName: true,
             venue: { select: { name: true } },
@@ -145,10 +164,10 @@ export async function globalSearch(
 
         // Invoices — number + contact name
         prisma.invoice.findMany({
-          where: allTokens<Prisma.InvoiceWhereInput>(tokens, (tok) => [
+          where: andScope(allTokens<Prisma.InvoiceWhereInput>(tokens, (tok) => [
             ci("invoiceNumber", tok),
             { contact: { OR: [ci("firstName", tok), ci("lastName", tok), ci("phone", tok)] } },
-          ]),
+          ]), invoiceScope),
           select: {
             id: true, invoiceNumber: true, status: true,
             contact: { select: { firstName: true, lastName: true } },
@@ -159,7 +178,7 @@ export async function globalSearch(
 
         // Tasks — title + description
         prisma.task.findMany({
-          where: allTokens<Prisma.TaskWhereInput>(tokens, (tok) => [ci("title", tok), ci("description", tok)]),
+          where: andScope(allTokens<Prisma.TaskWhereInput>(tokens, (tok) => [ci("title", tok), ci("description", tok)]), taskScope),
           select: { id: true, title: true, status: true, priority: true },
           take: PER_TYPE,
           orderBy: { createdAt: "desc" },
@@ -167,10 +186,10 @@ export async function globalSearch(
 
         // Quotes — number, title + contact name
         prisma.quote.findMany({
-          where: allTokens<Prisma.QuoteWhereInput>(tokens, (tok) => [
+          where: andScope(allTokens<Prisma.QuoteWhereInput>(tokens, (tok) => [
             ci("quoteNumber", tok), ci("title", tok),
             { contact: { OR: [ci("firstName", tok), ci("lastName", tok), ci("phone", tok)] } },
-          ]),
+          ]), legacyQuoteScope),
           select: {
             id: true, quoteNumber: true, title: true, status: true,
             contact: { select: { firstName: true, lastName: true } },
@@ -181,10 +200,10 @@ export async function globalSearch(
 
         // Contracts — title + contact name
         prisma.contract.findMany({
-          where: allTokens<Prisma.ContractWhereInput>(tokens, (tok) => [
+          where: andScope(allTokens<Prisma.ContractWhereInput>(tokens, (tok) => [
             ci("title", tok),
             { contact: { OR: [ci("firstName", tok), ci("lastName", tok), ci("phone", tok)] } },
-          ]),
+          ]), contractScope),
           select: {
             id: true, title: true, status: true,
             contact: { select: { firstName: true, lastName: true } },
@@ -211,13 +230,15 @@ export async function globalSearch(
           orderBy: { name: "asc" },
         }),
 
-        // Campaigns — name
-        prisma.campaign.findMany({
-          where: allTokens<Prisma.CampaignWhereInput>(tokens, (tok) => [ci("name", tok)]),
-          select: { id: true, name: true, status: true },
-          take: PER_TYPE,
-          orderBy: { createdAt: "desc" },
-        }),
+        // Campaigns — name. Not searched for a venue-scoped CRM.
+        scope.scoped
+          ? Promise.resolve([] as { id: string; name: string; status: string }[])
+          : prisma.campaign.findMany({
+              where: allTokens<Prisma.CampaignWhereInput>(tokens, (tok) => [ci("name", tok)]),
+              select: { id: true, name: true, status: true },
+              take: PER_TYPE,
+              orderBy: { createdAt: "desc" },
+            }),
       ]);
 
     // ---- BD records (acquisition) — only for users with BD access ----

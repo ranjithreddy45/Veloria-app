@@ -11,7 +11,7 @@ import {
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { hasPermission } from "@/lib/permissions";
-import { isStaffRole } from "@/lib/roles";
+import { isStaffRole, isVenueScopedRole } from "@/lib/roles";
 import {
   generateDemandForecast,
   generateVenueHeatmap,
@@ -30,7 +30,7 @@ export async function getBudgets(filters?: {
     if (!session?.user) {
       return { success: false as const, error: "Unauthorized" };
     }
-    if (!hasPermission(session.user.role as string, "budget:read")) {
+    if (!hasPermission(session.user.role as string, "budget:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -71,7 +71,7 @@ export async function getBudgetById(id: string) {
       return { success: false as const, error: "Unauthorized" };
     }
     // Budgets are revenue targets: staff with budget:read only, like getBudgets.
-    if (!isStaffRole(session.user.role) || !hasPermission(session.user.role, "budget:read")) {
+    if (!isStaffRole(session.user.role) || !hasPermission(session.user.role, "budget:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Forbidden" };
     }
 
@@ -259,7 +259,7 @@ export async function getForecastEntries(year?: number) {
     if (!session?.user) {
       return { success: false as const, error: "Unauthorized" };
     }
-    if (!hasPermission(session.user.role as string, "forecast:read")) {
+    if (!hasPermission(session.user.role as string, "forecast:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -420,7 +420,7 @@ export async function getBudgetVsActual(year: number) {
       return { success: false as const, error: "Unauthorized" };
     }
     // Budget targets against collected revenue: staff with budget:read only.
-    if (!isStaffRole(session.user.role) || !hasPermission(session.user.role, "budget:read")) {
+    if (!isStaffRole(session.user.role) || !hasPermission(session.user.role, "budget:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Forbidden" };
     }
 
@@ -493,7 +493,7 @@ export async function getVenuesForBudget() {
     if (!session?.user) {
       return { success: false as const, error: "Unauthorized" };
     }
-    if (!hasPermission(session.user.role as string, "budget:read")) {
+    if (!hasPermission(session.user.role as string, "budget:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -527,7 +527,7 @@ export async function getAIDemandForecast(params?: {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role as string, "forecast:read")) {
+    if (!hasPermission(session.user.role as string, "forecast:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -557,7 +557,7 @@ export async function getVenueDemandHeatmap(year?: number) {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role as string, "forecast:read")) {
+    if (!hasPermission(session.user.role as string, "forecast:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 

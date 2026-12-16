@@ -86,6 +86,7 @@ const ROLES = [
   { value: "HR_EXECUTIVE", label: "HR Executive" },
   { value: "MARKETING", label: "Marketing" },
   { value: "AUDITOR", label: "Auditor" },
+  { value: "CUSTOMER_RELATIONSHIP_MANAGER", label: "Customer Relationship Manager" },
 ] as const;
 
 const ROLE_LABELS: Record<string, string> = {
@@ -106,6 +107,7 @@ const ROLE_LABELS: Record<string, string> = {
   HR_EXECUTIVE: "HR Exec",
   MARKETING: "Marketing",
   AUDITOR: "Auditor",
+  CUSTOMER_RELATIONSHIP_MANAGER: "Relationship Mgr",
   VENUE_OWNER: "Venue owner",
 };
 
@@ -127,6 +129,7 @@ const ROLE_COLORS: Record<string, string> = {
   HR_EXECUTIVE: "bg-pink-100 text-pink-700 border-pink-200",
   MARKETING: "bg-orange-100 text-orange-700 border-orange-200",
   AUDITOR: "bg-stone-100 text-stone-700 border-stone-200",
+  CUSTOMER_RELATIONSHIP_MANAGER: "bg-teal-100 text-teal-700 border-teal-200",
 };
 
 // ============================================================

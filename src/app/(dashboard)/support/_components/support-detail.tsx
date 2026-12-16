@@ -53,10 +53,12 @@ export function SupportDetail({
   // Lazy-load assignable staff once (only needed when the agent can write).
   React.useEffect(() => {
     if (!canWrite || staff.length > 0) return;
-    getTicketFormOptions().then((res) => {
+    // Passing the ticket adds its venue's Customer Relationship Manager to the
+    // assignees (a CRM can only take tickets at their own venues).
+    getTicketFormOptions(ticket.id).then((res) => {
       if (res.success) setStaff(res.data.staff);
     });
-  }, [canWrite, staff.length]);
+  }, [canWrite, staff.length, ticket.id]);
 
   async function changeStatus(next: string) {
     setBusy(true);

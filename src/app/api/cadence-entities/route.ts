@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
-import { isStaffRole } from "@/lib/roles";
+import { isStaffRole, isVenueScopedRole } from "@/lib/roles";
 
 export async function POST(request: Request) {
   try {
@@ -15,7 +15,10 @@ export async function POST(request: Request) {
     // settings:read every cadence action checks).
     if (
       !isStaffRole(session.user.role) ||
-      !hasPermission(session.user.role, "settings:read")
+      !hasPermission(session.user.role, "settings:read") ||
+      // CRM venue scope: resolves any lead/contact id company-wide (cadence
+      // admin is settings work); refused for a venue-scoped CRM.
+      isVenueScopedRole(session.user.role)
     ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }

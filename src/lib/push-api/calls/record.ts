@@ -241,6 +241,8 @@ const AGENT_ROLES = [
   "OPERATIONS_HEAD",
   "PROPERTY_MANAGER",
   "MARKETING",
+  // Customer Relationship Manager — their calls are credited to them.
+  "CUSTOMER_RELATIONSHIP_MANAGER",
 ] as const;
 
 /** The Veloria user who made the call: by email, then by exact name; else the system user. */

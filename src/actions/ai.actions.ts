@@ -9,6 +9,7 @@ import { hasPermission } from "@/lib/permissions";
 import { scoreLeadWithAI } from "@/lib/ai/lead-scoring";
 import { scoreDeal } from "@/lib/ai/deal-scoring";
 import { Prisma } from "@prisma/client";
+import { leadInScope, leadScopeWhere, venueScopeFor } from "@/lib/crm-venue/scope";
 
 // Run `worker` over `items` with bounded concurrency so bulk scoring issues a
 // small number of parallel round trips instead of one long serial chain.
@@ -43,7 +44,8 @@ export async function aiScoreLead(leadId: string) {
       where: { id: leadId },
     });
 
-    if (!existing) {
+    // CRM venue scope: another venue's lead reads as "not found" (no-op for other roles).
+    if (!existing || !(await leadInScope(await venueScopeFor(session.user), leadId))) {
       return { success: false as const, error: "Lead not found" };
     }
 
@@ -107,13 +109,16 @@ export async function aiScoreAllLeads() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
-    // Get all leads that are not WON or LOST
-    const leads = await prisma.lead.findMany({
-      where: {
-        status: {
-          notIn: ["WON", "LOST"],
-        },
+    // Get all leads that are not WON or LOST. CRM venue scope: only the
+    // leads a Customer Relationship Manager may see ({} for other roles).
+    const scope = await venueScopeFor(session.user);
+    const openLeads: Prisma.LeadWhereInput = {
+      status: {
+        notIn: ["WON", "LOST"],
       },
+    };
+    const leads = await prisma.lead.findMany({
+      where: scope.scoped ? { AND: [openLeads, leadScopeWhere(scope)] } : openLeads,
       select: { id: true },
     });
 

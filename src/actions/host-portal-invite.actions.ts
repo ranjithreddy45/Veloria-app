@@ -10,6 +10,7 @@
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { contactInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { logActivity } from "@/lib/activity-logger";
 import bcryptjs from "bcryptjs";
 import { createPortalInvite, checkPortalInvite, consumePortalInvite } from "@/lib/portal-invite";
@@ -24,7 +25,10 @@ export async function generateHostInvite(contactId: string): Promise<Result<{ ur
     return { success: false, error: "Insufficient permissions" };
   }
   const contact = await prisma.contact.findFirst({ where: { id: contactId, deletedAt: null }, select: { id: true, firstName: true, lastName: true, email: true } });
-  if (!contact) return { success: false, error: "Contact not found" };
+  // CRM venue scope: another venue's contact reads as "not found" (no-op for other roles).
+  if (!contact || !(await contactInScope(await venueScopeFor(session.user), contact.id))) {
+    return { success: false, error: "Contact not found" };
+  }
   if (!contact.email?.trim()) return { success: false, error: "This contact has no email on file — add one before inviting." };
 
   const token = await createPortalInvite(contact.id);

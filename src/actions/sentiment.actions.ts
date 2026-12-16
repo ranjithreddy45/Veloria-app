@@ -3,6 +3,7 @@
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { contactInScope, contactScopeWhere, venueScopeFor } from "@/lib/crm-venue/scope";
 import { serialize } from "@/lib/utils";
 import { analyzeSentiment } from "@/lib/ai/sentiment";
 
@@ -20,6 +21,11 @@ export async function getContactSentimentTrend(contactId: string) {
     const role = (session.user as { role?: string }).role ?? "";
     if (!hasPermission(role, "communications:read")) {
       return { success: false as const, error: "Insufficient permissions" };
+    }
+
+    // CRM venue scope: another venue's contact reads as "not found" (no-op for other roles).
+    if (!(await contactInScope(await venueScopeFor(session.user), contactId))) {
+      return { success: false as const, error: "Contact not found" };
     }
 
     // Get all communications with sentiment data for this contact
@@ -172,6 +178,10 @@ export async function getSentimentStats(contactId?: string) {
     if (contactId) {
       where.contactId = contactId;
     }
+    // CRM venue scope: only communications with their venues' contacts.
+    // No-op for every other role.
+    const scope = await venueScopeFor(session.user);
+    if (scope.scoped) where.contact = contactScopeWhere(scope);
 
     const communications = await prisma.communication.findMany({
       where,

@@ -12,6 +12,14 @@ import { serialize } from "@/lib/utils";
 import { ENQUIRY_STATUS_LABEL, type EnquiryStatus } from "@/lib/enquiry-status";
 import { enquirySourceLabel } from "@/lib/enquiry-source";
 import { leadViewer } from "@/lib/crm/lead-viewer";
+import {
+  venueScopeFor,
+  bookingScopeWhere,
+  contactScopeWhere,
+  invoiceScopeWhere,
+  leadScopeWhere,
+  paymentScopeWhere,
+} from "@/lib/crm-venue/scope";
 
 // ============================================================
 // Export Actions — Fetch ALL data (no pagination) for CSV export
@@ -103,8 +111,10 @@ export async function exportContacts() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: only their venues' contacts ({} for other roles).
+    const scope = await venueScopeFor(session.user);
     const contacts = await prisma.contact.findMany({
-      where: { deletedAt: null },
+      where: scope.scoped ? { AND: [{ deletedAt: null }, contactScopeWhere(scope)] } : { deletedAt: null },
       orderBy: { createdAt: "desc" },
       take: 10000,
       select: {
@@ -425,7 +435,10 @@ export async function exportBookings() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: only bookings at their venues ({} for other roles).
+    const scope = await venueScopeFor(session.user);
     const bookings = await prisma.booking.findMany({
+      where: bookingScopeWhere(scope),
       orderBy: { date: "desc" },
       take: 10000,
       include: {
@@ -483,7 +496,9 @@ export async function exportInvoices() {
     // with guidance rather than silently truncating the export.
     const EXPORT_MAX_ROWS = 5000;
 
-    const totalCount = await prisma.invoice.count();
+    // CRM venue scope: only invoices at their venues ({} for other roles).
+    const invoiceWhere = await invoiceScopeWhere(await venueScopeFor(session.user));
+    const totalCount = await prisma.invoice.count({ where: invoiceWhere });
     if (totalCount > EXPORT_MAX_ROWS) {
       return {
         success: false as const,
@@ -492,6 +507,7 @@ export async function exportInvoices() {
     }
 
     const invoices = await prisma.invoice.findMany({
+      where: invoiceWhere,
       orderBy: { issueDate: "desc" },
       take: EXPORT_MAX_ROWS,
       include: {
@@ -544,7 +560,11 @@ export async function exportQuotes() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: a legacy quote reaches a venue only through its lead;
+    // quotes with no lead are hidden from a CRM. No filter for other roles.
+    const scope = await venueScopeFor(session.user);
     const quotes = await prisma.quote.findMany({
+      where: scope.scoped ? { lead: { is: leadScopeWhere(scope) } } : {},
       orderBy: { createdAt: "desc" },
       take: 10000,
       include: {
@@ -642,7 +662,9 @@ export async function exportPayments() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: only payments on their venues' invoices ({} for other roles).
     const payments = await prisma.payment.findMany({
+      where: await paymentScopeWhere(await venueScopeFor(session.user)),
       orderBy: { createdAt: "desc" },
       take: 10000,
       include: {

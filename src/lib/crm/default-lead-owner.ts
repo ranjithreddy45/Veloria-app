@@ -18,7 +18,15 @@ import { prisma } from "@/lib/prisma";
 export const DEFAULT_LEAD_OWNER_ENV = "DEFAULT_LEAD_OWNER_EMAIL";
 
 /** Roles that can own a sales lead (mirrors ASSIGNABLE_ROLES in lead.actions.ts). */
-const OWNER_ROLES = ["SALES_EXEC", "SALES_HEAD", "EVENT_COORDINATOR", "ADMIN", "SUPER_ADMIN"] as const;
+const OWNER_ROLES = [
+  "SALES_EXEC",
+  "SALES_HEAD",
+  "EVENT_COORDINATOR",
+  "ADMIN",
+  "SUPER_ADMIN",
+  // A Customer Relationship Manager can own leads (CRM venue scope).
+  "CUSTOMER_RELATIONSHIP_MANAGER",
+] as const;
 
 const CACHE_MS = 5 * 60 * 1000;
 let cached: { id: string; at: number } | null = null;

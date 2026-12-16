@@ -27,6 +27,7 @@ import {
   type CreateSignatureRequestInput,
 } from "@/schemas/signature.schema";
 import { format } from "date-fns";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 
 function appBaseUrl(): string {
   return (
@@ -82,7 +83,8 @@ export async function createSignatureRequest(
         contact: { select: { firstName: true, lastName: true, email: true, phone: true } },
       },
     });
-    if (!booking) {
+    // CRM venue scope: another venue's booking reads as "not found" (no-op for other roles).
+    if (!booking || (await bookingOutOfScope(session.user, booking.id))) {
       return { success: false as const, error: "Booking not found" };
     }
 
@@ -173,6 +175,10 @@ export async function getSignatureRequestsForBooking(bookingId: string) {
     if (!hasPermission(session.user.role as string, "esign:read")) {
       return { success: false as const, error: "Insufficient permissions" };
     }
+    // CRM venue scope: another venue's booking reads as "not found" (no-op for other roles).
+    if (await bookingOutOfScope(session.user, bookingId)) {
+      return { success: false as const, error: "Booking not found" };
+    }
 
     const requests = await prisma.signatureRequest.findMany({
       where: { bookingId },
@@ -243,7 +249,8 @@ export async function sendSignatureRequest(
         booking: { select: { bookingNumber: true } },
       },
     });
-    if (!request) {
+    // CRM venue scope: another venue's request reads as "not found" (no-op for other roles).
+    if (!request || (await bookingOutOfScope(session.user, request.bookingId))) {
       return { success: false as const, error: "Signature request not found" };
     }
     if (request.isLocked || request.status === "SIGNED") {
@@ -335,7 +342,8 @@ export async function voidSignatureRequest(id: string, reason?: string) {
       where: { id },
       select: { id: true, bookingId: true },
     });
-    if (!existing) {
+    // CRM venue scope: another venue's request reads as "not found" (no-op for other roles).
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Signature request not found" };
     }
 

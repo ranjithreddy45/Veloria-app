@@ -4,6 +4,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { logActivity } from "@/lib/activity-logger";
 import {
   peakDateSchema,
@@ -42,6 +43,10 @@ async function requireRead(): Promise<{ id: string; role: string } | null> {
   const user = session?.user as { id?: string; role?: string } | undefined;
   if (!user?.id) return null;
   if (!hasPermission(user.role ?? "", "pricing:read")) return null;
+  // CRM venue scope: the demand calendar and hot dates count bookings across
+  // every venue (company BI). A venue-scoped CRM keeps pricing:read for the
+  // quote builder but not this screen.
+  if (isVenueScopedRole(user.role)) return null;
   return { id: user.id, role: user.role ?? "" };
 }
 

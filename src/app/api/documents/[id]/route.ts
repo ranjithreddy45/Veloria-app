@@ -3,6 +3,8 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { getVerifiedContactIds } from "@/lib/portal-identity";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { documentInVenueScope } from "@/lib/crm-denials/entity-scope";
 
 // Get the Contact ids linked to this user's email (mirrors
 // portal.actions.ts getClientContactIds) so portal/client accounts can
@@ -37,10 +39,26 @@ export async function GET(
 
     const document = await prisma.document.findUnique({
       where: { id },
-      select: { url: true, isPublic: true, contactId: true },
+      select: {
+        url: true,
+        isPublic: true,
+        contactId: true,
+        bookingId: true,
+        venueId: true,
+        uploadedById: true,
+      },
     });
 
-    if (!document) {
+    // CRM venue scope: a venue-scoped CRM may open a private document only when
+    // it is tied to one of its venues (booking, venue or contact) or it
+    // uploaded it; otherwise answer exactly as for a missing document.
+    const scope = await venueScopeFor(session.user);
+    const outOfScope =
+      !!document &&
+      !document.isPublic &&
+      !(await documentInVenueScope(scope, document));
+
+    if (!document || outOfScope) {
       return NextResponse.json(
         { success: false, error: "Document not found" },
         { status: 404 }

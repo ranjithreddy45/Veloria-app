@@ -500,13 +500,15 @@ export function ConciergePanel({
   React.useEffect(() => {
     if (!canReply) return;
     let cancelled = false;
-    getConciergeAssignees().then((res) => {
+    // The open thread (or this page's booking/contact) adds its venue's
+    // Customer Relationship Manager to the assignees.
+    getConciergeAssignees(threadId ? { threadId } : { bookingId: bookingId ?? null, contactId: contactId ?? null }).then((res) => {
       if (!cancelled && res.success) setAssignees(res.data);
     });
     return () => {
       cancelled = true;
     };
-  }, [canReply]);
+  }, [canReply, threadId, bookingId, contactId]);
 
   const detail = data?.detail ?? null;
   const unread = detail?.thread.unread ?? 0;

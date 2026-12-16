@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { serialize, type Serialized } from "@/lib/utils";
 import { COLLECTIBLE_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
@@ -137,7 +138,9 @@ export async function getDashboardStats(): Promise<Serialized<DashboardStats>> {
     throw new Error("Unauthorized");
   }
   const role = (session.user as { role?: string }).role ?? "";
-  if (!hasPermission(role, "dashboard:read")) {
+  // CRM venue scope: company-wide dashboard figures are denied to venue-scoped
+  // roles (they get their own venue home page).
+  if (!hasPermission(role, "dashboard:read") || isVenueScopedRole(role)) {
     throw new Error("Insufficient permissions");
   }
 

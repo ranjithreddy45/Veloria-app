@@ -33,6 +33,7 @@ import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { hasPermission } from "@/lib/permissions";
 import { notify } from "@/lib/notify";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 import {
   sendInvitationSchema,
   bulkSendInvitationSchema,
@@ -130,7 +131,8 @@ export async function sendGuestInvitation(data: SendInvitationInput) {
       where: { id: guestId, guestList: { bookingId } },
       select: INVITE_GUEST_SELECT,
     });
-    if (!guest) {
+    // CRM venue scope: another venue's guest reads as not found.
+    if (!guest || (await bookingOutOfScope(session.user, bookingId))) {
       return { success: false as const, error: "Guest not found" };
     }
 
@@ -198,6 +200,10 @@ export async function bulkSendInvitations(data: BulkSendInvitationInput) {
     const { guestIds, bookingId, customMessage } = parsed.data;
     const actorId = session.user.id as string;
     const ids = [...new Set(guestIds)];
+    // CRM venue scope
+    if (await bookingOutOfScope(session.user, bookingId)) {
+      return { success: false as const, error: "Booking not found" };
+    }
 
     const [guests, channel] = await Promise.all([
       prisma.guest.findMany({
@@ -295,8 +301,11 @@ export async function getInvitationStatus(bookingId: string) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: another venue's booking reads as "no guest list".
+    const outOfScope = await bookingOutOfScope(session.user, bookingId);
+
     // Get all guests for this booking via guestList
-    const guestList = await prisma.guestList.findUnique({
+    const guestList = outOfScope ? null : await prisma.guestList.findUnique({
       where: { bookingId },
       include: {
         guests: {
@@ -395,7 +404,8 @@ export async function resendInvitation(guestId: string) {
       select: { id: true, guest: { select: INVITE_GUEST_SELECT } },
     });
 
-    if (!invitation) {
+    // CRM venue scope
+    if (!invitation || (await bookingOutOfScope(session.user, invitation.guest.guestList.bookingId))) {
       return { success: false as const, error: "Invitation not found" };
     }
 

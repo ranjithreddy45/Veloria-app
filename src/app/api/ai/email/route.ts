@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { getOpenAIClient, getAIProvider } from "@/lib/ai/openai-client";
 import { buildEmailSystemPrompt } from "@/lib/ai/system-prompt";
 import { chatCompletionWithSystem } from "@/lib/ai/openai-client";
@@ -32,7 +33,8 @@ export async function POST(req: NextRequest) {
 
   // Permission check
   const role = (session.user as { role?: string }).role ?? "";
-  if (!hasPermission(role, "ai:use")) {
+  // CRM venue scope: AI tools read company-wide data, so a venue-scoped role is refused.
+  if (!hasPermission(role, "ai:use") || isVenueScopedRole(role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

@@ -18,6 +18,8 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { runSpeedToLead } from "@/lib/lead-first-response";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { leadOrContactPlainScope, parentInScope } from "@/lib/crm-venue-leads/ids";
 
 // ============================================================
 // Types (serialized — Dates as ISO strings)
@@ -91,6 +93,10 @@ export async function getMissedCallRescues(
     }
     if (args.status === "sent") where.whatsappSent = true;
     if (args.status === "failed") where.whatsappSent = false;
+    // CRM venue scope: only rescues on their leads / contacts; unknown
+    // callers (no lead, no contact) are hidden. No filter for other roles.
+    const plain = await leadOrContactPlainScope(await venueScopeFor(session.user));
+    if (plain) where.AND = [plain];
 
     const [total, records] = await Promise.all([
       prisma.missedCallRescue.count({ where }),
@@ -174,23 +180,28 @@ export async function getMissedCallRescueStats(): Promise<
 
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
+    // CRM venue scope: count only rescues on their leads / contacts. No
+    // filter (identical queries) for every other role.
+    const plain = await leadOrContactPlainScope(await venueScopeFor(session.user));
+    const sc = plain ? { AND: [plain] } : {};
+
     const [total, unknownConverted, knownAck, whatsappSent, last24h] =
       await Promise.all([
-        prisma.missedCallRescue.count(),
+        prisma.missedCallRescue.count(plain ? { where: sc } : undefined),
         prisma.missedCallRescue.count({
-          where: { wasKnownNumber: false, leadId: { not: null } },
+          where: { wasKnownNumber: false, leadId: { not: null }, ...sc },
         }),
-        prisma.missedCallRescue.count({ where: { wasKnownNumber: true } }),
-        prisma.missedCallRescue.count({ where: { whatsappSent: true } }),
+        prisma.missedCallRescue.count({ where: { wasKnownNumber: true, ...sc } }),
+        prisma.missedCallRescue.count({ where: { whatsappSent: true, ...sc } }),
         prisma.missedCallRescue.count({
-          where: { receivedAt: { gte: since24h } },
+          where: { receivedAt: { gte: since24h }, ...sc },
         }),
       ]);
 
     // Send rate is over UNKNOWN rescues only — KNOWN rows intentionally never
     // send (existing flow owns re-engagement), so including them would deflate it.
     const unknownTotal = await prisma.missedCallRescue.count({
-      where: { wasKnownNumber: false },
+      where: { wasKnownNumber: false, ...sc },
     });
     const whatsappSentRatePct =
       unknownTotal > 0 ? Math.round((whatsappSent / unknownTotal) * 100) : 0;
@@ -243,7 +254,8 @@ export async function retryMissedCallWhatsApp(
       },
     });
 
-    if (!rescue) {
+    // CRM venue scope: only a rescue on their lead / contact (no-op for other roles).
+    if (!rescue || !(await parentInScope(await venueScopeFor(session.user), rescue))) {
       return { success: false as const, error: "Record not found" };
     }
     if (rescue.whatsappSent) {

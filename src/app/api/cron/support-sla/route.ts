@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { notifyAwait } from "@/lib/notify";
+import { crmUserIdsForVenue } from "@/lib/crm-venue/scope";
+import { mergeRecipientIds } from "@/lib/crm/venue-scope";
 
 // ============================================================
 // Cron · Support ticket SLA escalation
@@ -47,6 +49,7 @@ export async function GET(request: Request) {
       subject: true,
       priority: true,
       assignedToId: true,
+      bookingId: true,
       createdAt: true,
     },
   });
@@ -63,7 +66,13 @@ export async function GET(request: Request) {
     const dueBy = new Date(t.createdAt.getTime() + slaHours * 60 * 60 * 1000);
     if (now < dueBy) continue; // still within SLA
 
-    const recipients = t.assignedToId ? [t.assignedToId] : managers.map((m) => m.id);
+    const baseRecipients = t.assignedToId ? [t.assignedToId] : managers.map((m) => m.id);
+    // CRM venue scope: plus the CRM of the ticket's event venue (never every
+    // CRM; deduped). Tickets with no booking have no venue and add no one.
+    const venue = t.bookingId
+      ? await prisma.booking.findUnique({ where: { id: t.bookingId }, select: { venueId: true } })
+      : null;
+    const recipients = mergeRecipientIds(baseRecipients, await crmUserIdsForVenue(venue?.venueId));
     // Await the writes so they aren't dropped when the serverless function freezes.
     await Promise.all(
       recipients.map((userId) =>

@@ -1157,6 +1157,52 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "resources:read", "staff:read",
     "analytics:read", "payments:read", "invoices:read",
   ],
+  // Customer Relationship Manager — owns one or more venues (VenueCrmAssignment)
+  // and works Sales like a sales rep plus Operations for THOSE venues only;
+  // every query is narrowed by src/lib/crm-venue/scope.ts. Deliberately NOT
+  // granted: approvals (quotes:approve/revise, execution:approve), lead
+  // reassignment/deletion (leads:assign/delete, pipeline:manage), recording or
+  // refunding money (payments:create/update/refund — Finance records receipts),
+  // cancellations, company-wide analytics/reports/AI/marketing, settings, and
+  // procurement (its approve step shares procurement:write).
+  CUSTOMER_RELATIONSHIP_MANAGER: [
+    // --- Sales (sales-rep level, own venues) ---
+    "dashboard:read",
+    "performance:read",
+    "contacts:read", "contacts:create", "contacts:update",
+    "leads:read", "leads:create", "leads:update",
+    "pipeline:read", "pipeline:update",
+    "tasks:read", "tasks:create", "tasks:update",
+    "quotes:read", "quotes:create", "quotes:update", "quotes:send",
+    "pricing:read", "packages:read",
+    "bookings:read", "bookings:create", "bookings:update", "bookings:blackout",
+    // Raise and send the bill, and ask for the advance. Recording money
+    // received stays with finance (payments:create).
+    "invoices:read", "invoices:create", "invoices:send",
+    "payments:read", "payments:link",
+    "contracts:read",
+    "esign:read", "esign:create", "esign:send",
+    "communications:read", "communications:create",
+    "whatsapp:read", "whatsapp:send", "whatsapp:reply",
+    // --- Operations (event execution for own venues) ---
+    "operations:read", "operations:create", "operations:update",
+    "beo:read", "beo:write", "kitchen:read", "kitchen:write",
+    "execution:read", "execution:create", "execution:update",
+    "logistics:read", "logistics:write",
+    "support:read", "support:write",
+    "vendors:read", "vendors:assign",
+    "guests:read", "guests:create", "guests:update", "guests:checkin",
+    "tastings:read", "tastings:create", "tastings:update",
+    "menu:read", "resources:read", "inventory:read", "rentals:read",
+    "documents:read", "documents:create",
+    "emergency:read", "emergency:create",
+    "escalations:read", "escalations:create",
+    "sop:read",
+    "invitations:read", "invitations:send",
+    "reminders:manage",
+    "gallery:read", "gallery:create",
+    "reviews:read",
+  ],
   // Property Manager — property readiness + event-day execution for their venue.
   PROPERTY_MANAGER: [
     "bookings:blackout",
@@ -1354,6 +1400,7 @@ export const ROUTE_PERMISSIONS: { prefix: string; permission: Permission }[] = [
   { prefix: "/settings/business-contact", permission: "settings:venues" }, // customer-app contact details
   { prefix: "/settings/customer-content", permission: "settings:venues" }, // customer-app policies + FAQs
   { prefix: "/settings/venue-owners", permission: "venue-owners:manage" },
+  { prefix: "/settings/venue-crm", permission: "settings:venues" }, // venue CRM allocation + monthly targets
   { prefix: "/settings/sales-teams", permission: "leads:assign" }, // Wedding / Corporate / Social team setup
   { prefix: "/settings", permission: "settings:read" },
 ];

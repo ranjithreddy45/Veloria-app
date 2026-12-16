@@ -10,6 +10,7 @@ import { Prisma } from "@prisma/client";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { clientIpFromHeaders } from "@/lib/hr/geo";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { reportSystemFailure } from "@/lib/ops-alert";
@@ -115,7 +116,8 @@ export async function GET(req: Request) {
   const session = await auth();
   const role = session?.user?.role;
   if (!role) return json({ error: "Unauthorized" }, 401);
-  if (!hasPermission(role, "bookings:read")) return json({ error: "Forbidden" }, 403);
+  // CRM venue scope: the draw register is company-wide (every entrant's details).
+  if (!hasPermission(role, "bookings:read") || isVenueScopedRole(role)) return json({ error: "Forbidden" }, 403);
 
   const url = new URL(req.url);
   const month = url.searchParams.get("month"); // YYYY-MM

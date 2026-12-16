@@ -12,6 +12,8 @@ import {
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { hasPermission } from "@/lib/permissions";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
+import { bookingRelationScope, venueScopeFor } from "@/lib/crm-venue/scope";
 
 // Sentinel used to roll back the rentItem transaction when the atomic
 // availability guard finds insufficient stock (e.g. lost a concurrent race).
@@ -105,10 +107,15 @@ export async function getRentalItem(id: string) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    // CRM venue scope: the catalogue item stays visible; its rental history
+    // lists only bookings at the CRM's venues. No filter for any other role.
+    const scope = await venueScopeFor(session.user);
+
     const item = await prisma.rentalItem.findUnique({
       where: { id },
       include: {
         rentals: {
+          ...(scope.scoped ? { where: { booking: bookingRelationScope(scope) } } : {}),
           orderBy: { createdAt: "desc" },
           include: {
             booking: {
@@ -395,7 +402,8 @@ export async function rentItem(data: RentItemInput) {
       select: { id: true, bookingNumber: true },
     });
 
-    if (!booking) {
+    // CRM venue scope
+    if (!booking || (await bookingOutOfScope(session.user, booking.id))) {
       return { success: false as const, error: "Booking not found" };
     }
 
@@ -525,7 +533,8 @@ export async function returnItem(rentalBookingId: string) {
       },
     });
 
-    if (!existing) {
+    // CRM venue scope
+    if (!existing || (await bookingOutOfScope(session.user, existing.bookingId))) {
       return { success: false as const, error: "Rental booking not found" };
     }
 

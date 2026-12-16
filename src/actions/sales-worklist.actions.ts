@@ -5,6 +5,7 @@ import type { LeadStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { resolveBdRange, istDateStr } from "@/lib/acq/analytics-range";
+import { venueScopeFor, leadScopeWhere } from "@/lib/crm-venue/scope";
 
 // ============================================================
 // The rep's working strip — score and next actions, on the leads page.
@@ -56,6 +57,12 @@ export async function getSalesWorkStrip() {
     "NEGOTIATION",
   ];
 
+  // CRM venue scope: a CRM's lead list is their venues' leads plus their own,
+  // so the overdue / untouched doors count that same set. Every other role
+  // keeps "assigned to me".
+  const scope = await venueScopeFor(session.user);
+  const mine = scope.scoped ? { AND: [leadScopeWhere(scope)] } : { assignedToId: userId };
+
   const [todayPoints, monthRows, callsToday, quotesToday, overdue, untouched] =
     await Promise.all([
       prisma.velosLedger.aggregate({
@@ -79,7 +86,7 @@ export async function getSalesWorkStrip() {
       prisma.lead.count({
         where: {
           deletedAt: null,
-          assignedToId: userId,
+          ...mine,
           status: { in: openStatuses },
           followUpDate: { not: null, lt: now },
         },
@@ -89,7 +96,7 @@ export async function getSalesWorkStrip() {
       prisma.lead.count({
         where: {
           deletedAt: null,
-          assignedToId: userId,
+          ...mine,
           status: { in: openStatuses },
           lastTouchedAt: null,
         },

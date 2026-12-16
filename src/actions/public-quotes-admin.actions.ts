@@ -16,6 +16,7 @@ import { revalidatePath } from "next/cache";
 import { createSalesQuotation } from "@/actions/sales-quotation.actions";
 import type { QuotationInput } from "@/lib/sales/quotation-calc";
 import type { PublicQuoteStatus } from "@prisma/client";
+import { venueInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -75,6 +76,11 @@ export async function listPublicQuoteDrafts(params?: {
         { occasion: { contains: search, mode: "insensitive" } },
       ];
     }
+    // CRM venue scope (backstop: the role lacks publicquotes:read today):
+    // only drafts for their venues; venue-less drafts stay hidden. No-op for
+    // every other role.
+    const scope = await venueScopeFor(user);
+    if (scope.scoped) where.AND = [{ venueId: { in: scope.venueIds } }];
 
     const [rows, total] = await Promise.all([
       prisma.publicQuoteDraft.findMany({
@@ -134,7 +140,10 @@ export async function promotePublicQuoteToSalesQuotation(
 
   try {
     const row = await prisma.publicQuoteDraft.findUnique({ where: { token } });
-    if (!row) return { success: false, error: "Quote not found" };
+    // CRM venue scope: another venue's draft reads as "not found" (no-op for other roles).
+    if (!row || !venueInScope(await venueScopeFor(user), row.venueId)) {
+      return { success: false, error: "Quote not found" };
+    }
     if (row.salesQuotationId) {
       return { success: true, data: { salesQuotationId: row.salesQuotationId } };
     }

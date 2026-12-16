@@ -4,6 +4,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { subMonths, format, startOfMonth, endOfMonth } from "date-fns";
 
 // ============================================================
@@ -75,7 +76,7 @@ export async function getRevenueAnalytics(params?: {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role as string, "analytics:read")) {
+    if (!hasPermission(session.user.role as string, "analytics:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -199,7 +200,7 @@ export async function getBookingAnalytics(params?: {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role as string, "analytics:read")) {
+    if (!hasPermission(session.user.role as string, "analytics:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -296,7 +297,7 @@ export async function getLeadConversionFunnel(params?: {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role as string, "analytics:read")) {
+    if (!hasPermission(session.user.role as string, "analytics:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -361,7 +362,7 @@ export async function getVenueUtilization(params?: {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role as string, "analytics:read")) {
+    if (!hasPermission(session.user.role as string, "analytics:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -431,7 +432,7 @@ export async function getMonthOverMonth() {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role as string, "analytics:read")) {
+    if (!hasPermission(session.user.role as string, "analytics:read") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -497,7 +498,7 @@ export async function getTopClients(limit?: number) {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role as string, "analytics:advanced")) {
+    if (!hasPermission(session.user.role as string, "analytics:advanced") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 
@@ -570,7 +571,7 @@ export async function getCashflow(params?: { months?: number }) {
       return { success: false as const, error: "Unauthorized" };
     }
 
-    if (!hasPermission(session.user.role as string, "analytics:advanced")) {
+    if (!hasPermission(session.user.role as string, "analytics:advanced") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { isVenueScopedRole } from "@/lib/roles";
 import { getOpenAIClient, getDefaultModel, getAIProvider } from "@/lib/ai/openai-client";
 import { buildCRMSystemPrompt } from "@/lib/ai/system-prompt";
 import { CRM_TOOLS, executeCRMTool, type ToolContext } from "@/lib/ai/crm-tools";
@@ -26,8 +27,10 @@ export async function POST(req: NextRequest) {
     return rateLimitResponse(rateCheck.resetIn);
   }
 
-  // Permission check
-  if (!hasPermission(session.user.role ?? "", "ai:use")) {
+  // Permission check. CRM venue scope: the assistant's tools read leads,
+  // bookings and revenue company-wide with no venue filter, so a venue-scoped
+  // CRM is refused even if ai:use is ever granted to it.
+  if (!hasPermission(session.user.role ?? "", "ai:use") || isVenueScopedRole(session.user.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

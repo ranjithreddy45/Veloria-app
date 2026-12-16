@@ -13,6 +13,7 @@ import { hasPermission } from "@/lib/permissions";
 import { notify } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
 import { serialize } from "@/lib/utils";
+import { bookingOutOfScope } from "@/lib/crm/venue-scope";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -26,6 +27,8 @@ async function gate(perm: string) {
 export async function getHandoverMeeting(bookingId: string) {
   const u = await gate("bookings:read");
   if (!u) return null;
+  // CRM venue scope
+  if (await bookingOutOfScope(u, bookingId)) return null;
   const m = await prisma.handoverMeeting.findUnique({ where: { bookingId } });
   return m ? serialize(m) : null;
 }
@@ -55,7 +58,8 @@ export async function scheduleHandoverMeeting(input: ScheduleHandoverInput): Pro
     where: { id: input.bookingId },
     select: { id: true, bookingNumber: true, eventName: true, createdById: true },
   });
-  if (!booking) return { success: false, error: "Booking not found." };
+  // CRM venue scope
+  if (!booking || (await bookingOutOfScope(u, booking.id))) return { success: false, error: "Booking not found." };
 
   const attendeeIds = Array.from(new Set([...(input.attendeeIds ?? []), u.id, ...(booking.createdById ? [booking.createdById] : [])]));
 
@@ -95,7 +99,8 @@ export async function completeHandoverMeeting(bookingId: string): Promise<Result
   const u = await gate("bookings:update");
   if (!u) return { success: false, error: "Not authorized." };
   const m = await prisma.handoverMeeting.findUnique({ where: { bookingId }, select: { id: true, status: true } });
-  if (!m) return { success: false, error: "No handover meeting for this booking." };
+  // CRM venue scope
+  if (!m || (await bookingOutOfScope(u, bookingId))) return { success: false, error: "No handover meeting for this booking." };
   if (m.status === "CANCELLED") return { success: false, error: "This handover was cancelled." };
   await prisma.handoverMeeting.update({ where: { bookingId }, data: { status: "COMPLETED", completedAt: new Date() } });
   await logActivity({ userId: u.id, action: "completed", entityType: "HandoverMeeting", entityId: m.id });
@@ -107,7 +112,8 @@ export async function cancelHandoverMeeting(bookingId: string): Promise<Result<{
   const u = await gate("bookings:update");
   if (!u) return { success: false, error: "Not authorized." };
   const m = await prisma.handoverMeeting.findUnique({ where: { bookingId }, select: { id: true } });
-  if (!m) return { success: false, error: "No handover meeting for this booking." };
+  // CRM venue scope
+  if (!m || (await bookingOutOfScope(u, bookingId))) return { success: false, error: "No handover meeting for this booking." };
   await prisma.handoverMeeting.update({ where: { bookingId }, data: { status: "CANCELLED" } });
   revalidatePath(`/bookings/${bookingId}`);
   return { success: true, data: { id: m.id } };
@@ -117,6 +123,8 @@ export async function cancelHandoverMeeting(bookingId: string): Promise<Result<{
 export async function setEventStartAt(bookingId: string, iso: string | null): Promise<Result<{ id: string }>> {
   const u = await gate("bookings:update");
   if (!u) return { success: false, error: "Not authorized." };
+  // CRM venue scope
+  if (await bookingOutOfScope(u, bookingId)) return { success: false, error: "Booking not found." };
   let when: Date | null = null;
   if (iso) {
     when = new Date(iso);

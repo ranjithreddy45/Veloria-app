@@ -13,6 +13,8 @@ import { callOutcomeReachedCustomer, isCallOutcome } from "@/lib/crm/call-outcom
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
+import { venueScopeFor } from "@/lib/crm-venue/scope";
+import { parentInScope } from "@/lib/crm-venue-leads/ids";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -70,6 +72,10 @@ export async function listCrmNotes(params: { leadId?: string; inquiryId?: string
   const scope = scopeOf(params);
   if (!scope.ok) return { success: false, error: "A lead or enquiry is required." };
   if (!hasPermission(u.role ?? "", scope.read)) return { success: false, error: "Insufficient permissions" };
+  // CRM venue scope: only a lead / enquiry / inquiry they can see (no-op for other roles).
+  if (!(await parentInScope(await venueScopeFor(u), params))) {
+    return { success: false, error: "A lead or enquiry is required." };
+  }
 
   const rows = await prisma.crmNote.findMany({
     where: {
@@ -95,6 +101,10 @@ export async function addCrmNote(input: {
   const scope = scopeOf(input);
   if (!scope.ok) return { success: false, error: "A lead or enquiry is required." };
   if (!hasPermission(u.role ?? "", scope.write)) return { success: false, error: "You don't have permission to add notes." };
+  // CRM venue scope: only on a lead / enquiry / inquiry they can see (no-op for other roles).
+  if (!(await parentInScope(await venueScopeFor(u), input))) {
+    return { success: false, error: "A lead or enquiry is required." };
+  }
   const body = (input.body ?? "").trim();
   if (!body) return { success: false, error: "Note can't be empty." };
   const kind = input.kind === "CALL" ? "CALL" : "NOTE";
