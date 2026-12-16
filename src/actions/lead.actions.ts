@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { nextBusinessDayIst } from "@/lib/crm/follow-up-time";
+import { sortWorklist, worklistItem } from "@/lib/crm/lead-worklist";
 import { isLeadArea, resolveLeadArea } from "@/lib/crm/areas";
 import { ownerChangeError, newLeadOwnerError } from "@/lib/crm/owner-rule";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
@@ -182,10 +183,45 @@ export async function getLeadOccasionOptions(params?: LeadListFilters) {
 }
 
 
+/**
+ * Latest call to each lead's client (any CallLog on the contact) or note on the
+ * lead, for OPEN leads only. Two grouped reads, whatever the list size.
+ */
+async function lastContactByLead(
+  leads: { id: string; contactId: string; status: unknown }[],
+): Promise<Map<string, Date>> {
+  const open = leads.filter((l) => String(l.status) !== "WON" && String(l.status) !== "LOST");
+  const out = new Map<string, Date>();
+  if (open.length === 0) return out;
+  const [calls, notes] = await Promise.all([
+    prisma.callLog.groupBy({
+      by: ["contactId"],
+      where: { contactId: { in: [...new Set(open.map((l) => l.contactId))] } },
+      _max: { createdAt: true },
+    }),
+    prisma.crmNote.groupBy({
+      by: ["leadId"],
+      where: { leadId: { in: open.map((l) => l.id) } },
+      _max: { createdAt: true },
+    }),
+  ]);
+  const byContact = new Map(calls.map((c) => [c.contactId, c._max.createdAt]));
+  const byLead = new Map(notes.map((n) => [n.leadId, n._max.createdAt]));
+  for (const l of open) {
+    const a = byContact.get(l.contactId) ?? null;
+    const b = byLead.get(l.id) ?? null;
+    const latest = a && b ? (a > b ? a : b) : (a ?? b);
+    if (latest) out.set(l.id, latest);
+  }
+  return out;
+}
+
 export async function getLeads(params?: LeadListFilters & {
   page?: number;
   limit?: number;
-  sort?: "score" | "recent" | "cold"; // default: score (hot-lead worklist)
+  // default: "todo" (lead-worklist.ts: new-and-uncalled, due follow-ups, …);
+  // "score" is the old hot-lead order.
+  sort?: "todo" | "score" | "recent" | "cold";
 }) {
   try {
     const session = await auth();
@@ -276,10 +312,32 @@ export async function getLeads(params?: LeadListFilters & {
       prisma.lead.count({ where }),
     ]);
 
+    // Every row carries its "next step"; the default order is the to-do list.
+    // Display only: this reads calls and notes, it never writes to a lead.
+    const lastContact = await lastContactByLead(leads);
+    const now = new Date();
+    const withNext = leads.map((l) => ({
+      ...l,
+      nextStep: worklistItem(
+        {
+          status: String(l.status),
+          createdAt: l.createdAt,
+          followUpDate: l.followUpDate,
+          score: l.score,
+          lastContactAt: lastContact.get(l.id) ?? null,
+        },
+        now,
+      ),
+    }));
+    // Only reorder when this page holds the whole list; a partial page keeps
+    // the database's score order so paging stays consistent.
+    const todo = (params?.sort ?? "todo") === "todo" && page === 1 && leads.length === total;
+    const rows = todo ? sortWorklist(withNext, (l) => l.nextStep) : withNext;
+
     return {
       success: true as const,
       data: {
-        data: serialize(leads),
+        data: serialize(rows),
         total,
         page,
         limit,

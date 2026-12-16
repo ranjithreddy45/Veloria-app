@@ -89,7 +89,7 @@ export default async function LeadsPage({
       getLeads({
         ...filters,
         limit: 50_000,
-        sort: first(sp.sort) === "cold" ? "cold" : undefined,
+        sort: (["cold", "score", "recent"] as const).find((k) => k === first(sp.sort)),
       }),
       getLeadStats(filters),
       // Unscoped count, so an empty "My leads" can tell the truth about whether
