@@ -1159,9 +1159,10 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   ],
   // Customer Relationship Manager — owns one or more venues (VenueCrmAssignment)
   // and works Sales like a sales rep plus Operations for THOSE venues only;
-  // every query is narrowed by src/lib/crm-venue/scope.ts. Deliberately NOT
-  // granted: approvals (quotes:approve/revise, execution:approve), lead
-  // reassignment/deletion (leads:assign/delete, pipeline:manage), recording or
+  // every query is narrowed by src/lib/crm-venue/scope.ts. LEADS are the
+  // exception (owner decision, 16 Dec 2026): full access to every lead, with
+  // reassign and delete, like a Sales Head. Deliberately NOT granted:
+  // approvals (quotes:approve/revise, execution:approve), pipeline:manage, recording or
   // refunding money (payments:create/update/refund — Finance records receipts),
   // cancellations, company-wide analytics/reports/AI/marketing, settings, and
   // procurement (its approve step shares procurement:write).
@@ -1170,7 +1171,8 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "dashboard:read",
     "performance:read",
     "contacts:read", "contacts:create", "contacts:update",
-    "leads:read", "leads:create", "leads:update",
+    // Leads: every lead in the company, reassign and delete included.
+    "leads:read", "leads:create", "leads:update", "leads:assign", "leads:delete",
     "pipeline:read", "pipeline:update",
     "tasks:read", "tasks:create", "tasks:update",
     "quotes:read", "quotes:create", "quotes:update", "quotes:send",

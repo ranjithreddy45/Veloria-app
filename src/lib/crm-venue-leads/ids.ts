@@ -21,11 +21,16 @@ import {
   leadInScope,
   leadScopeWhere,
 } from "@/lib/crm-venue/scope";
+import { SCOPED_USERS_SEE_ALL_LEADS } from "@/lib/crm-venue/where";
 import { dealScopeWhere, siteVisitScopeWhere } from "./where";
 
-/** Ids of the (live) leads a scoped user may see; null when unscoped. */
+/**
+ * Ids of the (live) leads a scoped user may see; null when there is no lead
+ * filter at all — an unscoped user, or a scoped one while every lead is open
+ * to them (SCOPED_USERS_SEE_ALL_LEADS). Callers treat null as "no filter".
+ */
 export async function scopedLeadIds(scope: VenueScope): Promise<string[] | null> {
-  if (!scope.scoped) return null;
+  if (!scope.scoped || SCOPED_USERS_SEE_ALL_LEADS) return null;
   const rows = await prisma.lead.findMany({
     where: { AND: [{ deletedAt: null }, leadScopeWhere(scope)] },
     select: { id: true },
@@ -80,7 +85,8 @@ export async function taskScopeWhere(scope: VenueScope): Promise<Prisma.TaskWher
       { assigneeId: scope.userId },
       { creatorId: scope.userId },
       { booking: { is: { venueId: { in: scope.venueIds } } } },
-      ...(leadIds && leadIds.length ? [{ leadId: { in: leadIds } }] : []),
+      // leadIds null = every lead is open to them: any task on a lead.
+      ...(leadIds === null ? [{ leadId: { not: null } }] : leadIds.length ? [{ leadId: { in: leadIds } }] : []),
       ...(contactIds && contactIds.length ? [{ contactId: { in: contactIds } }] : []),
     ],
   };
@@ -116,11 +122,17 @@ export async function filterContactIdsInScope(scope: VenueScope, ids: string[]):
  */
 export async function leadOrContactPlainScope(
   scope: VenueScope,
-): Promise<{ OR: Array<{ leadId: { in: string[] } } | { contactId: { in: string[] } }> } | null> {
+): Promise<{
+  OR: Array<{ leadId: { in: string[] } | { not: null } } | { contactId: { in: string[] } }>;
+} | null> {
   if (!scope.scoped) return null;
   const [leadIds, contactIds] = await Promise.all([scopedLeadIds(scope), scopedContactIds(scope)]);
   return {
-    OR: [{ leadId: { in: leadIds ?? [] } }, { contactId: { in: contactIds ?? [] } }],
+    OR: [
+      // leadIds null = every lead is open to them: any row on a lead.
+      { leadId: leadIds === null ? { not: null } : { in: leadIds } },
+      { contactId: { in: contactIds ?? [] } },
+    ],
   };
 }
 

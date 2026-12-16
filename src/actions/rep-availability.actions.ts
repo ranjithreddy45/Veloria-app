@@ -315,9 +315,10 @@ export async function getRoutingDecisions(args?: {
     const scope = await venueScopeFor(session.user);
     let leadFilter: { leadId?: string | { in: string[] } } = args?.leadId ? { leadId: args.leadId } : {};
     if (scope.scoped) {
+      const visible = await scopedLeadIds(scope); // null = every lead is open to them
       leadFilter = args?.leadId
         ? { leadId: { in: await filterLeadIdsInScope(scope, [args.leadId]) } }
-        : { leadId: { in: (await scopedLeadIds(scope)) ?? [] } };
+        : visible === null ? {} : { leadId: { in: visible } };
     }
 
     const decisions = await prisma.leadRoutingDecision.findMany({

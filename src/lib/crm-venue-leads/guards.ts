@@ -40,6 +40,18 @@ export function chooseCrmVenue(
 }
 
 /**
+ * The venue a NEW LEAD may carry. Leads are open to a CRM (full lead access,
+ * 16 Dec 2026), so any venue — or none — is accepted; a CRM who gives none and
+ * owns exactly one venue gets that one, so their own enquiries land on their
+ * "My venue leads" view. Unscoped: whatever was given (or null).
+ */
+export function chooseLeadVenue(scope: VenueScope, requested: string | null | undefined): string | null {
+  if (requested) return requested;
+  if (scope.scoped && scope.venueIds.length === 1) return scope.venueIds[0];
+  return null;
+}
+
+/**
  * May this user move a record's venue from `current` to `next`? Unscoped:
  * always (null). Scoped: an unchanged value is always fine (edit forms re-send
  * every field); a change must land on one of their own venues — clearing it,

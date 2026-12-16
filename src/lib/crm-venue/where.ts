@@ -35,8 +35,29 @@ export function leadAtVenuesWhere(venueIds: string[]): Prisma.LeadWhereInput {
   };
 }
 
-/** Leads the scope may see: at its venues, or assigned to the CRM themself. */
-export function leadScopeWhere(scope: VenueScope): Prisma.LeadWhereInput {
+/**
+ * Leads a scoped user may SEE and work: every lead. Owner decision, 16 Dec
+ * 2026: a Customer Relationship Manager has full access to leads (all venues,
+ * leads with no venue, reassign and delete), like a Sales Head. Bookings,
+ * invoices, payments and operations stay limited to their own venues.
+ *
+ * Kept as a builder (rather than deleting every call site) so the rule stays
+ * in ONE place: narrowing CRMs back to their venues is a one-line change here
+ * (return `venueLeadsWhere(scope)`).
+ */
+export function leadScopeWhere(_scope: VenueScope): Prisma.LeadWhereInput {
+  return {};
+}
+
+/** True while leadScopeWhere opens every lead to a scoped user (see above). */
+export const SCOPED_USERS_SEE_ALL_LEADS = true;
+
+/**
+ * "My venue leads": leads at the scope's venues, or assigned to the CRM
+ * themself. Drives the CRM's default lead-list tab and their worklist counts;
+ * it is a VIEW, not a visibility rule. `{}` when unscoped.
+ */
+export function venueLeadsWhere(scope: VenueScope): Prisma.LeadWhereInput {
   if (!scope.scoped) return {};
   return {
     OR: [

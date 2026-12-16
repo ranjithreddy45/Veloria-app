@@ -26,12 +26,16 @@ describe("Customer Relationship Manager role", () => {
     }
   });
 
-  it("has no approvals, reassignment, money recording, cancellations, analytics, AI or settings", () => {
+  it("has full access to leads: reassign and delete included (owner decision, 16 Dec 2026)", () => {
+    for (const p of ["leads:read", "leads:create", "leads:update", "leads:assign", "leads:delete"] as const) {
+      expect(hasPermission(CRM, p)).toBe(true);
+    }
+  });
+
+  it("has no approvals, pipeline management, money recording, cancellations, analytics, AI or settings", () => {
     for (const p of [
       "quotes:approve",
       "quotes:revise",
-      "leads:assign",
-      "leads:delete",
       "pipeline:manage",
       "payments:create",
       "payments:refund",
