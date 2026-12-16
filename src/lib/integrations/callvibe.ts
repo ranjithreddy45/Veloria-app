@@ -4,9 +4,16 @@
 // Verified against CallVibe's own published OpenAPI document
 // (https://api.callvibe.ai/openapi.json — "Call Analytics API" 2.0.0):
 //
-//   Auth    POST /auth/signin   { email, password }      → bearer token
-//           POST /auth/refresh  { refresh_token }
-//           everything else:    Authorization: Bearer <token>
+//   Auth    (since ~20 Nov 2026) Supabase password sign-in, exactly as
+//           CallVibe's own web app does it:
+//             POST <CALLVIBE_SUPABASE_URL>/auth/v1/token?grant_type=password
+//                  apikey: <CALLVIBE_SUPABASE_ANON_KEY>  { email, password }
+//           The anon key is the PUBLIC key CallVibe ships in its web app; it
+//           still lives in the environment, never in the code.
+//           Before that: POST /auth/signin on the API host — now 404. It is
+//           kept only as the fallback when the two variables are unset, so the
+//           error can say what is missing instead of a bare "Not Found".
+//           everything else:    Authorization: Bearer <access token>
 //   Calls   GET  /calls         ?limit&offset&start_date&end_date&agent
 //                                &answered&inbound&recorded&search&…
 //           GET  /calls/count   (same filters)
@@ -94,6 +101,9 @@ async function readJson(res: Response): Promise<unknown> {
 
 function errorOf(status: number, body: unknown): string {
   const b = body as Record<string, unknown> | null;
+  // Supabase's auth service answers { error, error_description } or { msg }.
+  if (typeof b?.error_description === "string") return b.error_description;
+  if (typeof b?.msg === "string") return b.msg;
   const detail = b?.detail;
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail) && detail.length) {
@@ -107,17 +117,37 @@ function errorOf(status: number, body: unknown): string {
   );
 }
 
-/** POST /auth/signin — the only way in; CallVibe issues no static API keys. */
+/** Where CallVibe's sign-in lives now. Null when the environment doesn't say. */
+export function callVibeAuthService(): { url: string; key: string } | null {
+  const url = (process.env.CALLVIBE_SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const key = (process.env.CALLVIBE_SUPABASE_ANON_KEY || "").trim();
+  return url && key ? { url, key } : null;
+}
+
+export const SIGN_IN_MOVED_MESSAGE =
+  "CallVibe moved its sign-in (the old /auth/signin answers Not Found). Set CALLVIBE_SUPABASE_URL and CALLVIBE_SUPABASE_ANON_KEY on the server.";
+
+/** Sign in with the saved CallVibe login; CallVibe issues no static API keys. */
 async function signIn(creds: CallVibeCreds): Promise<CachedToken> {
-  const res = await fetch(`${apiBase(creds.baseUrl)}/auth/signin`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: creds.email.trim(), password: creds.password }),
-    cache: "no-store",
-  });
+  const auth = callVibeAuthService();
+  const credentials = JSON.stringify({ email: creds.email.trim(), password: creds.password });
+  const res = auth
+    ? await fetch(`${auth.url}/auth/v1/token?grant_type=password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: auth.key, Authorization: `Bearer ${auth.key}` },
+        body: credentials,
+        cache: "no-store",
+      })
+    : await fetch(`${apiBase(creds.baseUrl)}/auth/signin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: credentials,
+        cache: "no-store",
+      });
   const body = await readJson(res);
   if (!res.ok) {
-    const err = new Error(errorOf(res.status, body));
+    const message = !auth && res.status === 404 ? SIGN_IN_MOVED_MESSAGE : errorOf(res.status, body);
+    const err = new Error(message);
     (err as Error & { status?: number }).status = res.status;
     throw err;
   }
@@ -433,6 +463,9 @@ export interface ListCallsParams {
   inbound?: string;
   recorded?: string;
   search?: string;
+  /** CallVibe's default is startTime, newest first. */
+  sortBy?: string;
+  sortDir?: "asc" | "desc";
 }
 
 /** GET /calls — one page of call records, already normalized. */
@@ -450,6 +483,8 @@ export async function listCalls(
   if (params.inbound) q.set("inbound", params.inbound);
   if (params.recorded) q.set("recorded", params.recorded);
   if (params.search) q.set("search", params.search);
+  if (params.sortBy) q.set("sort_by", params.sortBy);
+  if (params.sortDir) q.set("sort_dir", params.sortDir);
 
   const res = await request<unknown>(creds, `/calls?${q.toString()}`);
   if (!res.success) return { success: false, error: res.error, status: res.status };

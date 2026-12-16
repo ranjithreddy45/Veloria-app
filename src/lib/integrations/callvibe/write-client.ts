@@ -297,6 +297,10 @@ function signInError(e: unknown): CallVibeWriteError {
   if (!status) {
     return { kind: "network", retryable: true, message: "Couldn't sign in to CallVibe. Check the API address, or try again shortly." };
   }
+  // A 404 is not a wrong password: the sign-in address itself is gone.
+  if (status === 404) {
+    return { kind: "auth", status, retryable: false, message: (e as Error)?.message || "CallVibe's sign-in address was not found." };
+  }
   return { kind: "auth", status, retryable: false, message: "CallVibe rejected the saved account. Check the email and password in the CallVibe settings." };
 }
 

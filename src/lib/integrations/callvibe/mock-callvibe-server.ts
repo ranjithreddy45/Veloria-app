@@ -29,7 +29,7 @@ export interface MockLead {
 export interface MockCallVibe {
   baseUrl: string;
   leads: Map<string, MockLead>;
-  requests: { method: string; path: string; authorization?: string; body?: unknown }[];
+  requests: { method: string; path: string; query?: string; authorization?: string; body?: unknown }[];
   signIns: number;
   agents: { name: string; phone: string }[];
   /** Tokens the server currently accepts. Clear it to simulate expiry. */
@@ -44,10 +44,16 @@ export interface MockCallVibe {
   setDelay(ms: number): void;
   /** Replace the /agent-list response body. */
   setAgentListBody(body: unknown): void;
+  /** Rows GET /calls answers with (one page, whatever the query). */
+  setCalls(rows: unknown[]): void;
+  /** Make the old POST /auth/signin answer 404, as CallVibe's API has since Nov 2026. */
+  retireLegacySignIn(): void;
   close(): Promise<void>;
 }
 
 export const MOCK_CREDENTIALS = { email: "integration@example.test", password: "not-a-real-password" };
+/** Stand-in for the public key CallVibe's web app sends to its sign-in service. */
+export const MOCK_AUTH_PUBLIC_KEY = "mock-public-key";
 
 function pick<T>(body: Record<string, unknown>, key: string, current: T | undefined): T | null {
   return key in body ? ((body[key] as T) ?? null) : (current ?? null);
@@ -70,6 +76,15 @@ export async function startMockCallVibe(): Promise<MockCallVibe> {
   let delayMs = 0;
   const pathFailures: { part: string; n: number; status: number }[] = [];
   let agentListBody: unknown = null;
+  let calls: unknown[] = [];
+  let legacySignInGone = false;
+
+  const issueToken = () => {
+    signIns++;
+    const token = `mock-token-${signIns}`;
+    validTokens.add(token);
+    return { access_token: token, refresh_token: `mock-refresh-${signIns}`, expires_in: 3600, token_type: "bearer" };
+  };
 
   const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
     res.writeHead(status, { "Content-Type": "application/json", ...headers });
@@ -93,18 +108,31 @@ export async function startMockCallVibe(): Promise<MockCallVibe> {
     const url = new URL(req.url ?? "/", "http://mock");
     const path = decodeURIComponent(url.pathname);
     const body = await readBody(req);
-    requests.push({ method: req.method ?? "", path, authorization: req.headers.authorization, body });
+    requests.push({ method: req.method ?? "", path, query: url.search, authorization: req.headers.authorization, body });
     if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
 
     if (req.method === "POST" && path === "/auth/signin") {
+      if (legacySignInGone) return json(res, 404, { detail: "Not Found" });
       const b = (body ?? {}) as Record<string, string>;
       if (b.email !== MOCK_CREDENTIALS.email || b.password !== MOCK_CREDENTIALS.password) {
         return json(res, 401, { detail: "Invalid login credentials" });
       }
-      signIns++;
-      const token = `mock-token-${signIns}`;
-      validTokens.add(token);
-      return json(res, 200, { access_token: token, refresh_token: `mock-refresh-${signIns}`, expires_in: 3600 });
+      return json(res, 200, issueToken());
+    }
+
+    // Supabase-style password sign-in, which CallVibe's own web app now uses.
+    if (req.method === "POST" && path === "/auth/v1/token") {
+      if (req.headers.apikey !== MOCK_AUTH_PUBLIC_KEY) {
+        return json(res, 401, { message: "Invalid API key" });
+      }
+      if (url.searchParams.get("grant_type") !== "password") {
+        return json(res, 400, { error: "unsupported_grant_type", error_description: "Unsupported grant type" });
+      }
+      const b = (body ?? {}) as Record<string, string>;
+      if (b.email !== MOCK_CREDENTIALS.email || b.password !== MOCK_CREDENTIALS.password) {
+        return json(res, 400, { error: "invalid_grant", error_description: "Invalid login credentials" });
+      }
+      return json(res, 200, issueToken());
     }
 
     const token = (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
@@ -125,6 +153,7 @@ export async function startMockCallVibe(): Promise<MockCallVibe> {
     }
 
     if (req.method === "GET" && path === "/agent-list") return json(res, 200, agentListBody ?? agents);
+    if (req.method === "GET" && path === "/calls") return json(res, 200, { calls, total: calls.length });
 
     const m = /^\/api\/leads\/([^/]+)(\/notes)?$/.exec(path);
     if (m) {
@@ -198,6 +227,12 @@ export async function startMockCallVibe(): Promise<MockCallVibe> {
     },
     setAgentListBody(body) {
       agentListBody = body;
+    },
+    setCalls(rows) {
+      calls = rows;
+    },
+    retireLegacySignIn() {
+      legacySignInGone = true;
     },
     close: () =>
       new Promise<void>((resolve) => {
