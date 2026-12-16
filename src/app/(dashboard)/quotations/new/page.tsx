@@ -7,8 +7,11 @@ import { leadScopeWhere, venueScopeFor } from "@/lib/crm-venue/scope";
 import { withScope } from "@/lib/crm-venue-sales/guards";
 import { FileTextIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { QUOTE_CATALOG } from "@/lib/sales/quotation-calc";
+import { QUOTE_CATALOG, type PackageLine, type QuotationInput } from "@/lib/sales/quotation-calc";
 import { SLOT_NAME } from "@/lib/sales/slot";
+import { hasPermission } from "@/lib/permissions";
+import { getQuotePackageOptions } from "@/actions/quote-packages.actions";
+import { planLineQty } from "@/lib/sales/lead-journey";
 import { QuotationCalculator } from "../_components/quotation-calculator";
 
 export const metadata: Metadata = { title: "New Quotation" };
@@ -122,16 +125,81 @@ export default async function NewQuotationPage({
   // collected on the lead — customer, event details and guest count — so the
   // rep only has to pick packages and pricing.
   const preRaw = targetLead ?? undefined;
+  const preVenueId =
+    preRaw?.preferredVenueId ?? (scope.scoped && scope.venueIds.length === 1 ? scope.venueIds[0] : null);
+
+  // The lead page's Step 3 (vendors) and Step 4 (menu) choices, if any were
+  // saved (LeadPlan). A lead without a plan gets exactly the pre-fill above.
+  // Prices come from today's catalogue, not the saved snapshot (the server
+  // re-prices on save and approval anyway), and choices not offered at the
+  // quote's venue are listed instead of silently dropped by the calculator.
+  let planInput: Partial<QuotationInput> = {};
+  const droppedChoices: string[] = [];
+  // Guarded: if the LeadPlan tables are missing (code deployed before
+  // `prisma db push`) or a lookup fails, fall back to today's pre-fill instead
+  // of failing "Create Quotation" for every lead.
+  try {
+    const plan =
+      preRaw && hasPermission(session?.user?.role ?? "", "quotes:read")
+        ? await prisma.leadPlan.findUnique({ where: { leadId: preRaw.id }, include: { vendors: true } })
+        : null;
+    if (preRaw && plan) {
+      const wantVendors = plan.vendorsStatus === "SELECTED" ? plan.vendors : [];
+      const wantCatering = plan.menuStatus === "SELECTED" && plan.cateringPackageId ? plan.cateringPackageId : null;
+      const [opts, cateringRow] = await Promise.all([
+        wantVendors.length || wantCatering ? getQuotePackageOptions(preVenueId) : Promise.resolve([]),
+        wantCatering
+          ? prisma.vendorPackage.findUnique({ where: { id: wantCatering }, select: { name: true } })
+          : Promise.resolve(null),
+      ]);
+      const byId = new Map(opts.map((o) => [o.id, o]));
+      const wanted = [
+        ...wantVendors.map((v) => ({ id: v.vendorPackageId, name: v.name, qty: v.qty })),
+        ...(wantCatering ? [{ id: wantCatering, name: cateringRow?.name ?? "Catering package", qty: null }] : []),
+      ];
+      const packageLines: PackageLine[] = [];
+      for (const w of wanted) {
+        const o = byId.get(w.id);
+        if (!o) {
+          droppedChoices.push(w.name);
+          continue;
+        }
+        packageLines.push({
+          vendorPackageId: o.id,
+          name: o.name,
+          category: o.category,
+          unitPrice: o.customerPrice,
+          revisedUnitPrice: o.customerPrice,
+          qty: planLineQty(o, w.qty, preRaw.guestCount),
+          minPax: o.minPax ?? undefined,
+        });
+      }
+      if (plan.menuStatus === "SELECTED" && plan.foodMode === "WITH_FOOD") {
+        planInput = {
+          foodMode: "WITH_FOOD",
+          foodPackageId: plan.foodPackageId ?? undefined,
+          foodPerPlateOverride: plan.foodPerPlateOverride != null ? Number(plan.foodPerPlateOverride) : undefined,
+        };
+      } else if (plan.menuStatus === "NOT_NEEDED") {
+        planInput = { foodMode: "HALL_ONLY" };
+      }
+      if (packageLines.length) planInput.packageLines = packageLines;
+    }
+  } catch (e) {
+    console.error("[QUOTE_PREFILL_PLAN]", e);
+    planInput = {};
+    droppedChoices.length = 0;
+  }
+
   const initial = preRaw
     ? {
         id: "",
-        input: { guestCount: preRaw.guestCount ?? 0 },
+        input: { guestCount: preRaw.guestCount ?? 0, ...planInput },
         meta: {
           leadId: preRaw.id,
           contactId: preRaw.contactId,
           // CRM venue scope: a CRM owning one venue gets it preselected.
-          venueId:
-            preRaw.preferredVenueId ?? (scope.scoped && scope.venueIds.length === 1 ? scope.venueIds[0] : null),
+          venueId: preVenueId,
           clientName:
             [preRaw.contact?.firstName, preRaw.contact?.lastName].filter(Boolean).join(" ") ||
             undefined,
@@ -154,6 +222,14 @@ export default async function NewQuotationPage({
         title="New Quotation"
         description="Build an event quotation with the calculator, then submit it for approval."
       />
+      {droppedChoices.length > 0 && (
+        <div className="rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 text-sm">
+          {droppedChoices.length === 1
+            ? "1 saved choice isn't offered at this venue"
+            : `${droppedChoices.length} saved choices aren't offered at this venue`}
+          : {droppedChoices.join(", ")}. Pick an alternative below, or change the hall.
+        </div>
+      )}
       <QuotationCalculator leads={leads} venues={venues} initial={initial} />
     </div>
   );

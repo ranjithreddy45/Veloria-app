@@ -74,15 +74,15 @@ export function SlotBlockCard({ quotationId, venues, defaultVenueId, defaultDate
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
           <p>The slot is held for this customer (pending the booking advance).</p>
-          <Button asChild variant="outline" size="sm" className="w-full">
+          <Button asChild variant="outline" size="sm" className="w-full h-auto min-h-8 whitespace-normal py-1.5 text-center leading-snug">
             <a href={`/bookings/${blocked.bookingId}`}><CalendarCheck className="h-4 w-4" /> View booking</a>
           </Button>
           {invoiceId ? (
-            <Button asChild size="sm" className="w-full">
+            <Button asChild size="sm" className="w-full h-auto min-h-8 whitespace-normal py-1.5 text-center leading-snug">
               <a href={`/invoices/${invoiceId}`}><Receipt className="h-4 w-4" /> View booking invoice</a>
             </Button>
           ) : (
-            <Button size="sm" className="w-full" onClick={genInvoice} disabled={invoicing}>
+            <Button size="sm" className="w-full h-auto min-h-8 whitespace-normal py-1.5 text-center leading-snug" onClick={genInvoice} disabled={invoicing}>
               {invoicing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
               Generate booking invoice ({BOOKING_ADVANCE_PCT}% to confirm)
             </Button>
@@ -145,7 +145,7 @@ export function SlotBlockCard({ quotationId, venues, defaultVenueId, defaultDate
         <div className="space-y-2 rounded-xl border bg-muted/30 p-3.5">
           <p className="text-sm font-medium">Step 1 — Collect the {BOOKING_ADVANCE_PCT}% advance</p>
           {!invoiceId ? (
-            <Button size="sm" className="w-full" onClick={genInvoice} disabled={invoicing}>
+            <Button size="sm" className="w-full h-auto min-h-8 whitespace-normal py-1.5 text-center leading-snug" onClick={genInvoice} disabled={invoicing}>
               {invoicing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
               Generate proforma invoice ({BOOKING_ADVANCE_PCT}% advance)
             </Button>
@@ -158,7 +158,7 @@ export function SlotBlockCard({ quotationId, venues, defaultVenueId, defaultDate
               <p className="text-warning text-xs">
                 Advance pending. Record the {BOOKING_ADVANCE_PCT}% advance to unlock slot booking.
               </p>
-              <Button asChild variant="outline" size="sm" className="w-full">
+              <Button asChild variant="outline" size="sm" className="w-full h-auto min-h-8 whitespace-normal py-1.5 text-center leading-snug">
                 <a href={`/invoices/${invoiceId}`}>
                   <Receipt className="h-4 w-4" /> Open invoice to record advance
                 </a>

@@ -73,6 +73,12 @@ export interface HandoverCardProps {
   guestConfirmationDueAt: string | null;
   guestConfirmedAt: string | null;
   eventStartAt: string | null;
+  /**
+   * Hide every write control (Schedule / Mark completed / Edit / Reschedule /
+   * event start time). For viewers without bookings:update, e.g. on the lead
+   * page. Defaults to false, so existing callers are unchanged.
+   */
+  readOnly?: boolean;
 }
 
 const IST = "Asia/Kolkata";
@@ -127,6 +133,7 @@ export function HandoverCard({
   guestConfirmationDueAt,
   guestConfirmedAt,
   eventStartAt,
+  readOnly = false,
 }: HandoverCardProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -278,10 +285,12 @@ export function HandoverCard({
               Schedule within 24h of confirmation (SLA)
               {handover?.slaDueAt ? ` · due ${fmt(handover.slaDueAt)}` : ""}
             </p>
-            <Button size="sm" onClick={openDialog} disabled={isPending}>
-              <CalendarClockIcon className="mr-1.5 size-4" />
-              Schedule handover
-            </Button>
+            {!readOnly && (
+              <Button size="sm" onClick={openDialog} disabled={isPending}>
+                <CalendarClockIcon className="mr-1.5 size-4" />
+                Schedule handover
+              </Button>
+            )}
           </div>
         )}
 
@@ -323,21 +332,23 @@ export function HandoverCard({
                 </div>
               )}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={markCompleted} disabled={isPending}>
-                <CheckCircle2 className="mr-1.5 size-4" />
-                Mark completed
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={openDialog}
-                disabled={isPending}
-              >
-                <PencilIcon className="mr-1.5 size-4" />
-                Edit
-              </Button>
-            </div>
+            {!readOnly && (
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={markCompleted} disabled={isPending}>
+                  <CheckCircle2 className="mr-1.5 size-4" />
+                  Mark completed
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={openDialog}
+                  disabled={isPending}
+                >
+                  <PencilIcon className="mr-1.5 size-4" />
+                  Edit
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
@@ -364,10 +375,12 @@ export function HandoverCard({
             >
               Cancelled
             </Badge>
-            <Button size="sm" variant="outline" onClick={openDialog} disabled={isPending}>
-              <CalendarClockIcon className="mr-1.5 size-4" />
-              Reschedule
-            </Button>
+            {!readOnly && (
+              <Button size="sm" variant="outline" onClick={openDialog} disabled={isPending}>
+                <CalendarClockIcon className="mr-1.5 size-4" />
+                Reschedule
+              </Button>
+            )}
           </div>
         )}
 
@@ -389,7 +402,7 @@ export function HandoverCard({
             <AlarmClockIcon className="size-4 text-muted-foreground" />
             Event start time
           </h3>
-          {editingStart ? (
+          {editingStart && !readOnly ? (
             <div className="space-y-3">
               <div className="space-y-1.5">
                 <Label htmlFor="event-start-when" className="text-xs">
@@ -446,25 +459,27 @@ export function HandoverCard({
                   Not set — reminders use the slot&apos;s default time
                 </span>
               )}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setStartInput(toLocalInput(eventStartAt));
-                  setEditingStart(true);
-                }}
-                disabled={isPending}
-              >
-                <PencilIcon className="mr-1.5 size-4" />
-                {eventStartAt ? "Edit" : "Set"}
-              </Button>
+              {!readOnly && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setStartInput(toLocalInput(eventStartAt));
+                    setEditingStart(true);
+                  }}
+                  disabled={isPending}
+                >
+                  <PencilIcon className="mr-1.5 size-4" />
+                  {eventStartAt ? "Edit" : "Set"}
+                </Button>
+              )}
             </div>
           )}
         </div>
       </CardContent>
 
       {/* ---- Schedule / reschedule dialog ---- */}
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open && !readOnly} onOpenChange={setOpen}>
         <DialogTrigger asChild>
           <span className="hidden" aria-hidden />
         </DialogTrigger>

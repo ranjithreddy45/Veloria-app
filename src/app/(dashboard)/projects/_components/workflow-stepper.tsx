@@ -19,11 +19,22 @@ import * as React from "react";
 import { Check, ChevronRight, ListChecks } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 
 export type StepStatus = "complete" | "current" | "upcoming";
-export interface Step { key: string; label: string; status: StepStatus }
+/**
+ * `href` (optional): makes the node + label a link, e.g. "#step-3" to jump to a
+ * section on the same page. Callers that don't pass it render exactly as before.
+ */
+export interface Step { key: string; label: string; status: StepStatus; href?: string }
+
+/** Re-clicking a same-page hash link fires no hashchange; dispatch one so listeners still react. */
+export function rejumpIfSameHash(href: string) {
+  if (typeof window !== "undefined" && href.startsWith("#") && window.location.hash === href) {
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  }
+}
 
 function Node({ step, index, isLast }: { step: Step; index: number; isLast: boolean }) {
   const { status } = step;
@@ -54,15 +65,43 @@ export function WorkflowStepper({
   currentIndex,
   gateMessage,
   className,
+  doneCount,
+  sheetTitle = "Workflow stages",
+  fillMode = "current",
+  footer,
 }: {
   stages: Step[];
   currentIndex: number;
   onReopen?: (targetStageKey: string) => void;
   gateMessage?: string;
   className?: string;
+  /**
+   * Optional: steps done so far. When set, the phone bar fills by done/total and
+   * reads "{done} of {n} done · Next: {current}" (steps there need not be done
+   * in order). Omitted: "Stage {current} of {n}", as before.
+   */
+  doneCount?: number;
+  /** Title of the phone step-list sheet. */
+  sheetTitle?: string;
+  /**
+   * "current" (default): the desktop connector fills up to the current node.
+   * "done": it fills through the unbroken run of complete nodes from the start.
+   */
+  fillMode?: "current" | "done";
+  /** Rendered inside the card after the track / phone bar, before gateMessage. */
+  footer?: React.ReactNode;
 }) {
   const n = stages.length;
-  const fillPct = n > 1 ? (Math.max(0, currentIndex) / (n - 1)) * 100 : 0;
+  const fillIndex =
+    fillMode === "done"
+      ? (() => {
+          let i = -1;
+          while (i + 1 < n && stages[i + 1].status === "complete") i++;
+          return Math.max(0, i);
+        })()
+      : Math.max(0, currentIndex);
+  const fillPct = n > 1 ? (fillIndex / (n - 1)) * 100 : 0;
+  const phonePct = doneCount !== undefined && n > 0 ? (Math.min(Math.max(doneCount, 0), n) / n) * 100 : fillPct;
   const inset = `calc((100% / ${n}) / 2)`;
   const current = stages[currentIndex] ?? stages[stages.length - 1];
 
@@ -70,12 +109,23 @@ export function WorkflowStepper({
   const currentRef = React.useRef<HTMLLIElement>(null);
   React.useEffect(() => {
     // Auto-center the current node when the track is horizontally scrollable.
-    currentRef.current?.scrollIntoView({ inline: "center", block: "nearest" });
+    // Scrolls the track only: scrollIntoView would also scroll the page (e.g.
+    // after a save moves "current", the whole page jumped back to the stepper).
+    const ol = scrollRef.current;
+    const li = currentRef.current;
+    if (ol && li && ol.scrollWidth > ol.clientWidth) ol.scrollTo({ left: li.offsetLeft - (ol.clientWidth - li.offsetWidth) / 2 });
   }, [currentIndex]);
 
   function ariaLabel(s: Step, i: number) {
     return `Stage ${i + 1} of ${n}, ${s.label}, ${s.status}`;
   }
+  // "Step" wording (the lead page, which passes doneCount): a linked stage is
+  // announced once, by its link, not again by its <li>. Other callers keep
+  // today's "Stage …" label on the <li> and no label on the link.
+  const stepWording = doneCount !== undefined;
+  const liLabel = (s: Step, i: number) => (stepWording && s.href ? undefined : ariaLabel(s, i));
+  const linkLabel = (s: Step, i: number) =>
+    stepWording ? `Step ${i + 1} of ${n}, ${s.label}, ${s.status === "complete" ? "done" : s.status}` : undefined;
 
   return (
     <Card className={cn("border-0", className)}>
@@ -100,23 +150,41 @@ export function WorkflowStepper({
               key={s.key}
               ref={i === currentIndex ? currentRef : undefined}
               aria-current={s.status === "current" ? "step" : undefined}
-              aria-label={ariaLabel(s, i)}
+              aria-label={liLabel(s, i)}
               className="relative z-[1] flex snap-node flex-col items-center gap-2"
             >
-              <span
-                className="animate-node-in flex h-7 items-center"
-                style={{ animationDelay: `${i * 30}ms` }}
-              >
-                <Node step={s} index={i} isLast={i === n - 1} />
-              </span>
-              <span
-                className={cn(
-                  "min-h-[2.4em] px-1 text-center text-detail leading-tight",
-                  s.status === "upcoming" ? "font-normal text-muted-foreground" : "font-medium text-foreground",
-                )}
-              >
-                {s.label}
-              </span>
+              {(() => {
+                const body = (
+                  <>
+                    <span
+                      className="animate-node-in flex h-7 items-center"
+                      style={{ animationDelay: `${i * 30}ms` }}
+                    >
+                      <Node step={s} index={i} isLast={i === n - 1} />
+                    </span>
+                    <span
+                      className={cn(
+                        "min-h-[2.4em] px-1 text-center text-detail leading-tight",
+                        s.status === "upcoming" ? "font-normal text-muted-foreground" : "font-medium text-foreground",
+                      )}
+                    >
+                      {s.label}
+                    </span>
+                  </>
+                );
+                return s.href ? (
+                  <a
+                    href={s.href}
+                    onClick={() => rejumpIfSameHash(s.href!)}
+                    aria-label={linkLabel(s, i)}
+                    className="flex flex-col items-center gap-2 rounded-lg outline-none hover:[&>span:last-child]:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
+                    {body}
+                  </a>
+                ) : (
+                  body
+                );
+              })()}
             </li>
           ))}
         </ol>
@@ -127,10 +195,15 @@ export function WorkflowStepper({
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <div className="mb-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out" style={{ width: `${fillPct}%` }} />
+              <div className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out" style={{ width: `${phonePct}%` }} />
             </div>
-            <p className="truncate text-xs font-medium">
-              Stage {Math.min(currentIndex + 1, n)} of {n} · {current?.label}
+            {/* The lead page's longer "… · Next: Handover to Events Team" may take two lines. */}
+            <p className={cn("text-xs font-medium", doneCount === undefined ? "truncate" : "line-clamp-2")}>
+              {doneCount === undefined
+                ? <>Stage {Math.min(currentIndex + 1, n)} of {n} · {current?.label}</>
+                : doneCount >= n
+                  ? `All ${n} steps done`
+                  : `${doneCount} of ${n} done · Next: ${current?.label}`}
             </p>
           </div>
           <Sheet>
@@ -141,13 +214,29 @@ export function WorkflowStepper({
             </SheetTrigger>
             <SheetContent side="bottom" className="max-h-[80vh] overflow-y-auto">
               <SheetHeader>
-                <SheetTitle className="flex items-center gap-2"><ListChecks className="size-4" /> Workflow stages</SheetTitle>
+                <SheetTitle className="flex items-center gap-2"><ListChecks className="size-4" /> {sheetTitle}</SheetTitle>
               </SheetHeader>
               <ol className="space-y-3 px-4 pb-6">
                 {stages.map((s, i) => (
-                  <li key={s.key} aria-current={s.status === "current" ? "step" : undefined} aria-label={ariaLabel(s, i)} className="flex items-center gap-3">
-                    <Node step={s} index={i} isLast={i === n - 1} />
-                    <span className={cn("text-sm", s.status === "upcoming" ? "text-muted-foreground" : "font-medium")}>{s.label}</span>
+                  <li key={s.key} aria-current={s.status === "current" ? "step" : undefined} aria-label={liLabel(s, i)} className="flex items-center gap-3">
+                    {s.href ? (
+                      <SheetClose asChild>
+                        <a
+                          href={s.href}
+                          onClick={() => rejumpIfSameHash(s.href!)}
+                          aria-label={linkLabel(s, i)}
+                          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        >
+                          <Node step={s} index={i} isLast={i === n - 1} />
+                          <span className={cn("text-sm", s.status === "upcoming" ? "text-muted-foreground" : "font-medium")}>{s.label}</span>
+                        </a>
+                      </SheetClose>
+                    ) : (
+                      <>
+                        <Node step={s} index={i} isLast={i === n - 1} />
+                        <span className={cn("text-sm", s.status === "upcoming" ? "text-muted-foreground" : "font-medium")}>{s.label}</span>
+                      </>
+                    )}
                   </li>
                 ))}
               </ol>
@@ -155,6 +244,8 @@ export function WorkflowStepper({
           </Sheet>
         </div>
       </div>
+
+      {footer}
 
       {gateMessage && (
         <div className="mx-4 mb-4 flex items-start gap-2 rounded-lg bg-warning/12 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
