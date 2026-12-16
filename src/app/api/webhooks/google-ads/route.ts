@@ -9,6 +9,7 @@ import { captureLeadFromExternal } from "@/lib/lead-capture";
 import { parseAttributionFromRequest } from "@/lib/attribution";
 import { prisma } from "@/lib/prisma";
 import { fieldValue, LEAD_VALUE_KEYS } from "@/lib/webhook-field";
+import { placementForCampaign } from "@/lib/marketing/gads-campaign-area";
 
 /**
  * POST /api/webhooks/google-ads — Google Ads **lead form extension** webhook.
@@ -26,6 +27,11 @@ import { fieldValue, LEAD_VALUE_KEYS } from "@/lib/webhook-field";
  *   "google_key": "<your key>", "is_test": true,
  *   "user_column_data": [{ "column_id": "FULL_NAME", "string_value": "…" }, …]
  * }
+ *
+ * Every lead form posts here with the SAME key — the shared "Get a Free Venue
+ * Quote" form and the KR Puram "Large Event Quote" form alike. The handler
+ * never filtered on form_id, so a new form needs no code change to be
+ * accepted; what it brings (its campaign, its guest bands) is read per lead.
  *
  * Google requires a 2xx within its timeout, otherwise the lead is retried and
  * eventually dropped. We therefore answer 200 for the validation ping and for
@@ -173,13 +179,22 @@ export async function POST(request: NextRequest) {
     }
     const extraNote = unmappedNote(mapped.unmapped, mapped.timeframe);
 
+    // The form never asks which venue; the campaign already says. Unknown
+    // campaigns (and a test ping's fake id) leave the area to the usual rules.
+    const placement = placementForCampaign(body.campaign_id);
+
     const capture = await captureLeadFromExternal({
       name,
       email: email || undefined,
       phone: phone || undefined,
       eventDate: mapped.eventDate ? mapped.eventDate.toISOString() : undefined,
       guestCount: mapped.guestCount ?? undefined,
+      guestBand: mapped.guestBand
+        ? { band: mapped.guestBand, min: mapped.guestMin, max: mapped.guestMax }
+        : undefined,
       eventType: mapped.eventType ?? undefined,
+      ...(placement?.area ? { area: placement.area, areaSource: "campaign" as const } : {}),
+      ...(placement?.salesTeam ? { salesTeam: placement.salesTeam } : {}),
       source: "google_ads",
       message: isTest
         ? `Google Ads TEST lead (Send test data) — safe to delete.${body.form_id ? ` Form ${String(body.form_id)}.` : ""}`

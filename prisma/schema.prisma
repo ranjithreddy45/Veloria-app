@@ -684,6 +684,12 @@ model Lead {
   eventDate        DateTime?
   eventType        String?
   guestCount       Int?
+  /// The guest-count answer exactly as the customer picked it ("Under 50",
+  /// "800–1,200", "500+"). guestCount keeps the band's lower bound for old
+  /// reports; these keep what it flattened. See src/lib/crm/guest-band.ts.
+  guestBand        String?
+  guestMin         Int?
+  guestMax         Int?
   followUpDate     DateTime?
   lostReason       String?
   // Venue-specific inquiry fields (spec §3.1)

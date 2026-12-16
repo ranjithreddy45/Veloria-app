@@ -1,7 +1,7 @@
 import { scheduleLeadsAssignedNotify } from "@/lib/crm/lead-assigned-notify";
 import { sendLeadWelcomeEmail } from "@/lib/crm/lead-welcome-email";
 import { getDefaultLeadOwnerId } from "@/lib/crm/default-lead-owner";
-import { resolveLeadArea } from "@/lib/crm/areas";
+import { resolveLeadArea, type AreaSource } from "@/lib/crm/areas";
 import { canonicalPhone } from "@/lib/phone";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -18,7 +18,7 @@ import { normalizePhone } from "@/lib/sales/lead-import";
 import { coarseContactWhere, matchesContactKey, phoneDigits } from "@/lib/dedup";
 import { toEnquirySource, eventTypeTag, classifyWebChannel } from "@/lib/enquiry-source";
 import { recordConsent, type ConsentPurpose } from "@/lib/privacy/consent";
-import { teamForEventType } from "@/lib/crm/sales-team";
+import { teamForEventType, type SalesTeamKey } from "@/lib/crm/sales-team";
 
 /**
  * An email is only worth storing if it could plausibly be delivered to. Same
@@ -121,11 +121,25 @@ interface ExternalLeadData {
   eventType?: string;
   eventDate?: string;
   guestCount?: number;
+  /**
+   * The guest answer as the customer picked it ("Under 50", "800–1,200") and
+   * its bounds (null = open-ended). guestCount still carries one number for
+   * old reports; see crm/guest-band.ts.
+   */
+  guestBand?: { band: string; min: number | null; max: number | null };
   estimatedValue?: number; // budget — feeds scoring
   perPlateBudget?: number; // ×guestCount estimates value when no budget given
   venueId?: string; // preferred venue
   /** Where in Bengaluru, if the caller knows it (a key or label from crm/areas). Otherwise read from the form answers. */
   area?: string;
+  /** Recorded as Lead.areaSource when `area` is used (default "given"); "campaign" = from the ad campaign. */
+  areaSource?: AreaSource;
+  /**
+   * The team CRM this lead belongs in, when the caller knows it better than
+   * the event type does (the Corporate Google Ads campaign). Otherwise the
+   * team comes from the event type, as before.
+   */
+  salesTeam?: SalesTeamKey;
   customFields?: Record<string, unknown>;
   /** First-touch marketing attribution (utm/gclid/fbclid/referrer) — best-effort. */
   attribution?: AttributionInput;
@@ -461,7 +475,11 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
           .findUnique({ where: { id: data.venueId }, select: { name: true } })
           .catch(() => null))?.name ?? null)
       : null;
-    const areaInfo = resolveLeadArea({ given: data.area, venueName, text: data.message });
+    const resolvedArea = resolveLeadArea({ given: data.area, venueName, text: data.message });
+    const areaInfo =
+      data.areaSource && resolvedArea.source === "given"
+        ? { area: resolvedArea.area, source: data.areaSource }
+        : resolvedArea;
 
     if (isExistingContact && !data.skipOpenLeadFold) {
       const receivedAt = data.historical?.receivedAt;
@@ -526,6 +544,15 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
                 openLead.eventDate ??
                 (data.eventDate ? new Date(data.eventDate) : undefined),
               guestCount: openLead.guestCount ?? data.guestCount ?? undefined,
+              // The band travels with the count it came from: fill it only
+              // when the open lead had no guest figure at all.
+              ...(openLead.guestCount == null && !openLead.guestBand && data.guestBand
+                ? {
+                    guestBand: data.guestBand.band,
+                    guestMin: data.guestBand.min,
+                    guestMax: data.guestBand.max,
+                  }
+                : {}),
               preferredVenueId: openLead.preferredVenueId ?? data.venueId ?? undefined,
               // Fill a missing area, but never undo a person's choice (incl. clearing it).
               ...(!openLead.area && openLead.areaSource !== "manual" && areaInfo.area
@@ -533,8 +560,8 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
                 : {}),
               // An event type filled in here also sorts the lead into its team,
               // unless a person already placed it.
-              ...(filledEventType && !openLead.salesTeam && !openLead.salesTeamManual
-                ? { salesTeam: teamForEventType(filledEventType) }
+              ...(!openLead.salesTeam && !openLead.salesTeamManual && (data.salesTeam || filledEventType)
+                ? { salesTeam: data.salesTeam ?? teamForEventType(filledEventType) }
                 : {}),
             },
           })
@@ -656,9 +683,12 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
         score,
         eventType: data.eventType || null,
         // The team CRM this enquiry lands in (Unsorted when the type is unknown).
-        salesTeam: teamForEventType(data.eventType),
+        salesTeam: data.salesTeam ?? teamForEventType(data.eventType),
         eventDate: data.eventDate ? new Date(data.eventDate) : null,
         guestCount: data.guestCount || null,
+        guestBand: data.guestBand?.band ?? null,
+        guestMin: data.guestBand?.min ?? null,
+        guestMax: data.guestBand?.max ?? null,
         estimatedValue,
         preferredVenueId: data.venueId || null,
         area: areaInfo.area,

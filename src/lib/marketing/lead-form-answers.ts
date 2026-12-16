@@ -17,6 +17,8 @@
 // Pure — no database, no network.
 // ============================================================
 
+import { parseGuestBand } from "@/lib/crm/guest-band";
+
 export interface RawAnswer {
   /** Google's column_id, Meta's field name, or a question label. */
   key: string;
@@ -26,6 +28,10 @@ export interface RawAnswer {
 export interface MappedAnswers {
   eventDate: Date | null;
   guestCount: number | null;
+  /** The guest answer as given ("Under 50", "800–1,200") and its bounds. */
+  guestBand: string | null;
+  guestMin: number | null;
+  guestMax: number | null;
   eventType: string | null;
   /**
    * "In less than 15 days", "1-3 months", "Date not fixed yet": the date
@@ -103,6 +109,9 @@ export function mapLeadFormAnswers(answers: RawAnswer[]): MappedAnswers {
   const out: MappedAnswers = {
     eventDate: null,
     guestCount: null,
+    guestBand: null,
+    guestMin: null,
+    guestMax: null,
     eventType: null,
     timeframe: null,
     unmapped: [],
@@ -127,9 +136,14 @@ export function mapLeadFormAnswers(answers: RawAnswer[]): MappedAnswers {
     }
 
     if (out.guestCount == null && /(guest|pax|attendee|people|persons|headcount|no_?of|number_?of|capacity)/.test(key)) {
-      const n = parseGuestCount(value);
-      if (n != null) {
-        out.guestCount = n;
+      // Keep the band as answered: "Under 50" and "50-100" used to both
+      // become 50 here. See crm/guest-band.ts for what guestCount holds.
+      const band = parseGuestBand(value);
+      if (band) {
+        out.guestCount = band.count;
+        out.guestBand = band.band;
+        out.guestMin = band.min;
+        out.guestMax = band.max;
         continue;
       }
     }
