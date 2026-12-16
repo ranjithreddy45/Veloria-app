@@ -83,13 +83,13 @@ export default async function LeadsPage({
   // default-50 cutoff, while keeping the payload far lighter than 1000.
   const [result, statsResult, orgStatsResult, testCountResult, unassignedResult, venuesResult, occasionsResult, stranded] =
     await Promise.all([
-      // `?sort=cold` is the follow-up worklist: least-recently-touched first,
-      // never-touched at the very top. Anything else falls through to the
-      // default hot-lead ordering.
+      // Default = the to-do order (lib/crm/lead-worklist). `?sort=cold` is
+      // least-recently-touched first; `?sort=score` the old hot-lead order;
+      // `?sort=recent` newest first.
       getLeads({
         ...filters,
         limit: 50_000,
-        sort: first(sp.sort) === "cold" ? "cold" : undefined,
+        sort: (["cold", "score", "recent"] as const).find((k) => k === first(sp.sort)),
       }),
       getLeadStats(filters),
       // Unscoped count, so an empty "My leads" can tell the truth about whether

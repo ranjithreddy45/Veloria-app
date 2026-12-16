@@ -11,7 +11,6 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
 import { CalendarIcon, Loader2Icon, UserIcon, ClockIcon, MapPinIcon } from "lucide-react";
 import { toast } from "sonner";
 
@@ -32,6 +31,29 @@ import {
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { LEAD_AREAS } from "@/lib/crm/areas";
+import {
+  DEFAULT_FOLLOW_UP_TIME,
+  FOLLOW_UP_TIME_SLOTS,
+  effectiveDue,
+  formatFollowUp,
+  isUntimedFollowUp,
+  istAt,
+  istClock,
+  istDateKeyOf,
+  parseSlot,
+  quickFollowUpDays,
+} from "@/lib/crm/follow-up-time";
+
+/** "2026-12-15" → a local Date for the calendar to highlight. */
+function localDateOf(dateKey: string): Date {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** The day the person clicked on the calendar, as "yyyy-mm-dd". */
+function dateKeyOfLocal(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 const UNASSIGNED = "__unassigned__";
 const NO_AREA = "__no_area__";
@@ -89,6 +111,9 @@ export function LeadInlineFields({
   }
   const [savingAssignee, setSavingAssignee] = React.useState(false);
   const [savingFollowUp, setSavingFollowUp] = React.useState(false);
+  const [followUpOpen, setFollowUpOpen] = React.useState(false);
+  const [draftDay, setDraftDay] = React.useState<string | null>(null);
+  const [draftTime, setDraftTime] = React.useState(DEFAULT_FOLLOW_UP_TIME);
 
   async function saveAssignee(value: string) {
     const next = value === UNASSIGNED ? null : value;
@@ -109,7 +134,24 @@ export function LeadInlineFields({
     }
   }
 
+  // Opening the picker starts from the saved follow-up (or nothing).
+  function openFollowUp(open: boolean) {
+    if (open) {
+      const current = followUpDate ? new Date(followUpDate) : null;
+      setDraftDay(current ? istDateKeyOf(current) : null);
+      if (current && !isUntimedFollowUp(current)) {
+        const { hour, minute } = istClock(current);
+        const slot = `${String(hour).padStart(2, "0")}:${minute < 30 ? "00" : "30"}`;
+        setDraftTime(FOLLOW_UP_TIME_SLOTS.some((t) => t.value === slot) ? slot : DEFAULT_FOLLOW_UP_TIME);
+      } else {
+        setDraftTime(DEFAULT_FOLLOW_UP_TIME);
+      }
+    }
+    setFollowUpOpen(open);
+  }
+
   async function saveFollowUp(date: Date | undefined) {
+    setFollowUpOpen(false);
     setSavingFollowUp(true);
     try {
       const result = await updateLead(leadId, { followUpDate: date ?? null });
@@ -127,6 +169,10 @@ export function LeadInlineFields({
   }
 
   const followUp = followUpDate ? new Date(followUpDate) : undefined;
+  const followUpOverdue = !!followUp && effectiveDue(followUp).getTime() < Date.now();
+  const slot = parseSlot(draftTime);
+  const draftInstant = draftDay && slot ? istAt(draftDay, slot.hour, slot.minute) : null;
+  const draftInPast = !!draftInstant && draftInstant.getTime() < Date.now();
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -176,12 +222,13 @@ export function LeadInlineFields({
         </div>
       </div>
 
-      {/* Follow-up date */}
+      {/* Next follow-up: a date AND a time, in India time. The old picker
+          saved a date only, so "call at 5 PM" could not be recorded. */}
       <div className="flex items-start gap-3">
         <ClockIcon className="text-muted-foreground mt-2 size-4" />
         <div className="min-w-0 flex-1">
           <p className="text-muted-foreground text-xs">Next follow-up</p>
-          <Popover>
+          <Popover open={followUpOpen} onOpenChange={openFollowUp}>
             <PopoverTrigger asChild>
               <Button
                 variant="outline"
@@ -189,7 +236,8 @@ export function LeadInlineFields({
                 disabled={savingFollowUp || !canEdit}
                 className={cn(
                   "mt-1 h-8 w-full justify-start text-left font-normal",
-                  !followUp && "text-muted-foreground"
+                  !followUp && "text-muted-foreground",
+                  followUpOverdue && "border-destructive/50 text-destructive"
                 )}
               >
                 {savingFollowUp ? (
@@ -197,18 +245,72 @@ export function LeadInlineFields({
                 ) : (
                   <CalendarIcon className="mr-2 size-4" />
                 )}
-                {followUp ? format(followUp, "dd MMM yyyy") : "Set a date"}
+                {followUp ? formatFollowUp(followUp) : "Set date and time"}
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="start">
-              <Calendar
-                mode="single"
-                selected={followUp}
-                onSelect={(d) => saveFollowUp(d ?? undefined)}
-              />
-              {followUp && (
-                <div className="border-t p-2">
+              <div className="flex flex-wrap gap-1 border-b p-2">
+                {quickFollowUpDays().map((q) => (
                   <Button
+                    key={q.label}
+                    type="button"
+                    size="sm"
+                    variant={draftDay === q.dateKey ? "default" : "outline"}
+                    className="h-7 px-2 text-xs"
+                    onClick={() => setDraftDay(q.dateKey)}
+                  >
+                    {q.label}
+                  </Button>
+                ))}
+              </div>
+              <Calendar
+                // Re-mount on a new day so the calendar opens on that month
+                // (react-day-picker ignores `selected` when picking the month).
+                key={draftDay ?? "none"}
+                defaultMonth={draftDay ? localDateOf(draftDay) : undefined}
+                mode="single"
+                selected={draftDay ? localDateOf(draftDay) : undefined}
+                onSelect={(d) => d && setDraftDay(dateKeyOfLocal(d))}
+              />
+              <div className="space-y-2 border-t p-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground text-xs">Time*</span>
+                  <Select value={draftTime} onValueChange={setDraftTime}>
+                    <SelectTrigger className="h-8 flex-1" aria-label="Follow-up time">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-64">
+                      {FOLLOW_UP_TIME_SLOTS.map((t) => (
+                        <SelectItem key={t.value} value={t.value}>
+                          {t.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {draftInPast && (
+                  <p className="text-destructive text-xs">That time has already passed. Pick a later time.</p>
+                )}
+                <Button
+                  type="button"
+                  size="sm"
+                  className="w-full"
+                  disabled={!draftDay || draftInPast || savingFollowUp}
+                  onClick={() => {
+                    if (!draftInstant) return;
+                    // The popover may have sat open past the chosen slot.
+                    if (draftInstant.getTime() < Date.now()) {
+                      toast.error("That time has already passed. Pick a later time.");
+                      return;
+                    }
+                    saveFollowUp(draftInstant);
+                  }}
+                >
+                  {draftInstant ? `Save: ${formatFollowUp(draftInstant)}` : "Pick a date"}
+                </Button>
+                {followUp && (
+                  <Button
+                    type="button"
                     variant="ghost"
                     size="sm"
                     className="w-full"
@@ -216,8 +318,8 @@ export function LeadInlineFields({
                   >
                     Clear follow-up
                   </Button>
-                </div>
-              )}
+                )}
+              </div>
             </PopoverContent>
           </Popover>
         </div>

@@ -83,6 +83,8 @@ import { cn } from "@/lib/utils";
 
 export interface LeadWithContact {
   id: string;
+  /** Server-computed to-do position + label (lib/crm/lead-worklist). */
+  nextStep?: { bucket: string; rank: number; label: string; urgent: boolean; key: number };
   title: string;
   status: string;
   source: string;
@@ -585,6 +587,31 @@ const columns: ColumnDef<LeadWithContact>[] = [
     ),
     cell: ({ row }) => <IdentityCell lead={row.original} />,
     minSize: 280,
+  },
+  {
+    // Why this lead sits where it does in the list (the to-do order).
+    id: "nextStep",
+    accessorFn: (row) => (row.nextStep ? row.nextStep.rank * 1e14 + row.nextStep.key : 9e14),
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Next step" />,
+    cell: ({ row }) => {
+      const n = row.original.nextStep;
+      if (!n?.label) return <span className="text-muted-foreground">—</span>;
+      return (
+        <span
+          className={cn(
+            "inline-flex max-w-[220px] items-center rounded-md px-1.5 py-0.5 text-detail font-medium",
+            n.urgent
+              ? "bg-destructive/10 text-destructive"
+              : n.bucket === "OVERDUE"
+                ? "bg-warning/10 text-warning"
+                : "text-muted-foreground"
+          )}
+          title={n.label}
+        >
+          <span className="truncate">{n.label}</span>
+        </span>
+      );
+    },
   },
   {
     accessorKey: "source",
