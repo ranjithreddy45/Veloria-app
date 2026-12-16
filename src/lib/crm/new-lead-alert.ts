@@ -4,6 +4,7 @@ import { LEAD_SOURCE_LABELS } from "@/lib/constants";
 import { reportSystemFailure } from "@/lib/ops-alert";
 import { isPhoneLead } from "@/lib/crm/call-lead";
 import { areaLabel } from "@/lib/crm/areas";
+import { guestLabel } from "@/lib/crm/guest-band";
 
 // ============================================================
 // "A new lead just came in" — one email to a fixed list of people.
@@ -95,6 +96,8 @@ export interface NewLeadAlertData {
   eventType: string | null;
   eventDate: Date | null;
   guestCount: number | null;
+  /** The guest band as answered ("800–1,200"); optional for older callers. */
+  guestBand?: string | null;
   venue: string | null;
   /** Where in Bengaluru, as a label (crm/areas); optional for older callers. */
   area?: string | null;
@@ -113,7 +116,7 @@ export function buildNewLeadAlert(d: NewLeadAlertData): { subject: string; html:
     ["Email", d.email || "—"],
     ["Event", d.eventType || "—"],
     ["Event date", d.eventDate ? IST_DATE.format(d.eventDate) : "—"],
-    ["Guests", d.guestCount ? String(d.guestCount) : "—"],
+    ["Guests", d.guestBand?.replace(/_+/g, " ").trim() || (d.guestCount ? String(d.guestCount) : "—")],
     ["Venue", d.venue || "—"],
     ["Area", d.area || "—"],
     ["Source", sourceLabel],
@@ -186,6 +189,7 @@ export async function sendNewLeadAlert(
         eventType: true,
         eventDate: true,
         guestCount: true,
+        guestBand: true,
         createdAt: true,
         deletedAt: true,
         preferredVenue: { select: { name: true } },
@@ -206,6 +210,7 @@ export async function sendNewLeadAlert(
       eventType: lead.eventType,
       eventDate: lead.eventDate,
       guestCount: lead.guestCount,
+      guestBand: lead.guestBand,
       venue: lead.preferredVenue?.name ?? null,
       area: areaLabel(lead.area),
       assignedTo: lead.assignedTo?.name ?? null,
@@ -362,7 +367,7 @@ export function buildDelayedAlertsDigest(
   const rows = leads
     .map((d) => {
       const src = LEAD_SOURCE_LABELS[d.source] ?? d.source;
-      const what = [d.eventType, d.eventDate ? IST_DATE.format(d.eventDate) : null, d.guestCount ? `${d.guestCount} guests` : null]
+      const what = [d.eventType, d.eventDate ? IST_DATE.format(d.eventDate) : null, guestLabel(d)]
         .filter(Boolean)
         .join(" · ");
       return `<tr>
@@ -407,6 +412,7 @@ async function loadAlertData(leadIds: string[]): Promise<NewLeadAlertData[]> {
       eventType: true,
       eventDate: true,
       guestCount: true,
+      guestBand: true,
       createdAt: true,
       preferredVenue: { select: { name: true } },
       area: true,
@@ -424,6 +430,7 @@ async function loadAlertData(leadIds: string[]): Promise<NewLeadAlertData[]> {
     eventType: lead.eventType,
     eventDate: lead.eventDate,
     guestCount: lead.guestCount,
+    guestBand: lead.guestBand,
     venue: lead.preferredVenue?.name ?? null,
     area: areaLabel(lead.area),
     assignedTo: lead.assignedTo?.name ?? null,

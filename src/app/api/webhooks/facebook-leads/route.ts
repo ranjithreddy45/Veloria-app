@@ -222,6 +222,9 @@ export async function POST(request: NextRequest) {
               phone: leadData.phone || undefined,
               eventDate: mapped.eventDate ? mapped.eventDate.toISOString() : undefined,
               guestCount: mapped.guestCount ?? undefined,
+              guestBand: mapped.guestBand
+                ? { band: mapped.guestBand, min: mapped.guestMin, max: mapped.guestMax }
+                : undefined,
               eventType: mapped.eventType ?? undefined,
               source: "facebook_ads",
               message: `Facebook Lead Ad (ID: ${leadgenId})${extraNote ? ` · ${extraNote}` : ""}`,

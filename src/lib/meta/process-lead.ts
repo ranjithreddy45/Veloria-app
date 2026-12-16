@@ -10,6 +10,7 @@
 // ============================================================
 
 import { captureLeadFromExternal } from "@/lib/lead-capture";
+import { parseGuestBand } from "@/lib/crm/guest-band";
 import { prisma } from "@/lib/prisma";
 
 import {
@@ -164,6 +165,11 @@ export async function processMetaLeadPayload(
     // A band like "50 - 100" becomes its lower bound; the band itself survives
     // in the note, because "50 - 100" and "50" are not the same promise.
     guestCount: mapped.guestCount ?? undefined,
+    // Keep the band as answered alongside the lower bound (crm/guest-band.ts).
+    guestBand: (() => {
+      const b = parseGuestBand(mapped.guestsText);
+      return b ? { band: b.band, min: b.min, max: b.max } : undefined;
+    })(),
     eventType: mapped.eventType ?? undefined,
     eventDate: mapped.eventDate ? mapped.eventDate.toISOString() : undefined,
     venueId: venueId ?? undefined,

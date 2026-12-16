@@ -13,6 +13,7 @@
 //   "venue"  — the lead's preferred venue is in that area
 //   "text"   — the area is named in the enquiry text
 //   "manual" — a person set it on the lead
+//   "campaign" — the Google Ads campaign the lead came from (marketing/gads-campaign-area.ts)
 //   "none"   — looked and found nothing (so the backfill doesn't look again)
 //
 // Plain module (not "use server"): it exports constants and sync helpers.
@@ -45,6 +46,7 @@ export const LEAD_AREAS: readonly LeadArea[] = [
   { key: "HORAMAVU", label: "Horamavu", zone: "EAST", aliases: ["horamavu"] },
   { key: "JP_NAGAR", label: "JP Nagar", zone: "SOUTH", aliases: ["jp nagar", "j p nagar", "j.p. nagar", "j.p nagar", "jpnagar"] },
   { key: "BELLANDUR", label: "Bellandur", zone: "SOUTH_EAST", aliases: ["bellandur", "bellendur", "belandur"] },
+  { key: "HSR_LAYOUT", label: "HSR Layout", zone: "SOUTH_EAST", aliases: ["hsr layout", "hsr"] },
   { key: "HOSA_ROAD", label: "Hosa Road", zone: "SOUTH_EAST", aliases: ["hosa road", "hosaroad", "hosa rd"] },
   { key: "ELECTRONIC_CITY", label: "Electronic City", zone: "SOUTH_EAST", aliases: ["electronic city", "electronics city", "e city", "ecity", "e-city"] },
   { key: "ZONE_NORTH", label: "North (any area)", zone: "NORTH", aliases: [] },
@@ -84,7 +86,7 @@ export function areaLabel(key: string | null | undefined): string | null {
   return key ? BY_KEY.get(key)?.label ?? null : null;
 }
 
-export type AreaSource = "given" | "form" | "venue" | "text" | "manual" | "none";
+export type AreaSource = "given" | "form" | "venue" | "text" | "manual" | "none" | "campaign";
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

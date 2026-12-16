@@ -334,6 +334,13 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                       <p className="numeric text-sm font-medium">
                         {lead.guestCount.toLocaleString("en-IN")}
                       </p>
+                      {/* The band the customer picked on the ad form ("800–1,200"):
+                          the count above is only its lower bound. */}
+                      {lead.guestBand && (
+                        <p className="text-meta text-muted-foreground">
+                          Answered: {lead.guestBand.replace(/_+/g, " ")}
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}

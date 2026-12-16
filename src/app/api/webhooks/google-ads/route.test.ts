@@ -113,3 +113,68 @@ describe("the custom answers", () => {
     expect(captureMock).not.toHaveBeenCalled();
   });
 });
+
+// KR Puram developer brief, 16 Dec 2026.
+describe("the KR Puram Large Event form and campaign placement", () => {
+  const krPuram = (guests: string, extra: Record<string, unknown> = {}) => ({
+    ...payload([
+      { column_id: "FULL_NAME", string_value: "Asha Rao" },
+      { column_id: "PHONE_NUMBER", string_value: "9611360491" },
+      { column_id: "HOW_MANY_GUESTS", string_value: guests },
+    ]),
+    form_id: 987654, // a second form, same key — no allow-list to update
+    campaign_id: 24556926680,
+    ...extra,
+  });
+
+  it("accepts the new form on the existing key and files it under KR Puram with the band as answered", async () => {
+    const res = await POST(post(krPuram("800–1,200")) as never);
+    expect(res.status).toBe(200);
+    const arg = captureMock.mock.calls[0][0];
+    expect(arg.area).toBe("KR_PURAM");
+    expect(arg.areaSource).toBe("campaign");
+    expect(arg.guestBand).toEqual({ band: "800–1,200", min: 800, max: 1200 });
+    expect(arg.guestCount).toBe(800);
+    // Unchanged: the campaign tag other reporting depends on, and the lead id.
+    expect(arg.attribution.campaign).toBe("gads-campaign-24556926680");
+    expect(arg.externalId).toBe("gads:lead-abc");
+  });
+
+  it("stores 1,200+ as open-ended", async () => {
+    await POST(post(krPuram("1,200+")) as never);
+    expect(captureMock.mock.calls[0][0].guestBand).toEqual({ band: "1,200+", min: 1200, max: null });
+  });
+
+  it("files Google's Send-test-data ping under KR Puram too", async () => {
+    await POST(post(krPuram("300–500", { is_test: true })) as never);
+    const arg = captureMock.mock.calls[0][0];
+    expect(arg.name).toBe("[TEST] Asha Rao");
+    expect(arg.area).toBe("KR_PURAM");
+    expect(arg.guestBand.band).toBe("300–500");
+  });
+
+  it("no longer merges Under 50 with 50-100 on the existing form", async () => {
+    await POST(post({ ...krPuram("Under 50"), campaign_id: 24131600619 }) as never);
+    await POST(post({ ...krPuram("50-100"), campaign_id: 24131600619, lead_id: "lead-2" }) as never);
+    const [under, fifty] = captureMock.mock.calls.map((c) => c[0]);
+    expect(under.guestBand).toEqual({ band: "Under 50", min: null, max: 49 });
+    expect(fifty.guestBand).toEqual({ band: "50-100", min: 50, max: 100 });
+    expect(under.guestCount).not.toBe(fifty.guestCount);
+    expect(under.area).toBe("HOSA_ROAD");
+  });
+
+  it("sends the Corporate campaign to the Corporate team with no venue", async () => {
+    await POST(post({ ...krPuram("100-200"), campaign_id: 24339175598 }) as never);
+    const arg = captureMock.mock.calls[0][0];
+    expect(arg.area).toBeUndefined();
+    expect(arg.salesTeam).toBe("CORPORATE");
+  });
+
+  it("leaves an unknown campaign exactly as before", async () => {
+    await POST(post({ ...krPuram("250"), campaign_id: 456 }) as never);
+    const arg = captureMock.mock.calls[0][0];
+    expect(arg.area).toBeUndefined();
+    expect(arg.salesTeam).toBeUndefined();
+    expect(arg.guestCount).toBe(250);
+  });
+});

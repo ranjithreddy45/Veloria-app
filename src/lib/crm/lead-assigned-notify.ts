@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { areaLabel } from "@/lib/crm/areas";
+import { guestLabel } from "@/lib/crm/guest-band";
 import { notifyAwait } from "@/lib/notify";
 import { sendEmail } from "@/lib/email";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
@@ -85,18 +87,24 @@ interface LeadCard {
   eventType: string | null;
   eventDate: Date | null;
   guestCount: number | null;
+  /** Optional so older callers and tests keep compiling. */
+  guestBand?: string | null;
+  area?: string | null;
   name: string;
   phone: string | null;
 }
 
-/** "Priya Sharma · +91 98… · Wedding on 14 Feb 2027 · 250 guests" */
+/** "Priya Sharma · +91 98… · Wedding on 14 Feb 2027 · 800–1,200 guests · KR Puram" */
 export function leadSummary(l: LeadCard): string {
   const parts = [l.name || l.title];
   if (l.phone) parts.push(l.phone);
   if (l.eventType && l.eventDate) parts.push(`${l.eventType} on ${IST_DATE.format(l.eventDate)}`);
   else if (l.eventType) parts.push(l.eventType);
   else if (l.eventDate) parts.push(`event on ${IST_DATE.format(l.eventDate)}`);
-  if (l.guestCount) parts.push(`${l.guestCount} guests`);
+  const guests = guestLabel(l);
+  if (guests) parts.push(guests);
+  const area = areaLabel(l.area);
+  if (area) parts.push(area);
   return parts.join(" · ");
 }
 
@@ -168,6 +176,8 @@ export async function notifyLeadsAssigned(
           eventType: true,
           eventDate: true,
           guestCount: true,
+          guestBand: true,
+          area: true,
           contact: { select: { firstName: true, lastName: true, phone: true } },
         },
       }),
@@ -185,6 +195,8 @@ export async function notifyLeadsAssigned(
       eventType: l.eventType,
       eventDate: l.eventDate,
       guestCount: l.guestCount,
+      guestBand: l.guestBand,
+      area: l.area,
       name: `${l.contact?.firstName ?? ""} ${l.contact?.lastName ?? ""}`.trim(),
       phone: l.contact?.phone ?? null,
     }));
