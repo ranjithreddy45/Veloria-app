@@ -630,8 +630,12 @@ function SidebarMoreTools({
             {sections.map((section) => (
               <Fragment key={section.section}>
                 <DropdownMenuSeparator className="bg-sidebar-border/40" />
-                <DropdownMenuLabel className="text-meta font-semibold uppercase tracking-[0.06em] text-sidebar-foreground/45">
-                  {section.section}
+                <DropdownMenuLabel>
+                  {/* Inner span: DropdownMenuLabel runs its className through
+                      cn(), which drops text-meta next to a colour class. */}
+                  <span className="text-meta font-semibold uppercase tracking-[0.06em] text-sidebar-foreground/45">
+                    {section.section}
+                  </span>
                 </DropdownMenuLabel>
                 {section.items.map((child) => {
                   const isChildActive = pathname === child.href;
@@ -780,6 +784,20 @@ export function AppSidebar() {
   // this role cannot open. Pins still resolve against the FULL filtered menu,
   // so a folded page can be starred back to the top.
   const { main: mainNavigation, more: moreTools } = foldRarelyUsed(filteredNavigation);
+  // Band headers are worked out on the UNFOLDED menu, so a group keeps the
+  // band it always had even when the group that carried the band's label
+  // folded away (e.g. My HR stays under "People" when Recruitment folds).
+  const bandOf = new Map<string, string>();
+  {
+    let band: string | undefined;
+    for (const item of filteredNavigation) {
+      band = SECTIONS[item.href] ?? band;
+      if (band) bandOf.set(item.href, band);
+    }
+  }
+  // On a folded page only "More tools" is highlighted: a main-menu group whose
+  // own href is (or prefixes) that page must not light up as well.
+  const mainPath = isInMoreTools(moreTools, currentPath) ? "" : currentPath;
 
   // ---- Personal workspace: pins ------------------------------------------
   // Pins are stored as bare hrefs and are NEVER rendered directly. They are
@@ -904,17 +922,17 @@ export function AppSidebar() {
               {(() => {
                 const seenSections = new Set<string>();
                 return mainNavigation.map((item) => {
-                  const section = SECTIONS[item.href];
+                  const section = bandOf.get(item.href);
                   const showHeader = !!section && !seenSections.has(section);
                   if (section) seenSections.add(section);
 
                   const node =
                     item.children && item.children.length > 0 ? (
-                      <SidebarCollapsibleItem item={item} pathname={currentPath} onNavigate={handleNavigate} pinFor={pinFor} />
+                      <SidebarCollapsibleItem item={item} pathname={mainPath} onNavigate={handleNavigate} pinFor={pinFor} />
                     ) : (
                       <SidebarNavItem
                         item={item}
-                        isActive={currentPath === item.href || currentPath.startsWith(item.href + "/")}
+                        isActive={mainPath === item.href || mainPath.startsWith(item.href + "/")}
                         onNavigate={handleNavigate}
                         pin={pinFor(item)}
                       />
