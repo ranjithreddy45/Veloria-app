@@ -492,9 +492,26 @@ export async function getLead(id: string) {
             status: true,
             grandTotal: true,
             createdAt: true,
+            // The lead page's 8 steps (src/lib/sales/lead-journey.ts): which
+            // quotation is live, where it is in approval, and what it led to.
+            supersededById: true,
+            approvedAt: true,
+            submittedAt: true,
+            submittedById: true,
+            rejectedReason: true,
+            invoiceId: true,
+            bookingId: true,
+            slotBlockedAt: true,
+            venueId: true,
+            eventDate: true,
+            timeSlot: true,
+            quoteGroupId: true,
+            tierLabel: true,
           },
           orderBy: { createdAt: "desc" },
         },
+        // Step 2 (Requirements) shows the preferred venue by name.
+        preferredVenue: { select: { id: true, name: true } },
       },
     });
 

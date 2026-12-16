@@ -19,11 +19,22 @@ import * as React from "react";
 import { Check, ChevronRight, ListChecks } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 
 export type StepStatus = "complete" | "current" | "upcoming";
-export interface Step { key: string; label: string; status: StepStatus }
+/**
+ * `href` (optional): makes the node + label a link, e.g. "#step-3" to jump to a
+ * section on the same page. Callers that don't pass it render exactly as before.
+ */
+export interface Step { key: string; label: string; status: StepStatus; href?: string }
+
+/** Re-clicking a same-page hash link fires no hashchange; dispatch one so listeners still react. */
+function rejumpIfSameHash(href: string) {
+  if (typeof window !== "undefined" && href.startsWith("#") && window.location.hash === href) {
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  }
+}
 
 function Node({ step, index, isLast }: { step: Step; index: number; isLast: boolean }) {
   const { status } = step;
@@ -103,20 +114,37 @@ export function WorkflowStepper({
               aria-label={ariaLabel(s, i)}
               className="relative z-[1] flex snap-node flex-col items-center gap-2"
             >
-              <span
-                className="animate-node-in flex h-7 items-center"
-                style={{ animationDelay: `${i * 30}ms` }}
-              >
-                <Node step={s} index={i} isLast={i === n - 1} />
-              </span>
-              <span
-                className={cn(
-                  "min-h-[2.4em] px-1 text-center text-detail leading-tight",
-                  s.status === "upcoming" ? "font-normal text-muted-foreground" : "font-medium text-foreground",
-                )}
-              >
-                {s.label}
-              </span>
+              {(() => {
+                const body = (
+                  <>
+                    <span
+                      className="animate-node-in flex h-7 items-center"
+                      style={{ animationDelay: `${i * 30}ms` }}
+                    >
+                      <Node step={s} index={i} isLast={i === n - 1} />
+                    </span>
+                    <span
+                      className={cn(
+                        "min-h-[2.4em] px-1 text-center text-detail leading-tight",
+                        s.status === "upcoming" ? "font-normal text-muted-foreground" : "font-medium text-foreground",
+                      )}
+                    >
+                      {s.label}
+                    </span>
+                  </>
+                );
+                return s.href ? (
+                  <a
+                    href={s.href}
+                    onClick={() => rejumpIfSameHash(s.href!)}
+                    className="flex flex-col items-center gap-2 rounded-lg outline-none hover:[&>span:last-child]:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
+                    {body}
+                  </a>
+                ) : (
+                  body
+                );
+              })()}
             </li>
           ))}
         </ol>
@@ -146,8 +174,23 @@ export function WorkflowStepper({
               <ol className="space-y-3 px-4 pb-6">
                 {stages.map((s, i) => (
                   <li key={s.key} aria-current={s.status === "current" ? "step" : undefined} aria-label={ariaLabel(s, i)} className="flex items-center gap-3">
-                    <Node step={s} index={i} isLast={i === n - 1} />
-                    <span className={cn("text-sm", s.status === "upcoming" ? "text-muted-foreground" : "font-medium")}>{s.label}</span>
+                    {s.href ? (
+                      <SheetClose asChild>
+                        <a
+                          href={s.href}
+                          onClick={() => rejumpIfSameHash(s.href!)}
+                          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        >
+                          <Node step={s} index={i} isLast={i === n - 1} />
+                          <span className={cn("text-sm", s.status === "upcoming" ? "text-muted-foreground" : "font-medium")}>{s.label}</span>
+                        </a>
+                      </SheetClose>
+                    ) : (
+                      <>
+                        <Node step={s} index={i} isLast={i === n - 1} />
+                        <span className={cn("text-sm", s.status === "upcoming" ? "text-muted-foreground" : "font-medium")}>{s.label}</span>
+                      </>
+                    )}
                   </li>
                 ))}
               </ol>
