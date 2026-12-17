@@ -129,6 +129,8 @@ interface QuoteRow {
     pincode?: string | null;
   } | null;
   venue?: { id: string; name: string } | null;
+  /** An outside venue typed by hand (only when there is no venue). */
+  customVenueName?: string | null;
   transitions?: { id: string; fromStatus: string | null; toStatus: string; note: string | null; createdAt: string; actor?: { name: string | null } | null }[];
 }
 
@@ -221,6 +223,8 @@ export function QuotationDetail({
       meta: {
         leadId: quote.lead?.id ?? null,
         venueId: quote.venue?.id ?? null,
+        // Without this the editor starts empty and the next save clears the name.
+        customVenueName: quote.venue?.id ? null : quote.customVenueName ?? null,
         contactId: quote.contact?.id ?? null,
         clientName: quote.clientName ?? undefined,
         clientPhone: quote.clientPhone ?? undefined,
@@ -432,7 +436,13 @@ export function QuotationDetail({
               <Detail label="Occasion" value={quote.occasion || "—"} />
               <Detail label="Event Date" value={quote.eventDate ? formatDate(quote.eventDate) : "—"} numeric />
               <Detail label="Time Slot" value={quote.timeSlot || "—"} />
-              <Detail label="Hall" value={quote.venue?.name || "—"} />
+              <Detail
+                label="Hall"
+                value={
+                  quote.venue?.name ||
+                  (quote.customVenueName ? `${quote.customVenueName} (outside venue)` : "—")
+                }
+              />
               <Detail label="Guests" value={String(quote.guestCount || "—")} numeric />
             </div>
 
@@ -504,6 +514,7 @@ export function QuotationDetail({
               advancePaid={advancePaid}
               reducedAdvancePaid={reducedAdvancePaid}
               mayUseReducedAdvance={mayUseReducedAdvance}
+              outsideVenueName={!quote.venue?.id ? quote.customVenueName ?? null : null}
             />
           )}
           <Card>

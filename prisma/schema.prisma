@@ -5746,6 +5746,11 @@ model SalesQuotation {
   contact     Contact? @relation(fields: [contactId], references: [id])
   venueId     String?
   venue       Venue?   @relation("SalesQuotationVenue", fields: [venueId], references: [id])
+  /// A venue typed by hand because it is not one of ours (an outside hall or
+  /// hotel we arrange). Only ever set when venueId is null — the server keeps
+  /// the two exclusive. Such a quote has no slot to block and must carry a GST
+  /// rate chosen by the rep (lib/sales/custom-venue.ts).
+  customVenueName String?
 
   /// Which slab produced taxAmount. Nullable because historical quotes predate
   /// slabs entirely, and because a quote for a property with several slabs is

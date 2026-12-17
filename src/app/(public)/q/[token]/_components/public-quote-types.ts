@@ -98,4 +98,6 @@ export interface PublicQuoteView {
    * block, so online payment is off and the customer is asked to contact us.
    */
   needsDateConfirmation?: boolean;
+  /** The event is at an outside venue (not one of our halls): no online advance. */
+  outsideVenue?: boolean;
 }

@@ -437,3 +437,43 @@ describe("quotationResultFor — which breakdown a quotation shows", () => {
     expect(quotationResultFor({ status: "APPROVED", outputsJson: null, inputsJson: base }).lineDiscountsTotal).toBe(0);
   });
 });
+
+describe("custom items (customLines with unit price × qty)", () => {
+  const base = { guestCount: 100, foodMode: "HALL_ONLY" as const, hallRate: 10000, hallHours: 4 };
+  it("prices unit × qty, ignoring the amount the browser sent", () => {
+    const r = computeQuotation({
+      ...base,
+      customLines: [{ label: "Live band", unitPrice: 25000, qty: 2, amount: 1 }],
+    });
+    const line = r.lines.find((l) => l.particulars === "Live band");
+    expect(line?.amount).toBe(50000);
+    expect(line?.plan).toBe("₹25000 × 2");
+  });
+  it("older amount-only lines keep working", () => {
+    const r = computeQuotation({ ...base, customLines: [{ label: "Misc", amount: 1500 }] });
+    expect(r.lines.find((l) => l.particulars === "Misc")?.amount).toBe(1500);
+  });
+  it("unnamed or zero lines are skipped", () => {
+    const r = computeQuotation({
+      ...base,
+      customLines: [
+        { label: "  ", unitPrice: 100, qty: 1, amount: 0 },
+        { label: "Free", unitPrice: 0, qty: 3, amount: 0 },
+      ],
+    });
+    expect(r.lines.some((l) => l.particulars === "Free")).toBe(false);
+    expect(r.lines).toHaveLength(1);
+  });
+  it("validation: name, price above 0, qty at least 1, limits", () => {
+    const errs = (c: object) =>
+      validateQuotationInput({ ...base, customLines: [c as never] });
+    expect(errs({ label: "Band", unitPrice: 1000, qty: 1, amount: 0 })).toEqual([]);
+    expect(errs({ label: "", unitPrice: 1000, qty: 1, amount: 0 }).join(" ")).toMatch(/name/);
+    expect(errs({ label: "Band", unitPrice: 0, qty: 1, amount: 0 }).join(" ")).toMatch(/price above/);
+    expect(errs({ label: "Band", unitPrice: -5, qty: 1, amount: 0 }).join(" ")).toMatch(/price above/);
+    expect(errs({ label: "Band", unitPrice: 1000, qty: 0, amount: 0 }).join(" ")).toMatch(/quantity/);
+    expect(errs({ label: "Band", unitPrice: 2e8, qty: 1, amount: 0 }).join(" ")).toMatch(/too high/);
+    const many = Array.from({ length: 21 }, (_, i) => ({ label: `x${i}`, unitPrice: 1, qty: 1, amount: 0 }));
+    expect(validateQuotationInput({ ...base, customLines: many }).join(" ")).toMatch(/at most 20/);
+  });
+});

@@ -16,6 +16,10 @@ import {
   type PackageLine,
   type PackageDiscountType,
   type QuotePackageOption,
+  type CustomLine,
+  customLineAmount,
+  MAX_CUSTOM_LINES,
+  MAX_CUSTOM_LINE_LABEL,
 } from "@/lib/sales/quotation-calc";
 import {
   createSalesQuotation,
@@ -26,6 +30,11 @@ import type { QuotationMeta } from "@/lib/sales/quote-pricing";
 import { getQuotePackageOptions } from "@/actions/quote-packages.actions";
 import { reviseSalesQuotation } from "@/actions/quote-revision.actions";
 import { MIN_REVISION_REASON_LENGTH } from "@/lib/sales/quote-revision";
+import {
+  CUSTOM_VENUE_GST_OPTIONS,
+  CUSTOM_VENUE_MAX_LENGTH,
+  validCustomVenueTaxRate,
+} from "@/lib/sales/custom-venue";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,6 +55,8 @@ import {
 
 const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 const NONE = "__none__";
+/** Hall / Venue option: an outside venue typed by hand. */
+const CUSTOM_VENUE = "__custom_venue__";
 
 let _rowSeq = 0;
 function rowId(): string {
@@ -126,6 +137,14 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
   // ---- Customer / context ----
   const [leadId, setLeadId] = useState(initial?.meta.leadId ?? "");
   const [venueId, setVenueId] = useState(initial?.meta.venueId ?? "");
+  // An outside venue (not one of ours): a typed name and a GST rate the rep picks.
+  const startsOutside = !initial?.meta.venueId && !!initial?.meta.customVenueName;
+  const [outsideVenue, setOutsideVenue] = useState(startsOutside);
+  const [customVenueName, setCustomVenueName] = useState(initial?.meta.customVenueName ?? "");
+  const [customTaxRate, setCustomTaxRate] = useState<string>(() => {
+    const r = startsOutside ? validCustomVenueTaxRate(initial?.input.taxRate) : null;
+    return r != null ? String(r) : "";
+  });
   // Which of the property's GST rates this quote uses. Empty = let the property
   // decide, which is exactly what happens when it has one rate or a default.
   const [taxSlabId, setTaxSlabId] = useState(initial?.meta.taxSlabId ?? "");
@@ -209,6 +228,29 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
     return Array.from(map.entries());
   }, [pkgOptions]);
   const optById = useMemo(() => new Map(pkgOptions.map((o) => [o.id, o])), [pkgOptions]);
+
+  // Custom items: anything not in the catalogue, priced by Sales (unit × qty).
+  // Older stored lines with only an amount open as 1 × that amount.
+  const [customLines, setCustomLines] = useState<CustomLine[]>(() =>
+    (initial?.input.customLines ?? []).map((c) => ({
+      id: c.id ?? rowId(),
+      label: c.label ?? "",
+      unitPrice: c.unitPrice ?? (c.qty == null ? c.amount : 0),
+      qty: c.qty ?? 1,
+      amount: c.amount ?? 0,
+    }))
+  );
+  function addCustomLine() {
+    setCustomLines((prev) =>
+      prev.length >= MAX_CUSTOM_LINES ? prev : [...prev, { id: rowId(), label: "", unitPrice: 0, qty: 1, amount: 0 }]
+    );
+  }
+  function patchCustomLine(id: string, patch: Partial<CustomLine>) {
+    setCustomLines((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  }
+  function removeCustomLine(id: string) {
+    setCustomLines((prev) => prev.filter((c) => c.id !== id));
+  }
 
   function addPackageLine() {
     setPackageLines((prev) => [
@@ -296,11 +338,19 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
           discountType: p.discountType,
           discountValue: p.discountValue,
         })),
+      // Custom items with a name reach the engine; it prices them unit × qty.
+      customLines: customLines
+        .filter((c) => c.label.trim())
+        .map((c) => {
+          const unitPrice = Number.isFinite(c.unitPrice) ? (c.unitPrice as number) : 0;
+          const qty = Math.max(0, Math.floor(c.qty || 0));
+          return { id: c.id, label: c.label.trim(), unitPrice, qty, amount: customLineAmount({ amount: 0, unitPrice, qty }) };
+        }),
       discountPct: discountPct ? num(discountPct) : undefined,
     }),
     [
       guestCount, foodMode, hallRate, hallHours, foodPackageId, foodOverride, decorId, activityIds, cakeId, cakeKg,
-      photographyId, photoCustom, drinksPerPerson, rooms, roomCharge, packageLines, discountPct, pkgLoaded, optById,
+      photographyId, photoCustom, drinksPerPerson, rooms, roomCharge, packageLines, customLines, discountPct, pkgLoaded, optById,
     ]
   );
 
@@ -322,12 +372,16 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
     frozenTaxRate != null &&
     venueId === (initial?.meta.venueId ?? "") &&
     taxSlabId === (initial?.meta.taxSlabId ?? "");
-  const mustPickRate = !keepFrozenTax && venueRates.length > 1 && !chosenRate;
-  const effectiveTaxRate = keepFrozenTax
-    ? frozenTaxRate
-    : chosenRate
-      ? slabTotal(chosenRate) / 100
-      : undefined;
+  const outsideRate = outsideVenue ? validCustomVenueTaxRate(customTaxRate) : null;
+  const mustPickOutsideRate = outsideVenue && outsideRate == null;
+  const mustPickRate = !outsideVenue && !keepFrozenTax && venueRates.length > 1 && !chosenRate;
+  const effectiveTaxRate = outsideVenue
+    ? outsideRate ?? undefined
+    : keepFrozenTax
+      ? frozenTaxRate
+      : chosenRate
+        ? slabTotal(chosenRate) / 100
+        : undefined;
 
   const result = useMemo(
     () => computeQuotation(effectiveTaxRate != null ? { ...input, taxRate: effectiveTaxRate } : input),
@@ -348,8 +402,16 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
   const meta: QuotationMeta = {
     clientName, clientPhone, clientEmail, clientAddress, occasion,
     eventDate: eventDate || null, timeSlot, notes,
-    leadId: leadId || null, venueId: venueId || null,
-    taxSlabId: keepFrozenTax ? initial?.meta.taxSlabId ?? null : chosenRate?.id ?? null,
+    leadId: leadId || null,
+    venueId: outsideVenue ? null : venueId || null,
+    // Explicit null when it is one of our halls, so the server clears the name.
+    customVenueName: outsideVenue ? customVenueName.trim() || null : null,
+    customTaxRate: outsideVenue ? outsideRate : null,
+    taxSlabId: outsideVenue
+      ? null
+      : keepFrozenTax
+        ? initial?.meta.taxSlabId ?? null
+        : chosenRate?.id ?? null,
     contactId: leads.find((l) => l.id === leadId)?.contactId ?? null,
   };
 
@@ -365,8 +427,23 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
     }
   }
 
+  /** The outside-venue fields are complete enough to save (and, if asked, to submit). */
+  function outsideVenueReady(submitting: boolean): boolean {
+    if (!outsideVenue) return true;
+    if (!customVenueName.trim()) {
+      toast.error("Type the outside venue's name, or pick one of our halls.");
+      return false;
+    }
+    if (submitting && outsideRate == null) {
+      toast.error("Choose the GST rate for the outside venue.");
+      return false;
+    }
+    return true;
+  }
+
   async function saveRevision() {
     if (!initial?.id) return;
+    if (!outsideVenueReady(true)) return;
     const why = reason.trim();
     if (why.length < MIN_REVISION_REASON_LENGTH) {
       toast.error("Write a short reason for the change before saving.");
@@ -401,6 +478,7 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
   }
 
   async function save(submit: boolean) {
+    if (!outsideVenueReady(submit)) return;
     setSaving(true);
     try {
       let id = initial?.id;
@@ -455,15 +533,44 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
             </div>
             <div className={field}>
               <Label>Hall / Venue{placementLocked && <Lock className="ml-1 inline size-3 text-muted-foreground" />}</Label>
-              <Select value={venueId || NONE} onValueChange={(v) => setVenueId(v === NONE ? "" : v)} disabled={placementLocked}>
+              <Select
+                value={outsideVenue ? CUSTOM_VENUE : venueId || NONE}
+                onValueChange={(v) => {
+                  if (v === CUSTOM_VENUE) {
+                    setOutsideVenue(true);
+                    setVenueId("");
+                    return;
+                  }
+                  setOutsideVenue(false);
+                  setVenueId(v === NONE ? "" : v);
+                }}
+                disabled={placementLocked}
+              >
                 <SelectTrigger><SelectValue placeholder="Select venue" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>—</SelectItem>
                   {venues.map((v) => (
                     <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>
                   ))}
+                  <SelectItem value={CUSTOM_VENUE}>Other venue (type the name)…</SelectItem>
                 </SelectContent>
               </Select>
+              {outsideVenue && (
+                <>
+                  <Input
+                    value={customVenueName}
+                    onChange={(e) => setCustomVenueName(e.target.value)}
+                    maxLength={CUSTOM_VENUE_MAX_LENGTH}
+                    placeholder="Venue name, e.g. Taj West End, Race Course Road"
+                    aria-label="Outside venue name"
+                    disabled={placementLocked}
+                    autoFocus={!startsOutside}
+                  />
+                  <p className="text-meta text-muted-foreground">
+                    Not one of our halls. It shows on the quote and PDF; there is no slot of ours to block.
+                  </p>
+                </>
+              )}
               {selectedVenue?.inHouseCateringRequired && (
                 <p className="rounded-md bg-amber-50 px-2.5 py-1.5 text-meta text-amber-800 ring-1 ring-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-800/50">
                   In-house catering required at this hall.{" "}
@@ -476,7 +583,33 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
                 applies itself; several have to be chosen, because a quote sent
                 at the wrong rate is a number the customer has already agreed
                 to. Properties with none keep the planner's 5%. */}
-            {venueRates.length > 0 && (
+            {outsideVenue && (
+              <div className={field}>
+                <Label>
+                  GST rate
+                  {mustPickOutsideRate && <span className="text-destructive"> *</span>}
+                </Label>
+                <Select value={outsideRate != null ? String(outsideRate) : NONE} onValueChange={(v) => setCustomTaxRate(v === NONE ? "" : v)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Choose the GST rate" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>—</SelectItem>
+                    {CUSTOM_VENUE_GST_OPTIONS.map((o) => (
+                      <SelectItem key={o.rate} value={String(o.rate)}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className={mustPickOutsideRate ? "text-destructive text-meta" : "text-muted-foreground text-meta"}>
+                  {mustPickOutsideRate
+                    ? "Choose the rate before sending for approval. Hall rent and 4-/5-star hotels are 18%."
+                    : "Chosen for this outside venue. Hall rent and 4-/5-star hotels are 18%."}
+                </p>
+              </div>
+            )}
+            {!outsideVenue && venueRates.length > 0 && (
               <div className={field}>
                 <Label>
                   GST rate
@@ -732,15 +865,27 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
         <Card>
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <CardTitle className="text-base">Vendor Packages</CardTitle>
-            <Button type="button" variant="outline" size="sm" onClick={addPackageLine}>
-              <Plus className="h-4 w-4" /> Add package
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={addPackageLine}>
+                <Plus className="h-4 w-4" /> Add package
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={addCustomLine}
+                disabled={customLines.length >= MAX_CUSTOM_LINES}
+              >
+                <Plus className="h-4 w-4" /> Add custom item
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
             {packageLines.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
+              customLines.length > 0 ? null : <p className="text-sm text-muted-foreground">
                 Add vendor packages (catering, decor, photography…) as separate priced lines.
-                You can add several — including more than one from the same category.
+                You can add several — including more than one from the same category. For anything
+                not in the catalogue, use Add custom item.
               </p>
             ) : (
               packageLines.map((line) => {
@@ -901,6 +1046,77 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
                   </div>
                 );
               })
+            )}
+
+            {customLines.length > 0 && (
+              <div className="space-y-3">
+                <p className="text-sm font-medium">
+                  Custom items <span className="font-normal text-muted-foreground">· not in the catalogue, priced by you</span>
+                </p>
+                {customLines.map((c) => {
+                  const unit = Number.isFinite(c.unitPrice) ? (c.unitPrice as number) : 0;
+                  const qty = Math.max(0, Math.floor(c.qty || 0));
+                  const total = customLineAmount({ amount: 0, unitPrice: unit, qty });
+                  return (
+                    <div key={c.id} className="space-y-3 rounded-xl border border-dashed p-3.5">
+                      <div className="flex items-start gap-2">
+                        <div className="flex-1 space-y-1.5">
+                          <Label>Item name</Label>
+                          <Input
+                            value={c.label}
+                            maxLength={MAX_CUSTOM_LINE_LABEL}
+                            onChange={(e) => patchCustomLine(c.id!, { label: e.target.value })}
+                            placeholder="e.g. Live band, Magic show, Extra LED wall"
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="mt-6 text-destructive hover:text-destructive"
+                          onClick={() => removeCustomLine(c.id!)}
+                          aria-label="Remove custom item"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <div className="space-y-1.5">
+                          <Label>Price (₹/unit)</Label>
+                          <Input
+                            type="number"
+                            min={0}
+                            value={c.unitPrice ? String(c.unitPrice) : ""}
+                            onChange={(e) => patchCustomLine(c.id!, { unitPrice: num(e.target.value) })}
+                            placeholder="0"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>Qty</Label>
+                          <Input
+                            type="number"
+                            min={1}
+                            value={c.qty ? String(c.qty) : ""}
+                            onChange={(e) => patchCustomLine(c.id!, { qty: num(e.target.value) })}
+                            placeholder="1"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>Line total</Label>
+                          <p className="numeric flex h-9 items-center text-sm font-semibold">{inr(total)}</p>
+                        </div>
+                      </div>
+                      {c.label.trim() && total <= 0 && (
+                        <p className="text-xs text-destructive">Add a price and quantity — this item isn&apos;t counted yet.</p>
+                      )}
+                    </div>
+                  );
+                })}
+                <p className="text-xs text-muted-foreground">
+                  Custom items go through the normal approval and show on the quote, PDF and invoice. No vendor
+                  payment is raised for them automatically.
+                </p>
+              </div>
             )}
           </CardContent>
         </Card>

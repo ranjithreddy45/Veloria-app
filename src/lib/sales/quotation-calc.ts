@@ -203,8 +203,11 @@ export interface QuotationInput {
   drinksPerPerson?: number;
   rooms?: number;
   roomCharge?: number;
-  // Free-form extra lines (anything not in the catalog).
-  customLines?: { label: string; amount: number }[];
+  // Free-form extra lines (anything not in the catalog) — the quote editor's
+  // "Add custom item". With unitPrice + qty the amount is unitPrice × qty
+  // (worked out here, never taken from the browser); without them (older
+  // callers) the amount is used as given.
+  customLines?: CustomLine[];
   // Vendor-package line items (repeatable, multiple per category allowed).
   // Each nets its own per-line discount; the net amounts add into the subtotal
   // BEFORE the global discountPct + tax. Empty/undefined = byte-identical today.
@@ -215,6 +218,33 @@ export interface QuotationInput {
   // or out of range falls back to QUOTE_TAX_RATE, so every existing caller and
   // every stored input keeps the number it had.
   taxRate?: number;
+}
+
+/** A line Sales type by hand: an item not in the catalogue. */
+export interface CustomLine {
+  /** Client-side row id (stable key for the editor list); optional. */
+  id?: string;
+  label: string;
+  amount: number;
+  /** ₹ per unit. With qty, decides the amount. */
+  unitPrice?: number;
+  qty?: number;
+}
+
+/** Most custom items one quote may carry, and the limits on each. */
+export const MAX_CUSTOM_LINES = 20;
+export const MAX_CUSTOM_LINE_LABEL = 120;
+export const MAX_CUSTOM_LINE_UNIT_PRICE = 1_00_00_000; // ₹1 crore per unit
+export const MAX_CUSTOM_LINE_QTY = 100_000;
+
+/** The amount a custom line comes to: unit × whole qty when both are given. */
+export function customLineAmount(c: Pick<CustomLine, "amount" | "unitPrice" | "qty">): number {
+  if (c.unitPrice != null || c.qty != null) {
+    const unit = Number.isFinite(c.unitPrice) ? Math.max(0, c.unitPrice as number) : 0;
+    const qty = Number.isFinite(c.qty) ? Math.max(0, Math.floor(c.qty as number)) : 0;
+    return r2(unit * qty);
+  }
+  return Number.isFinite(c.amount) ? r2(c.amount) : 0;
 }
 
 // ---- Output ----
@@ -502,9 +532,16 @@ export function computeQuotation(
 
   // Free-form custom lines
   for (const c of input.customLines ?? []) {
-    if (c.label?.trim() && Number.isFinite(c.amount) && c.amount !== 0) {
-      lines.push({ sl: ++sl, particulars: c.label.trim(), plan: "—", amount: r2(c.amount) });
-    }
+    if (!c || !c.label?.trim()) continue;
+    const amount = customLineAmount(c);
+    if (amount === 0) continue;
+    const priced = c.unitPrice != null || c.qty != null;
+    lines.push({
+      sl: ++sl,
+      particulars: c.label.trim(),
+      plan: priced ? `₹${r2(Math.max(0, c.unitPrice ?? 0))} × ${Math.max(0, Math.floor(c.qty ?? 0))}` : "—",
+      amount,
+    });
   }
 
   // Vendor-package lines (repeatable, multiple-per-category). Each nets its own
@@ -607,8 +644,26 @@ export function validateQuotationInput(i: Partial<QuotationInput>): string[] {
   nonNeg(i.rooms, "Room count");
   nonNeg(i.roomCharge, "Room charge");
   nonNeg(i.photographyCustomAmount, "Photography amount");
+  if ((i.customLines?.length ?? 0) > MAX_CUSTOM_LINES)
+    errs.push(`A quotation can have at most ${MAX_CUSTOM_LINES} custom items.`);
   for (const c of i.customLines ?? []) {
-    if (!Number.isFinite(c.amount) || c.amount < 0) errs.push(`Line "${c.label || "custom"}" amount cannot be negative.`);
+    const label = (c?.label ?? "").trim();
+    const name = label || "custom item";
+    if (label.length > MAX_CUSTOM_LINE_LABEL)
+      errs.push(`Custom item "${label.slice(0, 30)}…" — keep the name under ${MAX_CUSTOM_LINE_LABEL} characters.`);
+    if (c?.unitPrice != null || c?.qty != null) {
+      if (!label) errs.push("Give every custom item a name.");
+      if (!Number.isFinite(c.unitPrice) || (c.unitPrice as number) <= 0)
+        errs.push(`Custom item "${name}" needs a price above ₹0.`);
+      else if ((c.unitPrice as number) > MAX_CUSTOM_LINE_UNIT_PRICE)
+        errs.push(`Custom item "${name}" price looks too high — check it.`);
+      if (!Number.isFinite(c.qty) || Math.floor(c.qty as number) < 1)
+        errs.push(`Custom item "${name}" quantity must be at least 1.`);
+      else if ((c.qty as number) > MAX_CUSTOM_LINE_QTY)
+        errs.push(`Custom item "${name}" quantity looks too high — check it.`);
+    } else if (!Number.isFinite(c?.amount) || c.amount < 0) {
+      errs.push(`Line "${name}" amount cannot be negative.`);
+    }
   }
   // Vendor-package lines: qty (≥ minPax), non-negative unit price, and a
   // per-line discount within self-consistent bounds. The package's DB-authoritative

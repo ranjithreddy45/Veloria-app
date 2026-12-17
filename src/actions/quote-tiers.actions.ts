@@ -156,6 +156,8 @@ export async function createTierGroup(
       leadId: true,
       contactId: true,
       venueId: true,
+      customVenueName: true,
+      inputsJson: true,
       notes: true,
       tierLabel: true,
       supersededById: true,
@@ -213,6 +215,14 @@ export async function createTierGroup(
         leadId: base.leadId ?? undefined,
         contactId: base.contactId ?? undefined,
         venueId: base.venueId ?? undefined,
+        // An outside venue: every tier keeps its name and the GST rate chosen
+        // on the original (the server ignores a rate sent with the tier input).
+        ...(!base.venueId && base.customVenueName
+          ? {
+              customVenueName: base.customVenueName,
+              customTaxRate: (base.inputsJson as { taxRate?: number } | null)?.taxRate ?? null,
+            }
+          : {}),
       };
       const created = await createSalesQuotation(t.input, meta);
       if (!created.success) return { success: false, error: created.error };

@@ -162,10 +162,20 @@ export async function getPublicQuoteForPay(token: string): Promise<Result<Public
     let guestCount: number | null = null;
     let result: QuotationResult | null = null;
     let notes: string | null = null;
+    // An outside venue typed on the quote (customer-facing, safe to show).
+    let outsideVenueName: string | null = null;
     if (link.primaryQuotationId) {
       const q = await prisma.salesQuotation.findUnique({
         where: { id: link.primaryQuotationId },
-        select: { guestCount: true, inputsJson: true, outputsJson: true, bookingId: true, notes: true },
+        select: {
+          guestCount: true,
+          inputsJson: true,
+          outputsJson: true,
+          bookingId: true,
+          notes: true,
+          venueId: true,
+          customVenueName: true,
+        },
       });
       if (q) {
         result = resolveQuotationResult(q as PrimaryQuotationForView);
@@ -175,6 +185,7 @@ export async function getPublicQuoteForPay(token: string): Promise<Result<Public
         guestCount = q.guestCount ?? null;
         // Rep's customer-facing notes/details — surfaced on the public quote.
         notes = q.notes?.trim() || null;
+        if (!q.venueId && !link.venueId) outsideVenueName = q.customVenueName?.trim() || null;
       }
     }
 
@@ -188,6 +199,7 @@ export async function getPublicQuoteForPay(token: string): Promise<Result<Public
       });
       venueName = v?.name ?? null;
     }
+    if (!venueName && outsideVenueName) venueName = outsideVenueName;
     // Prefer the actual first installment amount when an invoice already exists.
     if (link.payInvoiceId && link.payInvoiceId !== "__pending__") {
       const fromInvoice = await computeAdvanceAmount(link.payInvoiceId);
@@ -268,6 +280,7 @@ export async function getPublicQuoteForPay(token: string): Promise<Result<Public
           venueName,
           notes,
           needsDateConfirmation: !link.venueId || !link.eventDate,
+          outsideVenue: !!outsideVenueName,
         },
       };
     }
@@ -312,6 +325,7 @@ export async function getPublicQuoteForPay(token: string): Promise<Result<Public
         venueName,
         notes,
         needsDateConfirmation: !link.venueId || !link.eventDate,
+        outsideVenue: !!outsideVenueName,
       },
     };
   } catch (e) {
