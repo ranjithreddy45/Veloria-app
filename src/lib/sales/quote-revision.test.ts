@@ -170,6 +170,64 @@ describe("quotedValue", () => {
     expect(quotedValue([q("1", "SENT", 50000, g), q("2", "SENT", 70000, g), q("3", "SENT", 90000, g)]).total).toBe(50000);
     expect(quotedValue([q("1", "SENT", 50000, g), q("2", "CONVERTED", 70000, g)]).total).toBe(70000);
   });
+
+  it("two independent live quotes on one lead count once: the newest", () => {
+    const rows = [
+      q("1", "APPROVED", 10000, { leadId: "L1", createdAt: "2026-12-01T00:00:00Z" }),
+      q("2", "SENT", 12000, { leadId: "L1", createdAt: "2026-12-05T00:00:00Z" }),
+      q("3", "SENT", 5000, { leadId: "L2", createdAt: "2026-12-02T00:00:00Z" }),
+      q("4", "SENT", 7000, { leadId: null }),
+    ];
+    expect(quotedValue(rows)).toEqual({ total: 24000, count: 3 });
+  });
+
+  it("on one lead the booked quote wins over a newer unbooked one", () => {
+    const rows = [
+      q("1", "CONVERTED", 10000, { leadId: "L1", createdAt: "2026-12-01T00:00:00Z" }),
+      q("2", "SENT", 15000, { leadId: "L1", createdAt: "2026-12-09T00:00:00Z" }),
+    ];
+    expect(quotedValue(rows)).toEqual({ total: 10000, count: 1 });
+  });
+
+  it("a quote raised for a separate event counts on its own", () => {
+    const rows = [
+      q("1", "SENT", 10000, { leadId: "L1", createdAt: "2026-12-01T00:00:00Z" }),
+      q("2", "SENT", 30000, { leadId: "L1", createdAt: "2026-12-05T00:00:00Z" }),
+    ];
+    expect(quotedValue(rows, new Set(), new Set(["2"]))).toEqual({ total: 40000, count: 2 });
+  });
+
+  it("a separate event's new version and tier options stay separate", () => {
+    const wedding = q("1", "SENT", 100000, { leadId: "L1", createdAt: "2026-12-01T00:00:00Z" });
+    const engagementOld = q("2", "SENT", 30000, { leadId: "L1", supersededById: "3", createdAt: "2026-12-02T00:00:00Z" });
+    const engagementNew = q("3", "APPROVED", 32000, { leadId: "L1", createdAt: "2026-12-03T00:00:00Z" });
+    expect(quotedValue([wedding, engagementOld, engagementNew], new Set(), new Set(["2"]))).toEqual({ total: 132000, count: 2 });
+    const g = { leadId: "L1", quoteGroupId: "qg" };
+    const tiers = [q("4", "SENT", 30000, g), q("5", "SENT", 40000, { ...g, tierLabel: "GOLD" })];
+    expect(quotedValue([wedding, ...tiers], new Set(), new Set(["4"]))).toEqual({ total: 130000, count: 2 });
+  });
+
+  it("two booked quotes on one lead both count; an unbooked duplicate beside them doesn't", () => {
+    const rows = [
+      q("1", "CONVERTED", 10000, { leadId: "L1", createdAt: "2026-12-01T00:00:00Z" }),
+      q("2", "CONVERTED", 20000, { leadId: "L1", createdAt: "2026-12-02T00:00:00Z" }),
+      q("3", "SENT", 50000, { leadId: "L1", createdAt: "2026-12-09T00:00:00Z" }),
+    ];
+    expect(quotedValue(rows)).toEqual({ total: 30000, count: 2 });
+  });
+
+  it("a replaced quote still counts while its new version waits for approval (with its version note)", () => {
+    const legacy = legacyReplacedQuoteNumbers(["VG-Q-2 from VG-Q-1"]);
+    const rows = [q("1", "SENT", 10000, { supersededById: "2", leadId: "L1" }), q("2", "PENDING_APPROVAL", 11000, { leadId: "L1" })];
+    expect(quotedValue(rows, legacy)).toEqual({ total: 10000, count: 1 });
+  });
+
+  it("a replaced quote still counts while its new version waits for approval", () => {
+    const rows = [q("1", "SENT", 10000, { supersededById: "2", leadId: "L1" }), q("2", "PENDING_APPROVAL", 11000, { leadId: "L1" })];
+    expect(quotedValue(rows)).toEqual({ total: 10000, count: 1 });
+    const approved = [q("1", "SENT", 10000, { supersededById: "2", leadId: "L1" }), q("2", "APPROVED", 11000, { leadId: "L1" })];
+    expect(quotedValue(approved)).toEqual({ total: 11000, count: 1 });
+  });
 });
 
 describe("packageLineKeys", () => {

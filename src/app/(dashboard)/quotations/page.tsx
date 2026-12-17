@@ -15,6 +15,7 @@ import { hasPermission } from "@/lib/permissions";
 import { formatINR } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { legacyReplacedQuoteNumbers, quotedValue } from "@/lib/sales/quote-revision";
+import { SEPARATE_EVENT_NOTE_PREFIX } from "@/lib/sales/quote-duplicates";
 import { QuotationsTable, type QuotationListRow } from "./_components/quotations-table";
 
 export const metadata: Metadata = { title: "Quotations" };
@@ -48,9 +49,23 @@ export default async function QuotationsPage() {
     versionNotes,
     new Map(rows.map((r) => [r.quoteNumber, r.status]))
   );
+  // Quotes raised for a separate event on a lead that already had one count
+  // on their own (their creation note says so, lib/sales/quote-duplicates.ts).
+  const separateEventIds = new Set(
+    res.success
+      ? await prisma.salesQuotationTransition
+          .findMany({
+            where: { fromStatus: null, note: { startsWith: SEPARATE_EVENT_NOTE_PREFIX } },
+            select: { quotationId: true },
+          })
+          .then((t) => t.map((x) => x.quotationId))
+          .catch(() => [] as string[])
+      : []
+  );
   const { total: pipelineValue, count: quotedEvents } = quotedValue(
     rows.map((r) => ({ ...r, grandTotal: Number(r.grandTotal || 0) })),
-    legacyReplaced
+    legacyReplaced,
+    separateEventIds
   );
 
   // The page's one action: its create, shown only to someone who can save a

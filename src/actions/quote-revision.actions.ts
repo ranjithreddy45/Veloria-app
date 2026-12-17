@@ -589,3 +589,90 @@ export async function getQuotationRevisions(id: string): Promise<Result<Quotatio
     })),
   };
 }
+
+/** Shortest / longest message on a revision request. */
+const MIN_REQUEST_LENGTH = 10;
+const MAX_REQUEST_LENGTH = 500;
+/** One request per person per quote in this window (the heads were already told). */
+const REQUEST_COOLDOWN_MS = 30 * 60 * 1000;
+const REQUEST_NOTE_PREFIX = "Revision requested";
+
+/**
+ * Ask for an approved / sent / booked quote to be changed. For people who can
+ * see a quote but not edit it (owner decision, 17 Dec 2026: Sales Execs request,
+ * the Sales Head edits). Changes nothing on the quote: it records the request
+ * in the quote's history and tells the Sales Heads (Admins when there are none).
+ */
+export async function requestQuoteRevision(id: string, message: string): Promise<Result<{ notified: number }>> {
+  const user = await requireUser();
+  if (!user || !can(user.role, "quotes:read")) return { success: false, error: "Unauthorized" };
+  if (can(user.role, "quotes:revise"))
+    return { success: false, error: "You can edit this quote yourself: use Edit quote." };
+  const text = (message ?? "").replace(/\s+/g, " ").trim();
+  if (text.length < MIN_REQUEST_LENGTH)
+    return { success: false, error: `Say what should change (at least ${MIN_REQUEST_LENGTH} characters).` };
+  if (text.length > MAX_REQUEST_LENGTH)
+    return { success: false, error: `Keep it under ${MAX_REQUEST_LENGTH} characters.` };
+
+  if (!(await quotationInScope(await venueScopeFor(user), id))) return { success: false, error: "Quotation not found." };
+  const row = await prisma.salesQuotation.findUnique({
+    where: { id },
+    select: { id: true, quoteNumber: true, status: true, supersededById: true, clientName: true, leadId: true },
+  });
+  if (!row) return { success: false, error: "Quotation not found." };
+  if (row.supersededById) return { success: false, error: "A newer version of this quote exists. Open that one." };
+  if (!REVISABLE_QUOTE_STATUSES.has(row.status))
+    return { success: false, error: "Only an approved, sent or booked quotation can be revised." };
+
+  const recent = await prisma.salesQuotationTransition.findFirst({
+    where: {
+      quotationId: id,
+      actorId: user.id,
+      note: { startsWith: REQUEST_NOTE_PREFIX },
+      createdAt: { gte: new Date(Date.now() - REQUEST_COOLDOWN_MS) },
+    },
+    select: { id: true },
+  });
+  if (recent) return { success: false, error: "You already asked for a revision of this quote. The Sales Head has it." };
+
+  await prisma.salesQuotationTransition.create({
+    data: {
+      quotationId: id,
+      fromStatus: row.status,
+      toStatus: row.status,
+      actorId: user.id,
+      note: `${REQUEST_NOTE_PREFIX} by ${user.name ?? "a team member"}: ${text}`,
+    },
+  });
+
+  let heads = await prisma.user.findMany({
+    where: { role: "SALES_HEAD", isActive: true },
+    select: { id: true },
+    take: 20,
+  });
+  if (heads.length === 0)
+    heads = await prisma.user.findMany({
+      where: { role: { in: ["ADMIN", "SUPER_ADMIN"] }, isActive: true },
+      select: { id: true },
+      take: 20,
+    });
+  for (const h of heads) {
+    if (h.id === user.id) continue;
+    notify({
+      userId: h.id,
+      type: "SYSTEM",
+      title: `Revision requested: ${row.quoteNumber}`,
+      message: `${user.name ?? "A team member"} asked for ${row.quoteNumber}${row.clientName ? ` (${row.clientName})` : ""} to be changed: ${text}`,
+      actionUrl: `/quotations/${id}`,
+    });
+  }
+  logActivity({
+    userId: user.id,
+    action: "QUOTE_REVISION_REQUESTED",
+    entityType: "SalesQuotation",
+    entityId: id,
+    changes: { quoteNumber: row.quoteNumber, message: text },
+  });
+  revalidatePath(`/quotations/${id}`);
+  return { success: true, data: { notified: heads.filter((h) => h.id !== user.id).length } };
+}

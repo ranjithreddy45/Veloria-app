@@ -45,6 +45,7 @@ import { cn, formatINR } from "@/lib/utils";
 import { LeadStatusSelect } from "./_components/lead-status-select";
 import { LeadTeamSelect } from "./_components/lead-team-select";
 import { LeadQualitySelect } from "./_components/lead-quality-select";
+import { findBlockingQuote } from "@/lib/sales/quote-duplicates";
 import { LeadQuickActions } from "./_components/lead-quick-actions";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
@@ -219,6 +220,14 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   const figure = (text: ReactNode) => <span className="numeric text-body font-semibold text-foreground">{text}</span>;
   const vendorsEstimate = planVendorsEstimate(journeyData?.plan ?? null, lead.guestCount ?? null);
   const liveQuote = journeyData?.liveQuote ?? null;
+  // One live quotation per lead (lib/sales/quote-duplicates.ts): the create
+  // buttons open it instead.
+  const existingQuote = findBlockingQuote(lead.salesQuotations ?? []);
+  // A venue-scoped viewer (CRM) may not be able to open it.
+  const existingQuoteVisible = !!existingQuote && (quoteMeta.get(existingQuote.id)?.inScope ?? true);
+  // Sales Head: a genuinely separate event (engagement + wedding) may get its own quote.
+  const separateEventHref =
+    existingQuote && hasPermission(role, "quotes:approve") ? `/quotations/new?leadId=${lead.id}&separateEvent=1` : null;
   const quoteTotal = liveQuote?.inScope && liveQuote.grandTotal != null ? liveQuote.grandTotal : null;
   const inv = journeyData?.invoiceSummary ?? null;
   const payTotal = inv ? (inv.invoiced > 0 ? inv.invoiced : inv.quoteTotal) : null;
@@ -358,6 +367,11 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
           preferredVenueId={lead.preferredVenueId ?? null}
           assignedToId={lead.assignedToId ?? null}
           canQuote={canQuote}
+          existingQuote={
+            existingQuote
+              ? { id: existingQuote.id, quoteNumber: existingQuote.quoteNumber, visible: existingQuoteVisible }
+              : null
+          }
           canUpdate={canUpdate}
           canSendToCallVibe={canSendToCallVibe}
           // Hidden for viewers who can't convert, and once a deal exists.
@@ -688,16 +702,38 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
           {canQuote && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-body text-muted-foreground">
-                {journeyData?.flags.hasPlan
-                  ? "The builder opens with the vendors and menu saved in Steps 3–4."
-                  : "The customer and event details are pre-filled in the builder."}
+                {existingQuote
+                  ? existingQuoteVisible
+                    ? `This lead has quotation ${existingQuote.quoteNumber}. Change it there rather than creating a second one.`
+                    : `This lead's quotation ${existingQuote.quoteNumber} is handled at another venue. Ask the Sales Head to change it.`
+                  : journeyData?.flags.hasPlan
+                    ? "The builder opens with the vendors and menu saved in Steps 3–4."
+                    : "The customer and event details are pre-filled in the builder."}
               </p>
-              <Button size="sm" variant="outline" asChild>
-                <Link href={`/quotations/new?leadId=${lead.id}`}>
-                  <FileTextIcon className="mr-2 size-4" />
-                  {journeyData?.flags.hasPlan ? "Create quotation from your choices" : "New Quotation"}
-                </Link>
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {separateEventHref && (
+                  <Button size="sm" variant="ghost" asChild>
+                    <Link href={separateEventHref}>Separate event…</Link>
+                  </Button>
+                )}
+                {existingQuote ? (
+                  existingQuoteVisible && (
+                    <Button size="sm" variant="outline" asChild>
+                      <Link href={`/quotations/${existingQuote.id}`}>
+                        <FileTextIcon className="mr-2 size-4" />
+                        Open {existingQuote.quoteNumber}
+                      </Link>
+                    </Button>
+                  )
+                ) : (
+                  <Button size="sm" variant="outline" asChild>
+                    <Link href={`/quotations/new?leadId=${lead.id}`}>
+                      <FileTextIcon className="mr-2 size-4" />
+                      {journeyData?.flags.hasPlan ? "Create quotation from your choices" : "New Quotation"}
+                    </Link>
+                  </Button>
+                )}
+              </div>
             </div>
           )}
           {lead.salesQuotations && lead.salesQuotations.length > 0 ? (

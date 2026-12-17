@@ -74,6 +74,9 @@ interface LeadQuickActionsProps {
   assignedToId: string | null;
   /** quotes:create */
   canQuote: boolean;
+  /** The lead's live quotation: the primary opens it instead of creating a second one. */
+  /** The lead's live quotation (one per lead); `visible` = this viewer can open it. */
+  existingQuote?: { id: string; quoteNumber: string; visible?: boolean } | null;
   /** leads:update: Schedule, Schedule site visit, Edit. */
   canUpdate: boolean;
   /** leads:update (the page's own check for CallVibe). */
@@ -93,6 +96,7 @@ export function LeadQuickActions({
   preferredVenueId,
   assignedToId,
   canQuote,
+  existingQuote = null,
   canUpdate,
   canSendToCallVibe,
   canConvert,
@@ -183,12 +187,20 @@ export function LeadQuickActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {canQuote && (
+      {/* A quote this viewer can't open (another venue): no button; Step 5 explains. */}
+      {canQuote && existingQuote?.visible !== false && (
         <Button size="sm" asChild className="h-10 w-full pointer-coarse:min-h-11 sm:h-8 sm:w-auto">
-          <Link href={`/quotations/new?leadId=${leadId}`}>
-            <FileTextIcon className="size-4" />
-            Create Quotation
-          </Link>
+          {existingQuote ? (
+            <Link href={`/quotations/${existingQuote.id}`}>
+              <FileTextIcon className="size-4" />
+              Open {existingQuote.quoteNumber}
+            </Link>
+          ) : (
+            <Link href={`/quotations/new?leadId=${leadId}`}>
+              <FileTextIcon className="size-4" />
+              Create Quotation
+            </Link>
+          )}
         </Button>
       )}
 

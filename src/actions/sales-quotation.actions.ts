@@ -38,6 +38,12 @@ import {
   outsideVenueTax,
   withTaxRate,
 } from "@/lib/sales/custom-venue";
+import {
+  BLOCKING_QUOTE_STATUSES,
+  SEPARATE_EVENT_NOTE_PREFIX,
+  checkSeparateEventReason,
+  duplicateQuoteMessage,
+} from "@/lib/sales/quote-duplicates";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string; code?: number };
 
@@ -115,12 +121,19 @@ function isSerializationFailure(e: unknown): boolean {
 async function createQuotationRow(
   buildData: (quoteNumber: string) => Prisma.SalesQuotationUncheckedCreateInput,
   /** Extra writes that must commit with the new row (or not at all). */
-  afterCreate?: (tx: Prisma.TransactionClient, row: { id: string; quoteNumber: string }) => Promise<void>
+  afterCreate?: (tx: Prisma.TransactionClient, row: { id: string; quoteNumber: string }) => Promise<void>,
+  /**
+   * A check that must hold at the moment the row is written (it runs inside the
+   * same Serializable transaction, so two concurrent creates can't both pass).
+   * Throw a QuoteCreateRefused to refuse.
+   */
+  beforeCreate?: (tx: Prisma.TransactionClient) => Promise<void>
 ): Promise<{ id: string; quoteNumber: string }> {
   for (let attempt = 0; attempt < 6; attempt++) {
     try {
       return await prisma.$transaction(
         async (tx) => {
+          if (beforeCreate) await beforeCreate(tx);
           const last = await tx.salesQuotation.findFirst({
             where: { quoteNumber: { startsWith: "VG-Q-" } },
             orderBy: { quoteNumber: "desc" },
@@ -144,6 +157,9 @@ async function createQuotationRow(
   }
   throw new Error("Could not allocate a unique quotation number.");
 }
+
+/** A create refused by its beforeCreate check; the message goes to the user. */
+class QuoteCreateRefused extends Error {}
 
 // ------------------------------------------------------------
 // List / get
@@ -260,7 +276,16 @@ export async function getPendingQuoteApprovals(): Promise<Result<PendingQuoteApp
 // ------------------------------------------------------------
 export async function createSalesQuotation(
   input: QuotationInput,
-  meta: QuotationMeta = {}
+  meta: QuotationMeta = {},
+  opts: {
+    /**
+     * The lead already has a live quote and this one is for a genuinely
+     * separate event. Needs quotes:approve; kept as the creation note.
+     */
+    separateEventReason?: string | null;
+    /** A Good-Better-Best option of an existing quote (quote-tiers.actions). */
+    tierOf?: { quotationId: string; quoteGroupId: string; label: string } | null;
+  } = {}
 ): Promise<Result<{ id: string }>> {
   const user = await requireUser();
   if (!user || !can(user.role, "quotes:create")) return { success: false, error: "Unauthorized" };
@@ -303,24 +328,92 @@ export async function createSalesQuotation(
       ? { ...baseInput, taxRate: tax.taxRate }
       : baseInput;
 
+  // One live quotation per lead (lib/sales/quote-duplicates.ts). A tier option
+  // belongs to its original's event; anything else needs a separate-event
+  // reason from someone who can approve quotes.
+  const leadId = meta.leadId || null;
+  let tier: { quoteGroupId: string; tierLabel: string } | null = null;
+  if (opts.tierOf) {
+    const base = await prisma.salesQuotation.findUnique({
+      where: { id: opts.tierOf.quotationId },
+      select: { leadId: true, quoteGroupId: true, status: true, supersededById: true, tierLabel: true },
+    });
+    const label = opts.tierOf.label.trim();
+    if (
+      !base ||
+      !label ||
+      (base.leadId ?? null) !== leadId ||
+      base.quoteGroupId !== opts.tierOf.quoteGroupId ||
+      (base.status !== "APPROVED" && base.status !== "SENT") ||
+      base.supersededById ||
+      base.tierLabel
+    )
+      return { success: false, error: "This tier no longer matches its original quotation." };
+    tier = { quoteGroupId: opts.tierOf.quoteGroupId, tierLabel: label };
+  }
+  let separateEvent: string | null = null;
+  if (leadId && !tier && opts.separateEventReason != null) {
+    if (!can(user.role, "quotes:approve"))
+      return { success: false, error: "Only a Sales Head can start a quotation for a separate event." };
+    const r = checkSeparateEventReason(opts.separateEventReason);
+    if (!r.ok) return { success: false, error: r.error };
+    separateEvent = r.reason;
+  }
+  const canRevise = can(user.role, "quotes:revise");
+  const guard =
+    leadId && !tier && !separateEvent
+      ? async (tx: Prisma.TransactionClient) => {
+          const existing = await tx.salesQuotation.findFirst({
+            where: {
+              leadId,
+              supersededById: null,
+              tierLabel: null,
+              status: { in: [...BLOCKING_QUOTE_STATUSES] },
+            },
+            orderBy: { createdAt: "desc" },
+            select: { quoteNumber: true, status: true },
+          });
+          if (existing)
+            throw new QuoteCreateRefused(duplicateQuoteMessage(existing.quoteNumber, canRevise, existing.status));
+        }
+      : undefined;
+
   const fromLead = await clientFromLead(meta.leadId);
-  const row = await createQuotationRow((quoteNumber) => ({
-    quoteNumber,
-    status: "DRAFT",
-    inputsJson: safeInput as unknown as Prisma.InputJsonValue,
-    leadId: meta.leadId || null,
-    contactId: fromLead?.contactId || meta.contactId || null,
-    venueId: place.venueId,
-    customVenueName: place.customVenueName,
-    taxSlabId: tax.taxSlabId,
-    createdById: user.id,
-    ...headline(safeInput, {
-      ...meta,
-      clientAddress: meta.clientAddress?.trim() || fromLead?.address || undefined,
-    }),
-  }));
+  let row: { id: string; quoteNumber: string };
+  try {
+    row = await createQuotationRow((quoteNumber) => ({
+      quoteNumber,
+      status: "DRAFT",
+      inputsJson: safeInput as unknown as Prisma.InputJsonValue,
+      leadId: meta.leadId || null,
+      contactId: fromLead?.contactId || meta.contactId || null,
+      venueId: place.venueId,
+      customVenueName: place.customVenueName,
+      taxSlabId: tax.taxSlabId,
+      createdById: user.id,
+      ...headline(safeInput, {
+        ...meta,
+        clientAddress: meta.clientAddress?.trim() || fromLead?.address || undefined,
+      }),
+      ...(tier ?? {}),
+      }),
+      undefined,
+      guard
+    );
+  } catch (e) {
+    if (e instanceof QuoteCreateRefused) return { success: false, error: e.message, code: 409 };
+    throw e;
+  }
   await prisma.salesQuotationTransition.create({
-    data: { quotationId: row.id, fromStatus: null, toStatus: "DRAFT", actorId: user.id, note: `${row.quoteNumber} created` },
+    data: {
+      quotationId: row.id,
+      fromStatus: null,
+      toStatus: "DRAFT",
+      actorId: user.id,
+      note: separateEvent
+        ? `${SEPARATE_EVENT_NOTE_PREFIX} ${separateEvent} (${row.quoteNumber} created)`
+        : `${row.quoteNumber} created`,
+    },
   });
   revalidatePath("/quotations");
   if (meta.leadId) revalidatePath(`/leads/${meta.leadId}`);
@@ -389,6 +482,27 @@ export async function updateSalesQuotation(
   // WHERE makes check-and-write atomic — count 0 ⇒ it left DRAFT, reject.
   // `undefined` = key omitted (keep current); explicit null = clear it.
   const leadId = meta.leadId !== undefined ? meta.leadId || null : row.leadId;
+  // One live quotation per lead: linking a draft to a lead that already has
+  // one is the same duplicate as creating it there (lib/sales/quote-duplicates.ts).
+  if (leadId && leadId !== row.leadId && !row.tierLabel) {
+    const existing = await prisma.salesQuotation.findFirst({
+      where: {
+        leadId,
+        id: { not: id },
+        supersededById: null,
+        tierLabel: null,
+        status: { in: [...BLOCKING_QUOTE_STATUSES] },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { quoteNumber: true, status: true },
+    });
+    if (existing)
+      return {
+        success: false,
+        error: duplicateQuoteMessage(existing.quoteNumber, can(user.role, "quotes:revise"), existing.status),
+        code: 409,
+      };
+  }
   const fromLead = await clientFromLead(leadId);
   const { count: updated } = await prisma.salesQuotation.updateMany({
     where: { id, status: "DRAFT" },
