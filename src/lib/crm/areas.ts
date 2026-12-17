@@ -130,7 +130,9 @@ export function areaNameFold(name: string): string {
 export function builtInAreaForName(name: string): string | null {
   const f = areaNameFold(name);
   for (const a of LEAD_AREAS) {
-    if (areaNameFold(a.label) === f || a.aliases.some((al) => areaNameFold(al) === f)) return a.key;
+    const names = [a.label, a.label.replace(/\s*\(any area\)\s*$/i, ""), ...a.aliases];
+    if (a.key === AREA_OTHER) names.push("other", "any", "any area");
+    if (names.some((n) => areaNameFold(n) === f)) return a.key;
   }
   return null;
 }

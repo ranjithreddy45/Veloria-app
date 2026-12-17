@@ -23,6 +23,7 @@ import { hasPermission } from "@/lib/permissions";
 import { leadViewer, canViewLeadAsync } from "@/lib/crm/lead-viewer";
 import { getQuotePackageOptions, validatePackageLinesAgainstCatalog } from "@/actions/quote-packages.actions";
 import {
+  isCateringCategory,
   isFoodVendorCategory,
   menuChoiceSchema,
   vendorChoicesSchema,
@@ -92,6 +93,7 @@ async function packageRowsFor(
   lines: { vendorPackageId: string; qty?: number | null }[],
   lead: { id: string; preferredVenueId: string | null; guestCount: number | null },
   userId: string,
+  rules: { noCatering?: boolean } = {},
 ): Promise<{ error: string } | { rows: Prisma.LeadPlanVendorCreateManyInput[] }> {
   if (lines.length === 0) return { rows: [] };
   const opts = await getQuotePackageOptions(lead.preferredVenueId);
@@ -106,6 +108,9 @@ async function packageRowsFor(
     const food = isFoodVendorCategory(o.category);
     if (step === "vendors" && food) return { error: `"${o.name}" is a food service: choose it under Food Package.` };
     if (step === "food" && !food) return { error: `"${o.name}" isn't a food service: choose it under Vendor Selection.` };
+    if (rules.noCatering && isCateringCategory(o.category)) {
+      return { error: `"${o.name}" is a caterer: choose "With food" to add one.` };
+    }
     // Per-plate packages follow the guest count at quote time; store no qty.
     const qty = o.priceUnit === "PER_PLATE" ? null : planLineQty(o, l.qty ?? null, lead.guestCount);
     picked.push({ o, qty });
@@ -139,8 +144,16 @@ async function replaceStepRows(
   step: "vendors" | "food",
   rows: Prisma.LeadPlanVendorCreateManyInput[],
 ) {
-  const existing = await tx.leadPlanVendor.findMany({ where: { planId }, select: { id: true, category: true } });
-  const mine = stepVendors(existing, step).map((r) => r.id);
+  const existing = await tx.leadPlanVendor.findMany({
+    where: { planId },
+    select: { id: true, category: true, vendorPackageId: true },
+  });
+  // This step's rows, plus any row (saved by the other step) for a package
+  // being saved now: a package whose category moved between food and non-food
+  // since it was saved would otherwise hit the (planId, vendorPackageId) key.
+  const incoming = new Set(rows.map((r) => r.vendorPackageId));
+  const mineIds = new Set(stepVendors(existing, step).map((r) => r.id));
+  const mine = existing.filter((r) => mineIds.has(r.id) || incoming.has(r.vendorPackageId)).map((r) => r.id);
   if (mine.length) await tx.leadPlanVendor.deleteMany({ where: { id: { in: mine } } });
   if (rows.length) await tx.leadPlanVendor.createMany({ data: rows.map((r) => ({ ...r, planId })) });
 }
@@ -250,12 +263,13 @@ export async function saveLeadMenuChoice(
 
     // Food vendors: the list, plus the older single-caterer field if a client
     // still sends it. Stored as rows (food categories); cateringPackageId is
-    // cleared so the plan has one source of truth.
-    const foodLines = noFood ? [] : [...(v.foodVendorLines ?? [])];
+    // cleared so the plan has one source of truth. A hall-only event may still
+    // have a cake, live counter or drinks, but no caterer.
+    const foodLines = [...(v.foodVendorLines ?? [])];
     if (!noFood && v.cateringPackageId && !foodLines.some((l) => l.vendorPackageId === v.cateringPackageId)) {
       foodLines.push({ vendorPackageId: v.cateringPackageId, qty: null });
     }
-    const built = await packageRowsFor("food", foodLines, lead, user.id);
+    const built = await packageRowsFor("food", foodLines, lead, user.id, { noCatering: noFood });
     if ("error" in built) return fail(built.error);
 
     const now = new Date();

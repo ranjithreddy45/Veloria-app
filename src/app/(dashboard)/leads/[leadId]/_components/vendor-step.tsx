@@ -33,7 +33,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { cn, formatINR } from "@/lib/utils";
 import { VENDOR_MODULE_CATEGORY_LABELS, VENDOR_PACKAGE_PRICE_UNIT_LABELS } from "@/lib/constants";
 import { saveLeadVendorChoices } from "@/actions/lead-plan.actions";
-import { isFoodVendorCategory } from "@/schemas/lead-plan.schema";
+import { MAX_PACKAGE_QTY, isFoodVendorCategory } from "@/schemas/lead-plan.schema";
 import { planLineQty, stepVendors } from "@/lib/sales/lead-journey";
 import type { LeadPlanDTO } from "@/lib/sales/lead-journey.types";
 import type { QuotePackageOption } from "@/lib/sales/quotation-calc";
@@ -254,7 +254,7 @@ export function VendorStep({
     const min = Math.max(1, o.minPax ?? 1);
     setSelected((prev) => {
       const next = new Map(prev);
-      next.set(o.id, Number.isFinite(qty) ? Math.max(min, Math.floor(qty)) : min);
+      next.set(o.id, Number.isFinite(qty) ? Math.min(MAX_PACKAGE_QTY, Math.max(min, Math.floor(qty))) : min);
       return next;
     });
   }

@@ -676,3 +676,11 @@ describe("formatEventDay", () => {
     expect(formatEventDay("not a date")).toBeNull();
   });
 });
+
+describe("legacyCoverage — old quotes predate the food split", () => {
+  it("a cake or live-counter line still counts as vendors chosen", () => {
+    expect(legacyCoverage({ packageLines: [{ vendorPackageId: "p1", category: "cakes" }] }).vendors).toBe(true);
+    expect(legacyCoverage({ packageLines: [{ vendorPackageId: "p1", category: "live_stalls" }] }).vendors).toBe(true);
+    expect(legacyCoverage({ packageLines: [{ vendorPackageId: "p1", category: "catering" }] }).vendors).toBe(false);
+  });
+});

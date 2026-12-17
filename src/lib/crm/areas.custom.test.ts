@@ -60,3 +60,14 @@ describe("team-added lead areas", () => {
     expect(opts[opts.length - 1].label).toBe("Area not known");
   });
 });
+
+describe("builtInAreaForName — zones and Other", () => {
+  it("maps a typed zone or 'Other' to the built-in entry instead of a new area", () => {
+    expect(builtInAreaForName("North")).toBe("ZONE_NORTH");
+    expect(builtInAreaForName("east")).toBe("ZONE_EAST");
+    expect(builtInAreaForName("South East")).toBe("ZONE_SOUTH_EAST");
+    expect(builtInAreaForName("South-East")).toBe("ZONE_SOUTH_EAST");
+    expect(builtInAreaForName("Other")).toBe("OTHER");
+    expect(builtInAreaForName("Sarjapur Road")).toBeNull();
+  });
+});

@@ -24,7 +24,7 @@
 
 import { qualificationGaps } from "@/lib/marketing/lead-status-rules";
 import { BOOKING_ADVANCE_PCT, FROZEN_QUOTE_STATUSES, QUOTE_CATALOG } from "@/lib/sales/quotation-calc";
-import { isFoodVendorCategory } from "@/schemas/lead-plan.schema";
+import { isCateringCategory, isFoodVendorCategory } from "@/schemas/lead-plan.schema";
 import type { JourneyAccess, JourneyFlags } from "@/lib/sales/lead-journey.types";
 
 // ---- Steps ----
@@ -177,15 +177,16 @@ export function pickLiveBooking<B extends { status: string }>(bookings: readonly
 
 /**
  * What an old quotation's stored inputs already cover, for leads that never
- * had a LeadPlan: vendor package lines other than food services (Step 3), and a
- * food decision (Step 4).
+ * had a LeadPlan: any vendor package line other than catering (Step 3; old
+ * quotes predate the food / non-food split, so cakes and live counters still
+ * count here), and a food decision (Step 4).
  */
 export function legacyCoverage(inputsJson: unknown): { vendors: boolean; menu: boolean } {
   if (!inputsJson || typeof inputsJson !== "object") return { vendors: false, menu: false };
   const i = inputsJson as { packageLines?: unknown; foodMode?: unknown; foodPackageId?: unknown };
   const lines = Array.isArray(i.packageLines) ? (i.packageLines as { vendorPackageId?: unknown; category?: unknown }[]) : [];
   const vendors = lines.some(
-    (l) => !!l && typeof l.vendorPackageId === "string" && l.vendorPackageId !== "" && !isFoodVendorCategory(typeof l.category === "string" ? l.category : null),
+    (l) => !!l && typeof l.vendorPackageId === "string" && l.vendorPackageId !== "" && !isCateringCategory(typeof l.category === "string" ? l.category : null),
   );
   const menu = hasText(typeof i.foodMode === "string" ? i.foodMode : null) || hasText(typeof i.foodPackageId === "string" ? i.foodPackageId : null);
   return { vendors, menu };
@@ -264,7 +265,9 @@ export function computeLeadJourney(input: JourneyInput): LeadJourney {
         done: true,
         note:
           s === "NOT_NEEDED"
-            ? "No food (hall only)"
+            ? ["No food (hall only)", plan?.foodVendorCount ? `${plan.foodVendorCount} food vendor package${plan.foodVendorCount === 1 ? "" : "s"}` : null]
+                .filter(Boolean)
+                .join(" + ")
             : [
                 foodPackageLabel(plan?.foodPackageId),
                 plan?.foodVendorCount

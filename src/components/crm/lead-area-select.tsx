@@ -34,22 +34,27 @@ import {
 const NO_AREA = "__no_area__";
 const ADD_AREA = "__add_area__";
 
-// One fetch per page load, shared by every dropdown on the page.
+// Shared by every dropdown on the page. Re-fetched when older than a minute
+// (so areas a colleague adds show up when a dropdown opens); a failed fetch is
+// not remembered, so the next open tries again.
+const FRESH_MS = 60_000;
 let cache: string[] | null = null;
+let cachedAt = 0;
 let inflight: Promise<string[]> | null = null;
 const listeners = new Set<(keys: string[]) => void>();
 
 function loadCustomAreas(): Promise<string[]> {
-  if (cache) return Promise.resolve(cache);
+  if (cache && Date.now() - cachedAt < FRESH_MS) return Promise.resolve(cache);
   if (!inflight) {
     inflight = listCustomLeadAreas()
-      .then((r) => (r.success ? r.data : []))
-      .catch(() => [])
-      .then((keys) => {
-        cache = keys;
-        listeners.forEach((l) => l(keys));
-        return keys;
+      .then((r) => {
+        if (!r.success) throw new Error(r.error);
+        cache = r.data;
+        cachedAt = Date.now();
+        listeners.forEach((l) => l(r.data));
+        return r.data;
       })
+      .catch(() => cache ?? [])
       .finally(() => {
         inflight = null;
       });
@@ -144,6 +149,9 @@ export function LeadAreaSelect({
             return;
           }
           onChange(v === NO_AREA ? "" : v);
+        }}
+        onOpenChange={(o) => {
+          if (o) void loadCustomAreas();
         }}
         disabled={disabled}
       >

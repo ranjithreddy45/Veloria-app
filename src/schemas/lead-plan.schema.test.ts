@@ -32,9 +32,16 @@ describe("menuChoiceSchema — food vendors and customer notes", () => {
     const r = menuChoiceSchema.safeParse({ ...withFood, foodVendorLines: [{ vendorPackageId: "a" }, { vendorPackageId: "a" }] });
     expect(r.success).toBe(false);
   });
-  it("'No food' can't carry food vendors, but keeps customer notes", () => {
-    expect(menuChoiceSchema.safeParse({ notNeeded: true, foodVendorLines: [{ vendorPackageId: "a" }] }).success).toBe(false);
+  it("'No food' may still carry a cake / live counter (the server refuses caterers), and customer notes", () => {
+    expect(menuChoiceSchema.safeParse({ notNeeded: true, foodVendorLines: [{ vendorPackageId: "a" }] }).success).toBe(true);
     expect(menuChoiceSchema.safeParse({ notNeeded: true, customerNotes: "Outside caterer allowed" }).success).toBe(true);
+    expect(menuChoiceSchema.safeParse({ notNeeded: true, foodPackageId: "VEG_SILVER" }).success).toBe(false);
+    expect(menuChoiceSchema.safeParse({ notNeeded: true, cateringPackageId: "c1" }).success).toBe(false);
+  });
+  it("caps the number of food vendor packages and the quantity", () => {
+    const many = Array.from({ length: 31 }, (_, i) => ({ vendorPackageId: `p${i}` }));
+    expect(menuChoiceSchema.safeParse({ ...withFood, foodVendorLines: many }).success).toBe(false);
+    expect(menuChoiceSchema.safeParse({ ...withFood, foodVendorLines: [{ vendorPackageId: "a", qty: 100_001 }] }).success).toBe(false);
   });
   it("still accepts the older single caterer field", () => {
     expect(menuChoiceSchema.safeParse({ ...withFood, cateringPackageId: "c1" }).success).toBe(true);

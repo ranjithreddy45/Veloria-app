@@ -35,7 +35,13 @@ import { cn, formatINR } from "@/lib/utils";
 import { QUOTE_CATALOG, type QuotePackageOption } from "@/lib/sales/quotation-calc";
 import { saveLeadMenuChoice } from "@/actions/lead-plan.actions";
 import { planLineQty, stepVendors } from "@/lib/sales/lead-journey";
-import { MAX_CUSTOMER_NOTES, isFoodVendorCategory } from "@/schemas/lead-plan.schema";
+import {
+  MAX_CUSTOMER_NOTES,
+  MAX_FOOD_VENDOR_LINES,
+  MAX_PACKAGE_QTY,
+  isCateringCategory,
+  isFoodVendorCategory,
+} from "@/schemas/lead-plan.schema";
 import type { JourneyCateringPackage, LeadPlanDTO } from "@/lib/sales/lead-journey.types";
 import { StepNotice } from "./lead-step-section";
 import { CategoryChip, ChosenControls, categoryLabel, minApplied, unitLabel } from "./vendor-step";
@@ -103,7 +109,7 @@ interface FormState {
 /** The saved food vendors: Step 4's rows, or an older plan's single caterer. */
 function savedFoodVendors(plan: LeadPlanDTO | null): Chosen {
   const m: Chosen = new Map();
-  if (!plan || plan.menuStatus !== "SELECTED") return m;
+  if (!plan || !plan.menuStatus) return m;
   for (const v of stepVendors(plan.vendors, "food")) m.set(v.vendorPackageId, v.qty);
   if (plan.cateringPackageId && !m.has(plan.cateringPackageId)) m.set(plan.cateringPackageId, null);
   return m;
@@ -142,7 +148,7 @@ function vendorsKey(m: Chosen): string {
 function fingerprint(f: FormState): string {
   return JSON.stringify(
     f.mode === "HALL_ONLY"
-      ? [f.mode, f.notes.trim(), f.customerNotes.trim()]
+      ? [f.mode, vendorsKey(f.vendors), f.notes.trim(), f.customerNotes.trim()]
       : [f.mode, f.foodPackageId, f.override.trim(), vendorsKey(f.vendors), f.notes.trim(), f.customerNotes.trim()],
   );
 }
@@ -219,7 +225,12 @@ export function MenuStep({
     setForm(initialState(plan, vegNonVeg));
   }, [planKey, plan, vegNonVeg]);
 
-  const foodOptions = React.useMemo(() => options.filter((o) => isFoodVendorCategory(o.category)), [options]);
+  // "Without food" still offers cakes, live counters and drinks, never a caterer.
+  const hallOnly = form.mode === "HALL_ONLY";
+  const foodOptions = React.useMemo(
+    () => options.filter((o) => isFoodVendorCategory(o.category) && !(hallOnly && isCateringCategory(o.category))),
+    [options, hallOnly],
+  );
   const optionById = React.useMemo(() => new Map(foodOptions.map((o) => [o.id, o])), [foodOptions]);
   const foodCategories = React.useMemo(() => {
     const counts = new Map<string, number>();
@@ -275,14 +286,20 @@ export function MenuStep({
   const overrideInvalid = overrideNum !== null && (!Number.isFinite(overrideNum) || overrideNum <= 0 || overrideNum > 100_000);
   // Only packages still offered here count (and get saved).
   const lines = [...form.vendors.entries()].filter(([id]) => optionById.has(id));
+  const tooMany = lines.length > MAX_FOOD_VENDOR_LINES;
   const withFoodValid = !!form.foodPackageId || lines.length > 0;
   const valid =
     form.mode === "HALL_ONLY" ||
     (form.mode === "WITH_FOOD" && withFoodValid && !overrideInvalid && !(overrideNum !== null && !form.foodPackageId));
-  const changed = !plan?.menuStatus || !same(form, saved) || (savedGone.length > 0 && form.mode === "WITH_FOOD");
+  const changed = !plan?.menuStatus || !same(form, saved) || savedGone.length > 0;
   const dirty = changed && !(justSaved !== null && justSaved === fingerprint(form));
   const canSubmit =
-    !saving && valid && dirty && form.notes.length <= MAX_NOTES && form.customerNotes.length <= MAX_CUSTOMER_NOTES;
+    !saving &&
+    valid &&
+    dirty &&
+    !tooMany &&
+    form.notes.length <= MAX_NOTES &&
+    form.customerNotes.length <= MAX_CUSTOMER_NOTES;
   const isSaved = !!plan?.menuSavedAt || justSaved !== null;
 
   const pkg = QUOTE_CATALOG.food.find((f) => f.id === form.foodPackageId) ?? null;
@@ -303,7 +320,7 @@ export function MenuStep({
     if (o.priceUnit === "PER_PLATE") vendorsPerPlate = true;
     if (minApplied(o, qty, guests)) anyMin = true;
   }
-  const needsGuests = !guests && (!!(form.foodPackageId && rate) || vendorsPerPlate);
+  const needsGuests = !guests && ((form.mode === "WITH_FOOD" && !!(form.foodPackageId && rate)) || vendorsPerPlate);
   const grandTotal = needsGuests ? null : (foodTotal ?? 0) + vendorsTotal;
 
   // The list: grouped by category, filtered by the chips / search when long.
@@ -326,10 +343,18 @@ export function MenuStep({
     setForm((f) => ({ ...f, ...p }));
   }
 
+  function foodVendorLines() {
+    return lines.map(([vendorPackageId, qty]) => {
+      const o = optionById.get(vendorPackageId)!;
+      return { vendorPackageId, qty: o.priceUnit === "PER_PLATE" ? null : planLineQty(o, qty, guests) };
+    });
+  }
+
   function toggleVendor(o: QuotePackageOption) {
     setForm((f) => {
       const next: Chosen = new Map(f.vendors);
       if (next.has(o.id)) next.delete(o.id);
+      else if ([...next.keys()].filter((id) => optionById.has(id)).length >= MAX_FOOD_VENDOR_LINES) return f;
       else next.set(o.id, o.priceUnit === "PER_PLATE" ? null : Math.max(1, o.minPax ?? 1));
       return { ...f, vendors: next };
     });
@@ -339,7 +364,7 @@ export function MenuStep({
     const min = Math.max(1, o.minPax ?? 1);
     setForm((f) => {
       const next: Chosen = new Map(f.vendors);
-      next.set(o.id, Number.isFinite(qty) ? Math.max(min, Math.floor(qty)) : min);
+      next.set(o.id, Number.isFinite(qty) ? Math.min(MAX_PACKAGE_QTY, Math.max(min, Math.floor(qty))) : min);
       return { ...f, vendors: next };
     });
   }
@@ -353,16 +378,19 @@ export function MenuStep({
       const customerNotes = form.customerNotes.trim() || null;
       const res =
         form.mode === "HALL_ONLY"
-          ? await saveLeadMenuChoice(leadId, { notNeeded: true, foodMode: "HALL_ONLY", menuNotes: notes, customerNotes })
+          ? await saveLeadMenuChoice(leadId, {
+              notNeeded: true,
+              foodMode: "HALL_ONLY",
+              foodVendorLines: foodVendorLines(),
+              menuNotes: notes,
+              customerNotes,
+            })
           : await saveLeadMenuChoice(leadId, {
               notNeeded: false,
               foodMode: "WITH_FOOD",
               foodPackageId: form.foodPackageId,
               foodPerPlateOverride: form.foodPackageId ? overrideNum : null,
-              foodVendorLines: lines.map(([vendorPackageId, qty]) => {
-                const o = optionById.get(vendorPackageId)!;
-                return { vendorPackageId, qty: o.priceUnit === "PER_PLATE" ? null : planLineQty(o, qty, guests) };
-              }),
+              foodVendorLines: foodVendorLines(),
               menuNotes: notes,
               customerNotes,
             });
@@ -381,6 +409,134 @@ export function MenuStep({
       setSaving(false);
     }
   }
+
+  const vendorList = (
+    <div className="space-y-2">
+      <div className="space-y-0.5">
+        <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">
+          Food vendor packages <span className="normal-case tracking-normal">(optional, up to {MAX_FOOD_VENDOR_LINES})</span>
+        </p>
+        <p className="text-meta text-muted-foreground">
+          {hallOnly
+            ? "No caterer for a hall-only event, but cakes, live counters and drinks can still be added."
+            : "Catering, live counters, cakes and other food services."}
+        </p>
+      </div>
+      {foodOptions.length === 0 ? (
+        <p className="text-body text-muted-foreground">
+          {hallOnly ? "No cakes, live counters or drinks are offered at this venue." : "No food vendor packages are offered at this venue."}
+        </p>
+      ) : (
+        <>
+          {showSearch && foodCategories.length > 1 && (
+            <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Filter food vendors by category">
+              <CategoryChip active={!activeCategory} onClick={() => setCategory(null)} label="All" count={foodOptions.length} />
+              {foodCategories.map(([c, n]) => (
+                <CategoryChip
+                  key={c}
+                  active={activeCategory === c}
+                  onClick={() => setCategory(activeCategory === c ? null : c)}
+                  label={categoryLabel(c, categoryLabels)}
+                  count={n}
+                />
+              ))}
+            </div>
+          )}
+          {showSearch && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search caterers, counters, cakes…"
+                className="pl-9"
+                aria-label="Search food vendor packages"
+              />
+            </div>
+          )}
+          {grouped.length === 0 ? (
+            <p className="py-4 text-center text-body text-muted-foreground">
+              No packages match{q ? <> &quot;{query.trim()}&quot;</> : " this filter"}.
+            </p>
+          ) : (
+            <div className="max-h-[min(60svh,28rem)] space-y-4 overflow-y-auto overscroll-contain rounded-xl border p-2 sm:p-3">
+              {grouped.map(([cat, opts]) => (
+                <section key={cat} className="space-y-1">
+                  <h4 className="sticky top-0 z-10 bg-card/95 px-1 py-1 text-meta font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur">
+                    {categoryLabel(cat, categoryLabels)} <span className="numeric font-normal">({opts.length})</span>
+                  </h4>
+                  <ul className="space-y-1">
+                    {opts.map((o) => {
+                      const on = form.vendors.has(o.id);
+                      return (
+                        <li
+                          key={o.id}
+                          className={cn(
+                            "rounded-lg border transition-colors",
+                            on ? "border-primary/30 bg-primary/5" : "border-transparent hover:bg-muted/50",
+                          )}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleVendor(o)}
+                            aria-pressed={on}
+                            disabled={saving}
+                            className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                          >
+                            <span
+                              className={cn(
+                                "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors",
+                                on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card",
+                              )}
+                              aria-hidden
+                            >
+                              {on && <Check className="size-3.5 animate-check-pop" strokeWidth={3} />}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block break-words text-sm font-medium">{o.name}</span>
+                              <span className="block break-words text-meta text-muted-foreground">
+                                {o.vendorName && o.vendorName !== "—" ? o.vendorName : "Vendor"}
+                                {o.minPax ? ` · min ${o.minPax.toLocaleString("en-IN")}` : null}
+                                {o.inHouseCatering ? " · in-house" : null}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-right">
+                              <span className="numeric block text-sm font-semibold">{formatINR(o.customerPrice)}</span>
+                              <span className="block text-meta text-muted-foreground">{unitLabel(o.priceUnit)}</span>
+                            </span>
+                          </button>
+                          {on && (
+                            <ChosenControls
+                              option={o}
+                              qty={form.vendors.get(o.id) ?? null}
+                              guestCount={guests}
+                              onQty={(n) => setVendorQty(o, n)}
+                              onRemove={() => toggleVendor(o)}
+                            />
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {lines.some(([id]) => optionById.get(id)?.inHouseCatering) && (
+        <Badge variant="outline" className="gap-1 border-amber-200 bg-amber-100 font-medium text-amber-800">
+          <ChefHat /> Includes the hall&apos;s in-house caterer
+        </Badge>
+      )}
+      {savedGone.length > 0 && (
+        <p className="text-meta text-warning">
+          No longer offered here, removed when you save: {goneNames.join(", ")}.
+        </p>
+      )}
+    </div>
+  );
 
   return (
     <div className="space-y-5">
@@ -495,126 +651,7 @@ export function MenuStep({
             </div>
           )}
 
-          {/* ---- Food vendor packages (any number) ---- */}
-          <div className="space-y-2">
-            <div className="space-y-0.5">
-              <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">
-                Food vendor packages <span className="normal-case tracking-normal">(optional, choose any number)</span>
-              </p>
-              <p className="text-meta text-muted-foreground">Catering, live counters, cakes and other food services.</p>
-            </div>
-            {foodOptions.length === 0 ? (
-              <p className="text-body text-muted-foreground">No food vendor packages are offered at this venue.</p>
-            ) : (
-              <>
-                {showSearch && foodCategories.length > 1 && (
-                  <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Filter food vendors by category">
-                    <CategoryChip active={!activeCategory} onClick={() => setCategory(null)} label="All" count={foodOptions.length} />
-                    {foodCategories.map(([c, n]) => (
-                      <CategoryChip
-                        key={c}
-                        active={activeCategory === c}
-                        onClick={() => setCategory(activeCategory === c ? null : c)}
-                        label={categoryLabel(c, categoryLabels)}
-                        count={n}
-                      />
-                    ))}
-                  </div>
-                )}
-                {showSearch && (
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                    <Input
-                      type="search"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder="Search caterers, counters, cakes…"
-                      className="pl-9"
-                      aria-label="Search food vendor packages"
-                    />
-                  </div>
-                )}
-                {grouped.length === 0 ? (
-                  <p className="py-4 text-center text-body text-muted-foreground">
-                    No packages match{q ? <> &quot;{query.trim()}&quot;</> : " this filter"}.
-                  </p>
-                ) : (
-                  <div className="max-h-[min(60svh,28rem)] space-y-4 overflow-y-auto overscroll-contain rounded-xl border p-2 sm:p-3">
-                    {grouped.map(([cat, opts]) => (
-                      <section key={cat} className="space-y-1">
-                        <h4 className="sticky top-0 z-10 bg-card/95 px-1 py-1 text-meta font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur">
-                          {categoryLabel(cat, categoryLabels)} <span className="numeric font-normal">({opts.length})</span>
-                        </h4>
-                        <ul className="space-y-1">
-                          {opts.map((o) => {
-                            const on = form.vendors.has(o.id);
-                            return (
-                              <li
-                                key={o.id}
-                                className={cn(
-                                  "rounded-lg border transition-colors",
-                                  on ? "border-primary/30 bg-primary/5" : "border-transparent hover:bg-muted/50",
-                                )}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => toggleVendor(o)}
-                                  aria-pressed={on}
-                                  disabled={saving}
-                                  className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                                >
-                                  <span
-                                    className={cn(
-                                      "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors",
-                                      on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card",
-                                    )}
-                                    aria-hidden
-                                  >
-                                    {on && <Check className="size-3.5 animate-check-pop" strokeWidth={3} />}
-                                  </span>
-                                  <span className="min-w-0 flex-1">
-                                    <span className="block break-words text-sm font-medium">{o.name}</span>
-                                    <span className="block break-words text-meta text-muted-foreground">
-                                      {o.vendorName && o.vendorName !== "—" ? o.vendorName : "Vendor"}
-                                      {o.minPax ? ` · min ${o.minPax.toLocaleString("en-IN")}` : null}
-                                      {o.inHouseCatering ? " · in-house" : null}
-                                    </span>
-                                  </span>
-                                  <span className="shrink-0 text-right">
-                                    <span className="numeric block text-sm font-semibold">{formatINR(o.customerPrice)}</span>
-                                    <span className="block text-meta text-muted-foreground">{unitLabel(o.priceUnit)}</span>
-                                  </span>
-                                </button>
-                                {on && (
-                                  <ChosenControls
-                                    option={o}
-                                    qty={form.vendors.get(o.id) ?? null}
-                                    guestCount={guests}
-                                    onQty={(n) => setVendorQty(o, n)}
-                                    onRemove={() => toggleVendor(o)}
-                                  />
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </section>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-            {lines.some(([id]) => optionById.get(id)?.inHouseCatering) && (
-              <Badge variant="outline" className="gap-1 border-amber-200 bg-amber-100 font-medium text-amber-800">
-                <ChefHat /> Includes the hall&apos;s in-house caterer
-              </Badge>
-            )}
-            {savedGone.length > 0 && (
-              <p className="text-meta text-warning">
-                No longer offered here, removed when you save: {goneNames.join(", ")}.
-              </p>
-            )}
-          </div>
+          {vendorList}
 
           {!withFoodValid && (
             <p className="text-meta text-warning">
@@ -623,6 +660,8 @@ export function MenuStep({
           )}
         </>
       )}
+
+      {form.mode === "HALL_ONLY" && vendorList}
 
       {/* ---- Notes for the customer (pre-fill the quotation's notes) ---- */}
       {form.mode && (
@@ -670,7 +709,20 @@ export function MenuStep({
             {form.mode === null ? (
               <p className="text-body text-muted-foreground">Choose with or without food.</p>
             ) : form.mode === "HALL_ONLY" ? (
-              <p className="text-sm font-medium">No food (hall only)</p>
+              <>
+                <p className="text-sm font-medium">No food (hall only)</p>
+                {lines.length > 0 ? (
+                  <p className="numeric break-words text-meta text-muted-foreground">
+                    + {lines.length} food vendor package{lines.length === 1 ? "" : "s"}
+                    {!needsGuests ? (
+                      <>
+                        {" "}
+                        <span className="font-medium text-foreground">{formatINR(vendorsTotal)}</span>
+                      </>
+                    ) : null}
+                  </p>
+                ) : null}
+              </>
             ) : (
               <>
                 {form.foodPackageId && rate ? (
@@ -801,19 +853,6 @@ function SavedMenu({
     </div>
   ) : null;
 
-  if (plan.menuStatus === "NOT_NEEDED" || plan.foodMode === "HALL_ONLY") {
-    return (
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="min-w-0 sm:col-span-2">
-          <dd className="text-sm font-medium">Without food (hall only)</dd>
-        </div>
-        {customerNotes}
-        {teamNotes}
-      </dl>
-    );
-  }
-  const pkg = QUOTE_CATALOG.food.find((f) => f.id === plan.foodPackageId) ?? null;
-  const rate = plan.foodPerPlateOverride ?? pkg?.perPlate ?? null;
   const guests = guestCount && guestCount > 0 ? guestCount : null;
 
   // Step 4's vendor rows, or an older plan's single caterer.
@@ -837,25 +876,7 @@ function SavedMenu({
       note: cateringPackage && !cateringPackage.available ? "no longer offered" : null,
     });
   }
-  const perPlateNoGuests = !guests && (rate != null || rows.some((r) => r.priceUnit === "PER_PLATE"));
-  const foodTotal = rate != null && guests ? rate * guests : 0;
-  const total = perPlateNoGuests ? null : foodTotal + rows.reduce((sum, r) => sum + r.unitPrice * r.qty, 0);
-
-  return (
-    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <div className="min-w-0 sm:col-span-2">
-        <dt className="text-meta uppercase tracking-wide text-muted-foreground">Food package</dt>
-        <dd className="break-words text-sm font-medium">
-          {plan.foodPackageLabel ?? "None"}
-          {rate != null && (
-            <span className="numeric font-normal text-muted-foreground">
-              {" "}
-              · {formatINR(rate)} per plate{plan.foodPerPlateOverride != null ? " (negotiated)" : ""}
-              {guests ? ` × ${guests.toLocaleString("en-IN")}` : ""}
-            </span>
-          )}
-        </dd>
-      </div>
+  const vendorRows = (
       <div className="min-w-0 sm:col-span-2">
         <dt className="text-meta uppercase tracking-wide text-muted-foreground">Food vendor packages</dt>
         <dd>
@@ -884,6 +905,43 @@ function SavedMenu({
           )}
         </dd>
       </div>
+  );
+
+  if (plan.menuStatus === "NOT_NEEDED" || plan.foodMode === "HALL_ONLY") {
+    return (
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="min-w-0 sm:col-span-2">
+          <dd className="text-sm font-medium">Without food (hall only)</dd>
+        </div>
+        {rows.length > 0 && vendorRows}
+        {customerNotes}
+        {teamNotes}
+      </dl>
+    );
+  }
+  const pkg = QUOTE_CATALOG.food.find((f) => f.id === plan.foodPackageId) ?? null;
+  const rate = plan.foodPerPlateOverride ?? pkg?.perPlate ?? null;
+
+  const perPlateNoGuests = !guests && (rate != null || rows.some((r) => r.priceUnit === "PER_PLATE"));
+  const foodTotal = rate != null && guests ? rate * guests : 0;
+  const total = perPlateNoGuests ? null : foodTotal + rows.reduce((sum, r) => sum + r.unitPrice * r.qty, 0);
+
+  return (
+    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="min-w-0 sm:col-span-2">
+        <dt className="text-meta uppercase tracking-wide text-muted-foreground">Food package</dt>
+        <dd className="break-words text-sm font-medium">
+          {plan.foodPackageLabel ?? "None"}
+          {rate != null && (
+            <span className="numeric font-normal text-muted-foreground">
+              {" "}
+              · {formatINR(rate)} per plate{plan.foodPerPlateOverride != null ? " (negotiated)" : ""}
+              {guests ? ` × ${guests.toLocaleString("en-IN")}` : ""}
+            </span>
+          )}
+        </dd>
+      </div>
+      {vendorRows}
       {customerNotes}
       {teamNotes}
       {total != null && total > 0 && (

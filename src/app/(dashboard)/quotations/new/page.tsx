@@ -151,7 +151,8 @@ export default async function NewQuotationPage({
       const withFood = plan.menuStatus === "SELECTED" && plan.foodMode === "WITH_FOOD";
       const wantVendors = [
         ...(plan.vendorsStatus === "SELECTED" ? stepVendors(plan.vendors, "vendors") : []),
-        ...(withFood ? stepVendors(plan.vendors, "food") : []),
+        // Hall-only leads can still carry a cake / live counter / drinks.
+        ...(plan.menuStatus === "SELECTED" || plan.menuStatus === "NOT_NEEDED" ? stepVendors(plan.vendors, "food") : []),
       ];
       // Older plans saved one caterer in cateringPackageId instead of a row.
       const wantCatering =

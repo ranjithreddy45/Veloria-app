@@ -9,7 +9,7 @@ export async function activeCustomAreaKeys(): Promise<string[]> {
     where: { isActive: true },
     select: { key: true },
     orderBy: { label: "asc" },
-    take: 500,
+    take: 5000,
   });
   return rows.map((r) => r.key);
 }

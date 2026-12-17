@@ -44,6 +44,12 @@ export function isFoodVendorCategory(category: string | null | undefined): boole
   return FOOD_CATEGORY_SET.has(k);
 }
 
+/** Most food vendor packages one lead may carry. */
+export const MAX_FOOD_VENDOR_LINES = 30;
+
+/** Largest quantity on a vendor package line. */
+export const MAX_PACKAGE_QTY = 100_000;
+
 /** Longest the customer-facing notes may be (same as the quotation's notes box). */
 export const MAX_CUSTOMER_NOTES = 2000;
 
@@ -67,7 +73,7 @@ const packageId = z.string().trim().min(1, "Choose a package").max(64);
 export const vendorChoiceLineSchema = z.object({
   vendorPackageId: packageId,
   /** Units for a non-per-plate package. Ignored for per-plate packages (derived from guests at quote time). */
-  qty: z.number().int().min(1).max(100_000).nullable().optional(),
+  qty: z.number().int().min(1).max(100_000, "Keep the quantity at 1,00,000 or less").nullable().optional(),
 });
 
 export const vendorChoicesSchema = z
@@ -115,7 +121,10 @@ export const menuChoiceSchema = z
     /** Older single caterer field; still accepted, saved as one food vendor line. */
     cateringPackageId: packageId.nullable().optional(),
     /** Food-service vendor packages (catering, live counters, cakes …), any number. */
-    foodVendorLines: z.array(vendorChoiceLineSchema).max(30, "Choose at most 30 food vendor packages").optional(),
+    foodVendorLines: z
+      .array(vendorChoiceLineSchema)
+      .max(MAX_FOOD_VENDOR_LINES, `Choose at most ${MAX_FOOD_VENDOR_LINES} food vendor packages`)
+      .optional(),
     menuNotes: z.string().trim().max(2000, "Keep menu notes under 2000 characters").nullable().optional(),
     /** Printed on the quotation the customer sees (pre-fills its notes box). */
     customerNotes: z
@@ -129,12 +138,12 @@ export const menuChoiceSchema = z
     const noFood = v.notNeeded || v.foodMode === "HALL_ONLY";
     const lines = v.foodVendorLines ?? [];
     if (noFood) {
-      if (v.foodPackageId || v.cateringPackageId || lines.length > 0 || v.foodPerPlateOverride != null) {
-        ctx.addIssue({ code: "custom", path: ["notNeeded"], message: "\"No food\" can't also have a food package or food vendors." });
+      // Hall-only events may still order a cake, a live counter or drinks;
+      // the server refuses catering packages for them.
+      if (v.foodPackageId || v.cateringPackageId || v.foodPerPlateOverride != null) {
+        ctx.addIssue({ code: "custom", path: ["notNeeded"], message: "\"No food\" can't also have a food package or caterer." });
       }
-      return;
-    }
-    if (!v.foodPackageId && !v.cateringPackageId && lines.length === 0) {
+    } else if (!v.foodPackageId && !v.cateringPackageId && lines.length === 0) {
       ctx.addIssue({
         code: "custom",
         path: ["foodPackageId"],
