@@ -7,6 +7,7 @@
 // the interactive filter → table flow.
 // ============================================================
 
+import { formatEventDay } from "@/lib/finance/event-day";
 import * as React from "react";
 import { format } from "date-fns";
 import { FacetFilterRail, type FacetDef } from "@/components/shared/facet-filter-rail";
@@ -38,6 +39,13 @@ export function InvoicesView({ data, actions }: { data: InvoiceRow[]; actions?: 
         label: "Month",
         get: (inv) =>
           inv.issueDate ? format(new Date(inv.issueDate), "MMM yyyy") : null,
+        max: 8,
+      },
+      {
+        // Which month the event is in, to chase payments before events.
+        key: "eventMonth",
+        label: "Event month",
+        get: (inv) => formatEventDay(inv.eventDate)?.slice(3) ?? null,
         max: 8,
       },
     ],

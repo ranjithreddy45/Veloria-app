@@ -1,5 +1,6 @@
 "use server";
 
+import { invoiceEventDays } from "@/lib/finance/invoice-event-date";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -148,6 +149,7 @@ export async function getInvoices(params?: {
               id: true,
               bookingNumber: true,
               eventName: true,
+              date: true,
             },
           },
           _count: {
@@ -161,10 +163,14 @@ export async function getInvoices(params?: {
       prisma.invoice.count({ where: scopedWhere }),
     ]);
 
+    // The event each invoice is for (booking date, else the quotation's event date).
+    const eventDays = await invoiceEventDays(invoices).catch(() => new Map<string, string | null>());
+    const withEventDate = invoices.map((inv) => ({ ...inv, eventDate: eventDays.get(inv.id) ?? null }));
+
     return {
       success: true as const,
       data: {
-        data: serialize(invoices),
+        data: serialize(withEventDate),
         total,
         page,
         limit,
@@ -225,7 +231,8 @@ export async function getInvoice(id: string) {
       return { success: false as const, error: "Invoice not found" };
     }
 
-    return { success: true as const, data: serialize(invoice) };
+    const eventDays = await invoiceEventDays([invoice]).catch(() => new Map<string, string | null>());
+    return { success: true as const, data: serialize({ ...invoice, eventDate: eventDays.get(invoice.id) ?? null }) };
   } catch (error) {
     console.error("[GET_INVOICE_ERROR]", error);
     return { success: false as const, error: "Failed to fetch invoice" };
