@@ -365,7 +365,9 @@ export async function openSalesLeadByTitle(page: Page, title: string): Promise<s
 /** Lead detail → Delete → confirm. Soft-delete; safe to call on cleanup. */
 export async function deleteSalesLead(page: Page, leadUrl: string): Promise<void> {
   await page.goto(leadUrl);
-  await visibleOnly(page.getByRole("button", { name: "Delete", exact: true })).click();
+  // Delete lives in the lead page's "More" menu (with AI Email, Convert, Edit).
+  await visibleOnly(page.getByRole("button", { name: "More actions" })).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog.getByText("Delete Lead")).toBeVisible();
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();

@@ -560,11 +560,23 @@ export interface NextLeadActionContext {
   /** A billed invoice that can still collect money (SENT / PARTIALLY_PAID / OVERDUE). */
   hasCollectibleInvoice: boolean;
   missingRequirement: RequirementKey | null;
+  /**
+   * Lead.status. A LOST lead is closed: the bar says so instead of pushing the
+   * next step (the steps themselves stay viewable). Omitted / any other
+   * status (WON included) behaves exactly as before.
+   */
+  leadStatus?: string | null;
 }
+
+/** The closed-state line for a LOST lead: information only, no button. */
+export const LOST_LEAD_NEXT_LABEL = "This lead is marked Lost — change its status to reopen it";
 
 /** One line (and at most one button) saying what to do next on this lead. Pure. */
 export function nextLeadAction(journey: LeadJourney, ctx: NextLeadActionContext): NextLeadAction {
   const { access, flags, liveQuote: q, leadId } = ctx;
+  if (ctx.leadStatus === "LOST") {
+    return { stepNumber: null, label: LOST_LEAD_NEXT_LABEL, cta: null, tone: "muted" };
+  }
   const step = journey.steps.find((s) => !s.done);
   if (!step) {
     return { stepNumber: null, label: `All ${journey.steps.length} steps done`, cta: null, tone: "success" };

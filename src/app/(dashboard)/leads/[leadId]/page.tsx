@@ -5,7 +5,6 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
 import {
-  PencilIcon,
   UserIcon,
   MailIcon,
   PhoneIcon,
@@ -13,12 +12,15 @@ import {
   UsersIcon,
   IndianRupeeIcon,
   TagIcon,
-  TrendingUpIcon,
   FileTextIcon,
   ImageIcon,
   UserPlus as UserPlusIcon,
   Megaphone as MegaphoneIcon,
   MessageSquarePlus as MessageSquarePlusIcon,
+  PartyPopper as PartyPopperIcon,
+  Clock as ClockIcon,
+  CalendarPlus as CalendarPlusIcon,
+  type LucideIcon,
 } from "lucide-react";
 
 import { getLead } from "@/actions/lead.actions";
@@ -34,28 +36,22 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { Progress } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   LEAD_STATUS_COLORS,
   LEAD_SOURCE_LABELS,
 } from "@/lib/constants";
 import { cn, formatINR } from "@/lib/utils";
-import { MacroButton } from "@/components/shared/macro-button";
 import { LeadStatusSelect } from "./_components/lead-status-select";
 import { LeadTeamSelect } from "./_components/lead-team-select";
 import { LeadQualitySelect } from "./_components/lead-quality-select";
-import { LeadDeleteButton } from "./_components/lead-delete-button";
 import { LeadQuickActions } from "./_components/lead-quick-actions";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { LeadInlineFields } from "./_components/lead-inline-fields";
 import { AIScoreCard } from "./_components/ai-score-card";
-import { AIEmailComposer } from "@/components/ai/ai-email-composer";
 import { SmartSuggestions } from "@/components/ai/smart-suggestions";
 import { CrmNotesPanel } from "@/components/crm/crm-notes-panel";
-import { ScheduleTaskDialog } from "@/components/crm/schedule-task-dialog";
-import { ScheduleSiteVisitDialog } from "./_components/schedule-site-visit-dialog";
 import { LeadSiteVisits } from "./_components/lead-site-visits";
 import { LeadCallInsights } from "@/components/crm/lead-call-insights";
 import { getLeadCallInsights } from "@/actions/call.actions";
@@ -93,6 +89,9 @@ import { PaymentStep } from "./_components/payment-step";
 import { HandoverStep } from "./_components/handover-step";
 import { NextStepBar } from "./_components/next-step-bar";
 import { RequirementField } from "./_components/requirement-field";
+import { LeadScoreCard } from "./_components/lead-score-card";
+import { CompactEmpty } from "./_components/compact-empty";
+import { leadDisplay } from "../_components/lead-display-title";
 
 export const metadata: Metadata = { title: "Lead Details" };
 
@@ -201,6 +200,8 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
         slotBlocked: !!journeyData.payment?.slotBlock?.blocked,
         canCreatePaymentLink: !!journeyData.payment?.canCreatePaymentLink,
         hasCollectibleInvoice: !!journeyData.payment?.invoices.some((i) => i.collectible),
+        // A LOST lead gets a closed-state line instead of "Next: …".
+        leadStatus: lead.status,
         missingRequirement: firstMissingRequirement({
           eventType: lead.eventType ?? null,
           eventDate: lead.eventDate ?? null,
@@ -278,122 +279,121 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
     }).format(Number(value));
   }
 
-  const scoreColor =
-    scoreBreakdown.total >= 70
-      ? "text-success"
-      : scoreBreakdown.total >= 40
-        ? "text-warning"
-        : "text-destructive";
-
-  const progressColor =
-    scoreBreakdown.total >= 70
-      ? "[&>div]:bg-success"
-      : scoreBreakdown.total >= 40
-        ? "[&>div]:bg-warning"
-        : "[&>div]:bg-destructive";
+  // One line of key facts under the title, only what is set (an empty fact
+  // would just be noise). All of it is also in Steps 1-2 / Timeline below.
+  const contactName = `${lead.contact.firstName} ${lead.contact.lastName}`.trim();
+  // Same name the Leads list shows ("google_ads Lead — Ashitha K" reads as
+  // "Ashitha K"; the channel is the Source key fact). Display only.
+  const titleDisplay = leadDisplay({ title: lead.title, contactName });
+  const eventDay = formatEventDay(lead.eventDate ?? null);
+  const createdBy = lead.createdBy ? lead.createdBy.name ?? lead.createdBy.email : null;
+  const keyFacts: { key: string; icon: LucideIcon; text: string; strong?: boolean; numeric?: boolean }[] = [];
+  if (lead.eventType) keyFacts.push({ key: "type", icon: PartyPopperIcon, text: lead.eventType, strong: true });
+  if (eventDay) keyFacts.push({ key: "date", icon: CalendarIcon, text: eventDay, strong: true, numeric: true });
+  if (lead.guestCount) {
+    keyFacts.push({
+      key: "guests",
+      icon: UsersIcon,
+      text: `${lead.guestCount.toLocaleString("en-IN")} guests`,
+      strong: true,
+      numeric: true,
+    });
+  }
+  if (lead.slot) keyFacts.push({ key: "slot", icon: ClockIcon, text: lead.slot, strong: true });
+  if (lead.source) keyFacts.push({ key: "source", icon: TagIcon, text: LEAD_SOURCE_LABELS[lead.source] ?? lead.source });
+  keyFacts.push({
+    key: "created",
+    icon: CalendarPlusIcon,
+    text: `Created ${format(new Date(lead.createdAt), "dd MMM yyyy")}${createdBy ? ` by ${createdBy}` : ""}`,
+  });
 
   return (
     <div className="space-y-6">
-      {/* Header — PageHeader owns the editorial h1 + eyebrow. The status badge
-          rides the title-adjacent slot so it reads as part of the headline. */}
-      <PageHeader
-        icon={UserPlusIcon}
-        accent="blue"
-        eyebrow={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>CRM · Lead</span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80 numeric normal-case tracking-normal">
-              {format(new Date(lead.createdAt), "dd MMM yyyy")}
-            </span>
-          </div>
-        }
-        title={lead.title}
-        morphId={`lead-title-${lead.id}`}
-        help={<StatusBadge status={lead.status} colorMap={LEAD_STATUS_COLORS} />}
-        description={
-          lead.createdBy
-            ? `Created by ${lead.createdBy.name ?? lead.createdBy.email}`
-            : undefined
-        }
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <AIEmailComposer
-            contactId={lead.contact.id}
-            contactName={`${lead.contact.firstName} ${lead.contact.lastName}`}
-            contactEmail={lead.contact.email}
+      {/* Header: title with the status beside it (a selector for editors), one
+          line of key facts, then ONE action row (primary, everyday actions,
+          "More"). Team and ad quality are properties: they sit in the strip
+          below with follow-up / owner / area. */}
+      <div className="space-y-3">
+        <div>
+          <PageHeader
+            icon={UserPlusIcon}
+            accent="blue"
+            eyebrow="CRM · Lead"
+            title={titleDisplay.primary}
+            morphId={`lead-title-${lead.id}`}
+            help={
+              canUpdate ? (
+                <LeadStatusSelect leadId={lead.id} currentStatus={lead.status} variant="chip" />
+              ) : (
+                <StatusBadge status={lead.status} colorMap={LEAD_STATUS_COLORS} />
+              )
+            }
           />
-          <MacroButton entityType="LEAD" entityId={lead.id} />
-          {canUpdate && <ScheduleTaskDialog leadId={lead.id} />}
-          {canUpdate && <ScheduleSiteVisitDialog
-            leadId={lead.id}
-            customerName={`${lead.contact.firstName} ${lead.contact.lastName}`.trim()}
-            customerPhone={lead.contact.phone ?? ""}
-            customerEmail={lead.contact.email ?? ""}
-            preferredVenueId={lead.preferredVenueId ?? null}
-            defaultHostId={lead.assignedToId ?? null}
-          />}
-          <LeadQuickActions
-            leadId={lead.id}
-            leadTitle={lead.title}
-            contactEmail={lead.contact.email}
-            // Hides "Convert to Deal" for viewers who can't convert, too.
-            alreadyConverted={!!lead.deal || !canConvert}
-            canSendToCallVibe={canSendToCallVibe}
-          />
-          {/* Nine controls wrap into a five-row block on a phone, which buries
-              the one action this page exists for. On mobile the primary CTA is
-              pulled to the top of the wrap and stretched full-width so it's the
-              obvious, thumb-reachable target; from `sm` it sits inline as before. */}
-          {canQuote && (
-            <Button size="sm" asChild className="order-first w-full sm:order-none sm:w-auto">
-              <Link href={`/quotations/new?leadId=${lead.id}`}>
-                <FileTextIcon className="mr-2 size-4" />
-                Create Quotation
-              </Link>
-            </Button>
-          )}
-          {canUpdate && (
-            <>
-              <Button size="sm" variant="outline" asChild>
-                <Link href={`/leads/${lead.id}/edit`}>
-                  <PencilIcon className="mr-2 size-4" />
-                  Edit
-                </Link>
-              </Button>
-              <LeadStatusSelect leadId={lead.id} currentStatus={lead.status} />
-              <LeadTeamSelect leadId={lead.id} currentTeam={lead.salesTeam ?? null} />
-              <LeadQualitySelect leadId={lead.id} currentQuality={lead.leadQuality} />
-            </>
-          )}
-          {canDelete && <LeadDeleteButton leadId={lead.id} leadTitle={lead.title} />}
+          {/* Key facts: wraps between facts, never inside one. */}
+          <ul
+            className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body text-muted-foreground sm:text-copy"
+            aria-label="Key facts"
+          >
+            {keyFacts.map((f) => (
+              <li key={f.key} className="inline-flex min-w-0 items-center gap-1.5">
+                <f.icon className="size-3.5 shrink-0 text-muted-foreground/80" aria-hidden />
+                <span className={cn("break-words", f.strong && "font-medium text-foreground/90", f.numeric && "numeric")}>
+                  {f.text}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
-      </PageHeader>
+        <LeadQuickActions
+          leadId={lead.id}
+          leadTitle={lead.title}
+          contact={{
+            id: lead.contact.id,
+            name: contactName,
+            email: lead.contact.email ?? null,
+            phone: lead.contact.phone ?? null,
+          }}
+          preferredVenueId={lead.preferredVenueId ?? null}
+          assignedToId={lead.assignedToId ?? null}
+          canQuote={canQuote}
+          canUpdate={canUpdate}
+          canSendToCallVibe={canSendToCallVibe}
+          // Hidden for viewers who can't convert, and once a deal exists.
+          canConvert={canConvert && !lead.deal}
+          canDelete={canDelete}
+        />
+      </div>
 
       {/* Follow-up, owner and area: always in view (reps change the follow-up
-          many times a day), never inside a collapsed step. */}
+          many times a day), never inside a collapsed step. Sales team and ad
+          quality (properties, not actions) sit on the row under them, editors
+          only, exactly as gated before. */}
       <Card className="gap-3 py-4">
-        <CardContent className="flex flex-col gap-3 lg:flex-row lg:items-end">
-          <div className="min-w-0 flex-1">
-            <LeadInlineFields
-              variant="bar"
-              leadId={lead.id}
-              assignedToId={lead.assignedToId ?? null}
-              followUpDate={lead.followUpDate ?? null}
-              area={lead.area ?? null}
-              users={users}
-              canEdit={canUpdate}
-              canAssign={canAssign}
-              viewerId={session?.user?.id ?? null}
-            />
-          </div>
+        <CardContent className="space-y-3">
+          <LeadInlineFields
+            variant="bar"
+            leadId={lead.id}
+            assignedToId={lead.assignedToId ?? null}
+            followUpDate={lead.followUpDate ?? null}
+            area={lead.area ?? null}
+            users={users}
+            canEdit={canUpdate}
+            canAssign={canAssign}
+            viewerId={session?.user?.id ?? null}
+          />
           {canUpdate && (
-            <Button size="sm" variant="ghost" asChild className="self-start lg:self-end">
-              <a href="#lead-notes">
-                <MessageSquarePlusIcon className="size-4" />
-                Log call / note
-              </a>
-            </Button>
+            <div className="grid gap-3 border-t pt-3 sm:grid-cols-3">
+              <LeadTeamSelect leadId={lead.id} currentTeam={lead.salesTeam ?? null} />
+              <LeadQualitySelect leadId={lead.id} currentQuality={lead.leadQuality} />
+              <div className="flex items-end sm:justify-end">
+                <Button size="sm" variant="ghost" asChild className="h-10 pointer-coarse:min-h-11 sm:h-8">
+                  <a href="#lead-notes">
+                    <MessageSquarePlusIcon className="size-4" />
+                    Log call / note
+                  </a>
+                </Button>
+              </div>
+            </div>
           )}
         </CardContent>
       </Card>
@@ -883,8 +883,8 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
             {/* Site visits / tastings booked for this lead */}
             <LeadSiteVisits leadId={lead.id} />
 
-            {/* Images */}
-            <Card>
+            {/* Images (a short card with a one-row empty state when there are none) */}
+            <Card className={lead.images && lead.images.length > 0 ? undefined : "gap-3 py-4"}>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <ImageIcon className="size-4" />
@@ -912,14 +912,11 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                     ))}
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-dashed">
-                    <EmptyState
-                      className="py-10"
-                      icon={<ImageIcon />}
-                      title="No images yet"
-                      description="Add reference photos when creating or editing the lead."
-                    />
-                  </div>
+                  <CompactEmpty
+                    icon={<ImageIcon />}
+                    title="No images yet"
+                    hint="Add reference photos when creating or editing the lead."
+                  />
                 )}
               </CardContent>
             </Card>
@@ -961,103 +958,37 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
             {/* Smart Suggestions */}
             <SmartSuggestions entityType="lead" entityId={lead.id} />
 
-            {/* Score Card */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex flex-col gap-0.5 text-base">
-                  <span className="flex items-center gap-2">
-                    <TrendingUpIcon className="size-4" />
-                    Lead Score
-                  </span>
-                  <span className="text-muted-foreground text-xs font-normal">
-                    Authoritative — used for prioritisation &amp; sorting
-                  </span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-baseline gap-2">
-                  <span className={cn("numeric text-4xl font-bold tracking-[-0.03em]", scoreColor)}>
-                    {scoreBreakdown.total}
-                  </span>
-                  <span className="numeric text-sm text-muted-foreground">/ 100</span>
-                </div>
-                <Progress
-                  value={scoreBreakdown.total}
-                  className={cn("mt-3 h-2", progressColor)}
-                />
+            {/* Score Card: applied factors listed, the rest behind "Show all factors" */}
+            <LeadScoreCard total={scoreBreakdown.total} factors={scoreBreakdown.factors} />
 
-                <Separator className="my-4" />
-
-                <div className="space-y-2">
-                  <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">
-                    Score Breakdown
-                  </p>
-                  {scoreBreakdown.factors.map((factor, index) => (
-                    <div
-                      key={index}
-                      className="flex items-center justify-between text-sm"
-                    >
-                      <span
-                        className={cn(
-                          factor.applied
-                            ? "text-foreground"
-                            : "text-muted-foreground line-through"
-                        )}
-                      >
-                        {factor.label}
-                      </span>
-                      <span
-                        className={cn(
-                          "numeric font-medium",
-                          factor.applied
-                            ? factor.points > 0
-                              ? "text-success"
-                              : "text-destructive"
-                            : "text-muted-foreground"
-                        )}
-                      >
-                        {factor.applied
-                          ? factor.points > 0
-                            ? `+${factor.points}`
-                            : factor.points
-                          : "--"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Quick Info */}
-            <Card>
+            {/* Quick Info: a compact two-column list (it was four full rows). */}
+            <Card className="gap-3 py-4">
               <CardHeader>
                 <CardTitle className="text-base">Timeline</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">Created</span>
-                    <span className="numeric">{format(new Date(lead.createdAt), "dd MMM yyyy")}</span>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                  <div className="min-w-0">
+                    <dt className="text-detail text-muted-foreground">Created</dt>
+                    <dd className="numeric">{format(new Date(lead.createdAt), "dd MMM yyyy")}</dd>
                   </div>
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">Last Updated</span>
-                    <span className="numeric">{format(new Date(lead.updatedAt), "dd MMM yyyy")}</span>
+                  <div className="min-w-0">
+                    <dt className="text-detail text-muted-foreground">Last Updated</dt>
+                    <dd className="numeric">{format(new Date(lead.updatedAt), "dd MMM yyyy")}</dd>
                   </div>
                   {lead.followUpDate && (
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">Follow-up</span>
-                      <span className="numeric">{formatFollowUp(lead.followUpDate)}</span>
+                    <div className="min-w-0">
+                      <dt className="text-detail text-muted-foreground">Follow-up</dt>
+                      <dd className="numeric">{formatFollowUp(lead.followUpDate)}</dd>
                     </div>
                   )}
                   {lead.eventDate && (
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">Event Date</span>
-                      <span className="numeric">
-                        {formatEventDay(lead.eventDate)}
-                      </span>
+                    <div className="min-w-0">
+                      <dt className="text-detail text-muted-foreground">Event Date</dt>
+                      <dd className="numeric">{formatEventDay(lead.eventDate)}</dd>
                     </div>
                   )}
-                </div>
+                </dl>
               </CardContent>
             </Card>
           </div>

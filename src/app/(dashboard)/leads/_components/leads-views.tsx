@@ -10,12 +10,19 @@ import { KanbanBoard, type KanbanColumn, type ColumnHue } from "@/components/ui/
 import { LeadStatusPill } from "@/components/shared/status-pill";
 import { DotAvatar } from "@/components/shared/dot-avatar";
 import { LeadsTable, type LeadWithContact } from "./leads-table";
+import { leadDisplay } from "./lead-display-title";
 
 // ============================================================
 // LeadsViews — ClickUp-style List / Board switcher for the Leads module.
 // View-layer only: the SAME already-fetched, already-serialized leads are
 // either handed to the existing table (List, default) or grouped by pipeline
 // stage into a read-only Kanban board (Board). No refetch, no server action.
+//
+// The List/Board switch shares ONE row with the page's scope/team/Filters bar
+// (passed in as `toolbar`) instead of sitting alone on its own line. The
+// toolbar is always rendered at the same spot in this tree — also when the
+// filters match nothing and `empty` is shown — so changing a filter never
+// remounts it (which would snap an open Filters sheet or popover shut).
 // ============================================================
 
 type ViewMode = "list" | "board";
@@ -47,16 +54,33 @@ function formatCurrency(n: number | null | undefined): string {
 // muted meta line → footer of status pill + money, then an owner chip rail.
 function BoardCard({ lead }: { lead: LeadWithContact }) {
   const fullName = `${lead.contact.firstName} ${lead.contact.lastName}`.trim();
+  // "google_ads Lead — Ashitha K" reads as the person (display only; the
+  // stored title is the tooltip and is unchanged).
+  const display = leadDisplay({
+    title: lead.title,
+    contactName: fullName,
+    eventType: lead.eventType,
+    phone: lead.contact.phone,
+    email: lead.contact.email,
+  });
   const value = lead.estimatedValue != null ? formatCurrency(Number(lead.estimatedValue)) : null;
   const owner = lead.assignedTo;
   return (
     <Link href={`/leads/${lead.id}`} className="block space-y-2">
-      <p className="truncate text-body font-semibold leading-snug tracking-[-0.01em] text-foreground">
-        {lead.title}
+      <p
+        className="truncate text-body font-semibold leading-snug tracking-[-0.01em] text-foreground"
+        title={lead.title}
+      >
+        {display.primary}
       </p>
       <p className="truncate text-meta text-muted-foreground">
-        {fullName || "—"}
-        {lead.eventType ? <span className="text-muted-foreground/60"> · {lead.eventType}</span> : null}
+        {display.secondaryName ?? (display.eventType ? null : "—")}
+        {display.eventType ? (
+          <span className={display.secondaryName ? "text-muted-foreground/60" : undefined}>
+            {display.secondaryName ? " · " : ""}
+            {display.eventType}
+          </span>
+        ) : null}
       </p>
       <div className="flex items-center justify-between gap-2 pt-0.5">
         <LeadStatusPill status={lead.status} size="xs" />
@@ -99,10 +123,19 @@ function BoardCard({ lead }: { lead: LeadWithContact }) {
 export function LeadsViews({
   data,
   statusFiltered = false,
+  toolbar,
+  empty,
+  notice,
 }: {
   data: LeadWithContact[];
   /** True when the server already narrowed the list to a single status. */
   statusFiltered?: boolean;
+  /** The page's scope / team / Filters bar; shares a row with List/Board. */
+  toolbar?: React.ReactNode;
+  /** Rendered instead of the list/board when there are no rows. */
+  empty?: React.ReactNode;
+  /** Optional notice between the toolbar row and the rows. */
+  notice?: React.ReactNode;
 }) {
   const [view, setView] = React.useState<ViewMode>("list");
 
@@ -129,19 +162,29 @@ export function LeadsViews({
     return cols;
   }, [data]);
 
+  const hasRows = data.length > 0;
+
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <ViewTabs
-          value={view}
-          onValueChange={setView}
-          options={[
-            { value: "list", label: "List", icon: LayoutList },
-            { value: "board", label: "Board", icon: KanbanIcon },
-          ]}
-        />
+    <div className="space-y-3">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-3">
+        <div className="min-w-0 flex-1">{toolbar}</div>
+        {/* Nothing to switch between when there are no rows. */}
+        {hasRows && (
+          <ViewTabs
+            className="self-end md:self-auto"
+            value={view}
+            onValueChange={setView}
+            options={[
+              { value: "list", label: "List", icon: LayoutList },
+              { value: "board", label: "Board", icon: KanbanIcon },
+            ]}
+          />
+        )}
       </div>
-      {view === "list" ? (
+      {notice}
+      {!hasRows ? (
+        empty
+      ) : view === "list" ? (
         <LeadsTable data={data} statusFiltered={statusFiltered} />
       ) : (
         <KanbanBoard

@@ -34,20 +34,27 @@ export function LeadTeamSelect({ leadId, currentTeam }: { leadId: string; curren
     }
   }
 
+  // A property of the lead, so it is drawn like the follow-up / owner / area
+  // fields beside it: icon, small label, full-width select.
   return (
-    <Select value={value} onValueChange={onChange} disabled={pending}>
-      <SelectTrigger className="h-8 w-auto gap-1.5" aria-label="Sales team">
-        <Users className="size-3.5 text-muted-foreground" />
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {SALES_TEAMS.map((t) => (
-          <SelectItem key={t.key} value={t.key}>
-            {t.label} team
-          </SelectItem>
-        ))}
-        <SelectItem value={UNSORTED}>Unsorted</SelectItem>
-      </SelectContent>
-    </Select>
+    <div className="flex items-start gap-3">
+      <Users className="mt-2 size-4 text-muted-foreground" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="text-detail text-muted-foreground">Sales team</p>
+        <Select value={value} onValueChange={onChange} disabled={pending}>
+          <SelectTrigger className="mt-1 h-8 w-full" aria-label="Sales team">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {SALES_TEAMS.map((t) => (
+              <SelectItem key={t.key} value={t.key}>
+                {t.label} team
+              </SelectItem>
+            ))}
+            <SelectItem value={UNSORTED}>Unsorted</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
   );
 }
