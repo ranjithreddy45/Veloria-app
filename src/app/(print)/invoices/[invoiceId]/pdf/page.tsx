@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { formatEventDay } from "@/lib/finance/event-day";
 import { format } from "date-fns";
 import { getInvoice } from "@/actions/invoice.actions";
 import { formatINR } from "@/lib/utils";
@@ -219,6 +220,11 @@ export default async function InvoicePdfPage({ params }: InvoicePdfPageProps) {
                   <span>Due Date:</span>{" "}
                   {format(new Date(invoice.dueDate), "dd MMM yyyy")}
                 </div>
+                {formatEventDay(invoice.eventDate) && (
+                  <div>
+                    <span>Event Date:</span> {formatEventDay(invoice.eventDate)}
+                  </div>
+                )}
               </div>
               <div className={`status-badge status-${invoice.status}`}>
                 {invoice.status.replace("_", " ")}

@@ -1,5 +1,6 @@
 "use server";
 
+import { invoiceEventDays } from "@/lib/finance/invoice-event-date";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
 import { auth } from "@/../auth";
 import { phoneForExport } from "@/lib/phone";
@@ -512,13 +513,16 @@ export async function exportInvoices() {
       take: EXPORT_MAX_ROWS,
       include: {
         contact: { select: { firstName: true, lastName: true } },
+        booking: { select: { date: true } },
       },
     });
+    const eventDays = await invoiceEventDays(invoices).catch(() => new Map<string, string | null>());
 
     const headers = [
       "Invoice #",
       "Contact",
       "Status",
+      "Event Date",
       "Issue Date",
       "Due Date",
       "Subtotal",
@@ -532,6 +536,7 @@ export async function exportInvoices() {
       inv.invoiceNumber,
       `${inv.contact.firstName} ${inv.contact.lastName}`,
       inv.status,
+      eventDays.get(inv.id) ?? "",
       inv.issueDate.toISOString().split("T")[0],
       inv.dueDate.toISOString().split("T")[0],
       Number(inv.subtotal),

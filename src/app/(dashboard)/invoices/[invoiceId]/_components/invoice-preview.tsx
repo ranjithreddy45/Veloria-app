@@ -1,5 +1,6 @@
 "use client";
 
+import { formatEventDay } from "@/lib/finance/event-day";
 import { format } from "date-fns";
 import { PrinterIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,8 @@ type InvoiceData = {
   status: string;
   issueDate: Date | string;
   dueDate: Date | string;
+  /** "YYYY-MM-DD": the booking's date, else the quotation's event date. */
+  eventDate?: string | null;
   subtotal: number | string | { toString(): string };
   discountPercent?: number | string | { toString(): string } | null;
   discountAmount?: number | string | { toString(): string } | null;
@@ -209,6 +212,12 @@ export function InvoicePreview({ invoice }: InvoicePreviewProps) {
                   {format(new Date(invoice.dueDate), "dd MMM yyyy")}
                 </span>
               </p>
+              {formatEventDay(invoice.eventDate) && (
+                <p className="sm:flex sm:justify-end sm:gap-3">
+                  <span className="text-zinc-400">Event date</span>
+                  <span className="numeric font-medium text-zinc-900">{formatEventDay(invoice.eventDate)}</span>
+                </p>
+              )}
             </div>
             <div className="mt-3">
               <Badge

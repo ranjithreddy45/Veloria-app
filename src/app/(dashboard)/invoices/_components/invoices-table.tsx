@@ -30,6 +30,7 @@ import {
 } from "@/components/shared/data-table";
 import { formatINR } from "@/lib/utils";
 import { invoicePresentation } from "@/lib/finance/invoice-presentation";
+import { formatEventDay } from "@/lib/finance/event-day";
 import { sendInvoice, deleteInvoice } from "@/actions/invoice.actions";
 import { exportInvoices } from "@/actions/export.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
@@ -49,6 +50,8 @@ export type InvoiceRow = {
   createdById?: string | null;
   issueDate: Date | string;
   dueDate: Date | string;
+  /** The event's day ("YYYY-MM-DD"): the booking's date, else the quotation's event date. */
+  eventDate?: string | null;
   totalAmount: number | string | { toString(): string };
   paidAmount: number | string | { toString(): string };
   balanceDue: number | string | { toString(): string };
@@ -177,6 +180,19 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
           </div>
         );
       },
+    },
+    {
+      // Match an invoice to its event at a glance (Finance, 17 Dec 2026).
+      id: "eventDate",
+      accessorFn: (r) => r.eventDate ?? "",
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title="Event Date" />
+      ),
+      cell: ({ row }) => (
+        <span className="numeric text-detail">
+          {formatEventDay(row.original.eventDate) ?? <span className="text-muted-foreground">—</span>}
+        </span>
+      ),
     },
     {
       accessorKey: "issueDate",

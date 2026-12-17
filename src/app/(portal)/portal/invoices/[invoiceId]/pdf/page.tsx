@@ -1,4 +1,5 @@
 import { redirect, notFound } from "next/navigation";
+import { formatEventDay } from "@/lib/finance/event-day";
 import { format } from "date-fns";
 import { auth } from "@/../auth";
 import { getPortalInvoiceForPdf } from "@/actions/portal.actions";
@@ -166,6 +167,11 @@ export default async function PortalInvoicePdfPage({
                   <span>Due Date:</span>{" "}
                   {format(new Date(invoice.dueDate), "dd MMM yyyy")}
                 </div>
+                {formatEventDay(invoice.eventDate) && (
+                  <div>
+                    <span>Event Date:</span> {formatEventDay(invoice.eventDate)}
+                  </div>
+                )}
               </div>
               <div className="status-badge">{invoice.status.replace(/_/g, " ")}</div>
             </div>

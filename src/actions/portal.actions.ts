@@ -1,5 +1,6 @@
 "use server";
 
+import { invoiceEventDays } from "@/lib/finance/invoice-event-date";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
@@ -695,12 +696,14 @@ export async function getPortalInvoiceForPdf(userId: string, invoiceId: string) 
   });
 
   if (!invoice) return null;
+  const eventDays = await invoiceEventDays([invoice]).catch(() => new Map<string, string | null>());
 
   return serialize({
     invoiceNumber: invoice.invoiceNumber,
     status: invoice.status,
     issueDate: invoice.issueDate,
     dueDate: invoice.dueDate,
+    eventDate: eventDays.get(invoice.id) ?? null,
     subtotal: Number(invoice.subtotal),
     discountPercent: invoice.discountPercent ? Number(invoice.discountPercent) : 0,
     discountAmount: invoice.discountAmount ? Number(invoice.discountAmount) : 0,
