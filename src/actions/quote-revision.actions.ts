@@ -27,6 +27,13 @@ import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
 import { quotationInScope, venueInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { OUT_OF_SCOPE_VENUE } from "@/lib/crm-venue-sales/guards";
+import {
+  OUTSIDE_VENUE_SCOPED,
+  customVenueNeedsRateError,
+  nextVenueFields,
+  outsideVenueTax,
+  quoteHallLabel,
+} from "@/lib/sales/custom-venue";
 import { notify } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
 import { updateDeal } from "@/actions/pipeline.actions";
@@ -156,7 +163,20 @@ export async function reviseSalesQuotation(
   if (errs.length) return { success: false, error: errs.join(" ") };
 
   // Where the event happens. The lead / customer link is not editable here.
-  const venueId = meta.venueId !== undefined ? meta.venueId || null : row.venueId;
+  // Our hall or an outside venue typed by hand — never both.
+  const place = nextVenueFields(meta, row);
+  const venueId = place.venueId;
+  const customVenueName = place.customVenueName;
+  const storedCustomVenue = row.venueId ? null : row.customVenueName ?? null;
+  if (scope.scoped && customVenueName && customVenueName !== storedCustomVenue)
+    return { success: false, error: OUTSIDE_VENUE_SCOPED };
+  // A booked slot is at one of our halls; the quote can't be moved to an
+  // outside venue (bookedFieldChanges below only sees venueId).
+  if (row.bookingId && customVenueName !== storedCustomVenue)
+    return {
+      success: false,
+      error: "This quote's slot is booked, so its venue can't be changed here. Move the booking instead, then edit the quote for anything else.",
+    };
   const eventDate = meta.eventDate !== undefined ? meta.eventDate || null : row.eventDate;
   const timeSlot = meta.timeSlot !== undefined ? meta.timeSlot?.trim() || null : row.timeSlot;
   if (row.bookingId) {
@@ -243,10 +263,24 @@ export async function reviseSalesQuotation(
         ? frozenOutputs.taxRate
         : undefined;
   const requestedSlab = meta.taxSlabId !== undefined ? meta.taxSlabId || null : row.taxSlabId;
-  const sameTaxBasis = venueId === row.venueId && requestedSlab === row.taxSlabId;
+  const wasOutside = !row.venueId && !!row.customVenueName;
+  const sameTaxBasis = venueId === row.venueId && requestedSlab === row.taxSlabId && !!customVenueName === wasOutside;
   let taxRate: number | undefined;
   let taxSlabId: string | null = row.taxSlabId;
-  if (sameTaxBasis && frozenRate != null) {
+  if (customVenueName) {
+    // An outside venue: the rep's chosen rate. Kept from the quote while it
+    // stays outside and no new rate is sent; required when it becomes outside.
+    const chosen =
+      meta.customTaxRate !== undefined && meta.customTaxRate !== null
+        ? outsideVenueTax(meta.customTaxRate).taxRate
+        : wasOutside
+          ? frozenRate ?? null
+          : null;
+    if (chosen == null)
+      return { success: false, error: customVenueNeedsRateError(customVenueName, "saving") };
+    taxRate = chosen;
+    taxSlabId = null;
+  } else if (sameTaxBasis && frozenRate != null) {
     taxRate = frozenRate;
   } else {
     const tax = await resolveQuoteTax(venueId, requestedSlab);
@@ -274,11 +308,11 @@ export async function reviseSalesQuotation(
   const head = headline(finalInput, mergedMeta);
 
   const venueName =
-    venueId === row.venueId
+    venueId === row.venueId && venueId
       ? row.venue?.name ?? null
       : venueId
         ? (await prisma.venue.findUnique({ where: { id: venueId }, select: { name: true } }))?.name ?? null
-        : null;
+        : customVenueName;
 
   const beforeResult = quotationResultFor({
     status: row.status,
@@ -293,7 +327,7 @@ export async function reviseSalesQuotation(
     occasion: row.occasion,
     eventDate: row.eventDate,
     timeSlot: row.timeSlot,
-    venueName: row.venue?.name ?? null,
+    venueName: quoteHallLabel(row),
     notes: row.notes,
   };
   const afterMeta = {
@@ -316,8 +350,12 @@ export async function reviseSalesQuotation(
   const grandTotalBefore = Number(row.grandTotal);
   const snapshot = (input_: QuotationInput, result: QuotationResult, m: Record<string, unknown>, extra: Record<string, unknown>) =>
     JSON.parse(JSON.stringify({ input: input_, output: result, meta: m, ...extra })) as Prisma.InputJsonValue;
-  const beforeJson = snapshot(storedInput, beforeResult, beforeMeta, { venueId: row.venueId, taxSlabId: row.taxSlabId });
-  const afterJson = snapshot(finalInput, out, afterMeta, { venueId, taxSlabId });
+  const beforeJson = snapshot(storedInput, beforeResult, beforeMeta, {
+    venueId: row.venueId,
+    customVenueName: row.customVenueName,
+    taxSlabId: row.taxSlabId,
+  });
+  const afterJson = snapshot(finalInput, out, afterMeta, { venueId, customVenueName, taxSlabId });
 
   let attempt = 0;
   for (;;) {
@@ -343,6 +381,7 @@ export async function reviseSalesQuotation(
               inputsJson: finalInput as unknown as Prisma.InputJsonValue,
               outputsJson: out as unknown as Prisma.InputJsonValue,
               venueId,
+              customVenueName,
               taxSlabId,
               ...head,
               revisionCount: { increment: 1 },

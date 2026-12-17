@@ -32,6 +32,17 @@ export interface QuotationMeta {
   leadId?: string | null;
   contactId?: string | null;
   venueId?: string | null;
+  /**
+   * An outside venue typed by hand (lib/sales/custom-venue.ts). Only kept when
+   * venueId is empty. Omitted = keep what is stored; null/"" = clear it.
+   */
+  customVenueName?: string | null;
+  /**
+   * The GST rate (fraction) chosen for an outside venue — one of
+   * CUSTOM_VENUE_GST_OPTIONS. Ignored for our own halls, whose rate comes from
+   * the property.
+   */
+  customTaxRate?: number | null;
   /** Which of the property's GST rates to use. Omitted = let the property decide. */
   taxSlabId?: string | null;
 }

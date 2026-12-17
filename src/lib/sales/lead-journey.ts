@@ -589,6 +589,8 @@ export interface NextLeadActionContext {
   slotCanBlock?: boolean;
   /** slotBlock.blocked is set: the slot is already blocked. */
   slotBlocked?: boolean;
+  /** The live quote is for a venue outside our halls: there is no slot to block. */
+  slotOutsideVenue?: boolean;
   canCreatePaymentLink: boolean;
   /** A billed invoice that can still collect money (SENT / PARTIALLY_PAID / OVERDUE). */
   hasCollectibleInvoice: boolean;
@@ -687,6 +689,15 @@ export function nextLeadAction(journey: LeadJourney, ctx: NextLeadActionContext)
       const invoiceRaised = ctx.slotInvoiceRaised ?? ctx.hasCollectibleInvoice;
       if (ctx.paymentSlotBlock && !invoiceRaised) {
         return act(`Next: raise the ${BOOKING_ADVANCE_PCT}% advance invoice`, { text: "Raise invoice", href: jump });
+      }
+      if (ctx.paymentSlotBlock && ctx.slotOutsideVenue) {
+        if (ctx.hasCollectibleInvoice && ctx.canCreatePaymentLink) {
+          return act("Next: collect the advance", { text: "Send payment link", href: jump });
+        }
+        return info(
+          ctx.hasCollectibleInvoice ? "Waiting for the advance" : "Advance invoice settled. Outside venue: no slot to block",
+          ctx.hasCollectibleInvoice ? "warning" : undefined,
+        );
       }
       if (ctx.paymentSlotBlock && ctx.slotCanBlock && !ctx.slotBlocked) {
         return act("Next: block the slot", { text: "Block slot", href: jump });

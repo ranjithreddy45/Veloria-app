@@ -504,6 +504,7 @@ export async function getLead(id: string) {
             bookingId: true,
             slotBlockedAt: true,
             venueId: true,
+            customVenueName: true,
             eventDate: true,
             timeSlot: true,
             quoteGroupId: true,

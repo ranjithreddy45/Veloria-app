@@ -245,7 +245,7 @@ export default async function NewQuotationPage({
           : {droppedChoices.join(", ")}. Pick an alternative below, or change the hall.
         </div>
       )}
-      <QuotationCalculator leads={leads} venues={venues} initial={initial} />
+      <QuotationCalculator leads={leads} venues={venues} initial={initial} canUseOutsideVenue={!scope.scoped} />
     </div>
   );
 }

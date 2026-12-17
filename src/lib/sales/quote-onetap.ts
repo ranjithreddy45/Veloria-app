@@ -471,9 +471,23 @@ export async function computeAdvanceAmount(invoiceId: string): Promise<number> {
 // linked invoice. Idempotent: no-ops if the quotation already has a booking.
 // Replicates blockSlotFromQuotation (which is auth-gated) under the system actor.
 // ============================================================
+/** Refusal shown to a customer who tries to pay online for an outside-venue quote. */
+export const OUTSIDE_VENUE_PAY_ERROR =
+  "Your event is at a venue outside our halls, so the advance isn't paid online here. Our team will share the payment details with you.";
+
+/** True when the quote is for a venue outside our halls (no slot of ours to block). */
+export async function isOutsideVenueQuote(quotationId: string | null | undefined): Promise<boolean> {
+  if (!quotationId) return false;
+  const q = await prisma.salesQuotation.findUnique({
+    where: { id: quotationId },
+    select: { venueId: true, customVenueName: true },
+  });
+  return !!q && !q.venueId && !!q.customVenueName;
+}
+
 export async function finalizeOneTapBlock(
   shareLinkId: string
-): Promise<Result<{ bookingId: string; alreadyBlocked?: boolean }>> {
+): Promise<Result<{ bookingId: string; alreadyBlocked?: boolean; outsideVenue?: boolean }>> {
   try {
     const link = await prisma.quoteShareLink.findUnique({
       where: { id: shareLinkId },
@@ -510,9 +524,16 @@ export async function finalizeOneTapBlock(
         contactId: true,
         invoiceId: true,
         createdById: true, // the quote's owner
+        customVenueName: true,
       },
     });
     if (!q) return { success: false, error: "Quotation not found." };
+
+    // An outside-venue quote has no slot of ours: a payment on its proforma is
+    // just a payment. Nothing to block, and nothing for admins to fix by hand.
+    if (!q.bookingId && !q.venueId && q.customVenueName) {
+      return { success: true, data: { bookingId: "", outsideVenue: true } };
+    }
 
     // Idempotent: already booked → confirm (best-effort) and return it.
     if (q.bookingId) {
@@ -720,7 +741,7 @@ export async function finalizeOneTapBlock(
     try {
       await prisma.salesQuotation.update({
         where: { id: quotationId },
-        data: { bookingId, venueId, slotBlockedAt: new Date(), status: "CONVERTED" },
+        data: { bookingId, venueId, customVenueName: null, slotBlockedAt: new Date(), status: "CONVERTED" },
       });
       await prisma.salesQuotationTransition.create({
         data: {

@@ -81,6 +81,8 @@ export interface JourneyLeadSource {
     bookingId: string | null;
     slotBlockedAt: DateLike;
     venueId: string | null;
+    /** Outside venue typed on the quote (only when venueId is null). */
+    customVenueName?: string | null;
     eventDate: DateLike;
     timeSlot: string | null;
     quoteGroupId: string | null;
@@ -410,6 +412,7 @@ export async function loadLeadJourney(lead: JourneyLeadSource, user: JourneyView
         advancePaid,
         reducedAdvancePaid,
         mayUseReducedAdvance: can("bookings:block-reduced-advance"),
+        outsideVenueName: !live.venueId ? live.customVenueName?.trim() || null : null,
       };
     }
     payment = {

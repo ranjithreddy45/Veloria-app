@@ -40,9 +40,11 @@ interface Props {
   /** Holders of bookings:block-reduced-advance (Finance, Super Admin) may block
    *  on the reduced advance. Sales deliberately cannot. */
   mayUseReducedAdvance?: boolean;
+  /** The quote is for an outside venue (typed name): no slot of ours to block. */
+  outsideVenueName?: string | null;
 }
 
-export function SlotBlockCard({ quotationId, venues, defaultVenueId, defaultDateISO, defaultPlannerSlot, blocked, invoiceId, advancePaid, reducedAdvancePaid, mayUseReducedAdvance }: Props) {
+export function SlotBlockCard({ quotationId, venues, defaultVenueId, defaultDateISO, defaultPlannerSlot, blocked, invoiceId, advancePaid, reducedAdvancePaid, mayUseReducedAdvance, outsideVenueName }: Props) {
   const router = useRouter();
   const [venueId, setVenueId] = useState(defaultVenueId ?? "");
   const [date, setDate] = useState(defaultDateISO ? defaultDateISO.slice(0, 10) : "");
@@ -167,6 +169,17 @@ export function SlotBlockCard({ quotationId, venues, defaultVenueId, defaultDate
           )}
         </div>
 
+        {outsideVenueName ? (
+          <div className="space-y-1 rounded-xl border border-dashed p-3.5 text-sm">
+            <p className="font-medium">Step 2 — No slot to block</p>
+            <p className="text-muted-foreground text-xs">
+              This event is at <span className="font-medium text-foreground">{outsideVenueName}</span>, an outside
+              venue. Slot blocking, the booking calendar and event operations only work for our own halls. To book
+              one of our halls instead, edit the quote to that hall first.
+            </p>
+          </div>
+        ) : (
+        <>
         <p className="text-sm font-medium">Step 2 — Block the slot</p>
         <div className="space-y-1.5">
           <Label>Venue</Label>
@@ -239,6 +252,8 @@ export function SlotBlockCard({ quotationId, venues, defaultVenueId, defaultDate
             ? `You can block this slot once at least ${REDUCED_ADVANCE_PCT}% is received. Nothing has reached that bar yet.`
             : `Slot booking unlocks once the ${BOOKING_ADVANCE_PCT}% advance is paid in Step 1. Finance can block it from ${REDUCED_ADVANCE_PCT}% if the full advance cannot be collected yet.`}
         </p>
+        </>
+        )}
       </CardContent>
     </Card>
   );
