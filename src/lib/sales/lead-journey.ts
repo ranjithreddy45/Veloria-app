@@ -1,7 +1,7 @@
 // ============================================================
 // The lead page's 8 steps, pure and unit-tested.
 // ------------------------------------------------------------
-//   1 Lead Details · 2 Requirements · 3 Vendor Selection · 4 Menu Selection ·
+//   1 Lead Details · 2 Requirements · 3 Vendor Selection · 4 Food Package ·
 //   5 Quotation Creation · 6 Approval · 7 Payment · 8 Handover to Events Team
 //
 // Owner rules (16 Dec 2026):
@@ -33,7 +33,7 @@ export const LEAD_JOURNEY_STEPS = [
   { key: "details", label: "Lead Details" },
   { key: "requirements", label: "Requirements" },
   { key: "vendors", label: "Vendor Selection" },
-  { key: "menu", label: "Menu Selection" },
+  { key: "menu", label: "Food Package" },
   { key: "quotation", label: "Quotation Creation" },
   { key: "approval", label: "Approval" },
   { key: "payment", label: "Payment" },
@@ -247,7 +247,7 @@ export function computeLeadJourney(input: JourneyInput): LeadJourney {
     }
   }
 
-  // 4 Menu Selection.
+  // 4 Food Package.
   {
     const s = plan?.menuStatus;
     if (isDecided(s)) {
@@ -615,7 +615,7 @@ export function nextLeadAction(journey: LeadJourney, ctx: NextLeadActionContext)
     case "vendors":
       return act("Next: choose vendors", access.canSaveChoices ? { text: "Choose vendors", href: jump } : null);
     case "menu":
-      return act("Next: choose the menu", access.canSaveChoices ? { text: "Choose menu", href: jump } : null);
+      return act("Next: choose the food package", access.canSaveChoices ? { text: "Choose food package", href: jump } : null);
     case "quotation":
     case "approval": {
       if (flags.quoteOutOfScope) return info(`Next: ${step.label}. Handled at another venue`);

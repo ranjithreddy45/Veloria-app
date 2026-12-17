@@ -504,7 +504,7 @@ describe("nextLeadAction", () => {
   });
   it("3 and 4: choose vendors, then the menu", () => {
     expect(next(base())).toMatchObject({ stepNumber: 3, label: "Next: choose vendors", cta: { href: "#step-3" } });
-    expect(next(base({ plan: { vendorsStatus: "NOT_NEEDED" } }))).toMatchObject({ stepNumber: 4, label: "Next: choose the menu", cta: { href: "#step-4" } });
+    expect(next(base({ plan: { vendorsStatus: "NOT_NEEDED" } }))).toMatchObject({ stepNumber: 4, label: "Next: choose the food package", cta: { href: "#step-4" } });
   });
   it("5: no quote -> create; draft -> finish it", () => {
     expect(next(FIXTURES.planned)).toMatchObject({ stepNumber: 5, label: "Next: create the quotation", cta: { href: "/quotations/new?leadId=L1" } });

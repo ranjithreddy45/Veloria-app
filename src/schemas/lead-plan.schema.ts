@@ -4,7 +4,7 @@ import { QUOTE_CATALOG } from "@/lib/sales/quotation-calc";
 // ============================================================
 // Lead plan: the rep's pre-quotation choices on the lead page.
 //   Step 3 Vendor Selection -> saveLeadVendorChoices
-//   Step 4 Menu Selection   -> saveLeadMenuChoice
+//   Step 4 Food Package     -> saveLeadMenuChoice
 // Stored in LeadPlan / LeadPlanVendor; pre-fills /quotations/new?leadId=.
 // Plain module (not "use server"), so constants may live here.
 // ============================================================

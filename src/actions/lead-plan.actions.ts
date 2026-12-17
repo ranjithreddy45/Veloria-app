@@ -1,7 +1,7 @@
 "use server";
 
 // ============================================================
-// Lead plan: Step 3 (Vendor Selection) and Step 4 (Menu Selection) on the
+// Lead plan: Step 3 (Vendor Selection) and Step 4 (Food Package) on the
 // lead page. Writes ONLY the new LeadPlan / LeadPlanVendor tables, and only
 // when a rep presses Save. Nothing here touches Lead, quotations or bookings.
 //
@@ -146,7 +146,7 @@ export async function saveLeadVendorChoices(
           continue;
         }
         if (isCateringCategory(o.category)) {
-          errors.push(`"${o.name}" is catering: choose it under Menu Selection.`);
+          errors.push(`"${o.name}" is catering: choose it under Food Package.`);
           continue;
         }
         // Per-plate packages follow the guest count at quote time; store no qty.

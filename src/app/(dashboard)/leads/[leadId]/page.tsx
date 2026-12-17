@@ -656,7 +656,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
           )}
         </LeadStepSection>
 
-        {/* Step 4: Menu Selection */}
+        {/* Step 4: Food Package */}
         <LeadStepSection step={stepOf("menu")} icon={<UtensilsIcon />}>
           {journeyData ? (
             <MenuStep

@@ -1,7 +1,7 @@
 "use client";
 
 // ============================================================
-// Step 4 (Menu Selection): with or without food, the food package
+// Step 4 (Food Package): with or without food, the food package
 // (QUOTE_CATALOG.food, suggested from the lead's veg / non-veg answer), an
 // optional negotiated per-plate rate, an optional catering vendor package,
 // and menu notes. No dish picks (there is nowhere to store them).
@@ -213,7 +213,7 @@ export function MenuStep({
         {plan?.menuStatus ? (
           <SavedMenu plan={plan} cateringPackage={cateringPackage ?? null} guestCount={guestCount} />
         ) : (
-          !legacyBanner && <StepNotice title="No menu choice saved yet" />
+          !legacyBanner && <StepNotice title="No food package saved yet" />
         )}
       </div>
     );
@@ -275,7 +275,7 @@ export function MenuStep({
         return;
       }
       setJustSaved(snapshot);
-      toast.success(form.mode === "HALL_ONLY" ? "Saved: no food (hall only)." : "Menu choice saved.");
+      toast.success(form.mode === "HALL_ONLY" ? "Saved: no food (hall only)." : "Food package saved.");
       router.refresh();
     } catch (e) {
       pendingRef.current = null;
