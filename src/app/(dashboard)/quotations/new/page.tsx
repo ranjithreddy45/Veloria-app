@@ -11,7 +11,7 @@ import { QUOTE_CATALOG, type PackageLine, type QuotationInput } from "@/lib/sale
 import { SLOT_NAME } from "@/lib/sales/slot";
 import { hasPermission } from "@/lib/permissions";
 import { getQuotePackageOptions } from "@/actions/quote-packages.actions";
-import { planLineQty, stepVendors } from "@/lib/sales/lead-journey";
+import { istDayKey, planLineQty, stepVendors } from "@/lib/sales/lead-journey";
 import { QuotationCalculator } from "../_components/quotation-calculator";
 
 export const metadata: Metadata = { title: "New Quotation" };
@@ -194,7 +194,11 @@ export default async function NewQuotationPage({
           foodPerPlateOverride: plan.foodPerPlateOverride != null ? Number(plan.foodPerPlateOverride) : undefined,
         };
       } else if (plan.menuStatus === "NOT_NEEDED") {
-        planInput = { foodMode: "HALL_ONLY" };
+        planInput = {
+          foodMode: "HALL_ONLY",
+          ...(plan.hallRate ? { hallRate: plan.hallRate } : {}),
+          ...(plan.hallHours ? { hallHours: plan.hallHours } : {}),
+        };
       }
       if (packageLines.length) planInput.packageLines = packageLines;
       planCustomerNotes = plan.customerNotes?.trim() || undefined;
@@ -222,7 +226,10 @@ export default async function NewQuotationPage({
           clientEmail: preRaw.contact?.email ?? undefined,
           clientAddress: formatContactAddress(preRaw.contact) ?? undefined,
           occasion: preRaw.eventType ?? undefined,
-          eventDate: preRaw.eventDate ? preRaw.eventDate.toISOString() : null,
+          // The India calendar day the lead shows. The lead stores the
+          // picker's IST midnight (18:30 UTC the day before), so the raw ISO
+          // string's date is one day early.
+          eventDate: preRaw.eventDate ? istDayKey(preRaw.eventDate) : null,
           timeSlot: mapSlotToTimeSlot(preRaw.slot),
           notes: planCustomerNotes,
         },

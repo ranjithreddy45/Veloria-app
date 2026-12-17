@@ -201,6 +201,8 @@ export async function loadLeadJourney(lead: JourneyLeadSource, user: JourneyView
           menuStatus: planRow.menuStatus,
           vendorCount: stepVendors(planRow.vendors, "vendors").length,
           foodPackageId: planRow.foodPackageId,
+          hallRate: planRow.hallRate,
+          hallHours: planRow.hallHours,
           foodVendorCount:
             stepVendors(planRow.vendors, "food").length ||
             (planRow.cateringPackageId ? 1 : 0),
