@@ -64,6 +64,7 @@ import { SoundMenuItems } from "@/components/layout/sound-settings";
 
 const ROUTE_LABELS: Record<string, string> = {
   dashboard: "Dashboard",
+  kra: "KRA", // /me/kra and /performance/kra read "Kra" otherwise
   // The module is called "Enquiry" everywhere a user can see it — the sidebar
   // item, the page heading, the page <title>. The breadcrumb saying "Contacts"
   // was the only place still using the old internal name, so the same screen
