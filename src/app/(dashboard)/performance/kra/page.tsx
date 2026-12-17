@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
+import Link from "next/link";
+import { FileText } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { listKraScorecards } from "@/actions/kra.actions";
 import { KraList, type KraScorecardRow } from "./_components/kra-list";
 
@@ -27,6 +30,14 @@ export default async function KraScorecardsPage() {
       <PageHeader
         title="KRA Scorecards"
         description="Monthly performance scorecards for sales roles — score, incentive gate and final payout %."
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link href="/me/kra">
+              <FileText className="mr-1.5 size-4" />
+              KRA documents
+            </Link>
+          </Button>
+        }
       />
       <KraList
         scorecards={scorecards}

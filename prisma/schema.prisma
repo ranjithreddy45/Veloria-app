@@ -9768,6 +9768,34 @@ model HrPayslipDocument {
   @@index([employeeId, year, month])
 }
 
+/// KRA documents in an employee's account: the KRA sheet HR or the manager
+/// issues, and supporting documents the employee adds. Several per period;
+/// removing one only hides it (deletedAt). Bytes live in `data` (a data-URL, or
+/// an s3:// ref when object storage is on); lists never select it.
+model HrKraDocument {
+  id         String  @id @default(cuid())
+  employeeId String // Employee.id
+  /// "FY2026" = financial year 2026-27 (April to March), or "YYYY-MM" for a month.
+  period     String
+  title      String
+  fileName   String
+  mimeType   String
+  sizeBytes  Int     @default(0)
+  data       String  @db.Text
+  note       String?
+
+  uploadedById   String
+  uploadedByName String?
+  /// The employee added it themselves (supporting document), not HR / a manager.
+  bySelf         Boolean   @default(false)
+  deletedAt      DateTime?
+  deletedById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([employeeId, period])
+}
+
 model HrReimbursementClaim {
   id           String    @id @default(cuid())
   entityId     String    @default("BILLION")

@@ -441,6 +441,9 @@ export const sidebarNavigation: NavItem[] = [
       { title: "My Attendance", href: "/me/attendance", icon: "Clock", permissions: [] },
       { title: "My Leave", href: "/me/leave", icon: "CalendarCheck", permissions: [] },
       { title: "My Payslips", href: "/me/payslips", icon: "FileText", permissions: [] },
+      // KRA sheet from HR / the manager + the employee's supporting documents.
+      // HR, KRA managers and reporting managers switch employees on the page.
+      { title: "My KRA", href: "/me/kra", icon: "Target", permissions: [] },
       { title: "My Reimbursements", href: "/me/reimbursements", icon: "Receipt", permissions: [] },
       // Claims waiting on THIS user's approval (level 1 / level 2 approvers).
       { title: "My Approvals", href: "/me/approvals", icon: "CheckCircle2", permissions: [] },

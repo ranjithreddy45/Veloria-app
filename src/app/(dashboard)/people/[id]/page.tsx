@@ -33,6 +33,8 @@ import { ProfileDetailsPanel } from "./_components/profile-details-panel";
 import { EmployeePayslips, type EmployeePayslipRow } from "./_components/employee-payslips";
 import { PayslipDocuments, type PayslipDocRow } from "./_components/payslip-documents";
 import { EmployeeUserLink } from "./_components/employee-user-link";
+import { KraDocumentsPanel } from "@/components/hr/kra-documents-panel";
+import { listKraDocuments } from "@/actions/hr-kra-doc.actions";
 import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
 
 export const metadata: Metadata = { title: "Employee" };
@@ -108,6 +110,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
       }))
     : [];
   const isSelf = !!emp.user && emp.user.id === session?.user?.id;
+  const kraDocs = await listKraDocuments(emp.id);
   const activeDefs = fieldDefs as unknown as ActiveFieldDef[];
   const customValues = (emp.customFields as Record<string, unknown>) ?? {};
 
@@ -201,6 +204,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
           {showDocs && <TabsTrigger value="documents">Documents</TabsTrigger>}
           {canPayroll && <TabsTrigger value="compensation">Compensation</TabsTrigger>}
           {canPayroll && <TabsTrigger value="payslips">Payslips</TabsTrigger>}
+          {kraDocs.success && <TabsTrigger value="kra">KRA</TabsTrigger>}
           <TabsTrigger value="statutory">Statutory</TabsTrigger>
         </TabsList>
 
@@ -400,6 +404,20 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
               employeeId={emp.id}
               docs={payslipDocs}
               canManage={canPayroll}
+            />
+          </TabsContent>
+        )}
+
+        {/* KRA documents: the KRA sheet + supporting documents (lib/hr/kra-documents.ts). */}
+        {kraDocs.success && (
+          <TabsContent value="kra" className="space-y-4">
+            <KraDocumentsPanel
+              key={emp.id}
+              employeeId={emp.id}
+              employeeName={kraDocs.data.employeeName}
+              rows={kraDocs.data.rows}
+              canUpload={kraDocs.data.canUpload}
+              isSelf={kraDocs.data.isSelf}
             />
           </TabsContent>
         )}

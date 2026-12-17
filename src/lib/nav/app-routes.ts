@@ -129,6 +129,7 @@ export const APP_ROUTES: readonly string[] = [
   "/me/attendance",
   "/me/documents",
   "/me/helpdesk",
+  "/me/kra",
   "/me/leave",
   "/me/payslips",
   "/me/reimbursements",
