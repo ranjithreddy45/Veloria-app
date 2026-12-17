@@ -24,7 +24,7 @@
 
 import { qualificationGaps } from "@/lib/marketing/lead-status-rules";
 import { BOOKING_ADVANCE_PCT, FROZEN_QUOTE_STATUSES, QUOTE_CATALOG } from "@/lib/sales/quotation-calc";
-import { isCateringCategory } from "@/schemas/lead-plan.schema";
+import { isFoodVendorCategory } from "@/schemas/lead-plan.schema";
 import type { JourneyAccess, JourneyFlags } from "@/lib/sales/lead-journey.types";
 
 // ---- Steps ----
@@ -117,7 +117,15 @@ export interface JourneyInput {
     guestCount?: number | null;
     slot?: string | null;
   };
-  plan: { vendorsStatus?: string | null; menuStatus?: string | null; vendorCount?: number; foodPackageId?: string | null } | null;
+  plan: {
+    vendorsStatus?: string | null;
+    menuStatus?: string | null;
+    /** Step 3 packages (non-food categories). */
+    vendorCount?: number;
+    foodPackageId?: string | null;
+    /** Step 4 food-service vendor packages (+ an older single caterer). */
+    foodVendorCount?: number;
+  } | null;
   /** The live quotation (see pickLiveQuote), null when none. */
   liveQuote: JourneyQuote | null;
   /** The live booking (see pickLiveBooking), null when none. */
@@ -169,7 +177,7 @@ export function pickLiveBooking<B extends { status: string }>(bookings: readonly
 
 /**
  * What an old quotation's stored inputs already cover, for leads that never
- * had a LeadPlan: vendor package lines other than catering (Step 3), and a
+ * had a LeadPlan: vendor package lines other than food services (Step 3), and a
  * food decision (Step 4).
  */
 export function legacyCoverage(inputsJson: unknown): { vendors: boolean; menu: boolean } {
@@ -177,7 +185,7 @@ export function legacyCoverage(inputsJson: unknown): { vendors: boolean; menu: b
   const i = inputsJson as { packageLines?: unknown; foodMode?: unknown; foodPackageId?: unknown };
   const lines = Array.isArray(i.packageLines) ? (i.packageLines as { vendorPackageId?: unknown; category?: unknown }[]) : [];
   const vendors = lines.some(
-    (l) => !!l && typeof l.vendorPackageId === "string" && l.vendorPackageId !== "" && !isCateringCategory(typeof l.category === "string" ? l.category : null),
+    (l) => !!l && typeof l.vendorPackageId === "string" && l.vendorPackageId !== "" && !isFoodVendorCategory(typeof l.category === "string" ? l.category : null),
   );
   const menu = hasText(typeof i.foodMode === "string" ? i.foodMode : null) || hasText(typeof i.foodPackageId === "string" ? i.foodPackageId : null);
   return { vendors, menu };
@@ -254,7 +262,17 @@ export function computeLeadJourney(input: JourneyInput): LeadJourney {
       steps.push({
         key: "menu",
         done: true,
-        note: s === "NOT_NEEDED" ? "No food (hall only)" : foodPackageLabel(plan?.foodPackageId) ?? "Caterer chosen",
+        note:
+          s === "NOT_NEEDED"
+            ? "No food (hall only)"
+            : [
+                foodPackageLabel(plan?.foodPackageId),
+                plan?.foodVendorCount
+                  ? `${plan.foodVendorCount} food vendor package${plan.foodVendorCount === 1 ? "" : "s"}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" + ") || "Food chosen",
         noAccess: !canQuotes,
       });
     } else if (legacy.menu && q) {
@@ -378,9 +396,12 @@ export interface LeadPlanDTO {
   foodPerPlateOverride: number | null;
   cateringPackageId: string | null;
   menuNotes: string | null;
+  /** "Notes & details (shown to the customer)" from Step 4. */
+  customerNotes: string | null;
   menuSavedAt: string | null;
   menuSavedById: string | null;
   updatedAt: string;
+  /** Every saved package row; split by step with stepVendors(). */
   vendors: LeadPlanVendorDTO[];
 }
 
@@ -405,6 +426,7 @@ export interface LeadPlanRow {
   foodPerPlateOverride: DecimalLike;
   cateringPackageId: string | null;
   menuNotes: string | null;
+  customerNotes?: string | null;
   menuSavedAt: Date | string | null;
   menuSavedById: string | null;
   updatedAt: Date | string;
@@ -436,6 +458,7 @@ export function toLeadPlanDTO(row: LeadPlanRow): LeadPlanDTO {
     foodPerPlateOverride: toNum(row.foodPerPlateOverride),
     cateringPackageId: row.cateringPackageId,
     menuNotes: row.menuNotes,
+    customerNotes: row.customerNotes ?? null,
     menuSavedAt: iso(row.menuSavedAt),
     menuSavedById: row.menuSavedById,
     updatedAt: iso(row.updatedAt) ?? "",
@@ -451,6 +474,15 @@ export function toLeadPlanDTO(row: LeadPlanRow): LeadPlanDTO {
       minPax: v.minPax,
     })),
   };
+}
+
+/**
+ * The plan rows one step owns: food-service categories belong to Step 4
+ * (Food Package), everything else to Step 3 (Vendors). Both steps share the
+ * LeadPlanVendor table; each save replaces only its own rows.
+ */
+export function stepVendors<T extends { category: string }>(rows: readonly T[], step: "vendors" | "food"): T[] {
+  return rows.filter((r) => isFoodVendorCategory(r.category) === (step === "food"));
 }
 
 /**
@@ -494,8 +526,9 @@ export function istDayKey(d: Date): string {
  * NOT_NEEDED / undecided, or nothing is chosen, so the header shows nothing.
  */
 export function planVendorsEstimate(plan: LeadPlanDTO | null, guestCount: number | null): number | null {
-  if (!plan || plan.vendorsStatus !== "SELECTED" || plan.vendors.length === 0) return null;
-  return plan.vendors.reduce((sum, v) => sum + v.unitPrice * planLineQty(v, v.qty, guestCount), 0);
+  const rows = plan?.vendorsStatus === "SELECTED" ? stepVendors(plan.vendors, "vendors") : [];
+  if (rows.length === 0) return null;
+  return rows.reduce((sum, v) => sum + v.unitPrice * planLineQty(v, v.qty, guestCount), 0);
 }
 
 // ---- What to do next (the bar under the stepper) ----

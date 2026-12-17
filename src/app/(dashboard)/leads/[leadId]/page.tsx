@@ -664,6 +664,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
               options={packageOptions}
               plan={journeyData.plan}
               cateringPackage={journeyData.cateringPackage}
+              categoryLabels={categoryLabels}
               guestCount={lead.guestCount ?? null}
               vegNonVeg={lead.vegNonVeg ?? null}
               canRead={journeyData.access.canReadQuotes}

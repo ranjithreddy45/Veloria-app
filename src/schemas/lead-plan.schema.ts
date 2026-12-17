@@ -5,7 +5,8 @@ import { QUOTE_CATALOG } from "@/lib/sales/quotation-calc";
 // Lead plan: the rep's pre-quotation choices on the lead page.
 //   Step 3 Vendor Selection -> saveLeadVendorChoices
 //   Step 4 Food Package     -> saveLeadMenuChoice
-// Stored in LeadPlan / LeadPlanVendor; pre-fills /quotations/new?leadId=.
+// Stored in LeadPlan / LeadPlanVendor (a row's category says which step owns
+// it: food categories are Step 4); pre-fills /quotations/new?leadId=.
 // Plain module (not "use server"), so constants may live here.
 // ============================================================
 
@@ -13,12 +14,38 @@ import { QUOTE_CATALOG } from "@/lib/sales/quotation-calc";
 export const LEAD_PLAN_STATUSES = ["SELECTED", "NOT_NEEDED"] as const;
 export type LeadPlanStatus = (typeof LEAD_PLAN_STATUSES)[number];
 
-/** The vendor category Step 4 (Menu) owns. Step 3 (Vendors) never offers it. */
+/** The caterer category (kept for older callers; see FOOD_VENDOR_CATEGORIES). */
 export const CATERING_CATEGORY = "catering";
 
 export function isCateringCategory(category: string | null | undefined): boolean {
   return (category ?? "").trim().toLowerCase() === CATERING_CATEGORY;
 }
+
+/**
+ * Vendor categories for food services. Step 4 (Food Package) offers these, any
+ * number of them (owner, 17 Dec 2026: "select multiple vendors for different
+ * food related services"); Step 3 (Vendors) offers everything else. Matching
+ * ignores case, spaces and dashes ("Live Stalls" = "live_stalls").
+ */
+export const FOOD_VENDOR_CATEGORIES = [
+  "catering",
+  "live_stalls",
+  "live_counters",
+  "cakes",
+  "desserts",
+  "beverages",
+  "bar",
+] as const;
+
+const FOOD_CATEGORY_SET = new Set<string>(FOOD_VENDOR_CATEGORIES);
+
+export function isFoodVendorCategory(category: string | null | undefined): boolean {
+  const k = (category ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return FOOD_CATEGORY_SET.has(k);
+}
+
+/** Longest the customer-facing notes may be (same as the quotation's notes box). */
+export const MAX_CUSTOMER_NOTES = 2000;
 
 /**
  * LeadPlan.foodMode values: exactly QuotationInput.foodMode, so the quotation
@@ -85,20 +112,42 @@ export const menuChoiceSchema = z
       .optional(),
     /** Negotiated per-plate rate; replaces the package's rate in the quotation. */
     foodPerPlateOverride: z.number().positive("Per-plate rate must be above 0").max(100_000).nullable().optional(),
-    /** Optional catering VendorPackage (category "catering"). */
+    /** Older single caterer field; still accepted, saved as one food vendor line. */
     cateringPackageId: packageId.nullable().optional(),
+    /** Food-service vendor packages (catering, live counters, cakes …), any number. */
+    foodVendorLines: z.array(vendorChoiceLineSchema).max(30, "Choose at most 30 food vendor packages").optional(),
     menuNotes: z.string().trim().max(2000, "Keep menu notes under 2000 characters").nullable().optional(),
+    /** Printed on the quotation the customer sees (pre-fills its notes box). */
+    customerNotes: z
+      .string()
+      .trim()
+      .max(MAX_CUSTOMER_NOTES, `Keep the customer notes under ${MAX_CUSTOMER_NOTES} characters`)
+      .nullable()
+      .optional(),
   })
   .superRefine((v, ctx) => {
     const noFood = v.notNeeded || v.foodMode === "HALL_ONLY";
+    const lines = v.foodVendorLines ?? [];
     if (noFood) {
-      if (v.foodPackageId || v.cateringPackageId || v.foodPerPlateOverride != null) {
-        ctx.addIssue({ code: "custom", path: ["notNeeded"], message: "\"No food\" can't also have a food package or caterer." });
+      if (v.foodPackageId || v.cateringPackageId || lines.length > 0 || v.foodPerPlateOverride != null) {
+        ctx.addIssue({ code: "custom", path: ["notNeeded"], message: "\"No food\" can't also have a food package or food vendors." });
       }
       return;
     }
-    if (!v.foodPackageId && !v.cateringPackageId) {
-      ctx.addIssue({ code: "custom", path: ["foodPackageId"], message: "Choose a food package or a caterer, or mark \"No food\"." });
+    if (!v.foodPackageId && !v.cateringPackageId && lines.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["foodPackageId"],
+        message: "Choose a food package or a food vendor package, or mark \"No food\".",
+      });
+    }
+    const seen = new Set<string>();
+    for (const l of lines) {
+      if (seen.has(l.vendorPackageId)) {
+        ctx.addIssue({ code: "custom", path: ["foodVendorLines"], message: "The same package is chosen twice." });
+        break;
+      }
+      seen.add(l.vendorPackageId);
     }
     if (v.foodPerPlateOverride != null && !v.foodPackageId) {
       ctx.addIssue({ code: "custom", path: ["foodPerPlateOverride"], message: "A per-plate rate needs a food package." });

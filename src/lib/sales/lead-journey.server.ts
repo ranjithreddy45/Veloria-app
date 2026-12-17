@@ -35,6 +35,7 @@ import {
   pickLiveBooking,
   pickLiveQuote,
   toLeadPlanDTO,
+  stepVendors,
 } from "@/lib/sales/lead-journey";
 import type { HandoverMeeting } from "@/app/(dashboard)/bookings/[bookingId]/_components/handover-card";
 import type {
@@ -196,8 +197,11 @@ export async function loadLeadJourney(lead: JourneyLeadSource, user: JourneyView
       ? {
           vendorsStatus: planRow.vendorsStatus,
           menuStatus: planRow.menuStatus,
-          vendorCount: planRow.vendors.length,
+          vendorCount: stepVendors(planRow.vendors, "vendors").length,
           foodPackageId: planRow.foodPackageId,
+          foodVendorCount:
+            stepVendors(planRow.vendors, "food").length ||
+            (planRow.cateringPackageId ? 1 : 0),
         }
       : null,
     liveQuote: live

@@ -10593,9 +10593,12 @@ model LeadPlan {
   /// QUOTE_CATALOG.food id, e.g. "veg_gold"
   foodPackageId        String?
   foodPerPlateOverride Decimal?         @db.Decimal(10, 2)
-  /// Optional catering VendorPackage (category "catering")
+  /// Older single caterer choice. New saves keep food vendors as LeadPlanVendor
+  /// rows (food categories) and clear this.
   cateringPackageId    String?
   menuNotes            String?          @db.Text
+  /// "Notes & details (shown to the customer)": pre-fills the quotation's notes.
+  customerNotes        String?          @db.Text
   menuSavedAt          DateTime?
   menuSavedById        String?
   createdAt            DateTime         @default(now())
