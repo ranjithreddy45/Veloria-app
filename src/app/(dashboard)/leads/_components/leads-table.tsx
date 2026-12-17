@@ -32,12 +32,12 @@ import {
 } from "@/components/shared/bulk-action-bar";
 import { LeadStatusPill, LeadSourcePill } from "@/components/shared/status-pill";
 import { FacetFilterRail, type FacetDef } from "@/components/shared/facet-filter-rail";
-import { ScoreBar } from "@/components/shared/score-bar";
 import { DotAvatar } from "@/components/shared/dot-avatar";
 import { TeamChip } from "@/components/crm/team-switcher";
 import { AssignOwnerPopover } from "./assign-owner-popover";
 import { useLeadPerms } from "@/hooks/use-lead-perms";
 import { LeadsStatStrip } from "./leads-stat-strip";
+import { leadDisplay } from "./lead-display-title";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -174,28 +174,147 @@ function formatCurrency(n: number | null | undefined): string {
 // Identity cell — avatar + lead title + contact subtitle
 // ============================================================
 
-function IdentityCell({ lead }: { lead: LeadWithContact }) {
+/**
+ * Marks the Lead column's header and cell. The table wrapper pins whichever
+ * <td>/<th> holds it (STICKY_LEAD_COLUMN), so the name stays in view while the
+ * other 17 columns scroll sideways. Matched by attribute rather than by column
+ * position, so hiding columns from the Columns menu can never pin the wrong one.
+ */
+const STICKY_LEAD_ATTR = { "data-sticky-lead": "" } as const;
+
+function displayFor(lead: LeadWithContact) {
   const fullName = `${lead.contact.firstName} ${lead.contact.lastName}`.trim();
+  return {
+    fullName,
+    display: leadDisplay({
+      title: lead.title,
+      contactName: fullName,
+      eventType: lead.eventType,
+      phone: lead.contact.phone,
+      email: lead.contact.email,
+    }),
+  };
+}
+
+function IdentityCell({ lead }: { lead: LeadWithContact }) {
+  // Auto titles ("google_ads Lead — Ashitha K") lead with the person; the
+  // stored title is unchanged and stays available as the tooltip.
+  const { fullName, display } = displayFor(lead);
   return (
-    <div className="flex items-center gap-2.5 min-w-0">
+    <div {...STICKY_LEAD_ATTR} className="flex min-w-0 items-center gap-2.5">
       <DotAvatar seed={lead.contact.id} name={fullName} size="md" />
-      <div className="min-w-0 leading-tight">
+      {/* Capped so a long title truncates instead of widening every row. */}
+      <div className="min-w-0 max-w-60 leading-tight">
         <Link
           href={`/leads/${lead.id}`}
           data-morph={`lead-title-${lead.id}`}
+          title={lead.title}
           className="block truncate text-body font-medium text-foreground hover:underline"
         >
-          {lead.title}
+          {display.primary}
         </Link>
         <Link
           href={`/contacts/${lead.contact.id}`}
+          title={fullName || undefined}
           className="block truncate text-meta text-muted-foreground hover:text-foreground/80 hover:underline"
         >
-          {fullName}
-          {lead.eventType ? <span className="ml-1 text-muted-foreground/60">· {lead.eventType}</span> : null}
+          {display.secondaryName ?? (display.eventType ? null : "Contact")}
+          {display.eventType ? (
+            <span className={display.secondaryName ? "ml-1 text-muted-foreground/60" : undefined}>
+              {display.secondaryName ? "· " : ""}
+              {display.eventType}
+            </span>
+          ) : null}
         </Link>
       </div>
     </div>
+  );
+}
+
+/**
+ * Pins the Lead column (header + cells) to the left edge of the table's own
+ * horizontal scroller. With every column on (18 of them) the table is wider
+ * than a laptop, and without this the name scrolled away with everything else,
+ * leaving rows of dates and numbers with no idea whose they were.
+ *
+ * Done from the outside with :has() on the marker attribute, so the shared
+ * DataTable is untouched. The pinned cell is the table's own glass
+ * (--glass-fill) plus a backdrop blur, so it matches the rows instead of
+ * reading as a solid white stripe, and cells scrolling underneath show only
+ * as frost. It mixes the same tints the row would have: header muted/30,
+ * hover muted/40, selected primary/4. --glass-fill is deliberately the FIRST
+ * colour in each color-mix(): Tailwind emits the first var() as the fallback
+ * for browsers without color-mix, so there the cell degrades to plain glass,
+ * never to a solid --muted or --primary block. Plain string, not cn(): nothing here
+ * should be merged.
+ */
+const STICKY_LEAD_COLUMN = [
+  "[&_td:has(>[data-sticky-lead])]:sticky",
+  "[&_th:has(>[data-sticky-lead])]:sticky",
+  "[&_td:has(>[data-sticky-lead])]:left-0",
+  "[&_th:has(>[data-sticky-lead])]:left-0",
+  "[&_td:has(>[data-sticky-lead])]:z-[1]",
+  "[&_th:has(>[data-sticky-lead])]:z-[1]",
+  "[&_td:has(>[data-sticky-lead])]:shadow-[1px_0_0_var(--border)]",
+  "[&_th:has(>[data-sticky-lead])]:shadow-[1px_0_0_var(--border)]",
+  // The same glass the table card is made of (frosted, not a solid stripe),
+  // blurred so cells scrolling underneath read as frost, not overlapping text.
+  "[&_td:has(>[data-sticky-lead])]:bg-[var(--glass-fill)]",
+  "[&_th:has(>[data-sticky-lead])]:bg-[color-mix(in_oklab,var(--glass-fill),var(--muted)_30%)]",
+  "[&_td:has(>[data-sticky-lead])]:backdrop-blur-md",
+  "[&_th:has(>[data-sticky-lead])]:backdrop-blur-md",
+  "[&_tr:hover>td:has(>[data-sticky-lead])]:bg-[color-mix(in_oklab,var(--glass-fill),var(--muted)_40%)]",
+  "[&_tr[data-state=selected]>td:has(>[data-sticky-lead])]:bg-[color-mix(in_oklab,var(--glass-fill),var(--primary)_4%)]",
+].join(" ");
+
+/** A quiet placeholder for an empty cell — present, but not competing. */
+function EmptyCell({ title }: { title?: string }) {
+  return (
+    <span className="text-detail text-muted-foreground/50" title={title}>
+      —{title ? <span className="sr-only">{title}</span> : null}
+    </span>
+  );
+}
+
+/**
+ * Lead score as a small tinted number chip. Same bands as ScoreBar (≥70 good,
+ * ≥40 warm, below cold); a 0 — the default for an unscored lead — is muted
+ * rather than alarm-red, so a column of new leads doesn't read as a wall of red.
+ */
+function scoreTone(score: number): string {
+  if (score >= 70) return "bg-success/12 text-success";
+  if (score >= 40) return "bg-warning/12 text-warning";
+  if (score > 0) return "bg-destructive/10 text-destructive";
+  return "bg-muted text-muted-foreground";
+}
+function scoreText(score: number): string {
+  if (score >= 70) return "text-success";
+  if (score >= 40) return "text-warning";
+  if (score > 0) return "text-destructive";
+  return "text-muted-foreground";
+}
+
+function ScoreChip({ score }: { score: number }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 min-w-7 items-center justify-center rounded-md px-1.5 text-meta font-semibold tabular-nums",
+        scoreTone(score)
+      )}
+      title={`Lead score ${score} / 100`}
+    >
+      {score}
+    </span>
+  );
+}
+
+/** AI score: plum sparkle + the number, no chip — so it never reads as Score. */
+function AiScore({ score }: { score: number }) {
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap" title={`AI score ${score} / 100`}>
+      <SparklesIcon className="size-3 text-primary/80" strokeWidth={2.2} />
+      <span className={cn("text-detail font-semibold tabular-nums", scoreText(score))}>{score}</span>
+    </span>
   );
 }
 
@@ -418,7 +537,7 @@ function StatusTabs({
     // on one line inside their own snap-scrolling strip — the page itself never
     // scrolls sideways — and go back to wrapping from `md` up.
     <div
-      className="flex snap-x snap-mandatory items-center gap-0.5 overflow-x-auto surface-glass rounded-xl p-1 [scrollbar-width:none] md:flex-wrap md:overflow-visible [&::-webkit-scrollbar]:hidden"
+      className="flex snap-x snap-mandatory items-center gap-0.5 overflow-x-auto surface-glass rounded-xl p-0.5 [scrollbar-width:none] md:flex-wrap md:overflow-visible [&::-webkit-scrollbar]:hidden"
       role="tablist"
       aria-label="Lead status filter"
     >
@@ -432,7 +551,7 @@ function StatusTabs({
             aria-selected={isActive}
             onClick={() => onChange(tab.id)}
             className={cn(
-              "inline-flex shrink-0 snap-start items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-detail font-medium transition-colors",
+              "inline-flex shrink-0 snap-start items-center gap-1.5 rounded-lg px-2.5 py-1 text-detail font-medium transition-colors",
               isActive
                 ? "bg-muted text-foreground"
                 : "text-muted-foreground hover:bg-muted/60 hover:text-foreground/90"
@@ -555,14 +674,15 @@ function InlineStatusCell({ lead }: { lead: LeadWithContact }) {
 function ActorCell({
   at,
   who,
-  emptyLabel,
+  emptyTitle,
 }: {
   at?: Date | string | null;
   who?: string | null;
-  emptyLabel: string;
+  /** Said by the tooltip (and to screen readers) when there is no date. */
+  emptyTitle?: string;
 }) {
   if (!at) {
-    return <span className="text-detail text-muted-foreground/60">{emptyLabel}</span>;
+    return <EmptyCell title={emptyTitle} />;
   }
   const d = new Date(at);
   return (
@@ -577,16 +697,31 @@ function ActorCell({
   );
 }
 
+const NOT_LOGGED = "Not logged: no call, note or message has been logged against this lead yet";
+
 const columns: ColumnDef<LeadWithContact>[] = [
   getSelectionColumn<LeadWithContact>(),
   {
     id: "identity",
-    accessorKey: "title",
+    // Sort on the name the row SHOWS, so A→Z reads A→Z (sorting on the stored
+    // "google_ads Lead — …" title grouped rows by channel). Search is separate
+    // (DataTable searchFields) and still matches the stored title.
+    accessorFn: (lead) => displayFor(lead).display.primary.toLowerCase(),
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Lead" />
+      <div {...STICKY_LEAD_ATTR}>
+        <DataTableColumnHeader column={column} title="Lead" />
+      </div>
     ),
     cell: ({ row }) => <IdentityCell lead={row.original} />,
     minSize: 280,
+  },
+  // Status sits right beside the name (it used to be the 13th column, past
+  // the right edge of a laptop screen), so every row shows its stage at a
+  // glance. Same pill colours as the status tabs and the board.
+  {
+    accessorKey: "status",
+    header: "Status",
+    cell: ({ row }) => <InlineStatusCell lead={row.original} />,
   },
   {
     // Why this lead sits where it does in the list (the to-do order).
@@ -595,11 +730,11 @@ const columns: ColumnDef<LeadWithContact>[] = [
     header: ({ column }) => <DataTableColumnHeader column={column} title="Next step" />,
     cell: ({ row }) => {
       const n = row.original.nextStep;
-      if (!n?.label) return <span className="text-muted-foreground">—</span>;
+      if (!n?.label) return <EmptyCell />;
       return (
         <span
           className={cn(
-            "inline-flex max-w-[220px] items-center rounded-md px-1.5 py-0.5 text-detail font-medium",
+            "inline-flex max-w-44 items-center rounded-md px-1.5 py-0.5 text-detail font-medium",
             n.urgent
               ? "bg-destructive/10 text-destructive"
               : n.bucket === "OVERDUE"
@@ -625,11 +760,7 @@ const columns: ColumnDef<LeadWithContact>[] = [
     header: "Area",
     cell: ({ row }) => {
       const label = areaLabel(row.original.area);
-      return label ? (
-        <span className="whitespace-nowrap text-meta">{label}</span>
-      ) : (
-        <span className="text-meta text-muted-foreground">—</span>
-      );
+      return label ? <span className="whitespace-nowrap text-meta">{label}</span> : <EmptyCell />;
     },
   },
   {
@@ -639,9 +770,10 @@ const columns: ColumnDef<LeadWithContact>[] = [
     ),
     cell: ({ row }) => {
       const date = row.getValue("eventDate");
+      if (!date) return <EmptyCell />;
       return (
-        <span className="numeric text-detail text-foreground/85">
-          {date ? format(new Date(date as string), "MMM d, yyyy") : "—"}
+        <span className="numeric whitespace-nowrap text-detail text-foreground/85">
+          {format(new Date(date as string), "MMM d, yyyy")}
         </span>
       );
     },
@@ -653,9 +785,10 @@ const columns: ColumnDef<LeadWithContact>[] = [
     ),
     cell: ({ row }) => {
       const v = row.original.estimatedValue;
+      if (!v) return <EmptyCell />;
       return (
-        <span className="numeric text-detail font-semibold text-foreground/90">
-          {formatCurrency(v ? Number(v) : null)}
+        <span className="numeric whitespace-nowrap text-detail font-semibold text-foreground/90">
+          {formatCurrency(Number(v))}
         </span>
       );
     },
@@ -665,7 +798,7 @@ const columns: ColumnDef<LeadWithContact>[] = [
     header: ({ column }) => (
       <DataTableColumnHeader column={column} title="Score" />
     ),
-    cell: ({ row }) => <ScoreBar score={row.original.score} />,
+    cell: ({ row }) => <ScoreChip score={row.original.score} />,
   },
   {
     accessorKey: "aiScore",
@@ -674,15 +807,8 @@ const columns: ColumnDef<LeadWithContact>[] = [
     ),
     cell: ({ row }) => {
       const v = row.original.aiScore;
-      if (v === null || v === undefined) {
-        return <span className="text-detail text-muted-foreground/60">—</span>;
-      }
-      return (
-        <div className="inline-flex items-center gap-1.5">
-          <SparklesIcon className="size-3 text-primary/70" strokeWidth={2} />
-          <ScoreBar score={v} width={44} />
-        </div>
-      );
+      if (v === null || v === undefined) return <EmptyCell title="Not AI-scored yet" />;
+      return <AiScore score={v} />;
     },
   },
   {
@@ -709,15 +835,11 @@ const columns: ColumnDef<LeadWithContact>[] = [
         // job. The screen contradicted itself and blamed the user for it.
         //
         // "Not logged" is the true statement, and it points at the real gap:
-        // the work is happening off the record.
-        return (
-          <span
-            className="inline-flex items-center gap-1.5 rounded-md bg-muted px-1.5 py-0.5 text-detail font-medium text-muted-foreground"
-            title="No call, note or message has been logged against this lead yet"
-          >
-            Not logged
-          </span>
-        );
+        // the work is happening off the record. It is said by the tooltip and
+        // to screen readers; on screen it is a quiet dash, because a grey
+        // "Not logged" pill on most rows (twice per row, with Last contacted)
+        // was the loudest thing in the table while meaning the least.
+        return <EmptyCell title={NOT_LOGGED} />;
       }
 
       const days = Math.floor((Date.now() - last.getTime()) / 86_400_000);
@@ -747,7 +869,7 @@ const columns: ColumnDef<LeadWithContact>[] = [
     cell: ({ row }) => <ActorCell
       at={row.original.lastTouchedAt}
       who={row.original.lastTouchedByName}
-      emptyLabel="Not logged"
+      emptyTitle={NOT_LOGGED}
     />,
   },
   {
@@ -758,13 +880,7 @@ const columns: ColumnDef<LeadWithContact>[] = [
     cell: ({ row }) => <ActorCell
       at={row.original.lastModifiedAt}
       who={row.original.lastModifiedByName}
-      emptyLabel="—"
     />,
-  },
-  {
-    accessorKey: "status",
-    header: "Status",
-    cell: ({ row }) => <InlineStatusCell lead={row.original} />,
   },
   {
     id: "leadQuality",
@@ -793,7 +909,7 @@ const columns: ColumnDef<LeadWithContact>[] = [
     header: "Campaign",
     accessorFn: (row) => campaignLabel(row),
     cell: ({ row }) => (
-      <span className="block max-w-[160px] truncate text-detail text-foreground/85" title={campaignLabel(row.original)}>
+      <span className="block max-w-36 truncate text-detail text-foreground/85" title={campaignLabel(row.original)}>
         {campaignLabel(row.original)}
       </span>
     ),
@@ -1164,7 +1280,7 @@ export function LeadsTable({ data, statusFiltered = false }: LeadsTableProps) {
   }, []);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <LeadsStatStrip data={visibleRows} />
       {!statusFiltered && (
         <StatusTabs
@@ -1174,12 +1290,7 @@ export function LeadsTable({ data, statusFiltered = false }: LeadsTableProps) {
         />
       )}
       <div className="flex flex-col gap-4">
-        <FacetFilterRail
-          items={data}
-          facets={leadFacets}
-          onChange={setFacetFiltered}
-        />
-        <div className="min-w-0 flex-1">
+        <div className={`min-w-0 flex-1 ${STICKY_LEAD_COLUMN}`}>
           <DataTable
             columns={columns}
             data={filtered}
@@ -1200,7 +1311,20 @@ export function LeadsTable({ data, statusFiltered = false }: LeadsTableProps) {
             onSelectionChange={setSelectedRows}
             getRowId={(row) => row.id}
             toolbarExtra={
-              <div className="flex items-center gap-2">
+              // `contents`: these controls join DataTable's own wrapping row
+              // (beside Columns) instead of forming a block of their own, so a
+              // phone packs them two to a row rather than one row each.
+              <div className="contents">
+                {/* "Filter by" lives in the search row now, not on a line of
+                    its own. Full-width (thumb-sized) below `sm`. Still mounted
+                    once, at the same spot, so its selections survive. */}
+                <div className="w-full sm:w-auto">
+                  <FacetFilterRail
+                    items={data}
+                    facets={leadFacets}
+                    onChange={setFacetFiltered}
+                  />
+                </div>
                 <SavedViewSelector
                   entityType="LEAD"
                   getCurrentState={getCurrentState}

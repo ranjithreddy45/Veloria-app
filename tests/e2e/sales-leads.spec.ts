@@ -28,7 +28,7 @@ test.describe("Sales CRM — leads", () => {
     });
 
     await test.step("change status New → Contacted", async () => {
-      // The status Select sits in the page header next to Edit/Delete and
+      // The status Select sits next to the lead's title and
       // currently shows the "New" label. Other comboboxes on the page (lead
       // quality, owner) never read exactly "New".
       const statusTrigger = page.getByRole("combobox").filter({ hasText: /^New$/ }).first();

@@ -4,6 +4,7 @@ import {
   firstMissingRequirement,
   legacyCoverage,
   formatEventDay,
+  LOST_LEAD_NEXT_LABEL,
   nextLeadAction,
   planVendorsEstimate,
   pickLiveBooking,
@@ -584,6 +585,29 @@ describe("nextLeadAction", () => {
   });
   it("labels never carry an amount", () => {
     for (const input of Object.values(FIXTURES)) expect(next(input).label).not.toMatch(/₹|Rs\.?\s?\d/);
+  });
+  it("a LOST lead: a closed-state line, no step number and no button, whatever the step", () => {
+    const closed = { stepNumber: null, label: LOST_LEAD_NEXT_LABEL, cta: null, tone: "muted" };
+    // The production case: requirements done, Step 3 next ("choose vendors") must not show.
+    expect(next(base(), { leadStatus: "LOST" })).toEqual(closed);
+    for (const input of Object.values(FIXTURES)) {
+      expect(next(input, { leadStatus: "LOST" })).toEqual(closed);
+      expect(next(input, { leadStatus: "LOST", access: NONE })).toEqual(closed);
+    }
+  });
+  it("a LOST lead keeps its steps viewable: only the next-action line changes", () => {
+    const j = computeLeadJourney(base());
+    expect(j.steps).toHaveLength(8);
+    expect(j.steps[2]).toMatchObject({ key: "vendors", status: "current" });
+  });
+  it("WON and every other status behave exactly as with no status", () => {
+    for (const status of ["NEW", "NOT_CONNECTED", "CONTACT_NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON", null, undefined]) {
+      for (const input of Object.values(FIXTURES)) {
+        expect(next(input, { leadStatus: status })).toEqual(next(input));
+      }
+    }
+    expect(next(base(), { leadStatus: "WON" })).toMatchObject({ stepNumber: 3, label: "Next: choose vendors" });
+    expect(next(FIXTURES.allDone, { leadStatus: "WON" })).toEqual({ stepNumber: null, label: "All 8 steps done", cta: null, tone: "success" });
   });
 });
 

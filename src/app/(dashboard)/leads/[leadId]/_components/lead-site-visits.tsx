@@ -8,7 +8,7 @@ import { MapPinIcon, LinkIcon, UserIcon } from "lucide-react";
 import { getLeadSiteVisits } from "@/actions/site-visit.actions";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
+import { CompactEmpty } from "./compact-empty";
 import type { SiteVisitStatus } from "@prisma/client";
 
 const STATUS_STYLE: Record<SiteVisitStatus, string> = {
@@ -36,17 +36,18 @@ export async function LeadSiteVisits({ leadId }: { leadId: string }) {
   const visits = res.data;
 
   return (
-    <Card>
+    // Empty: a short card with a one-row empty state (it used to be one of
+    // the tallest cards on the page while saying nothing).
+    <Card className={visits.length === 0 ? "gap-3 py-4" : undefined}>
       <CardHeader>
         <CardTitle className="text-base">Site Visits</CardTitle>
       </CardHeader>
       <CardContent>
         {visits.length === 0 ? (
-          <EmptyState
-            className="py-8"
+          <CompactEmpty
             icon={<MapPinIcon />}
             title="No site visits scheduled"
-            description="Use “Schedule site visit” to book a showround or tasting — the guest gets their own confirmation link."
+            hint="Use “Schedule site visit” to book a showround or tasting — the guest gets their own confirmation link."
           />
         ) : (
           <div className="divide-y">

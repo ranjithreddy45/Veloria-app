@@ -25,9 +25,16 @@ import {
 interface LeadDeleteButtonProps {
   leadId: string;
   leadTitle: string;
+  /**
+   * Controlled mode (the lead page's "More" menu opens it): with `open` set,
+   * no trigger button is drawn. Omitted, it renders its own Delete button.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
-export function LeadDeleteButton({ leadId, leadTitle }: LeadDeleteButtonProps) {
+export function LeadDeleteButton({ leadId, leadTitle, open, onOpenChange }: LeadDeleteButtonProps) {
+  const controlled = open !== undefined;
   const router = useRouter();
 
   const handleDelete = async () => {
@@ -42,13 +49,15 @@ export function LeadDeleteButton({ leadId, leadTitle }: LeadDeleteButtonProps) {
   };
 
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button variant="outline" className="text-destructive">
-          <TrashIcon className="mr-2 size-4" />
-          Delete
-        </Button>
-      </AlertDialogTrigger>
+    <AlertDialog {...(controlled ? { open, onOpenChange } : {})}>
+      {!controlled && (
+        <AlertDialogTrigger asChild>
+          <Button variant="outline" className="text-destructive">
+            <TrashIcon className="mr-2 size-4" />
+            Delete
+          </Button>
+        </AlertDialogTrigger>
+      )}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete Lead</AlertDialogTitle>

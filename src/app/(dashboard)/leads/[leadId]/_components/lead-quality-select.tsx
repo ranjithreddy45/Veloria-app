@@ -74,30 +74,35 @@ export function LeadQualitySelect({
     }
   }
 
+  const hint = "Ad quality: is this a real enquiry? Sent to Google Ads. Qualified also moves the status to Qualified.";
+  // A property of the lead, so it is drawn like the follow-up / owner / area
+  // fields beside it: icon, small label, full-width select.
   return (
-    <Select value={currentQuality} onValueChange={onChange} disabled={pending}>
-      <SelectTrigger
-        className="w-[230px]"
-        aria-label="Ad quality"
-        title="Ad quality: is this a real enquiry? Sent to Google Ads. Qualified also moves the status to Qualified."
-      >
-        <ShieldCheck className="mr-1.5 size-3.5 text-muted-foreground" />
-        <span className="mr-1 text-muted-foreground">Ad quality:</span>
-        <SelectValue placeholder="Ad quality" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="UNREVIEWED">Unreviewed</SelectItem>
-        <SelectItem value="QUALIFIED">Qualified</SelectItem>
-        <SelectGroup>
-          <SelectLabel>Junk</SelectLabel>
-          <SelectItem value="JUNK_ACCIDENTAL">Filled by mistake</SelectItem>
-          <SelectItem value="JUNK_WRONG_SERVICE">Wrong service</SelectItem>
-          <SelectItem value="JUNK_OUT_OF_AREA">Out of area</SelectItem>
-          <SelectItem value="JUNK_PRICE_ONLY">Budget too low</SelectItem>
-          <SelectItem value="JUNK_UNREACHABLE">Unreachable</SelectItem>
-          <SelectItem value="DUPLICATE">Duplicate</SelectItem>
-        </SelectGroup>
-      </SelectContent>
-    </Select>
+    <div className="flex items-start gap-3">
+      <ShieldCheck className="mt-2 size-4 text-muted-foreground" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="text-detail text-muted-foreground" title={hint}>
+          Ad quality
+        </p>
+        <Select value={currentQuality} onValueChange={onChange} disabled={pending}>
+          <SelectTrigger className="mt-1 h-8 w-full" aria-label="Ad quality" title={hint}>
+            <SelectValue placeholder="Ad quality" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="UNREVIEWED">Unreviewed</SelectItem>
+            <SelectItem value="QUALIFIED">Qualified</SelectItem>
+            <SelectGroup>
+              <SelectLabel>Junk</SelectLabel>
+              <SelectItem value="JUNK_ACCIDENTAL">Filled by mistake</SelectItem>
+              <SelectItem value="JUNK_WRONG_SERVICE">Wrong service</SelectItem>
+              <SelectItem value="JUNK_OUT_OF_AREA">Out of area</SelectItem>
+              <SelectItem value="JUNK_PRICE_ONLY">Budget too low</SelectItem>
+              <SelectItem value="JUNK_UNREACHABLE">Unreachable</SelectItem>
+              <SelectItem value="DUPLICATE">Duplicate</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { SparklesIcon, RefreshCwIcon } from "lucide-react";
+import { SparklesIcon, RefreshCwIcon, ChevronDownIcon } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
@@ -42,6 +42,11 @@ export function AIScoreCard({
 }: AIScoreCardProps) {
   const [loading, setLoading] = React.useState(false);
   const router = useRouter();
+  // The analysis is often a long essay: show its first three lines, with a
+  // toggle for the rest. Short ones show whole, with no toggle.
+  const [showAnalysis, setShowAnalysis] = React.useState(false);
+  const analysisId = React.useId();
+  const analysisLong = !!aiScoreReason && (aiScoreReason.length > 220 || aiScoreReason.split("\n").length > 3);
 
   async function handleRescore() {
     setLoading(true);
@@ -130,9 +135,29 @@ export function AIScoreCard({
                   <p className="mb-2 text-meta font-medium uppercase tracking-wide text-muted-foreground">
                     AI Analysis
                   </p>
-                  <p className="whitespace-pre-wrap text-body leading-relaxed text-muted-foreground">
+                  <p
+                    id={analysisId}
+                    className={cn(
+                      "whitespace-pre-wrap text-body leading-relaxed text-muted-foreground",
+                      analysisLong && !showAnalysis && "line-clamp-3",
+                    )}
+                  >
                     {aiScoreReason}
                   </p>
+                  {analysisLong && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="link"
+                      className="mt-1 h-auto px-0 py-1"
+                      aria-expanded={showAnalysis}
+                      aria-controls={analysisId}
+                      onClick={() => setShowAnalysis((v) => !v)}
+                    >
+                      {showAnalysis ? "Show less" : "Show full analysis"}
+                      <ChevronDownIcon className={cn("size-3.5 transition-transform", showAnalysis && "rotate-180")} aria-hidden />
+                    </Button>
+                  )}
                 </div>
               </>
             )}

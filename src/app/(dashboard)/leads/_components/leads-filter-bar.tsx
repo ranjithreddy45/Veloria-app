@@ -511,8 +511,9 @@ export function LeadsFilterBar({
       {/* Desktop: Apple-style editing — scope tabs stay one tap away, and the
           five filter controls collapse behind ONE "Filters" button with an
           active-count badge (the same pattern mobile already uses). The page
-          opens with content, not a wall of dropdowns. */}
-      <div className="hidden flex-wrap items-center gap-2 py-1 md:flex">
+          opens with content, not a wall of dropdowns. The List/Board switch
+          (LeadsViews) sits at the right end of this same row. */}
+      <div className="hidden flex-wrap items-center gap-2 md:flex">
         {scopeTabs}
         {teamSwitcher}
 
