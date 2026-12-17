@@ -2,7 +2,8 @@
 
 // ============================================================
 // Step 3 (Vendor Selection): pick the vendor packages the client wants
-// (décor, photography, AV …). Catering is NOT here; it belongs to Step 4.
+// (décor, photography, AV …). Food services (catering, live counters, cakes …)
+// are NOT here; they belong to Step 4 (Food Package).
 // ------------------------------------------------------------
 // Options are the packages offered at the lead's preferred venue
 // (getQuotePackageOptions, loaded by the page). Saving writes only the new
@@ -32,15 +33,15 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { cn, formatINR } from "@/lib/utils";
 import { VENDOR_MODULE_CATEGORY_LABELS, VENDOR_PACKAGE_PRICE_UNIT_LABELS } from "@/lib/constants";
 import { saveLeadVendorChoices } from "@/actions/lead-plan.actions";
-import { isCateringCategory } from "@/schemas/lead-plan.schema";
-import { planLineQty } from "@/lib/sales/lead-journey";
+import { MAX_PACKAGE_QTY, isFoodVendorCategory } from "@/schemas/lead-plan.schema";
+import { planLineQty, stepVendors } from "@/lib/sales/lead-journey";
 import type { LeadPlanDTO } from "@/lib/sales/lead-journey.types";
 import type { QuotePackageOption } from "@/lib/sales/quotation-calc";
 import { StepNotice } from "./lead-step-section";
 
 export interface VendorStepProps {
   leadId: string;
-  /** getQuotePackageOptions(lead.preferredVenueId). Catering is filtered out here. */
+  /** getQuotePackageOptions(lead.preferredVenueId). Food services are filtered out here. */
   options: QuotePackageOption[];
   /** The saved plan (null when nothing saved yet). */
   plan: LeadPlanDTO | null;
@@ -63,18 +64,18 @@ type Selected = Map<string, number | null>;
 /** Classes shared by the Step 3 and Step 4 footer trays (bleeds to the section's px-4 / sm:px-6 edges). */
 const TRAY = "-mx-4 -mb-4 border-t bg-muted/30 px-4 py-3 sm:-mx-6 sm:px-6";
 
-function unitLabel(unit: string | null | undefined): string {
+export function unitLabel(unit: string | null | undefined): string {
   return (unit && VENDOR_PACKAGE_PRICE_UNIT_LABELS[unit]) || (unit ? unit.toLowerCase().replace(/_/g, " ") : "");
 }
 
-function categoryLabel(key: string, labels?: Record<string, string>): string {
+export function categoryLabel(key: string, labels?: Record<string, string>): string {
   return labels?.[key] ?? VENDOR_MODULE_CATEGORY_LABELS[key] ?? key.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function initialSelection(plan: LeadPlanDTO | null): Selected {
   const m: Selected = new Map();
   if (plan?.vendorsStatus === "SELECTED") {
-    for (const v of plan.vendors) if (!isCateringCategory(v.category)) m.set(v.vendorPackageId, v.qty);
+    for (const v of stepVendors(plan.vendors, "vendors")) m.set(v.vendorPackageId, v.qty);
   }
   return m;
 }
@@ -89,7 +90,7 @@ function serialize(selected: Selected, notNeeded: boolean): string {
 }
 
 /** The billed quantity hit the package minimum (more than was asked for). */
-function minApplied(o: { priceUnit: string | null | undefined; minPax: number | null | undefined }, qty: number | null, guestCount: number | null): boolean {
+export function minApplied(o: { priceUnit: string | null | undefined; minPax: number | null | undefined }, qty: number | null, guestCount: number | null): boolean {
   if (!o.minPax || o.minPax <= 1) return false;
   const asked = o.priceUnit === "PER_PLATE" ? guestCount ?? 0 : qty ?? 0;
   return asked < o.minPax;
@@ -149,13 +150,13 @@ export function VendorStep({
     setNotNeeded(plan?.vendorsStatus === "NOT_NEEDED");
   }, [planKey, plan]);
 
-  const vendorOptions = React.useMemo(() => options.filter((o) => !isCateringCategory(o.category)), [options]);
+  const vendorOptions = React.useMemo(() => options.filter((o) => !isFoodVendorCategory(o.category)), [options]);
   const byId = React.useMemo(() => new Map(vendorOptions.map((o) => [o.id, o])), [vendorOptions]);
 
-  // Saved packages that are no longer offered at this venue (or became catering):
+  // Saved packages that are no longer offered at this venue:
   // they can't be saved again, so they are listed and dropped on the next save.
   const savedVendors = React.useMemo(
-    () => (plan?.vendorsStatus === "SELECTED" ? plan.vendors.filter((v) => !isCateringCategory(v.category)) : []),
+    () => (plan?.vendorsStatus === "SELECTED" ? stepVendors(plan.vendors, "vendors") : []),
     [plan],
   );
   const unavailable = savedVendors.filter((v) => !byId.has(v.vendorPackageId));
@@ -253,7 +254,7 @@ export function VendorStep({
     const min = Math.max(1, o.minPax ?? 1);
     setSelected((prev) => {
       const next = new Map(prev);
-      next.set(o.id, Number.isFinite(qty) ? Math.max(min, Math.floor(qty)) : min);
+      next.set(o.id, Number.isFinite(qty) ? Math.min(MAX_PACKAGE_QTY, Math.max(min, Math.floor(qty))) : min);
       return next;
     });
   }
@@ -476,7 +477,7 @@ export function VendorStep({
   );
 }
 
-function CategoryChip({ active, onClick, label, count }: { active: boolean; onClick: () => void; label: string; count: number }) {
+export function CategoryChip({ active, onClick, label, count }: { active: boolean; onClick: () => void; label: string; count: number }) {
   return (
     <Button
       type="button"
@@ -493,7 +494,7 @@ function CategoryChip({ active, onClick, label, count }: { active: boolean; onCl
 }
 
 /** Quantity, remove and line total for a chosen catalogue row (opens below its title). */
-function ChosenControls({
+export function ChosenControls({
   option: o,
   qty,
   guestCount,

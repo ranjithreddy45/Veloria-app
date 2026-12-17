@@ -18,7 +18,7 @@
 // original fixed width in the desktop rail.
 // ============================================================
 
-import { useCallback, useState, useTransition, type ReactNode } from "react";
+import { useCallback, useMemo, useState, useTransition, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -56,6 +56,7 @@ import { ViewTabs } from "@/components/ui/view-tabs";
 import { ENQUIRY_SOURCE_OPTIONS } from "@/lib/enquiry-source";
 import { salesTeamLabel } from "@/lib/crm/sales-team";
 import { areaFilterOptions } from "@/lib/crm/areas";
+import { useCustomLeadAreas } from "@/components/crm/lead-area-select";
 import { TeamSwitcher } from "@/components/crm/team-switcher";
 import { CommitDateInput } from "@/components/ui/commit-date-input";
 
@@ -75,7 +76,6 @@ const QUALITY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "QUALIFIED", label: "Ad quality: Qualified" },
   { value: "JUNK", label: "Ad quality: Junk / duplicate" },
 ];
-const AREA_OPTIONS = areaFilterOptions();
 // Marketing-channel sentinels. "NONE" is a real, meaningful selection — contacts
 // whose channel was never recorded — not the absence of a filter.
 const ANY_CHANNEL = "ALL";
@@ -158,6 +158,8 @@ export function LeadsFilterBar({
   const status = sp.get("status") ?? ANY_STATUS;
   const venue = sp.get("venue") ?? ANY_VENUE;
   const area = sp.get("area") ?? ANY_AREA;
+  const customAreas = useCustomLeadAreas();
+  const areaOptions = useMemo(() => areaFilterOptions(customAreas), [customAreas]);
   const quality = sp.get("quality") ?? ANY_QUALITY;
   const eventFrom = sp.get("eventFrom") ?? "";
   const eventTo = sp.get("eventTo") ?? "";
@@ -279,7 +281,7 @@ export function LeadsFilterBar({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={ANY_AREA}>All areas</SelectItem>
-          {AREA_OPTIONS.map((o) => (
+          {areaOptions.map((o) => (
             <SelectItem key={o.value} value={o.value}>
               {o.label}
             </SelectItem>

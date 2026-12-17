@@ -82,8 +82,65 @@ export function isLeadArea(key: string | null | undefined): key is string {
   return !!key && BY_KEY.has(key);
 }
 
+// ------------------------------------------------------------
+// Areas the team adds themselves (17 Dec 2026: "if we have to add a new Area
+// which is not in the list"). They live in the LeadAreaOption table so every
+// dropdown shows them, and their key carries the name: "C:Sarjapur Road". That
+// way every place that prints an area (lists, exports, alerts) can show the
+// name without a database lookup, and nothing about the built-in keys changes.
+// A custom area has no zone, so the "All East" style filters don't include it.
+// ------------------------------------------------------------
+
+export const CUSTOM_AREA_PREFIX = "C:";
+export const CUSTOM_AREA_MAX_LENGTH = 40;
+
+/** A tidy area name ("  sarjapur   road " → "sarjapur road"), or null if unusable. */
+export function cleanCustomAreaName(raw: string | null | undefined): string | null {
+  const name = (raw ?? "")
+    .normalize("NFKC")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (name.length < 2 || name.length > CUSTOM_AREA_MAX_LENGTH) return null;
+  if (!/[\p{L}]/u.test(name)) return null;
+  return name;
+}
+
+/** The key stored on a lead for a custom area name. */
+export function customAreaKey(name: string): string {
+  return `${CUSTOM_AREA_PREFIX}${name}`;
+}
+
+/** True for a well-formed custom area key (it may still not be in the list). */
+export function isCustomAreaKey(key: string | null | undefined): key is string {
+  if (!key || !key.startsWith(CUSTOM_AREA_PREFIX)) return false;
+  const name = key.slice(CUSTOM_AREA_PREFIX.length);
+  return cleanCustomAreaName(name) === name;
+}
+
+/** Comparison form of a name: case, spaces and dots ignored ("H.S.R layout" = "hsr layout"). */
+export function areaNameFold(name: string): string {
+  return name.toLowerCase().replace(/[\s.\-_]+/g, "");
+}
+
+/**
+ * The built-in area a typed name already means, if any: its label or one of its
+ * spellings ("whitefield", "E-City"). Stops a second "Whitefield" appearing.
+ */
+export function builtInAreaForName(name: string): string | null {
+  const f = areaNameFold(name);
+  for (const a of LEAD_AREAS) {
+    const names = [a.label, a.label.replace(/\s*\(any area\)\s*$/i, ""), ...a.aliases];
+    if (a.key === AREA_OTHER) names.push("other", "any", "any area");
+    if (names.some((n) => areaNameFold(n) === f)) return a.key;
+  }
+  return null;
+}
+
 export function areaLabel(key: string | null | undefined): string | null {
-  return key ? BY_KEY.get(key)?.label ?? null : null;
+  if (!key) return null;
+  if (isCustomAreaKey(key)) return key.slice(CUSTOM_AREA_PREFIX.length);
+  return BY_KEY.get(key)?.label ?? null;
 }
 
 export type AreaSource = "given" | "form" | "venue" | "text" | "manual" | "none" | "campaign";
@@ -236,13 +293,14 @@ const ZONE_LABEL: Record<Zone, string> = {
  * Filter choices: each zone as a whole (its areas plus "any area" answers),
  * then each area, then "not known". Values are URL-safe strings.
  */
-export function areaFilterOptions(): { value: string; label: string }[] {
+export function areaFilterOptions(customKeys: readonly string[] = []): { value: string; label: string }[] {
   const zones = (Object.keys(ZONE_LABEL) as Zone[]).map((z) => ({
     value: `${ZONE_FILTER_PREFIX}${z}`,
     label: `All ${ZONE_LABEL[z]}`,
   }));
   const areas = LEAD_AREAS.map((a) => ({ value: a.key, label: a.label }));
-  return [...zones, ...areas, { value: AREA_FILTER_NONE, label: "Area not known" }];
+  const custom = customKeys.filter(isCustomAreaKey).map((k) => ({ value: k, label: areaLabel(k) ?? k }));
+  return [...zones, ...areas, ...custom, { value: AREA_FILTER_NONE, label: "Area not known" }];
 }
 
 /**
@@ -258,5 +316,5 @@ export function areaFilterKeys(value: string | null | undefined): string[] | nul
     if (!(zone in ZONE_LABEL)) return undefined;
     return LEAD_AREAS.filter((a) => a.zone === zone).map((a) => a.key);
   }
-  return isLeadArea(v) ? [v] : undefined;
+  return isLeadArea(v) || isCustomAreaKey(v) ? [v] : undefined;
 }

@@ -65,6 +65,8 @@ export interface JourneySlotBlockProps {
   advancePaid: boolean;
   reducedAdvancePaid: boolean;
   mayUseReducedAdvance: boolean;
+  /** Outside venue typed on the quote: no slot of ours to block. */
+  outsideVenueName?: string | null;
 }
 
 /** Shape PendingProofs takes (invoices/[invoiceId]/_components/pending-proofs.tsx). */

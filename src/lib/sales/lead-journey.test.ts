@@ -7,6 +7,7 @@ import {
   LOST_LEAD_NEXT_LABEL,
   nextLeadAction,
   planVendorsEstimate,
+  stepVendors,
   pickLiveBooking,
   pickLiveQuote,
   planLineQty,
@@ -504,7 +505,7 @@ describe("nextLeadAction", () => {
   });
   it("3 and 4: choose vendors, then the menu", () => {
     expect(next(base())).toMatchObject({ stepNumber: 3, label: "Next: choose vendors", cta: { href: "#step-3" } });
-    expect(next(base({ plan: { vendorsStatus: "NOT_NEEDED" } }))).toMatchObject({ stepNumber: 4, label: "Next: choose the menu", cta: { href: "#step-4" } });
+    expect(next(base({ plan: { vendorsStatus: "NOT_NEEDED" } }))).toMatchObject({ stepNumber: 4, label: "Next: choose the food package", cta: { href: "#step-4" } });
   });
   it("5: no quote -> create; draft -> finish it", () => {
     expect(next(FIXTURES.planned)).toMatchObject({ stepNumber: 5, label: "Next: create the quotation", cta: { href: "/quotations/new?leadId=L1" } });
@@ -625,12 +626,13 @@ describe("planVendorsEstimate", () => {
     foodPerPlateOverride: null,
     cateringPackageId: null,
     menuNotes: null,
+    customerNotes: null,
     menuSavedAt: null,
     menuSavedById: null,
     updatedAt: "",
     vendors: [
       { id: "a", vendorPackageId: "pa", category: "decor", name: "Stage", vendorName: null, unitPrice: 20000, priceUnit: "PER_EVENT", qty: 2, minPax: null },
-      { id: "b", vendorPackageId: "pb", category: "bar", name: "Mocktails", vendorName: null, unitPrice: 100, priceUnit: "PER_PLATE", qty: null, minPax: 150 },
+      { id: "b", vendorPackageId: "pb", category: "photography", name: "Candid per guest", vendorName: null, unitPrice: 100, priceUnit: "PER_PLATE", qty: null, minPax: 150 },
     ],
     ...over,
   });
@@ -645,6 +647,24 @@ describe("planVendorsEstimate", () => {
     expect(planVendorsEstimate(plan({ vendorsStatus: null }), 100)).toBeNull();
     expect(planVendorsEstimate(plan({ vendors: [] }), 100)).toBeNull();
   });
+  it("leaves out Step 4's food-service rows (catering, live counters, cakes)", () => {
+    const withFood = plan();
+    withFood.vendors = [
+      ...withFood.vendors,
+      { id: "c", vendorPackageId: "pc", category: "live_stalls", name: "Chaat counter", vendorName: null, unitPrice: 15000, priceUnit: "PER_EVENT", qty: 1, minPax: null },
+      { id: "d", vendorPackageId: "pd", category: "catering", name: "Caterer", vendorName: null, unitPrice: 500, priceUnit: "PER_PLATE", qty: null, minPax: null },
+    ];
+    expect(planVendorsEstimate(withFood, 100)).toBe(2 * 20000 + 150 * 100);
+    expect(planVendorsEstimate(plan({ vendors: withFood.vendors.slice(2) }), 100)).toBeNull();
+  });
+});
+
+describe("stepVendors", () => {
+  const rows = [{ category: "decor" }, { category: "Catering" }, { category: "Live Stalls" }, { category: "cakes" }, { category: "photography" }];
+  it("splits plan rows between Step 3 and Step 4 by category", () => {
+    expect(stepVendors(rows, "vendors").map((r) => r.category)).toEqual(["decor", "photography"]);
+    expect(stepVendors(rows, "food").map((r) => r.category)).toEqual(["Catering", "Live Stalls", "cakes"]);
+  });
 });
 
 describe("formatEventDay", () => {
@@ -654,5 +674,13 @@ describe("formatEventDay", () => {
     expect(formatEventDay("2027-09-14T00:00:00.000Z")).toBe("14 Sep 2027");
     expect(formatEventDay(null)).toBeNull();
     expect(formatEventDay("not a date")).toBeNull();
+  });
+});
+
+describe("legacyCoverage — old quotes predate the food split", () => {
+  it("a cake or live-counter line still counts as vendors chosen", () => {
+    expect(legacyCoverage({ packageLines: [{ vendorPackageId: "p1", category: "cakes" }] }).vendors).toBe(true);
+    expect(legacyCoverage({ packageLines: [{ vendorPackageId: "p1", category: "live_stalls" }] }).vendors).toBe(true);
+    expect(legacyCoverage({ packageLines: [{ vendorPackageId: "p1", category: "catering" }] }).vendors).toBe(false);
   });
 });

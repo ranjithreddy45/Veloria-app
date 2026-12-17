@@ -193,8 +193,10 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
         paymentSlotBlock: !!journeyData.payment?.slotBlock,
         slotInvoiceRaised: !!journeyData.payment?.slotBlock?.invoiceId,
         // Same rule as SlotBlockCard's "Block this slot" button.
+        slotOutsideVenue: !!journeyData.payment?.slotBlock?.outsideVenueName,
         slotCanBlock:
           !!journeyData.payment?.slotBlock &&
+          !journeyData.payment.slotBlock.outsideVenueName &&
           (journeyData.payment.slotBlock.advancePaid ||
             (journeyData.payment.slotBlock.mayUseReducedAdvance && journeyData.payment.slotBlock.reducedAdvancePaid)),
         slotBlocked: !!journeyData.payment?.slotBlock?.blocked,
@@ -656,7 +658,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
           )}
         </LeadStepSection>
 
-        {/* Step 4: Menu Selection */}
+        {/* Step 4: Food Package */}
         <LeadStepSection step={stepOf("menu")} icon={<UtensilsIcon />}>
           {journeyData ? (
             <MenuStep
@@ -664,6 +666,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
               options={packageOptions}
               plan={journeyData.plan}
               cateringPackage={journeyData.cateringPackage}
+              categoryLabels={categoryLabels}
               guestCount={lead.guestCount ?? null}
               vegNonVeg={lead.vegNonVeg ?? null}
               canRead={journeyData.access.canReadQuotes}

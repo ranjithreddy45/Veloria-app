@@ -750,7 +750,8 @@ model Lead {
   contact           Contact            @relation(fields: [contactId], references: [id])
   preferredVenueId  String?
   /// Where in Bengaluru the customer wants the event: a key from
-  /// src/lib/crm/areas.ts (LEAD_AREAS), or null = not known yet.
+  /// src/lib/crm/areas.ts (LEAD_AREAS) or a team-added "C:<name>" key
+  /// (LeadAreaOption), or null = not known yet.
   area              String?
   /// How area was decided: given | form | venue | text | manual | none.
   areaSource        String?
@@ -5746,6 +5747,11 @@ model SalesQuotation {
   contact     Contact? @relation(fields: [contactId], references: [id])
   venueId     String?
   venue       Venue?   @relation("SalesQuotationVenue", fields: [venueId], references: [id])
+  /// A venue typed by hand because it is not one of ours (an outside hall or
+  /// hotel we arrange). Only ever set when venueId is null — the server keeps
+  /// the two exclusive. Such a quote has no slot to block and must carry a GST
+  /// rate chosen by the rep (lib/sales/custom-venue.ts).
+  customVenueName String?
 
   /// Which slab produced taxAmount. Nullable because historical quotes predate
   /// slabs entirely, and because a quote for a property with several slabs is
@@ -8116,6 +8122,19 @@ model ConversionExportLog {
   /// One row per lead per conversion — a later fetch must not log it again.
   @@unique([leadId, conversionName])
   @@index([firstExportedAt])
+}
+
+/// An area the team added to the lead Area list (src/lib/crm/areas.ts keeps the
+/// built-in ones). Leads store `key` ("C:" + name) in Lead.area.
+model LeadAreaOption {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  label       String
+  /// label folded for duplicate checks (lower-case, no spaces / dots / dashes)
+  fold        String   @unique
+  isActive    Boolean  @default(true)
+  createdById String?
+  createdAt   DateTime @default(now())
 }
 
 model LeadAttribution {
@@ -10579,9 +10598,12 @@ model LeadPlan {
   /// QUOTE_CATALOG.food id, e.g. "veg_gold"
   foodPackageId        String?
   foodPerPlateOverride Decimal?         @db.Decimal(10, 2)
-  /// Optional catering VendorPackage (category "catering")
+  /// Older single caterer choice. New saves keep food vendors as LeadPlanVendor
+  /// rows (food categories) and clear this.
   cateringPackageId    String?
   menuNotes            String?          @db.Text
+  /// "Notes & details (shown to the customer)": pre-fills the quotation's notes.
+  customerNotes        String?          @db.Text
   menuSavedAt          DateTime?
   menuSavedById        String?
   createdAt            DateTime         @default(now())

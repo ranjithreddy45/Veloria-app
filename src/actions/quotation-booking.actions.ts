@@ -138,6 +138,14 @@ export async function blockSlotFromQuotation(
   // One event, one live quote: a copy replaced by a newer version can't book.
   if (q.supersededById)
     return { success: false, error: "A newer version of this quote exists. Block the slot from the latest version." };
+  // An outside venue has no slot of ours. Booking one of our halls instead
+  // means a different price basis (our hall's GST, our rent), so the quote is
+  // edited to that hall and re-approved first, never silently moved here.
+  if (!q.venueId && q.customVenueName)
+    return {
+      success: false,
+      error: `This quote is for an outside venue (${q.customVenueName}), so there is no slot of ours to block. To book one of our halls, edit the quote to that hall first.`,
+    };
   if (!opts.venueId) return { success: false, error: "Select a venue to block." };
 
   // Advance-payment gate, two tiers:
@@ -324,7 +332,7 @@ export async function blockSlotFromQuotation(
       prisma.salesQuotation.update({
         where: { id: quotationId },
         // The quote is now converted into a booking.
-        data: { bookingId, venueId: opts.venueId, slotBlockedAt: new Date(), status: "CONVERTED" },
+        data: { bookingId, venueId: opts.venueId, customVenueName: null, slotBlockedAt: new Date(), status: "CONVERTED" },
       }),
       prisma.salesQuotationTransition.create({
         data: {

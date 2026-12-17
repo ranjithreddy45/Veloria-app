@@ -31,6 +31,13 @@ import { Prisma } from "@prisma/client";
 // CRM venue scope: a no-op for every role except CUSTOMER_RELATIONSHIP_MANAGER.
 import { contactInScope, leadInScope, quotationInScope, quotationScopeWhere, venueScopeFor } from "@/lib/crm-venue/scope";
 import { resolveScopedVenue, withScope } from "@/lib/crm-venue-sales/guards";
+import {
+  OUTSIDE_VENUE_SCOPED,
+  customVenueNeedsRateError,
+  nextVenueFields,
+  outsideVenueTax,
+  withTaxRate,
+} from "@/lib/sales/custom-venue";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string; code?: number };
 
@@ -261,10 +268,16 @@ export async function createSalesQuotation(
   // CRM venue scope: a CRM's quote carries one of its venues (defaulted when it
   // owns exactly one), and may only be raised on a lead it can see.
   const scope = await venueScopeFor(user);
+  // Our hall, or an outside venue typed by hand — never both.
+  const place = nextVenueFields(meta);
   if (scope.scoped) {
+    // A CRM quotes its own venues only; its venue must never be filled in
+    // under a quote labelled with somebody else's hall.
+    if (place.customVenueName) return { success: false, error: OUTSIDE_VENUE_SCOPED };
     const v = resolveScopedVenue(scope, meta.venueId, { required: true });
     if (!v.ok) return { success: false, error: v.error };
     meta = { ...meta, venueId: v.venueId ?? null };
+    place.venueId = v.venueId ?? null;
     if (meta.leadId && !(await leadInScope(scope, meta.leadId))) return { success: false, error: "Lead not found" };
     // A quote for a bare customer (no lead): only one it can already see.
     if (!meta.leadId && meta.contactId && !(await contactInScope(scope, meta.contactId)))
@@ -281,9 +294,14 @@ export async function createSalesQuotation(
   // Vendor cost is frozen by the server at approval, never taken from the form.
   const baseInput: QuotationInput = stripVendorCosts(input.packageLines ? { ...input, packageLines: safeLines } : input);
 
-  const tax = await resolveQuoteTax(meta.venueId, meta.taxSlabId);
-  const safeInput: QuotationInput =
-    tax.taxRate != null ? { ...baseInput, taxRate: tax.taxRate } : baseInput;
+  const tax = place.customVenueName
+    ? outsideVenueTax(meta.customTaxRate)
+    : await resolveQuoteTax(place.venueId, meta.taxSlabId);
+  const safeInput: QuotationInput = place.customVenueName
+    ? withTaxRate(baseInput, tax.taxRate)
+    : tax.taxRate != null
+      ? { ...baseInput, taxRate: tax.taxRate }
+      : baseInput;
 
   const fromLead = await clientFromLead(meta.leadId);
   const row = await createQuotationRow((quoteNumber) => ({
@@ -292,7 +310,8 @@ export async function createSalesQuotation(
     inputsJson: safeInput as unknown as Prisma.InputJsonValue,
     leadId: meta.leadId || null,
     contactId: fromLead?.contactId || meta.contactId || null,
-    venueId: meta.venueId || null,
+    venueId: place.venueId,
+    customVenueName: place.customVenueName,
     taxSlabId: tax.taxSlabId,
     createdById: user.id,
     ...headline(safeInput, {
@@ -322,12 +341,16 @@ export async function updateSalesQuotation(
   if (!row) return { success: false, error: "Quotation not found" };
   // CRM venue scope: only its own quotes, kept on one of its venues and its leads.
   const scope = await venueScopeFor(user);
+  // Our hall, or an outside venue typed by hand — never both.
+  const place = nextVenueFields(meta, row);
   if (scope.scoped) {
     if (!(await quotationInScope(scope, row.id))) return { success: false, error: "Quotation not found" };
+    if (place.customVenueName) return { success: false, error: OUTSIDE_VENUE_SCOPED };
     const nextVenue = meta.venueId !== undefined ? meta.venueId : row.venueId;
     const v = resolveScopedVenue(scope, nextVenue, { required: true });
     if (!v.ok) return { success: false, error: v.error };
     meta = { ...meta, venueId: v.venueId ?? null };
+    place.venueId = v.venueId ?? null;
     if (meta.leadId && meta.leadId !== row.leadId && !(await leadInScope(scope, meta.leadId)))
       return { success: false, error: "Lead not found" };
     if (meta.contactId && meta.contactId !== row.contactId && !(await contactInScope(scope, meta.contactId)))
@@ -338,17 +361,27 @@ export async function updateSalesQuotation(
 
   const errs = validateQuotationInput(input);
   if (errs.length) return { success: false, error: errs.join(" ") };
-  const { errors: pkgErrs, lines: safeLines } = await validatePackageLinesAgainstCatalog(input.packageLines, meta.venueId !== undefined ? meta.venueId : row.venueId);
+  const { errors: pkgErrs, lines: safeLines } = await validatePackageLinesAgainstCatalog(input.packageLines, place.venueId);
   if (pkgErrs.length) return { success: false, error: pkgErrs.join(" ") };
   const baseInput: QuotationInput = stripVendorCosts(input.packageLines ? { ...input, packageLines: safeLines } : input);
 
-  const venueForTax = meta.venueId !== undefined ? meta.venueId : row.venueId;
-  const tax = await resolveQuoteTax(
-    venueForTax,
-    meta.taxSlabId !== undefined ? meta.taxSlabId : row.taxSlabId
-  );
-  const safeInput: QuotationInput =
-    tax.taxRate != null ? { ...baseInput, taxRate: tax.taxRate } : baseInput;
+  // An outside venue keeps the rate already chosen for it unless a new one is
+  // sent; it only inherits a stored rate when it was already outside.
+  const storedRate = (row.inputsJson as unknown as QuotationInput | null)?.taxRate;
+  const tax = place.customVenueName
+    ? outsideVenueTax(
+        meta.customTaxRate !== undefined
+          ? meta.customTaxRate
+          : row.customVenueName && !row.venueId
+            ? storedRate
+            : null
+      )
+    : await resolveQuoteTax(place.venueId, meta.taxSlabId !== undefined ? meta.taxSlabId : row.taxSlabId);
+  const safeInput: QuotationInput = place.customVenueName
+    ? withTaxRate(baseInput, tax.taxRate)
+    : tax.taxRate != null
+      ? { ...baseInput, taxRate: tax.taxRate }
+      : baseInput;
 
   // (Audit fix) Guarded write: the DRAFT check above is a plain read, so a
   // concurrent submit could land between check and write and the edit would
@@ -365,7 +398,8 @@ export async function updateSalesQuotation(
       contactId:
         fromLead?.contactId ||
         (meta.contactId !== undefined ? meta.contactId || null : row.contactId),
-      venueId: meta.venueId !== undefined ? meta.venueId || null : row.venueId,
+      venueId: place.venueId,
+      customVenueName: place.customVenueName,
       taxSlabId: tax.taxSlabId,
       ...headline(safeInput, {
         clientName: meta.clientName ?? row.clientName ?? undefined,
@@ -406,6 +440,9 @@ export async function submitSalesQuotation(id: string): Promise<Result<{ status:
   // agreed to, and correcting it afterwards means reissuing the quote or
   // absorbing the difference. So an undecided rate stops here, not later.
   const storedInput = row.inputsJson as unknown as QuotationInput;
+  if (storedInput.taxRate == null && !row.venueId && row.customVenueName) {
+    return { success: false, error: customVenueNeedsRateError(row.customVenueName, "sending it for approval") };
+  }
   if (storedInput.taxRate == null) {
     const tax = await resolveQuoteTax(row.venueId, row.taxSlabId);
     if (tax.mustAsk) {
@@ -488,6 +525,9 @@ export async function approveSalesQuotation(id: string): Promise<Result<{ status
     : input;
   // The rate stored on the draft wins. Only a draft raised before rates existed
   // has none, and for that one the property decides at freeze time.
+  if (withLines.taxRate == null && !row.venueId && row.customVenueName) {
+    return { success: false, error: customVenueNeedsRateError(row.customVenueName, "approving it") };
+  }
   const frozenTax =
     withLines.taxRate != null
       ? { taxRate: withLines.taxRate, taxSlabId: row.taxSlabId }
@@ -864,6 +904,9 @@ export async function newSalesQuotationVersion(id: string): Promise<Result<{ id:
   if (!row) return { success: false, error: "Quotation not found" };
   // CRM venue scope.
   if (await quoteOutOfScope(user, row.id)) return { success: false, error: "Quotation not found" };
+  // Outside-venue quotes are the Sales team's: a CRM can't copy one into a new version.
+  if (!row.venueId && row.customVenueName && (await venueScopeFor(user)).scoped)
+    return { success: false, error: OUTSIDE_VENUE_SCOPED };
   if (row.status !== "APPROVED" && row.status !== "SENT")
     return { success: false, error: "Only an approved or sent quotation can be versioned." };
   if (row.supersededById) {
@@ -922,6 +965,7 @@ export async function newSalesQuotationVersion(id: string): Promise<Result<{ id:
         leadId: row.leadId,
         contactId: fromLead?.contactId || row.contactId,
         venueId: row.venueId,
+        customVenueName: row.venueId ? null : row.customVenueName,
         // A revision keeps the rate the previous version was built on; the stored
         // input carries the same number, so the two cannot drift apart.
         taxSlabId: row.taxSlabId,

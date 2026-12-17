@@ -160,8 +160,10 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
     inputsJson?: unknown;
     status?: string;
     venueId?: string | null;
+    customVenueName?: string | null;
     eventDate?: string | null;
   };
+  const outsideVenueName = !quoteData.venueId ? quoteData.customVenueName?.trim() || null : null;
   const baseInput = quoteData.inputsJson as QuotationInput | undefined;
   const quoteStatus = quoteData.status ?? "";
   const quoteForDetail = invoiceCancelled ? { ...(res.data as object), invoiceId: null } : res.data;
@@ -181,12 +183,14 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
         supersededBy={supersededBy}
         replaces={replaces}
         vendorPayments={<QuoteVendorPayments quotationId={id} />}
+        canUseOutsideVenue={!scope.scoped}
       />
       <QuoteRadarPanel
         quotationId={id}
         initial={radarSignals}
         canShare={canShare}
-        missingHallOrDate={!quoteData.venueId || !quoteData.eventDate}
+        missingHallOrDate={!outsideVenueName && (!quoteData.venueId || !quoteData.eventDate)}
+        outsideVenueName={outsideVenueName}
       />
       {baseInput && typeof baseInput === "object" && (
         <TierBuilder

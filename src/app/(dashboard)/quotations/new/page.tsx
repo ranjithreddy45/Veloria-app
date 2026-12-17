@@ -11,7 +11,7 @@ import { QUOTE_CATALOG, type PackageLine, type QuotationInput } from "@/lib/sale
 import { SLOT_NAME } from "@/lib/sales/slot";
 import { hasPermission } from "@/lib/permissions";
 import { getQuotePackageOptions } from "@/actions/quote-packages.actions";
-import { planLineQty } from "@/lib/sales/lead-journey";
+import { planLineQty, stepVendors } from "@/lib/sales/lead-journey";
 import { QuotationCalculator } from "../_components/quotation-calculator";
 
 export const metadata: Metadata = { title: "New Quotation" };
@@ -135,6 +135,8 @@ export default async function NewQuotationPage({
   // quote's venue are listed instead of silently dropped by the calculator.
   let planInput: Partial<QuotationInput> = {};
   const droppedChoices: string[] = [];
+  // Step 4's "Notes & details (shown to the customer)" → the quote's notes box.
+  let planCustomerNotes: string | undefined;
   // Guarded: if the LeadPlan tables are missing (code deployed before
   // `prisma db push`) or a lookup fails, fall back to today's pre-fill instead
   // of failing "Create Quotation" for every lead.
@@ -144,8 +146,19 @@ export default async function NewQuotationPage({
         ? await prisma.leadPlan.findUnique({ where: { leadId: preRaw.id }, include: { vendors: true } })
         : null;
     if (preRaw && plan) {
-      const wantVendors = plan.vendorsStatus === "SELECTED" ? plan.vendors : [];
-      const wantCatering = plan.menuStatus === "SELECTED" && plan.cateringPackageId ? plan.cateringPackageId : null;
+      // Step 3's packages, plus Step 4's food-service packages (catering, live
+      // counters, cakes …) when the lead is "with food".
+      const withFood = plan.menuStatus === "SELECTED" && plan.foodMode === "WITH_FOOD";
+      const wantVendors = [
+        ...(plan.vendorsStatus === "SELECTED" ? stepVendors(plan.vendors, "vendors") : []),
+        // Hall-only leads can still carry a cake / live counter / drinks.
+        ...(plan.menuStatus === "SELECTED" || plan.menuStatus === "NOT_NEEDED" ? stepVendors(plan.vendors, "food") : []),
+      ];
+      // Older plans saved one caterer in cateringPackageId instead of a row.
+      const wantCatering =
+        withFood && plan.cateringPackageId && !wantVendors.some((v) => v.vendorPackageId === plan.cateringPackageId)
+          ? plan.cateringPackageId
+          : null;
       const [opts, cateringRow] = await Promise.all([
         wantVendors.length || wantCatering ? getQuotePackageOptions(preVenueId) : Promise.resolve([]),
         wantCatering
@@ -184,10 +197,12 @@ export default async function NewQuotationPage({
         planInput = { foodMode: "HALL_ONLY" };
       }
       if (packageLines.length) planInput.packageLines = packageLines;
+      planCustomerNotes = plan.customerNotes?.trim() || undefined;
     }
   } catch (e) {
     console.error("[QUOTE_PREFILL_PLAN]", e);
     planInput = {};
+    planCustomerNotes = undefined;
     droppedChoices.length = 0;
   }
 
@@ -209,6 +224,7 @@ export default async function NewQuotationPage({
           occasion: preRaw.eventType ?? undefined,
           eventDate: preRaw.eventDate ? preRaw.eventDate.toISOString() : null,
           timeSlot: mapSlotToTimeSlot(preRaw.slot),
+          notes: planCustomerNotes,
         },
       }
     : undefined;
@@ -230,7 +246,7 @@ export default async function NewQuotationPage({
           : {droppedChoices.join(", ")}. Pick an alternative below, or change the hall.
         </div>
       )}
-      <QuotationCalculator leads={leads} venues={venues} initial={initial} />
+      <QuotationCalculator leads={leads} venues={venues} initial={initial} canUseOutsideVenue={!scope.scoped} />
     </div>
   );
 }

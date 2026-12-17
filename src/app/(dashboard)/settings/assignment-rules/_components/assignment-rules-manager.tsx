@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { LEAD_AREAS, areaLabel } from "@/lib/crm/areas";
+import { useCustomLeadAreas } from "@/components/crm/lead-area-select";
 import {
   PlusIcon,
   TrashIcon,
@@ -83,6 +84,7 @@ function humanizeField(field: string): string {
 // ============================================================
 
 export function AssignmentRulesManager() {
+  const customAreas = useCustomLeadAreas();
   const [rules, setRules] = React.useState<AssignmentRuleData[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [dialogOpen, setDialogOpen] = React.useState(false);
@@ -428,6 +430,11 @@ export function AssignmentRulesManager() {
                       {LEAD_AREAS.map((a) => (
                         <SelectItem key={a.key} value={a.key}>
                           {a.label}
+                        </SelectItem>
+                      ))}
+                      {customAreas.map((k) => (
+                        <SelectItem key={k} value={k}>
+                          {areaLabel(k)}
                         </SelectItem>
                       ))}
                     </SelectContent>

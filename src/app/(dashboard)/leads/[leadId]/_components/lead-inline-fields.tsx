@@ -37,7 +37,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { LEAD_AREAS } from "@/lib/crm/areas";
+import { LeadAreaSelect } from "@/components/crm/lead-area-select";
 import {
   DEFAULT_FOLLOW_UP_TIME,
   FOLLOW_UP_TIME_SLOTS,
@@ -268,19 +268,13 @@ export function LeadInlineFields({
       <MapPinIcon className="text-muted-foreground mt-2 size-4" />
       <div className="min-w-0 flex-1">
         <p className="text-muted-foreground text-xs">Area</p>
-        <Select value={area ?? NO_AREA} onValueChange={saveArea} disabled={savingArea || !canEdit}>
-          <SelectTrigger className="mt-1 h-8 w-full" aria-label="Area">
-            <SelectValue placeholder="Not known" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NO_AREA}>Not known</SelectItem>
-            {LEAD_AREAS.map((a) => (
-              <SelectItem key={a.key} value={a.key}>
-                {a.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <LeadAreaSelect
+          value={area}
+          onChange={(key) => void saveArea(key || NO_AREA)}
+          disabled={savingArea || !canEdit}
+          canAdd={canEdit}
+          triggerClassName="mt-1 h-8 w-full"
+        />
       </div>
     </div>
   );

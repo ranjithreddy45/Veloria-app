@@ -208,7 +208,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       ${clientAddress ? `<div class="d wide"><span>Address</span><strong>${esc(clientAddress)}</strong></div>` : ""}
       ${detail("Occasion", q.occasion || "—")}
       ${detail("Time Slot", q.timeSlot ? SLOT_LABEL[plannerSlotToEnum(q.timeSlot)] : "—")}
-      ${detail("Hall", q.venue?.name || "—")}
+      ${detail("Hall", q.venue?.name || q.customVenueName || "—")}
       ${detail("Guests", String(q.guestCount))}
     </div>
 

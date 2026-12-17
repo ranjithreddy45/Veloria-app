@@ -142,10 +142,17 @@ function TierCard({
             <div className="space-y-3">
               <div className="flex items-start gap-2 rounded-2xl border border-warning/20 bg-warning/10 p-4 text-detail text-warning">
                 <CalendarDays className="mt-0.5 size-4 shrink-0" />
-                <p>
-                  Your hall and date aren&apos;t confirmed on this quote yet. Contact us to
-                  confirm them and we&apos;ll send you an updated link to pay the advance.
-                </p>
+                {view.outsideVenue ? (
+                  <p>
+                    Your event is at {view.venueName}. Our team will share the advance payment
+                    details with you directly — contact us if you have any questions.
+                  </p>
+                ) : (
+                  <p>
+                    Your hall and date aren&apos;t confirmed on this quote yet. Contact us to
+                    confirm them and we&apos;ll send you an updated link to pay the advance.
+                  </p>
+                )}
               </div>
               <HelpChip variant="banner" contact={contact} />
             </div>

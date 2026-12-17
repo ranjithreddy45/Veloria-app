@@ -1,7 +1,7 @@
 "use server";
 
 // ============================================================
-// Lead plan: Step 3 (Vendor Selection) and Step 4 (Menu Selection) on the
+// Lead plan: Step 3 (Vendor Selection) and Step 4 (Food Package) on the
 // lead page. Writes ONLY the new LeadPlan / LeadPlanVendor tables, and only
 // when a rep presses Save. Nothing here touches Lead, quotations or bookings.
 //
@@ -24,12 +24,13 @@ import { leadViewer, canViewLeadAsync } from "@/lib/crm/lead-viewer";
 import { getQuotePackageOptions, validatePackageLinesAgainstCatalog } from "@/actions/quote-packages.actions";
 import {
   isCateringCategory,
+  isFoodVendorCategory,
   menuChoiceSchema,
   vendorChoicesSchema,
   type MenuChoiceInput,
   type VendorChoicesInput,
 } from "@/schemas/lead-plan.schema";
-import { planLineQty, toLeadPlanDTO, type LeadPlanDTO } from "@/lib/sales/lead-journey";
+import { planLineQty, stepVendors, toLeadPlanDTO, type LeadPlanDTO } from "@/lib/sales/lead-journey";
 import type { PackageLine, QuotePackageOption } from "@/lib/sales/quotation-calc";
 
 type Ok<T> = { success: true; data: T };
@@ -82,6 +83,81 @@ function asPackageLine(o: QuotePackageOption, qty: number): PackageLine {
   };
 }
 
+/**
+ * Check chosen packages against the live catalogue for the lead's venue and
+ * build the rows to store. `step` decides which categories are allowed:
+ * food services for Step 4, everything else for Step 3.
+ */
+async function packageRowsFor(
+  step: "vendors" | "food",
+  lines: { vendorPackageId: string; qty?: number | null }[],
+  lead: { id: string; preferredVenueId: string | null; guestCount: number | null },
+  userId: string,
+  rules: { noCatering?: boolean } = {},
+): Promise<{ error: string } | { rows: Prisma.LeadPlanVendorCreateManyInput[] }> {
+  if (lines.length === 0) return { rows: [] };
+  const opts = await getQuotePackageOptions(lead.preferredVenueId);
+  const byId = new Map(opts.map((o) => [o.id, o]));
+  const live = await liveVendorPackageIds(lines.map((l) => l.vendorPackageId));
+  const picked: { o: QuotePackageOption; qty: number | null }[] = [];
+  for (const l of lines) {
+    const o = byId.get(l.vendorPackageId);
+    if (!o || !live.has(l.vendorPackageId)) {
+      return { error: o ? `"${o.name}" is no longer available.` : "A chosen package isn't offered at this venue any more." };
+    }
+    const food = isFoodVendorCategory(o.category);
+    if (step === "vendors" && food) return { error: `"${o.name}" is a food service: choose it under Food Package.` };
+    if (step === "food" && !food) return { error: `"${o.name}" isn't a food service: choose it under Vendor Selection.` };
+    if (rules.noCatering && isCateringCategory(o.category)) {
+      return { error: `"${o.name}" is a caterer: choose "With food" to add one.` };
+    }
+    // Per-plate packages follow the guest count at quote time; store no qty.
+    const qty = o.priceUnit === "PER_PLATE" ? null : planLineQty(o, l.qty ?? null, lead.guestCount);
+    picked.push({ o, qty });
+  }
+  const check = await validatePackageLinesAgainstCatalog(
+    picked.map(({ o, qty }) => asPackageLine(o, planLineQty(o, qty, lead.guestCount))),
+    lead.preferredVenueId,
+  );
+  if (check.errors.length) return { error: check.errors[0] };
+  return {
+    rows: picked.map(({ o, qty }) => ({
+      planId: "", // filled in inside the transaction
+      leadId: lead.id,
+      vendorPackageId: o.id,
+      category: o.category,
+      name: o.name,
+      vendorName: o.vendorName && o.vendorName !== "—" ? o.vendorName : null,
+      unitPrice: o.customerPrice,
+      priceUnit: o.priceUnit,
+      qty,
+      minPax: o.minPax,
+      createdById: userId,
+    })),
+  };
+}
+
+/** Replace one step's package rows on a plan (the other step's rows are kept). */
+async function replaceStepRows(
+  tx: Prisma.TransactionClient,
+  planId: string,
+  step: "vendors" | "food",
+  rows: Prisma.LeadPlanVendorCreateManyInput[],
+) {
+  const existing = await tx.leadPlanVendor.findMany({
+    where: { planId },
+    select: { id: true, category: true, vendorPackageId: true },
+  });
+  // This step's rows, plus any row (saved by the other step) for a package
+  // being saved now: a package whose category moved between food and non-food
+  // since it was saved would otherwise hit the (planId, vendorPackageId) key.
+  const incoming = new Set(rows.map((r) => r.vendorPackageId));
+  const mineIds = new Set(stepVendors(existing, step).map((r) => r.id));
+  const mine = existing.filter((r) => mineIds.has(r.id) || incoming.has(r.vendorPackageId)).map((r) => r.id);
+  if (mine.length) await tx.leadPlanVendor.deleteMany({ where: { id: { in: mine } } });
+  if (rows.length) await tx.leadPlanVendor.createMany({ data: rows.map((r) => ({ ...r, planId })) });
+}
+
 function firstIssue(err: { issues: { message: string }[] }): string {
   return err.issues[0]?.message ?? "Check the choices and try again.";
 }
@@ -115,8 +191,8 @@ export async function getLeadPlan(leadId: string): Promise<Ok<LeadPlanDTO | null
 // ============================================================
 
 /**
- * Save the lead's vendor packages (never catering: that is Step 4), or
- * "No vendors needed". Replaces the whole set in one transaction.
+ * Save the lead's vendor packages (never food services: those are Step 4), or
+ * "No vendors needed". Replaces Step 3's rows in one transaction.
  */
 export async function saveLeadVendorChoices(
   leadId: string,
@@ -134,46 +210,9 @@ export async function saveLeadVendorChoices(
 
     let rows: Prisma.LeadPlanVendorCreateManyInput[] = [];
     if (!notNeeded) {
-      const opts = await getQuotePackageOptions(lead.preferredVenueId);
-      const byId = new Map(opts.map((o) => [o.id, o]));
-      const live = await liveVendorPackageIds(lines.map((l) => l.vendorPackageId));
-      const errors: string[] = [];
-      const picked: { o: QuotePackageOption; qty: number | null }[] = [];
-      for (const l of lines) {
-        const o = byId.get(l.vendorPackageId);
-        if (!o || !live.has(l.vendorPackageId)) {
-          errors.push(o ? `"${o.name}" is no longer available.` : "A chosen package isn't offered at this venue any more.");
-          continue;
-        }
-        if (isCateringCategory(o.category)) {
-          errors.push(`"${o.name}" is catering: choose it under Menu Selection.`);
-          continue;
-        }
-        // Per-plate packages follow the guest count at quote time; store no qty.
-        const qty = o.priceUnit === "PER_PLATE" ? null : planLineQty(o, l.qty ?? null, lead.guestCount);
-        picked.push({ o, qty });
-      }
-      if (errors.length) return fail(errors[0]);
-
-      const check = await validatePackageLinesAgainstCatalog(
-        picked.map(({ o, qty }) => asPackageLine(o, planLineQty(o, qty, lead.guestCount))),
-        lead.preferredVenueId,
-      );
-      if (check.errors.length) return fail(check.errors[0]);
-
-      rows = picked.map(({ o, qty }) => ({
-        planId: "", // filled in inside the transaction
-        leadId: lead.id,
-        vendorPackageId: o.id,
-        category: o.category,
-        name: o.name,
-        vendorName: o.vendorName && o.vendorName !== "—" ? o.vendorName : null,
-        unitPrice: o.customerPrice,
-        priceUnit: o.priceUnit,
-        qty,
-        minPax: o.minPax,
-        createdById: user.id,
-      }));
+      const built = await packageRowsFor("vendors", lines, lead, user.id);
+      if ("error" in built) return fail(built.error);
+      rows = built.rows;
     }
 
     const status = notNeeded ? "NOT_NEEDED" : "SELECTED";
@@ -184,10 +223,8 @@ export async function saveLeadVendorChoices(
         update: { vendorsStatus: status, vendorsSavedAt: now, vendorsSavedById: user.id },
         select: { id: true },
       });
-      await tx.leadPlanVendor.deleteMany({ where: { planId: plan.id } });
-      if (rows.length) {
-        await tx.leadPlanVendor.createMany({ data: rows.map((r) => ({ ...r, planId: plan.id })) });
-      }
+      // Only Step 3's rows: the food vendors chosen in Step 4 stay.
+      await replaceStepRows(tx, plan.id, "vendors", rows);
       return plan.id;
     });
 
@@ -206,8 +243,9 @@ export async function saveLeadVendorChoices(
 
 /**
  * Save the lead's food decision: a QUOTE_CATALOG.food package (optional
- * per-plate override) and/or a catering VendorPackage, plus notes; or
- * "No food" (NOT_NEEDED, foodMode HALL_ONLY).
+ * per-plate override) and/or any number of food-service vendor packages
+ * (catering, live counters, cakes …), the team's menu notes and the notes
+ * shown to the customer; or "No food" (NOT_NEEDED, foodMode HALL_ONLY).
  */
 export async function saveLeadMenuChoice(
   leadId: string,
@@ -222,22 +260,20 @@ export async function saveLeadMenuChoice(
     if (!parsed.success) return fail(firstIssue(parsed.error));
     const v = parsed.data;
     const noFood = v.notNeeded || v.foodMode === "HALL_ONLY";
-    const cateringId = noFood ? null : v.cateringPackageId ?? null;
 
-    if (cateringId) {
-      const opts = await getQuotePackageOptions(lead.preferredVenueId);
-      const o = opts.find((x) => x.id === cateringId);
-      const live = await liveVendorPackageIds([cateringId]);
-      if (!o || !live.has(cateringId)) return fail("That caterer's package isn't offered at this venue.");
-      if (!isCateringCategory(o.category)) return fail(`"${o.name}" isn't a catering package: choose it under Vendor Selection.`);
-      const check = await validatePackageLinesAgainstCatalog(
-        [asPackageLine(o, planLineQty(o, null, lead.guestCount))],
-        lead.preferredVenueId,
-      );
-      if (check.errors.length) return fail(check.errors[0]);
+    // Food vendors: the list, plus the older single-caterer field if a client
+    // still sends it. Stored as rows (food categories); cateringPackageId is
+    // cleared so the plan has one source of truth. A hall-only event may still
+    // have a cake, live counter or drinks, but no caterer.
+    const foodLines = [...(v.foodVendorLines ?? [])];
+    if (!noFood && v.cateringPackageId && !foodLines.some((l) => l.vendorPackageId === v.cateringPackageId)) {
+      foodLines.push({ vendorPackageId: v.cateringPackageId, qty: null });
     }
+    const built = await packageRowsFor("food", foodLines, lead, user.id, { noCatering: noFood });
+    if ("error" in built) return fail(built.error);
 
     const now = new Date();
+    const customerNotes = v.customerNotes || null;
     const data = noFood
       ? {
           menuStatus: "NOT_NEEDED",
@@ -246,6 +282,7 @@ export async function saveLeadMenuChoice(
           foodPerPlateOverride: null,
           cateringPackageId: null,
           menuNotes: v.menuNotes || null,
+          customerNotes,
           menuSavedAt: now,
           menuSavedById: user.id,
         }
@@ -254,20 +291,24 @@ export async function saveLeadMenuChoice(
           foodMode: "WITH_FOOD",
           foodPackageId: v.foodPackageId || null,
           foodPerPlateOverride: v.foodPerPlateOverride ?? null,
-          cateringPackageId: cateringId,
+          cateringPackageId: null,
           menuNotes: v.menuNotes || null,
+          customerNotes,
           menuSavedAt: now,
           menuSavedById: user.id,
         };
 
-    const plan = await prisma.$transaction(async (tx) =>
-      tx.leadPlan.upsert({
+    const plan = await prisma.$transaction(async (tx) => {
+      const row = await tx.leadPlan.upsert({
         where: { leadId: lead.id },
         create: { leadId: lead.id, ...data },
         update: data,
         select: { id: true },
-      }),
-    );
+      });
+      // Only Step 4's rows: Step 3's vendors stay.
+      await replaceStepRows(tx, row.id, "food", built.rows);
+      return row;
+    });
 
     revalidatePath(`/leads/${lead.id}`);
     return { success: true, data: { planId: plan.id } };

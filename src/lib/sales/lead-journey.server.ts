@@ -35,6 +35,7 @@ import {
   pickLiveBooking,
   pickLiveQuote,
   toLeadPlanDTO,
+  stepVendors,
 } from "@/lib/sales/lead-journey";
 import type { HandoverMeeting } from "@/app/(dashboard)/bookings/[bookingId]/_components/handover-card";
 import type {
@@ -80,6 +81,8 @@ export interface JourneyLeadSource {
     bookingId: string | null;
     slotBlockedAt: DateLike;
     venueId: string | null;
+    /** Outside venue typed on the quote (only when venueId is null). */
+    customVenueName?: string | null;
     eventDate: DateLike;
     timeSlot: string | null;
     quoteGroupId: string | null;
@@ -196,8 +199,11 @@ export async function loadLeadJourney(lead: JourneyLeadSource, user: JourneyView
       ? {
           vendorsStatus: planRow.vendorsStatus,
           menuStatus: planRow.menuStatus,
-          vendorCount: planRow.vendors.length,
+          vendorCount: stepVendors(planRow.vendors, "vendors").length,
           foodPackageId: planRow.foodPackageId,
+          foodVendorCount:
+            stepVendors(planRow.vendors, "food").length ||
+            (planRow.cateringPackageId ? 1 : 0),
         }
       : null,
     liveQuote: live
@@ -406,6 +412,7 @@ export async function loadLeadJourney(lead: JourneyLeadSource, user: JourneyView
         advancePaid,
         reducedAdvancePaid,
         mayUseReducedAdvance: can("bookings:block-reduced-advance"),
+        outsideVenueName: !live.venueId ? live.customVenueName?.trim() || null : null,
       };
     }
     payment = {

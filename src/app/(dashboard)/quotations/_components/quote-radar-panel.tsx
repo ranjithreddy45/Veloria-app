@@ -60,6 +60,8 @@ interface Props {
    * can't pay online (there is no slot to block), so the rep is told up front.
    */
   missingHallOrDate?: boolean;
+  /** Outside venue (typed name): no slot of ours, so no online advance. */
+  outsideVenueName?: string | null;
 }
 
 function deviceIcon(device: string) {
@@ -82,7 +84,7 @@ function timeAgo(iso: string | null): string {
   return `${days}d ago`;
 }
 
-export function QuoteRadarPanel({ quotationId, initial, canShare, missingHallOrDate = false }: Props) {
+export function QuoteRadarPanel({ quotationId, initial, canShare, missingHallOrDate = false, outsideVenueName = null }: Props) {
   const router = useRouter();
   const [signals, setSignals] = useState<QuoteRadarSignals | null>(initial);
   const [copied, setCopied] = useState(false);
@@ -221,6 +223,12 @@ export function QuoteRadarPanel({ quotationId, initial, canShare, missingHallOrD
       </CardHeader>
 
       <CardContent className="space-y-4">
+        {outsideVenueName && (
+          <p className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
+            This event is at {outsideVenueName}, an outside venue. The customer can view the link but can&apos;t pay
+            the advance online, because there is no slot of ours to block. Collect the advance from the invoice.
+          </p>
+        )}
         {missingHallOrDate && (
           <p className="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
             No hall or event date on this quotation. The customer can view the link but can&apos;t pay the advance

@@ -1,7 +1,7 @@
 // ============================================================
 // The lead page's 8 steps, pure and unit-tested.
 // ------------------------------------------------------------
-//   1 Lead Details · 2 Requirements · 3 Vendor Selection · 4 Menu Selection ·
+//   1 Lead Details · 2 Requirements · 3 Vendor Selection · 4 Food Package ·
 //   5 Quotation Creation · 6 Approval · 7 Payment · 8 Handover to Events Team
 //
 // Owner rules (16 Dec 2026):
@@ -24,7 +24,7 @@
 
 import { qualificationGaps } from "@/lib/marketing/lead-status-rules";
 import { BOOKING_ADVANCE_PCT, FROZEN_QUOTE_STATUSES, QUOTE_CATALOG } from "@/lib/sales/quotation-calc";
-import { isCateringCategory } from "@/schemas/lead-plan.schema";
+import { isCateringCategory, isFoodVendorCategory } from "@/schemas/lead-plan.schema";
 import type { JourneyAccess, JourneyFlags } from "@/lib/sales/lead-journey.types";
 
 // ---- Steps ----
@@ -33,7 +33,7 @@ export const LEAD_JOURNEY_STEPS = [
   { key: "details", label: "Lead Details" },
   { key: "requirements", label: "Requirements" },
   { key: "vendors", label: "Vendor Selection" },
-  { key: "menu", label: "Menu Selection" },
+  { key: "menu", label: "Food Package" },
   { key: "quotation", label: "Quotation Creation" },
   { key: "approval", label: "Approval" },
   { key: "payment", label: "Payment" },
@@ -117,7 +117,15 @@ export interface JourneyInput {
     guestCount?: number | null;
     slot?: string | null;
   };
-  plan: { vendorsStatus?: string | null; menuStatus?: string | null; vendorCount?: number; foodPackageId?: string | null } | null;
+  plan: {
+    vendorsStatus?: string | null;
+    menuStatus?: string | null;
+    /** Step 3 packages (non-food categories). */
+    vendorCount?: number;
+    foodPackageId?: string | null;
+    /** Step 4 food-service vendor packages (+ an older single caterer). */
+    foodVendorCount?: number;
+  } | null;
   /** The live quotation (see pickLiveQuote), null when none. */
   liveQuote: JourneyQuote | null;
   /** The live booking (see pickLiveBooking), null when none. */
@@ -169,8 +177,9 @@ export function pickLiveBooking<B extends { status: string }>(bookings: readonly
 
 /**
  * What an old quotation's stored inputs already cover, for leads that never
- * had a LeadPlan: vendor package lines other than catering (Step 3), and a
- * food decision (Step 4).
+ * had a LeadPlan: any vendor package line other than catering (Step 3; old
+ * quotes predate the food / non-food split, so cakes and live counters still
+ * count here), and a food decision (Step 4).
  */
 export function legacyCoverage(inputsJson: unknown): { vendors: boolean; menu: boolean } {
   if (!inputsJson || typeof inputsJson !== "object") return { vendors: false, menu: false };
@@ -247,14 +256,26 @@ export function computeLeadJourney(input: JourneyInput): LeadJourney {
     }
   }
 
-  // 4 Menu Selection.
+  // 4 Food Package.
   {
     const s = plan?.menuStatus;
     if (isDecided(s)) {
       steps.push({
         key: "menu",
         done: true,
-        note: s === "NOT_NEEDED" ? "No food (hall only)" : foodPackageLabel(plan?.foodPackageId) ?? "Caterer chosen",
+        note:
+          s === "NOT_NEEDED"
+            ? ["No food (hall only)", plan?.foodVendorCount ? `${plan.foodVendorCount} food vendor package${plan.foodVendorCount === 1 ? "" : "s"}` : null]
+                .filter(Boolean)
+                .join(" + ")
+            : [
+                foodPackageLabel(plan?.foodPackageId),
+                plan?.foodVendorCount
+                  ? `${plan.foodVendorCount} food vendor package${plan.foodVendorCount === 1 ? "" : "s"}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" + ") || "Food chosen",
         noAccess: !canQuotes,
       });
     } else if (legacy.menu && q) {
@@ -378,9 +399,12 @@ export interface LeadPlanDTO {
   foodPerPlateOverride: number | null;
   cateringPackageId: string | null;
   menuNotes: string | null;
+  /** "Notes & details (shown to the customer)" from Step 4. */
+  customerNotes: string | null;
   menuSavedAt: string | null;
   menuSavedById: string | null;
   updatedAt: string;
+  /** Every saved package row; split by step with stepVendors(). */
   vendors: LeadPlanVendorDTO[];
 }
 
@@ -405,6 +429,7 @@ export interface LeadPlanRow {
   foodPerPlateOverride: DecimalLike;
   cateringPackageId: string | null;
   menuNotes: string | null;
+  customerNotes?: string | null;
   menuSavedAt: Date | string | null;
   menuSavedById: string | null;
   updatedAt: Date | string;
@@ -436,6 +461,7 @@ export function toLeadPlanDTO(row: LeadPlanRow): LeadPlanDTO {
     foodPerPlateOverride: toNum(row.foodPerPlateOverride),
     cateringPackageId: row.cateringPackageId,
     menuNotes: row.menuNotes,
+    customerNotes: row.customerNotes ?? null,
     menuSavedAt: iso(row.menuSavedAt),
     menuSavedById: row.menuSavedById,
     updatedAt: iso(row.updatedAt) ?? "",
@@ -451,6 +477,15 @@ export function toLeadPlanDTO(row: LeadPlanRow): LeadPlanDTO {
       minPax: v.minPax,
     })),
   };
+}
+
+/**
+ * The plan rows one step owns: food-service categories belong to Step 4
+ * (Food Package), everything else to Step 3 (Vendors). Both steps share the
+ * LeadPlanVendor table; each save replaces only its own rows.
+ */
+export function stepVendors<T extends { category: string }>(rows: readonly T[], step: "vendors" | "food"): T[] {
+  return rows.filter((r) => isFoodVendorCategory(r.category) === (step === "food"));
 }
 
 /**
@@ -494,8 +529,9 @@ export function istDayKey(d: Date): string {
  * NOT_NEEDED / undecided, or nothing is chosen, so the header shows nothing.
  */
 export function planVendorsEstimate(plan: LeadPlanDTO | null, guestCount: number | null): number | null {
-  if (!plan || plan.vendorsStatus !== "SELECTED" || plan.vendors.length === 0) return null;
-  return plan.vendors.reduce((sum, v) => sum + v.unitPrice * planLineQty(v, v.qty, guestCount), 0);
+  const rows = plan?.vendorsStatus === "SELECTED" ? stepVendors(plan.vendors, "vendors") : [];
+  if (rows.length === 0) return null;
+  return rows.reduce((sum, v) => sum + v.unitPrice * planLineQty(v, v.qty, guestCount), 0);
 }
 
 // ---- What to do next (the bar under the stepper) ----
@@ -556,6 +592,8 @@ export interface NextLeadActionContext {
   slotCanBlock?: boolean;
   /** slotBlock.blocked is set: the slot is already blocked. */
   slotBlocked?: boolean;
+  /** The live quote is for a venue outside our halls: there is no slot to block. */
+  slotOutsideVenue?: boolean;
   canCreatePaymentLink: boolean;
   /** A billed invoice that can still collect money (SENT / PARTIALLY_PAID / OVERDUE). */
   hasCollectibleInvoice: boolean;
@@ -615,7 +653,7 @@ export function nextLeadAction(journey: LeadJourney, ctx: NextLeadActionContext)
     case "vendors":
       return act("Next: choose vendors", access.canSaveChoices ? { text: "Choose vendors", href: jump } : null);
     case "menu":
-      return act("Next: choose the menu", access.canSaveChoices ? { text: "Choose menu", href: jump } : null);
+      return act("Next: choose the food package", access.canSaveChoices ? { text: "Choose food package", href: jump } : null);
     case "quotation":
     case "approval": {
       if (flags.quoteOutOfScope) return info(`Next: ${step.label}. Handled at another venue`);
@@ -654,6 +692,15 @@ export function nextLeadAction(journey: LeadJourney, ctx: NextLeadActionContext)
       const invoiceRaised = ctx.slotInvoiceRaised ?? ctx.hasCollectibleInvoice;
       if (ctx.paymentSlotBlock && !invoiceRaised) {
         return act(`Next: raise the ${BOOKING_ADVANCE_PCT}% advance invoice`, { text: "Raise invoice", href: jump });
+      }
+      if (ctx.paymentSlotBlock && ctx.slotOutsideVenue) {
+        if (ctx.hasCollectibleInvoice && ctx.canCreatePaymentLink) {
+          return act("Next: collect the advance", { text: "Send payment link", href: jump });
+        }
+        return info(
+          ctx.hasCollectibleInvoice ? "Waiting for the advance" : "Advance invoice settled. Outside venue: no slot to block",
+          ctx.hasCollectibleInvoice ? "warning" : undefined,
+        );
       }
       if (ctx.paymentSlotBlock && ctx.slotCanBlock && !ctx.slotBlocked) {
         return act("Next: block the slot", { text: "Block slot", href: jump });

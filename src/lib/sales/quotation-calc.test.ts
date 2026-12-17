@@ -437,3 +437,63 @@ describe("quotationResultFor — which breakdown a quotation shows", () => {
     expect(quotationResultFor({ status: "APPROVED", outputsJson: null, inputsJson: base }).lineDiscountsTotal).toBe(0);
   });
 });
+
+describe("custom items (customLines with unit price × qty)", () => {
+  const base = { guestCount: 100, foodMode: "HALL_ONLY" as const, hallRate: 10000, hallHours: 4 };
+  it("prices unit × qty, ignoring the amount the browser sent", () => {
+    const r = computeQuotation({
+      ...base,
+      customLines: [{ label: "Live band", unitPrice: 25000, qty: 2, amount: 1 }],
+    });
+    const line = r.lines.find((l) => l.particulars === "Live band");
+    expect(line?.amount).toBe(50000);
+    expect(line?.plan).toBe("₹25000 × 2");
+  });
+  it("older amount-only lines keep working", () => {
+    const r = computeQuotation({ ...base, customLines: [{ label: "Misc", amount: 1500 }] });
+    expect(r.lines.find((l) => l.particulars === "Misc")?.amount).toBe(1500);
+  });
+  it("unnamed or zero lines are skipped", () => {
+    const r = computeQuotation({
+      ...base,
+      customLines: [
+        { label: "  ", unitPrice: 100, qty: 1, amount: 0 },
+        { label: "Free", unitPrice: 0, qty: 3, amount: 0 },
+      ],
+    });
+    expect(r.lines.some((l) => l.particulars === "Free")).toBe(false);
+    expect(r.lines).toHaveLength(1);
+  });
+  it("validation: name, price above 0, qty at least 1, limits", () => {
+    const errs = (c: object) =>
+      validateQuotationInput({ ...base, customLines: [c as never] });
+    expect(errs({ label: "Band", unitPrice: 1000, qty: 1, amount: 0 })).toEqual([]);
+    expect(errs({ label: "", unitPrice: 1000, qty: 1, amount: 0 }).join(" ")).toMatch(/name/);
+    expect(errs({ label: "Band", unitPrice: 0, qty: 1, amount: 0 }).join(" ")).toMatch(/price above/);
+    expect(errs({ label: "Band", unitPrice: -5, qty: 1, amount: 0 }).join(" ")).toMatch(/price above/);
+    expect(errs({ label: "Band", unitPrice: 1000, qty: 0, amount: 0 }).join(" ")).toMatch(/quantity/);
+    expect(errs({ label: "Band", unitPrice: 2e8, qty: 1, amount: 0 }).join(" ")).toMatch(/too high/);
+    const many = Array.from({ length: 21 }, (_, i) => ({ label: `x${i}`, unitPrice: 1, qty: 1, amount: 0 }));
+    expect(validateQuotationInput({ ...base, customLines: many }).join(" ")).toMatch(/at most 20/);
+  });
+});
+
+describe("custom items — review fixes", () => {
+  const base = { guestCount: 100, foodMode: "WITH_FOOD" as const };
+  it("prices on the rounded unit, so the printed plan matches the amount", () => {
+    const r = computeQuotation({ ...base, customLines: [{ label: "Lights", amount: 0, unitPrice: 10.005, qty: 1000 }] } as never);
+    const line = r.lines.find((l) => l.particulars === "Lights")!;
+    expect(line.plan).toBe("₹10 × 1000");
+    expect(line.amount).toBe(10000);
+  });
+  it("refuses a price that rounds to ₹0, a huge line, duplicates and reserved names", () => {
+    const errs = (lines: unknown[]) => validateQuotationInput({ ...base, customLines: lines } as never);
+    expect(errs([{ label: "Pin", amount: 0, unitPrice: 0.004, qty: 1 }]).join(" ")).toMatch(/price above/);
+    expect(errs([{ label: "Big", amount: 0, unitPrice: 100000, qty: 100000 }]).join(" ")).toMatch(/10 crore/);
+    expect(errs([{ label: "Band", amount: 0, unitPrice: 1, qty: 1 }, { label: "band", amount: 0, unitPrice: 2, qty: 1 }]).join(" ")).toMatch(/different name/);
+    expect(errs([{ label: "Food Plan", amount: 0, unitPrice: 1, qty: 1 }]).join(" ")).toMatch(/already a line/);
+    expect(errs([{ label: "Old", amount: 5e9 }]).join(" ")).toMatch(/10 crore/);
+    expect(errs([{ label: "Old", amount: 500 }, { label: "Old", amount: 600 }])).toEqual([]);
+  });
+});
+

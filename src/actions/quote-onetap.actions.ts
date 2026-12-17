@@ -28,6 +28,8 @@ import {
   finalizeOneTapBlock,
   computeAdvanceAmount,
   publicSlotScarcity,
+  isOutsideVenueQuote,
+  OUTSIDE_VENUE_PAY_ERROR,
 } from "@/lib/sales/quote-onetap";
 import { SLOT_LABEL, plannerSlotToEnum } from "@/lib/sales/slot";
 import {
@@ -162,10 +164,20 @@ export async function getPublicQuoteForPay(token: string): Promise<Result<Public
     let guestCount: number | null = null;
     let result: QuotationResult | null = null;
     let notes: string | null = null;
+    // An outside venue typed on the quote (customer-facing, safe to show).
+    let outsideVenueName: string | null = null;
     if (link.primaryQuotationId) {
       const q = await prisma.salesQuotation.findUnique({
         where: { id: link.primaryQuotationId },
-        select: { guestCount: true, inputsJson: true, outputsJson: true, bookingId: true, notes: true },
+        select: {
+          guestCount: true,
+          inputsJson: true,
+          outputsJson: true,
+          bookingId: true,
+          notes: true,
+          venueId: true,
+          customVenueName: true,
+        },
       });
       if (q) {
         result = resolveQuotationResult(q as PrimaryQuotationForView);
@@ -175,6 +187,7 @@ export async function getPublicQuoteForPay(token: string): Promise<Result<Public
         guestCount = q.guestCount ?? null;
         // Rep's customer-facing notes/details — surfaced on the public quote.
         notes = q.notes?.trim() || null;
+        if (!q.venueId && !link.venueId) outsideVenueName = q.customVenueName?.trim() || null;
       }
     }
 
@@ -188,6 +201,7 @@ export async function getPublicQuoteForPay(token: string): Promise<Result<Public
       });
       venueName = v?.name ?? null;
     }
+    if (!venueName && outsideVenueName) venueName = outsideVenueName;
     // Prefer the actual first installment amount when an invoice already exists.
     if (link.payInvoiceId && link.payInvoiceId !== "__pending__") {
       const fromInvoice = await computeAdvanceAmount(link.payInvoiceId);
@@ -268,6 +282,7 @@ export async function getPublicQuoteForPay(token: string): Promise<Result<Public
           venueName,
           notes,
           needsDateConfirmation: !link.venueId || !link.eventDate,
+          outsideVenue: !!outsideVenueName,
         },
       };
     }
@@ -312,6 +327,7 @@ export async function getPublicQuoteForPay(token: string): Promise<Result<Public
         venueName,
         notes,
         needsDateConfirmation: !link.venueId || !link.eventDate,
+        outsideVenue: !!outsideVenueName,
       },
     };
   } catch (e) {
@@ -394,12 +410,24 @@ export async function startOneTapAdvance(
 
     const link = await prisma.quoteShareLink.findUnique({
       where: { token },
-      select: { id: true, status: true, payInvoiceId: true, expiresAt: true, venueId: true, eventDate: true },
+      select: {
+        id: true,
+        status: true,
+        payInvoiceId: true,
+        expiresAt: true,
+        venueId: true,
+        eventDate: true,
+        primaryQuotationId: true,
+      },
     });
     if (!link) return { success: false, error: "This link is not valid." };
     const expired = !!link.expiresAt && link.expiresAt.getTime() < Date.now();
     if (link.status !== "ACTIVE" || expired)
       return { success: false, error: "This quote link has expired or is no longer available." };
+    // The chosen quote may be for a venue outside our halls (a tier link keeps
+    // the headline tier's hall): no online advance, there is no slot to block.
+    if (await isOutsideVenueQuote(link.primaryQuotationId))
+      return { success: false, error: OUTSIDE_VENUE_PAY_ERROR };
     // Never take an advance that can't block anything: the slot block after
     // payment needs a hall and a date (finalizeOneTapBlock refuses without them).
     if (!link.venueId || !link.eventDate)
@@ -474,6 +502,7 @@ export async function confirmOneTapAndBlock(
       }
       return { success: false, error: res.error };
     }
+    if (res.data.outsideVenue) return { success: true, data: { bookingId: "", secured: false } };
     return { success: true, data: { bookingId: res.data.bookingId, secured: true } };
   } catch (e) {
     console.error("[CONFIRM_ONE_TAP_AND_BLOCK_ERROR]", e);
