@@ -36,6 +36,13 @@ export const GADS_CAMPAIGN_PLACEMENT: Readonly<Record<string, CampaignPlacement>
   "24551100610": { area: "BELLANDUR", campaign: "Bellandur" },
   "24526650623": { area: "ELECTRONIC_CITY", campaign: "Electronic City (paused)" },
   "24339175598": { area: null, salesTeam: "CORPORATE", campaign: "Corporate | Bengaluru" },
+  // Paused campaigns (names checked in Google Ads, 17 Dec 2026). They send
+  // nothing today; listed so a re-enabled one is placed from its first lead.
+  "24526650632": { area: "BELLANDUR", salesTeam: "CORPORATE", campaign: "VG | Search | Bellandur Corporate (paused)" },
+  "24402314399": { area: null, salesTeam: "WEDDING", campaign: "VG | Search | Wedding | Bengaluru (paused)" },
+  "24003250976": { area: "HOSA_ROAD", campaign: "Hosa Road Campaign · Performance Max (paused)" },
+  "24081074151": { area: "YELAHANKA", campaign: "Yelahanka Campaign · Performance Max (paused)" },
+  "24111072847": { area: "BELLANDUR", campaign: "Bellandur Campaign · Performance Max (paused)" },
 };
 
 /** Where a Google Ads lead belongs, from the campaign_id in the webhook body. */
