@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { LEAD_AREAS } from "@/lib/crm/areas";
+import { LeadAreaSelect } from "@/components/crm/lead-area-select";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { hasPermission } from "@/lib/permissions";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -55,8 +55,6 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-
-const NO_AREA = "__no_area__";
 
 // ============================================================
 // LeadForm Props
@@ -494,24 +492,12 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Area</FormLabel>
-                  <Select
-                    onValueChange={(v) => field.onChange(v === NO_AREA ? "" : v)}
-                    value={field.value || NO_AREA}
-                  >
-                    <FormControl>
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Not known" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value={NO_AREA}>Not known</SelectItem>
-                      {LEAD_AREAS.map((a) => (
-                        <SelectItem key={a.key} value={a.key}>
-                          {a.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <LeadAreaSelect
+                    value={field.value}
+                    onChange={(key) => field.onChange(key)}
+                    triggerClassName="w-full"
+                    wrapTrigger={(t) => <FormControl>{t}</FormControl>}
+                  />
                   <FormMessage />
                 </FormItem>
               )}

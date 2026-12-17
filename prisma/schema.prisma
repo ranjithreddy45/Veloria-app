@@ -750,7 +750,8 @@ model Lead {
   contact           Contact            @relation(fields: [contactId], references: [id])
   preferredVenueId  String?
   /// Where in Bengaluru the customer wants the event: a key from
-  /// src/lib/crm/areas.ts (LEAD_AREAS), or null = not known yet.
+  /// src/lib/crm/areas.ts (LEAD_AREAS) or a team-added "C:<name>" key
+  /// (LeadAreaOption), or null = not known yet.
   area              String?
   /// How area was decided: given | form | venue | text | manual | none.
   areaSource        String?
@@ -8116,6 +8117,19 @@ model ConversionExportLog {
   /// One row per lead per conversion — a later fetch must not log it again.
   @@unique([leadId, conversionName])
   @@index([firstExportedAt])
+}
+
+/// An area the team added to the lead Area list (src/lib/crm/areas.ts keeps the
+/// built-in ones). Leads store `key` ("C:" + name) in Lead.area.
+model LeadAreaOption {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  label       String
+  /// label folded for duplicate checks (lower-case, no spaces / dots / dashes)
+  fold        String   @unique
+  isActive    Boolean  @default(true)
+  createdById String?
+  createdAt   DateTime @default(now())
 }
 
 model LeadAttribution {

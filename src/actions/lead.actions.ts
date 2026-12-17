@@ -3,7 +3,8 @@
 import { auth } from "@/../auth";
 import { effectiveDue, nextBusinessDayIst } from "@/lib/crm/follow-up-time";
 import { QUALIFYING_CALL, sortWorklist, worklistItem } from "@/lib/crm/lead-worklist";
-import { isLeadArea, resolveLeadArea } from "@/lib/crm/areas";
+import { resolveLeadArea } from "@/lib/crm/areas";
+import { isKnownLeadArea } from "@/lib/crm/custom-areas.server";
 import { ownerChangeError, newLeadOwnerError } from "@/lib/crm/owner-rule";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
@@ -57,7 +58,7 @@ const ASSIGNABLE_ROLES = ["SALES_EXEC", "SALES_HEAD", "EVENT_COORDINATOR", "ADMI
 
 /** A new lead's area: the one picked on the form, else read from its venue / notes. */
 async function areaForNewLead(d: { area?: string; preferredVenueId?: string; description?: string | null }) {
-  if (d.area && isLeadArea(d.area)) return { area: d.area, areaSource: "manual" };
+  if (d.area && (await isKnownLeadArea(d.area))) return { area: d.area, areaSource: "manual" };
   const venueName = d.preferredVenueId
     ? ((await prisma.venue.findUnique({ where: { id: d.preferredVenueId }, select: { name: true } }))?.name ?? null)
     : null;
@@ -830,7 +831,7 @@ export async function updateLead(
     if (data.area !== undefined && (data.area || null) !== (existing.area ?? null)) {
       // A person changing (or clearing) the area always wins over detection.
       // Only an actual change counts: the edit form re-sends every field.
-      if (data.area && !isLeadArea(data.area)) return { success: false, error: "Unknown area" };
+      if (data.area && !(await isKnownLeadArea(data.area))) return { success: false, error: "Unknown area" };
       updateData.area = data.area || null;
       updateData.areaSource = "manual";
     }
