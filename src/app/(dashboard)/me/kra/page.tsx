@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KraDocumentsPanel } from "@/components/hr/kra-documents-panel";
 import { listKraDocumentEmployees, listKraDocuments } from "@/actions/hr-kra-doc.actions";
-import { KraEmployeePicker } from "./_components/kra-employee-picker";
+import { KraEmployeePicker } from "@/components/hr/kra-employee-picker";
 
 export const metadata: Metadata = { title: "My KRA" };
 

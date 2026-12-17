@@ -5,10 +5,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { KraDocEmployee } from "@/actions/hr-kra-doc.actions";
 
 /** Switch whose KRA documents are shown (HR, KRA managers, reporting managers). */
-export function KraEmployeePicker({ employees, value }: { employees: KraDocEmployee[]; value: string }) {
+export function KraEmployeePicker({
+  employees,
+  value,
+  basePath = "/me/kra",
+}: {
+  employees: KraDocEmployee[];
+  value: string;
+  /** The page to reload with ?employee= (My KRA, or the KRA Scorecards page). */
+  basePath?: string;
+}) {
   const router = useRouter();
   return (
-    <Select value={value} onValueChange={(id) => router.push(`/me/kra?employee=${encodeURIComponent(id)}`)}>
+    <Select
+      value={value}
+      onValueChange={(id) => router.push(`${basePath}?employee=${encodeURIComponent(id)}`, { scroll: false })}
+    >
       <SelectTrigger className="h-9 w-full sm:w-[320px]" aria-label="Employee">
         <SelectValue />
       </SelectTrigger>

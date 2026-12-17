@@ -16,6 +16,8 @@ import {
   KRA_DOC_ACCEPT,
   KRA_DOC_INLINE_MIME,
   KRA_DOC_MAX_BYTES,
+  isValidKraPeriod,
+  kraPeriodLabel,
   kraPeriodOptions,
 } from "@/lib/hr/kra-documents";
 
@@ -38,16 +40,28 @@ export function KraDocumentsPanel({
   rows,
   canUpload,
   isSelf,
+  defaultPeriod,
 }: {
   employeeId: string;
   employeeName: string;
   rows: KraDocRow[];
   canUpload: boolean;
   isSelf: boolean;
+  /** Start the "For" choice here (e.g. the scorecard's month) instead of this financial year. */
+  defaultPeriod?: string;
 }) {
   const router = useRouter();
-  const periods = React.useMemo(() => kraPeriodOptions(), []);
-  const [period, setPeriod] = React.useState(currentKraFy());
+  const periods = React.useMemo(() => {
+    const opts = kraPeriodOptions();
+    // An older scorecard month is still offered, so its documents can be filed against it.
+    if (defaultPeriod && isValidKraPeriod(defaultPeriod) && !opts.some((o) => o.value === defaultPeriod)) {
+      opts.push({ value: defaultPeriod, label: kraPeriodLabel(defaultPeriod) });
+    }
+    return opts;
+  }, [defaultPeriod]);
+  const [period, setPeriod] = React.useState(
+    defaultPeriod && isValidKraPeriod(defaultPeriod) ? defaultPeriod : currentKraFy()
+  );
   const [title, setTitle] = React.useState("");
   const [note, setNote] = React.useState("");
   const [file, setFile] = React.useState<File | null>(null);

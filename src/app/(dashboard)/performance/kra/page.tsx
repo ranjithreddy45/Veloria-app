@@ -3,10 +3,8 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
-import Link from "next/link";
-import { FileText } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { listKraScorecards } from "@/actions/kra.actions";
+import { KraDocumentsSection } from "@/components/hr/kra-documents-section";
 import { KraList, type KraScorecardRow } from "./_components/kra-list";
 
 export const metadata: Metadata = { title: "KRA Scorecards" };
@@ -15,7 +13,12 @@ export const metadata: Metadata = { title: "KRA Scorecards" };
 // sees no "Generate scorecard" button despite being allowed server-side.
 const MANAGER_ROLES = ["SUPER_ADMIN", "ADMIN", "BD_HEAD", "SALES_HEAD", "HR_MANAGER"];
 
-export default async function KraScorecardsPage() {
+export default async function KraScorecardsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ employee?: string }>;
+}) {
+  const { employee } = await searchParams;
   const session = await auth();
   if (!session?.user) redirect("/sign-in");
 
@@ -30,15 +33,9 @@ export default async function KraScorecardsPage() {
       <PageHeader
         title="KRA Scorecards"
         description="Monthly performance scorecards for sales roles — score, incentive gate and final payout %."
-        actions={
-          <Button asChild variant="outline" size="sm">
-            <Link href="/me/kra">
-              <FileText className="mr-1.5 size-4" />
-              KRA documents
-            </Link>
-          </Button>
-        }
       />
+      {/* Upload right here: pick the employee, choose the file (HR's ask, 17 Dec 2026). */}
+      <KraDocumentsSection wanted={employee} basePath="/performance/kra" />
       <KraList
         scorecards={scorecards}
         isManager={isManager}
