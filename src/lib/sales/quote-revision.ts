@@ -17,6 +17,7 @@
 //   quotedValue          the honest "Quoted value" total (one quote per event)
 // ============================================================
 
+import { expandSeparateEvents } from "./quote-duplicates";
 import { computePackageLine, type PackageLine, type QuotationInput, type QuotationResult } from "./quotation-calc";
 import { lineKeyFor } from "@/lib/finance/vendor-payables-plan";
 
@@ -468,6 +469,9 @@ export interface QuotedValueRow {
   supersededById?: string | null;
   quoteGroupId?: string | null;
   tierLabel?: string | null;
+  /** The lead it was raised on: one event per lead unless marked separate. */
+  leadId?: string | null;
+  createdAt?: Date | string | null;
 }
 
 /**
@@ -507,13 +511,34 @@ export function isReplacedQuote(row: QuotedValueRow, legacyReplaced: ReadonlySet
  * actually issued to customers (Approved, Sent or Booked), counting each event
  * once.
  *   - drafts, quotes waiting for approval and rejected quotes are left out;
- *   - a quote replaced by a newer version is left out (the newer one counts);
+ *   - a quote replaced by a newer version is left out (the newer one counts),
+ *     except while that newer version is still a draft or waiting for
+ *     approval: until then the customer still holds the old one;
  *   - a Good-Better-Best tier set counts ONE option: the booked one if any,
  *     otherwise the lowest-priced issued option (the customer buys at most one,
- *     so adding the options together would overstate the pipeline).
+ *     so adding the options together would overstate the pipeline);
+ *   - one event per lead: two live quotes on the same lead (a second quote
+ *     raised instead of editing the first) count once — the booked one, else
+ *     the newest. A quote raised for a separate event (`separateEventIds`,
+ *     lib/sales/quote-duplicates.ts) counts on its own.
  */
-export function quotedValue(rows: QuotedValueRow[], legacyReplaced: ReadonlySet<string> = new Set()): { total: number; count: number } {
-  const live = rows.filter((r) => ISSUED_STATUSES.has(r.status) && !isReplacedQuote(r, legacyReplaced));
+export function quotedValue(
+  rows: QuotedValueRow[],
+  legacyReplaced: ReadonlySet<string> = new Set(),
+  separateEventIds: ReadonlySet<string> = new Set()
+): { total: number; count: number } {
+  const statusById = new Map(rows.map((r) => [r.id, r.status]));
+  // A separate event's later versions and tier options are that event too.
+  const separate = expandSeparateEvents(rows, separateEventIds);
+  const stillHeld = (r: QuotedValueRow) => {
+    // Replaced by a version that hasn't been issued yet: the old one still counts.
+    if (!r.supersededById) return false;
+    const next = statusById.get(r.supersededById);
+    return next === "DRAFT" || next === "PENDING_APPROVAL";
+  };
+  const live = rows.filter(
+    (r) => ISSUED_STATUSES.has(r.status) && (!isReplacedQuote(r, legacyReplaced) || stillHeld(r))
+  );
   const singles: QuotedValueRow[] = [];
   const groups = new Map<string, QuotedValueRow[]>();
   for (const r of live) {
@@ -523,12 +548,30 @@ export function quotedValue(rows: QuotedValueRow[], legacyReplaced: ReadonlySet<
       groups.set(r.quoteGroupId, g);
     } else singles.push(r);
   }
-  const counted: QuotedValueRow[] = [...singles];
+  const perEvent: QuotedValueRow[] = [...singles];
   for (const g of groups.values()) {
     const booked = g.find((r) => r.status === "CONVERTED");
-    if (booked) counted.push(booked);
-    else counted.push(g.reduce((min, r) => (Number(r.grandTotal) < Number(min.grandTotal) ? r : min)));
+    if (booked) perEvent.push(booked);
+    else perEvent.push(g.reduce((min, r) => (Number(r.grandTotal) < Number(min.grandTotal) ? r : min)));
   }
+  // One event per lead (unless raised as a separate event). Booked quotes
+  // each hold their own slot, so they always count; an unbooked duplicate only
+  // counts when its lead has nothing booked, and then only the newest one.
+  const ts = (d: Date | string | null | undefined) => (d ? new Date(d).getTime() : 0);
+  const counted: QuotedValueRow[] = [];
+  const bookedLeads = new Set<string>();
+  const newestOpen = new Map<string, QuotedValueRow>();
+  for (const r of perEvent) {
+    if (!r.leadId || separate.has(r.id)) counted.push(r);
+    else if (r.status === "CONVERTED") {
+      counted.push(r);
+      bookedLeads.add(r.leadId);
+    } else {
+      const cur = newestOpen.get(r.leadId);
+      if (!cur || ts(r.createdAt) > ts(cur.createdAt)) newestOpen.set(r.leadId, r);
+    }
+  }
+  for (const [leadId, r] of newestOpen) if (!bookedLeads.has(leadId)) counted.push(r);
   const total = round2(counted.reduce((s, r) => s + (Number(r.grandTotal) || 0), 0));
   return { total, count: counted.length };
 }

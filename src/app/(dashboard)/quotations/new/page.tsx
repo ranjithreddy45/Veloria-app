@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { auth } from "@/../auth";
-import { leadScopeWhere, venueScopeFor } from "@/lib/crm-venue/scope";
+import { leadScopeWhere, quotationInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { withScope } from "@/lib/crm-venue-sales/guards";
 import { FileTextIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -13,15 +13,18 @@ import { hasPermission } from "@/lib/permissions";
 import { getQuotePackageOptions } from "@/actions/quote-packages.actions";
 import { istDayKey, planLineQty, stepVendors } from "@/lib/sales/lead-journey";
 import { QuotationCalculator } from "../_components/quotation-calculator";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { BLOCKING_QUOTE_STATUSES, findBlockingQuote } from "@/lib/sales/quote-duplicates";
 
 export const metadata: Metadata = { title: "New Quotation" };
 
 export default async function NewQuotationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ leadId?: string }>;
+  searchParams: Promise<{ leadId?: string; separateEvent?: string }>;
 }) {
-  const { leadId } = await searchParams;
+  const { leadId, separateEvent } = await searchParams;
 
   // CRM venue scope: a CRM picks only its own leads and venues ({} otherwise).
   const session = await auth();
@@ -86,6 +89,79 @@ export default async function NewQuotationPage({
         })
       : Promise.resolve(null),
   ]);
+
+  // One live quotation per lead (lib/sales/quote-duplicates.ts): a lead that
+  // already has one gets a pointer to it instead of a second builder. Only a
+  // Sales Head may start one for a separate event (the server checks again).
+  const role = session?.user?.role ?? "";
+  const canApproveQuotes = hasPermission(role, "quotes:approve");
+  const canReviseQuotes = hasPermission(role, "quotes:revise");
+  const existingQuote = targetLead
+    ? findBlockingQuote(
+        await prisma.salesQuotation.findMany({
+          where: {
+            leadId: targetLead.id,
+            supersededById: null,
+            tierLabel: null,
+            status: { in: [...BLOCKING_QUOTE_STATUSES] },
+          },
+          select: { id: true, quoteNumber: true, status: true, createdAt: true },
+        })
+      )
+    : null;
+  if (existingQuote && !(separateEvent === "1" && canApproveQuotes)) {
+    // A venue-scoped viewer (CRM) may not be able to open it: say where it is.
+    const existingVisible = await quotationInScope(scope, existingQuote.id);
+    const statusWord: Record<string, string> = {
+      DRAFT: "a draft",
+      PENDING_APPROVAL: "waiting for approval",
+      APPROVED: "approved",
+      SENT: "sent to the customer",
+      CONVERTED: "booked",
+    };
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          icon={FileTextIcon}
+          accent="blue"
+          eyebrow="Sales · Pricing"
+          title="New Quotation"
+          description="Build an event quotation with the calculator, then submit it for approval."
+        />
+        <div className="max-w-2xl space-y-3 rounded-xl border border-warning/30 bg-warning/5 p-5">
+          <p className="font-medium">
+            This lead already has quotation {existingQuote.quoteNumber} ({statusWord[existingQuote.status] ?? existingQuote.status}).
+          </p>
+          <p className="text-sm text-muted-foreground">
+            A second quotation for the same event makes every total count it twice. Change the existing one instead:{" "}
+            {!existingVisible
+              ? "it is handled at another venue, so ask the Sales Head to change it."
+              : existingQuote.status === "DRAFT"
+                ? "it is still a draft, so you can edit it."
+                : existingQuote.status === "PENDING_APPROVAL"
+                  ? "ask the approver to approve it or return it for changes, then change that one."
+                  : canReviseQuotes
+                    ? "open it and use Edit quote."
+                    : "open it and use Request revision, and a Sales Head will update it."}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {existingVisible && (
+              <Button asChild size="sm">
+                <Link href={`/quotations/${existingQuote.id}`}>Open {existingQuote.quoteNumber}</Link>
+              </Button>
+            )}
+            {canApproveQuotes && (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/quotations/new?leadId=${encodeURIComponent(targetLead!.id)}&separateEvent=1`}>
+                  New quotation for a separate event
+                </Link>
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Merge the target lead into the option list if the window missed it, so the
   // "Link to Lead" picker can display it as the selected value.
@@ -253,7 +329,13 @@ export default async function NewQuotationPage({
           : {droppedChoices.join(", ")}. Pick an alternative below, or change the hall.
         </div>
       )}
-      <QuotationCalculator leads={leads} venues={venues} initial={initial} canUseOutsideVenue={!scope.scoped} />
+      <QuotationCalculator
+        leads={leads}
+        venues={venues}
+        initial={initial}
+        canUseOutsideVenue={!scope.scoped}
+        separateEventFor={existingQuote ? existingQuote.quoteNumber : null}
+      />
     </div>
   );
 }

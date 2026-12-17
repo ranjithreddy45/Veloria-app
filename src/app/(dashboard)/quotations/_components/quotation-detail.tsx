@@ -51,7 +51,7 @@ import { QUOTE_STATUS_META } from "./quotations-table";
 import { QuotationCalculator } from "./quotation-calculator";
 import { SlotBlockCard } from "./slot-block-card";
 import { RevisionHistoryCard } from "./revision-history-card";
-import type { QuotationRevisionRow } from "@/actions/quote-revision.actions";
+import { requestQuoteRevision, type QuotationRevisionRow } from "@/actions/quote-revision.actions";
 import { REVISABLE_QUOTE_STATUSES } from "@/lib/sales/quote-revision";
 
 const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
@@ -186,6 +186,8 @@ export function QuotationDetail({
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestText, setRequestText] = useState("");
   const [rejectReason, setRejectReason] = useState("");
   const [sendOpen, setSendOpen] = useState(false);
   const [sendMethod, setSendMethod] = useState<"EMAIL" | "WHATSAPP" | "MANUAL_DOWNLOAD">("EMAIL");
@@ -196,6 +198,9 @@ export function QuotationDetail({
   const hasInvoice = !!quote.invoiceId && quote.invoiceId !== "__pending__";
   // Heads / Admin / Finance edit an approved, sent or booked quote in place.
   const canReviseNow = !!perms.canRevise && REVISABLE_QUOTE_STATUSES.has(quote.status) && !isSuperseded;
+  // Everyone else asks a Sales Head to make the change (owner decision, 17 Dec
+  // 2026) rather than raising a second quotation for the same event.
+  const canRequestRevision = !perms.canRevise && REVISABLE_QUOTE_STATUSES.has(quote.status) && !isSuperseded;
   // Frozen snapshot only while approved; otherwise what is being edited.
   const result: QuotationResult = quotationResultFor(quote);
 
@@ -319,6 +324,11 @@ export function QuotationDetail({
         {canReviseNow && (
           <Button onClick={() => setEditing(true)} disabled={busy}>
             <PencilLine className="h-4 w-4" /> Edit quote
+          </Button>
+        )}
+        {canRequestRevision && (
+          <Button variant="outline" onClick={() => setRequestOpen(true)} disabled={busy}>
+            <PencilLine className="h-4 w-4" /> Request revision
           </Button>
         )}
         {(quote.status === "APPROVED" || quote.status === "SENT") && (
@@ -604,6 +614,40 @@ export function QuotationDetail({
               }
             >
               Return
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={requestOpen} onOpenChange={setRequestOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Request a revision of {quote.quoteNumber}</DialogTitle>
+            <DialogDescription>
+              Say what should change (guests, date, menu, price…). The Sales Head is notified and edits this
+              quotation, so the customer keeps one quote and any invoice follows it.
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            value={requestText}
+            onChange={(e) => setRequestText(e.target.value)}
+            placeholder="e.g. Guests 250 → 300, add the live chaat counter"
+            rows={3}
+            maxLength={500}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRequestOpen(false)}>Cancel</Button>
+            <Button
+              disabled={busy || requestText.trim().length < 10}
+              onClick={() =>
+                run(async () => {
+                  const res = await requestQuoteRevision(quote.id, requestText);
+                  if (res.success) { setRequestOpen(false); setRequestText(""); }
+                  return res;
+                }, "Revision requested. The Sales Head has been notified.")
+              }
+            >
+              Send request
             </Button>
           </DialogFooter>
         </DialogContent>

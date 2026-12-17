@@ -43,6 +43,8 @@ export interface QuotationListRow {
   tierLabel?: string | null;
   /** In-place edits since approval. */
   revisionCount?: number;
+  /** One event per lead in the quoted-value total. */
+  leadId?: string | null;
 }
 
 export function QuotationsTable({ rows }: { rows: QuotationListRow[] }) {

@@ -224,15 +224,14 @@ export async function createTierGroup(
             }
           : {}),
       };
-      const created = await createSalesQuotation(t.input, meta);
+      // A tier is an option of the original's event, so the one-quote-per-lead
+      // rule lets it through; the group + label are written with the row.
+      const label = resolveTierLabel(t.label ?? t.displayName);
+      const created = await createSalesQuotation(t.input, meta, {
+        tierOf: { quotationId: baseQuotationId, quoteGroupId, label: t.displayName?.trim() || label },
+      });
       if (!created.success) return { success: false, error: created.error };
       const newId = created.data.id;
-      // Stamp the shared group + tier label (additive string columns).
-      const label = resolveTierLabel(t.label ?? t.displayName);
-      await prisma.salesQuotation.update({
-        where: { id: newId },
-        data: { quoteGroupId, tierLabel: t.displayName?.trim() || label },
-      });
       quotationIds.push(newId);
     }
 

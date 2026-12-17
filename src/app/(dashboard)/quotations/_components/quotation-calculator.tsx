@@ -130,12 +130,25 @@ interface Props {
   revise?: QuotationReviseMode;
   /** Venue-scoped CRMs can't raise outside-venue quotes (the server refuses too). */
   canUseOutsideVenue?: boolean;
+  /**
+   * The lead already has a quotation and a Sales Head is starting one for a
+   * separate event: ask why (the server needs the reason).
+   */
+  separateEventFor?: string | null;
 }
 
-export function QuotationCalculator({ leads, venues, initial, revise, canUseOutsideVenue = true }: Props) {
+export function QuotationCalculator({
+  leads,
+  venues,
+  initial,
+  revise,
+  canUseOutsideVenue = true,
+  separateEventFor = null,
+}: Props) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [reason, setReason] = useState("");
+  const [separateReason, setSeparateReason] = useState("");
   const isRevise = !!revise && !!initial?.id;
   // A booked quote's date, hall and slot belong to the booking.
   const placementLocked = isRevise && !!revise?.hasBooking;
@@ -526,7 +539,11 @@ export function QuotationCalculator({ leads, venues, initial, revise, canUseOuts
         const res = await updateSalesQuotation(id, input, meta);
         if (!res.success) return toast.error(res.error);
       } else {
-        const res = await createSalesQuotation(input, meta);
+        const res = await createSalesQuotation(
+          input,
+          meta,
+          separateEventFor ? { separateEventReason: separateReason } : {}
+        );
         if (!res.success) return toast.error(res.error);
         id = res.data.id;
       }
@@ -559,6 +576,24 @@ export function QuotationCalculator({ leads, venues, initial, revise, canUseOuts
             <CardTitle className="text-base">Customer & Event</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
+            {separateEventFor && !initial?.id && (
+              <div className={`${field} sm:col-span-2 rounded-lg border border-warning/30 bg-warning/5 p-3`}>
+                <Label htmlFor="separate-event-reason">
+                  Why is this a separate event? <span className="text-destructive">*</span>
+                </Label>
+                <p className="text-meta text-muted-foreground">
+                  This lead already has quotation {separateEventFor}. A second one is only for a different
+                  event (e.g. engagement and wedding). To change the existing quote, edit that one instead.
+                </p>
+                <Input
+                  id="separate-event-reason"
+                  value={separateReason}
+                  onChange={(e) => setSeparateReason(e.target.value)}
+                  maxLength={300}
+                  placeholder="e.g. Engagement on 12 Jan; the existing quote is the wedding on 3 Feb"
+                />
+              </div>
+            )}
             <div className={field}>
               <Label>Link to Lead (optional)</Label>
               <Select value={leadId || NONE} onValueChange={onPickLead} disabled={isRevise}>

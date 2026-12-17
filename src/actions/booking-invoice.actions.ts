@@ -1,5 +1,6 @@
 "use server";
 
+import { otherInvoicedQuoteOnLead } from "@/lib/sales/quote-duplicates.server";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
@@ -47,6 +48,15 @@ export async function createBookingInvoiceFromQuotation(
     return { success: false, error: "Approve the quotation before invoicing." };
   if (q.supersededById)
     return { success: false, error: "A newer version of this quote exists. Raise the invoice from the latest version." };
+  // One event, one proforma: a second quotation on the same lead (raised
+  // instead of editing the first) must not bill the customer again
+  // (lib/sales/quote-duplicates.ts). A separate event is fine.
+  const twin = await otherInvoicedQuoteOnLead({ id: q.id, leadId: q.leadId });
+  if (twin)
+    return {
+      success: false,
+      error: `This lead's quotation ${twin.quoteNumber} already has an invoice. Change that quotation (Edit quote / Request revision) instead of invoicing a second one.`,
+    };
   // The proforma invoice is raised FIRST (to collect the advance) — the slot is
   // only blocked AFTER the advance is paid. So the booking may not exist yet;
   // the invoice attaches to it later, when the slot is blocked (see
