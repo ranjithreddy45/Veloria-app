@@ -32,11 +32,15 @@ describe("menuChoiceSchema — food vendors and customer notes", () => {
     const r = menuChoiceSchema.safeParse({ ...withFood, foodVendorLines: [{ vendorPackageId: "a" }, { vendorPackageId: "a" }] });
     expect(r.success).toBe(false);
   });
-  it("'No food' may still carry a cake / live counter (the server refuses caterers), and customer notes", () => {
-    expect(menuChoiceSchema.safeParse({ notNeeded: true, foodVendorLines: [{ vendorPackageId: "a" }] }).success).toBe(true);
-    expect(menuChoiceSchema.safeParse({ notNeeded: true, customerNotes: "Outside caterer allowed" }).success).toBe(true);
-    expect(menuChoiceSchema.safeParse({ notNeeded: true, foodPackageId: "VEG_SILVER" }).success).toBe(false);
-    expect(menuChoiceSchema.safeParse({ notNeeded: true, cateringPackageId: "c1" }).success).toBe(false);
+  it("'Without food' needs a listed hall charge, may carry any food vendor (caterer too), never a Veloria package", () => {
+    const hall = { notNeeded: true, hallRate: 7999, hallHours: 5 };
+    expect(menuChoiceSchema.safeParse({ ...hall, foodVendorLines: [{ vendorPackageId: "a" }] }).success).toBe(true);
+    expect(menuChoiceSchema.safeParse({ ...hall, customerNotes: "Outside caterer allowed" }).success).toBe(true);
+    expect(menuChoiceSchema.safeParse({ notNeeded: true }).success).toBe(false); // no hall charge
+    expect(menuChoiceSchema.safeParse({ ...hall, hallRate: 7000 }).success).toBe(false); // not a listed rate
+    expect(menuChoiceSchema.safeParse({ ...hall, hallHours: 3 }).success).toBe(false); // below the minimum
+    expect(menuChoiceSchema.safeParse({ ...hall, foodPackageId: "veg_silver" }).success).toBe(false);
+    expect(menuChoiceSchema.safeParse({ ...hall, cateringPackageId: "c1" }).success).toBe(false);
   });
   it("caps the number of food vendor packages and the quantity", () => {
     const many = Array.from({ length: 31 }, (_, i) => ({ vendorPackageId: `p${i}` }));

@@ -40,6 +40,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { isCateringCategory } from "@/schemas/lead-plan.schema";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -89,6 +90,9 @@ interface VenueOpt {
     isDefault: boolean;
   }[];
 }
+
+/** GST on hall rent charged on its own (no food), in percent. */
+const HALL_RENT_GST_PCT = 18;
 
 /** Combined percentage of a slab row, whatever shape the Decimal arrived in. */
 function slabTotal(s: { cgstRate: unknown; sgstRate: unknown; igstRate: unknown }): number {
@@ -150,6 +154,10 @@ export function QuotationCalculator({ leads, venues, initial, revise, canUseOuts
   // Which of the property's GST rates this quote uses. Empty = let the property
   // decide, which is exactly what happens when it has one rate or a default.
   const [taxSlabId, setTaxSlabId] = useState(initial?.meta.taxSlabId ?? "");
+  // True once the rep picks a GST rate in this session. Until then, switching
+  // With food / Without food drops the rate so the new mode's default applies
+  // (a saved hall-only 18% must not follow the quote into a with-food 5%).
+  const [rateTouched, setRateTouched] = useState(false);
   const [clientName, setClientName] = useState(initial?.meta.clientName ?? "");
   const [clientPhone, setClientPhone] = useState(initial?.meta.clientPhone ?? "");
   const [clientEmail, setClientEmail] = useState(initial?.meta.clientEmail ?? "");
@@ -363,9 +371,9 @@ export function QuotationCalculator({ leads, venues, initial, revise, canUseOuts
   // rate. Several rates and no pick means the quote cannot go for approval, so
   // the picker says so rather than quietly using one.
   const venueRates = selectedVenue?.taxSlabs ?? [];
-  const chosenRate =
-    venueRates.find((r) => r.id === taxSlabId) ??
-    (venueRates.length === 1 ? venueRates[0] : venueRates.find((r) => r.isDefault) ?? null);
+  // Hall rent on its own is 18% GST (property-type.ts): a hall-only quote
+  // starts on the property's 18% rate rather than its default (often 5%).
+  // An explicit pick still wins.
   // Editing an approved quote keeps the GST rate it was approved with until
   // someone changes the hall or picks a rate — the server applies the same rule.
   const frozenTaxRate = initial?.input.taxRate;
@@ -374,9 +382,33 @@ export function QuotationCalculator({ leads, venues, initial, revise, canUseOuts
     frozenTaxRate != null &&
     venueId === (initial?.meta.venueId ?? "") &&
     taxSlabId === (initial?.meta.taxSlabId ?? "");
+  const hallOnlyRate =
+    foodMode === "HALL_ONLY" && !keepFrozenTax ? venueRates.find((r) => Math.abs(slabTotal(r) - HALL_RENT_GST_PCT) < 0.001) ?? null : null;
+  const chosenRate =
+    venueRates.find((r) => r.id === taxSlabId) ??
+    hallOnlyRate ??
+    (venueRates.length === 1 ? venueRates[0] : venueRates.find((r) => r.isDefault) ?? null);
+  const switchFoodMode = (m: "WITH_FOOD" | "HALL_ONLY") => {
+    if (m === foodMode) return;
+    if (!rateTouched && !keepFrozenTax && !outsideVenue) setTaxSlabId("");
+    setFoodMode(m);
+  };
+  // Hall-only with catering lines: the chosen rate applies to the food too.
+  const hallOnlyWithCatering =
+    foodMode === "HALL_ONLY" && packageLines.some((l) => isCateringCategory(l.category));
   const outsideRate = outsideVenue ? validCustomVenueTaxRate(customTaxRate) : null;
   const mustPickOutsideRate = outsideVenue && outsideRate == null;
   const mustPickRate = !outsideVenue && !keepFrozenTax && venueRates.length > 1 && !chosenRate;
+  // A hall with no GST rates set up falls back to the planner's 5%.
+  const hallOnlyNoRate =
+    foodMode === "HALL_ONLY" && !outsideVenue && !!venueId && !keepFrozenTax && venueRates.length === 0;
+  // Hall-only below 18%: allowed (someone may have a reason) but flagged.
+  const hallOnlyLowGst =
+    foodMode === "HALL_ONLY" &&
+    !keepFrozenTax &&
+    (outsideVenue
+      ? outsideRate != null && outsideRate * 100 < HALL_RENT_GST_PCT - 0.001
+      : chosenRate != null && slabTotal(chosenRate) < HALL_RENT_GST_PCT - 0.001);
   const effectiveTaxRate = outsideVenue
     ? outsideRate ?? undefined
     : keepFrozenTax
@@ -612,10 +644,20 @@ export function QuotationCalculator({ leads, venues, initial, revise, canUseOuts
                     ))}
                   </SelectContent>
                 </Select>
-                <p className={mustPickOutsideRate ? "text-destructive text-meta" : "text-muted-foreground text-meta"}>
+                <p
+                  className={
+                    mustPickOutsideRate
+                      ? "text-destructive text-meta"
+                      : hallOnlyLowGst
+                        ? "text-warning text-meta"
+                        : "text-muted-foreground text-meta"
+                  }
+                >
                   {mustPickOutsideRate
                     ? "Choose the rate before sending for approval. Hall rent and 4-/5-star hotels are 18%."
-                    : "Chosen for this outside venue. Hall rent and 4-/5-star hotels are 18%."}
+                    : hallOnlyLowGst
+                      ? `Hall only (no food) is normally ${HALL_RENT_GST_PCT}% GST. Check this rate before sending.`
+                      : "Chosen for this outside venue. Hall rent and 4-/5-star hotels are 18%."}
                 </p>
               </div>
             )}
@@ -627,7 +669,10 @@ export function QuotationCalculator({ leads, venues, initial, revise, canUseOuts
                 </Label>
                 <Select
                   value={chosenRate?.id ?? NONE}
-                  onValueChange={(v) => setTaxSlabId(v === NONE ? "" : v)}
+                  onValueChange={(v) => {
+                    setRateTouched(true);
+                    setTaxSlabId(v === NONE ? "" : v);
+                  }}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Choose the GST rate" />
@@ -645,11 +690,15 @@ export function QuotationCalculator({ leads, venues, initial, revise, canUseOuts
                   className={
                     mustPickRate
                       ? "text-destructive text-meta"
-                      : "text-muted-foreground text-meta"
+                      : hallOnlyLowGst
+                        ? "text-warning text-meta"
+                        : "text-muted-foreground text-meta"
                   }
                 >
                   {mustPickRate
                     ? "This property charges more than one rate. Pick one before sending for approval."
+                    : hallOnlyLowGst
+                      ? `Hall only (no food) is normally ${HALL_RENT_GST_PCT}% GST. Check this rate before sending.`
                     : keepFrozenTax && frozenTaxRate != null
                       ? `Kept at ${pct(frozenTaxRate)}, the rate this quote was approved with. Pick a rate to change it.`
                       : "From the property type. Change it here if this event is charged differently."}
@@ -723,14 +772,14 @@ export function QuotationCalculator({ leads, venues, initial, revise, canUseOuts
               <div className="flex w-full flex-col rounded-md border p-0.5 text-sm sm:inline-flex sm:w-auto sm:flex-row">
                 <button
                   type="button"
-                  onClick={() => setFoodMode("WITH_FOOD")}
+                  onClick={() => switchFoodMode("WITH_FOOD")}
                   className={`rounded px-3 py-1.5 font-medium transition ${foodMode === "WITH_FOOD" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
                 >
                   With Food (per plate)
                 </button>
                 <button
                   type="button"
-                  onClick={() => setFoodMode("HALL_ONLY")}
+                  onClick={() => switchFoodMode("HALL_ONLY")}
                   className={`rounded px-3 py-1.5 font-medium transition ${foodMode === "HALL_ONLY" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
                 >
                   Without Food (hall per hour)
@@ -782,6 +831,16 @@ export function QuotationCalculator({ leads, venues, initial, revise, canUseOuts
                   <Label>Hours (min 4)</Label>
                   <Input type="number" min={4} value={hallHours} onChange={(e) => setHallHours(e.target.value)} placeholder="4" />
                 </div>
+                {hallOnlyNoRate && (
+                  <p className="text-meta text-warning sm:col-span-2">
+                    This hall has no GST rates set up, so the quote uses 5%. Hall rent on its own is {HALL_RENT_GST_PCT}%.
+                  </p>
+                )}
+                {hallOnlyWithCatering && (
+                  <p className="text-meta text-muted-foreground sm:col-span-2">
+                    This quote includes catering. The GST rate chosen above applies to the food lines too.
+                  </p>
+                )}
               </>
             )}
 

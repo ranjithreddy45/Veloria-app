@@ -123,6 +123,9 @@ export interface JourneyInput {
     /** Step 3 packages (non-food categories). */
     vendorCount?: number;
     foodPackageId?: string | null;
+    /** Hall-only per-hour charge and hours. */
+    hallRate?: number | null;
+    hallHours?: number | null;
     /** Step 4 food-service vendor packages (+ an older single caterer). */
     foodVendorCount?: number;
   } | null;
@@ -265,7 +268,11 @@ export function computeLeadJourney(input: JourneyInput): LeadJourney {
         done: true,
         note:
           s === "NOT_NEEDED"
-            ? ["No food (hall only)", plan?.foodVendorCount ? `${plan.foodVendorCount} food vendor package${plan.foodVendorCount === 1 ? "" : "s"}` : null]
+            ? [
+                plan?.hallRate
+                  ? `Hall only · ₹${plan.hallRate.toLocaleString("en-IN")}/hr × ${plan.hallHours ?? 4} h`
+                  : "Hall only (per hour)",
+                plan?.foodVendorCount ? `${plan.foodVendorCount} food vendor package${plan.foodVendorCount === 1 ? "" : "s"}` : null]
                 .filter(Boolean)
                 .join(" + ")
             : [
@@ -401,6 +408,9 @@ export interface LeadPlanDTO {
   menuNotes: string | null;
   /** "Notes & details (shown to the customer)" from Step 4. */
   customerNotes: string | null;
+  /** Hall-only: per-hour hall charge and hours. */
+  hallRate: number | null;
+  hallHours: number | null;
   menuSavedAt: string | null;
   menuSavedById: string | null;
   updatedAt: string;
@@ -430,6 +440,8 @@ export interface LeadPlanRow {
   cateringPackageId: string | null;
   menuNotes: string | null;
   customerNotes?: string | null;
+  hallRate?: number | null;
+  hallHours?: number | null;
   menuSavedAt: Date | string | null;
   menuSavedById: string | null;
   updatedAt: Date | string;
@@ -462,6 +474,8 @@ export function toLeadPlanDTO(row: LeadPlanRow): LeadPlanDTO {
     cateringPackageId: row.cateringPackageId,
     menuNotes: row.menuNotes,
     customerNotes: row.customerNotes ?? null,
+    hallRate: row.hallRate ?? null,
+    hallHours: row.hallHours ?? null,
     menuSavedAt: iso(row.menuSavedAt),
     menuSavedById: row.menuSavedById,
     updatedAt: iso(row.updatedAt) ?? "",

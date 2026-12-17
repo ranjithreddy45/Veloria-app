@@ -39,9 +39,12 @@ import {
   MAX_CUSTOMER_NOTES,
   MAX_FOOD_VENDOR_LINES,
   MAX_PACKAGE_QTY,
+  MAX_PLAN_HALL_HOURS,
+  MIN_PLAN_HALL_HOURS,
   isCateringCategory,
   isFoodVendorCategory,
 } from "@/schemas/lead-plan.schema";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { JourneyCateringPackage, LeadPlanDTO } from "@/lib/sales/lead-journey.types";
 import { StepNotice } from "./lead-step-section";
 import { CategoryChip, ChosenControls, categoryLabel, minApplied, unitLabel } from "./vendor-step";
@@ -88,12 +91,6 @@ function dietFrom(vegNonVeg: string | null | undefined): Diet {
   return "all";
 }
 
-/** Suggested package for an unsaved lead: the first (lowest) tier of the matching diet. */
-function suggestedPackage(diet: Diet): string | null {
-  if (diet === "all") return null;
-  return QUOTE_CATALOG.food.find((f) => f.veg === (diet === "veg"))?.id ?? null;
-}
-
 /** Chosen food vendor packages: id -> units (null = per plate, follows guests). Insertion order = row order. */
 type Chosen = Map<string, number | null>;
 
@@ -104,6 +101,9 @@ interface FormState {
   vendors: Chosen;
   notes: string;
   customerNotes: string;
+  /** Hall-only: per-hour charge ("" = not chosen) and hours. */
+  hallRate: string;
+  hallHours: string;
 }
 
 /** The saved food vendors: Step 4's rows, or an older plan's single caterer. */
@@ -124,16 +124,23 @@ function initialState(plan: LeadPlanDTO | null, vegNonVeg: string | null): FormS
       vendors: savedFoodVendors(plan),
       notes: plan.menuNotes ?? "",
       customerNotes: plan.customerNotes ?? "",
+      hallRate: plan.hallRate != null ? String(plan.hallRate) : "",
+      hallHours: String(plan.hallHours ?? MIN_PLAN_HALL_HOURS),
     };
   }
-  const diet = dietFrom(vegNonVeg);
+  // Nothing is pre-ticked: a pre-selected Veloria food package was easy to
+  // leave on next to a caterer, and the quote then charged food twice. The
+  // lead's veg / non-veg answer still filters the list.
+  void vegNonVeg;
   return {
     mode: null,
-    foodPackageId: suggestedPackage(diet),
+    foodPackageId: null,
     override: "",
     vendors: new Map(),
     notes: plan?.menuNotes ?? "",
     customerNotes: plan?.customerNotes ?? "",
+    hallRate: "",
+    hallHours: String(MIN_PLAN_HALL_HOURS),
   };
 }
 
@@ -148,7 +155,7 @@ function vendorsKey(m: Chosen): string {
 function fingerprint(f: FormState): string {
   return JSON.stringify(
     f.mode === "HALL_ONLY"
-      ? [f.mode, vendorsKey(f.vendors), f.notes.trim(), f.customerNotes.trim()]
+      ? [f.mode, f.hallRate, f.hallHours.trim() || String(MIN_PLAN_HALL_HOURS), vendorsKey(f.vendors), f.notes.trim(), f.customerNotes.trim()]
       : [f.mode, f.foodPackageId, f.override.trim(), vendorsKey(f.vendors), f.notes.trim(), f.customerNotes.trim()],
   );
 }
@@ -225,12 +232,10 @@ export function MenuStep({
     setForm(initialState(plan, vegNonVeg));
   }, [planKey, plan, vegNonVeg]);
 
-  // "Without food" still offers cakes, live counters and drinks, never a caterer.
+  // "Without food" means no Veloria per-plate package; caterers, cakes,
+  // live counters and drinks can still come from vendors.
   const hallOnly = form.mode === "HALL_ONLY";
-  const foodOptions = React.useMemo(
-    () => options.filter((o) => isFoodVendorCategory(o.category) && !(hallOnly && isCateringCategory(o.category))),
-    [options, hallOnly],
-  );
+  const foodOptions = React.useMemo(() => options.filter((o) => isFoodVendorCategory(o.category)), [options]);
   const optionById = React.useMemo(() => new Map(foodOptions.map((o) => [o.id, o])), [foodOptions]);
   const foodCategories = React.useMemo(() => {
     const counts = new Map<string, number>();
@@ -288,8 +293,16 @@ export function MenuStep({
   const lines = [...form.vendors.entries()].filter(([id]) => optionById.has(id));
   const tooMany = lines.length > MAX_FOOD_VENDOR_LINES;
   const withFoodValid = !!form.foodPackageId || lines.length > 0;
+  const hallRateNum = form.hallRate ? Number(form.hallRate) : null;
+  const hallHoursNum = form.hallHours.trim() === "" ? MIN_PLAN_HALL_HOURS : Number(form.hallHours);
+  const hallHoursInvalid =
+    !Number.isInteger(hallHoursNum) || hallHoursNum < MIN_PLAN_HALL_HOURS || hallHoursNum > MAX_PLAN_HALL_HOURS;
+  const hallTotal = hallRateNum && !hallHoursInvalid ? hallRateNum * hallHoursNum : null;
+  // A Veloria food package next to a catering package: the quote charges both.
+  const doubleFood =
+    form.mode === "WITH_FOOD" && !!form.foodPackageId && lines.some(([id]) => isCateringCategory(optionById.get(id)?.category));
   const valid =
-    form.mode === "HALL_ONLY" ||
+    (form.mode === "HALL_ONLY" && hallRateNum != null && !hallHoursInvalid) ||
     (form.mode === "WITH_FOOD" && withFoodValid && !overrideInvalid && !(overrideNum !== null && !form.foodPackageId));
   const changed = !plan?.menuStatus || !same(form, saved) || savedGone.length > 0;
   const dirty = changed && !(justSaved !== null && justSaved === fingerprint(form));
@@ -310,7 +323,7 @@ export function MenuStep({
   // Running estimate (before tax). Vendor lines use the same quantity rule the
   // quotation prefill uses (planLineQty: guests for per-plate, with the
   // package minimum).
-  const foodTotal = form.foodPackageId && rate && guests ? rate * guests : null;
+  const foodTotal = form.mode === "WITH_FOOD" && form.foodPackageId && rate && guests ? rate * guests : null;
   let vendorsTotal = 0;
   let vendorsPerPlate = false;
   let anyMin = false;
@@ -321,7 +334,7 @@ export function MenuStep({
     if (minApplied(o, qty, guests)) anyMin = true;
   }
   const needsGuests = !guests && ((form.mode === "WITH_FOOD" && !!(form.foodPackageId && rate)) || vendorsPerPlate);
-  const grandTotal = needsGuests ? null : (foodTotal ?? 0) + vendorsTotal;
+  const grandTotal = needsGuests ? null : (foodTotal ?? 0) + vendorsTotal + (hallOnly ? hallTotal ?? 0 : 0);
 
   // The list: grouped by category, filtered by the chips / search when long.
   const showSearch = foodOptions.length >= SEARCH_FROM;
@@ -381,6 +394,8 @@ export function MenuStep({
           ? await saveLeadMenuChoice(leadId, {
               notNeeded: true,
               foodMode: "HALL_ONLY",
+              hallRate: hallRateNum,
+              hallHours: hallHoursNum,
               foodVendorLines: foodVendorLines(),
               menuNotes: notes,
               customerNotes,
@@ -400,7 +415,7 @@ export function MenuStep({
         return;
       }
       setJustSaved(snapshot);
-      toast.success(form.mode === "HALL_ONLY" ? "Saved: no food (hall only)." : "Food package saved.");
+      toast.success(form.mode === "HALL_ONLY" ? "Saved: hall only." : "Food package saved.");
       router.refresh();
     } catch (e) {
       pendingRef.current = null;
@@ -418,7 +433,7 @@ export function MenuStep({
         </p>
         <p className="text-meta text-muted-foreground">
           {hallOnly
-            ? "No caterer for a hall-only event, but cakes, live counters and drinks can still be added."
+            ? "The hall is charged by the hour. A caterer, cake, live counters or drinks can still be added."
             : "Catering, live counters, cakes and other food services."}
         </p>
       </div>
@@ -653,6 +668,13 @@ export function MenuStep({
 
           {vendorList}
 
+          {doubleFood && (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-meta text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+              Food will be charged twice: the Veloria food package and the catering package below both go on the quote.
+              Untick one, unless the catering package is an add-on (e.g. welcome drinks).
+            </p>
+          )}
+
           {!withFoodValid && (
             <p className="text-meta text-warning">
               Choose a food package or a food vendor package, or pick &quot;Without food&quot;.
@@ -661,7 +683,58 @@ export function MenuStep({
         </>
       )}
 
-      {form.mode === "HALL_ONLY" && vendorList}
+      {form.mode === "HALL_ONLY" && (
+        <>
+          {/* ---- Hall charge (per hour) ---- */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs">
+                Hall charge (per hour) <span className="text-destructive">*</span>
+              </Label>
+              <Select value={form.hallRate || undefined} onValueChange={(v) => patch({ hallRate: v })} disabled={saving}>
+                <SelectTrigger aria-label="Hall charge per hour">
+                  <SelectValue placeholder="Choose the hall charge" />
+                </SelectTrigger>
+                <SelectContent>
+                  {QUOTE_CATALOG.hallRates.map((r) => (
+                    <SelectItem key={r} value={String(r)}>
+                      {formatINR(r)} per hour
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`menu-hall-hours-${leadId}`} className="text-xs">
+                Hours <span className="text-muted-foreground">(min {MIN_PLAN_HALL_HOURS})</span>
+              </Label>
+              <Input
+                id={`menu-hall-hours-${leadId}`}
+                type="number"
+                inputMode="numeric"
+                min={MIN_PLAN_HALL_HOURS}
+                max={MAX_PLAN_HALL_HOURS}
+                value={form.hallHours}
+                onChange={(e) => patch({ hallHours: e.target.value })}
+                placeholder={String(MIN_PLAN_HALL_HOURS)}
+                disabled={saving}
+                aria-invalid={hallHoursInvalid || undefined}
+              />
+            </div>
+            {hallHoursInvalid && (
+              <p className="text-meta text-warning sm:col-span-2">
+                Hours must be a whole number from {MIN_PLAN_HALL_HOURS} to {MAX_PLAN_HALL_HOURS}.
+              </p>
+            )}
+            {!form.hallRate && (
+              <p className={`text-meta sm:col-span-2 ${dirty ? "text-warning" : "text-muted-foreground"}`}>
+                Choose the hall charge agreed with the customer; it goes into the quotation.
+              </p>
+            )}
+          </div>
+          {vendorList}
+        </>
+      )}
 
       {/* ---- Notes for the customer (pre-fill the quotation's notes) ---- */}
       {form.mode && (
@@ -710,7 +783,22 @@ export function MenuStep({
               <p className="text-body text-muted-foreground">Choose with or without food.</p>
             ) : form.mode === "HALL_ONLY" ? (
               <>
-                <p className="text-sm font-medium">No food (hall only)</p>
+                <p className="numeric break-words text-sm font-medium">
+                  Hall only
+                  {hallRateNum ? (
+                    <span className="font-normal text-muted-foreground">
+                      {" "}
+                      · {formatINR(hallRateNum)}/hr × {hallHoursInvalid ? "?" : hallHoursNum} h
+                      {hallTotal != null ? (
+                        <>
+                          {" "}= <span className="font-medium text-foreground">{formatINR(hallTotal)}</span>
+                        </>
+                      ) : null}
+                    </span>
+                  ) : (
+                    <span className="font-normal text-muted-foreground"> · choose the hall charge</span>
+                  )}
+                </p>
                 {lines.length > 0 ? (
                   <p className="numeric break-words text-meta text-muted-foreground">
                     + {lines.length} food vendor package{lines.length === 1 ? "" : "s"}
@@ -720,6 +808,12 @@ export function MenuStep({
                         <span className="font-medium text-foreground">{formatINR(vendorsTotal)}</span>
                       </>
                     ) : null}
+                  </p>
+                ) : null}
+                {lines.length > 0 && hallTotal != null && grandTotal != null ? (
+                  <p className="break-words text-sm">
+                    Total <span className="numeric font-semibold text-foreground">≈ {formatINR(grandTotal)}</span>{" "}
+                    <span className="text-meta text-muted-foreground">before tax</span>
                   </p>
                 ) : null}
               </>
@@ -907,15 +1001,38 @@ function SavedMenu({
       </div>
   );
 
+  const vendorsSum = rows.reduce((sum, r) => sum + r.unitPrice * r.qty, 0);
+  const hallOnlyTotal =
+    !guests && rows.some((r) => r.priceUnit === "PER_PLATE")
+      ? null
+      : (plan.hallRate ? plan.hallRate * (plan.hallHours ?? 4) : 0) + vendorsSum;
   if (plan.menuStatus === "NOT_NEEDED" || plan.foodMode === "HALL_ONLY") {
     return (
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="min-w-0 sm:col-span-2">
-          <dd className="text-sm font-medium">Without food (hall only)</dd>
+          <dt className="text-meta uppercase tracking-wide text-muted-foreground">Without food (hall only)</dt>
+          <dd className="numeric break-words text-sm font-medium">
+            {plan.hallRate ? (
+              <>
+                Hall {formatINR(plan.hallRate)} per hour × {plan.hallHours ?? 4} h
+                <span className="font-normal text-muted-foreground"> = {formatINR(plan.hallRate * (plan.hallHours ?? 4))}</span>
+              </>
+            ) : (
+              "Hall charge not chosen yet"
+            )}
+          </dd>
         </div>
         {rows.length > 0 && vendorRows}
         {customerNotes}
         {teamNotes}
+        {hallOnlyTotal != null && hallOnlyTotal > 0 && rows.length > 0 && (
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-muted/30 px-3 py-2.5 sm:col-span-2">
+            <dt className="text-sm font-medium">
+              Estimate <span className="text-meta font-normal text-muted-foreground">hall + food vendors, before tax</span>
+            </dt>
+            <dd className="numeric text-sm font-semibold">≈ {formatINR(hallOnlyTotal)}</dd>
+          </div>
+        )}
       </dl>
     );
   }

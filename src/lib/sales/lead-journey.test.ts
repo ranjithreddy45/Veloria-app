@@ -8,6 +8,7 @@ import {
   nextLeadAction,
   planVendorsEstimate,
   stepVendors,
+  istDayKey,
   pickLiveBooking,
   pickLiveQuote,
   planLineQty,
@@ -106,7 +107,7 @@ describe("computeLeadJourney: basics", () => {
     expect(j.currentIndex).toBe(7);
     expect(statusOf(j).every((s) => s === "complete")).toBe(true);
     expect(j.steps[2].note).toBe("2 packages chosen");
-    expect(j.steps[3].note).toBe("No food (hall only)");
+    expect(j.steps[3].note).toBe("Hall only (per hour)");
   });
 });
 
@@ -627,6 +628,8 @@ describe("planVendorsEstimate", () => {
     cateringPackageId: null,
     menuNotes: null,
     customerNotes: null,
+    hallRate: null,
+    hallHours: null,
     menuSavedAt: null,
     menuSavedById: null,
     updatedAt: "",
@@ -682,5 +685,23 @@ describe("legacyCoverage — old quotes predate the food split", () => {
     expect(legacyCoverage({ packageLines: [{ vendorPackageId: "p1", category: "cakes" }] }).vendors).toBe(true);
     expect(legacyCoverage({ packageLines: [{ vendorPackageId: "p1", category: "live_stalls" }] }).vendors).toBe(true);
     expect(legacyCoverage({ packageLines: [{ vendorPackageId: "p1", category: "catering" }] }).vendors).toBe(false);
+  });
+});
+
+describe("Step 4 note for hall-only plans", () => {
+  it("shows the hall charge and food vendors when saved", () => {
+    const j = computeLeadJourney(
+      base({ plan: { vendorsStatus: "NOT_NEEDED", menuStatus: "NOT_NEEDED", hallRate: 7999, hallHours: 5, foodVendorCount: 2 } }),
+    );
+    expect(j.steps[3].note).toBe("Hall only · ₹7,999/hr × 5 h + 2 food vendor packages");
+  });
+});
+
+describe("istDayKey — the quotation pre-fill's event date", () => {
+  it("gives the India calendar day the lead shows, not the UTC day before", () => {
+    // Picked as 3 May 2027 in an IST browser: stored as 2 May 18:30 UTC.
+    expect(istDayKey(new Date("2027-05-02T18:30:00.000Z"))).toBe("2027-05-03");
+    // A date stored at UTC midnight (imports) stays on its day.
+    expect(istDayKey(new Date("2027-05-03T00:00:00.000Z"))).toBe("2027-05-03");
   });
 });

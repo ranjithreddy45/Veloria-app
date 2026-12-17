@@ -23,7 +23,6 @@ import { hasPermission } from "@/lib/permissions";
 import { leadViewer, canViewLeadAsync } from "@/lib/crm/lead-viewer";
 import { getQuotePackageOptions, validatePackageLinesAgainstCatalog } from "@/actions/quote-packages.actions";
 import {
-  isCateringCategory,
   isFoodVendorCategory,
   menuChoiceSchema,
   vendorChoicesSchema,
@@ -93,7 +92,6 @@ async function packageRowsFor(
   lines: { vendorPackageId: string; qty?: number | null }[],
   lead: { id: string; preferredVenueId: string | null; guestCount: number | null },
   userId: string,
-  rules: { noCatering?: boolean } = {},
 ): Promise<{ error: string } | { rows: Prisma.LeadPlanVendorCreateManyInput[] }> {
   if (lines.length === 0) return { rows: [] };
   const opts = await getQuotePackageOptions(lead.preferredVenueId);
@@ -108,9 +106,6 @@ async function packageRowsFor(
     const food = isFoodVendorCategory(o.category);
     if (step === "vendors" && food) return { error: `"${o.name}" is a food service: choose it under Food Package.` };
     if (step === "food" && !food) return { error: `"${o.name}" isn't a food service: choose it under Vendor Selection.` };
-    if (rules.noCatering && isCateringCategory(o.category)) {
-      return { error: `"${o.name}" is a caterer: choose "With food" to add one.` };
-    }
     // Per-plate packages follow the guest count at quote time; store no qty.
     const qty = o.priceUnit === "PER_PLATE" ? null : planLineQty(o, l.qty ?? null, lead.guestCount);
     picked.push({ o, qty });
@@ -264,12 +259,12 @@ export async function saveLeadMenuChoice(
     // Food vendors: the list, plus the older single-caterer field if a client
     // still sends it. Stored as rows (food categories); cateringPackageId is
     // cleared so the plan has one source of truth. A hall-only event may still
-    // have a cake, live counter or drinks, but no caterer.
+    // have a caterer, cake, live counter or drinks from vendors.
     const foodLines = [...(v.foodVendorLines ?? [])];
     if (!noFood && v.cateringPackageId && !foodLines.some((l) => l.vendorPackageId === v.cateringPackageId)) {
       foodLines.push({ vendorPackageId: v.cateringPackageId, qty: null });
     }
-    const built = await packageRowsFor("food", foodLines, lead, user.id, { noCatering: noFood });
+    const built = await packageRowsFor("food", foodLines, lead, user.id);
     if ("error" in built) return fail(built.error);
 
     const now = new Date();
@@ -283,6 +278,8 @@ export async function saveLeadMenuChoice(
           cateringPackageId: null,
           menuNotes: v.menuNotes || null,
           customerNotes,
+          hallRate: v.hallRate ?? null,
+          hallHours: v.hallHours ?? null,
           menuSavedAt: now,
           menuSavedById: user.id,
         }
@@ -294,6 +291,8 @@ export async function saveLeadMenuChoice(
           cateringPackageId: null,
           menuNotes: v.menuNotes || null,
           customerNotes,
+          hallRate: null,
+          hallHours: null,
           menuSavedAt: now,
           menuSavedById: user.id,
         };

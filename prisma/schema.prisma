@@ -10604,6 +10604,10 @@ model LeadPlan {
   menuNotes            String?          @db.Text
   /// "Notes & details (shown to the customer)": pre-fills the quotation's notes.
   customerNotes        String?          @db.Text
+  /// Hall-only ("Without food"): per-hour hall charge (one of QUOTE_CATALOG.hallRates)
+  /// and hours, pre-filled into the quotation.
+  hallRate             Int?
+  hallHours            Int?
   menuSavedAt          DateTime?
   menuSavedById        String?
   createdAt            DateTime         @default(now())

@@ -44,6 +44,10 @@ export function isFoodVendorCategory(category: string | null | undefined): boole
   return FOOD_CATEGORY_SET.has(k);
 }
 
+/** Hall-only hours: the quotation's minimum, and a sane ceiling. */
+export const MIN_PLAN_HALL_HOURS = 4;
+export const MAX_PLAN_HALL_HOURS = 24;
+
 /** Most food vendor packages one lead may carry. */
 export const MAX_FOOD_VENDOR_LINES = 30;
 
@@ -126,6 +130,16 @@ export const menuChoiceSchema = z
       .max(MAX_FOOD_VENDOR_LINES, `Choose at most ${MAX_FOOD_VENDOR_LINES} food vendor packages`)
       .optional(),
     menuNotes: z.string().trim().max(2000, "Keep menu notes under 2000 characters").nullable().optional(),
+    /** Hall-only: per-hour hall charge, one of QUOTE_CATALOG.hallRates. */
+    hallRate: z.number().int().positive().nullable().optional(),
+    /** Hall-only: hours (min 4, like the quotation). */
+    hallHours: z
+      .number()
+      .int()
+      .min(MIN_PLAN_HALL_HOURS, `At least ${MIN_PLAN_HALL_HOURS} hours`)
+      .max(MAX_PLAN_HALL_HOURS, `At most ${MAX_PLAN_HALL_HOURS} hours`)
+      .nullable()
+      .optional(),
     /** Printed on the quotation the customer sees (pre-fills its notes box). */
     customerNotes: z
       .string()
@@ -138,10 +152,16 @@ export const menuChoiceSchema = z
     const noFood = v.notNeeded || v.foodMode === "HALL_ONLY";
     const lines = v.foodVendorLines ?? [];
     if (noFood) {
-      // Hall-only events may still order a cake, a live counter or drinks;
-      // the server refuses catering packages for them.
+      // Hall-only: no Veloria per-plate food package, but a caterer, cake,
+      // live counter or drinks may still come from vendors. The hall is
+      // charged by the hour, so the rate is needed for the quotation.
       if (v.foodPackageId || v.cateringPackageId || v.foodPerPlateOverride != null) {
-        ctx.addIssue({ code: "custom", path: ["notNeeded"], message: "\"No food\" can't also have a food package or caterer." });
+        ctx.addIssue({ code: "custom", path: ["notNeeded"], message: "\"Without food\" can't also have a Veloria food package." });
+      }
+      if (v.hallRate == null) {
+        ctx.addIssue({ code: "custom", path: ["hallRate"], message: "Choose the hall charge per hour." });
+      } else if (!(QUOTE_CATALOG.hallRates as readonly number[]).includes(v.hallRate)) {
+        ctx.addIssue({ code: "custom", path: ["hallRate"], message: "Choose one of the listed hall charges." });
       }
     } else if (!v.foodPackageId && !v.cateringPackageId && lines.length === 0) {
       ctx.addIssue({
