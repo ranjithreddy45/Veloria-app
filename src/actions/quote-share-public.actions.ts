@@ -18,7 +18,12 @@ import { prisma } from "@/lib/prisma";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { clientIpOfHeaders } from "@/lib/hr/geo";
-import { ensureProformaForShareLink, computeAdvanceAmount } from "@/lib/sales/quote-onetap";
+import {
+  ensureProformaForShareLink,
+  computeAdvanceAmount,
+  isOutsideVenueQuote,
+  OUTSIDE_VENUE_PAY_ERROR,
+} from "@/lib/sales/quote-onetap";
 import { parseDeviceFromUA, hashIp, isLikelyBot } from "@/lib/quote-radar/token";
 import { SLOT_LABEL, plannerSlotToEnum } from "@/lib/sales/slot";
 import {
@@ -234,6 +239,8 @@ export async function selectTier(
     // The chosen tier must belong to this link.
     if (!link.tiers.some((t) => t.quotationId === quotationId))
       return { success: false, error: "That option isn't available on this quote." };
+    // An outside-venue option can't be paid for online (no slot of ours to block).
+    if (await isOutsideVenueQuote(quotationId)) return { success: false, error: OUTSIDE_VENUE_PAY_ERROR };
     if (!link.venueId || !link.eventDate)
       return {
         success: false,

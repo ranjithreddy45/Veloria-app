@@ -124,9 +124,11 @@ interface Props {
   venues: VenueOpt[];
   initial?: QuotationInitial;
   revise?: QuotationReviseMode;
+  /** Venue-scoped CRMs can't raise outside-venue quotes (the server refuses too). */
+  canUseOutsideVenue?: boolean;
 }
 
-export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
+export function QuotationCalculator({ leads, venues, initial, revise, canUseOutsideVenue = true }: Props) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [reason, setReason] = useState("");
@@ -429,6 +431,12 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
 
   /** The outside-venue fields are complete enough to save (and, if asked, to submit). */
   function outsideVenueReady(submitting: boolean): boolean {
+    // A priced custom item without a name would otherwise be dropped on save.
+    const unnamed = customLines.find((c) => !c.label.trim() && ((c.unitPrice ?? 0) > 0 || (c.qty ?? 1) > 1));
+    if (unnamed) {
+      toast.error("Give every custom item a name, or remove the empty one.");
+      return false;
+    }
     if (!outsideVenue) return true;
     if (!customVenueName.trim()) {
       toast.error("Type the outside venue's name, or pick one of our halls.");
@@ -552,7 +560,9 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
                   {venues.map((v) => (
                     <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>
                   ))}
-                  <SelectItem value={CUSTOM_VENUE}>Other venue (type the name)…</SelectItem>
+                  {(canUseOutsideVenue || outsideVenue) && (
+                    <SelectItem value={CUSTOM_VENUE}>Other venue (type the name)…</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
               {outsideVenue && (
@@ -1171,13 +1181,17 @@ export function QuotationCalculator({ leads, venues, initial, revise }: Props) {
               {result.discountAmount > 0 && (
                 <div className="text-success flex justify-between"><span>Discount ({result.discountPct}%)</span><span className="numeric">− {inr(result.discountAmount)}</span></div>
               )}
-              <div className="flex justify-between"><span className="text-muted-foreground">GST ({pct(result.taxRate)})</span><span className="numeric">{inr(result.tax)}</span></div>
+              {mustPickOutsideRate ? (
+                <div className="flex justify-between"><span className="text-muted-foreground">GST</span><span className="text-destructive">Choose the GST rate</span></div>
+              ) : (
+                <div className="flex justify-between"><span className="text-muted-foreground">GST ({pct(result.taxRate)})</span><span className="numeric">{inr(result.tax)}</span></div>
+              )}
               <div className="mt-1 flex items-baseline justify-between gap-4 border-t pt-3">
                 <span className="text-meta font-semibold uppercase tracking-wide text-muted-foreground">Grand Total</span>
-                <span className="numeric text-lg font-bold tracking-[-0.02em]">{inr(result.grandTotal)}</span>
+                <span className="numeric text-lg font-bold tracking-[-0.02em]">{mustPickOutsideRate ? "—" : inr(result.grandTotal)}</span>
               </div>
             </div>
-            {result.grandTotal > 0 && (
+            {result.grandTotal > 0 && !mustPickOutsideRate && (
               <div className="border-t pt-3 space-y-1.5">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Payment Schedule</p>
                 {result.paymentSchedule.map((p, i) => (

@@ -164,6 +164,8 @@ interface Props {
   replaces?: QuoteRef[];
   /** Server-rendered vendor payments section (renders nothing without payouts:read). */
   vendorPayments?: ReactNode;
+  /** False for venue-scoped CRMs: no "Other venue" choice in the editor. */
+  canUseOutsideVenue?: boolean;
 }
 
 export function QuotationDetail({
@@ -178,6 +180,7 @@ export function QuotationDetail({
   supersededBy,
   replaces = [],
   vendorPayments,
+  canUseOutsideVenue = true,
 }: Props) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -265,6 +268,7 @@ export function QuotationDetail({
             venues={venues}
             initial={initial}
             revise={{ hasBooking: !!quote.bookingId, hasInvoice, onCancel: () => setEditing(false) }}
+            canUseOutsideVenue={canUseOutsideVenue}
           />
         </div>
       );
@@ -277,7 +281,7 @@ export function QuotationDetail({
             <strong>Returned for changes:</strong> {quote.rejectedReason}
           </div>
         )}
-        <QuotationCalculator leads={leads} venues={venues} initial={initial} />
+        <QuotationCalculator leads={leads} venues={venues} initial={initial} canUseOutsideVenue={canUseOutsideVenue} />
       </div>
     );
   }

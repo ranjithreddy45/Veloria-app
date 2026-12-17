@@ -904,6 +904,9 @@ export async function newSalesQuotationVersion(id: string): Promise<Result<{ id:
   if (!row) return { success: false, error: "Quotation not found" };
   // CRM venue scope.
   if (await quoteOutOfScope(user, row.id)) return { success: false, error: "Quotation not found" };
+  // Outside-venue quotes are the Sales team's: a CRM can't copy one into a new version.
+  if (!row.venueId && row.customVenueName && (await venueScopeFor(user)).scoped)
+    return { success: false, error: OUTSIDE_VENUE_SCOPED };
   if (row.status !== "APPROVED" && row.status !== "SENT")
     return { success: false, error: "Only an approved or sent quotation can be versioned." };
   if (row.supersededById) {

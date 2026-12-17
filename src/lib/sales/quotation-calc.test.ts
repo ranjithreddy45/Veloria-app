@@ -477,3 +477,23 @@ describe("custom items (customLines with unit price × qty)", () => {
     expect(validateQuotationInput({ ...base, customLines: many }).join(" ")).toMatch(/at most 20/);
   });
 });
+
+describe("custom items — review fixes", () => {
+  const base = { guestCount: 100, foodMode: "WITH_FOOD" as const };
+  it("prices on the rounded unit, so the printed plan matches the amount", () => {
+    const r = computeQuotation({ ...base, customLines: [{ label: "Lights", amount: 0, unitPrice: 10.005, qty: 1000 }] } as never);
+    const line = r.lines.find((l) => l.particulars === "Lights")!;
+    expect(line.plan).toBe("₹10 × 1000");
+    expect(line.amount).toBe(10000);
+  });
+  it("refuses a price that rounds to ₹0, a huge line, duplicates and reserved names", () => {
+    const errs = (lines: unknown[]) => validateQuotationInput({ ...base, customLines: lines } as never);
+    expect(errs([{ label: "Pin", amount: 0, unitPrice: 0.004, qty: 1 }]).join(" ")).toMatch(/price above/);
+    expect(errs([{ label: "Big", amount: 0, unitPrice: 100000, qty: 100000 }]).join(" ")).toMatch(/10 crore/);
+    expect(errs([{ label: "Band", amount: 0, unitPrice: 1, qty: 1 }, { label: "band", amount: 0, unitPrice: 2, qty: 1 }]).join(" ")).toMatch(/different name/);
+    expect(errs([{ label: "Food Plan", amount: 0, unitPrice: 1, qty: 1 }]).join(" ")).toMatch(/already a line/);
+    expect(errs([{ label: "Old", amount: 5e9 }]).join(" ")).toMatch(/10 crore/);
+    expect(errs([{ label: "Old", amount: 500 }, { label: "Old", amount: 600 }])).toEqual([]);
+  });
+});
+

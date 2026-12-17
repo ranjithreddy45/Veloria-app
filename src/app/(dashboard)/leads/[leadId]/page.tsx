@@ -193,8 +193,10 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
         paymentSlotBlock: !!journeyData.payment?.slotBlock,
         slotInvoiceRaised: !!journeyData.payment?.slotBlock?.invoiceId,
         // Same rule as SlotBlockCard's "Block this slot" button.
+        slotOutsideVenue: !!journeyData.payment?.slotBlock?.outsideVenueName,
         slotCanBlock:
           !!journeyData.payment?.slotBlock &&
+          !journeyData.payment.slotBlock.outsideVenueName &&
           (journeyData.payment.slotBlock.advancePaid ||
             (journeyData.payment.slotBlock.mayUseReducedAdvance && journeyData.payment.slotBlock.reducedAdvancePaid)),
         slotBlocked: !!journeyData.payment?.slotBlock?.blocked,

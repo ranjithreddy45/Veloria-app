@@ -183,6 +183,7 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
         supersededBy={supersededBy}
         replaces={replaces}
         vendorPayments={<QuoteVendorPayments quotationId={id} />}
+        canUseOutsideVenue={!scope.scoped}
       />
       <QuoteRadarPanel
         quotationId={id}
