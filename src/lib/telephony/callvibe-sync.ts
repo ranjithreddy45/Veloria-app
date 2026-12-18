@@ -32,6 +32,7 @@ import { CallDisposition, CommunicationDirection, CommunicationType, Prisma } fr
 import { prisma } from "@/lib/prisma";
 import { handleMissedCallRescue } from "@/lib/telephony/missed-call-rescue";
 import { insertCallOnce } from "@/lib/telephony/call-dedupe";
+import { findAgentByFirstName } from "@/lib/telephony/call-agent";
 import { findNonCustomer } from "@/lib/crm/non-customer-number";
 import { listCalls, type CallVibeCall, type CallVibeCreds } from "@/lib/integrations/callvibe";
 
@@ -113,6 +114,8 @@ async function resolveAgentId(call: CallVibeCall, fallbackUserId: string): Promi
       select: { id: true },
     });
     if (byName) return byName.id;
+    const byFirstName = await findAgentByFirstName(call.agentName);
+    if (byFirstName) return byFirstName;
   }
   return fallbackUserId;
 }
