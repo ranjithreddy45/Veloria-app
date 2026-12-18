@@ -455,7 +455,9 @@ export async function getHotDates(params?: {
     // Active peak dates in window.
     const peakRows = await prisma.peakDate.findMany({
       where: { isActive: true, date: { gte: start, lt: end } },
-      orderBy: [{ date: "asc" }, { venueId: "desc" }],
+      // "nulls last": Postgres puts NULLs first on a descending sort, which
+      // put the all-venues row ahead of the venue-specific one.
+      orderBy: [{ date: "asc" }, { venueId: { sort: "desc", nulls: "last" } }],
     });
     // Prefer a venue-specific row over an all-venues row for the same day.
     const peakByDay = new Map<
