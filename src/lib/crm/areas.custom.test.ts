@@ -44,7 +44,8 @@ describe("team-added lead areas", () => {
     expect(builtInAreaForName("whitefield")).toBe("WHITEFIELD");
     expect(builtInAreaForName("E-City")).toBe("ELECTRONIC_CITY");
     expect(builtInAreaForName("H.S.R Layout")).toBe("HSR_LAYOUT");
-    expect(builtInAreaForName("Sarjapur Road")).toBeNull();
+    expect(builtInAreaForName("Sarjapur Road")).toBe("SARJAPUR");
+    expect(builtInAreaForName("Kanakapura Road")).toBeNull();
   });
 
   it("folds names for duplicate checks", () => {
@@ -68,6 +69,6 @@ describe("builtInAreaForName — zones and Other", () => {
     expect(builtInAreaForName("South East")).toBe("ZONE_SOUTH_EAST");
     expect(builtInAreaForName("South-East")).toBe("ZONE_SOUTH_EAST");
     expect(builtInAreaForName("Other")).toBe("OTHER");
-    expect(builtInAreaForName("Sarjapur Road")).toBeNull();
+    expect(builtInAreaForName("Kanakapura Road")).toBeNull();
   });
 });

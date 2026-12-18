@@ -33,7 +33,7 @@ describe("website step 2: area", () => {
   it("sets the area from the visitor's pick and hands an unworked lead to the area's rep", async () => {
     await enrichLandingLead("l1", { venueLocation: "Hosa Road (Singasandra)" });
     expect(db.lead.update.mock.calls[0][0].data).toMatchObject({ area: "HOSA_ROAD", areaSource: "given" });
-    expect(m.rules).toHaveBeenCalledWith(expect.objectContaining({ area: "HOSA_ROAD" }), { onlyField: "area" });
+    expect(m.rules).toHaveBeenCalledWith(expect.objectContaining({ area: "HOSA_ROAD" }), { onlyField: ["area", "salesTeam"] });
     expect(db.lead.updateMany.mock.calls[0][0]).toMatchObject({
       where: { id: "l1", assignedToId: "rajitha", lastTouchedAt: null },
       data: { assignedToId: "nayana" },
