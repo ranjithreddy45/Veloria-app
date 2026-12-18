@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   Plus, Loader2, Clock, CalendarRange, ArrowLeftRight, Settings2, Check, X, ChevronLeft, ChevronRight,
 } from "lucide-react";
@@ -180,9 +181,15 @@ function RosterCell({
 
   async function set(shiftId: string) {
     setBusy(true);
-    if (shiftId === "__clear__") await removeAssignment(employeeId, date);
-    else await assignShift(employeeId, shiftId, date);
-    setBusy(false); onChange();
+    try {
+      const result = shiftId === "__clear__" ? await removeAssignment(employeeId, date) : await assignShift(employeeId, shiftId, date);
+      if (result.success) onChange();
+      else toast.error(result.error);
+    } catch {
+      toast.error("The shift could not be saved. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!canWrite) {
@@ -195,12 +202,14 @@ function RosterCell({
 
   return (
     <Select value={assignment?.shiftId ?? ""} onValueChange={set} disabled={busy}>
-      <SelectTrigger className={cn("h-7 w-full justify-center gap-1 border-dashed px-1.5 text-meta", assignment && "border-solid")}>
+      <SelectTrigger aria-label={`Shift on ${formatDate(date)}`} className={cn("h-7 w-full justify-center gap-1 border-dashed px-1.5 text-meta", assignment && "border-solid")}>
         {busy ? <Loader2 className="size-3 animate-spin" /> : assignment
           ? <span className="flex items-center gap-1 truncate"><span className={cn("size-1.5 rounded-full", HUE_DOT[assignment.shift.color] ?? "bg-zinc-500")} />{assignment.shift.name}</span>
           : <span className="text-muted-foreground">+</span>}
       </SelectTrigger>
-      <SelectContent>
+      {/* Anchored to the cell: the default placement needs a <SelectValue>, and
+          without one the list opens off the bottom of the page. */}
+      <SelectContent position="popper" align="start">
         {shifts.map((s) => <SelectItem key={s.id} value={s.id}>{s.name} ({s.startTime}–{s.endTime})</SelectItem>)}
         {assignment && <SelectItem value="__clear__">Clear</SelectItem>}
       </SelectContent>
