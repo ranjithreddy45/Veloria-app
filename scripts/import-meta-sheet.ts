@@ -19,6 +19,7 @@
 import { readFileSync } from "fs";
 
 import { prisma } from "@/lib/prisma";
+import { assignedAtPatch, tryRecordLeadChange } from "@/lib/crm/lead-history";
 import { getMetaCredentials } from "@/lib/meta/graph";
 import { processMetaLeadPayload } from "@/lib/meta/process-lead";
 import { excludedCampaignMatch } from "@/lib/meta/exclusions";
@@ -152,7 +153,14 @@ async function main() {
         summary.statusesSet++;
       }
       if (Object.keys(data).length) {
-        await prisma.lead.update({ where: { id: lead.id }, data });
+        const ownerSet = data.assignedToId ? assignedAtPatch(lead.assignedToId, data.assignedToId) : {};
+        await prisma.lead.update({ where: { id: lead.id }, data: { ...data, ...ownerSet } });
+        await tryRecordLeadChange(prisma, {
+          leadId: lead.id,
+          before: { status: lead.status, assignedToId: lead.assignedToId },
+          after: { status: data.status, assignedToId: data.assignedToId },
+          via: "meta_sheet_import",
+        });
         if (systemUser) {
           await prisma.activityLog.create({
             data: {

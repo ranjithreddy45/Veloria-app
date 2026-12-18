@@ -40,6 +40,7 @@ import { logActivity } from "@/lib/activity-logger";
 import { evaluateAssignmentRules } from "@/lib/assignment/evaluate";
 import { getSystemUserId } from "@/lib/lead-capture";
 import { leadSlaDeadline } from "@/lib/lead-pipeline";
+import { tryRecordLeadChange } from "@/lib/crm/lead-history";
 import {
   chooseSmartAssignee,
   recordRoutingDecision,
@@ -256,7 +257,13 @@ export async function handleKnownContactAck(
       try {
         await prisma.lead.update({
           where: { id: openLead.id },
-          data: { assignedToId: routedToId },
+          data: { assignedToId: routedToId, assignedAt: new Date() },
+        });
+        await tryRecordLeadChange(prisma, {
+          leadId: openLead.id,
+          before: { assignedToId: openLead.assignedToId },
+          after: { assignedToId: routedToId },
+          via: "whatsapp_reply",
         });
         // Tell the new owner on every channel. Done here, independent of the
         // acknowledgement logic below, which often returns early. The catch-all
@@ -297,10 +304,11 @@ export async function handleKnownContactAck(
         // NEW stays NEW; anything else re-opens at CONTACTED. Re-open the SLA
         // window (firstRespondedAt=null + fresh firstContactDue) and clear
         // escalation + cooling so it re-enters the active worklist.
+        const rewokenStatus = openLead.status === "NEW" ? "NEW" : "CONTACTED";
         await prisma.lead.update({
           where: { id: openLead.id },
           data: {
-            status: openLead.status === "NEW" ? "NEW" : "CONTACTED",
+            status: rewokenStatus,
             firstRespondedAt: null,
             firstContactDue: leadSlaDeadline(),
             slaEscalatedAt: null,
@@ -308,6 +316,12 @@ export async function handleKnownContactAck(
           },
         });
         rewokeLeadId = openLead.id;
+        await tryRecordLeadChange(prisma, {
+          leadId: openLead.id,
+          before: { status: openLead.status },
+          after: { status: rewokenStatus },
+          via: "whatsapp_reply",
+        });
 
         const cadenceId = await resolveRewarmCadenceId();
         if (cadenceId) {

@@ -47,6 +47,7 @@ import { scheduleLeadsAssignedNotify } from "@/lib/crm/lead-assigned-notify";
 import { istDayWindow } from "@/lib/home/ist";
 import { after } from "next/server";
 import { isSalesTeam, teamForEventType } from "@/lib/crm/sales-team";
+import { assignedAtPatch, callerVia, recordLeadChange, tryRecordLeadChange, type LeadCallerVia } from "@/lib/crm/lead-history";
 import { isVenueScopedRole } from "@/lib/roles";
 // LeadStatus enum values matching Prisma schema
 type LeadStatus = "NEW" | "NOT_CONNECTED" | "CONTACT_NOT_CONNECTED" | "CONTACTED" | "QUALIFIED" | "PROPOSAL_SENT" | "NEGOTIATION" | "WON" | "LOST";
@@ -640,7 +641,7 @@ export async function createLead(data: LeadInput & { images?: string[] }) {
           : {}),
         // Default next follow-up so the lead lands in the Follow-ups queue (S-11).
         followUpDate: nextBusinessDay(),
-        ...(leadData.assignedToId ? { assignedToId: leadData.assignedToId } : {}),
+        ...(leadData.assignedToId ? { assignedToId: leadData.assignedToId, assignedAt: new Date() } : {}),
         createdById: session.user.id as string,
       },
       include: {
@@ -648,6 +649,15 @@ export async function createLead(data: LeadInput & { images?: string[] }) {
           select: { id: true, firstName: true, lastName: true },
         },
       },
+    });
+
+    await tryRecordLeadChange(prisma, {
+      leadId: lead.id,
+      before: { assignedToId: null },
+      after: { assignedToId: leadData.assignedToId },
+      via: "lead_create",
+      actorId: session.user.id,
+      actorName: session.user.name,
     });
 
     await logActivity({
@@ -672,7 +682,13 @@ export async function createLead(data: LeadInput & { images?: string[] }) {
       if (assignedUserId) {
         await prisma.lead.update({
           where: { id: lead.id },
-          data: { assignedToId: assignedUserId },
+          data: { assignedToId: assignedUserId, assignedAt: new Date() },
+        });
+        await tryRecordLeadChange(prisma, {
+          leadId: lead.id,
+          before: { assignedToId: null },
+          after: { assignedToId: assignedUserId },
+          via: "assignment_rule",
         });
 
         // Tell the new owner: app, email and WhatsApp.
@@ -760,7 +776,8 @@ export async function createLead(data: LeadInput & { images?: string[] }) {
 
 export async function updateLead(
   id: string,
-  data: Partial<LeadInput> & { assignedToId?: string | null; followUpDate?: Date | null; lostReason?: string | null; images?: string[] }
+  data: Partial<LeadInput> & { assignedToId?: string | null; followUpDate?: Date | null; lostReason?: string | null; images?: string[] },
+  via: LeadCallerVia = "lead_page",
 ) {
   try {
     const session = await auth();
@@ -882,11 +899,20 @@ export async function updateLead(
       if (isClaim) {
         const claimed = await prisma.lead.updateMany({
           where: { id, assignedToId: null, deletedAt: null },
-          data: { assignedToId: data.assignedToId },
+          data: { assignedToId: data.assignedToId, assignedAt: new Date() },
         });
         if (claimed.count === 0) {
           return { success: false as const, error: "Someone else just took this lead. Refresh to see who owns it." };
         }
+        // Recorded with the claim itself: the save below then sees no change.
+        await tryRecordLeadChange(prisma, {
+          leadId: id,
+          before: { assignedToId: null },
+          after: { assignedToId: data.assignedToId },
+          via: callerVia(via),
+          actorId: session.user.id,
+          actorName: session.user.name,
+        });
       }
       updateData.assignedToId = data.assignedToId || null;
     }
@@ -930,9 +956,17 @@ export async function updateLead(
     const shouldSyncDeal = !!existing.deal && estimatedChanged;
 
     const lead = await prisma.$transaction(async (tx) => {
+      // The owner right now, not the one read before the checks above.
+      const ownerWritten = data.assignedToId !== undefined;
+      const previousOwnerId = ownerWritten
+        ? ((await tx.lead.findUnique({ where: { id }, select: { assignedToId: true } }))?.assignedToId ?? null)
+        : null;
       const updated = await tx.lead.update({
         where: { id },
-        data: updateData,
+        data: {
+          ...updateData,
+          ...(ownerWritten ? assignedAtPatch(previousOwnerId, data.assignedToId) : {}),
+        },
         include: {
           contact: {
             select: { id: true, firstName: true, lastName: true },
@@ -946,6 +980,16 @@ export async function updateLead(
         await tx.deal.update({
           where: { id: existing.deal!.id },
           data: { value: Number(newEstimated ?? 0) },
+        });
+      }
+      if (ownerWritten) {
+        await recordLeadChange(tx, {
+          leadId: id,
+          before: { assignedToId: previousOwnerId },
+          after: { assignedToId: data.assignedToId || null },
+          via: callerVia(via),
+          actorId: session.user.id,
+          actorName: session.user.name,
         });
       }
       return updated;
@@ -1321,7 +1365,12 @@ export async function getSalesFollowupQueue(): Promise<
   return { success: true, data: serialize({ overdue, today, upcoming }) as { overdue: unknown[]; today: unknown[]; upcoming: unknown[] } };
 }
 
-export async function updateLeadStatus(id: string, status: LeadStatus, booking?: WonBookingInput) {
+export async function updateLeadStatus(
+  id: string,
+  status: LeadStatus,
+  booking?: WonBookingInput,
+  via: LeadCallerVia = "lead_page",
+) {
   try {
     const session = await auth();
     if (!session?.user) {
@@ -1422,11 +1471,11 @@ export async function updateLeadStatus(id: string, status: LeadStatus, booking?:
       // transaction. The earlier check (line ~828) ran on a read taken outside
       // the transaction, so a concurrent un-assign could otherwise let a lead be
       // marked Won with no owner (SCRM-004). This catches that race atomically.
+      const current = await tx.lead.findUnique({
+        where: { id },
+        select: { assignedToId: true, status: true },
+      });
       if (status === "WON") {
-        const current = await tx.lead.findUnique({
-          where: { id },
-          select: { assignedToId: true },
-        });
         if (!current) {
           throw new Error("LEAD_NOT_FOUND");
         }
@@ -1435,6 +1484,14 @@ export async function updateLeadStatus(id: string, status: LeadStatus, booking?:
         }
       }
       const updated = await tx.lead.update({ where: { id }, data: statusData });
+      await recordLeadChange(tx, {
+        leadId: id,
+        before: { status: current?.status ?? existing.status },
+        after: { status },
+        via: callerVia(via),
+        actorId: session.user.id,
+        actorName: session.user.name,
+      });
       await syncPipelineDealForLead(tx, id, status, existing);
       return updated;
     });
@@ -1539,6 +1596,9 @@ export async function convertLeadToDeal(leadId: string) {
 
     const dealId = await prisma.$transaction(async (tx) => {
       if (targetStatus !== existing.status) {
+        // The status right now, for the history row: the one above was read
+        // before this transaction.
+        const current = await tx.lead.findUnique({ where: { id: leadId }, select: { status: true } });
         const score = calculateLeadScore({
           estimatedValue: existing.estimatedValue ? Number(existing.estimatedValue) : null,
           eventDate: existing.eventDate,
@@ -1558,6 +1618,14 @@ export async function convertLeadToDeal(leadId: string) {
               wonAt: existing.wonAt,
             }),
           },
+        });
+        await recordLeadChange(tx, {
+          leadId,
+          before: { status: current?.status ?? existing.status },
+          after: { status: targetStatus },
+          via: "convert_to_deal",
+          actorId: session.user.id,
+          actorName: session.user.name,
         });
       }
       await syncPipelineDealForLead(tx, leadId, targetStatus, existing);

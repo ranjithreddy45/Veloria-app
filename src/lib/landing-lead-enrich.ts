@@ -3,6 +3,7 @@ import { resolveLeadArea } from "@/lib/crm/areas";
 import { getDefaultLeadOwnerId } from "@/lib/crm/default-lead-owner";
 import { evaluateAssignmentRules } from "@/lib/assignment/evaluate";
 import { scheduleLeadsAssignedNotify } from "@/lib/crm/lead-assigned-notify";
+import { tryRecordLeadChange } from "@/lib/crm/lead-history";
 
 // ============================================================
 // Adding step-2 detail to a lead the landing form already created.
@@ -162,9 +163,15 @@ export async function enrichLandingLead(leadId: string, input: EnrichInput): Pro
         if (pick && pick !== lead.assignedToId) {
           const moved = await prisma.lead.updateMany({
             where: { id: lead.id, assignedToId: lead.assignedToId, lastTouchedAt: null },
-            data: { assignedToId: pick },
+            data: { assignedToId: pick, assignedAt: new Date() },
           });
           if (moved.count === 1) {
+            await tryRecordLeadChange(prisma, {
+              leadId: lead.id,
+              before: { assignedToId: lead.assignedToId },
+              after: { assignedToId: pick },
+              via: "landing_form",
+            });
             scheduleLeadsAssignedNotify({ leadIds: [lead.id], assigneeId: pick, assignedById: null, isNew: true });
           }
         }

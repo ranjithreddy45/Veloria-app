@@ -51,6 +51,10 @@ export interface KanbanColumn<T> {
   label: string;
   hue?: ColumnHue;
   items: T[];
+  /** The true count, when `items` holds only the first few. */
+  total?: number;
+  /** Shown under the last card. */
+  footer?: React.ReactNode;
 }
 
 interface KanbanBoardProps<T> {
@@ -107,7 +111,7 @@ export function KanbanBoard<T>({
                   {col.label}
                 </span>
                 <span className="ml-auto text-meta font-semibold text-muted-foreground">
-                  {col.items.length}
+                  {(col.total ?? col.items.length).toLocaleString("en-IN")}
                 </span>
               </div>
               <div className="flex flex-col gap-2.5">
@@ -125,6 +129,7 @@ export function KanbanBoard<T>({
                     </div>
                   ))
                 )}
+                {col.footer}
               </div>
             </div>
           );

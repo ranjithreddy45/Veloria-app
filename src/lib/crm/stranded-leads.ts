@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-logger";
 import { scheduleLeadsAssignedNotify } from "@/lib/crm/lead-assigned-notify";
 import { pickTeamAssignee } from "@/lib/crm/sales-team-db";
+import { recordLeadChanges } from "@/lib/crm/lead-history";
 
 // ============================================================
 // Leads stranded on people who have left.
@@ -123,12 +124,33 @@ export async function reassignStrandedLeads(input: ReassignInput): Promise<Reass
     );
     const moveIds = stillStranded.map((l) => l.id);
     if (moveIds.length === 0) continue;
+    const fromOf = new Map(stillStranded.map((l) => [l.id, l.assignedToId]));
+    const assignedAt = new Date();
 
     const res = await prisma.$transaction(async (tx) => {
       const updated = await tx.lead.updateMany({
         where: { id: { in: moveIds }, assignedToId: { in: inactive } },
-        data: { assignedToId: to },
+        data: { assignedToId: to, assignedAt },
       });
+      // Someone may have taken one a moment ago: record only those that moved.
+      const movedIds =
+        updated.count === moveIds.length
+          ? moveIds
+          : (
+              await tx.lead.findMany({
+                where: { id: { in: moveIds }, assignedToId: to, assignedAt },
+                select: { id: true },
+              })
+            ).map((l) => l.id);
+      await recordLeadChanges(
+        tx,
+        movedIds.map((leadId) => ({
+          leadId,
+          before: { assignedToId: fromOf.get(leadId) },
+          after: { assignedToId: to },
+        })),
+        { via: "stranded_leads", actorId: input.actorId },
+      );
       // Open tasks on those leads that were the departed person's follow the lead.
       await tx.task.updateMany({
         where: { leadId: { in: moveIds }, assigneeId: { in: inactive }, status: { not: "DONE" } },
@@ -145,7 +167,6 @@ export async function reassignStrandedLeads(input: ReassignInput): Promise<Reass
     moved += res;
     byAssignee.push({ userId: to, count: res });
 
-    const fromOf = new Map(stillStranded.map((l) => [l.id, l.assignedToId]));
     for (let i = 0; i < moveIds.length; i += 50) {
       await Promise.all(
         moveIds.slice(i, i + 50).map((id) =>

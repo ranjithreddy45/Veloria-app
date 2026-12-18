@@ -3,7 +3,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 const db = vi.hoisted(() => ({
   metaLeadCapture: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), delete: vi.fn() },
   venue: { findFirst: vi.fn() },
-  lead: { update: vi.fn() },
+  lead: { update: vi.fn(), findUnique: vi.fn() },
+  user: { findMany: vi.fn() },
+  leadHistory: { createMany: vi.fn() },
 }));
 const capture = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
@@ -49,6 +51,22 @@ describe("processMetaLeadPayload — dates, quiet import, excluded campaigns", (
     capture.mockResolvedValue({ success: true, leadId: "lead-1" });
   });
   afterEach(() => vi.useRealTimers());
+
+  it("takes a Meta test lead off its owner, and records that", async () => {
+    db.lead.findUnique.mockResolvedValue({ assignedToId: "rep-1" });
+    db.user.findMany.mockResolvedValue([{ id: "rep-1", name: "Rep One", email: "r@x" }]);
+    const test = lead({
+      field_data: [
+        { name: "full_name", values: ["<test lead: dummy data for full_name>"] },
+        { name: "email", values: ["test@meta.com"] },
+      ],
+    });
+    expect(await processMetaLeadPayload(test, creds)).toMatchObject({ status: "captured", isTest: true });
+    expect(db.lead.update).toHaveBeenCalledWith({ where: { id: "lead-1" }, data: { assignedToId: null, assignedAt: null } });
+    expect(db.leadHistory.createMany.mock.calls[0][0].data).toEqual([
+      expect.objectContaining({ leadId: "lead-1", field: "OWNER", fromValue: "rep-1", fromLabel: "Rep One", toValue: null, via: "meta_test_lead" }),
+    ]);
+  });
 
   it("imports a past lead dated when the form was filled, quietly", async () => {
     const out = await processMetaLeadPayload(lead(), creds);

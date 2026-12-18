@@ -1,9 +1,9 @@
 "use client";
 
 // ============================================================
-// LeadsStatStrip — colorful KPI strip for the Leads list. Derives every metric
-// from the leads already loaded for the table (no new data fetch): total count,
-// hot/qualified leads, won leads, and open pipeline value. Visual-only.
+// LeadsStatStrip — colorful KPI strip for the Leads list: total, hot or
+// qualified, won, and open pipeline value for every lead the filters match
+// (counted on the server with the list itself). Visual-only.
 //
 // Compact by design: the four full-size StatTiles stood ~125px tall, which with
 // the header, filters and tabs pushed the first lead row below the fold on a
@@ -19,6 +19,8 @@ import { IconChip } from "@/components/ui/icon-chip";
 import { Donut } from "@/components/ui/donut";
 import { HOVER_EDGE, RING_TEXT, type Hue } from "@/lib/ui/hues";
 import { cn, formatINR } from "@/lib/utils";
+import { QUEUE_RULES } from "@/lib/crm/lead-queue";
+import type { LeadQueueStats } from "@/lib/crm/lead-queue.server";
 
 /** Short Indian form for a narrow phone tile: ₹12.3 Cr / ₹45.6 L. */
 function compactINR(n: number): string {
@@ -106,35 +108,12 @@ function CompactStat({
   );
 }
 
-interface StatLead {
-  status: string;
-  score: number;
-  estimatedValue: number | null;
-}
-
-const HOT_SCORE = 70;
-
-export function LeadsStatStrip({ data }: { data: StatLead[] }) {
-  const stats = React.useMemo(() => {
-    const total = data.length;
-    let hot = 0;
-    let won = 0;
-    let lost = 0;
-    let pipeline = 0;
-    for (const l of data) {
-      if (l.status === "QUALIFIED" || l.score >= HOT_SCORE) hot += 1;
-      if (l.status === "WON") won += 1;
-      if (l.status === "LOST") lost += 1;
-      if (l.status !== "LOST" && l.status !== "WON") {
-        pipeline += Number(l.estimatedValue ?? 0);
-      }
-    }
-    // Win rate = won / closed (won + lost). Open leads must not dilute it, and
-    // with no closed leads there's no rate to show yet (S-2).
-    const closed = won + lost;
-    const winRate = closed > 0 ? Math.round((won / closed) * 100) : null;
-    return { total, hot, won, pipeline, winRate };
-  }, [data]);
+/** Counts for exactly the leads the list shows, across all its pages. */
+export function LeadsStatStrip({ stats }: { stats: LeadQueueStats }) {
+  // Win rate = won / closed. Open leads must not dilute it, and with no closed
+  // leads there is no rate to show yet.
+  const closed = stats.won + stats.lost;
+  const winRate = closed > 0 ? Math.round((stats.won / closed) * 100) : null;
 
   return (
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -150,20 +129,20 @@ export function LeadsStatStrip({ data }: { data: StatLead[] }) {
         value={stats.hot.toLocaleString("en-IN")}
         hue="amber"
         icon={<FlameIcon className="size-4" />}
-        sub={`Score ≥ ${HOT_SCORE} or qualified`}
+        sub={`Open, score ≥ ${QUEUE_RULES.hotScore} or qualified`}
       />
       <CompactStat
         label="Won"
         value={stats.won.toLocaleString("en-IN")}
         hue="emerald"
         icon={<TrophyIcon className="size-4" />}
-        pct={stats.winRate ?? undefined}
-        sub={stats.winRate === null ? "No closed leads yet" : `${stats.winRate}% win rate`}
+        pct={winRate ?? undefined}
+        sub={winRate === null ? "No closed leads yet" : `${winRate}% win rate`}
       />
       <CompactStat
         label="Pipeline value"
-        value={formatINR(stats.pipeline)}
-        compactValue={compactINR(stats.pipeline)}
+        value={formatINR(stats.pipelineValue)}
+        compactValue={compactINR(stats.pipelineValue)}
         hue="gold"
         icon={<BanknoteIcon className="size-4" />}
         sub="Open (excl. won/lost)"

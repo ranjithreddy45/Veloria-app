@@ -21,6 +21,7 @@ import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import { notify } from "@/lib/notify";
 import { processEmailForTracking } from "@/lib/email-tracking";
 import { guardLeadStatusChange } from "@/lib/crm/lead-status";
+import { tryRecordLeadChange } from "@/lib/crm/lead-history";
 
 // ============================================================
 // Types
@@ -419,6 +420,13 @@ async function handleUpdateStatus(
       where: { id: ctx.leadId },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       data: { status: newStatus as any, ...guard.stamps },
+    });
+    // The automation did this, not whoever happened to trigger it.
+    await tryRecordLeadChange(prisma, {
+      leadId: ctx.leadId,
+      before: { status: guard.from },
+      after: { status: newStatus },
+      via: "automation",
     });
     return { ok: true, details: `Lead ${ctx.leadId} → ${newStatus}` };
   }

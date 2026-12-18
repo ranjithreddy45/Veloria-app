@@ -98,7 +98,7 @@ describe("lead list and lead access for a CRM", () => {
   it("keeps the other filters", () => {
     const r = buildLeadListWhere({ status: "NEW", search: "rao" }, viewer);
     expect(r.where.status).toBe("NEW");
-    expect(r.where.OR).toBeDefined();
+    expect(JSON.stringify(r.where.AND)).toContain("rao");
   });
 
   it("canViewLead: every lead", () => {

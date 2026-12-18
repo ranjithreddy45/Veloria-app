@@ -9,7 +9,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const h = vi.hoisted(() => ({
   db: {
-    deal: { findUnique: vi.fn() },
+    deal: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
+    lead: { findUnique: vi.fn() },
+    pipelineStage: { findUnique: vi.fn() },
     booking: { findUnique: vi.fn() },
     blackoutDate: { findMany: vi.fn() },
     $transaction: vi.fn(),
@@ -19,6 +21,8 @@ const h = vi.hoisted(() => ({
     lead: { update: vi.fn(), findUnique: vi.fn() },
     pipelineStage: { findFirst: vi.fn() },
     deal: { update: vi.fn() },
+    user: { findMany: vi.fn() },
+    leadHistory: { createMany: vi.fn() },
   },
   releaseForSlot: vi.fn(),
 }));
@@ -32,7 +36,7 @@ vi.mock("@/lib/velos/triggers", () => ({ velosOnDealStage: async () => {} }));
 vi.mock("@/lib/lead-scoring", () => ({ calculateLeadScore: () => 0 }));
 vi.mock("@/lib/holds/release-lapsed-holds", () => ({ releaseLapsedHoldsForSlot: h.releaseForSlot }));
 
-import { convertDealToBooking } from "./pipeline.actions";
+import { convertDealToBooking, createDeal } from "./pipeline.actions";
 
 const DAY = new Date("2030-01-20T00:00:00.000Z");
 const NEXT_DAY = new Date("2030-01-21T00:00:00.000Z");
@@ -65,9 +69,11 @@ beforeEach(() => {
   // convertDealToBooking now reads the lead first: the booking it is creating
   // supplies the booking value that Won requires, and the once-only Won/
   // Qualified timestamps reported to Google Ads.
-  h.tx.lead.findUnique.mockResolvedValue({ bookingValue: null, qualifiedAt: null, wonAt: null });
+  h.tx.lead.findUnique.mockResolvedValue({ status: "NEGOTIATION", bookingValue: null, qualifiedAt: null, wonAt: null });
   h.tx.pipelineStage.findFirst.mockResolvedValue({ id: "stage-won" });
   h.tx.deal.update.mockResolvedValue({});
+  h.tx.user.findMany.mockResolvedValue([{ id: "rep-1", name: "Meera", email: "m@x.in" }]);
+  h.tx.leadHistory.createMany.mockResolvedValue({ count: 1 });
   h.releaseForSlot.mockResolvedValue(0);
 });
 
@@ -88,6 +94,10 @@ describe("convertDealToBooking and the shared slot rules", () => {
     // HOLD, not CONFIRMED: a converted deal holds the slot and confirms itself
     // once the 20% advance lands, like every other booking path.
     expect(h.tx.booking.create.mock.calls[0][0].data).toMatchObject({ date: DAY, timeSlot: "EVENING", status: "HOLD" });
+    // The lead became Won with the booking: recorded in the same transaction.
+    expect(h.tx.leadHistory.createMany.mock.calls[0][0].data).toEqual([
+      expect.objectContaining({ leadId: "lead-1", field: "STATUS", fromValue: "NEGOTIATION", toValue: "WON", actorId: "rep-1", actorName: "Meera", via: "deal_booking" }),
+    ]);
   });
 
   it("refuses a blackout stored on that day, before releasing or booking anything", async () => {
@@ -119,5 +129,31 @@ describe("convertDealToBooking and the shared slot rules", () => {
   it("rejects an unknown time slot before touching the calendar", async () => {
     expect(await convertDealToBooking({ ...INPUT, timeSlot: "NIGHT" })).toEqual({ success: false, error: "Invalid time slot" });
     expect(h.db.blackoutDate.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("createDeal and the lead's history", () => {
+  const facts = { eventDate: new Date("2030-01-20"), guestCount: 300, eventType: "WEDDING", bookingValue: null, qualifiedAt: null, wonAt: null };
+  beforeEach(() => {
+    h.db.lead.findUnique.mockResolvedValue({ id: "lead-1", status: "NEW", deal: null });
+    h.db.pipelineStage.findUnique.mockResolvedValue({ id: "stage-open" });
+    h.db.deal.findFirst.mockResolvedValue(null);
+    h.db.deal.create.mockResolvedValue({ id: "deal-1", value: 0 });
+  });
+  const input = { title: "Rao", leadId: "lead-1", stageId: "stage-open", value: 0 };
+
+  it("records the status read inside the transaction, not the one read before it", async () => {
+    h.tx.lead.findUnique.mockResolvedValue({ ...facts, status: "CONTACTED" });
+    expect((await createDeal(input)).success).toBe(true);
+    expect(h.tx.leadHistory.createMany.mock.calls[0][0].data).toEqual([
+      expect.objectContaining({ leadId: "lead-1", field: "STATUS", fromValue: "CONTACTED", toValue: "QUALIFIED", via: "pipeline" }),
+    ]);
+  });
+
+  it("still creates the deal, and changes no status, when the facts are missing", async () => {
+    h.tx.lead.findUnique.mockResolvedValue({ ...facts, eventDate: null, status: "NEW" });
+    expect((await createDeal(input)).success).toBe(true);
+    expect(h.tx.lead.update).not.toHaveBeenCalled();
+    expect(h.tx.leadHistory.createMany).not.toHaveBeenCalled();
   });
 });

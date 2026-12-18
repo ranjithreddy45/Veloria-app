@@ -22,6 +22,7 @@ import { notify } from "@/lib/notify";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import { formatWhatsAppFailure } from "@/lib/whatsapp/failure-reason";
 import { evaluateAssignmentRules } from "@/lib/assignment/evaluate";
+import { tryRecordLeadChange } from "@/lib/crm/lead-history";
 import { buildAiFirstResponse } from "@/lib/ai/first-response-message";
 import { plannerSlotToEnum, SLOT_LABEL, type TimeSlotEnum } from "@/lib/sales/slot";
 import { slotLikelyFree } from "@/lib/sales/slot-availability-internal";
@@ -161,6 +162,7 @@ export async function runSpeedToLead(
           "",
       });
       if (candidate && candidate !== assignedToId) {
+        const previousOwnerId = assignedToId;
         assignedToId = candidate;
         // Capture which active LEAD rule produced the assignment (audit only).
         try {
@@ -184,7 +186,13 @@ export async function runSpeedToLead(
         try {
           await prisma.lead.update({
             where: { id: lead.id },
-            data: { assignedToId },
+            data: { assignedToId, assignedAt: new Date() },
+          });
+          await tryRecordLeadChange(prisma, {
+            leadId: lead.id,
+            before: { assignedToId: previousOwnerId },
+            after: { assignedToId },
+            via: "assignment_rule",
           });
           // Tell the new owner (app, email, WhatsApp) without delaying the
           // customer's first response below.

@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const db = vi.hoisted(() => {
   const tx = {
-    lead: { updateMany: vi.fn() },
+    lead: { updateMany: vi.fn(), findMany: vi.fn() },
+    user: { findMany: vi.fn(async () => [{ id: "gone", name: "Ravi", email: "r@x" }, { id: "asha", name: "Asha", email: "a@x" }]) },
+    leadHistory: { createMany: vi.fn() },
     task: { updateMany: vi.fn() },
     deal: { updateMany: vi.fn() },
   };
@@ -47,7 +49,10 @@ describe("reassignStrandedLeads", () => {
 
     const leadWhere = db.tx.lead.updateMany.mock.calls[0][0];
     expect(leadWhere.where.assignedToId).toEqual({ in: ["gone"] }); // guarded
-    expect(leadWhere.data).toEqual({ assignedToId: "asha" });
+    expect(leadWhere.data).toEqual({ assignedToId: "asha", assignedAt: expect.any(Date) });
+    const rows = db.tx.leadHistory.createMany.mock.calls[0][0].data;
+    expect(rows.map((r: { leadId: string }) => r.leadId)).toEqual(["l1", "l2", "l3"]);
+    expect(rows[0]).toMatchObject({ field: "OWNER", fromValue: "gone", fromLabel: "Ravi", toValue: "asha", toLabel: "Asha", actorId: "head", via: "stranded_leads" });
     expect(db.tx.task.updateMany.mock.calls[0][0]).toMatchObject({
       where: { assigneeId: { in: ["gone"] }, status: { not: "DONE" } },
       data: { assigneeId: "asha" },
@@ -90,6 +95,14 @@ describe("reassignStrandedLeads", () => {
     const res = await reassignStrandedLeads({ fromUserIds: ["gone"], mode: "person", toUserId: "asha", actorId: "head" });
     expect(res).toMatchObject({ moved: 2, skipped: 1 });
     expect(m.notify.mock.calls[0][0].leadIds).toEqual(["l1", "l3"]);
+  });
+
+  it("records only the leads that really moved when one is taken during the write", async () => {
+    db.tx.lead.updateMany.mockResolvedValue({ count: 2 });
+    db.tx.lead.findMany.mockResolvedValue([{ id: "l1" }, { id: "l3" }]);
+    await reassignStrandedLeads({ fromUserIds: ["gone"], mode: "person", toUserId: "asha", actorId: "head" });
+    const rows = db.tx.leadHistory.createMany.mock.calls[0][0].data;
+    expect(rows.map((r: { leadId: string }) => r.leadId)).toEqual(["l1", "l3"]);
   });
 });
 

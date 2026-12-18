@@ -12,6 +12,7 @@
 import { captureLeadFromExternal } from "@/lib/lead-capture";
 import { parseGuestBand } from "@/lib/crm/guest-band";
 import { prisma } from "@/lib/prisma";
+import { tryRecordLeadChange } from "@/lib/crm/lead-history";
 
 import {
   describeMetaLead,
@@ -214,9 +215,20 @@ export async function processMetaLeadPayload(
   // given a separate capture path, so the contact de-duplication above still
   // applies; it stays readable on MetaLeadCapture.isTest and in the note.
   if (leadId && mapped.isTest) {
-    await prisma.lead
-      .update({ where: { id: leadId }, data: { assignedToId: null } })
-      .catch((e) => console.error("[MetaLeads] could not unassign", leadId, e));
+    try {
+      const before = await prisma.lead
+        .findUnique({ where: { id: leadId }, select: { assignedToId: true } })
+        .catch(() => null);
+      await prisma.lead.update({ where: { id: leadId }, data: { assignedToId: null, assignedAt: null } });
+      await tryRecordLeadChange(prisma, {
+        leadId,
+        before: { assignedToId: before?.assignedToId },
+        after: { assignedToId: null },
+        via: "meta_test_lead",
+      });
+    } catch (e) {
+      console.error("[MetaLeads] could not unassign", leadId, e);
+    }
   }
 
   await recordCapture(metaLeadId, leadId, payload, formName, mapped, null);

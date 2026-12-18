@@ -36,7 +36,7 @@ async function syncLeadFromQuotation(
     const FUNNEL_ORDER = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON"];
     const cur = lead ? FUNNEL_ORDER.indexOf(lead.status) : -1;
     if (cur >= 0 && cur < FUNNEL_ORDER.indexOf("PROPOSAL_SENT")) {
-      await updateLeadStatus(leadId, "PROPOSAL_SENT" as never);
+      await updateLeadStatus(leadId, "PROPOSAL_SENT" as never, undefined, "quotation");
     }
   } catch (e) {
     console.error("[QUOTE_LEAD_SYNC_ERROR]", e);

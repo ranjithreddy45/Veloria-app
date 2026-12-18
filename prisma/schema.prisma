@@ -757,6 +757,9 @@ model Lead {
   areaSource        String?
   preferredVenue    Venue?             @relation("LeadPreferredVenue", fields: [preferredVenueId], references: [id])
   assignedToId      String?
+  /// When the CURRENT owner got this lead. Null when nobody owns it, and null on
+  /// leads assigned before this column shipped: the date is never guessed.
+  assignedAt        DateTime?
   assignedTo        User?              @relation("AssignedTo", fields: [assignedToId], references: [id])
   createdById       String
   createdBy         User               @relation("CreatedBy", fields: [createdById], references: [id])
@@ -836,6 +839,29 @@ model Lead {
   // marketing touch it arrived through. Relations only — no columns on Lead.
   externalRefs LeadExternalRef[]
   touches      LeadTouch[]
+}
+
+/// Every change of a lead's status or owner: from, to, who and when. Written
+/// only through src/lib/crm/lead-history.ts (a guard test checks that).
+///
+/// APPEND-ONLY: no code may update or delete these rows. leadId is a plain
+/// reference, not a relation, so purging or merging a lead is never blocked and
+/// the history outlives the lead.
+model LeadHistory {
+  id        String   @id @default(cuid())
+  leadId    String
+  field     String // "STATUS" | "OWNER"
+  fromValue String? // status key or user id; null = no owner
+  toValue   String?
+  fromLabel String? // the owner's name as it was at the time (OWNER rows only)
+  toLabel   String?
+  actorId   String? // who did it; null = the system
+  actorName String? // their name as it was at the time
+  via       String // short path key: "lead_page", "bulk", "pipeline", "import", ...
+  createdAt DateTime @default(now())
+
+  @@index([leadId, createdAt])
+  @@index([field, createdAt])
 }
 
 // ============================================================

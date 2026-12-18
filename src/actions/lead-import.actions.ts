@@ -10,6 +10,7 @@ import { coarseContactWhere, matchesContactKey } from "@/lib/dedup";
 import { revalidatePath } from "next/cache";
 import { INTERNAL_ROLES } from "@/lib/roles";
 import { teamForEventType } from "@/lib/crm/sales-team";
+import { tryRecordLeadChanges, type LeadChange } from "@/lib/crm/lead-history";
 import {
   stampsForStatus,
   validateLeadStatusChange,
@@ -158,6 +159,7 @@ export async function importSalesLeads(
       skipped: [],
     };
 
+    const ownersGiven: LeadChange[] = [];
     await prisma.$transaction(
       async (tx) => {
         if (opts.replaceExisting) {
@@ -250,12 +252,14 @@ export async function importSalesLeads(
           const status = allowed ? mapped : "CONTACTED";
           const stamps = stampsForStatus(status, {}, enquiry ?? new Date());
 
-          await tx.lead.create({
+          const placement = scopedImportPlacement(resolveOwner(r.owner), resolveVenue(r.hall));
+          const imported = await tx.lead.create({
             data: {
               title,
               contactId,
               createdById: userId,
-              ...scopedImportPlacement(resolveOwner(r.owner), resolveVenue(r.hall)),
+              ...placement,
+              ...(placement.assignedToId ? { assignedAt: new Date() } : {}),
               status: status as never,
               ...stamps,
               ...(status === "WON" && importedValue ? { bookingValue: importedValue } : {}),
@@ -271,10 +275,21 @@ export async function importSalesLeads(
             },
           });
           summary.imported++;
+          ownersGiven.push({
+            leadId: imported.id,
+            before: { assignedToId: null },
+            after: { assignedToId: placement.assignedToId },
+          });
         }
       },
       { timeout: 30000 }
     );
+    // After the commit, not inside it: an error there would undo the whole import.
+    await tryRecordLeadChanges(prisma, ownersGiven, {
+      via: "import",
+      actorId: userId,
+      actorName: session.user.name,
+    });
 
     revalidatePath("/leads");
     revalidatePath("/contacts");
