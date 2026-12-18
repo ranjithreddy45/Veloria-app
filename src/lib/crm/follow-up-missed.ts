@@ -296,7 +296,11 @@ export async function sendMissedFollowUpAlerts(now: Date = new Date()): Promise<
 
   let headsNotified = 0;
   if (toEscalate.length && process.env.FOLLOW_UP_ESCALATION !== "off") {
-    headsNotified = await alertHeads(toEscalate, emailOn);
+    // Its own switch, so the heads' WhatsApp can be on or off without touching
+    // the rep's. The same three values in the same order, so one approved
+    // template can serve both.
+    const headTemplate = process.env.FOLLOW_UP_ESCALATED_WHATSAPP_TEMPLATE?.trim();
+    headsNotified = await alertHeads(toEscalate, emailOn, headTemplate);
   }
   return { checked: rows.length, repAlerts, escalated: toEscalate.length, headsNotified };
 }
@@ -358,25 +362,26 @@ function outcome(r: PromiseSettledResult<unknown>): string {
   return v && v.success === false ? "failed" : "ok";
 }
 
-async function alertHeads(leads: MissedLead[], emailOn: boolean): Promise<number> {
+async function alertHeads(leads: MissedLead[], emailOn: boolean, template?: string): Promise<number> {
   const heads = await prisma.user.findMany({
     where: { isActive: true, role: "SALES_HEAD" },
-    select: { id: true, email: true },
+    select: { id: true, email: true, name: true, phone: true },
   });
   let n = 0;
   for (const h of heads) {
     const mine = leads.filter((l) => l.owner.id !== h.id);
     if (!mine.length) continue;
     n++;
-    await Promise.allSettled([
+    const list = mine
+      .slice(0, 5)
+      .map((l) => `${pushName(l.name)} (${l.owner.name ?? "no owner"}, due ${formatFollowUp(l.followUp)})`)
+      .join(" · ") + (mine.length > 5 ? ` and ${mine.length - 5} more` : "");
+    const results = await Promise.allSettled([
       notifyAwait({
         userId: h.id,
         type: "TASK_OVERDUE",
         title: mine.length === 1 ? `Follow-up 3h overdue: ${pushName(mine[0].name)}` : `${mine.length} follow-ups 3h overdue`,
-        message: mine
-          .slice(0, 5)
-          .map((l) => `${pushName(l.name)} (${l.owner.name ?? "no owner"}, due ${formatFollowUp(l.followUp)})`)
-          .join(" · ") + (mine.length > 5 ? ` and ${mine.length - 5} more` : ""),
+        message: list,
         actionUrl: mine.length === 1 ? `/leads/${mine[0].id}` : "/leads/followups",
         metadata: { kind: "FOLLOW_UP_ESCALATED", leadIds: mine.map((l) => l.id) },
       }),
@@ -387,7 +392,22 @@ async function alertHeads(leads: MissedLead[], emailOn: boolean): Promise<number
             html: headEmailHtml(mine),
           })
         : Promise.resolve(null),
+      template && h.phone?.trim()
+        ? sendWhatsApp({
+            to: canonicalPhone(h.phone),
+            template,
+            language: process.env.FOLLOW_UP_MISSED_WHATSAPP_LANG?.trim() || "en",
+            // Positional {{1}}..{{3}}, as for the rep: first name, the leads
+            // (here with each owner's name), the link.
+            params: {
+              "1": waParam((h.name ?? "").split(/\s+/)[0] || "there", 40),
+              "2": waParam(list, 400),
+              "3": mine.length === 1 ? appUrl(`/leads/${mine[0].id}`) : appUrl("/leads/followups"),
+            },
+          })
+        : Promise.resolve(null),
     ]);
+    console.log("[FOLLOW_UP_ESCALATED]", { headId: h.id, leads: mine.length, channels: results.map(outcome) });
   }
   return n;
 }

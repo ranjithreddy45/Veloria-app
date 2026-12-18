@@ -13,6 +13,7 @@
 import { prisma } from "@/lib/prisma";
 
 import { runMetaBackfill, type BackfillSummary } from "./backfill";
+import { getMetaCredentials } from "./graph";
 
 export const BACKFILL_LANE = "meta-backfill";
 const MIN_GAP_MS = 15 * 60 * 1000;
@@ -30,6 +31,15 @@ export async function maybeRunMetaBackfill(
         return { skipped: true, nextDueInMinutes: Math.ceil((MIN_GAP_MS - elapsed) / 60000) };
       }
     }
+  }
+
+  // Nothing to poll with until a page token is saved. Running anyway wrote a
+  // FAILURE row every 15 minutes, about ninety a day, which filled the System
+  // Health page and pushed the real lanes off it. A forced run (an admin asking
+  // for it by hand) still goes through and reports the missing token.
+  if (!options?.force) {
+    const creds = await getMetaCredentials().catch(() => null);
+    if (creds && !creds.pageAccessToken) return { skipped: true, nextDueInMinutes: 15 };
   }
 
   const started = Date.now();
