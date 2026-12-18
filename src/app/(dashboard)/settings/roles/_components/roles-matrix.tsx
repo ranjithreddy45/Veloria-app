@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { setRolePermission } from "@/actions/rbac.actions";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 const ROLE_LABEL: Record<string, string> = {
   CUSTOMER_RELATIONSHIP_MANAGER: "Relationship Mgr",
@@ -49,7 +50,7 @@ export function RolesPermissionsMatrix({
     return m;
   });
   const [pending, setPending] = React.useState<string | null>(null);
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useRememberedState("roles-matrix:query", "");
   const [collapsed, setCollapsed] = React.useState<Set<string>>(new Set());
 
   // Group permissions by category.

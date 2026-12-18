@@ -3,7 +3,8 @@
 import * as React from "react";
 import { UsersIcon, BuildingIcon, TrophyIcon, UserIcon, ClipboardCheckIcon } from "lucide-react";
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import {
   type TeamMemberPerformance,
   type VenuePerformanceData,
@@ -40,7 +41,12 @@ export function PerformanceDashboard({
   teamMembers,
 }: PerformanceDashboardProps) {
   return (
-    <Tabs defaultValue="team" className="space-y-6">
+    <RememberedTabs
+      name="performance-dashboard:tab"
+      values={["team", "accountability", "venues", "leaderboard", "individual"]}
+      defaultValue="team"
+      className="space-y-6"
+    >
       <TabsList>
         <TabsTrigger value="team" className="gap-1.5">
           <UsersIcon className="size-4" />
@@ -83,6 +89,6 @@ export function PerformanceDashboard({
       <TabsContent value="individual">
         <IndividualPerformance teamMembers={teamMembers} />
       </TabsContent>
-    </Tabs>
+    </RememberedTabs>
   );
 }

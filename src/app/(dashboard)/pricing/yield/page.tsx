@@ -8,7 +8,8 @@ import { getVenues } from "@/actions/booking.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { YieldRulesTable } from "./_components/yield-rules-table";
 import { DemandSignalsTable } from "./_components/demand-signals-table";
 import { PriceSimulator } from "./_components/price-simulator";
@@ -67,7 +68,7 @@ export default async function YieldPricingPage() {
 
       <PriceSimulator venues={venues} />
 
-      <Tabs defaultValue="rules">
+      <RememberedTabs name="yield-pricing:tab" defaultValue="rules" values={["rules", "signals"]}>
         <TabsList>
           <TabsTrigger value="rules">Yield Rules ({rules.length})</TabsTrigger>
           <TabsTrigger value="signals">
@@ -82,7 +83,7 @@ export default async function YieldPricingPage() {
         <TabsContent value="signals" className="mt-4">
           <DemandSignalsTable data={signals} venues={venues} />
         </TabsContent>
-      </Tabs>
+      </RememberedTabs>
     </div>
   );
 }

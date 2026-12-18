@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { formatINR } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
@@ -41,7 +42,9 @@ interface PackagesCatalogProps {
 const ALL = "__all__";
 
 export function PackagesCatalog({ packages }: PackagesCatalogProps) {
-  const [eventType, setEventType] = React.useState<string>(ALL);
+  const [eventType, setEventType] = useRememberedState<string>("packages-catalog:event-type", ALL, {
+    accept: (v) => v === ALL || packages.some((p) => p.eventType === v),
+  });
 
   // Distinct event types (the natural catalog "category").
   const categories = React.useMemo(() => {

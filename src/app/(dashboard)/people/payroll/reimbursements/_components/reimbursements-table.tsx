@@ -13,6 +13,7 @@ import {
 import { ClaimDecisionDialog, type ClaimDecisionMode, type ClaimDecisionTarget } from "@/components/hr/claim-decision-dialog";
 import { ClaimTrailDialog } from "@/components/hr/claim-trail-dialog";
 import { CLAIM_STATUS_HUE, CLAIM_STATUS_LABEL } from "@/lib/hr/claim-labels";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import type { listReimbursements } from "@/actions/hr-reimbursement.actions";
 
 /** Row shape returned by listReimbursements(). */
@@ -39,7 +40,9 @@ const payRunLabel = (r: ReimbursementRow) =>
   r.payFy && r.payMonth ? `${MONTH_LABEL[r.payMonth] ?? r.payMonth} · FY ${r.payFy}` : "—";
 
 export function ReimbursementsTable({ rows }: { rows: ReimbursementRow[] }) {
-  const [filter, setFilter] = React.useState("ALL");
+  const [filter, setFilter] = useRememberedState("reimbursements-table:status", "ALL", {
+    accept: (v) => FILTERS.some((f) => f.v === v),
+  });
   const [target, setTarget] = React.useState<ClaimDecisionTarget | null>(null);
   const [mode, setMode] = React.useState<ClaimDecisionMode | null>(null);
   const [trailId, setTrailId] = React.useState<string | null>(null);

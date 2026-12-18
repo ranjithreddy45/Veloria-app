@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { Search, MessageCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -8,6 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNow } from "date-fns";
 import type { ConversationSummary } from "@/actions/whatsapp.actions";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Conversation List — Left panel of the WhatsApp inbox (Weflux-style).
@@ -54,8 +54,10 @@ export function ConversationList({
   selectedContactId,
   onSelect,
 }: ConversationListProps) {
-  const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<Tab>("all");
+  const [search, setSearch] = useRememberedState("conversation-list:search", "");
+  const [tab, setTab] = useRememberedState<Tab>("conversation-list:tab", "all", {
+    accept: (v) => v === "all" || v === "unreplied",
+  });
 
   // "Unreplied" = the customer sent the last message (mirrors Weflux's tab).
   const unrepliedCount = conversations.filter((c) => c.lastDirection === "INBOUND").length;

@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Types
@@ -115,11 +116,19 @@ export function ActivityLogList({
 }: ActivityLogListProps) {
   const [logs, setLogs] = React.useState<ActivityLog[]>(initialLogs);
   const [pagination, setPagination] = React.useState<Pagination | null>(initialPagination);
-  const [entityFilter, setEntityFilter] = React.useState<string>("all");
-  const [userFilter, setUserFilter] = React.useState<string>("all");
+  const [entityFilter, setEntityFilter] = useRememberedState<string>("activity-log-list:entity", "all", {
+    accept: (v) => v === "all" || ENTITY_TYPES.includes(v),
+  });
+  const [userFilter, setUserFilter] = useRememberedState<string>("activity-log-list:user", "all", {
+    accept: (v) => v === "all" || users.some((u) => u.id === v),
+  });
   const [isLoading, setIsLoading] = React.useState(false);
 
+  // Only the newest request may paint, so the rows always match the dropdowns
+  // (remembered filters are put back just after the first, unfiltered request).
+  const latestFetch = React.useRef(0);
   async function fetchLogs(page: number = 1) {
+    const request = ++latestFetch.current;
     setIsLoading(true);
     try {
       const result = await getActivityLogs({
@@ -128,12 +137,13 @@ export function ActivityLogList({
         entityType: entityFilter !== "all" ? entityFilter : undefined,
         userId: userFilter !== "all" ? userFilter : undefined,
       });
+      if (request !== latestFetch.current) return;
       if (result.success) {
         setLogs(result.data.logs);
         setPagination(result.data.pagination);
       }
     } finally {
-      setIsLoading(false);
+      if (request === latestFetch.current) setIsLoading(false);
     }
   }
 

@@ -35,6 +35,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { cn, formatINR } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { FLAG_LABEL, type DataStatus, type EventProfitabilityRow } from "@/lib/finance/event-profitability";
 import type {
@@ -193,8 +194,16 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
     return "custom";
   }, [filters.from, filters.to]);
 
-  const [sortKey, setSortKey] = React.useState<SortKey>("date");
-  const [sortDir, setSortDir] = React.useState<SortDir>("asc");
+  const [sortKey, setSortKey] = useRememberedState<SortKey>("event-profitability:sort-key", "date", {
+    accept: (v) =>
+      ([
+        "eventName", "date", "venueName", "customer", "invoiced", "collected",
+        "vendorPaid", "otherPaid", "staffCost", "grossMargin", "marginPct",
+      ] as string[]).includes(v),
+  });
+  const [sortDir, setSortDir] = useRememberedState<SortDir>("event-profitability:sort-dir", "asc", {
+    accept: (v) => v === "asc" || v === "desc",
+  });
   const toggleSort = (k: SortKey) => {
     if (k === sortKey) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
     else {

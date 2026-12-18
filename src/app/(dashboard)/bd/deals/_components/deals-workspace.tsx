@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { LayoutGrid, List as ListIcon, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { DealBoard, type AcqDealCard } from "./deal-board";
 import { DealList } from "./deal-list";
 
@@ -14,8 +15,10 @@ import { DealList } from "./deal-list";
 // ============================================================
 
 export function DealsWorkspace({ deals }: { deals: AcqDealCard[] }) {
-  const [view, setView] = useState<"board" | "list">("board");
-  const [query, setQuery] = useState("");
+  const [view, setView] = useRememberedState<"board" | "list">("deals-workspace:view", "board", {
+    accept: (v) => v === "board" || v === "list",
+  });
+  const [query, setQuery] = useRememberedState("deals-workspace:search", "");
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

@@ -15,7 +15,8 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 import {
@@ -52,7 +53,7 @@ export function DocumentsHome({
   expiring: ExpiringDoc[]; canWrite: boolean; canAdmin: boolean; totalActive: number;
 }) {
   return (
-    <Tabs defaultValue="org">
+    <RememberedTabs name="documents-home:tab" defaultValue="org" values={["org", "expiring", "templates"]}>
       <TabsList className={TAB_LIST_SCROLL}>
         <TabsTrigger value="org">Org documents</TabsTrigger>
         <TabsTrigger value="expiring">
@@ -107,7 +108,7 @@ export function DocumentsHome({
           </div>
         )}
       </TabsContent>
-    </Tabs>
+    </RememberedTabs>
   );
 }
 

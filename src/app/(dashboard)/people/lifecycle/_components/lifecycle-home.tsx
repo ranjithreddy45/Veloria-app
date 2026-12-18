@@ -13,7 +13,8 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
@@ -32,7 +33,7 @@ export function LifecycleHome({
   joining: Journey[]; exits: Journey[]; employees: EmpLite[];
 }) {
   return (
-    <Tabs defaultValue="joining">
+    <RememberedTabs name="lifecycle-home:tab" defaultValue="joining" values={["joining", "exits"]}>
       <TabsList className={TAB_LIST_SCROLL}>
         <TabsTrigger value="joining" className="gap-1.5"><PlaneLanding className="size-3.5" /> Joining ({joining.filter((j) => j.status === "IN_PROGRESS").length})</TabsTrigger>
         <TabsTrigger value="exits" className="gap-1.5"><PlaneTakeoff className="size-3.5" /> Exits ({exits.filter((j) => j.status === "IN_PROGRESS").length})</TabsTrigger>
@@ -47,7 +48,7 @@ export function LifecycleHome({
         <div className="flex justify-end"><StartOffboardingDialog employees={employees} /></div>
         <JourneyList journeys={exits} emptyText="No one is on notice — that’s a good thing." />
       </TabsContent>
-    </Tabs>
+    </RememberedTabs>
   );
 }
 

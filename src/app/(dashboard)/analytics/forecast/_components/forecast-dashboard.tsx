@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { ForecastChart } from "./forecast-chart";
 import { DemandHeatmap } from "./demand-heatmap";
 import { ForecastTable } from "./forecast-table";
@@ -79,30 +80,40 @@ export function ForecastDashboard({
   currentYear,
 }: ForecastDashboardProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = React.useState("forecast");
-  const [selectedVenueId, setSelectedVenueId] = React.useState<string>("all");
+  const [activeTab, setActiveTab] = useRememberedState<string>("forecast-dashboard:tab", "forecast", {
+    accept: (v) => v === "forecast" || v === "heatmap",
+  });
+  const [selectedVenueId, setSelectedVenueId] = useRememberedState<string>("forecast-dashboard:venue", "all", {
+    // A venue that is no longer offered falls back to "All Venues".
+    accept: (id) => id === "all" || venues.some((venue) => venue.id === id),
+  });
   const [predictions, setPredictions] = React.useState<ForecastPrediction[]>(
     []
   );
   const [isGenerating, setIsGenerating] = React.useState(false);
 
   // Generate AI forecast predictions on mount and when venue changes
+  // Only the newest request may paint, so the predictions always belong to
+  // the venue in the dropdown.
+  const latestForecast = React.useRef(0);
   const handleGenerateAI = React.useCallback(async () => {
+    const request = ++latestForecast.current;
     setIsGenerating(true);
     try {
       const result = await getAIDemandForecast({
         venueId: selectedVenueId === "all" ? undefined : selectedVenueId,
         months: 6,
       });
+      if (request !== latestForecast.current) return;
       if (result.success) {
         setPredictions(result.data);
       } else {
         toast.error(result.error);
       }
     } catch {
-      toast.error("Failed to generate AI predictions");
+      if (request === latestForecast.current) toast.error("Failed to generate AI predictions");
     } finally {
-      setIsGenerating(false);
+      if (request === latestForecast.current) setIsGenerating(false);
     }
   }, [selectedVenueId]);
 

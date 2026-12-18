@@ -32,6 +32,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { enrollAccountReengage } from "@/actions/corporate-account.actions";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { CORPORATE_TIER_COLORS } from "./tier-colors";
 
 // ============================================================
@@ -76,9 +77,11 @@ function inr(n: number) {
 
 export function AccountWorklist({ rows }: AccountWorklistProps) {
   const router = useRouter();
-  const [search, setSearch] = React.useState("");
-  const [tier, setTier] = React.useState<string>("ALL");
-  const [dueOnly, setDueOnly] = React.useState(false);
+  const [search, setSearch] = useRememberedState("account-worklist:search", "");
+  const [tier, setTier] = useRememberedState<string>("account-worklist:tier", "ALL", {
+    accept: (v) => (TIERS as readonly string[]).includes(v),
+  });
+  const [dueOnly, setDueOnly] = useRememberedState("account-worklist:due-only", false);
   const [enrolling, setEnrolling] = React.useState<string | null>(null);
 
   const filtered = React.useMemo(() => {

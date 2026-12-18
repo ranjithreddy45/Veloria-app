@@ -11,7 +11,8 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 import { createTicket, seedHelpdeskCategories } from "@/actions/hr-helpdesk.actions";
@@ -32,7 +33,7 @@ export function HelpdeskHome({
   categories: Cat[]; articles: Article[]; canAdmin: boolean;
 }) {
   return (
-    <Tabs defaultValue="mine">
+    <RememberedTabs name="helpdesk-home:tab" defaultValue="mine" values={isAgent ? ["mine", "queue", "kb"] : ["mine", "kb"]}>
       <TabsList className={TAB_LIST_SCROLL}>
         <TabsTrigger value="mine" className="gap-1.5"><LifeBuoy className="size-3.5" /> My tickets</TabsTrigger>
         {isAgent && <TabsTrigger value="queue" className="gap-1.5"><Headphones className="size-3.5" /> Agent queue{queue.length ? ` (${queue.length})` : ""}</TabsTrigger>}
@@ -78,7 +79,7 @@ export function HelpdeskHome({
           </div>
         )}
       </TabsContent>
-    </Tabs>
+    </RememberedTabs>
   );
 }
 

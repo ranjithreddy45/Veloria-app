@@ -18,6 +18,7 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { formatDate } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Offer statuses → hue (mirrors RecOfferStatus).
@@ -61,7 +62,7 @@ const inrFmt = new Intl.NumberFormat("en-IN", {
 });
 
 export function OffersTable({ offers }: { offers: OfferRow[] }) {
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useRememberedState("offers-table:search", "");
 
   const visible = React.useMemo(() => {
     const q = query.trim().toLowerCase();

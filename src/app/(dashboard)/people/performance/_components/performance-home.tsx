@@ -14,7 +14,8 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 import {
@@ -41,7 +42,7 @@ export function PerformanceHome({
   const ratingMax = cycle?.ratingMax ?? 5;
 
   return (
-    <Tabs defaultValue="mine">
+    <RememberedTabs name="performance-home:tab" defaultValue="mine" values={canAdmin ? ["mine", "team", "cycles"] : ["mine", "team"]}>
       <TabsList className={TAB_LIST_SCROLL}>
         <TabsTrigger value="mine" className="gap-1.5"><Target className="size-3.5" /> My appraisal</TabsTrigger>
         <TabsTrigger value="team" className="gap-1.5"><Users className="size-3.5" /> Team reviews{reviewQueue.filter((r) => !r.reviewed).length ? ` (${reviewQueue.filter((r) => !r.reviewed).length})` : ""}</TabsTrigger>
@@ -120,7 +121,7 @@ export function PerformanceHome({
           )}
         </TabsContent>
       )}
-    </Tabs>
+    </RememberedTabs>
   );
 }
 

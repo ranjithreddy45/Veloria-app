@@ -69,6 +69,7 @@ import { ReassignOwnerPopover } from "./reassign-owner-popover";
 import { acqCan } from "@/lib/acq/rbac";
 import { BD_PIPELINE_STAGES, bdStageMeta } from "@/lib/bd/pipeline";
 import { cn } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Types
@@ -357,7 +358,7 @@ export function LeadInbox({
   particulars,
   dueFollowup = false,
 }: LeadInboxProps) {
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useRememberedState("lead-inbox:search", "");
   // Inline owner changes in the table — manager-only (server re-checks too).
   const canReassign = acqCan(userRole, "lead:reassign");
   const router = useRouter();

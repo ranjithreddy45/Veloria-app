@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatINR } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import {
   getLeaderboard,
   type LeaderboardEntry,
@@ -124,8 +125,13 @@ function getInitials(name: string): string {
 // ============================================================
 
 export function Leaderboard({ initialData }: LeaderboardProps) {
-  const [metric, setMetric] = React.useState<Metric>("revenue");
-  const [period, setPeriod] = React.useState<Period>("month");
+  const [metric, setMetric] = useRememberedState<Metric>("leaderboard:metric", "revenue", {
+    accept: (v) => v === "revenue" || v === "bookings" || v === "leads",
+  });
+  const [period, setPeriod] = useRememberedState<Period>("leaderboard:period", "month", {
+    accept: (v) => v === "month" || v === "quarter" || v === "year",
+    keep: "today",
+  });
   const [data, setData] = React.useState<LeaderboardEntry[]>(initialData);
   const [loading, setLoading] = React.useState(false);
 

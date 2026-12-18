@@ -36,6 +36,7 @@ import {
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { approveVendorBill, cancelVendorBill, updateVendorBill } from "@/actions/vendor-bill.actions";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Types
@@ -328,7 +329,9 @@ function DraftActions({ bill }: { bill: BillRow }) {
 // ============================================================
 
 export function BillsTable({ data }: { data: BillRow[] }) {
-  const [status, setStatus] = React.useState("ALL");
+  const [status, setStatus] = useRememberedState("bills-table:status", "ALL", {
+    accept: (v) => FILTERS.some((f) => f.value === v),
+  });
 
   const rows = React.useMemo(
     () => (status === "ALL" ? data : data.filter((b) => b.effectiveStatus === status)),

@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { createUser, updateUser, toggleUserActive, resetUserPassword } from "@/actions/user.actions";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Types
@@ -141,7 +142,7 @@ export function UsersList({ users }: UsersListProps) {
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editingUser, setEditingUser] = React.useState<UserData | null>(null);
   const [isPending, setIsPending] = React.useState(false);
-  const [search, setSearch] = React.useState("");
+  const [search, setSearch] = useRememberedState("users-list:search", "");
 
   // Reset-password dialog state
   const [resetUser, setResetUser] = React.useState<UserData | null>(null);

@@ -22,6 +22,7 @@ import {
   type SalesSignal,
 } from "@/actions/sales-signals.actions";
 import { cn } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -72,14 +73,23 @@ export function SalesSignalsFeed() {
   const [hasMore, setHasMore] = React.useState(false);
   const [total, setTotal] = React.useState(0);
   const [page, setPage] = React.useState(1);
-  const [activeCategory, setActiveCategory] = React.useState<string | null>(null);
+  const [activeCategory, setActiveCategory] = useRememberedState<string | null>(
+    "sales-signals-feed:category",
+    null,
+    { accept: (v) => v === null || (typeof v === "string" && ALL_CATEGORIES.includes(v)) }
+  );
 
+  // Only the newest request may paint: a remembered category is put back just
+  // after the first, unfiltered request has already been sent.
+  const latestRequest = React.useRef(0);
   const fetchSignals = React.useCallback(
     async (pageNum: number, category: string | null, append = false) => {
+      const request = ++latestRequest.current;
       if (pageNum === 1) setLoading(true);
       else setLoadingMore(true);
 
       const result = await getSalesSignals(category || undefined, pageNum, 30);
+      if (request !== latestRequest.current) return;
 
       if (result.success) {
         if (append) {

@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Download, Wallet, Users, CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { TypeChip } from "./type-chip";
 import { round2, stamp, type BalanceRow, type LeaveTypeLite } from "../_lib/types";
 
@@ -18,7 +19,9 @@ export function BalanceView({
   types: LeaveTypeLite[];
   year: number;
 }) {
-  const [typeFilter, setTypeFilter] = useState<string>("");
+  const [typeFilter, setTypeFilter] = useRememberedState<string>("balance-view:leave-type", "", {
+    accept: (v) => v === "" || types.some((t) => t.id === v),
+  });
 
   const filtered = useMemo(
     () => (typeFilter ? rows.filter((r) => r.leaveTypeId === typeFilter) : rows),

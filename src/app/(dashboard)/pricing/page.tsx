@@ -6,7 +6,8 @@ import { getPricingRules, getRatePlans } from "@/actions/pricing.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { PricingRulesTable } from "./_components/pricing-rules-table";
 import { RatePlansTable } from "./_components/rate-plans-table";
 
@@ -46,7 +47,7 @@ export default async function PricingPage() {
         </Button>
       </PageHeader>
 
-      <Tabs defaultValue="rules">
+      <RememberedTabs name="pricing:tab" defaultValue="rules" values={["rules", "rate-plans"]}>
         <TabsList>
           <TabsTrigger value="rules">
             Pricing Rules ({rules.length})
@@ -63,7 +64,7 @@ export default async function PricingPage() {
         <TabsContent value="rate-plans" className="mt-4">
           <RatePlansTable data={plans} />
         </TabsContent>
-      </Tabs>
+      </RememberedTabs>
     </div>
   );
 }

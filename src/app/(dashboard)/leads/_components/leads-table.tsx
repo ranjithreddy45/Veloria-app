@@ -77,6 +77,7 @@ import { aiScoreAllLeads } from "@/actions/ai.actions";
 import { exportLeads } from "@/actions/export.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { cn } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Types
@@ -1143,7 +1144,9 @@ interface LeadsTableProps {
 export function LeadsTable({ data, statusFiltered = false }: LeadsTableProps) {
   const router = useRouter();
   const perms = useLeadPerms();
-  const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("ALL");
+  const [statusFilter, setStatusFilter] = useRememberedState<StatusFilter>("leads-table:status", "ALL", {
+    accept: (v) => TABS.some((t) => t.id === v),
+  });
   const [selectedRows, setSelectedRows] = React.useState<LeadWithContact[]>([]);
 
   // Order: server rows → "Filter by" facets → status tab → search box.
@@ -1299,7 +1302,7 @@ export function LeadsTable({ data, statusFiltered = false }: LeadsTableProps) {
     } else {
       setStatusFilter("ALL");
     }
-  }, []);
+  }, [setStatusFilter]);
 
   return (
     <div className="space-y-3">

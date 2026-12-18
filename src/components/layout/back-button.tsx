@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isStartingPage, notePopState, parentHref, recordVisit, stepsBack } from "@/lib/nav/back-target";
+import { useRememberedListHref } from "@/components/view-memory/url-filter-memory";
 
 // The header's Back arrow (rules in src/lib/nav/back-target.ts). Hidden on
 // sidebar pages; elsewhere it steps back through the app's own history, or up
@@ -12,6 +13,8 @@ import { isStartingPage, notePopState, parentHref, recordVisit, stepsBack } from
 export function BackButton() {
   const pathname = usePathname();
   const router = useRouter();
+  // "Up to the list" lands on the list as the person last filtered it.
+  const remembered = useRememberedListHref();
 
   React.useEffect(() => {
     const onPop = () => notePopState(window.location.pathname);
@@ -29,7 +32,7 @@ export function BackButton() {
     const steps = stepsBack();
     if (steps === 1) router.back();
     else if (steps > 1) window.history.go(-steps); // skip forms already submitted
-    else router.push(parentHref(pathname));
+    else router.push(remembered(parentHref(pathname)));
   }
 
   return (

@@ -18,7 +18,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import {
   confirmSiteVisit,
   updateSiteVisitStatus,
@@ -73,7 +74,7 @@ export function SiteVisitsBoard({
         </div>
       )}
 
-      <Tabs defaultValue="upcoming">
+      <RememberedTabs name="site-visits-board:tab" defaultValue="upcoming" values={["upcoming", "past"]}>
         <TabsList>
           <TabsTrigger value="upcoming">Upcoming ({initialUpcoming.length})</TabsTrigger>
           <TabsTrigger value="past">Past ({initialPast.length})</TabsTrigger>
@@ -84,7 +85,7 @@ export function SiteVisitsBoard({
         <TabsContent value="past" className="mt-4">
           <VisitList rows={initialPast} assignees={assignees} canManage={canManage} />
         </TabsContent>
-      </Tabs>
+      </RememberedTabs>
     </div>
   );
 }

@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SHIFT_STATUS_COLORS } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
@@ -375,7 +376,9 @@ function ShiftCard({ shift }: { shift: ShiftData }) {
 // ============================================================
 
 export function StaffSchedule({ shifts, staffProfiles }: StaffScheduleProps) {
-  const [filterStaffId, setFilterStaffId] = React.useState<string>("all");
+  const [filterStaffId, setFilterStaffId] = useRememberedState<string>("staff-schedule:staff", "all", {
+    accept: (v) => v === "all" || staffProfiles.some((sp) => sp.id === v),
+  });
 
   // Group shifts by date
   const filteredShifts =

@@ -19,6 +19,7 @@ import {
   type InboxThreadDetail,
   type InboxThreadRow,
 } from "@/actions/concierge-inbox.actions";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Concierge inbox (client): conversation list with filters on the left, the
@@ -102,7 +103,21 @@ export function ConciergeInbox({
   const [threads, setThreads] = React.useState<InboxThreadRow[]>(initial?.threads ?? []);
   const [counts, setCounts] = React.useState<InboxCounts>(initial?.counts ?? EMPTY_COUNTS);
   const [listError, setListError] = React.useState(loadError);
-  const [query, setQuery] = React.useState("");
+  // The inbox seeds its filters once and then runs on its own state. When the
+  // server page comes back with a different filter (remembered filters put
+  // back on arrival, or a link to another view followed while here), follow
+  // it, so the tabs, the list and the address always agree. Toggling inside
+  // the inbox does not re-render the server page, so it never lands here.
+  const [seed, setSeed] = React.useState({ view: initialView, status: initialStatus });
+  if (seed.view !== initialView || seed.status !== initialStatus) {
+    setSeed({ view: initialView, status: initialStatus });
+    setView(initialView);
+    setStatus(initialStatus);
+    setThreads(initial?.threads ?? []);
+    setCounts(initial?.counts ?? EMPTY_COUNTS);
+    setListError(loadError);
+  }
+  const [query, setQuery] = useRememberedState("concierge-inbox:query", "");
   const [selectedId, setSelectedId] = React.useState<string | null>(initialThreadId);
   const [detail, setDetail] = React.useState<InboxThreadDetail | null>(null);
   const [detailError, setDetailError] = React.useState<string | null>(null);

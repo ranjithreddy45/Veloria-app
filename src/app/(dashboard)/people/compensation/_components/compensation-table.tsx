@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { StatusPill } from "@/components/shared/status-pill";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import type { CompensationOverviewRow } from "@/actions/hr-compensation.actions";
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
@@ -14,7 +15,7 @@ function fmtDate(iso: string) {
 }
 
 export function CompensationTable({ rows }: { rows: CompensationOverviewRow[] }) {
-  const [q, setQ] = React.useState("");
+  const [q, setQ] = useRememberedState("compensation-table:q", "");
 
   const filtered = React.useMemo(() => {
     const term = q.trim().toLowerCase();

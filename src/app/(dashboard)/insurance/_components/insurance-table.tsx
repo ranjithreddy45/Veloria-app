@@ -45,6 +45,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { deleteInsurancePolicy, markAsClaimed } from "@/actions/insurance.actions";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { formatINR, formatDate } from "@/lib/utils";
 import {
   INSURANCE_TYPE_LABELS,
@@ -308,8 +309,12 @@ interface InsuranceTableProps {
 }
 
 export function InsuranceTable({ data }: InsuranceTableProps) {
-  const [statusFilter, setStatusFilter] = React.useState<string>("all");
-  const [typeFilter, setTypeFilter] = React.useState<string>("all");
+  const [statusFilter, setStatusFilter] = useRememberedState<string>("insurance-table:status", "all", {
+    accept: (v) => ["all", "ACTIVE", "EXPIRED", "CLAIMED"].includes(v),
+  });
+  const [typeFilter, setTypeFilter] = useRememberedState<string>("insurance-table:type", "all", {
+    accept: (v) => ["all", "EVENT_LIABILITY", "PROPERTY", "CANCELLATION", "WEATHER"].includes(v),
+  });
 
   const filteredData = React.useMemo(() => {
     let result = data;

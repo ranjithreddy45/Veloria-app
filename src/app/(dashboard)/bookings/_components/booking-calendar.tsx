@@ -17,6 +17,7 @@ import {
   getDay,
 } from "date-fns";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -134,8 +135,19 @@ export function BookingCalendar({
   initialLapsedHolds,
 }: BookingCalendarProps) {
   const router = useRouter();
-  const [currentDate, setCurrentDate] = React.useState(
-    new Date(initialYear, initialMonth - 1, 1)
+  // The month on screen is a period, so it is kept for the day only, saved
+  // as "yyyy-MM" (the same month on any clock).
+  const [currentDate, setCurrentDate] = useRememberedState<Date>(
+    "booking-calendar:month",
+    new Date(initialYear, initialMonth - 1, 1),
+    {
+      keep: "today",
+      toStored: (d) => format(d, "yyyy-MM"),
+      fromStored: (raw) => {
+        const m = typeof raw === "string" ? /^(\d{4})-(0[1-9]|1[0-2])$/.exec(raw) : null;
+        return m ? new Date(Number(m[1]), Number(m[2]) - 1, 1) : undefined;
+      },
+    }
   );
   const [bookings, setBookings] = React.useState<CalendarBooking[]>(initialBookings);
   const [allLeads, setLeads] = React.useState<CalendarLead[]>(initialLeads);
@@ -145,8 +157,15 @@ export function BookingCalendar({
   const [blackouts, setBlackouts] = React.useState<BlackoutDateEntry[]>(initialBlackouts);
   const [selectedDay, setSelectedDay] = React.useState<Date | null>(null);
   const [isLoading, setIsLoading] = React.useState(false);
-  const [view, setView] = React.useState<ViewMode>("all");
-  const [venueId, setVenueId] = React.useState<string>("");
+  const [view, setView] = useRememberedState<ViewMode>("booking-calendar:view", "all", {
+    accept: (v) => v === "all" || v === "bookings" || v === "leads",
+  });
+  const [venueId, setVenueId] = useRememberedState<string>("booking-calendar:venue", "", {
+    accept: (v) => v === "" || venues.some((venue) => venue.id === v),
+  });
+  // The month and venue the data on screen was loaded for. It starts as what
+  // the server sent: this month, every venue.
+  const loadedFor = React.useRef(`${initialYear}-${initialMonth}|`);
   // The grid hides cancelled bookings on purpose; these make that visible so a
   // sparse month reads as "12 were cancelled" rather than "the calendar is broken".
   const [cancelled, setCancelled] = React.useState(initialCancelled);
@@ -181,6 +200,7 @@ export function BookingCalendar({
     setIsLoading(true);
     const month = date.getMonth() + 1;
     const year = date.getFullYear();
+    loadedFor.current = `${year}-${month}|${venue}`;
     const v = venue || undefined;
     try {
       const [bRes, lRes, blRes] = await Promise.all([
@@ -227,6 +247,14 @@ export function BookingCalendar({
     setVenueId(v);
     void loadData(currentDate, v);
   }
+
+  // A remembered month or venue comes back without going through the three
+  // handlers above, so load for it here the way they do. They load first, so
+  // this never fetches a second time after a click.
+  React.useEffect(() => {
+    const shown = `${currentDate.getFullYear()}-${currentDate.getMonth() + 1}|${venueId}`;
+    if (shown !== loadedFor.current) void loadData(currentDate, venueId);
+  }, [currentDate, venueId, loadData]);
 
   // Day matching by key, the same on the server and in the browser. A booking
   // or blackout date is a calendar date saved as UTC midnight; a lead's event

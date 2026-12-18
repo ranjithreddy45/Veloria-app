@@ -30,6 +30,7 @@ import {
   PRIVACY_REQUEST_STATUS_LABEL,
   type PrivacyRequestStatus,
 } from "@/lib/privacy/policy";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Privacy request queue — one card per request. Admin flow:
@@ -64,7 +65,9 @@ function fmt(iso: string | null): string {
 }
 
 export function PrivacyQueue({ requests }: { requests: PrivacyRequestRow[] }) {
-  const [filter, setFilter] = useState<Filter>("ALL");
+  const [filter, setFilter] = useRememberedState<Filter>("privacy-queue:status", "ALL", {
+    accept: (v) => v === "ALL" || (PRIVACY_REQUEST_STATUSES as readonly string[]).includes(v),
+  });
   const visible =
     filter === "ALL"
       ? requests

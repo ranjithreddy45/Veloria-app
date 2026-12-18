@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { AgentMetricsCards } from "./agent-metrics-cards";
 import { AgentActivityTimeline } from "./agent-activity-timeline";
 import {
@@ -23,6 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Phone, MessageSquare, Users, CheckCircle } from "lucide-react";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 interface AgentStat {
   agent: {
@@ -45,7 +45,10 @@ interface Props {
 }
 
 export function AgentActivityDashboard({ initialData }: Props) {
-  const [selectedAgentId, setSelectedAgentId] = useState<string>("");
+  const [selectedAgentId, setSelectedAgentId] = useRememberedState<string>("agent-activity:agent", "", {
+    // Someone who has left the ranking is not brought back as an empty panel.
+    accept: (id) => id === "" || initialData.some((a) => a.agent.id === id),
+  });
 
   const selectedAgent = initialData.find((a) => a.agent.id === selectedAgentId);
 

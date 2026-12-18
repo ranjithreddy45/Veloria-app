@@ -41,6 +41,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { VendorFormDialog } from "./vendor-form-dialog";
 import type { VendorRow, CategoryOption, VenueOption } from "./vendor-module";
 import type { VendorAccess } from "../_lib/vendor-access";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Empanelment badge color map
@@ -308,7 +309,7 @@ interface VendorsPanelProps {
 }
 
 export function VendorsPanel({ vendors, search, category, categories, venues, access }: VendorsPanelProps) {
-  const [showArchived, setShowArchived] = React.useState(false);
+  const [showArchived, setShowArchived] = useRememberedState<boolean>("vendors-panel:show-archived", false);
 
   // Client-side filter (no round-trip needed for the initial 100-row page)
   const filtered = React.useMemo(() => {

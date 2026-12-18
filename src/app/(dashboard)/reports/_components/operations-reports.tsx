@@ -35,6 +35,7 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { ReportExportButton } from "./report-export-button";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Helpers
@@ -63,7 +64,11 @@ interface OperationsReportsProps {
 }
 
 export function OperationsReports({ range }: OperationsReportsProps) {
-  const [selectedDate, setSelectedDate] = React.useState<string>(formatDate(new Date()));
+  // A day, so it is kept for the day only.
+  const [selectedDate, setSelectedDate] = useRememberedState<string>("operations-reports:date", formatDate(new Date()), {
+    keep: "today",
+    accept: (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(v).getTime()),
+  });
   const [dailyData, setDailyData] = React.useState<DailyOperationsSummaryData | null>(null);
   const [dailyLoading, setDailyLoading] = React.useState(true);
   const [taskData, setTaskData] = React.useState<TaskCompletionReportData | null>(null);

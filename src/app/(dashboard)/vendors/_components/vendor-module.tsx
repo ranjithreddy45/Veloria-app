@@ -19,6 +19,7 @@ import { VendorFormDialog } from "./vendor-form-dialog";
 import { PackagesPanel } from "./packages-panel";
 import { CategoryAdminDialog } from "./category-admin-dialog";
 import type { VendorAccess } from "../_lib/vendor-access";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Types
@@ -85,9 +86,13 @@ export function VendorModule({
   canManageCategories,
   access,
 }: VendorModuleProps) {
-  const [activeTab, setActiveTab] = React.useState("vendors");
-  const [search, setSearch] = React.useState("");
-  const [category, setCategory] = React.useState("all");
+  const [activeTab, setActiveTab] = useRememberedState("vendor-module:tab", "vendors", {
+    accept: (v) => v === "vendors" || v === "packages",
+  });
+  const [search, setSearch] = useRememberedState("vendor-module:search", "");
+  const [category, setCategory] = useRememberedState("vendor-module:category", "all", {
+    accept: (v) => v === "all" || categories.some((c) => c.key === v),
+  });
 
   const handleTabChange = (val: string) => {
     setActiveTab(val);

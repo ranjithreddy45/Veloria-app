@@ -28,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -102,8 +103,12 @@ const EMERGENCY_TYPE_COLORS: Record<string, string> = {
 
 export function ProtocolList({ protocols, venues }: ProtocolListProps) {
   const router = useRouter();
-  const [filterVenue, setFilterVenue] = React.useState<string>("all");
-  const [filterType, setFilterType] = React.useState<string>("all");
+  const [filterVenue, setFilterVenue] = useRememberedState<string>("protocol-list:venue", "all", {
+    accept: (v) => v === "all" || venues.some((venue) => venue.id === v),
+  });
+  const [filterType, setFilterType] = useRememberedState<string>("protocol-list:type", "all", {
+    accept: (v) => v === "all" || Object.keys(EMERGENCY_TYPE_LABELS).includes(v),
+  });
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editingProtocol, setEditingProtocol] = React.useState<ProtocolData | null>(null);
   const [deleteId, setDeleteId] = React.useState<string | null>(null);

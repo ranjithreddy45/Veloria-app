@@ -9,6 +9,7 @@ import { ViewTabs } from "@/components/ui/view-tabs";
 import { KanbanBoard, type KanbanColumn, type ColumnHue } from "@/components/ui/kanban-board";
 import { LeadStatusPill } from "@/components/shared/status-pill";
 import { DotAvatar } from "@/components/shared/dot-avatar";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { LeadsTable, type LeadWithContact } from "./leads-table";
 import { leadDisplay } from "./lead-display-title";
 
@@ -137,7 +138,9 @@ export function LeadsViews({
   /** Optional notice between the toolbar row and the rows. */
   notice?: React.ReactNode;
 }) {
-  const [view, setView] = React.useState<ViewMode>("list");
+  const [view, setView] = useRememberedState<ViewMode>("leads-views:view", "list", {
+    accept: (v) => v === "list" || v === "board",
+  });
 
   const columns = React.useMemo<KanbanColumn<LeadWithContact>[]>(() => {
     const byStatus = new Map<string, LeadWithContact[]>();

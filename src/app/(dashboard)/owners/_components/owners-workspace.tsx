@@ -22,6 +22,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 export interface OwnerItem {
   id: string;
@@ -142,9 +143,13 @@ function QuickActions({ owner }: { owner: OwnerItem }) {
 // ============================================================
 
 export function OwnersWorkspace({ owners }: { owners: OwnerItem[] }) {
-  const [view, setView] = React.useState<"list" | "board">("list");
-  const [stage, setStage] = React.useState<string>("ALL");
-  const [query, setQuery] = React.useState("");
+  const [view, setView] = useRememberedState<"list" | "board">("owners-workspace:view", "list", {
+    accept: (v) => v === "list" || v === "board",
+  });
+  const [stage, setStage] = useRememberedState<string>("owners-workspace:stage", "ALL", {
+    accept: (v) => v === "ALL" || STAGES.some((s) => s.key === v),
+  });
+  const [query, setQuery] = useRememberedState("owners-workspace:query", "");
 
   const counts = React.useMemo(() => {
     const c: Record<string, number> = { ALL: owners.length };

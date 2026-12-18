@@ -12,6 +12,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatTile } from "@/components/ui/stat-tile";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import {
   Tabs,
   TabsContent,
@@ -75,13 +76,20 @@ const ANOMALY_TYPES = [
   { value: "CONVERSION_RATE_DROP", label: "Conversion Rate Drop" },
 ];
 
+/** The severity tabs below, for checking a remembered tab still exists. */
+const SEVERITY_TABS = ["ALL", "CRITICAL", "HIGH", "MEDIUM", "LOW"];
+
 // ============================================================
 // Component
 // ============================================================
 
 export function AnomalyDashboard({ anomalies, stats }: AnomalyDashboardProps) {
-  const [severityFilter, setSeverityFilter] = React.useState("ALL");
-  const [typeFilter, setTypeFilter] = React.useState("ALL");
+  const [severityFilter, setSeverityFilter] = useRememberedState<string>("anomaly-dashboard:severity", "ALL", {
+    accept: (v) => SEVERITY_TABS.includes(v),
+  });
+  const [typeFilter, setTypeFilter] = useRememberedState<string>("anomaly-dashboard:type", "ALL", {
+    accept: (v) => ANOMALY_TYPES.some((t) => t.value === v),
+  });
   const [alertList, setAlertList] = React.useState(anomalies);
 
   // Update list when anomalies prop changes

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useTransition } from "react";
+import { useState, useCallback, useEffect, useRef, useTransition } from "react";
 import {
   IndianRupeeIcon,
   CalendarCheckIcon,
@@ -35,7 +35,8 @@ import { formatINR, cn } from "@/lib/utils";
 
 import { KPIGrid, type KPI } from "./kpi-grid";
 import { ConversionFunnel } from "./conversion-funnel";
-import { DateRangePicker, type DateRange } from "./date-range-picker";
+import { DateRangePicker, detectActivePreset, type DateRange } from "./date-range-picker";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 import {
   getRevenueAnalytics,
@@ -247,10 +248,32 @@ export function AnalyticsDashboard({
   initialCashflow,
 }: AnalyticsDashboardProps) {
   const [isPending, startTransition] = useTransition();
-  const [dateRange, setDateRange] = useState<DateRange>({
-    startDate: undefined,
-    endDate: undefined,
-  });
+  // Kept for the rest of the day, and only when it is one of the preset
+  // periods: the picker highlights a preset, but shows custom dates only after
+  // "Custom" is opened, so a custom range brought back would narrow every
+  // figure with nothing on screen saying so.
+  const [dateRange, setDateRange] = useRememberedState<DateRange>(
+    "analytics-dashboard:period",
+    {
+      startDate: undefined,
+      endDate: undefined,
+    },
+    {
+      keep: "today",
+      fromStored: (raw) => {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+        const { startDate, endDate } = raw as Record<string, unknown>;
+        const isDay = (v: unknown): v is string | undefined =>
+          v === undefined || (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v));
+        if (!isDay(startDate) || !isDay(endDate)) return undefined;
+        return { startDate, endDate };
+      },
+      accept: (range) => detectActivePreset(range) !== null,
+    }
+  );
+  // The period the figures on screen were fetched for. The server renders
+  // "All time" (no dates); see the effect under handleDateChange.
+  const loadedRange = useRef("|");
 
   // State for each data section
   const [revenue, setRevenue] = useState(initialRevenue);
@@ -263,6 +286,7 @@ export function AnalyticsDashboard({
 
   const handleDateChange = useCallback(
     (range: DateRange) => {
+      loadedRange.current = `${range.startDate ?? ""}|${range.endDate ?? ""}`;
       setDateRange(range);
       startTransition(async () => {
         const params = {
@@ -288,8 +312,16 @@ export function AnalyticsDashboard({
         if (cashRes.success) setCashflow(cashRes.data);
       });
     },
-    []
+    [setDateRange]
   );
+
+  // A remembered period comes back after the server has sent the "All time"
+  // figures: fetch for it, exactly as picking it does. A pick made by hand has
+  // already been fetched by the time this runs, so it does nothing then.
+  useEffect(() => {
+    const key = `${dateRange.startDate ?? ""}|${dateRange.endDate ?? ""}`;
+    if (key !== loadedRange.current) handleDateChange(dateRange);
+  }, [dateRange, handleDateChange]);
 
   // ============================================================
   // Revenue Tab KPIs

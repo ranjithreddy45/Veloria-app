@@ -19,11 +19,13 @@ import {
   ChevronRightIcon,
   ChevronsLeftIcon,
   ChevronsRightIcon,
+  RotateCcwIcon,
   SlidersHorizontalIcon,
   SearchIcon,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import {
   Table,
   TableBody,
@@ -100,6 +102,38 @@ interface DataTableProps<TData, TValue> {
    * export agree with the table.
    */
   onFilteredRowsChange?: (rows: TData[]) => void;
+  /**
+   * The table remembers its search text, sort, rows-per-page and hidden
+   * columns per person and per page, so a list reopens the way it was left
+   * (see use-remembered-state). Tables are told apart by their columns; give
+   * a name here only when two tables on one page share the same columns and
+   * must not share a search box. Pass `false` for a table that should always
+   * start clean: a picker inside a dialog, a one-off preview.
+   */
+  memoryKey?: string | false;
+}
+
+/** A short, stable name for a table, from the ids of its columns. */
+function columnSignature(columns: ReadonlyArray<{ id?: string; accessorKey?: unknown }>): string {
+  const ids = columns.map(columnIdOf).join(",");
+  let hash = 5381;
+  for (let i = 0; i < ids.length; i++) hash = ((hash << 5) + hash + ids.charCodeAt(i)) | 0;
+  return (hash >>> 0).toString(36);
+}
+
+/** The ids a saved sort / filter / hidden-column entry is allowed to name. */
+function columnIds(columns: ReadonlyArray<{ id?: string; accessorKey?: unknown; header?: unknown }>): Set<string> {
+  return new Set(columns.map(columnIdOf).filter(Boolean));
+}
+
+/**
+ * A column's id exactly as the table derives it: the given id, else the
+ * accessor key with dots turned into underscores, else a plain-text header.
+ */
+function columnIdOf(c: { id?: string; accessorKey?: unknown; header?: unknown }): string {
+  if (c.id) return c.id;
+  if (typeof c.accessorKey === "string") return c.accessorKey.replaceAll(".", "_");
+  return typeof c.header === "string" ? c.header : "";
 }
 
 // ============================================================
@@ -188,19 +222,44 @@ export function DataTable<TData, TValue>({
   mobileCards = true,
   defaultPageSize = 10,
   searchFields,
+  memoryKey,
 }: DataTableProps<TData, TValue>) {
-  const [sorting, setSorting] = React.useState<SortingState>([]);
-  const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
-    []
-  );
-  const [columnVisibility, setColumnVisibility] =
-    React.useState<VisibilityState>({});
+  // ---- Remembered view (search, sort, rows per page, hidden columns) ------
+  // Fixed at mount, like the storage key itself. A saved entry that names a
+  // column this table no longer has is dropped whole rather than half-applied.
+  const [{ slot, ids: knownColumnIds }] = React.useState(() => {
+    const cols = columns as ReadonlyArray<{ id?: string; accessorKey?: unknown }>;
+    return {
+      slot: `table:${typeof memoryKey === "string" && memoryKey ? memoryKey : columnSignature(cols)}`,
+      ids: columnIds(cols),
+    };
+  });
+  const remember = memoryKey !== false;
+
+  const [sorting, setSorting] = useRememberedState<SortingState>(`${slot}:sort`, [], {
+    enabled: remember,
+    accept: (v) => v.every((s) => !!s && typeof s.id === "string" && knownColumnIds.has(s.id)),
+  });
+  const [columnFilters, setColumnFilters] = useRememberedState<ColumnFiltersState>(`${slot}:filters`, [], {
+    enabled: remember,
+    accept: (v) => v.every((f) => !!f && typeof f.id === "string" && knownColumnIds.has(f.id)),
+  });
+  const [columnVisibility, setColumnVisibility] = useRememberedState<VisibilityState>(`${slot}:columns`, {}, {
+    enabled: remember,
+    accept: (v) => Object.entries(v).every(([id, shown]) => knownColumnIds.has(id) && typeof shown === "boolean"),
+  });
+  const [pageSize, setPageSize] = useRememberedState<number>(`${slot}:rows`, defaultPageSize, {
+    enabled: remember,
+    accept: (v) => (PAGE_SIZE_OPTIONS as readonly number[]).includes(v),
+  });
   const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({});
   // Declared here, ABOVE useReactTable, because the table's state object reads
   // it. A previous edit failed to insert this line and the reference survived
   // the build — TypeScript checking is disabled in next.config, so a plain
   // ReferenceError shipped to production and broke every page with a table.
-  const [globalFilter, setGlobalFilter] = React.useState("");
+  const [globalFilter, setGlobalFilter] = useRememberedState<string>(`${slot}:search`, "", {
+    enabled: remember,
+  });
 
   const table = useReactTable({
     data,
@@ -248,10 +307,35 @@ export function DataTable<TData, TValue>({
     },
     initialState: {
       pagination: {
-        pageSize: defaultPageSize,
+        pageSize,
       },
     },
   });
+
+  // Rows-per-page restored after the first render (a full page load applies
+  // the saved value one tick late) or changed from the footer.
+  const currentPageSize = table.getState().pagination.pageSize;
+  React.useEffect(() => {
+    if (currentPageSize !== pageSize) table.setPageSize(pageSize);
+  }, [pageSize, currentPageSize, table]);
+
+  // The view is remembered between visits, so there has to be one obvious way
+  // to put it back: shown only while something differs from a fresh table.
+  const viewChanged =
+    remember &&
+    (globalFilter !== "" ||
+      columnFilters.length > 0 ||
+      sorting.length > 0 ||
+      Object.values(columnVisibility).some((shown) => shown === false) ||
+      pageSize !== defaultPageSize);
+  const resetView = () => {
+    setGlobalFilter("");
+    setColumnFilters([]);
+    setSorting([]);
+    setColumnVisibility({});
+    setPageSize(defaultPageSize);
+    table.setPageIndex(0);
+  };
 
   const filteredRowModel = table.getFilteredRowModel();
   React.useEffect(() => {
@@ -300,6 +384,18 @@ export function DataTable<TData, TValue>({
 
         {/* Right-side controls — wrap on mobile instead of overflowing */}
         <div className="flex flex-wrap items-center gap-2">
+        {viewChanged && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={resetView}
+            title="Clear this table's search, sorting, hidden columns and rows per page"
+            data-testid="table-reset-view"
+          >
+            <RotateCcwIcon className="mr-2 size-4" />
+            Reset view
+          </Button>
+        )}
         {/* Extra toolbar content (e.g. Export button) */}
         {toolbarExtra}
 
@@ -518,6 +614,7 @@ export function DataTable<TData, TValue>({
               aria-label="Rows per page"
               value={table.getState().pagination.pageSize}
               onChange={(e) => {
+                setPageSize(Number(e.target.value));
                 table.setPageSize(Number(e.target.value));
                 table.setPageIndex(0);
               }}

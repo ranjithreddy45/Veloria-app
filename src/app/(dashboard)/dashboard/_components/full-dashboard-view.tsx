@@ -30,6 +30,7 @@ import { getHallOccupancyForDate, getEventsForDate } from "@/actions/dashboard-f
 import { format, addDays, parseISO } from "date-fns";
 import { QuickActions, type HubActionSpec } from "@/components/ui/quick-actions";
 import { StatTile, type StatTileTrend } from "@/components/ui/stat-tile";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 interface FullDashboardViewProps {
   data: DashboardFullData;
@@ -137,21 +138,46 @@ function formatDateLabel(isoDate: string) {
   return format(d, "d MMM yyyy");
 }
 
+/** The choices of the Lead Pipeline and Bookings by Event Type period pickers. */
+const WIDGET_PERIODS: readonly string[] = ["This Month", "This Quarter", "This Year", "All Time"];
+const isISODay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+
 export function FullDashboardView({ data, quickActions, canOpenLeads }: FullDashboardViewProps) {
-  const [timeRange, setTimeRange] = useState("Last 12 Months");
-  const [pipelinePeriod, setPipelinePeriod] = useState<"This Month" | "This Quarter" | "This Year" | "All Time">("This Month");
-  const [eventTypePeriod, setEventTypePeriod] = useState<"This Month" | "This Quarter" | "This Year" | "All Time">("This Month");
+  // Every picker here is a period or a day: kept for the rest of the day only,
+  // so the hub opens on its usual view again tomorrow.
+  const [timeRange, setTimeRange] = useRememberedState<string>("full-dashboard:revenue-range", "Last 12 Months", {
+    keep: "today",
+    accept: (v) => v === "Last 12 Months" || v === "This Year" || v === "Last 6 Months",
+  });
+  const [pipelinePeriod, setPipelinePeriod] = useRememberedState<"This Month" | "This Quarter" | "This Year" | "All Time">("full-dashboard:pipeline-period", "This Month", {
+    keep: "today",
+    accept: (v) => WIDGET_PERIODS.includes(v),
+  });
+  const [eventTypePeriod, setEventTypePeriod] = useRememberedState<"This Month" | "This Quarter" | "This Year" | "All Time">("full-dashboard:event-type-period", "This Month", {
+    keep: "today",
+    accept: (v) => WIDGET_PERIODS.includes(v),
+  });
 
   // Dynamic Date States for Hall Occupancy & Events
-  const [occupancyDate, setOccupancyDate] = useState(getTodayISO());
+  const [occupancyDate, setOccupancyDate] = useRememberedState<string>("full-dashboard:occupancy-day", getTodayISO(), {
+    keep: "today",
+    accept: isISODay,
+  });
+  // The day each list on screen was fetched for. The server sends today's.
+  const occupancyLoadedFor = React.useRef(getTodayISO());
+  const eventsLoadedFor = React.useRef(getTodayISO());
   const [occupancyList, setOccupancyList] = useState(data.hallOccupancy);
   const [isOccupancyLoading, setIsOccupancyLoading] = useState(false);
 
-  const [eventsDate, setEventsDate] = useState(getTodayISO());
+  const [eventsDate, setEventsDate] = useRememberedState<string>("full-dashboard:events-day", getTodayISO(), {
+    keep: "today",
+    accept: isISODay,
+  });
   const [eventsList, setEventsList] = useState(data.todaysEvents);
   const [isEventsLoading, setIsEventsLoading] = useState(false);
 
   const handleOccupancyDateChange = async (newDateISO: string) => {
+    occupancyLoadedFor.current = newDateISO;
     setOccupancyDate(newDateISO);
     setIsOccupancyLoading(true);
     try {
@@ -179,6 +205,7 @@ export function FullDashboardView({ data, quickActions, canOpenLeads }: FullDash
   };
 
   const handleEventsDateChange = async (newDateISO: string) => {
+    eventsLoadedFor.current = newDateISO;
     setEventsDate(newDateISO);
     setIsEventsLoading(true);
     try {
@@ -205,6 +232,17 @@ export function FullDashboardView({ data, quickActions, canOpenLeads }: FullDash
     handleEventsDateChange(format(next, "yyyy-MM-dd"));
   };
 
+  // A day remembered from earlier today comes back after the server has sent
+  // today's lists: fetch that day, exactly as picking it does. A day picked by
+  // hand was already fetched by its handler, so nothing happens then.
+  React.useEffect(() => {
+    if (occupancyDate !== occupancyLoadedFor.current) void handleOccupancyDateChange(occupancyDate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the day changes; the handler is a new function every render
+  }, [occupancyDate]);
+  React.useEffect(() => {
+    if (eventsDate !== eventsLoadedFor.current) void handleEventsDateChange(eventsDate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the day changes; the handler is a new function every render
+  }, [eventsDate]);
 
   const activeLeadPipeline = React.useMemo(() => {
     return data.leadPipeline?.[pipelinePeriod] || data.leadPipeline?.["This Month"] || { total: 0, stages: [] };
