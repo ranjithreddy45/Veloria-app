@@ -210,6 +210,9 @@ function RosterCell({
       {/* Anchored to the cell: the default placement needs a <SelectValue>, and
           without one the list opens off the bottom of the page. */}
       <SelectContent position="popper" align="start">
+        {shifts.length === 0 && (
+          <p className="px-3 py-2 text-detail text-muted-foreground">No shift types yet. HR adds them in the Shift types tab.</p>
+        )}
         {shifts.map((s) => <SelectItem key={s.id} value={s.id}>{s.name} ({s.startTime}–{s.endTime})</SelectItem>)}
         {assignment && <SelectItem value="__clear__">Clear</SelectItem>}
       </SelectContent>
