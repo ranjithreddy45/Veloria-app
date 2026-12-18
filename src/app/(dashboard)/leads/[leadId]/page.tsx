@@ -90,6 +90,11 @@ import { PaymentStep } from "./_components/payment-step";
 import { HandoverStep } from "./_components/handover-step";
 import { NextStepBar } from "./_components/next-step-bar";
 import { RequirementField } from "./_components/requirement-field";
+import { CallerTypeCard } from "./_components/caller-type-card";
+import { NotCustomerNotice } from "./_components/not-customer-notice";
+import { getNotCustomer } from "@/actions/caller-type.actions";
+import { callerUnknown } from "@/lib/crm/caller-type";
+import { planCallerWelcome } from "@/lib/crm/caller-welcome";
 import { LeadScoreCard } from "./_components/lead-score-card";
 import { CompactEmpty } from "./_components/compact-empty";
 import { leadDisplay } from "../_components/lead-display-title";
@@ -119,6 +124,9 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   const [result, callsResult] = await Promise.all([getLead(leadId), getLeadCallInsights(leadId)]);
 
   if (!result.success || !result.data) {
+    // Marked vendor / staff / other: say so, with Undo, instead of "not found".
+    const marked = await getNotCustomer(leadId);
+    if (marked) return <NotCustomerNotice row={marked} canUndo={canUpdate} />;
     notFound();
   }
 
@@ -234,6 +242,15 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   const approvalOpen =
     liveQuote?.status === "PENDING_APPROVAL" && !!journeyData?.access.canApproveQuote && journeyData?.access.selfApprovalBlocked !== true;
 
+
+  // "Who was this call?": only on a call lead nobody has identified, and only
+  // for someone who may answer. A deal or a quotation already says "customer".
+  const callerWelcome =
+    canUpdate && callerUnknown(lead) && !lead.deal && (lead.salesQuotations ?? []).length === 0
+      ? await planCallerWelcome({ source: lead.source, contactId: lead.contactId, createdAt: new Date(lead.createdAt) })
+          .then((p) => (p.send ? { send: true as const } : p))
+          .catch(() => ({ send: false as const, reason: "the welcome could not be checked" }))
+      : null;
 
   // Calculate score breakdown
   const scoreBreakdown = calculateLeadScoreWithBreakdown({
@@ -379,6 +396,9 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
           canDelete={canDelete}
         />
       </div>
+
+      {/* A call nobody has identified yet: ask before anything is sent. */}
+      {callerWelcome && <CallerTypeCard leadId={lead.id} welcome={callerWelcome} />}
 
       {/* Follow-up, owner and area: always in view (reps change the follow-up
           many times a day), never inside a collapsed step. Sales team and ad

@@ -586,21 +586,21 @@ export function buildOpenApiDocument(serverUrl: string) {
           required: ["success", "message", "request_id", "data"],
           properties: {
             success: { type: "boolean", const: true },
-            message: { type: "string", enum: ["Lead created successfully", "Lead already exists"] },
+            message: { type: "string", enum: ["Lead created successfully", "Lead already exists", "Not a customer number, no lead created"] },
             request_id: { type: "string" },
             data: {
               type: "object",
               required: ["lead_id", "created", "duplicate"],
               properties: {
-                lead_id: { type: "string", description: "The CRM's internal lead id." },
+                lead_id: { type: ["string", "null"], description: "The CRM's internal lead id. Null only when `matched_by` is `not_a_customer`." },
                 external_id: { type: ["string", "null"] },
-                status: { type: "string", description: "The CRM lead status, e.g. NEW, CONTACTED, QUALIFIED, WON, LOST." },
+                status: { type: ["string", "null"], description: "The CRM lead status, e.g. NEW, CONTACTED, QUALIFIED, WON, LOST." },
                 created: { type: "boolean" },
                 duplicate: { type: "boolean" },
                 matched_by: {
                   type: ["string", "null"],
-                  enum: ["idempotency_key", "external_id", "recent_contact", null],
-                  description: "Why an existing lead was returned. Null when a lead was created.",
+                  enum: ["idempotency_key", "external_id", "recent_contact", "not_a_customer", null],
+                  description: "Why no lead was created. Null when one was. `not_a_customer`: the call came from a vendor, our own staff or a number marked as not a customer, so `lead_id` is null.",
                 },
                 updated_fields: {
                   type: "array",
@@ -630,14 +630,14 @@ export function buildOpenApiDocument(serverUrl: string) {
               required: ["call_id", "lead_id", "contact_id", "lead_created", "duplicate", "matched_by"],
               properties: {
                 call_id: { type: ["string", "null"], description: "The CRM's id for the recorded call." },
-                lead_id: { type: ["string", "null"], description: "The lead the call is attached to. Send it back as `lead_id` on later calls. Null only when the call was already recorded by the CRM's import on a contact with no lead." },
+                lead_id: { type: ["string", "null"], description: "The lead the call is attached to. Send it back as `lead_id` on later calls. Null when the call was already recorded by the CRM's import on a contact with no lead, or the number is not a customer (`matched_by` `not_a_customer`)." },
                 contact_id: { type: ["string", "null"] },
                 external_call_id: { type: ["string", "null"] },
                 lead_created: { type: "boolean" },
                 duplicate: { type: "boolean", description: "True when the call was already recorded; nothing new was written." },
                 matched_by: {
                   type: "string",
-                  enum: ["lead_id", "phone", "created", "external_call_id", "idempotency_key"],
+                  enum: ["lead_id", "phone", "created", "external_call_id", "idempotency_key", "not_a_customer"],
                   description: "How the lead was found.",
                 },
               },

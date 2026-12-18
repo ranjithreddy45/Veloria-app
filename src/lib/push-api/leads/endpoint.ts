@@ -30,6 +30,30 @@ export const pushLeadsEndpoint = createPushEndpoint<PushLead>({
       maxNewLeadsPerDay: ctx.config.maxNewLeadsPerDay,
     });
 
+    // A vendor, our own staff, or a number marked "not a customer". Answered
+    // 200 so the caller doesn't retry; there is no lead.
+    if (result.notACustomer) {
+      return {
+        status: 200,
+        outcome: "duplicate",
+        resourceType: "Lead",
+        body: {
+          success: true,
+          message: "Not a customer number, no lead created",
+          request_id: ctx.requestId,
+          data: {
+            lead_id: null,
+            external_id: lead.externalId ?? null,
+            status: null,
+            created: false,
+            duplicate: false,
+            matched_by: "not_a_customer",
+            updated_fields: [],
+          },
+        },
+      };
+    }
+
     if (result.created) {
       return {
         status: 201,
@@ -78,6 +102,9 @@ export const pushLeadsEndpoint = createPushEndpoint<PushLead>({
   // "already exists", pointing at the lead the first request produced.
   replay(stored, requestId) {
     const data = (stored.data ?? {}) as Record<string, unknown>;
+    if (data.matched_by === "not_a_customer") {
+      return { status: 200, body: { ...stored, request_id: requestId } };
+    }
     return {
       status: 200,
       body: {

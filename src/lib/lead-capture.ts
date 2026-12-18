@@ -1,4 +1,5 @@
 import { scheduleLeadsAssignedNotify } from "@/lib/crm/lead-assigned-notify";
+import { isPhoneLead } from "@/lib/crm/call-lead";
 import { sendLeadWelcomeEmail } from "@/lib/crm/lead-welcome-email";
 import { getDefaultLeadOwnerId } from "@/lib/crm/default-lead-owner";
 import { resolveLeadArea, type AreaSource } from "@/lib/crm/areas";
@@ -826,9 +827,14 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
         });
       }
 
+      // A call alone never messages the caller: it may be a vendor or our own
+      // staff. The welcome goes when someone marks them as a customer
+      // ("Who was this call?", crm/caller-type).
+      const holdCustomerMessages = isPhoneLead(String(lead.source));
+
       // Automated Welcome Email to customer if email is provided
       const customerEmail = contact.email || cleanEmail;
-      if (customerEmail && !data.historical) {
+      if (customerEmail && !data.historical && !holdCustomerMessages) {
         const welcomeMail = await sendLeadWelcomeEmail(lead.id, customerEmail);
         if (!welcomeMail.sent) {
           console.warn(`[CAPTURE] welcome email not sent: ${welcomeMail.reason}`);
@@ -841,7 +847,7 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
           where: { leadSource: (data.leadSource ?? mapSource(data.source)) as any },
         });
 
-        if (welcomeConfig?.isEnabled && contact.phone && !data.suppressAutoWelcome && !data.historical) {
+        if (welcomeConfig?.isEnabled && contact.phone && !data.suppressAutoWelcome && !data.historical && !holdCustomerMessages) {
           // Schedule welcome message (delayed or immediate)
           if (welcomeConfig.delayMinutes === 0) {
             // Awaited, so its inbox row exists before runLeadIntake's instant
@@ -900,6 +906,7 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
         triggeredByUserId: assignedToId ?? undefined,
         fromCall: data.fromCall === true,
         ownerIsFallback,
+        holdCustomerMessages,
       });
 
       // Message-intent classification on the first-touch inbound message so a
@@ -1058,12 +1065,12 @@ export async function getSystemUserId(): Promise<string> {
  * Logs the outbound to `WhatsAppMessage` so the message shows up in the
  * unified inbox just like a manually-sent message.
  */
-async function sendWelcomeWhatsApp(
+export async function sendWelcomeWhatsApp(
   phone: string,
   templateName: string,
   firstName: string,
   contactId?: string
-) {
+): Promise<{ sent: boolean; messageId: string | null; error: string | null }> {
   try {
     const template = templateName?.trim() || "";
     // What the customer actually reads. For a template that is the approved
@@ -1111,7 +1118,13 @@ async function sendWelcomeWhatsApp(
     if (!result.success) {
       console.error(`[AutoWelcome] Failed to send to ${phone}:`, result.error);
     }
+    return {
+      sent: result.success,
+      messageId: result.messageId || null,
+      error: result.success ? null : formatWhatsAppFailure(result.error),
+    };
   } catch (error) {
     console.error("[AutoWelcome] Failed to send WhatsApp:", error);
+    return { sent: false, messageId: null, error: "The WhatsApp could not be sent." };
   }
 }

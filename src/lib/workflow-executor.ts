@@ -40,7 +40,15 @@ export interface WorkflowExecutionContext {
    * already handled, where "call this new inquiry within 15 minutes" is noise.
    */
   skipStaffActions?: boolean;
+  /**
+   * Skip the actions that message the customer (SEND_EMAIL, SEND_WHATSAPP).
+   * Used for a call lead until someone says the caller is a customer.
+   */
+  skipCustomerActions?: boolean;
 }
+
+/** Workflow actions that message the customer. */
+const CUSTOMER_ACTIONS = new Set(["SEND_EMAIL", "SEND_WHATSAPP"]);
 
 /** Workflow actions that only exist to alert staff. */
 const STAFF_ACTIONS = new Set(["CREATE_TASK", "SEND_NOTIFICATION"]);
@@ -487,6 +495,7 @@ async function runWorkflowActionsInner(
 
   for (const action of actions) {
     if (baseCtx.skipStaffActions && STAFF_ACTIONS.has(action.type)) continue;
+    if (baseCtx.skipCustomerActions && CUSTOMER_ACTIONS.has(action.type)) continue;
     let result:
       | { ok: true; details: string }
       | { ok: false; error: string };

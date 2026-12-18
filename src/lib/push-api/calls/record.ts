@@ -8,6 +8,8 @@ import { PushApiError } from "../errors";
 import { ingestPushLead, samePhone, type IngestContext } from "../leads/ingest";
 import { withIngestLocks } from "../leads/ingest-lock";
 import { parsePushLead } from "../leads/schema";
+import { findNonCustomer } from "@/lib/crm/non-customer-number";
+import { CALLER_TYPE_LABEL, NON_CUSTOMER_TYPES } from "@/lib/crm/caller-type";
 import type { CallStatus, PushCall } from "./schema";
 
 /** Call outcomes that mean a rep was on the line with the caller. */
@@ -37,12 +39,12 @@ const CLOSED_STATUSES = ["WON", "LOST"];
 
 export interface RecordCallResult {
   callId: string;
-  /** Null only for a call already recorded by the import on a contact with no lead. */
+  /** Null for a call already recorded by the import on a contact with no lead, or from a number that is not a customer. */
   leadId: string | null;
   contactId: string;
   leadCreated: boolean;
   duplicate: boolean;
-  matchedBy: "lead_id" | "phone" | "created" | "external_call_id";
+  matchedBy: "lead_id" | "phone" | "created" | "external_call_id" | "not_a_customer";
 }
 
 const DISPOSITION: Record<CallStatus, CallDisposition> = {
@@ -138,8 +140,8 @@ async function recordLocked(call: PushCall, externalCallId: string, ctx: IngestC
     await logActivity({
       userId: agent.id,
       action: "CALLVIBE_CALL_RECORDED",
-      entityType: "Lead",
-      entityId: target.leadId,
+      entityType: target.leadId ? "Lead" : "Contact",
+      entityId: target.leadId ?? target.contactId,
       changes: {
         via: "push_api",
         communication_id: communication.id,
@@ -156,7 +158,7 @@ async function recordLocked(call: PushCall, externalCallId: string, ctx: IngestC
   // A connected outbound call by a known rep is a real first contact: it stops
   // the lead's speed-to-lead clock at the time of the call. Never for a lead
   // this very call created — that would score every cold call as an instant response.
-  if (call.direction === "outbound" && call.status === "completed" && agent.known && !target.created) {
+  if (call.direction === "outbound" && call.status === "completed" && agent.known && target.leadId && !target.created) {
     await recordFirstContact(target.leadId, agent.id, at);
   }
 
@@ -173,7 +175,7 @@ async function recordLocked(call: PushCall, externalCallId: string, ctx: IngestC
 async function resolveLead(
   call: PushCall,
   ctx: IngestContext
-): Promise<{ leadId: string; contactId: string; created: boolean; matchedBy: "lead_id" | "phone" | "created" }> {
+): Promise<{ leadId: string | null; contactId: string; created: boolean; matchedBy: "lead_id" | "phone" | "created" | "not_a_customer" }> {
   if (call.leadId) {
     const lead = await prisma.lead.findFirst({
       where: { id: call.leadId, deletedAt: null },
@@ -185,6 +187,14 @@ async function resolveLead(
         throw new PushApiError("VALIDATION_ERROR", "Invalid request", { phone: "Doesn't match the phone of the lead given in lead_id" });
       }
       return { leadId: lead.id, contactId: lead.contactId, created: false, matchedBy: "lead_id" };
+    }
+    // Someone marked that caller "not a customer": keep the call, on the contact.
+    const marked = await prisma.lead.findFirst({
+      where: { id: call.leadId, callerType: { in: [...NON_CUSTOMER_TYPES] } },
+      select: { contactId: true },
+    });
+    if (marked && !call.phone) {
+      return { leadId: null, contactId: marked.contactId, created: false, matchedBy: "not_a_customer" };
     }
     // A merged or deleted lead: fall back to the phone when there is one.
     if (!call.phone) throw new PushApiError("VALIDATION_ERROR", "Invalid request", { lead_id: "No lead with this id" });
@@ -200,6 +210,21 @@ async function resolveLead(
   const existing = contactIds.length ? await newestLeadFor(contactIds) : null;
   if (existing) return { leadId: existing.id, contactId: existing.contactId, created: false, matchedBy: "phone" };
 
+  // A vendor, our own staff, or a number marked "not a customer": log the call
+  // on a contact, never a lead.
+  const known = await findNonCustomer(phone);
+  if (known) {
+    const contactId =
+      contactIds[0] ??
+      (
+        await prisma.contact.create({
+          data: { firstName: known.name?.trim() || call.contactName?.trim() || CALLER_TYPE_LABEL[known.kind], lastName: "", phone },
+          select: { id: true },
+        })
+      ).id;
+    return { leadId: null, contactId, created: false, matchedBy: "not_a_customer" };
+  }
+
   // Nobody we hold a lead for: create one the way a lead push would.
   const parsed = parsePushLead({ source: CALLVIBE_PUSH_SOURCE, phone, name: call.contactName });
   if (!parsed.ok) throw new PushApiError("VALIDATION_ERROR", "Invalid request", parsed.fields);
@@ -210,6 +235,8 @@ async function resolveLead(
   const handled =
     call.direction === "outbound" || (!!call.status && SPOKEN_TO_STATUSES.has(call.status));
   const ingested = await ingestPushLead(parsed.lead, ctx, { fromCall: handled });
+  // Marked in the moment between the check above and this one; CallVibe resends.
+  if (ingested.notACustomer) throw new Error("push call: number was marked not a customer while recording");
   return {
     leadId: ingested.leadId,
     contactId: ingested.contactId,

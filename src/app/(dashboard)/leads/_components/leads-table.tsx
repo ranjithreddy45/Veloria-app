@@ -39,6 +39,8 @@ import { AssignOwnerPopover } from "./assign-owner-popover";
 import { useLeadPerms } from "@/hooks/use-lead-perms";
 import { LeadsStatStrip } from "./leads-stat-strip";
 import { leadDisplay } from "./lead-display-title";
+import { CallerTypeMenu } from "./caller-type-menu";
+import { callerUnknown } from "@/lib/crm/caller-type";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -123,6 +125,8 @@ export interface LeadWithContact {
     email: string;
   } | null;
   leadQuality?: string;
+  /** "Who was this call?" answer (crm/caller-type); null = not asked yet. */
+  callerType?: string | null;
   attribution?: {
     gadsCampaignId: string | null;
     utmCampaign: string | null;
@@ -701,6 +705,19 @@ function ActorCell({
   );
 }
 
+/** The channel, plus "Who was this?" on a call nobody has identified yet. */
+function SourceCell({ lead }: { lead: LeadWithContact }) {
+  const { canUpdate } = useLeadPerms();
+  return (
+    <div className="flex flex-col items-start">
+      <LeadSourcePill source={lead.source} size="xs" />
+      {canUpdate && callerUnknown(lead) && (
+        <CallerTypeMenu leadId={lead.id} who={displayFor(lead).display.primary} />
+      )}
+    </div>
+  );
+}
+
 const NOT_LOGGED = "Not logged: no call, note or message has been logged against this lead yet";
 
 const columns: ColumnDef<LeadWithContact>[] = [
@@ -755,7 +772,7 @@ const columns: ColumnDef<LeadWithContact>[] = [
   {
     accessorKey: "source",
     header: "Source",
-    cell: ({ row }) => <LeadSourcePill source={row.getValue<string>("source")} size="xs" />,
+    cell: ({ row }) => <SourceCell lead={row.original} />,
   },
   {
     // Where in Bengaluru (crm/areas). Blank until the form, venue or a rep says.

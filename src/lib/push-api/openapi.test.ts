@@ -46,7 +46,7 @@ describe("OpenAPI document", () => {
 
   it("documents matched_by values the API returns", () => {
     const matchedBy = doc.components.schemas.LeadResponse.properties.data.properties.matched_by;
-    expect(matchedBy.enum).toEqual(["idempotency_key", "external_id", "recent_contact", null]);
+    expect(matchedBy.enum).toEqual(["idempotency_key", "external_id", "recent_contact", "not_a_customer", null]);
   });
 
   it("ships curl, JavaScript and Python code samples", () => {

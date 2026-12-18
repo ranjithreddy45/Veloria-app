@@ -32,6 +32,7 @@ import { CallDisposition, CommunicationDirection, CommunicationType, Prisma } fr
 import { prisma } from "@/lib/prisma";
 import { handleMissedCallRescue } from "@/lib/telephony/missed-call-rescue";
 import { insertCallOnce } from "@/lib/telephony/call-dedupe";
+import { findNonCustomer } from "@/lib/crm/non-customer-number";
 import { listCalls, type CallVibeCall, type CallVibeCreds } from "@/lib/integrations/callvibe";
 
 export interface CallVibeSyncSummary {
@@ -272,8 +273,11 @@ export async function syncCallVibeCalls(opts?: {
         // record. A bare contact, no lead — inventing a lead for a number the
         // team called would corrupt the funnel.
         if (!contact) {
+          const known = await findNonCustomer(call.phone);
           contact = await prisma.contact.create({
-            data: { firstName: "Unknown", lastName: "Caller", phone: call.phone },
+            data: known?.name
+              ? { firstName: known.name, lastName: "", phone: call.phone }
+              : { firstName: "Unknown", lastName: "Caller", phone: call.phone },
             select: { id: true },
           });
         }

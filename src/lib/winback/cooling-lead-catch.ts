@@ -13,6 +13,7 @@
 // (mirrors escalateLeadSlaBreaches). Never throws — best-effort per lead.
 // ============================================================
 
+import { CALLER_UNKNOWN_WHERE } from "@/lib/crm/caller-type";
 import { prisma } from "@/lib/prisma";
 import { notifyAwait } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
@@ -69,6 +70,8 @@ export async function catchCoolingLeads(): Promise<CoolingCatchResult> {
         coolingEnrolledAt: null,
         score: { lt: COOLING_SCORE_THRESHOLD },
         updatedAt: { lt: quietBefore },
+        // A caller nobody has identified may be a vendor: no automatic messages.
+        NOT: CALLER_UNKNOWN_WHERE,
       },
       select: {
         id: true,

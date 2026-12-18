@@ -12,6 +12,7 @@
 // retryMissedCallWhatsApp → communications:create.
 // ============================================================
 
+import { callerUnknown } from "@/lib/crm/caller-type";
 import { revalidatePath } from "next/cache";
 
 import { auth } from "@/../auth";
@@ -276,6 +277,15 @@ export async function retryMissedCallWhatsApp(
         success: false as const,
         error: "No lead/contact linked — cannot message.",
       };
+    }
+
+    const caller = await prisma.lead.findFirst({
+      where: { id: rescue.leadId, deletedAt: null },
+      select: { source: true, status: true, callerType: true },
+    });
+    if (!caller) return { success: false as const, error: "This lead is no longer open." };
+    if (callerUnknown(caller)) {
+      return { success: false as const, error: "Open the lead and say who this call was first." };
     }
 
     // Clear any prior first-response audit row so runSpeedToLead's idempotency

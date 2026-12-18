@@ -186,19 +186,26 @@ export async function runLeadIntake(args: {
   fromCall?: boolean;
   /** The owner is the catch-all default owner (nothing routed the lead). */
   ownerIsFallback?: boolean;
+  /**
+   * Nobody has said this caller is a customer (src/lib/crm/caller-type.ts):
+   * routing and staff steps run, nothing is sent to the caller.
+   */
+  holdCustomerMessages?: boolean;
 }): Promise<void> {
-  const { lead, triggeredByUserId, fromCall, ownerIsFallback } = args;
+  const { lead, triggeredByUserId, fromCall, ownerIsFallback, holdCustomerMessages } = args;
   try {
     await triggerWorkflows("LEAD_CREATED", {
       leadId: lead.id,
       contactId: lead.contactId,
       triggeredByUserId: triggeredByUserId ?? (await getSystemUserId()),
       ...(fromCall ? { skipStaffActions: true } : {}),
+      ...(holdCustomerMessages ? { skipCustomerActions: true } : {}),
     });
   } catch (e) {
     console.error("[runLeadIntake] workflows error:", e);
   }
-  await autoEnrollLeadIntoCadences(lead);
+  // (Enrolled when someone marks the caller as a customer.)
+  if (!holdCustomerMessages) await autoEnrollLeadIntoCadences(lead);
   // Speed-to-lead: instant automated first-response + round-robin assignment.
   // Best-effort and self-contained — must never break lead creation.
   try {
@@ -207,6 +214,7 @@ export async function runLeadIntake(args: {
       lead,
       ...(fromCall ? { quiet: true } : {}),
       ...(ownerIsFallback ? { ownerIsFallback: true } : {}),
+      ...(holdCustomerMessages ? { holdMessage: true } : {}),
     });
   } catch (e) {
     console.error("[runLeadIntake] speed-to-lead error:", e);

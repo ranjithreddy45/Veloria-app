@@ -5,10 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // connected. A missed inbound ring keeps every alert.
 
 const m = vi.hoisted(() => ({
+  nonCustomer: vi.fn(async (): Promise<unknown> => null),
+  contactCreate: vi.fn(async () => ({ id: "c9" })),
   ingest: vi.fn(async () => ({ leadId: "l1", contactId: "c1", created: true, status: "NEW", duplicate: false, matchedBy: null, updatedFields: [] })),
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    contact: { create: m.contactCreate },
     callLog: { findFirst: vi.fn(async () => null) },
     $queryRaw: vi.fn(async () => []),
     user: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
@@ -17,6 +20,7 @@ vi.mock("@/lib/prisma", () => ({
 // No admin to credit the call to: recording stops right after the lead is resolved,
 // which is all these tests need.
 vi.mock("@/lib/lead-capture", () => ({ getSystemUserId: vi.fn(async () => null) }));
+vi.mock("@/lib/crm/non-customer-number", () => ({ findNonCustomer: m.nonCustomer }));
 vi.mock("@/lib/activity-logger", () => ({ logActivity: vi.fn() }));
 vi.mock("@/lib/crm/first-contact", () => ({ recordFirstContact: vi.fn() }));
 vi.mock("@/lib/telephony/call-dedupe", () => ({ insertCallOnce: vi.fn() }));
@@ -51,5 +55,14 @@ describe("call-activity push: new lead from a call", () => {
     expect(await fromCallFor("inbound", "no_answer")).toBe(false);
     expect(await fromCallFor("inbound", "busy")).toBe(false);
     expect(await fromCallFor("inbound", "voicemail")).toBe(false);
+  });
+});
+
+describe("call from a number that is not a customer", () => {
+  it("makes no lead: the call goes on a contact", async () => {
+    m.nonCustomer.mockResolvedValueOnce({ kind: "VENDOR", name: "Decor Co", matchedBy: "vendor" });
+    await recordPushCall(call("inbound", "no_answer"), ctx).catch(() => {});
+    expect(m.ingest).not.toHaveBeenCalled();
+    expect(m.contactCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ firstName: "Decor Co" }) }));
   });
 });

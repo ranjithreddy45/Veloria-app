@@ -1,5 +1,6 @@
 "use server";
 
+import { NOT_MARKED_NON_CUSTOMER } from "@/lib/crm/caller-type";
 import { auth } from "@/../auth";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
@@ -68,7 +69,8 @@ export async function getTrash(): Promise<{
 
     const [leads, contacts] = await Promise.all([
       prisma.lead.findMany({
-        where: { deletedAt: { not: null } },
+        // Leads marked "not a customer" are hidden, not deleted (/leads/not-customers).
+        where: { deletedAt: { not: null }, ...NOT_MARKED_NON_CUSTOMER },
         select: {
           id: true,
           title: true,
@@ -178,7 +180,8 @@ export async function purgeOldTrash(): Promise<{
   let skipped = 0;
 
   const oldLeads = await prisma.lead.findMany({
-    where: { deletedAt: { not: null, lt: cutoff } },
+    // Never purge a lead marked "not a customer": its Undo must keep working.
+    where: { deletedAt: { not: null, lt: cutoff }, ...NOT_MARKED_NON_CUSTOMER },
     select: {
       id: true,
       deletedAt: true,

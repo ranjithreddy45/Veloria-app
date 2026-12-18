@@ -112,6 +112,7 @@ export const APP_ROUTES: readonly string[] = [
   "/leads/import",
   "/leads/missed-calls",
   "/leads/new",
+  "/leads/not-customers",
   "/leads/sla",
   "/leads/war-room",
   "/logistics",
