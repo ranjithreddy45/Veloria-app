@@ -9,6 +9,8 @@ import { consumeDailyLeadCap } from "../rate-limit";
 import type { PushLead } from "./schema";
 import { identityLockKeys, withIngestLocks } from "./ingest-lock";
 import { isCallLeadSource } from "@/lib/crm/call-lead";
+import { findNonCustomer } from "@/lib/crm/non-customer-number";
+import type { NonCustomerType } from "@/lib/crm/caller-type";
 
 // ============================================================
 // Lead ingestion for the Push API.
@@ -50,7 +52,13 @@ export interface IngestContext {
 
 export type MatchedBy = "external_id" | "recent_contact";
 
+/** Thrown-free answer for a call from a number known not to be a customer. */
+export interface NotACustomerResult {
+  notACustomer: NonCustomerType;
+}
+
 export interface IngestResult {
+  notACustomer?: undefined;
   leadId: string;
   contactId: string;
   status: string;
@@ -80,7 +88,7 @@ export interface IngestOptions {
   fromCall?: boolean;
 }
 
-export async function ingestPushLead(lead: PushLead, ctx: IngestContext, opts: IngestOptions = {}): Promise<IngestResult> {
+export async function ingestPushLead(lead: PushLead, ctx: IngestContext, opts: IngestOptions = {}): Promise<IngestResult | NotACustomerResult> {
   const keys = identityLockKeys({
     lineageId: ctx.lineageId,
     source: lead.source,
@@ -91,7 +99,7 @@ export async function ingestPushLead(lead: PushLead, ctx: IngestContext, opts: I
   return withIngestLocks(keys, () => ingestLocked(lead, ctx, opts));
 }
 
-async function ingestLocked(lead: PushLead, ctx: IngestContext, opts: IngestOptions): Promise<IngestResult> {
+async function ingestLocked(lead: PushLead, ctx: IngestContext, opts: IngestOptions): Promise<IngestResult | NotACustomerResult> {
   const [venueId, byRef] = await Promise.all([
     lead.venue ? resolveVenueId(lead.venue) : Promise.resolve(undefined),
     lead.externalId ? findByExternalRef(ctx.lineageId, lead.source, lead.externalId) : Promise.resolve(null),
@@ -118,6 +126,13 @@ async function ingestLocked(lead: PushLead, ctx: IngestContext, opts: IngestOpti
       matchedBy,
       updatedFields,
     };
+  }
+
+  // A CALL from a vendor, our own staff or a number someone marked "not a
+  // customer" never becomes a lead. Form and ad enquiries are not asked.
+  if (isCallLeadSource(lead.source)) {
+    const known = await findNonCustomer(lead.phone);
+    if (known) return { notACustomer: known.kind };
   }
 
   // A brand-new lead. Count it against the key's daily cap first.

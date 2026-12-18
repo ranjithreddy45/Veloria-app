@@ -805,6 +805,16 @@ model Lead {
   /// True once a person moved the lead between teams — auto-sorting then
   /// never overrides that choice.
   salesTeamManual  Boolean   @default(false)
+  /// "Who was this call?" (src/lib/crm/caller-type.ts): CUSTOMER | VENDOR |
+  /// STAFF | OTHER; null = nobody has said yet. A lead marked anything but
+  /// CUSTOMER is closed and hidden with deletedAt, but is NOT in Trash and is
+  /// never purged: /leads/not-customers lists it, with Undo.
+  callerType       String?
+  callerTypeAt     DateTime?
+  callerTypeById   String?
+  /// The status it had before it was marked, so Undo puts it back.
+  callerPrevStatus LeadStatus?
+  @@index([callerType])
   @@index([salesTeam])
   @@index([preferredVenueId]) // venue portal: leads per venue
   @@index([area])
@@ -8481,6 +8491,21 @@ enum FirstResponseStatus {
   SENT // automated WhatsApp first-response sent (<60s target)
   FAILED // send failed
   SKIPPED // no phone / opted out
+}
+
+/// A phone number someone marked "not a customer" on a call lead. Its calls are
+/// still logged, but never become a lead or get an automatic message.
+model NonCustomerNumber {
+  id         String   @id @default(cuid())
+  /// Last 10 digits.
+  phoneKey   String   @unique
+  kind       String // VENDOR | STAFF | OTHER
+  name       String?
+  /// The lead it was marked on (plain ref).
+  leadId     String?
+  markedById String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 }
 
 model LeadFirstResponse {

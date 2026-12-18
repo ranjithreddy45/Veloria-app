@@ -26,6 +26,8 @@ import {
 } from "@/lib/lead-capture";
 import { getDefaultLeadOwnerId } from "@/lib/crm/default-lead-owner";
 import { runSpeedToLead } from "@/lib/lead-first-response";
+import { findNonCustomer } from "@/lib/crm/non-customer-number";
+import { CALLER_TYPE_LABEL, CALLER_UNKNOWN_REASON } from "@/lib/crm/caller-type";
 
 // When no stable provider call id is present (some IVR "missed call" pings
 // lack one), guard against double-capture for the same number within a short
@@ -46,6 +48,7 @@ export interface MissedCallRescueResult {
   outcome:
     | "UNKNOWN_RESCUED"
     | "KNOWN_ACKED"
+    | "NOT_A_CUSTOMER"
     | "DEDUPED"
     | "NO_PHONE"
     | "ERROR";
@@ -158,6 +161,38 @@ export async function handleMissedCallRescue(
 
     // ---- (1) Known-vs-unknown determination. -----------------------------
     const known = await findKnownContact(callerPhone);
+
+    // ---- A vendor, our own staff, or a number marked "not a customer" (and
+    // no open lead for them): keep the record, make no lead, tell nobody. ---
+    const hasOpenLead = known
+      ? (await prisma.lead.count({
+          where: { contactId: known.id, deletedAt: null, status: { notIn: ["WON", "LOST"] } },
+        })) > 0
+      : false;
+    const nonCustomer = hasOpenLead ? null : await findNonCustomer(callerPhone);
+    if (nonCustomer) {
+      const rescue = await prisma.missedCallRescue.create({
+        data: {
+          provider,
+          externalCallId,
+          callerPhone,
+          receivedAt,
+          wasKnownNumber: true,
+          contactId: known?.id ?? null,
+          whatsappSent: false,
+          failReason: `Not a customer (${CALLER_TYPE_LABEL[nonCustomer.kind].toLowerCase()}). No lead, no message.`,
+        },
+        select: { id: true },
+      });
+      return {
+        ok: true,
+        outcome: "NOT_A_CUSTOMER",
+        rescueId: rescue.id,
+        leadId: null,
+        contactId: known?.id ?? null,
+        whatsappSent: false,
+      };
+    }
 
     if (known) {
       // ---- KNOWN: record audit + link the open lead, no new lead. --------
@@ -281,6 +316,7 @@ export async function handleMissedCallRescue(
       const stl = await runSpeedToLead({
         lead: { id: leadId, contactId },
         quiet: answered,
+        holdMessage: true,
       });
       whatsappSent = stl.ok && stl.status === "SENT";
       if (!whatsappSent) {
@@ -337,7 +373,9 @@ export async function handleMissedCallRescue(
       // Audit logging must never break the rescue.
     }
 
-    if (!whatsappSent && !answered) {
+    // No message was meant to go (nobody has said the caller is a customer),
+    // so there is nothing to report as failed.
+    if (!whatsappSent && !answered && failReason !== CALLER_UNKNOWN_REASON) {
       // Surface a rescued ring whose auto-message didn't land so a human
       // can step in. runSpeedToLead also notifies; this targets the system
       // actor as a backstop when there is no assignee.

@@ -33,6 +33,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
+import { findNonCustomer } from "@/lib/crm/non-customer-number";
 import { formatWhatsAppFailure } from "@/lib/whatsapp/failure-reason";
 import { notifyAwait } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
@@ -157,6 +158,11 @@ export async function handleKnownContactAck(
         assignedToId: true,
       },
     });
+
+    // A number marked as a vendor, staff or other gets no automatic reply.
+    if (!openLead && (await findNonCustomer(phone))) {
+      return { ok: true, acked: false, routedToId: null, rewokeLeadId: null, reason: "not_a_customer" };
+    }
 
     // ---- (3) Resolve rep. Fallback chain, never route to nobody. ---------
     let routedToId: string | null = null;

@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2 as Loader2Icon, RefreshCw as RefreshCwIcon, Trash2 as Trash2Icon } from "lucide-react";
+import { Loader2 as Loader2Icon, PhoneOff as PhoneOffIcon, RefreshCw as RefreshCwIcon, Trash2 as Trash2Icon } from "lucide-react";
 
 import { deleteTestLeads, runLeadEngagementRepair } from "@/actions/lead.actions";
 import { PageMoreMenuTrigger } from "@/components/ui/quick-actions";
@@ -27,6 +28,8 @@ import {
 // ============================================================
 // LeadsMoreMenu: the "More actions" menu at the end of the /leads cluster.
 // ------------------------------------------------------------
+// "Not customers" (everyone): callers marked vendor / staff / other, with Undo.
+//
 // The leads page's two maintenance tools live here, not as header buttons:
 //
 // - Recompute engagement (lead managers): recomputes the Touches / Last
@@ -70,7 +73,6 @@ export function LeadsMoreMenu({ canViewAll, canDeleteLeads, testLeadCount }: Lea
 
   const showRecompute = canViewAll;
   const showCleanup = canDeleteLeads && testLeadCount > 0;
-  if (!showRecompute && !showCleanup) return null;
 
   function recompute() {
     startRecompute(async () => {
@@ -119,6 +121,12 @@ export function LeadsMoreMenu({ canViewAll, canDeleteLeads, testLeadCount }: Lea
             }
           }}
         >
+          <DropdownMenuItem asChild>
+            <Link href="/leads/not-customers">
+              <PhoneOffIcon />
+              Not customers (vendors, staff)
+            </Link>
+          </DropdownMenuItem>
           {showRecompute && (
             <DropdownMenuItem disabled={recomputing} onSelect={recompute}>
               {recomputing ? <Loader2Icon className="animate-spin" /> : <RefreshCwIcon />}

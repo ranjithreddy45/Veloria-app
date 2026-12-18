@@ -1,5 +1,6 @@
 "use server";
 
+import { isPhoneLead } from "@/lib/crm/call-lead";
 import { auth } from "@/../auth";
 import { effectiveDue, nextBusinessDayIst } from "@/lib/crm/follow-up-time";
 import { QUALIFYING_CALL, sortWorklist, worklistItem } from "@/lib/crm/lead-worklist";
@@ -633,6 +634,10 @@ export async function createLead(data: LeadInput & { images?: string[] }) {
         images: await sanitizeLeadImages(data.images, { userId: session.user.id as string }),
         score,
         firstContactDue: leadSlaDeadline(),
+        // Typed in by a person, so the caller is already known to be a customer.
+        ...(isPhoneLead(leadData.source)
+          ? { callerType: "CUSTOMER", callerTypeAt: new Date(), callerTypeById: session.user.id as string }
+          : {}),
         // Default next follow-up so the lead lands in the Follow-ups queue (S-11).
         followUpDate: nextBusinessDay(),
         ...(leadData.assignedToId ? { assignedToId: leadData.assignedToId } : {}),

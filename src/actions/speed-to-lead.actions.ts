@@ -10,6 +10,7 @@
 // values are serialized before return.
 // ============================================================
 
+import { callerUnknown } from "@/lib/crm/caller-type";
 import { auth } from "@/../auth";
 import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 import { hasPermission } from "@/lib/permissions";
@@ -261,12 +262,17 @@ export async function retrySpeedToLead(
         guestCount: true,
         score: true,
         estimatedValue: true,
+        callerType: true,
         firstResponse: { select: { status: true } },
       },
     });
     // CRM venue scope: only a lead they can see (no-op for other roles).
     if (!lead || !(await leadInScope(await venueScopeFor(session.user), leadId))) {
       return { success: false as const, error: "Lead not found" };
+    }
+
+    if (callerUnknown(lead)) {
+      return { success: false as const, error: "Open the lead and say who this call was first." };
     }
 
     // Only retry rows that actually failed / were skipped — never re-spam a

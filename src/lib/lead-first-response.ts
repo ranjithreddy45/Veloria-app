@@ -16,6 +16,7 @@
 // throws — speed-to-lead is best-effort and must not break lead creation.
 // ============================================================
 
+import { CALLER_UNKNOWN_REASON } from "@/lib/crm/caller-type";
 import { prisma } from "@/lib/prisma";
 import { notify } from "@/lib/notify";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
@@ -61,6 +62,8 @@ interface RunSpeedToLeadArgs {
    * keeps its owner.
    */
   ownerIsFallback?: boolean;
+  /** Route the lead but send nothing: nobody has said the caller is a customer. */
+  holdMessage?: boolean;
 }
 
 interface RunSpeedToLeadResult {
@@ -201,6 +204,21 @@ export async function runSpeedToLead(
       select: { firstName: true, phone: true },
     });
     const phone = contact?.phone?.trim() || "";
+
+    if (args.holdMessage) {
+      await prisma.leadFirstResponse.create({
+        data: {
+          leadId: lead.id,
+          status: "SKIPPED",
+          channel: "WHATSAPP",
+          failReason: CALLER_UNKNOWN_REASON,
+          latencyMs: Date.now() - startedAt,
+          assignedToId,
+          assignedViaRuleId,
+        },
+      });
+      return { ok: true, status: "SKIPPED", reason: CALLER_UNKNOWN_REASON };
+    }
 
     if (!phone) {
       await prisma.leadFirstResponse.create({
