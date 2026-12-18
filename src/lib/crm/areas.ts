@@ -48,6 +48,7 @@ export const LEAD_AREAS: readonly LeadArea[] = [
   { key: "BELLANDUR", label: "Bellandur", zone: "SOUTH_EAST", aliases: ["bellandur", "bellendur", "belandur"] },
   { key: "HSR_LAYOUT", label: "HSR Layout", zone: "SOUTH_EAST", aliases: ["hsr layout", "hsr"] },
   { key: "HOSA_ROAD", label: "Hosa Road", zone: "SOUTH_EAST", aliases: ["hosa road", "hosaroad", "hosa rd"] },
+  { key: "SARJAPUR", label: "Sarjapur", zone: "SOUTH_EAST", aliases: ["sarjapur", "sarjapura", "sarjapur road", "sarjapura road"] },
   { key: "ELECTRONIC_CITY", label: "Electronic City", zone: "SOUTH_EAST", aliases: ["electronic city", "electronics city", "e city", "ecity", "e-city"] },
   { key: "ZONE_NORTH", label: "North (any area)", zone: "NORTH", aliases: [] },
   { key: "ZONE_EAST", label: "East (any area)", zone: "EAST", aliases: [] },

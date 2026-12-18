@@ -2,6 +2,10 @@
 
 import * as React from "react";
 import { LEAD_AREAS, areaLabel } from "@/lib/crm/areas";
+import { SALES_TEAMS, salesTeamLabel } from "@/lib/crm/sales-team";
+import { conditionsOf } from "@/lib/assignment/rule-check";
+import { getAssignableUsers } from "@/actions/lead.actions";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useCustomLeadAreas } from "@/components/crm/lead-area-select";
 import {
   PlusIcon,
@@ -71,8 +75,27 @@ const OPERATOR_LABEL: Record<string, string> = {
   lte: "is at most",
 };
 
+const FIELD_LABEL: Record<string, string> = {
+  salesTeam: "Lead type",
+  eventType: "Event type",
+};
+
+/** One condition value as a person reads it (area and lead-type keys become names). */
+function valueLabel(field: string, value: unknown): string {
+  if (field === "area") return areaLabel(String(value)) ?? String(value);
+  if (field === "salesTeam") return salesTeamLabel(String(value));
+  return String(value);
+}
+
+/** "A", "A and B", "A, B and C". */
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 /** camelCase / snake_case field key → "Title Case" label. */
 function humanizeField(field: string): string {
+  if (FIELD_LABEL[field]) return FIELD_LABEL[field];
   return field
     .replace(/[_.]/g, " ")
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
@@ -97,6 +120,22 @@ export function AssignmentRulesManager() {
   const [formConditionField, setFormConditionField] = React.useState("source");
   const [formConditionOperator, setFormConditionOperator] = React.useState("equals");
   const [formConditionValue, setFormConditionValue] = React.useState("");
+  // Areas are ticked (one rule can cover several), and so are the people.
+  const [formAreas, setFormAreas] = React.useState<string[]>([]);
+  const [formAssignee, setFormAssignee] = React.useState("");
+  const [formTeam, setFormTeam] = React.useState<string[]>([]);
+  const [people, setPeople] = React.useState<{ id: string; name: string | null; role: string }[]>([]);
+
+  React.useEffect(() => {
+    getAssignableUsers().then((r) => {
+      if (r.success) setPeople(r.data);
+    });
+  }, []);
+
+  const conditionReady = formConditionField === "area" ? formAreas.length > 0 : formConditionValue.trim() !== "";
+  const peopleReady =
+    formMethod === "DIRECT" ? formAssignee !== "" : formMethod === "ROUND_ROBIN" ? formTeam.length >= 2 : true;
+  const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
   const fetchRules = React.useCallback(async () => {
     const result = await getAssignmentRules();
@@ -109,22 +148,29 @@ export function AssignmentRulesManager() {
   }, [fetchRules]);
 
   async function handleCreate() {
-    if (!formName.trim() || !formConditionValue.trim()) return;
+    if (!formName.trim() || !conditionReady || !peopleReady) return;
     setSaving(true);
 
+    const exact = formConditionField === "area" || formConditionField === "salesTeam";
     const result = await createAssignmentRule({
       name: formName.trim(),
       priority: formPriority,
       assignmentMethod: formMethod,
+      assignToUserId: formMethod === "DIRECT" ? formAssignee : null,
+      assignToTeam: formMethod === "DIRECT" ? [] : formTeam,
       conditions: [
-        {
-          field: formConditionField,
-          // An area is one exact key: "contains" would let South match South-East.
-          operator: (formConditionField === "area" ? "equals" : formConditionOperator) as "equals" | "contains" | "in" | "gt" | "lt" | "gte" | "lte" | "notIn",
-          value: formConditionField !== "area" && formConditionValue.includes(",")
-            ? formConditionValue.split(",").map((v) => v.trim())
-            : formConditionValue.trim(),
-        },
+        formConditionField === "area"
+          ? // An area is an exact key: "contains" would let South match South-East.
+            formAreas.length === 1
+            ? { field: "area", operator: "equals" as const, value: formAreas[0] }
+            : { field: "area", operator: "in" as const, value: formAreas }
+          : {
+              field: formConditionField,
+              operator: (exact ? "equals" : formConditionOperator) as "equals" | "contains" | "in" | "gt" | "lt" | "gte" | "lte" | "notIn",
+              value: !exact && formConditionValue.includes(",")
+                ? formConditionValue.split(",").map((v) => v.trim())
+                : formConditionValue.trim(),
+            },
       ],
     });
 
@@ -166,6 +212,9 @@ export function AssignmentRulesManager() {
     setFormConditionField("source");
     setFormConditionOperator("equals");
     setFormConditionValue("");
+    setFormAreas([]);
+    setFormAssignee("");
+    setFormTeam([]);
   }
 
   if (loading) {
@@ -187,8 +236,8 @@ export function AssignmentRulesManager() {
           <span className="numeric font-medium text-foreground">
             {rules.length}
           </span>{" "}
-          rule{rules.length !== 1 ? "s" : ""} configured · evaluated highest
-          priority first
+          rule{rules.length !== 1 ? "s" : ""} configured · the lowest priority
+          number is checked first, and the first match wins
         </p>
         <Button onClick={() => setDialogOpen(true)}>
           <PlusIcon className="mr-2 size-4" />
@@ -213,11 +262,7 @@ export function AssignmentRulesManager() {
       ) : (
         <div className="space-y-3">
           {rules.map((rule) => {
-            const conditions = rule.conditions as Array<{
-              field: string;
-              operator: string;
-              value: string | string[];
-            }>;
+            const conditions = conditionsOf(rule.conditions);
             return (
               <div
                 key={rule.id}
@@ -255,13 +300,9 @@ export function AssignmentRulesManager() {
                                 {OPERATOR_LABEL[c.operator] ?? c.operator}
                               </span>{" "}
                               <span className="numeric font-medium text-foreground">
-                                {c.field === "area"
-                                  ? (Array.isArray(c.value) ? c.value : [c.value])
-                                      .map((v) => areaLabel(String(v)) ?? String(v))
-                                      .join(", ")
-                                  : Array.isArray(c.value)
-                                    ? c.value.join(", ")
-                                    : String(c.value)}
+                                {(Array.isArray(c.value) ? c.value : [c.value])
+                                  .map((v) => valueLabel(c.field, v))
+                                  .join(", ")}
                               </span>
                             </span>
                           </React.Fragment>
@@ -270,10 +311,16 @@ export function AssignmentRulesManager() {
                         <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-1.5 py-0.5 text-detail font-medium">
                           <UsersIcon className="size-3.5 text-muted-foreground" />
                           {rule.assignmentMethod === "DIRECT"
-                            ? `Assign to ${rule.assignToUser?.name || "User"}`
+                            ? rule.assignToUser
+                              ? `Assign to ${rule.assignToUser.name || "User"}`
+                              : "Nobody chosen (this rule does nothing)"
                             : rule.assignmentMethod === "SMART"
                               ? "Smart routing"
-                              : `Round-robin across ${rule.assignToTeam.length} member${rule.assignToTeam.length !== 1 ? "s" : ""}`}
+                              : rule.assignToTeam.length === 0
+                                ? "Nobody chosen (this rule does nothing)"
+                                : `Shared equally between ${joinNames(
+                                    (rule.assignToTeamUsers ?? []).map((u) => u.name || "User")
+                                  )}`}
                         </span>
                       </div>
 
@@ -386,7 +433,7 @@ export function AssignmentRulesManager() {
                   value={formConditionField}
                   onValueChange={(v) => {
                     setFormConditionField(v);
-                    if (v === "area") {
+                    if (v === "area" || v === "salesTeam") {
                       setFormConditionOperator("equals");
                       setFormConditionValue("");
                     }
@@ -401,12 +448,13 @@ export function AssignmentRulesManager() {
                     <SelectItem value="status">Status</SelectItem>
                     <SelectItem value="score">Score</SelectItem>
                     <SelectItem value="area">Area</SelectItem>
+                    <SelectItem value="salesTeam">Lead type</SelectItem>
                   </SelectContent>
                 </Select>
                 <Select
-                  value={formConditionField === "area" ? "equals" : formConditionOperator}
+                  value={formConditionField === "area" || formConditionField === "salesTeam" ? "equals" : formConditionOperator}
                   onValueChange={setFormConditionOperator}
-                  disabled={formConditionField === "area"}
+                  disabled={formConditionField === "area" || formConditionField === "salesTeam"}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -420,21 +468,18 @@ export function AssignmentRulesManager() {
                   </SelectContent>
                 </Select>
                 {formConditionField === "area" ? (
-                  // Area keys aren't typeable: pick one. "In" with several
-                  // areas = make one rule per area (same person).
+                  <p className="self-center text-detail text-muted-foreground">
+                    {formAreas.length === 0 ? "Tick the areas below" : `${formAreas.length} chosen`}
+                  </p>
+                ) : formConditionField === "salesTeam" ? (
                   <Select value={formConditionValue} onValueChange={setFormConditionValue}>
-                    <SelectTrigger aria-label="Area">
-                      <SelectValue placeholder="Choose an area" />
+                    <SelectTrigger aria-label="Lead type">
+                      <SelectValue placeholder="Choose a type" />
                     </SelectTrigger>
                     <SelectContent>
-                      {LEAD_AREAS.map((a) => (
-                        <SelectItem key={a.key} value={a.key}>
-                          {a.label}
-                        </SelectItem>
-                      ))}
-                      {customAreas.map((k) => (
-                        <SelectItem key={k} value={k}>
-                          {areaLabel(k)}
+                      {SALES_TEAMS.map((t) => (
+                        <SelectItem key={t.key} value={t.key}>
+                          {t.label}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -447,13 +492,71 @@ export function AssignmentRulesManager() {
                   />
                 )}
               </div>
+              {formConditionField === "area" && (
+                // Area keys aren't typeable: tick them. Several areas in one
+                // rule all go to the same person.
+                <div className="grid max-h-44 grid-cols-2 gap-x-4 gap-y-1.5 overflow-y-auto rounded-lg border p-3 sm:grid-cols-3">
+                  {[...LEAD_AREAS.map((a) => a.key), ...customAreas].map((k) => (
+                    <label key={k} className="flex items-center gap-2 text-detail">
+                      <Checkbox
+                        checked={formAreas.includes(k)}
+                        onCheckedChange={() => setFormAreas((cur) => toggle(cur, k))}
+                      />
+                      {areaLabel(k)}
+                    </label>
+                  ))}
+                </div>
+              )}
+              {formConditionField === "salesTeam" && (
+                <p className="text-detail text-muted-foreground">
+                  A lead&apos;s type comes from its event type or its ad campaign. A lead with neither has no type
+                  yet and is not matched.
+                </p>
+              )}
             </div>
+            {formMethod === "DIRECT" ? (
+              <div className="space-y-2">
+                <Label>Assign to</Label>
+                <Select value={formAssignee} onValueChange={setFormAssignee}>
+                  <SelectTrigger aria-label="Assign to">
+                    <SelectValue placeholder="Choose a person" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {people.map((u) => (
+                      <SelectItem key={u.id} value={u.id}>
+                        {u.name || "Unnamed"}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <Label>{formMethod === "ROUND_ROBIN" ? "Share equally between" : "Choose from (leave empty for any sales rep)"}</Label>
+                <div className="grid max-h-44 grid-cols-1 gap-y-1.5 overflow-y-auto rounded-lg border p-3 sm:grid-cols-2">
+                  {people.map((u) => (
+                    <label key={u.id} className="flex items-center gap-2 text-detail">
+                      <Checkbox
+                        checked={formTeam.includes(u.id)}
+                        onCheckedChange={() => setFormTeam((cur) => toggle(cur, u.id))}
+                      />
+                      {u.name || "Unnamed"}
+                    </label>
+                  ))}
+                </div>
+                {formMethod === "ROUND_ROBIN" && (
+                  <p className="text-detail text-muted-foreground">
+                    Leads go to each person in turn. Tick at least two.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleCreate} disabled={!formName.trim() || !formConditionValue.trim() || saving}>
+            <Button onClick={handleCreate} disabled={!formName.trim() || !conditionReady || !peopleReady || saving}>
               {saving && <Loader2Icon className="mr-2 size-4 animate-spin" />}
               Create Rule
             </Button>

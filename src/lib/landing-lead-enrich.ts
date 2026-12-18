@@ -155,7 +155,9 @@ export async function enrichLandingLead(leadId: string, input: EnrichInput): Pro
       if (fallback && lead.assignedToId === fallback) {
         const pick = await evaluateAssignmentRules(
           { id: lead.id, source: lead.source, status: lead.status, score: lead.score ?? 0, eventType: eventType ?? lead.eventType ?? "", area: newArea },
-          { onlyField: "area" }
+          // The lead-type rule too: step 2 is also when the event type is
+          // first known, and "Corporate leads go to …" outranks an area rule.
+          { onlyField: ["area", "salesTeam"] }
         );
         if (pick && pick !== lead.assignedToId) {
           const moved = await prisma.lead.updateMany({

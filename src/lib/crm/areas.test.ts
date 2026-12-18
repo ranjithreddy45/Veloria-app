@@ -87,3 +87,16 @@ describe("venues and labels", () => {
     expect(areaLabel("NOPE")).toBeNull();
   });
 });
+
+describe("Sarjapur", () => {
+  it("is an area of its own, however it is spelt", () => {
+    expect(areasIn("Looking near Sarjapur Road")).toEqual(["SARJAPUR"]);
+    expect(areasIn("sarjapura main road")).toEqual(["SARJAPUR"]);
+    expect(areaLabel("SARJAPUR")).toBe("Sarjapur");
+    expect(areaFromFormAnswers("Preferred area: Sarjapur Road")).toBe("SARJAPUR");
+  });
+  it("does not swallow a neighbouring area", () => {
+    expect(areasIn("Bellandur")).toEqual(["BELLANDUR"]);
+    expect(areaFromVenueName("Veloria Grand - Aurora Bellandur")).toBe("BELLANDUR");
+  });
+});

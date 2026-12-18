@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import type { AssignmentRuleCondition } from "@/schemas/assignment-rule.schema";
 import { teamForEventType } from "@/lib/crm/sales-team";
 import { pickTeamAssignee } from "@/lib/crm/sales-team-db";
+import { conditionsOf } from "@/lib/assignment/rule-check";
 
 // Roles a lead can be auto-assigned to (mirrors lead.actions.ts ASSIGNABLE_ROLES
 // and the new/edit form's user list). A rule's stored assignToUserId/assignToTeam
@@ -32,7 +33,7 @@ const ASSIGNABLE_ROLES = [
 ];
 
 // Returns true if the id is a real, active, assignable user.
-async function isAssignableUser(userId: string): Promise<boolean> {
+export async function isAssignableUser(userId: string): Promise<boolean> {
   if (!userId) return false;
   const u = await prisma.user.findUnique({
     where: { id: userId },
@@ -68,12 +69,13 @@ async function pickRoundRobinAssignee(rule: {
 export async function evaluateAssignmentRules(
   leadData: Record<string, unknown>,
   /**
-   * onlyField: consider only rules that test this field, and skip team
-   * routing. Used to apply AREA rules once the area becomes known after the
-   * lead was routed (the website form's second step).
+   * onlyField: consider only rules that test this field (or one of these
+   * fields), and skip team routing. Used to apply AREA rules once the area
+   * becomes known after the lead was routed (the website form's second step).
    */
-  opts: { onlyField?: string } = {}
+  opts: { onlyField?: string | string[] } = {}
 ): Promise<string | null> {
+  const only = opts.onlyField == null ? null : Array.isArray(opts.onlyField) ? opts.onlyField : [opts.onlyField];
   try {
     // ---- Sales team first ------------------------------------------------
     // A lead that belongs to a team's CRM (Wedding / Corporate / Social) goes
@@ -83,7 +85,7 @@ export async function evaluateAssignmentRules(
     const team =
       (typeof leadData.salesTeam === "string" ? leadData.salesTeam : null) ??
       teamForEventType(typeof leadData.eventType === "string" ? leadData.eventType : null);
-    if (team && !opts.onlyField) {
+    if (team && !only) {
       const teamPick = await pickTeamAssignee(team);
       if (teamPick && (await isAssignableUser(teamPick))) return teamPick;
     }
@@ -93,13 +95,20 @@ export async function evaluateAssignmentRules(
       orderBy: { priority: "asc" },
     });
 
+    // What a rule can test. The lead's type (Wedding / Corporate / Social) is
+    // worked out above from the campaign or the event type, so a rule can say
+    // "Corporate leads go to …" without listing every corporate event name.
+    const ruleData: Record<string, unknown> = { ...leadData, salesTeam: team ?? "" };
+
     for (const rule of rules) {
-      const conditions = rule.conditions as unknown as AssignmentRuleCondition[];
-      if (opts.onlyField && !conditions.some((c) => c.field === opts.onlyField)) continue;
+      const conditions = conditionsOf(rule.conditions) as AssignmentRuleCondition[];
+      // No readable condition: skip the rule rather than let it match every lead.
+      if (conditions.length === 0) continue;
+      if (only && !conditions.some((c) => only.includes(c.field))) continue;
       let allMatch = true;
 
       for (const condition of conditions) {
-        const fieldValue = leadData[condition.field];
+        const fieldValue = ruleData[condition.field];
         const condValue = condition.value;
 
         switch (condition.operator) {

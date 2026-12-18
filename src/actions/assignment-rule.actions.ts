@@ -5,6 +5,8 @@ import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
+import { isAssignableUser } from "@/lib/assignment/evaluate";
+import { cleanRule } from "@/lib/assignment/rule-check";
 import {
   assignmentRuleSchema,
   type AssignmentRuleInput,
@@ -25,10 +27,30 @@ export interface AssignmentRuleData {
   assignToUserId: string | null;
   assignToUser: { id: string; name: string | null; email: string } | null;
   assignToTeam: string[];
+  /** Names for assignToTeam, in the order leads rotate. */
+  assignToTeamUsers?: { id: string; name: string | null }[];
   assignmentMethod: string;
   lastAssignedIdx: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * The rule's people tidied for its method, or why it cannot be saved: nobody
+ * chosen, or someone who cannot receive leads (deactivated, wrong role).
+ */
+async function checkedPeople(
+  data: Parameters<typeof cleanRule>[0]
+): Promise<{ ok: true; assignToUserId: string | null; assignToTeam: string[] } | { ok: false; error: string }> {
+  const cleaned = cleanRule(data);
+  if (!cleaned.ok) return cleaned;
+  for (const id of cleaned.rule.people) {
+    if (!(await isAssignableUser(id))) {
+      const u = await prisma.user.findUnique({ where: { id }, select: { name: true } });
+      return { ok: false, error: `${u?.name ?? "That person"} cannot receive leads (inactive, or not a sales role).` };
+    }
+  }
+  return { ok: true, assignToUserId: cleaned.rule.assignToUserId, assignToTeam: cleaned.rule.assignToTeam };
 }
 
 // ============================================================
@@ -56,7 +78,18 @@ export async function getAssignmentRules(): Promise<
       },
     });
 
-    return { success: true as const, data: serialize(rules) as unknown as AssignmentRuleData[] };
+    // Names of the people a shared rule rotates over (kept in rotation order).
+    const teamIds = [...new Set(rules.flatMap((r) => r.assignToTeam))];
+    const teamUsers = teamIds.length
+      ? await prisma.user.findMany({ where: { id: { in: teamIds } }, select: { id: true, name: true } })
+      : [];
+    const nameOf = new Map(teamUsers.map((u) => [u.id, u.name]));
+    const withNames = rules.map((r) => ({
+      ...r,
+      assignToTeamUsers: r.assignToTeam.map((id) => ({ id, name: nameOf.get(id) ?? null })),
+    }));
+
+    return { success: true as const, data: serialize(withNames) as unknown as AssignmentRuleData[] };
   } catch (error) {
     console.error("getAssignmentRules error:", error);
     return { success: false as const, error: "Failed to load rules" };
@@ -85,6 +118,8 @@ export async function createAssignmentRule(
     }
 
     const data = parsed.data;
+    const people = await checkedPeople(data);
+    if (!people.ok) return { success: false as const, error: people.error };
 
     const rule = await prisma.assignmentRule.create({
       data: {
@@ -93,8 +128,8 @@ export async function createAssignmentRule(
         isActive: data.isActive,
         priority: data.priority,
         conditions: data.conditions as unknown as object,
-        assignToUserId: data.assignToUserId ?? null,
-        assignToTeam: data.assignToTeam,
+        assignToUserId: people.assignToUserId,
+        assignToTeam: people.assignToTeam,
         assignmentMethod: data.assignmentMethod,
       },
       include: {
@@ -140,6 +175,8 @@ export async function updateAssignmentRule(
     }
 
     const data = parsed.data;
+    const people = await checkedPeople(data);
+    if (!people.ok) return { success: false as const, error: people.error };
 
     const rule = await prisma.assignmentRule.update({
       where: { id },
@@ -149,8 +186,8 @@ export async function updateAssignmentRule(
         isActive: data.isActive,
         priority: data.priority,
         conditions: data.conditions as unknown as object,
-        assignToUserId: data.assignToUserId ?? null,
-        assignToTeam: data.assignToTeam,
+        assignToUserId: people.assignToUserId,
+        assignToTeam: people.assignToTeam,
         assignmentMethod: data.assignmentMethod,
       },
       include: {

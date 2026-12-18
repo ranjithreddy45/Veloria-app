@@ -16,7 +16,7 @@ export default function AssignmentRulesPage() {
         icon={UserCheckIcon}
         accent="blue"
         title="Lead Auto-Assignment"
-        description="Route incoming leads to the right owner automatically — by source, event type or estimated value. Rules are evaluated in priority order and the first match wins."
+        description="Route incoming leads to the right owner automatically — by area, lead type, source or event type. Rules are checked in priority order and the first match wins."
       />
       {/*
         Say it out loud when assignment emails cannot be delivered.
