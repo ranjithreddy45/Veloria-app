@@ -695,6 +695,10 @@ export async function getGuestPeakDates(fromISO: string, toISO: string, venueId?
     const rows = await prisma.peakDate.findMany({
       where: {
         isActive: true,
+        // Every screen that reads this calls the dates "muhurtham dates". A
+        // festival or a staff-only pricing date is not one, so those stay out
+        // of what customers are told.
+        type: "MUHURTHAM",
         date: { gte: new Date(`${fromISO}T00:00:00Z`), lte: new Date(`${toISO}T23:59:59Z`) },
         OR: [{ venueId: null }, ...(venueId ? [{ venueId }] : [])],
       },

@@ -79,6 +79,33 @@ async function getSystemUserId(): Promise<string> {
 }
 
 /**
+ * Tell the lead's owner, and the admin who watches for a provider outage, that
+ * the automatic WhatsApp did not go. Silent for a `quiet` lead (a call a rep
+ * already handled).
+ */
+async function notifyFirstResponseFailed(opts: {
+  leadId: string;
+  who: string;
+  assignedToId: string | null;
+  quiet?: boolean;
+}): Promise<void> {
+  if (opts.quiet) return;
+  // The owner must act on it; the admin keeps sight of failures too (a run
+  // of these usually means the WhatsApp provider itself is down).
+  const admin = await getSystemUserId();
+  const targets = Array.from(new Set([opts.assignedToId, admin].filter(Boolean))) as string[];
+  for (const target of targets) {
+    notify({
+      userId: target,
+      title: "⚡ Auto first-response failed",
+      message: `Couldn't auto-message ${opts.who}. Reach out manually now.`,
+      type: "SLA_WARNING",
+      actionUrl: `/leads/${opts.leadId}`,
+    });
+  }
+}
+
+/**
  * Run speed-to-lead for one freshly created lead. Self-contained, idempotent,
  * never throws. Returns a small result for diagnostics / retry actions.
  */
@@ -200,7 +227,7 @@ export async function runSpeedToLead(
         sentAt: { gte: new Date(Date.now() - RECENT_OUTBOUND_WINDOW_MS) },
       },
       orderBy: { sentAt: "desc" },
-      select: { id: true, whatsappId: true, status: true, sentAt: true },
+      select: { id: true, whatsappId: true, status: true, sentAt: true, templateName: true },
     });
 
     if (recentOutbound) {
@@ -209,8 +236,10 @@ export async function runSpeedToLead(
           leadId: lead.id,
           status: recentOutbound.status === "FAILED" ? "FAILED" : "SENT",
           channel: "WHATSAPP",
-          // Reused a pre-existing static AutoWelcome message — not an AI reply.
-          templateName: "STATIC_FIRST_RESPONSE",
+          // Reused the welcome that capture already sent — not an AI reply.
+          // Its real template name when it has one, so the cockpit can tell an
+          // approved template from plain text.
+          templateName: recentOutbound.templateName || "STATIC_FIRST_RESPONSE",
           sentAt: recentOutbound.sentAt,
           latencyMs: Date.now() - startedAt,
           whatsappMessageId: recentOutbound.whatsappId ?? null,
@@ -222,9 +251,31 @@ export async function runSpeedToLead(
               : null,
         },
       });
+      if (recentOutbound.status === "FAILED") {
+        // The welcome was refused outright (bad number, template not approved,
+        // no credit). Now that the welcome always runs first, this is the only
+        // place that can tell a person, so tell them as the plain-text path
+        // below always has.
+        await notifyFirstResponseFailed({
+          leadId: lead.id,
+          who: (contact?.firstName || lead.title || "a new lead").trim(),
+          assignedToId,
+          quiet: args.quiet,
+        });
+        return {
+          ok: false,
+          status: "FAILED",
+          reason: "The welcome WhatsApp was refused by the provider. Call the customer.",
+        };
+      }
       return { ok: true, status: "SENT", reason: "reused_existing_welcome" };
     }
 
+    // NOTE: what follows is plain text, which WhatsApp delivers only inside the
+    // 24 hours after the customer's own last message. The CRM cannot see that
+    // window until customer replies are connected (no inbound webhook yet), so
+    // it is still attempted for a lead that got no welcome template: a caller
+    // who messaged the business number earlier today does receive it.
     // ---- (3) Build the AI first-response (LLM-first, static fallback). ----
     // The SpeedToLeadLead interface only carries a subset, so re-query the
     // lead (best-effort) for the fields that drive a personalised reply.
@@ -319,22 +370,12 @@ export async function runSpeedToLead(
 
     if (!result.success) {
       // Surface a failed automated first-response so a human can step in.
-      const who = (contact?.firstName || lead.title || "a new lead").trim();
-      // The owner must act on it; the admin keeps sight of failures too (a run
-      // of these usually means the WhatsApp provider itself is down).
-      const admin = await getSystemUserId();
-      const targets = args.quiet
-        ? []
-        : (Array.from(new Set([assignedToId, admin].filter(Boolean))) as string[]);
-      for (const target of targets) {
-        notify({
-          userId: target,
-          title: "⚡ Auto first-response failed",
-          message: `Couldn't auto-message ${who}. Reach out manually now.`,
-          type: "SLA_WARNING",
-          actionUrl: `/leads/${lead.id}`,
-        });
-      }
+      await notifyFirstResponseFailed({
+        leadId: lead.id,
+        who: (contact?.firstName || lead.title || "a new lead").trim(),
+        assignedToId,
+        quiet: args.quiet,
+      });
       return { ok: false, status: "FAILED", reason: result.error };
     }
 

@@ -3,12 +3,13 @@ import { sendLeadWelcomeEmail } from "@/lib/crm/lead-welcome-email";
 import { getDefaultLeadOwnerId } from "@/lib/crm/default-lead-owner";
 import { resolveLeadArea, type AreaSource } from "@/lib/crm/areas";
 import { canonicalPhone } from "@/lib/phone";
+import { welcomeGreetingName } from "@/lib/crm/greeting-name";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-logger";
 import { calculateLeadScore } from "@/lib/lead-scoring";
 import { evaluateAssignmentRules } from "@/lib/assignment/evaluate";
-import { sendWhatsApp } from "@/lib/integrations/whatsapp";
+import { sendWhatsApp, WHATSAPP_TEMPLATES } from "@/lib/integrations/whatsapp";
 import { formatWhatsAppFailure } from "@/lib/whatsapp/failure-reason";
 import { runLeadIntake, leadSlaDeadline } from "@/lib/lead-pipeline";
 import { attachAttributionToLead, type AttributionInput } from "@/lib/attribution";
@@ -843,19 +844,21 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
         if (welcomeConfig?.isEnabled && contact.phone && !data.suppressAutoWelcome && !data.historical) {
           // Schedule welcome message (delayed or immediate)
           if (welcomeConfig.delayMinutes === 0) {
-            // NOT awaited. This is an outbound call to WhatsApp's API, made
-            // AFTER the lead is already durably saved — so the visitor was
-            // sitting in a spinner waiting on a third party that has nothing to
-            // do with whether their enquiry reached us. If WhatsApp was slow the
-            // whole request blew the function timeout and the lead was reported
-            // as failed. A welcome message is worth sending; it is not worth an
-            // enquiry.
-            void sendWelcomeWhatsApp(
+            // Awaited, so its inbox row exists before runLeadIntake's instant
+            // first response looks for "a WhatsApp already sent". Un-awaited,
+            // that check ran first, found nothing, and a second plain-text
+            // message was attempted for the same enquiry (WhatsApp rejects
+            // plain text to someone who has not written in, yet it was
+            // recorded as sent). The first response already awaits one
+            // WhatsApp call on this same path, so this adds no new kind of
+            // wait: one awaited send before, one awaited send now. It never
+            // throws.
+            await sendWelcomeWhatsApp(
               contact.phone,
               welcomeConfig.templateName,
-              firstName,
+              welcomeGreetingName(firstName),
               contact.id
-            ).catch((e) => console.error("[CAPTURE] welcome WhatsApp failed", e));
+            );
           } else {
             // For delayed messages, create a scheduled task
             const sendAt = new Date(Date.now() + welcomeConfig.delayMinutes * 60 * 1000);
@@ -1062,16 +1065,24 @@ async function sendWelcomeWhatsApp(
   contactId?: string
 ) {
   try {
-    const text =
-      templateName && templateName.trim().length > 0
-        ? `Hi ${firstName}, thanks for reaching out to Veloria Grand. ` +
+    const template = templateName?.trim() || "";
+    // What the customer actually reads. For a template that is the approved
+    // body with the name filled in, so the inbox shows the real message and
+    // not a paraphrase of it.
+    const approvedBody = template
+      ? (WHATSAPP_TEMPLATES as readonly { name: string; body?: string }[]).find((t) => t.name === template)?.body
+      : undefined;
+    const text = template
+      ? approvedBody
+        ? approvedBody.replace("{{1}}", firstName)
+        : `Hi ${firstName}, thanks for reaching out to Veloria Grand. ` +
           `One of our event consultants will be in touch shortly. ` +
           `For urgent queries, reply to this message.`
-        : `Hi ${firstName}, thanks for getting in touch with Veloria Grand!`;
+      : `Hi ${firstName}, thanks for getting in touch with Veloria Grand!`;
 
     const result = await sendWhatsApp({
       to: phone,
-      template: templateName || undefined,
+      template: template || undefined,
       message: text,
       params: { name: firstName },
     });
@@ -1083,6 +1094,9 @@ async function sendWelcomeWhatsApp(
           data: {
             direction: "OUTBOUND",
             content: text,
+            // Without this every report counted the welcome template as never
+            // sent: the row looked like plain text.
+            templateName: template || null,
             status: result.success ? "SENT" : "FAILED",
             whatsappId: result.messageId || null,
             failureReason: result.success ? null : formatWhatsAppFailure(result.error),

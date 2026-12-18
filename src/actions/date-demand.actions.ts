@@ -81,7 +81,10 @@ export async function getDateDemand(
         date: { gte, lt },
         OR: [{ venueId: null }, ...(venueId ? [{ venueId }] : [])],
       },
-      orderBy: { venueId: "desc" }, // prefer a venue-specific row over all-venues
+      // Prefer a venue-specific row over the all-venues one. Postgres puts
+      // NULLs first on a descending sort, so without "nulls last" the
+      // all-venues row won.
+      orderBy: { venueId: { sort: "desc", nulls: "last" } },
       select: { type: true, label: true, premiumPct: true },
     });
     const peak = peakRow
