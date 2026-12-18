@@ -20,7 +20,6 @@ import { prisma } from "@/lib/prisma";
 import { notify } from "@/lib/notify";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import { formatWhatsAppFailure } from "@/lib/whatsapp/failure-reason";
-import { computeSessionWindow } from "@/lib/whatsapp/session-window";
 import { evaluateAssignmentRules } from "@/lib/assignment/evaluate";
 import { buildAiFirstResponse } from "@/lib/ai/first-response-message";
 import { plannerSlotToEnum, SLOT_LABEL, type TimeSlotEnum } from "@/lib/sales/slot";
@@ -30,10 +29,6 @@ import { slotLikelyFree } from "@/lib/sales/slot-availability-internal";
 // message already sent by captureLeadFromExternal) counts as the first
 // response — so we don't double-message the same contact.
 const RECENT_OUTBOUND_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
-
-/** Shown on the speed-to-lead cockpit for a lead that got no automatic WhatsApp. */
-export const NO_WINDOW_REASON =
-  "No automatic WhatsApp: this customer has not messaged us in the last 24 hours, so WhatsApp only accepts an approved template, and none is switched on for this kind of lead. Call them.";
 
 interface SpeedToLeadLead {
   id: string;
@@ -267,33 +262,20 @@ export async function runSpeedToLead(
           assignedToId,
           quiet: args.quiet,
         });
-        return { ok: false, status: "FAILED", reason: "existing_welcome_failed" };
+        return {
+          ok: false,
+          status: "FAILED",
+          reason: "The welcome WhatsApp was refused by the provider. Call the customer.",
+        };
       }
       return { ok: true, status: "SENT", reason: "reused_existing_welcome" };
     }
 
-    // ---- Plain text only reaches someone who wrote to us first. -----------
-    // WhatsApp delivers a non-template message only inside the 24 hours after
-    // the customer's own last message. Outside it the provider accepts the
-    // call and WhatsApp then drops the message, so it was being recorded as
-    // SENT for people who never saw it. No welcome template went out for this
-    // lead (that case returned above), so say so plainly instead.
-    const window = await computeSessionWindow(lead.contactId);
-    if (!window.sessionOpen) {
-      await prisma.leadFirstResponse.create({
-        data: {
-          leadId: lead.id,
-          status: "SKIPPED",
-          channel: "WHATSAPP",
-          failReason: NO_WINDOW_REASON,
-          latencyMs: Date.now() - startedAt,
-          assignedToId,
-          assignedViaRuleId,
-        },
-      });
-      return { ok: true, status: "SKIPPED", reason: "no_whatsapp_window" };
-    }
-
+    // NOTE: what follows is plain text, which WhatsApp delivers only inside the
+    // 24 hours after the customer's own last message. The CRM cannot see that
+    // window until customer replies are connected (no inbound webhook yet), so
+    // it is still attempted for a lead that got no welcome template: a caller
+    // who messaged the business number earlier today does receive it.
     // ---- (3) Build the AI first-response (LLM-first, static fallback). ----
     // The SpeedToLeadLead interface only carries a subset, so re-query the
     // lead (best-effort) for the fields that drive a personalised reply.

@@ -10,7 +10,7 @@ describe("welcomeGreetingName", () => {
   });
 
   it("does not greet a placeholder as if it were a name", () => {
-    for (const p of ["Unnamed", "unknown", "Facebook", "[TEST]", "test", "Caller", "N/A", "-", "Lead", "Enquiry"]) {
+    for (const p of ["Unnamed", "unknown", "Facebook", "[TEST]", "test", "Caller", "N/A", "-", "Lead", "Enquiry", "Configurator", "info", "sales"]) {
       expect(welcomeGreetingName(p)).toBe("there");
     }
   });

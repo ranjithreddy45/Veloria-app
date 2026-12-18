@@ -6,7 +6,7 @@
  * "Hi 9876543210" reads as a machine talking. Those become "there".
  */
 const PLACEHOLDER =
-  /^(\[?(meta )?test\]?|unknown|unnamed|facebook|instagram|meta|google|website|whatsapp|lead|enquiry|inquiry|caller|customer|guest|user|n\/?a|na|none|null|nil|-+|\.+)$/i;
+  /^(\[?(meta )?test\]?|unknown|unnamed|facebook|instagram|meta|google|website|whatsapp|lead|enquiry|inquiry|caller|customer|guest|user|visitor|configurator|configurator visitor|phone|info|sales|admin|contact|hello|support|n\/?a|na|none|null|nil|-+|\.+)$/i;
 
 export function welcomeGreetingName(firstName: string | null | undefined): string {
   const name = (firstName ?? "").replace(/\s+/g, " ").trim();

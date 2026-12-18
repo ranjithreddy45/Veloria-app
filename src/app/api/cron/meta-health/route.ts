@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 
-import { getMetaCredentials } from "@/lib/meta/graph";
+import { metaNotConnected } from "@/lib/meta/schedule";
 import { checkMetaHealth } from "@/lib/meta/health";
 
 export const runtime = "nodejs";
@@ -31,12 +31,11 @@ export async function GET(request: Request) {
   const ranAt = new Date().toISOString();
   try {
     // Not connected at all is a known state, not an outage: with no token
-    // saved anywhere there is nothing to check, and failing here marked the
+    // saved anywhere and nothing arriving from Meta there is nothing to check, and failing here marked the
     // whole daily lane PARTIAL and sent every admin the same alert each day,
     // which buries the day a real job breaks. A token that exists and has
     // stopped working still fails loudly below.
-    const creds = await getMetaCredentials();
-    if (!creds.pageAccessToken) {
+    if (await metaNotConnected()) {
       return NextResponse.json({
         success: true,
         skipped: true,

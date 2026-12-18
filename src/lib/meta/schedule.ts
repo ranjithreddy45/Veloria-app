@@ -18,6 +18,26 @@ import { getMetaCredentials } from "./graph";
 export const BACKFILL_LANE = "meta-backfill";
 const MIN_GAP_MS = 15 * 60 * 1000;
 
+/**
+ * True when Meta lead ads are simply not set up: no page token saved anywhere
+ * AND nothing arriving from Meta. A lead notice that reached the webhook in the
+ * last week means Meta is sending and we cannot fetch, which is an outage, so
+ * that case is never treated as "not connected". Any doubt (a failed read)
+ * counts as connected, so the checks still run and still alert.
+ */
+export async function metaNotConnected(): Promise<boolean> {
+  try {
+    const creds = await getMetaCredentials();
+    if (creds.pageAccessToken) return false;
+    const arriving = await prisma.metaLeadJob.count({
+      where: { createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } },
+    });
+    return arriving === 0;
+  } catch {
+    return false;
+  }
+}
+
 export async function maybeRunMetaBackfill(
   options?: { force?: boolean; hours?: number }
 ): Promise<BackfillSummary | { skipped: true; nextDueInMinutes: number }> {
@@ -37,9 +57,8 @@ export async function maybeRunMetaBackfill(
   // FAILURE row every 15 minutes, about ninety a day, which filled the System
   // Health page and pushed the real lanes off it. A forced run (an admin asking
   // for it by hand) still goes through and reports the missing token.
-  if (!options?.force) {
-    const creds = await getMetaCredentials().catch(() => null);
-    if (creds && !creds.pageAccessToken) return { skipped: true, nextDueInMinutes: 15 };
+  if (!options?.force && (await metaNotConnected())) {
+    return { skipped: true, nextDueInMinutes: 15 };
   }
 
   const started = Date.now();
