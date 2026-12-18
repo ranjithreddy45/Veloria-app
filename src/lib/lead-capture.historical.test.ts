@@ -11,7 +11,8 @@ const db = vi.hoisted(() => {
     contact: { findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
     autoWelcomeConfig: { findUnique: vi.fn() },
     task: { create: vi.fn() },
-    user: { findFirst: vi.fn() },
+    user: { findFirst: vi.fn(), findMany: vi.fn(async () => [{ id: "rep-1", name: "Rep One", email: "r@x" }]) },
+    leadHistory: { createMany: vi.fn() },
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) =>
       fn({ $queryRaw: vi.fn(), lead: { findFirst: vi.fn(async () => null), create: lead.create } }),
     ),
@@ -83,6 +84,20 @@ describe("captureLeadFromExternal — past enquiry (historical)", () => {
     expect(lead.firstContactDue).toEqual(new Date("2099-01-01T00:00:00Z"));
     expect(side.notify).toHaveBeenCalledWith({ leadIds: ["lead-1"], assigneeId: "rep-1", assignedById: null, isNew: true });
     expect(side.intake).toHaveBeenCalled();
+    // The first owner is on record from the start.
+    expect(lead.assignedAt).toEqual(expect.any(Date));
+    expect(db.leadHistory.createMany.mock.calls[0][0].data).toEqual([
+      expect.objectContaining({ leadId: "lead-1", field: "OWNER", fromValue: null, toValue: "rep-1", toLabel: "Rep One", actorId: null, via: "capture" }),
+    ]);
+  });
+
+  it("a history failure never costs the lead", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    db.leadHistory.createMany.mockRejectedValueOnce(new Error("no such table"));
+    expect(await captureLeadFromExternal({ ...base })).toMatchObject({ success: true, leadId: "lead-1" });
+    expect(side.intake).toHaveBeenCalled();
+    expect(spy).toHaveBeenCalledWith("[LEAD_HISTORY_FAILED]", expect.stringContaining("lead-1"), expect.any(Error));
+    spy.mockRestore();
   });
 
   it("a lead no rule routes falls back to the admin, who gets the in-app notice only", async () => {

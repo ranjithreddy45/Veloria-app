@@ -6,6 +6,7 @@ const h = vi.hoisted(() => {
     nonCustomerNumber: { upsert: vi.fn(), deleteMany: vi.fn() },
     task: { updateMany: vi.fn() },
     cadenceEnrollment: { updateMany: vi.fn() },
+    leadHistory: { createMany: vi.fn() },
   };
   return {
     tx,
@@ -22,7 +23,7 @@ const h = vi.hoisted(() => {
   };
 });
 vi.mock("@/lib/prisma", () => ({ prisma: h.db }));
-vi.mock("@/../auth", () => ({ auth: vi.fn(async () => ({ user: { id: "u1", role: "SALES_EXEC" } })) }));
+vi.mock("@/../auth", () => ({ auth: vi.fn(async () => ({ user: { id: "u1", name: "Asha", role: "SALES_EXEC" } })) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/permissions", () => ({ hasPermission: h.allowed }));
 vi.mock("@/lib/activity-logger", () => ({ logActivity: vi.fn() }));
@@ -67,6 +68,9 @@ describe("markLeadCaller", () => {
       callerType: "VENDOR", callerPrevStatus: "CONTACTED", status: "LOST", lostReason: "Not a customer: Vendor", deletedAt: expect.any(Date),
     });
     expect(h.tx.nonCustomerNumber.upsert.mock.calls[0][0].create).toMatchObject({ phoneKey: "9000000001", kind: "VENDOR" });
+    expect(h.tx.leadHistory.createMany.mock.calls[0][0].data).toEqual([
+      expect.objectContaining({ leadId: "l1", field: "STATUS", fromValue: "CONTACTED", toValue: "LOST", actorId: "u1", actorName: "Asha", via: "caller_type" }),
+    ]);
     expect(h.send).not.toHaveBeenCalled();
   });
   it("refuses a lead with a quotation, a web lead, and someone without access", async () => {
@@ -92,5 +96,8 @@ describe("undoNotCustomer", () => {
     expect(h.tx.lead.updateMany.mock.calls[0][0].data).toMatchObject({ status: "CONTACTED", lostReason: null, deletedAt: null, callerType: null });
     expect(h.tx.nonCustomerNumber.deleteMany).toHaveBeenCalled();
     expect(h.tx.task.updateMany.mock.calls[0][0].where).toMatchObject({ completedAt: at });
+    expect(h.tx.leadHistory.createMany.mock.calls[0][0].data).toEqual([
+      expect.objectContaining({ leadId: "l1", field: "STATUS", fromValue: "LOST", toValue: "CONTACTED", actorId: "u1", via: "caller_type_undo" }),
+    ]);
   });
 });

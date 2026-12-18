@@ -292,7 +292,7 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
     try {
       // "" (not undefined) clears the owner — updateLead stores it as null;
       // undefined means "leave as is".
-      const result = await updateLead(leadId, { assignedToId: userId ?? "" });
+      const result = await updateLead(leadId, { assignedToId: userId ?? "" }, "whatsapp_inbox");
       if (result.success) {
         toast.success(userId ? `Assigned to ${userName ?? "rep"}` : "Returned to unassigned");
       } else {
@@ -326,7 +326,7 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
     
     try {
       if (leadId) {
-        const result = await updateLeadStatus(leadId, newStatus as LeadStatus);
+        const result = await updateLeadStatus(leadId, newStatus as LeadStatus, undefined, "whatsapp_inbox");
         if (result.success) {
           toast.success("Status updated");
         } else {
@@ -352,7 +352,7 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
           // New leads start as New; move it to the chosen stage. The stage can
           // be refused (e.g. Qualified needs event date, guests and type), so
           // only claim success when it actually saved.
-          const statusResult = await updateLeadStatus(newLeadId, newStatus as LeadStatus);
+          const statusResult = await updateLeadStatus(newLeadId, newStatus as LeadStatus, undefined, "whatsapp_inbox");
           if (statusResult.success) {
             toast.success("Lead created and status updated");
           } else {
@@ -773,6 +773,7 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
           open={wonOpen}
           onOpenChange={setWonOpen}
           onWon={() => setCurrentLeadStatus("WON")}
+          submit={(booking) => updateLeadStatus(leadId, "WON", booking, "whatsapp_inbox")}
         />
       )}
     </div>

@@ -4,6 +4,8 @@ const db = vi.hoisted(() => ({
   lead: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
   venue: { findFirst: vi.fn(), findUnique: vi.fn() },
   contact: { update: vi.fn() },
+  user: { findMany: vi.fn(async () => [{ id: "rajitha", name: "Rajitha", email: "r@x" }, { id: "nayana", name: "Nayana", email: "n@x" }]) },
+  leadHistory: { createMany: vi.fn() },
 }));
 const m = vi.hoisted(() => ({ rules: vi.fn(), owner: vi.fn(), notify: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
@@ -36,8 +38,11 @@ describe("website step 2: area", () => {
     expect(m.rules).toHaveBeenCalledWith(expect.objectContaining({ area: "HOSA_ROAD" }), { onlyField: ["area", "salesTeam"] });
     expect(db.lead.updateMany.mock.calls[0][0]).toMatchObject({
       where: { id: "l1", assignedToId: "rajitha", lastTouchedAt: null },
-      data: { assignedToId: "nayana" },
+      data: { assignedToId: "nayana", assignedAt: expect.any(Date) },
     });
+    expect(db.leadHistory.createMany.mock.calls[0][0].data).toEqual([
+      expect.objectContaining({ leadId: "l1", field: "OWNER", fromLabel: "Rajitha", toLabel: "Nayana", actorId: null, via: "landing_form" }),
+    ]);
     expect(m.notify).toHaveBeenCalledWith(expect.objectContaining({ assigneeId: "nayana", isNew: true }));
   });
 

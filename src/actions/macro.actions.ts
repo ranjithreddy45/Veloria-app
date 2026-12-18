@@ -7,6 +7,7 @@ import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
 import { macroSchema, type MacroInput, type MacroAction } from "@/schemas/macro.schema";
 import { guardLeadStatusChange } from "@/lib/crm/lead-status";
+import { tryRecordLeadChange } from "@/lib/crm/lead-history";
 
 // Allowlist of fields that macros can modify — prevents privilege escalation
 const ALLOWED_LEAD_FIELDS = new Set(["status", "source", "priority", "score", "estimatedValue", "eventType", "eventDate", "guestCount", "description", "tags"]);
@@ -262,6 +263,14 @@ export async function executeMacro(
                   ...guard.stamps,
                 },
               });
+              await tryRecordLeadChange(prisma, {
+                leadId: entityId,
+                before: { status: guard.from },
+                after: { status },
+                via: "macro",
+                actorId: session.user.id,
+                actorName: session.user.name,
+              });
             }
             executedCount++;
             break;
@@ -286,6 +295,14 @@ export async function executeMacro(
                 await prisma.lead.update({
                   where: { id: entityId },
                   data: { status: String(value) as never, ...guard.stamps },
+                });
+                await tryRecordLeadChange(prisma, {
+                  leadId: entityId,
+                  before: { status: guard.from },
+                  after: { status: String(value) },
+                  via: "macro",
+                  actorId: session.user.id,
+                  actorName: session.user.name,
                 });
                 executedCount++;
                 break;

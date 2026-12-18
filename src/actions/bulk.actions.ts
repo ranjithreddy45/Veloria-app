@@ -22,6 +22,7 @@ import {
 import { revalidatePath } from "next/cache";
 
 import { guardLeadStatusChangeMany } from "@/lib/crm/lead-status";
+import { tryRecordLeadChanges, type LeadChange } from "@/lib/crm/lead-history";
 import { REASSIGN_DENIED } from "@/lib/crm/owner-rule";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
 import { filterContactIdsInScope, filterLeadIdsInScope } from "@/lib/crm-venue-leads/ids";
@@ -149,6 +150,72 @@ export async function bulkDeleteContacts(
   }
 }
 
+/**
+ * Give the selected leads to one person, recording each lead's own previous
+ * owner. The write only takes a lead still held by the owner that was read; one
+ * a colleague moved in between is read again and then taken, so the history
+ * reads A → B, B → C rather than skipping B. A lead this person already owned
+ * is never written.
+ *
+ * Returns how many of the ids exist, and the leads that changed hands and are
+ * not in Trash (the ones the new owner is told about; history covers them all).
+ */
+async function handOverLeads(
+  ids: string[],
+  ownerId: string,
+  actor: { id: string; name?: string | null },
+): Promise<{ selected: number; changed: string[] }> {
+  let selected = 0;
+  const changed: string[] = [];
+  const done: LeadChange[] = [];
+  let todo = ids;
+
+  try {
+    for (let round = 1; todo.length > 0; round++) {
+      const found = await prisma.lead.findMany({
+        where: { id: { in: todo } },
+        select: { id: true, assignedToId: true, deletedAt: true },
+      });
+      if (round === 1) selected = found.length;
+      const pending = found.filter((l) => l.assignedToId !== ownerId);
+      if (pending.length === 0) break;
+      if (round > 5) {
+        // The same leads moved under us again and again: leave them with
+        // whoever keeps taking them, and still tell the owner about the rest.
+        console.error("[BULK_ASSIGN_CONTENDED]", pending.map((l) => l.id));
+        break;
+      }
+
+      const byOwner = new Map<string | null, string[]>();
+      for (const l of pending) byOwner.set(l.assignedToId, [...(byOwner.get(l.assignedToId) ?? []), l.id]);
+      const assignedAt = new Date();
+      const { count } = await prisma.lead.updateMany({
+        where: { OR: [...byOwner].map(([from, leadIds]) => ({ id: { in: leadIds }, assignedToId: from })) },
+        data: { assignedToId: ownerId, assignedAt },
+      });
+
+      let moved = pending;
+      if (count !== pending.length) {
+        const stamped = await prisma.lead.findMany({
+          where: { id: { in: pending.map((l) => l.id) }, assignedToId: ownerId, assignedAt },
+          select: { id: true },
+        });
+        const movedIds = new Set(stamped.map((l) => l.id));
+        moved = pending.filter((l) => movedIds.has(l.id));
+      }
+      for (const l of moved) {
+        done.push({ leadId: l.id, before: { assignedToId: l.assignedToId }, after: { assignedToId: ownerId } });
+        if (!l.deletedAt) changed.push(l.id);
+      }
+      todo = pending.filter((l) => !moved.includes(l)).map((l) => l.id);
+    }
+  } finally {
+    // Also when a later round fails: the leads already taken did change hands.
+    await tryRecordLeadChanges(prisma, done, { via: "bulk", actorId: actor.id, actorName: actor.name });
+  }
+  return { selected, changed };
+}
+
 // ============================================================
 // Bulk Update Leads
 // ============================================================
@@ -172,6 +239,11 @@ export async function bulkUpdateLeads(
     }
 
     const { data } = parsed.data;
+    // Bulk un-assign is not offered. An empty owner is refused before anything
+    // is written, so the rest of the payload cannot be half applied.
+    if (data.assignedToId === "") {
+      return { success: false as const, error: "Failed to update leads" };
+    }
     // CRM venue scope: only leads they can see, and no reassigning without
     // leads:assign (unchanged for other roles).
     const scope = await venueScopeFor(session.user);
@@ -186,34 +258,27 @@ export async function bulkUpdateLeads(
     // their current one; the rest of the payload still applies to all of them.
     let statusIds = ids;
     let stampsById = new Map<string, { qualifiedAt?: Date; wonAt?: Date }>();
+    let fromStatus = new Map<string, string>();
     if (data.status !== undefined) {
       const { allowed } = await guardLeadStatusChangeMany(prisma, ids, data.status);
       statusIds = allowed.map((a) => a.id);
       stampsById = new Map(allowed.map((a) => [a.id, a.stamps]));
+      fromStatus = new Map(allowed.map((a) => [a.id, a.from]));
     }
 
-    // Leads that will actually change hands, read before the write, so the
-    // new owner is told about those only (not leads they already had).
-    const changingHands = data.assignedToId
-      ? (
-          await prisma.lead.findMany({
-            where: {
-              id: { in: ids },
-              deletedAt: null,
-              OR: [{ assignedToId: null }, { assignedToId: { not: data.assignedToId } }],
-            },
-            select: { id: true },
-          })
-        ).map((l) => l.id)
-      : [];
+    const handover = data.assignedToId ? await handOverLeads(ids, data.assignedToId, session.user) : null;
+    const changingHands = handover?.changed ?? [];
 
-    const result = await prisma.lead.updateMany({
-      where: { id: { in: ids } },
-      data: {
-        ...(data.assignedToId !== undefined && { assignedToId: data.assignedToId }),
-        ...(data.source !== undefined && { source: data.source }),
-      },
-    });
+    // The rest of the payload. The owner is not written again here: that would
+    // undo, unrecorded, a colleague's reassignment made a moment ago.
+    let count = handover?.selected ?? 0;
+    if (data.source !== undefined || !handover) {
+      const result = await prisma.lead.updateMany({
+        where: { id: { in: ids } },
+        data: { ...(data.source !== undefined && { source: data.source }) },
+      });
+      count = result.count;
+    }
 
     if (data.assignedToId && changingHands.length > 0) {
       // One notification per channel for the whole batch (app, email, WhatsApp).
@@ -226,10 +291,21 @@ export async function bulkUpdateLeads(
 
     // Status (and its once-only timestamps) go on per lead.
     if (data.status !== undefined) {
-      for (const id of statusIds) {
-        await prisma.lead.update({
-          where: { id },
-          data: { status: data.status, ...(stampsById.get(id) ?? {}) },
+      const done: LeadChange[] = [];
+      try {
+        for (const id of statusIds) {
+          await prisma.lead.update({
+            where: { id },
+            data: { status: data.status, ...(stampsById.get(id) ?? {}) },
+          });
+          done.push({ leadId: id, before: { status: fromStatus.get(id) }, after: { status: data.status } });
+        }
+      } finally {
+        // Also when the loop stops half way: the leads already written changed.
+        await tryRecordLeadChanges(prisma, done, {
+          via: "bulk",
+          actorId: session.user.id,
+          actorName: session.user.name,
         });
       }
     }
@@ -246,7 +322,7 @@ export async function bulkUpdateLeads(
       )
     );
 
-    return { success: true as const, data: { count: result.count } };
+    return { success: true as const, data: { count } };
   } catch (error) {
     console.error("bulkUpdateLeads error:", error);
     return { success: false as const, error: "Failed to update leads" };
@@ -282,23 +358,11 @@ export async function bulkAssignLeads(
       return { success: false as const, error: badAssignee };
     }
 
-    // Leads that will actually change hands, read before the write, so the
-    // new owner is told about those only (not leads they already had).
-    const changingHands = (
-      await prisma.lead.findMany({
-        where: {
-          id: { in: parsed.data.ids },
-          deletedAt: null,
-          OR: [{ assignedToId: null }, { assignedToId: { not: parsed.data.assignedToId } }],
-        },
-        select: { id: true },
-      })
-    ).map((l) => l.id);
-
-    const result = await prisma.lead.updateMany({
-      where: { id: { in: parsed.data.ids } },
-      data: { assignedToId: parsed.data.assignedToId },
-    });
+    const { selected, changed: changingHands } = await handOverLeads(
+      parsed.data.ids,
+      parsed.data.assignedToId,
+      session.user,
+    );
 
     if (changingHands.length > 0) {
       // One notification per channel for the whole batch (app, email, WhatsApp).
@@ -322,7 +386,7 @@ export async function bulkAssignLeads(
     );
 
     revalidatePath("/leads");
-    return { success: true as const, data: { count: result.count } };
+    return { success: true as const, data: { count: selected } };
   } catch (error) {
     console.error("bulkAssignLeads error:", error);
     return { success: false as const, error: "Failed to assign leads" };
@@ -530,10 +594,21 @@ export async function bulkChangeLeadStatus(
 
     // Written one at a time rather than with updateMany, because each lead
     // carries its own first-qualified / first-won timestamp.
-    for (const lead of allowed) {
-      await prisma.lead.update({
-        where: { id: lead.id },
-        data: { status, ...lead.stamps },
+    const done: LeadChange[] = [];
+    try {
+      for (const lead of allowed) {
+        await prisma.lead.update({
+          where: { id: lead.id },
+          data: { status, ...lead.stamps },
+        });
+        done.push({ leadId: lead.id, before: { status: lead.from }, after: { status } });
+      }
+    } finally {
+      // Also when the loop stops half way: the leads already written changed.
+      await tryRecordLeadChanges(prisma, done, {
+        via: "bulk",
+        actorId: session.user.id,
+        actorName: session.user.name,
       });
     }
 

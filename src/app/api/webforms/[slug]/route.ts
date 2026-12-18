@@ -15,6 +15,7 @@ import { scheduleAutoPushToCallVibe } from "@/lib/integrations/callvibe/push";
 import { scheduleLeadsAssignedNotify } from "@/lib/crm/lead-assigned-notify";
 import { getDefaultLeadOwnerId } from "@/lib/crm/default-lead-owner";
 import { resolveLeadArea } from "@/lib/crm/areas";
+import { tryRecordLeadChange } from "@/lib/crm/lead-history";
 
 // ============================================================
 // Simple In-Memory Rate Limiter
@@ -276,10 +277,16 @@ export async function POST(
             area: areaInfo.area,
             areaSource: areaInfo.source,
             firstContactDue: leadSlaDeadline(),
-            ...(assignedToId ? { assignedToId } : {}),
+            ...(assignedToId ? { assignedToId, assignedAt: new Date() } : {}),
           },
         });
         leadId = lead.id;
+        await tryRecordLeadChange(prisma, {
+          leadId: lead.id,
+          before: { assignedToId: null },
+          after: { assignedToId },
+          via: "web_form",
+        });
         // Queue the new lead for CallVibe when auto-push is on. Never throws.
         scheduleAutoPushToCallVibe(contactId);
         // The form (or a rule) chose an owner: tell them on every channel.

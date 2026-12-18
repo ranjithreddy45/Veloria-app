@@ -12,6 +12,7 @@ import { withoutLapsedHolds } from "@/lib/holds/slot-occupancy";
 import { scheduleAutoPushToCallVibe } from "@/lib/integrations/callvibe/push";
 import { enqueueNewLeadAlert } from "@/lib/crm/new-lead-alert";
 import { teamForEventType } from "@/lib/crm/sales-team";
+import { tryRecordLeadChange } from "@/lib/crm/lead-history";
 
 // ============================================================
 // Tool execution context — who is asking, and from where
@@ -1081,6 +1082,7 @@ async function createLeadEnquiryTool(
       contactId: contact.id,
       createdById: ctx!.userId,
       assignedToId: ctx!.userId,
+      assignedAt: new Date(),
       source: ((args.source as string) || "PHONE_INQUIRY") as never,
       eventType: (args.eventType as string) || null,
       salesTeam: teamForEventType(args.eventType as string),
@@ -1089,6 +1091,13 @@ async function createLeadEnquiryTool(
       estimatedValue: typeof args.estimatedValue === "number" ? (args.estimatedValue as number) : null,
     },
     select: { id: true, title: true },
+  });
+  await tryRecordLeadChange(prisma, {
+    leadId: lead.id,
+    before: { assignedToId: null },
+    after: { assignedToId: ctx!.userId },
+    via: "assistant",
+    actorId: ctx!.userId,
   });
 
   logActivity({

@@ -21,6 +21,7 @@ import { coarseContactWhere, matchesContactKey, phoneDigits } from "@/lib/dedup"
 import { toEnquirySource, eventTypeTag, classifyWebChannel } from "@/lib/enquiry-source";
 import { recordConsent, type ConsentPurpose } from "@/lib/privacy/consent";
 import { teamForEventType, type SalesTeamKey } from "@/lib/crm/sales-team";
+import { tryRecordLeadChange } from "@/lib/crm/lead-history";
 
 /**
  * An email is only worth storing if it could plausibly be delivered to. Same
@@ -702,6 +703,7 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
         ...(enquiryAt ? { createdAt: enquiryAt } : {}),
         contactId: contact.id,
         assignedToId,
+        assignedAt: assignedToId ? new Date() : null,
         createdById: systemUserId,
       };
 
@@ -785,6 +787,15 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
       }
       throw txErr;
     }
+
+    // Who got the lead first. After the commit, never inside the transaction:
+    // an error in there would lose the lead. This one cannot throw.
+    await tryRecordLeadChange(prisma, {
+      leadId: lead.id,
+      before: { assignedToId: null },
+      after: { assignedToId },
+      via: "capture",
+    });
 
     // ---------------- everything below is POST-WRITE ----------------
     // The contact and the lead now exist. Nothing after this point changes what

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 
 import { guardLeadStatusChange } from "@/lib/crm/lead-status";
+import { recordLeadChange } from "@/lib/crm/lead-history";
 import { stampsForStatus, WON_BOOKING_GAP } from "@/lib/marketing/lead-status-rules";
 import { wonBookingError, wonBookingLeadData, type WonBookingInput } from "@/lib/crm/won-booking";
 import { serialize } from "@/lib/utils";
@@ -347,16 +348,24 @@ export async function createDeal(data: CreateDealInput) {
       // claim we send to Google Ads, so it needs the three facts behind it; a
       // lead without them keeps its current status and the deal is still
       // created — refusing the deal would punish the user for a different rule.
-      const guard = await guardLeadStatusChange(prisma, data.leadId, "QUALIFIED");
-      if (guard.ok) {
-        await prisma.$transaction(async (tx) => {
-          await tx.lead.update({
-            where: { id: data.leadId },
-            data: { status: "QUALIFIED", ...guard.stamps },
-          });
-          await recomputeLeadScore(tx, data.leadId, "QUALIFIED");
+      // Checked inside the transaction, so history names the status it replaces.
+      await prisma.$transaction(async (tx) => {
+        const guard = await guardLeadStatusChange(tx, data.leadId, "QUALIFIED");
+        if (!guard.ok) return;
+        await tx.lead.update({
+          where: { id: data.leadId },
+          data: { status: "QUALIFIED", ...guard.stamps },
         });
-      }
+        await recordLeadChange(tx, {
+          leadId: data.leadId,
+          before: { status: guard.from },
+          after: { status: "QUALIFIED" },
+          via: "pipeline",
+          actorId: session.user.id,
+          actorName: session.user.name,
+        });
+        await recomputeLeadScore(tx, data.leadId, "QUALIFIED");
+      });
     }
 
     revalidatePath("/pipeline");
@@ -656,6 +665,14 @@ export async function moveDeal(
             status: nextStatus as Prisma.LeadUpdateInput["status"],
             ...guard.stamps,
           },
+        });
+        await recordLeadChange(tx, {
+          leadId: deal.leadId,
+          before: { status: guard.from },
+          after: { status: nextStatus },
+          via: "pipeline",
+          actorId: session.user.id,
+          actorName: session.user.name,
         });
         await recomputeLeadScore(tx, deal.leadId, nextStatus);
       }
@@ -1323,7 +1340,7 @@ export async function convertDealToBooking(data: {
           // value of the conversion.
           const leadNow = await tx.lead.findUnique({
             where: { id: deal.leadId },
-            select: { bookingValue: true, qualifiedAt: true, wonAt: true },
+            select: { status: true, bookingValue: true, qualifiedAt: true, wonAt: true },
           });
           await tx.lead.update({
             where: { id: deal.leadId },
@@ -1336,6 +1353,14 @@ export async function convertDealToBooking(data: {
                 wonAt: leadNow?.wonAt,
               }),
             },
+          });
+          await recordLeadChange(tx, {
+            leadId: deal.leadId,
+            before: { status: leadNow?.status ?? deal.lead.status },
+            after: { status: "WON" },
+            via: "deal_booking",
+            actorId: session.user!.id,
+            actorName: session.user!.name,
           });
 
           // Move the deal card to the Won stage too, so the pipeline view and

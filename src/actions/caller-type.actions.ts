@@ -19,6 +19,7 @@ import { hasPermission } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity-logger";
 import { leadViewer, canViewLeadAsync } from "@/lib/crm/lead-viewer";
 import { isPhoneLead } from "@/lib/crm/call-lead";
+import { recordLeadChange } from "@/lib/crm/lead-history";
 import { welcomeGreetingName } from "@/lib/crm/greeting-name";
 import { planCallerWelcome } from "@/lib/crm/caller-welcome";
 import {
@@ -121,6 +122,14 @@ export async function markLeadCaller(leadId: string, type: CallerType): Promise<
         },
       });
       if (res.count === 0) return false;
+      await recordLeadChange(tx, {
+        leadId: lead.id,
+        before: { status: lead.status },
+        after: { status: "LOST" },
+        via: "caller_type",
+        actorId: gate.userId,
+        actorName: gate.user.name,
+      });
       if (key) {
         const row = { kind: type, name, leadId: lead.id, markedById: gate.userId };
         await tx.nonCustomerNumber.upsert({ where: { phoneKey: key }, create: { phoneKey: key, ...row }, update: row });
@@ -231,11 +240,12 @@ export async function undoNotCustomer(leadId: string): Promise<{ success: true }
       return { success: false, error: "Lead not found" };
     }
     const key = phoneKey(lead.contact.phone);
+    const restoredStatus = lead.callerPrevStatus ?? "NEW";
     await prisma.$transaction(async (tx) => {
       const res = await tx.lead.updateMany({
         where: { id: lead.id, callerType: lead.callerType },
         data: {
-          status: lead.callerPrevStatus ?? "NEW",
+          status: restoredStatus,
           ...(lead.lostReason?.startsWith(LOST_PREFIX) ? { lostReason: null } : {}),
           deletedAt: null,
           callerType: null,
@@ -245,6 +255,14 @@ export async function undoNotCustomer(leadId: string): Promise<{ success: true }
         },
       });
       if (res.count === 0) return;
+      await recordLeadChange(tx, {
+        leadId: lead.id,
+        before: { status: lead.status },
+        after: { status: restoredStatus },
+        via: "caller_type_undo",
+        actorId: gate.userId,
+        actorName: gate.user.name,
+      });
       await tx.nonCustomerNumber.deleteMany({
         where: { OR: [{ leadId: lead.id }, ...(key ? [{ phoneKey: key }] : [])] },
       });
