@@ -1,19 +1,26 @@
 import type { Metadata } from "next";
-import { startOfMonth, endOfMonth } from "date-fns";
 import { CalendarClockIcon } from "lucide-react";
 
 import { getMyCalendarTasks } from "@/actions/crm-task.actions";
 import { listAcqVisitsForCalendar } from "@/actions/acq-visit.actions";
+import { getMyCalendarLeadItems } from "@/actions/my-calendar.actions";
 import { PageHeader } from "@/components/layout/page-header";
+import { istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
+import { withoutFollowUpsCoveredByTasks, type MyCalendarItem } from "@/lib/crm/my-calendar";
+import { hallsForLeads } from "@/lib/crm/lead-hall.server";
+import { shortHallName, type LeadHall } from "@/lib/crm/lead-hall";
 import { MyCalendar } from "./_components/my-calendar";
 
 export const metadata: Metadata = { title: "My Calendar" };
 
 // ============================================================
-// My Calendar — the current user's scheduled CRM tasks
-// (follow-ups, calls, meetings, show-arounds) as a monthly agenda.
-// Server component does the initial fetch; a small client component
-// handles month navigation (via ?month=&year=) and "mark done".
+// My Calendar: one monthly agenda of what the person has to do.
+//  - follow-ups set on leads (Lead.followUpDate: where reps actually set them)
+//  - the event days of leads they have won
+//  - scheduled CRM tasks (calls, meetings, show-arounds) and BD visits
+// Managers can switch between their own and the whole team's.
+// Server component does the fetch; the client component handles month
+// navigation (via ?month=&year=&view=) and "mark done".
 // ============================================================
 
 function clampMonth(v: number, fallback: number): number {
@@ -23,32 +30,48 @@ function clampMonth(v: number, fallback: number): number {
 export default async function MyCalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; year?: string }>;
+  searchParams: Promise<{ month?: string; year?: string; view?: string }>;
 }) {
   const sp = await searchParams;
-  const now = new Date();
-  const month = clampMonth(Number(sp.month), now.getMonth() + 1);
+  // India's month: the server clock is UTC.
+  const nowIst = istMonthOf();
+  const month = clampMonth(Number(sp.month), nowIst.month);
   const yearRaw = Number(sp.year);
-  const year = Number.isInteger(yearRaw) && yearRaw >= 2000 && yearRaw <= 2100 ? yearRaw : now.getFullYear();
+  const year = Number.isInteger(yearRaw) && yearRaw >= 2000 && yearRaw <= 2100 ? yearRaw : nowIst.year;
 
-  const anchor = new Date(year, month - 1, 1);
-  const from = startOfMonth(anchor);
-  const to = endOfMonth(anchor);
+  // The month as India sees it, so something on the 1st (saved at India
+  // midnight = 18:30 UTC the day before) is in its own month.
+  const { start, end } = istMonthWindow(year, month);
+  const from = start.toISOString();
+  const to = new Date(end.getTime() - 1).toISOString();
 
   // BD site visits / meetings / calls appear alongside Sales CRM tasks, so an
   // employee has ONE calendar rather than having to remember which module a
   // commitment came from. listAcqVisitsForCalendar returns a DTO deliberately
-  // shaped to match CalendarTaskDTO (with SITE_VISIT mapped to SHOW_AROUND etc.)
-  // so the existing icon/colour table renders BD rows unchanged. Fetched in
-  // parallel; either source failing degrades to the other rather than the page.
-  const [result, bdVisits] = await Promise.all([
-    getMyCalendarTasks(from.toISOString(), to.toISOString()),
-    listAcqVisitsForCalendar({ from: from.toISOString(), to: to.toISOString() }),
+  // shaped to match CalendarTaskDTO. Fetched in parallel; any source failing
+  // degrades to the others rather than the page.
+  const [result, bdVisits, leadRows] = await Promise.all([
+    getMyCalendarTasks(from, to),
+    listAcqVisitsForCalendar({ from, to }),
+    getMyCalendarLeadItems({ month, year, view: sp.view === "mine" ? "mine" : undefined }),
   ]);
-  const tasks = [
-    ...(result.success ? result.data : []),
-    ...(bdVisits.success ? bdVisits.data : []),
-  ].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const salesTasks = result.success ? result.data : [];
+  // A task on a lead (a show-around, a call) says which hall: the place it was
+  // scheduled for, else the hall the lead is about.
+  const taskHalls = await hallsForLeads(salesTasks.map((t) => t.leadId ?? "")).catch(
+    () => new Map<string, LeadHall>()
+  );
+  const taskRows: MyCalendarItem[] = [
+    ...salesTasks.map((t) => {
+      const lead = t.leadId ? taskHalls.get(t.leadId) : undefined;
+      return { ...t, hallName: t.location ? shortHallName(t.location) : lead ? shortHallName(lead.name) : null };
+    }),
+    ...(bdVisits.success ? (bdVisits.data as MyCalendarItem[]) : []),
+  ];
+  const lead = leadRows.success ? leadRows.data : null;
+  const tasks = [...taskRows, ...withoutFollowUpsCoveredByTasks(lead?.items ?? [], taskRows)].sort((a, b) =>
+    a.dueDate.localeCompare(b.dueDate)
+  );
 
   return (
     <div className="space-y-6">
@@ -58,9 +81,17 @@ export default async function MyCalendarPage({
         accent="teal"
         eyebrow="Sales CRM · Personal"
         title="My Calendar"
-        description="Your scheduled follow-ups, calls, meetings and show-arounds. Overdue items are flagged in red — mark them done as you go."
+        description="Follow-ups set on leads, the event days of leads you have won, and your scheduled calls, meetings and show-arounds. Overdue items are flagged in red."
       />
-      <MyCalendar tasks={tasks} month={month} year={year} />
+      <MyCalendar
+        tasks={tasks}
+        month={month}
+        year={year}
+        view={lead?.view ?? "mine"}
+        canSeeTeam={lead?.canSeeTeam ?? false}
+        earlierOverdue={lead?.earlierOverdue ?? 0}
+        capped={lead?.capped ?? false}
+      />
     </div>
   );
 }

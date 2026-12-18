@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { BookingCalendar } from "../_components/booking-calendar";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { istMonthOf } from "@/lib/crm/ist-month";
 
 export const metadata: Metadata = { title: "Booking Calendar" };
 
@@ -24,9 +25,9 @@ export const metadata: Metadata = { title: "Booking Calendar" };
 export default async function CalendarPage() {
   const session = await auth();
   const canCreateBooking = hasPermission((session?.user?.role as string) ?? "", "bookings:create");
-  const now = new Date();
-  const month = now.getMonth() + 1;
-  const year = now.getFullYear();
+  // India's month: the server clock is UTC, which is still "last month" for
+  // the first 5½ hours of the 1st.
+  const { month, year } = istMonthOf();
 
   const [bookingsResult, leadsResult, blackoutsResult, venuesResult] = await Promise.all([
     getBookingsForCalendar(month, year),
@@ -37,6 +38,8 @@ export default async function CalendarPage() {
 
   const bookings = bookingsResult.success ? bookingsResult.data : [];
   const leads = leadsResult.success ? leadsResult.data : [];
+  // False only when this person's role may not read leads (not on a failed load).
+  const leadsAvailable = leadsResult.success || !("forbidden" in leadsResult && leadsResult.forbidden);
   const blackouts = blackoutsResult.success ? blackoutsResult.data : [];
   const venues = (venuesResult.success ? venuesResult.data : []).map(
     (v: { id: string; name: string }) => ({ id: v.id, name: v.name })
@@ -49,17 +52,17 @@ export default async function CalendarPage() {
         icon={CalendarDaysIcon}
         accent="blue"
         eyebrow={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Bookings · Operations</span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80">
-              <span className="font-semibold tabular-nums">{bookings.length}</span> booking{bookings.length === 1 ? "" : "s"} this month
-            </span>
-          </div>
+          // The month's counts sit in the calendar's own legend, where they
+          // follow the month on screen (this header is rendered once).
+          "Bookings · Operations"
         }
         title="Booking Calendar"
         help={<PageHelp id="bookings-calendar" />}
-        description="Confirmed events and open enquiries on one month grid. Click any day to see its slots and book straight from there."
+        description={
+          leadsAvailable
+            ? "Booked events, won events still waiting for a slot, and open enquiries on one month grid. Click any day to see its slots and book straight from there."
+            : "Booked events on one month grid. Click any day to see its slots and book straight from there."
+        }
       >
         <Button variant="outline" asChild>
           <Link href="/bookings">
@@ -85,6 +88,7 @@ export default async function CalendarPage() {
       <BookingCalendar
         initialBookings={bookings}
         initialLeads={leads}
+        leadsAvailable={leadsAvailable}
         initialBlackouts={blackouts}
         venues={venues}
         initialMonth={month}

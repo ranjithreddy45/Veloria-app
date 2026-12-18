@@ -3,6 +3,8 @@
 import { auth } from "@/../auth";
 import { effectiveDue, nextBusinessDayIst } from "@/lib/crm/follow-up-time";
 import { QUALIFYING_CALL, sortWorklist, worklistItem } from "@/lib/crm/lead-worklist";
+import { hallsForLeads } from "@/lib/crm/lead-hall.server";
+import type { LeadHall } from "@/lib/crm/lead-hall";
 import { resolveLeadArea } from "@/lib/crm/areas";
 import { isKnownLeadArea } from "@/lib/crm/custom-areas.server";
 import { ownerChangeError, newLeadOwnerError } from "@/lib/crm/owner-rule";
@@ -328,9 +330,16 @@ export async function getLeads(params?: LeadListFilters & {
     // Every row carries its "next step"; the default order is the to-do list.
     // Display only: this reads calls and notes, it never writes to a lead.
     const lastContact = await lastContactByLead(leads);
+    // Which hall each lead is about (its own field, else its quote, else its
+    // site visit). Display only. A failure here must not cost the whole list.
+    const halls = await hallsForLeads(leads.map((l) => l.id)).catch((e: unknown) => {
+      console.error("[GET_LEADS_HALLS_ERROR]", e);
+      return new Map<string, LeadHall>();
+    });
     const now = new Date();
     const withNext = leads.map((l) => ({
       ...l,
+      hall: halls.get(l.id) ?? null,
       nextStep: lastContact
         ? worklistItem(
             {

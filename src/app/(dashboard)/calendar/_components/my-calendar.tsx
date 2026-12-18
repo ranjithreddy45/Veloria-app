@@ -3,13 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  format,
-  parseISO,
-  isToday,
-  isTomorrow,
-  isSameMonth,
-} from "date-fns";
+import { format } from "date-fns";
 import { toast } from "sonner";
 import {
   CalendarClock,
@@ -23,16 +17,16 @@ import {
   ChevronRight,
   ExternalLink,
   CalendarX2,
+  PartyPopper,
   type LucideIcon,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
-import {
-  updateCrmTaskStatus,
-  type CalendarTaskDTO,
-} from "@/actions/crm-task.actions";
+import { updateCrmTaskStatus } from "@/actions/crm-task.actions";
+import { isActionable, type MyCalendarItem, type MyCalendarView } from "@/lib/crm/my-calendar";
+import { dayKeyToDate, istClockLabel, istDayKey, istMonthOf, shiftDayKey } from "@/lib/crm/ist-month";
 import { markAcqVisitDone } from "@/actions/acq-visit.actions";
 
 // ============================================================
@@ -74,6 +68,13 @@ const TYPE_STYLES: Record<string, TypeStyle> = {
     badge: "bg-amber-500/12 text-amber-600 dark:text-amber-400 ring-1 ring-inset ring-amber-500/25",
     rail: "bg-amber-500",
   },
+  // The event day of a lead that has been won.
+  EVENT: {
+    label: "Event day",
+    icon: PartyPopper,
+    badge: "bg-rose-500/12 text-rose-600 dark:text-rose-400 ring-1 ring-inset ring-rose-500/25",
+    rail: "bg-rose-500",
+  },
   TASK: {
     label: "Task",
     icon: CheckSquare,
@@ -90,9 +91,14 @@ function styleFor(taskType: string | null): TypeStyle {
 // Day heading label
 // ============================================================
 
-function dayHeading(date: Date): string {
-  if (isToday(date)) return `Today · ${format(date, "EEE, d MMM")}`;
-  if (isTomorrow(date)) return `Tomorrow · ${format(date, "EEE, d MMM")}`;
+// Days and times are India's, worked out the same way on the server and in the
+// browser. (Reading them off the device clock made the server draw UTC days
+// and times first, then the browser redraw them: a flash, and wrong on any
+// device not set to India time.)
+function dayHeading(key: string, todayKey: string, tomorrowKey: string): string {
+  const date = dayKeyToDate(key);
+  if (key === todayKey) return `Today · ${format(date, "EEE, d MMM")}`;
+  if (key === tomorrowKey) return `Tomorrow · ${format(date, "EEE, d MMM")}`;
   return format(date, "EEEE, d MMM");
 }
 
@@ -103,16 +109,23 @@ function dayHeading(date: Date): string {
 function TaskRow({
   task,
   onDone,
+  showOwner,
 }: {
-  task: CalendarTaskDTO;
+  task: MyCalendarItem;
   onDone: (id: string) => void;
+  /** Whole-team view: say whose lead each row is. */
+  showOwner: boolean;
 }) {
   const [pending, startTransition] = React.useTransition();
   const style = styleFor(task.taskType);
   const Icon = style.icon;
-  const due = parseISO(task.dueDate);
+  const due = istClockLabel(task.dueDate);
   const isDone = task.status === "DONE";
   const overdue = task.isOverdue && !isDone;
+  // A lead's follow-up or event day is not a Task: there is nothing to tick
+  // off here. It moves when the rep logs the call or sets the next follow-up
+  // on the lead, so the row opens the lead instead.
+  const fromLead = task.source === "LEAD_FOLLOW_UP" || task.source === "LEAD_EVENT";
 
   const linkHref = task.leadId
     ? `/leads/${task.leadId}`
@@ -128,7 +141,7 @@ function TaskRow({
       // updateCrmTaskStatus would fail with "Task not found". `source` is set
       // only by listAcqVisitsForCalendar.
       const res =
-        (task as { source?: string }).source === "BD_VISIT"
+        task.source === "BD_VISIT"
           ? await markAcqVisitDone(task.id)
           : await updateCrmTaskStatus(task.id, "DONE");
       if (res.success) {
@@ -158,17 +171,27 @@ function TaskRow({
 
       {/* Time column */}
       <div className="w-14 shrink-0 pt-0.5 text-right">
-        <div
-          className={cn(
-            "numeric text-sm font-semibold",
-            overdue ? "text-destructive" : "text-foreground"
-          )}
-        >
-          {format(due, "h:mm")}
-        </div>
-        <div className="text-meta font-medium uppercase text-muted-foreground">
-          {format(due, "a")}
-        </div>
+        {task.untimed ? (
+          // No time was chosen: a follow-up due by the end of the day, or an
+          // all-day event. Printing "6:00 PM" would look like someone chose it.
+          <div className={cn("text-meta font-semibold uppercase", overdue ? "text-destructive" : "text-muted-foreground")}>
+            {task.source === "LEAD_EVENT" ? "All day" : "Any time"}
+          </div>
+        ) : (
+          <>
+            <div
+              className={cn(
+                "numeric text-sm font-semibold",
+                overdue ? "text-destructive" : "text-foreground"
+              )}
+            >
+              {due.time}
+            </div>
+            <div className="text-meta font-medium uppercase text-muted-foreground">
+              {due.meridiem}
+            </div>
+          </>
+        )}
       </div>
 
       {/* Main */}
@@ -194,6 +217,11 @@ function TaskRow({
               Done
             </span>
           )}
+          {showOwner && fromLead && (
+            <span className="text-meta font-medium text-muted-foreground">
+              {task.ownerName ?? "Unassigned"}
+            </span>
+          )}
         </div>
         <div
           className={cn(
@@ -204,7 +232,25 @@ function TaskRow({
         >
           {task.title}
         </div>
-        {linkHref && (
+        {/* Which hall, and for a follow-up, when the event is. A lead row with
+            no hall says so: that is the thing to ask on the call. */}
+        {(task.hallName || task.eventDayKey || (fromLead && !task.hallName)) && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted-foreground">
+            {task.hallName ? (
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="size-3" />
+                {task.hallName}
+              </span>
+            ) : fromLead ? (
+              <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400">
+                <MapPin className="size-3" />
+                Hall not chosen
+              </span>
+            ) : null}
+            {task.eventDayKey && <span>Event {format(dayKeyToDate(task.eventDayKey), "d MMM yyyy")}</span>}
+          </div>
+        )}
+        {linkHref && !fromLead && (
           <Link
             href={linkHref}
             className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
@@ -216,7 +262,15 @@ function TaskRow({
       </div>
 
       {/* Action */}
-      {!isDone && (
+      {fromLead && linkHref && (
+        <Button asChild size="sm" variant="outline" className="shrink-0">
+          <Link href={linkHref} aria-label="Open lead">
+            <ExternalLink className="size-3.5 sm:mr-1" />
+            <span className="hidden sm:inline">Open lead</span>
+          </Link>
+        </Button>
+      )}
+      {!isDone && !fromLead && (
         // The label costs ~65px of the ~155px left for the task title at 375px,
         // so below `sm` the button is the check icon alone (aria-label carries
         // the meaning); the full label returns on wider screens.
@@ -246,10 +300,22 @@ export function MyCalendar({
   tasks: initialTasks,
   month,
   year,
+  view,
+  canSeeTeam,
+  earlierOverdue,
+  capped,
 }: {
-  tasks: CalendarTaskDTO[];
+  tasks: MyCalendarItem[];
   month: number; // 1-12
   year: number;
+  /** Whose lead follow-ups and events are listed. */
+  view: MyCalendarView;
+  /** Managers may switch to the whole team. */
+  canSeeTeam: boolean;
+  /** Open follow-ups that fell due before this month. */
+  earlierOverdue: number;
+  /** The month held more follow-ups than one page lists. */
+  capped: boolean;
 }) {
   const router = useRouter();
   // Local status overrides for optimistic "mark done" without a full reload.
@@ -271,27 +337,31 @@ export function MyCalendar({
 
   // Group by calendar day (already sorted asc by the server).
   const groups = React.useMemo(() => {
-    const map = new Map<string, { date: Date; items: CalendarTaskDTO[] }>();
+    const map = new Map<string, { key: string; items: MyCalendarItem[] }>();
     for (const t of tasks) {
-      const d = parseISO(t.dueDate);
-      const key = format(d, "yyyy-MM-dd");
-      if (!map.has(key)) map.set(key, { date: d, items: [] });
+      const key = istDayKey(t.dueDate);
+      if (!map.has(key)) map.set(key, { key, items: [] });
       map.get(key)!.items.push(t);
     }
     return Array.from(map.values());
   }, [tasks]);
 
-  const pendingCount = tasks.filter((t) => t.status !== "DONE").length;
-  const overdueCount = tasks.filter((t) => t.isOverdue && t.status !== "DONE").length;
+  // An event day is a date, not a to-do, so it is in neither count.
+  const pendingCount = tasks.filter((t) => t.status !== "DONE" && isActionable(t)).length;
+  const overdueCount = tasks.filter((t) => t.isOverdue && t.status !== "DONE" && isActionable(t)).length;
 
   // Month navigation via URL query (server refetches the window).
   const prev = { m: month === 1 ? 12 : month - 1, y: month === 1 ? year - 1 : year };
   const next = { m: month === 12 ? 1 : month + 1, y: month === 12 ? year + 1 : year };
   const monthLabel = format(new Date(year, month - 1, 1), "MMMM yyyy");
-  const isCurrentMonth = isSameMonth(new Date(), new Date(year, month - 1, 1));
+  const nowIst = istMonthOf();
+  const isCurrentMonth = nowIst.month === month && nowIst.year === year;
+  const todayKey = istDayKey(new Date());
+  const tomorrowKey = shiftDayKey(todayKey, 1);
 
-  function go(m: number, y: number) {
-    router.push(`/calendar?month=${m}&year=${y}`);
+  function go(m: number, y: number, v: MyCalendarView = view) {
+    // "team" is the default for someone who can see the team, so only "mine" is spelled out.
+    router.push(`/calendar?month=${m}&year=${y}${canSeeTeam && v === "mine" ? "&view=mine" : ""}`);
   }
 
   return (
@@ -313,16 +383,34 @@ export function MyCalendar({
               variant="ghost"
               size="sm"
               className="ml-1"
-              onClick={() => {
-                const now = new Date();
-                go(now.getMonth() + 1, now.getFullYear());
-              }}
+              onClick={() => go(nowIst.month, nowIst.year)}
             >
               Today
             </Button>
           )}
         </div>
-        <div className="flex items-center gap-4 text-body">
+        <div className="flex flex-wrap items-center gap-4 text-body">
+          {canSeeTeam && (
+            <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
+              {([
+                { k: "team", label: "Whole team" },
+                { k: "mine", label: "Mine" },
+              ] as const).map((opt) => (
+                <button
+                  key={opt.k}
+                  type="button"
+                  onClick={() => go(month, year, opt.k)}
+                  aria-pressed={view === opt.k}
+                  className={cn(
+                    "rounded-md px-3 py-1 font-medium transition-colors",
+                    view === opt.k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
           <span className="text-muted-foreground">
             <span className="numeric font-semibold text-foreground">{pendingCount}</span> pending
           </span>
@@ -334,20 +422,41 @@ export function MyCalendar({
         </div>
       </div>
 
+      {/* Follow-ups that fell due before this month are not on this page. */}
+      {isCurrentMonth && earlierOverdue > 0 && (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-body">
+          <span className="font-semibold text-destructive">
+            <span className="numeric">{earlierOverdue}</span> follow-up{earlierOverdue === 1 ? "" : "s"} overdue from before {monthLabel}.
+          </span>{" "}
+          <Link href="/leads/followups" className="font-medium underline">
+            Open Follow-ups
+          </Link>
+        </div>
+      )}
+      {capped && (
+        <div className="rounded-lg border border-border bg-muted/40 px-4 py-2.5 text-body text-muted-foreground">
+          This month has more follow-ups than one page lists; the first 500 are shown.{" "}
+          <Link href="/leads/followups" className="font-medium underline">
+            Open Follow-ups
+          </Link>{" "}
+          for the rest.
+        </div>
+      )}
+
       {/* Agenda */}
       {groups.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border/70 bg-card/50 shadow-card">
           <EmptyState
             icon={<CalendarX2 className="size-6" />}
-            title="Your calendar is clear"
-            description={`Nothing scheduled for ${monthLabel}. Follow-ups, calls and show-arounds you book will land here.`}
+            title={view === "team" ? "Nothing on the team's calendar" : "Your calendar is clear"}
+            description={`Nothing for ${monthLabel}. A follow-up set on a lead, a call or show-around you schedule, and the event day of a lead you win all land here.`}
           />
         </div>
       ) : (
         <div className="space-y-6">
           {groups.map((group) => {
-            const key = format(group.date, "yyyy-MM-dd");
-            const today = isToday(group.date);
+            const key = group.key;
+            const today = key === todayKey;
             return (
               <div key={key} className="space-y-2">
                 <div className="flex items-center gap-2.5 px-1">
@@ -357,7 +466,7 @@ export function MyCalendar({
                       today ? "text-primary" : "text-muted-foreground"
                     )}
                   >
-                    {dayHeading(group.date)}
+                    {dayHeading(key, todayKey, tomorrowKey)}
                   </h2>
                   <span className="h-px flex-1 bg-border/60" />
                   <span className="numeric text-detail text-muted-foreground">
@@ -366,7 +475,7 @@ export function MyCalendar({
                 </div>
                 <div className="space-y-2">
                   {group.items.map((t) => (
-                    <TaskRow key={t.id} task={t} onDone={onDone} />
+                    <TaskRow key={t.id} task={t} onDone={onDone} showOwner={view === "team"} />
                   ))}
                 </div>
               </div>

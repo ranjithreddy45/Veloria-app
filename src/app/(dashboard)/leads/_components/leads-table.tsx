@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { areaLabel } from "@/lib/crm/areas";
+import { hallSourceNote, shortHallName, type LeadHall } from "@/lib/crm/lead-hall";
 import { useSearchParams } from "next/navigation";
 import { type ColumnDef } from "@tanstack/react-table";
 import { format } from "date-fns";
@@ -96,6 +97,8 @@ export interface LeadWithContact {
   salesTeam?: string | null;
   /** Where in Bengaluru (crm/areas key). */
   area?: string | null;
+  /** Which hall the lead is about, and where that is recorded (crm/lead-hall). */
+  hall?: LeadHall | null;
   eventDate: Date | string | null;
   guestCount: number | null;
   createdAt: Date | string;
@@ -761,6 +764,25 @@ const columns: ColumnDef<LeadWithContact>[] = [
     cell: ({ row }) => {
       const label = areaLabel(row.original.area);
       return label ? <span className="whitespace-nowrap text-meta">{label}</span> : <EmptyCell />;
+    },
+  },
+  {
+    // Which hall the lead is about: the lead's own "preferred venue", else the
+    // hall on its quotation or site visit (then it says so). Blank = not
+    // recorded anywhere yet.
+    id: "hall",
+    accessorFn: (row) => (row.hall ? shortHallName(row.hall.name) : ""),
+    header: "Hall",
+    cell: ({ row }) => {
+      const hall = row.original.hall;
+      if (!hall) return <EmptyCell />;
+      const note = hallSourceNote(hall.source);
+      return (
+        <span className="block max-w-44 text-meta" title={note ? `${hall.name} (${note})` : hall.name}>
+          <span className="block truncate">{shortHallName(hall.name)}</span>
+          {note && <span className="block text-muted-foreground">{note}</span>}
+        </span>
+      );
     },
   },
   {

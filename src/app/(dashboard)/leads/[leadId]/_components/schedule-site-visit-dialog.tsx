@@ -46,6 +46,9 @@ interface Props {
   defaultHostId: string | null;
 }
 
+/** The rep's explicit "no hall yet" (an empty value means nothing was picked). */
+const HALL_NOT_DECIDED = "none";
+
 export function ScheduleSiteVisitDialog({
   leadId, customerName, customerPhone, customerEmail, preferredVenueId, defaultHostId,
 }: Props) {
@@ -69,7 +72,16 @@ export function ScheduleSiteVisitDialog({
 
   useEffect(() => {
     if (!open) return;
-    if (!venues) getLeadVisitVenues().then((r) => { if (r.success) setVenues(r.data); });
+    if (!venues) {
+      getLeadVisitVenues().then((r) => {
+        if (!r.success) return;
+        setVenues(r.data);
+        // The lead's own hall may not be one this dialog offers (a retired
+        // hall, a hall inside a property, another team's hall). The field
+        // would then look empty while still holding it: make the rep choose.
+        setVenueId((cur) => (cur && cur !== HALL_NOT_DECIDED && !r.data.some((v) => v.id === cur) ? "" : cur));
+      });
+    }
     if (!opts) getCrmScheduleOptions().then((r) => { if (r.success) setOpts(r.data); });
   }, [open, venues, opts]);
 
@@ -81,6 +93,9 @@ export function ScheduleSiteVisitDialog({
     if (!scheduledAt) { toast.error("Pick a date & time."); return; }
     if (!phone.trim()) { toast.error("A contact phone is required for the visit."); return; }
     if (!hostId) { toast.error("Pick a host rep."); return; }
+    // "Not decided" is allowed, but it has to be chosen: a visit saved with no
+    // hall by default leaves nobody knowing which hall is being shown.
+    if (!venueId) { toast.error("Pick the hall you are showing, or choose Not decided."); return; }
     setBusy(true);
     try {
       // datetime-local is wall-clock in the browser's zone; toISOString() sends
@@ -90,7 +105,7 @@ export function ScheduleSiteVisitDialog({
         kind,
         scheduledAt: new Date(scheduledAt).toISOString(),
         durationMin: Number(durationMin),
-        venueId: venueId || "",
+        venueId: venueId === HALL_NOT_DECIDED ? "" : venueId,
         customerName: name.trim(),
         customerPhone: phone.trim(),
         customerEmail: email.trim(),
@@ -133,11 +148,11 @@ export function ScheduleSiteVisitDialog({
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Venue</Label>
-              <Select value={venueId || "none"} onValueChange={(v) => setVenueId(v === "none" ? "" : v)}>
-                <SelectTrigger><SelectValue placeholder="Select venue" /></SelectTrigger>
+              <Label className="text-xs">Hall you are showing</Label>
+              <Select value={venueId || undefined} onValueChange={setVenueId}>
+                <SelectTrigger><SelectValue placeholder="Select the hall" /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">Not decided</SelectItem>
+                  <SelectItem value={HALL_NOT_DECIDED}>Not decided</SelectItem>
                   {(venues ?? []).map((v) => (
                     <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>
                   ))}
