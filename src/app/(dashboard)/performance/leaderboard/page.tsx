@@ -21,11 +21,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
-  Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
+import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { BADGE_TYPE_LABELS } from "@/lib/constants";
 
 export const metadata: Metadata = {
@@ -177,7 +177,7 @@ export default async function PerformanceLeaderboardPage() {
         </Button>
       </PageHeader>
 
-      <Tabs defaultValue="staff">
+      <RememberedTabs name="performance-leaderboard:tab" values={["staff", "vendors"]} defaultValue="staff">
         <TabsList>
           <TabsTrigger value="staff">
             <UserIcon className="mr-2 size-4" />
@@ -244,7 +244,7 @@ export default async function PerformanceLeaderboardPage() {
             </div>
           )}
         </TabsContent>
-      </Tabs>
+      </RememberedTabs>
     </div>
   );
 }

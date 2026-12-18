@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { StatTile } from "@/components/ui/stat-tile";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import type { BeoListItem } from "@/actions/beo.actions";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 export const STATUS_HUE: Record<string, Hue> = {
   DRAFT: "slate",
@@ -37,8 +38,10 @@ export function BeoDashboard({
   /** beo:write. Only changes the empty-state copy here. */
   canWrite: boolean;
 }) {
-  const [filter, setFilter] = React.useState<string>("ALL");
-  const [q, setQ] = React.useState("");
+  const [filter, setFilter] = useRememberedState<string>("beo-dashboard:status", "ALL", {
+    accept: (v) => v === "ALL" || v === "DRAFT" || v === "PUBLISHED" || v === "LOCKED",
+  });
+  const [q, setQ] = useRememberedState("beo-dashboard:q", "");
 
   const published = beos.filter((b) => b.status === "PUBLISHED").length;
   const locked = beos.filter((b) => b.status === "LOCKED").length;

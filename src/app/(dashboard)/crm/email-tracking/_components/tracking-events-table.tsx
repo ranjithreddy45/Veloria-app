@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable, DataTableColumnHeader } from "@/components/shared/data-table";
 import type { TrackingEventRow } from "@/schemas/email-tracking.schema";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Tracking Events Table Component
@@ -120,7 +121,9 @@ const columns: ColumnDef<TrackingEventRow>[] = [
 ];
 
 export function TrackingEventsTable({ data }: TrackingEventsTableProps) {
-  const [filterType, setFilterType] = React.useState<string>("ALL");
+  const [filterType, setFilterType] = useRememberedState<string>("tracking-events-table:type", "ALL", {
+    accept: (v) => v === "ALL" || v === "EMAIL_OPEN" || v === "LINK_CLICK",
+  });
 
   const filteredData = React.useMemo(() => {
     if (filterType === "ALL") return data;

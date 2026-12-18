@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import type { DateRange } from "@/actions/report.actions";
 
 // Each report tab pulls in recharts (~250KB). Load only the tab the user opens
@@ -36,7 +37,11 @@ const DATE_RANGES: { value: DateRange; label: string }[] = [
 // ============================================================
 
 export function ReportsDashboard() {
-  const [range, setRange] = React.useState<DateRange>("12m");
+  // A period, so it is kept for the day only.
+  const [range, setRange] = useRememberedState<DateRange>("reports-dashboard:range", "12m", {
+    keep: "today",
+    accept: (v) => DATE_RANGES.some((dr) => dr.value === v),
+  });
 
   return (
     <div className="space-y-6">

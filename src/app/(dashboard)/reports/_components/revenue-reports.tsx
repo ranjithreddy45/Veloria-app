@@ -55,15 +55,21 @@ export function RevenueReports({ range }: RevenueReportsProps) {
   const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
+    let stale = false;
     setLoading(true);
     Promise.all([
       getRevenueReport(range),
       getPaymentMethodReport(range),
     ]).then(([revenueRes, pmRes]) => {
+      // A newer range was picked (or put back from memory) meanwhile.
+      if (stale) return;
       if (revenueRes.success) setData(revenueRes.data);
       if (pmRes.success) setPaymentMethodData(pmRes.data);
       setLoading(false);
     });
+    return () => {
+      stale = true;
+    };
   }, [range]);
 
   if (loading) {

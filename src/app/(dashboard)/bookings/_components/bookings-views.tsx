@@ -10,6 +10,7 @@ import { KanbanBoard, type KanbanColumn, type ColumnHue } from "@/components/ui/
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { TIME_SLOT_LABELS } from "@/lib/constants";
 import { formatINR } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { BookingsTable, type BookingRow } from "./bookings-table";
 
 // ============================================================
@@ -53,7 +54,9 @@ interface BookingsViewsProps {
 }
 
 export function BookingsViews({ data }: BookingsViewsProps) {
-  const [view, setView] = React.useState<View>("list");
+  const [view, setView] = useRememberedState<View>("bookings-views:view", "list", {
+    accept: (v) => v === "list" || v === "board",
+  });
 
   const columns = React.useMemo<KanbanColumn<BookingRow>[]>(() => {
     const buckets = new Map<string, BookingRow[]>();

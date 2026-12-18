@@ -48,10 +48,23 @@ for (const mode of [
       await expect(page.getByTestId("header-back")).toHaveCount(0);
     });
 
-    test("opened straight from a link: Back goes up to Leads", async ({ page }) => {
+    test("opened straight from a link: Back goes up to Leads, with the filters last used there", async ({ page }) => {
       await page.goto(LIST, { waitUntil: "domcontentloaded" });
       await expect(page.locator("#main-content").getByRole("heading").first()).toBeVisible({ timeout: 30_000 });
       const { href } = await firstVisibleLead(page);
+      // The filters are remembered once the page is interactive; leaving before
+      // that is leaving before the list was ever really used.
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() =>
+              Object.keys(localStorage).some(
+                (k) => k.startsWith("vg:view-memory:v1:") && (localStorage.getItem(k) ?? "").includes("status=NEW"),
+              ),
+            ),
+          { timeout: 30_000 },
+        )
+        .toBe(true);
 
       // A fresh load, as from an email or WhatsApp link: no in-app history.
       await page.goto(href, { waitUntil: "domcontentloaded" });
@@ -59,7 +72,9 @@ for (const mode of [
       await expect(back).toBeVisible({ timeout: 30_000 });
       await whenInteractive(back);
       await back.click();
-      await expect(page).toHaveURL(/\/leads$/, { timeout: 30_000 });
+      // The list was last seen filtered (LIST above), and filters are kept
+      // until the person clears them, so Back lands on that same view.
+      await expect(page).toHaveURL(/\/leads\?scope=all&status=NEW$/, { timeout: 30_000 });
     });
   });
 }

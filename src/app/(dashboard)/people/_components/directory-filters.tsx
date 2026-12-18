@@ -23,20 +23,33 @@ export function DirectoryFilters({
   const router = useRouter();
   const params = useSearchParams();
 
-  const [search, setSearch] = React.useState(params.get("q") ?? "");
-
-  // Debounced search → URL.
+  const urlQ = params.get("q") ?? "";
+  const [search, setSearch] = React.useState(urlQ);
+  // What this box last wrote to the address. Any other change to ?q= (filters
+  // put back on return, browser Back/Forward) is copied INTO the box; before,
+  // the box kept its old text and then wrote it over the address.
+  const lastWritten = React.useRef(urlQ);
   React.useEffect(() => {
+    if (urlQ === lastWritten.current) return;
+    lastWritten.current = urlQ;
+    setSearch(urlQ);
+  }, [urlQ]);
+
+  // Debounced search → URL. Skipped when the box already matches the address:
+  // it used to fire on every mount and rewrite the address from stale params.
+  React.useEffect(() => {
+    const next = search.trim();
+    if (next === urlQ) return;
     const t = setTimeout(() => {
-      const sp = new URLSearchParams(Array.from(params.entries()));
-      if (search.trim()) sp.set("q", search.trim());
+      const sp = new URLSearchParams(window.location.search);
+      if (next) sp.set("q", next);
       else sp.delete("q");
       sp.delete("page");
+      lastWritten.current = next;
       router.replace(`/people?${sp.toString()}`);
     }, 350);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
+  }, [search, urlQ, router]);
 
   function setParam(key: string, value: string) {
     const sp = new URLSearchParams(Array.from(params.entries()));
@@ -52,6 +65,7 @@ export function DirectoryFilters({
 
   function clearAll() {
     setSearch("");
+    lastWritten.current = "";
     router.replace("/people");
   }
 

@@ -30,6 +30,7 @@ import {
 } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { LOYALTY_TIER_COLORS } from "@/lib/constants";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Types
@@ -173,7 +174,9 @@ interface LoyaltyTableProps {
 }
 
 export function LoyaltyTable({ data }: LoyaltyTableProps) {
-  const [tierFilter, setTierFilter] = React.useState("ALL");
+  const [tierFilter, setTierFilter] = useRememberedState("loyalty-table:tier", "ALL", {
+    accept: (v) => ["ALL", "BRONZE", "SILVER", "GOLD", "PLATINUM"].includes(v),
+  });
 
   const filteredData = React.useMemo(() => {
     if (tierFilter === "ALL") return data;

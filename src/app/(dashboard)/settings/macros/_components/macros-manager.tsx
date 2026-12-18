@@ -39,11 +39,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
+import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -204,7 +204,7 @@ export function MacrosManager() {
           />
         </div>
       ) : (
-        <Tabs defaultValue="LEAD">
+        <RememberedTabs name="macros-manager:entity" defaultValue="LEAD" values={entityTypes}>
           <TabsList>
             {entityTypes.map((et) => (
               <TabsTrigger key={et} value={et}>
@@ -319,7 +319,7 @@ export function MacrosManager() {
               )}
             </TabsContent>
           ))}
-        </Tabs>
+        </RememberedTabs>
       )}
 
       {/* Create Macro Dialog */}

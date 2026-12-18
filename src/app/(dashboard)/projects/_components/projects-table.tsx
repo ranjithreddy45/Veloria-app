@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PROJECT_PHASES, PROJECT_PHASE_LABEL, phaseIndex } from "@/lib/projects/phases";
 import { healthBarClass, healthTextClass, phaseHue } from "@/lib/projects/ui";
 import { cn } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { ProjectsStatStrip } from "./projects-stat-strip";
 import { Building2, ArrowUpDown, ArrowUp, ArrowDown, Search, SearchX } from "lucide-react";
 
@@ -55,10 +56,16 @@ function PhasePill({ phase }: { phase: string }) {
 
 export function ProjectsTable({ rows }: { rows: ProjectRow[] }) {
   const router = useRouter();
-  const [query, setQuery] = React.useState("");
-  const [phaseFilter, setPhaseFilter] = React.useState<string>("ALL");
-  const [sortKey, setSortKey] = React.useState<SortKey>("phase");
-  const [sortDir, setSortDir] = React.useState<SortDir>("asc");
+  const [query, setQuery] = useRememberedState("projects-table:query", "");
+  const [phaseFilter, setPhaseFilter] = useRememberedState<string>("projects-table:phase", "ALL", {
+    accept: (v) => v === "ALL" || (PROJECT_PHASES as readonly string[]).includes(v),
+  });
+  const [sortKey, setSortKey] = useRememberedState<SortKey>("projects-table:sort-key", "phase", {
+    accept: (v) => v === "readiness" || v === "phase",
+  });
+  const [sortDir, setSortDir] = useRememberedState<SortDir>("projects-table:sort-dir", "asc", {
+    accept: (v) => v === "asc" || v === "desc",
+  });
 
   // Summary stats — derived from the full set, not the filtered view.
   const stats = React.useMemo(() => {

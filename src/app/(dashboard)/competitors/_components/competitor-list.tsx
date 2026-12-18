@@ -53,6 +53,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { COMPETITOR_RATING_COLORS } from "@/lib/constants";
 import { deleteCompetitor } from "@/actions/competitor.actions";
 import { CompetitorFormDialog } from "./competitor-form-dialog";
@@ -291,8 +292,10 @@ function CompetitorCard({
 // ============================================================
 
 export function CompetitorList({ data }: CompetitorListProps) {
-  const [search, setSearch] = React.useState("");
-  const [view, setView] = React.useState<"cards" | "table" | "comparison">("cards");
+  const [search, setSearch] = useRememberedState("competitor-list:search", "");
+  const [view, setView] = useRememberedState<"cards" | "table" | "comparison">("competitor-list:view", "cards", {
+    accept: (v) => v === "cards" || v === "table" || v === "comparison",
+  });
   const [formOpen, setFormOpen] = React.useState(false);
   const [editingCompetitor, setEditingCompetitor] = React.useState<CompetitorData | undefined>(
     undefined

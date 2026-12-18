@@ -14,7 +14,8 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 import { cn } from "@/lib/utils";
@@ -40,7 +41,7 @@ export function ShiftsHome({
   swaps: SwapRow[]; canWrite: boolean; canAdmin: boolean;
 }) {
   return (
-    <Tabs defaultValue="mine">
+    <RememberedTabs name="shifts-home:tab" defaultValue="mine" values={canAdmin ? ["mine", "roster", "swaps", "types"] : ["mine", "roster", "swaps"]}>
       <TabsList className={TAB_LIST_SCROLL}>
         <TabsTrigger value="mine" className="gap-1.5"><Clock className="size-3.5" /> My shifts</TabsTrigger>
         <TabsTrigger value="roster" className="gap-1.5"><CalendarRange className="size-3.5" /> Roster</TabsTrigger>
@@ -106,7 +107,7 @@ export function ShiftsHome({
           )}
         </TabsContent>
       )}
-    </Tabs>
+    </RememberedTabs>
   );
 }
 

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { CalendarClock, BadgeCheck, History, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -40,7 +41,11 @@ function fyOptions(): string[] {
 /** `canPay`: the FINANCE role. Everyone else who can read this page only sees it. */
 export function FinanceReimbursementsTable({ rows, canPay }: { rows: Row[]; canPay: boolean }) {
   const router = useRouter();
-  const [filter, setFilter] = React.useState<"APPROVED" | "PAID" | "ALL">("APPROVED");
+  const [filter, setFilter] = useRememberedState<"APPROVED" | "PAID" | "ALL">(
+    "finance-reimbursements-table:status",
+    "APPROVED",
+    { accept: (v) => v === "APPROVED" || v === "PAID" || v === "ALL" }
+  );
   const [trailId, setTrailId] = React.useState<string | null>(null);
   const [schedule, setSchedule] = React.useState<Row | null>(null);
   const [pay, setPay] = React.useState<Row | null>(null);

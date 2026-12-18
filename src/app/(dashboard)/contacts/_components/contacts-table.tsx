@@ -52,6 +52,7 @@ import { exportContacts } from "@/actions/export.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { BulkWhatsAppDialog } from "@/components/shared/bulk-whatsapp-dialog";
 import { cn } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { enquiryStatusOption } from "./enquiry-status";
 import {
   ENQUIRY_SOURCE_HUE,
@@ -492,7 +493,9 @@ interface ContactsTableProps {
 
 export function ContactsTable({ data, canPushToCallVibe = false }: ContactsTableProps) {
   const router = useRouter();
-  const [typeFilter, setTypeFilter] = React.useState<TypeFilter>("ALL");
+  const [typeFilter, setTypeFilter] = useRememberedState<TypeFilter>("contacts-table:type", "ALL", {
+    accept: (v) => TYPE_TABS.some((t) => t.id === v),
+  });
   const [selectedRows, setSelectedRows] = React.useState<Contact[]>([]);
   const [bulkWhatsAppOpen, setBulkWhatsAppOpen] = React.useState(false);
   const [bulkWhatsAppIds, setBulkWhatsAppIds] = React.useState<string[]>([]);
@@ -605,7 +608,7 @@ export function ContactsTable({ data, canPushToCallVibe = false }: ContactsTable
     } else {
       setTypeFilter("ALL");
     }
-  }, []);
+  }, [setTypeFilter]);
 
   return (
     <>

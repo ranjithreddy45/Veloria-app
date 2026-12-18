@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatTile, type Accent } from "@/components/ui/stat-tile";
 import { cn } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -132,8 +133,10 @@ export function ContractsDashboard({
   userRole?: string;
 }) {
   const [createOpen, setCreateOpen] = React.useState(false);
-  const [filter, setFilter] = React.useState<string>("ALL");
-  const [q, setQ] = React.useState("");
+  const [filter, setFilter] = useRememberedState<string>("contracts-dashboard:status", "ALL", {
+    accept: (v) => v === "ALL" || (ACQ_CONTRACT_LIFECYCLE as readonly string[]).includes(v),
+  });
+  const [q, setQ] = useRememberedState("contracts-dashboard:search", "");
 
   const filtered = React.useMemo(() => {
     const term = q.trim().toLowerCase();

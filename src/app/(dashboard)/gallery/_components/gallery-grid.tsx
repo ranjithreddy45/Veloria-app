@@ -49,6 +49,7 @@ import { toast } from "sonner";
 import { deleteGalleryItem, updateGalleryItem } from "@/actions/gallery.actions";
 import { GalleryVisibilityToggle } from "@/components/customer-app/gallery-visibility-toggle";
 import { MEDIA_TYPE_LABELS } from "@/lib/constants";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { AddGalleryItemDialog } from "./add-gallery-item-dialog";
 
 // ============================================================
@@ -90,12 +91,21 @@ interface GalleryGridProps {
 // ============================================================
 
 export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGridProps) {
-  const [search, setSearch] = useState("");
-  const [mediaTypeFilter, setMediaTypeFilter] = useState<string>("all");
+  // A ?venue= link asks for one hall's photos: nothing remembered is put back
+  // on top of it, so the link shows exactly what it names.
+  const remember = !initialVenueId;
+  const [search, setSearch] = useRememberedState("gallery-grid:search", "", { enabled: remember });
+  const [mediaTypeFilter, setMediaTypeFilter] = useRememberedState<string>("gallery-grid:media-type", "all", {
+    enabled: remember,
+    accept: (v) => v === "all" || v === "PHOTO" || v === "VIDEO",
+  });
   const [venueFilter, setVenueFilter] = useState<string>(
     initialVenueId && venues.some((v) => v.id === initialVenueId) ? initialVenueId : "all"
   );
-  const [visibilityFilter, setVisibilityFilter] = useState<string>("all");
+  const [visibilityFilter, setVisibilityFilter] = useRememberedState<string>("gallery-grid:visibility", "all", {
+    enabled: remember,
+    accept: (v) => v === "all" || v === "public" || v === "private",
+  });
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();

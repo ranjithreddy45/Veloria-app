@@ -11,6 +11,7 @@
 import * as React from "react";
 import { ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import {
   Sheet,
   SheetContent,
@@ -63,7 +64,18 @@ function FacetSection<T>({
 }) {
   const [open, setOpen] = React.useState(true);
   const [showAll, setShowAll] = React.useState(false);
-  const options = React.useMemo(() => optionsFor(items, facet), [items, facet]);
+  const options = React.useMemo(() => {
+    const live = optionsFor(items, facet);
+    // A ticked value with no rows left (remembered from an earlier visit, or
+    // narrowed away by another filter) still filters the list, so it must stay
+    // on show, at 0, where it can be un-ticked. Hiding it would leave an empty
+    // list with nothing to explain why.
+    const seen = new Set(live.map((o) => o.value));
+    const orphans = [...selected]
+      .filter((v) => !seen.has(v))
+      .map((value) => ({ value, label: facet.format ? facet.format(value) : value, count: 0 }));
+    return [...orphans, ...live];
+  }, [items, facet, selected]);
   if (options.length === 0) return null;
   const max = facet.max ?? 6;
   const shown = showAll ? options : options.slice(0, max);
@@ -108,14 +120,47 @@ function FacetSection<T>({
 }
 
 export function FacetFilterRail<T>({
-  items, facets, onChange, className,
+  items, facets, onChange, className, memoryKey,
 }: {
   items: T[];
   facets: FacetDef<T>[];
   onChange: (filtered: T[]) => void;
   className?: string;
+  /**
+   * The ticked values are remembered per person and per page, so the list
+   * reopens the way it was left until "Clear" (see use-remembered-state).
+   * Give a name only if one page ever shows two rails; pass `false` to always
+   * start with nothing ticked.
+   */
+  memoryKey?: string | false;
 }) {
-  const [selected, setSelected] = React.useState<Record<string, Set<string>>>({});
+  const [selected, setSelected] = useRememberedState<Record<string, Set<string>>>(
+    `facets:${typeof memoryKey === "string" && memoryKey ? memoryKey : "main"}`,
+    () => ({}),
+    {
+      enabled: memoryKey !== false,
+      // Sets are stored as arrays; empty groups are dropped so "nothing
+      // ticked" always reads as the starting state and is forgotten.
+      toStored: (value) =>
+        Object.fromEntries(
+          Object.entries(value)
+            .filter(([, set]) => set.size > 0)
+            .map(([key, set]) => [key, [...set].sort()])
+        ),
+      fromStored: (raw) => {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+        const known = new Set(facets.map((f) => f.key));
+        const out: Record<string, Set<string>> = {};
+        for (const [key, values] of Object.entries(raw as Record<string, unknown>)) {
+          // A group this page no longer offers cannot be shown or un-ticked.
+          if (!known.has(key) || !Array.isArray(values)) continue;
+          const set = new Set(values.filter((v): v is string => typeof v === "string" && v !== ""));
+          if (set.size > 0) out[key] = set;
+        }
+        return Object.keys(out).length > 0 ? out : undefined;
+      },
+    }
+  );
   const [sheetOpen, setSheetOpen] = React.useState(false);
 
   const activeCount = React.useMemo(

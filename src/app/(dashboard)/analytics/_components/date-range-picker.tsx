@@ -72,7 +72,7 @@ function getPresetRange(key: PresetKey): DateRange {
   }
 }
 
-function detectActivePreset(range: DateRange): PresetKey | null {
+export function detectActivePreset(range: DateRange): PresetKey | null {
   if (!range.startDate && !range.endDate) return "all";
 
   const now = new Date();

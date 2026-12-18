@@ -26,6 +26,7 @@ import {
 } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { REFERRAL_STATUS_COLORS } from "@/lib/constants";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Types
@@ -209,7 +210,10 @@ interface ReferralTableProps {
 }
 
 export function ReferralTable({ data }: ReferralTableProps) {
-  const [statusFilter, setStatusFilter] = React.useState("ALL");
+  const [statusFilter, setStatusFilter] = useRememberedState("referral-table:status", "ALL", {
+    accept: (v) =>
+      ["ALL", "PENDING", "CONTACTED", "LEAD_CREATED", "BOOKING_CONFIRMED", "CONVERTED", "EXPIRED", "CANCELLED"].includes(v),
+  });
 
   const filteredData = React.useMemo(() => {
     if (statusFilter === "ALL") return data;

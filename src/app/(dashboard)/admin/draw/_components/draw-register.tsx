@@ -21,6 +21,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ---- types (mirror the /api/draw responses) --------------------------------
 interface EntryRow {
@@ -97,8 +98,9 @@ export function DrawRegister({ isAdmin, currentMonth }: { isAdmin: boolean; curr
   const months = React.useMemo(() => recentMonths(currentMonth), [currentMonth]);
 
   const [month, setMonth] = React.useState(currentMonth);
-  const [q, setQ] = React.useState("");
-  const [debouncedQ, setDebouncedQ] = React.useState("");
+  const [q, setQ] = useRememberedState<string>("draw-register:search", "");
+  // Seeded from the remembered search, so the first load is already filtered.
+  const [debouncedQ, setDebouncedQ] = React.useState(() => q.trim());
   const [page, setPage] = React.useState(1);
 
   const [resp, setResp] = React.useState<EntriesResponse | null>(null);
@@ -127,7 +129,12 @@ export function DrawRegister({ isAdmin, currentMonth }: { isAdmin: boolean; curr
   // Reset to page 1 whenever the month changes.
   React.useEffect(() => { setPage(1); }, [month]);
 
+  // These are plain fetch() calls, so nothing orders them: only the newest
+  // request may paint (a remembered search is put back just after the first,
+  // unfiltered request has gone out).
+  const latestLoad = React.useRef(0);
   const loadEntries = React.useCallback(async () => {
+    const request = ++latestLoad.current;
     setLoading(true);
     try {
       const params = new URLSearchParams({ month, page: String(page), per_page: String(PER_PAGE) });
@@ -135,12 +142,14 @@ export function DrawRegister({ isAdmin, currentMonth }: { isAdmin: boolean; curr
       const res = await fetch(`/api/draw/entries?${params.toString()}`, { cache: "no-store" });
       if (!res.ok) throw new Error();
       const data = (await res.json()) as EntriesResponse;
+      if (request !== latestLoad.current) return;
       setResp(data);
     } catch {
+      if (request !== latestLoad.current) return;
       toast.error("Could not load the entry register.");
       setResp((prev) => prev ?? { data: [], total: 0, month_count: 0, page: 1, per_page: PER_PAGE });
     } finally {
-      setLoading(false);
+      if (request === latestLoad.current) setLoading(false);
     }
   }, [month, page, debouncedQ]);
 

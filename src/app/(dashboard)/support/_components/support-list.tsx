@@ -31,6 +31,7 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { createTicket, getTicketFormOptions, type TicketRow } from "@/actions/support.actions";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import {
   STATUS_LABEL,
   PRIORITY_LABEL,
@@ -55,8 +56,10 @@ export function SupportList({
   tickets: TicketRow[];
   canWrite: boolean;
 }) {
-  const [filter, setFilter] = React.useState("ALL");
-  const [query, setQuery] = React.useState("");
+  const [filter, setFilter] = useRememberedState<string>("support-list:status", "ALL", {
+    accept: (v) => FILTERS.some((f) => f.value === v),
+  });
+  const [query, setQuery] = useRememberedState<string>("support-list:search", "");
 
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();

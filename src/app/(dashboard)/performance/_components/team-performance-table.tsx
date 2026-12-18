@@ -20,6 +20,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import type { TeamMemberPerformance } from "@/actions/performance.actions";
 
 // ============================================================
@@ -72,8 +73,19 @@ type SortKey = keyof Pick<
 // ============================================================
 
 export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
-  const [sortKey, setSortKey] = React.useState<SortKey>("revenueGenerated");
-  const [sortAsc, setSortAsc] = React.useState(false);
+  const [sortKey, setSortKey] = useRememberedState<SortKey>(
+    "team-performance-table:sort-key",
+    "revenueGenerated",
+    {
+      accept: (v) =>
+        v === "revenueGenerated" ||
+        v === "bookingsWon" ||
+        v === "leadsConverted" ||
+        v === "conversionRate" ||
+        v === "avgDealSize",
+    }
+  );
+  const [sortAsc, setSortAsc] = useRememberedState("team-performance-table:sort-asc", false);
 
   const sorted = React.useMemo(() => {
     return [...data].sort((a, b) => {

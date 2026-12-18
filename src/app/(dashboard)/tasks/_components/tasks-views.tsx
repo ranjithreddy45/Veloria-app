@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import { LayoutList, KanbanIcon } from "lucide-react";
 
 import { ViewTabs } from "@/components/ui/view-tabs";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { TaskList } from "./task-list";
 import { TasksBoardView } from "./tasks-board-view";
 import type { TaskItem } from "./task-board";
@@ -21,7 +21,9 @@ interface TasksViewsProps {
 }
 
 export function TasksViews({ tasks }: TasksViewsProps) {
-  const [view, setView] = useState<View>("list");
+  const [view, setView] = useRememberedState<View>("tasks-views:view", "list", {
+    accept: (v) => v === "list" || v === "board",
+  });
 
   return (
     <div className="flex h-full flex-col">

@@ -134,10 +134,23 @@ export function VendorPaymentsView({
     [pathname, router, searchParams],
   );
 
+  // What this box last wrote to the address. Any other change to ?q= (filters
+  // put back on return, browser Back/Forward) is copied INTO the box; before,
+  // the box kept its old text and then wrote it over the address.
+  const lastWrittenQ = React.useRef(filters.q);
+  React.useEffect(() => {
+    if (filters.q === lastWrittenQ.current) return;
+    lastWrittenQ.current = filters.q;
+    setSearch(filters.q);
+  }, [filters.q]);
+
   // Debounced search → URL (server filters).
   React.useEffect(() => {
-    if (search === filters.q) return;
-    const t = setTimeout(() => setParam({ q: search.trim() }), 350);
+    if (search.trim() === filters.q) return;
+    const t = setTimeout(() => {
+      lastWrittenQ.current = search.trim();
+      setParam({ q: search.trim() });
+    }, 350);
     return () => clearTimeout(t);
   }, [search, filters.q, setParam]);
 
@@ -208,6 +221,9 @@ export function VendorPaymentsView({
               size="sm"
               className="h-9 gap-1 text-muted-foreground"
               onClick={() => {
+                // The box's own write, so what is typed next is not undone
+                // when the cleared page arrives.
+                lastWrittenQ.current = "";
                 setSearch("");
                 setParam({ status: "ALL", month: "", vendor: "", q: "" });
               }}

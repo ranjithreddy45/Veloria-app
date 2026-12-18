@@ -45,6 +45,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { formatDate, cn } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
 // Types
@@ -488,7 +489,7 @@ export function Candidates({
   canWrite: boolean;
 }) {
   const router = useRouter();
-  const [query, setQuery] = React.useState("");
+  const [query, setQuery] = useRememberedState("candidates:search", "");
   const [faceted, setFaceted] = React.useState<CandidateRow[]>(data.rows);
 
   const handleFacetChange = React.useCallback((rows: CandidateRow[]) => {

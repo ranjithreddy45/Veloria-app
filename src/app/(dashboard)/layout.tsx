@@ -10,6 +10,8 @@ import { SessionRevalidator } from "@/components/auth/session-revalidator";
 import { RouteStage } from "@/components/motion/route-stage";
 import { MotionRuntime } from "@/components/motion/motion-runtime";
 import { SoundRuntime } from "@/components/motion/sound-runtime";
+import { ViewMemoryProvider } from "@/components/view-memory/view-memory-provider";
+import { UrlFilterMemory } from "@/components/view-memory/url-filter-memory";
 
 export default async function DashboardLayout({
   children,
@@ -34,7 +36,10 @@ export default async function DashboardLayout({
   }
 
   return (
+    // Lists remember each person's filters until they clear them (view-memory).
+    <ViewMemoryProvider userId={session.user.id}>
     <SidebarProvider className="workspace-ground">
+      <UrlFilterMemory />
       <SessionRevalidator />
       <MotionRuntime />
       <SoundRuntime />
@@ -65,5 +70,6 @@ export default async function DashboardLayout({
       </SidebarInset>
       <AIChatWrapper />
     </SidebarProvider>
+    </ViewMemoryProvider>
   );
 }

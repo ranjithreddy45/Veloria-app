@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { formatINR } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import {
   getIndividualMetrics,
   type IndividualMetrics,
@@ -67,7 +68,11 @@ function TrendIndicator({ value, suffix = "" }: { value: number; suffix?: string
 export function IndividualPerformance({
   teamMembers,
 }: IndividualPerformanceProps) {
-  const [selectedUserId, setSelectedUserId] = React.useState<string>("");
+  const [selectedUserId, setSelectedUserId] = useRememberedState<string>(
+    "individual-performance:user",
+    "",
+    { accept: (v) => v === "" || teamMembers.some((m) => m.id === v) }
+  );
   const [metrics, setMetrics] = React.useState<IndividualMetrics | null>(null);
   const [loading, setLoading] = React.useState(false);
 

@@ -29,12 +29,14 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { Input } from "@/components/ui/input";
 import { StarRating } from "@/components/shared/star-rating";
 import { ReviewCard } from "@/components/shared/review-card";
 import { approveReview, respondToReview } from "@/actions/review.actions";
 import { formatDate } from "@/lib/utils";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { REVIEW_RATING_COLORS } from "@/lib/constants";
 
 // ============================================================
@@ -83,7 +85,7 @@ export function ReviewsModerationList({
   stats,
 }: ReviewsModerationListProps) {
   const router = useRouter();
-  const [searchQuery, setSearchQuery] = React.useState("");
+  const [searchQuery, setSearchQuery] = useRememberedState("reviews-moderation-list:search", "");
   const [respondDialogOpen, setRespondDialogOpen] = React.useState(false);
   const [selectedReview, setSelectedReview] = React.useState<ReviewRow | null>(
     null
@@ -217,7 +219,11 @@ export function ReviewsModerationList({
       />
 
       {/* Tabs */}
-      <Tabs defaultValue="pending">
+      <RememberedTabs
+        name="reviews-moderation-list:status-tab"
+        values={["pending", "approved"]}
+        defaultValue="pending"
+      >
         <TabsList>
           <TabsTrigger value="pending">
             Pending
@@ -464,7 +470,7 @@ export function ReviewsModerationList({
             ))
           )}
         </TabsContent>
-      </Tabs>
+      </RememberedTabs>
     </div>
   );
 }

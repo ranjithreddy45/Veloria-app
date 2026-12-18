@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
 import {
   Table,
@@ -102,6 +102,13 @@ export function CallsTable({ data, total, page, limit }: CallsTableProps) {
     }
   };
 
+  // The dropdowns show the filter that is in the address. They used to be
+  // uncontrolled, so a filtered list reopened with both reading "Direction" /
+  // "Disposition" as if nothing were applied.
+  const urlParams = useSearchParams();
+  const direction = urlParams?.get("direction") || "all";
+  const disposition = urlParams?.get("disposition") || "all";
+
   const handleFilterChange = (key: string, value: string) => {
     const params = new URLSearchParams(window.location.search);
     if (value && value !== "all") {
@@ -117,7 +124,7 @@ export function CallsTable({ data, total, page, limit }: CallsTableProps) {
     <div className="space-y-4">
       {/* Filters */}
       <div className="flex items-center gap-3">
-        <Select onValueChange={(v) => handleFilterChange("direction", v)}>
+        <Select value={direction} onValueChange={(v) => handleFilterChange("direction", v)}>
           <SelectTrigger className="w-[160px]">
             <SelectValue placeholder="Direction" />
           </SelectTrigger>
@@ -128,7 +135,7 @@ export function CallsTable({ data, total, page, limit }: CallsTableProps) {
           </SelectContent>
         </Select>
 
-        <Select onValueChange={(v) => handleFilterChange("disposition", v)}>
+        <Select value={disposition} onValueChange={(v) => handleFilterChange("disposition", v)}>
           <SelectTrigger className="w-[180px]">
             <SelectValue placeholder="Disposition" />
           </SelectTrigger>

@@ -17,6 +17,7 @@ import {
 import { getSellDownBoard, computeSellDownNow } from "@/actions/sell-down.actions";
 import type { SellDownBoardData } from "@/lib/sales/sell-down";
 import { SellDownTargetCard } from "./sell-down-target-card";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 function fmtAgo(iso: string | null): string {
   if (!iso) return "never";
@@ -48,9 +49,14 @@ export function SellDownBoard({
   const [loading, setLoading] = useState(false);
   const [refreshing, startRefresh] = useTransition();
 
-  const [venueId, setVenueId] = useState<string>("ALL");
-  const [peakOnly, setPeakOnly] = useState(false);
-  const [status, setStatus] = useState<string>("ACTIONABLE");
+  const [venueId, setVenueId] = useRememberedState<string>("sell-down-board:venue", "ALL", {
+    // A venue with nothing on the board any more falls back to "All venues".
+    accept: (v) => v === "ALL" || (initial?.targets ?? []).some((t) => t.venueId === v),
+  });
+  const [peakOnly, setPeakOnly] = useRememberedState<boolean>("sell-down-board:peak-only", false);
+  const [status, setStatus] = useRememberedState<string>("sell-down-board:status", "ACTIONABLE", {
+    accept: (v) => STATUS_OPTIONS.some((o) => o.value === v),
+  });
 
   // Venue options derived from whatever the board currently holds.
   const venueOptions = useMemo(() => {
@@ -79,7 +85,9 @@ export function SellDownBoard({
   useEffect(() => {
     if (!mounted) {
       setMounted(true);
-      return;
+      // `initial` is the board for the default filters. Filters remembered
+      // from an earlier visit are already in place here and need their own query.
+      if (venueId === "ALL" && !peakOnly && status === "ACTIONABLE") return;
     }
     load();
   }, [venueId, peakOnly, status]); // eslint-disable-line react-hooks/exhaustive-deps

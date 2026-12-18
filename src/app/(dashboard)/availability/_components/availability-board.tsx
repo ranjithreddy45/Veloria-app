@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { getAvailabilityGrid, getAvailabilityMonth, type VenueRow, type VenueMonth } from "@/actions/availability.actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 
 const SLOT_COLS = [
   { key: "MORNING", label: "Morning" },
@@ -44,28 +45,51 @@ function heatLabel(booked: number, blackout: boolean) {
 }
 
 export function AvailabilityBoard({ initialDate }: { initialDate: string }) {
-  const [dateISO, setDateISO] = useState(initialDate);
+  // The day and the month in view are kept for the rest of the day only, then
+  // the board opens on today again.
+  const [dateISO, setDateISO] = useRememberedState<string>("availability-board:day", initialDate, {
+    keep: "today",
+    accept: (v) => /^\d{4}-\d{2}-\d{2}$/.test(v),
+  });
   const [grid, setGrid] = useState<VenueRow[] | null>(null);
   const [loadingGrid, setLoadingGrid] = useState(false);
 
   const d0 = new Date(initialDate);
-  const [year, setYear] = useState(d0.getFullYear());
-  const [month, setMonth] = useState(d0.getMonth() + 1);
+  const [year, setYear] = useRememberedState<number>("availability-board:year", d0.getFullYear(), {
+    keep: "today",
+    accept: (v) => Number.isInteger(v) && v >= 2000 && v <= 2100,
+  });
+  const [month, setMonth] = useRememberedState<number>("availability-board:month", d0.getMonth() + 1, {
+    keep: "today",
+    accept: (v) => Number.isInteger(v) && v >= 1 && v <= 12,
+  });
   const [monthData, setMonthData] = useState<{ days: number; rows: VenueMonth[] } | null>(null);
 
+  // Only the newest request may paint, so the grid always belongs to the day
+  // in the heading (a remembered day is put back just after today's request).
+  const latestGrid = useRef(0);
   const loadGrid = useCallback(async (iso: string) => {
+    const request = ++latestGrid.current;
     setLoadingGrid(true);
     try {
       const res = await getAvailabilityGrid(iso);
+      if (request !== latestGrid.current) return;
       setGrid(res.success ? res.data : []);
     } finally {
-      setLoadingGrid(false);
+      if (request === latestGrid.current) setLoadingGrid(false);
     }
   }, []);
 
   useEffect(() => { loadGrid(dateISO); }, [dateISO, loadGrid]);
   useEffect(() => {
-    getAvailabilityMonth(year, month).then((res) => setMonthData(res.success ? res.data : null));
+    let live = true;
+    getAvailabilityMonth(year, month).then((res) => {
+      // Ignore a month that is no longer the one in the heading.
+      if (live) setMonthData(res.success ? res.data : null);
+    });
+    return () => {
+      live = false;
+    };
   }, [year, month]);
 
   function shiftDay(delta: number) {

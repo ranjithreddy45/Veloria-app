@@ -47,6 +47,7 @@ import {
 import { toast } from "sonner";
 import { deleteDocument } from "@/actions/document.actions";
 import { DOCUMENT_CATEGORIES } from "@/schemas/document.schema";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { UploadDocumentDialog } from "./upload-document-dialog";
 
 // ============================================================
@@ -157,8 +158,10 @@ function getFileTypeLabel(mimeType: string): string {
 // ============================================================
 
 export function DocumentList({ data, venues }: DocumentListProps) {
-  const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [search, setSearch] = useRememberedState("document-list:search", "");
+  const [categoryFilter, setCategoryFilter] = useRememberedState<string>("document-list:category", "all", {
+    accept: (v) => v === "all" || (DOCUMENT_CATEGORIES as readonly string[]).includes(v),
+  });
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();

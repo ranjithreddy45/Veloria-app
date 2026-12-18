@@ -8,7 +8,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { ApprovalQueue } from "./_components/approval-queue";
 import { PendingQuoteApprovals } from "./_components/pending-quote-approvals";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 
 export const metadata: Metadata = { title: "My Approvals" };
 
@@ -38,7 +39,12 @@ export default async function ApprovalsPage() {
         description="Review and manage approval requests assigned to you."
       />
 
-      <Tabs defaultValue="pending" className="space-y-4">
+      <RememberedTabs
+        name="approvals:status-tab"
+        values={["pending", "approved", "rejected", "all"]}
+        defaultValue="pending"
+        className="space-y-4"
+      >
         <TabsList>
           <TabsTrigger value="pending" className="gap-1.5">
             Pending
@@ -69,7 +75,7 @@ export default async function ApprovalsPage() {
         <TabsContent value="all">
           <ApprovalQueue requests={all} showActions={false} />
         </TabsContent>
-      </Tabs>
+      </RememberedTabs>
     </div>
   );
 }
