@@ -57,12 +57,15 @@ export interface SavedViewState {
 
 interface SavedViewSelectorProps {
   entityType: EntityType;
-  onViewSelect?: (view: SavedViewData | null) => void;
+  /** `auto` is true when the person's default view applies itself on opening the page. */
+  onViewSelect?: (view: SavedViewData | null, auto?: boolean) => void;
   /**
    * Read current filter/sort state from the parent table so "Save current
    * view" actually captures something. Without this, saves are empty.
    */
   getCurrentState?: () => SavedViewState;
+  /** Just the bookmark, for a tight row. The view's name is still read out. */
+  iconOnly?: boolean;
 }
 
 // ============================================================
@@ -73,6 +76,7 @@ export function SavedViewSelector({
   entityType,
   onViewSelect,
   getCurrentState,
+  iconOnly = false,
 }: SavedViewSelectorProps) {
   const [views, setViews] = React.useState<SavedViewData[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -92,7 +96,7 @@ export function SavedViewSelector({
       const defaultView = result.data.find((v) => v.isDefault);
       if (defaultView && !activeView) {
         setActiveView(defaultView);
-        onViewSelect?.(defaultView);
+        onViewSelect?.(defaultView, true);
       }
     }
     setLoading(false);
@@ -165,9 +169,9 @@ export function SavedViewSelector({
 
   if (loading) {
     return (
-      <Button variant="outline" size="sm" disabled>
-        <Loader2Icon className="mr-2 size-4 animate-spin" />
-        Views
+      <Button variant="outline" size={iconOnly ? "icon" : "sm"} className={iconOnly ? "size-9" : undefined} aria-label="Saved views" disabled>
+        {iconOnly ? <BookmarkIcon className="size-4" /> : <Loader2Icon className="mr-2 size-4 animate-spin" />}
+        {!iconOnly && "Views"}
       </Button>
     );
   }
@@ -176,11 +180,23 @@ export function SavedViewSelector({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm">
-            <BookmarkIcon className="mr-2 size-4" />
-            {activeView ? activeView.name : "All Records"}
-            <ChevronDownIcon className="ml-2 size-4" />
-          </Button>
+          {iconOnly ? (
+            <Button
+              variant="outline"
+              size="icon"
+              className={cn("size-9", activeView && "border-primary/50 text-primary")}
+              aria-label={`Saved views: ${activeView ? activeView.name : "all records"}`}
+              title={activeView ? activeView.name : "Saved views"}
+            >
+              <BookmarkIcon className="size-4" />
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm">
+              <BookmarkIcon className="mr-2 size-4" />
+              {activeView ? activeView.name : "All Records"}
+              <ChevronDownIcon className="ml-2 size-4" />
+            </Button>
+          )}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64">
           {/* All Records */}

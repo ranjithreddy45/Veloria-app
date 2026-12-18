@@ -18,13 +18,11 @@
 // original fixed width in the desktop rail.
 // ============================================================
 
-import { useCallback, useMemo, useState, useTransition, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   CalendarDays,
   CalendarPlus,
-  Inbox,
   Loader2,
   SlidersHorizontal,
   Users,
@@ -54,14 +52,18 @@ import {
 } from "@/components/ui/sheet";
 import { ViewTabs } from "@/components/ui/view-tabs";
 import { ENQUIRY_SOURCE_OPTIONS } from "@/lib/enquiry-source";
-import { salesTeamLabel } from "@/lib/crm/sales-team";
+import { SALES_TEAMS, salesTeamLabel, UNSORTED } from "@/lib/crm/sales-team";
 import { areaFilterOptions } from "@/lib/crm/areas";
 import { useCustomLeadAreas } from "@/components/crm/lead-area-select";
-import { TeamSwitcher } from "@/components/crm/team-switcher";
 import { CommitDateInput } from "@/components/ui/commit-date-input";
+import { getLeadCampaignOptions } from "@/actions/lead-queue.actions";
+import { QUEUE_FILTER_KEYS } from "@/lib/crm/lead-queue-params";
+import type { LeadQueueData } from "@/lib/crm/lead-queue.server";
+import { AD_QUALITY_LABEL, STATUS_TABS, titleCase } from "./queue/labels";
+import { MultiPick, type PickOption } from "./queue/multi-pick";
+import { QueueSearch } from "./queue/queue-bars";
+import { useQueueNav } from "./queue/use-queue-nav";
 
-// Sentinel for "no status filter" — a shadcn SelectItem can't take value="".
-const ANY_STATUS = "ALL";
 // Hall/Property sentinels (same reason — no empty SelectItem value).
 const ANY_VENUE = "ALL";
 const ANY_OCCASION = "__any_occasion";
@@ -74,51 +76,28 @@ const QUALITY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: ANY_QUALITY, label: "Any ad quality" },
   { value: "UNREVIEWED", label: "Ad quality: Unreviewed" },
   { value: "QUALIFIED", label: "Ad quality: Qualified" },
-  { value: "JUNK", label: "Ad quality: Junk / duplicate" },
+  { value: "JUNK", label: "Ad quality: Any junk / duplicate" },
+  ...Object.entries(AD_QUALITY_LABEL)
+    .filter(([value]) => value !== "UNREVIEWED" && value !== "QUALIFIED")
+    .map(([value, label]) => ({ value, label: `Ad quality: ${label}` })),
 ];
 // Marketing-channel sentinels. "NONE" is a real, meaningful selection — contacts
 // whose channel was never recorded — not the absence of a filter.
 const ANY_CHANNEL = "ALL";
+const ANY_CLICK = "any";
+const ANY_TEAM = "__any_team";
 const NO_CHANNEL = "NONE";
 
-const STATUS_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: ANY_STATUS, label: "All statuses" },
-  { value: "NEW", label: "New" },
-  { value: "NOT_CONNECTED", label: "Not Connected" },
-  { value: "CONTACT_NOT_CONNECTED", label: "Contact not Connected" },
-  { value: "CONTACTED", label: "Contacted" },
-  { value: "QUALIFIED", label: "Qualified" },
-  { value: "PROPOSAL_SENT", label: "Proposal Sent" },
-  { value: "NEGOTIATION", label: "Negotiation" },
-  { value: "WON", label: "Won" },
-  { value: "LOST", label: "Lost" },
-];
-
-// The URL keys this bar owns — cleared together by "Clear filters".
-const FILTER_KEYS = [
-  "status",
-  "venue",
-  "area",
-  "quality",
-  "eventFrom",
-  "eventTo",
-  "createdFrom",
-  "createdTo",
-  "channel",
-  "occasion",
-  "sort",
-  // The work strip's "Follow-ups overdue" / "Never contacted" links. Not a
-  // control in the panel, so it was neither counted nor cleared: "Clear
-  // filters" left it on, and the list stayed narrowed with nothing saying why.
-  "due",
-] as const;
+// What the number on the Filters button counts: the choices made in the panel.
+// Search and the quick filters have their own controls on the page.
+const PANEL_KEYS = QUEUE_FILTER_KEYS.filter((k) => k !== "q" && k !== "show" && k !== "due");
 
 const DUE_LABEL: Record<string, string> = {
   overdue: "Follow-up overdue",
   untouched: "Never contacted",
 };
 
-interface Props {
+export interface LeadsFilterBarProps {
   /** Server-resolved: may this viewer switch to "All leads" / "Unassigned"? */
   canViewAll: boolean;
   /** Server-resolved effective scope (a downgraded "all" shows as "mine"). */
@@ -131,13 +110,15 @@ interface Props {
   teamFilter?: string | null;
   /** Active halls/properties for the venue filter. */
   venues: { id: string; name: string }[];
-  /** Ownerless-lead count for the "Unassigned" inbox badge (managers only). */
-  unassignedCount?: number;
   /**
    * Occasions actually on record, spellings merged, each with the number of
    * rows picking it will show under the current scope and filters.
    */
   occasions?: { value: string; label: string; count: number }[];
+  /** Status, source and owner choices with the number of leads each would show. */
+  counts: Pick<LeadQueueData, "statusCounts" | "sourceCounts" | "ownerOptions">;
+  /** Saved views, columns and tools, at the end of the same row. */
+  tools?: ReactNode;
 }
 
 export function LeadsFilterBar({
@@ -147,15 +128,14 @@ export function LeadsFilterBar({
   isVenueViewer = false,
   teamFilter = null,
   venues,
-  unassignedCount = 0,
   occasions = [],
-}: Props) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const sp = useSearchParams();
-  const [pending, startTransition] = useTransition();
+  counts,
+  tools,
+}: LeadsFilterBarProps) {
+  const { sp, go: push, pending } = useQueueNav();
+  const [campaigns, setCampaigns] = useState<PickOption[] | null>(null);
+  const picked = (key: string) => (sp.get(key) ?? "").split(",").filter(Boolean);
 
-  const status = sp.get("status") ?? ANY_STATUS;
   const venue = sp.get("venue") ?? ANY_VENUE;
   const area = sp.get("area") ?? ANY_AREA;
   const customAreas = useCustomLeadAreas();
@@ -169,22 +149,10 @@ export function LeadsFilterBar({
   const createdFrom = sp.get("createdFrom") ?? "";
   const createdTo = sp.get("createdTo") ?? "";
 
-  const push = useCallback(
-    (next: Record<string, string | null>) => {
-      const params = new URLSearchParams(sp.toString());
-      for (const [k, v] of Object.entries(next)) {
-        if (v === null || v === "") params.delete(k);
-        else params.set(k, v);
-      }
-      startTransition(() =>
-        router.push(`${pathname}?${params.toString()}`, { scroll: false })
-      );
-    },
-    [sp, pathname, router]
-  );
-
-  const activeCount = FILTER_KEYS.filter((k) => !!sp.get(k)).length;
-  const filtersActive = activeCount > 0;
+  const activeCount = PANEL_KEYS.filter((k) => !!sp.get(k)).length + (coldFirst ? 1 : 0);
+  // "Clear filters" also clears the search and the quick filter, so nothing
+  // can keep narrowing the list unseen.
+  const filtersActive = coldFirst || QUEUE_FILTER_KEYS.some((k) => !!sp.get(k));
   const [sheetOpen, setSheetOpen] = useState(false);
 
   // "Follow-up overdue" / "Never contacted" arrive from the work strip and have
@@ -203,32 +171,54 @@ export function LeadsFilterBar({
   ) : null;
 
   const clearFilters = () => {
-    const cleared: Record<string, string | null> = {};
-    for (const k of FILTER_KEYS) cleared[k] = null;
-    push(cleared);
+    push({ ...Object.fromEntries(QUEUE_FILTER_KEYS.map((k) => [k, null])), sort: null });
   };
 
   // Declared once, rendered into either the sheet (mobile) or the rail
   // (desktop) — only one of the two containers is ever visible.
   const controls = (
     <>
-      {/* Status */}
-      <Select
-        value={status}
-        onValueChange={(v) => push({ status: v === ANY_STATUS ? null : v })}
-      >
-        <SelectTrigger
-          className="h-9 w-full"
-          aria-label="Filter by status"
-        >
+      <MultiPick
+        label="Status"
+        options={STATUS_TABS.map((t) => ({ ...t, count: counts.statusCounts[t.value] ?? 0 }))}
+        value={picked("status")}
+        onChange={(v) => push({ status: v.join(",") })}
+      />
+      <MultiPick
+        label="Owner"
+        options={counts.ownerOptions}
+        value={picked("owner")}
+        onChange={(v) => push({ owner: v.join(",") })}
+      />
+      <MultiPick
+        label="Source"
+        options={Object.entries(counts.sourceCounts)
+          .map(([value, count]) => ({ value, label: titleCase(value), count: count ?? 0 }))
+          .sort((a, b) => b.count - a.count)}
+        value={picked("source")}
+        onChange={(v) => push({ source: v.join(",") })}
+      />
+      <MultiPick
+        label="Campaign"
+        options={campaigns}
+        value={sp.get("campaign") ? [sp.get("campaign")!] : []}
+        // One campaign at a time: names can contain commas.
+        onChange={(v) => push({ campaign: v.at(-1) ?? null })}
+        onOpen={() => {
+          void getLeadCampaignOptions(Object.fromEntries(sp.entries())).then((res) =>
+            setCampaigns(res.success ? res.data.map((c) => ({ ...c, label: c.value })) : []),
+          );
+        }}
+        empty="No campaign is recorded on these leads"
+      />
+      <Select value={sp.get("click") ?? ANY_CLICK} onValueChange={(v) => push({ click: v === ANY_CLICK ? null : v })}>
+        <SelectTrigger className="h-9 w-full" aria-label="Filter by Google click ID">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {STATUS_OPTIONS.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
-              {o.label}
-            </SelectItem>
-          ))}
+          <SelectItem value={ANY_CLICK}>Click ID: any</SelectItem>
+          <SelectItem value="yes">Click ID: captured</SelectItem>
+          <SelectItem value="no">Click ID: none</SelectItem>
         </SelectContent>
       </Select>
 
@@ -384,8 +374,8 @@ export function LeadsFilterBar({
     </>
   );
 
-  // Ownership scope. Managers: My / (Team) / All / Unassigned, plus the team
-  // switcher. A rep in a sales team: Team leads (their default) / My leads.
+  // Ownership scope. Managers: My / (Team) / All, plus the team picker
+  // (Unassigned is a quick filter just below, so it can stand out). A rep in a sales team: Team leads (their default) / My leads.
   // A rep in no team has nothing to switch, so no tabs. This is a view
   // switch, not a filter, so it stays OUT of the mobile sheet and one tap
   // away. The scope is always written explicitly because the default differs
@@ -393,11 +383,6 @@ export function LeadsFilterBar({
   const teamTab = viewerTeam
     ? [{ value: "team" as const, label: `${salesTeamLabel(viewerTeam)} team`, icon: Users }]
     : [];
-  const unassignedTab = {
-    value: "unassigned" as const,
-    label: unassignedCount > 0 ? `Unassigned (${unassignedCount})` : "Unassigned",
-    icon: Inbox,
-  };
   // A Customer Relationship Manager: their venues' leads (default) / My leads,
   // plus every lead in the company when they hold leads:assign.
   const scopeTabs = isVenueViewer || scope === "venue" ? (
@@ -407,7 +392,7 @@ export function LeadsFilterBar({
       options={[
         { value: "venue", label: "My venue leads", icon: Users },
         { value: "mine", label: "My leads", icon: User },
-        ...(canViewAll ? [{ value: "all" as const, label: "All leads", icon: Users }, unassignedTab] : []),
+        ...(canViewAll ? [{ value: "all" as const, label: "All leads", icon: Users }] : []),
       ]}
     />
   ) : canViewAll ? (
@@ -418,7 +403,6 @@ export function LeadsFilterBar({
         { value: "mine", label: "My leads", icon: User },
         ...teamTab,
         { value: "all", label: "All leads", icon: Users },
-        unassignedTab,
       ]}
     />
   ) : viewerTeam ? (
@@ -432,37 +416,52 @@ export function LeadsFilterBar({
   // Managers look at one team's CRM at a time (or all of them). Picking a
   // team from "My leads" widens to All, or the switch would show only the
   // manager's own leads of that team.
-  const teamSwitcher = canViewAll ? (
-    <TeamSwitcher
-      value={teamFilter}
-      alsoSet={scope === "mine" || scope === "team" || scope === "venue" ? { scope: "all" } : undefined}
-    />
-  ) : null;
+  const teamPicker = (className: string) =>
+    canViewAll ? (
+      <Select
+        value={teamFilter ?? ANY_TEAM}
+        onValueChange={(v) =>
+          push({
+            team: v === ANY_TEAM ? null : v,
+            ...(v !== ANY_TEAM && (scope === "mine" || scope === "team" || scope === "venue") ? { scope: "all" } : {}),
+          })
+        }
+      >
+        <SelectTrigger className={cn("h-9", className)} aria-label="Sales team">
+          {/* Written out so the name is there on the first paint. */}
+          <SelectValue>{teamFilter === UNSORTED ? "Unsorted" : (SALES_TEAMS.find((t) => t.key === teamFilter)?.short ?? "All teams")}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ANY_TEAM}>All teams</SelectItem>
+          {SALES_TEAMS.map((t) => (
+            <SelectItem key={t.key} value={t.key}>
+              {t.short}
+            </SelectItem>
+          ))}
+          <SelectItem value={UNSORTED}>Unsorted</SelectItem>
+        </SelectContent>
+      </Select>
+    ) : null;
 
   return (
     <div className="space-y-2 md:space-y-0">
-      {/* Mobile: the three scope pills are ~300px wide, so they get their own
-          snap-scrolling strip rather than pushing the page sideways. */}
+      {/* Phone: whose leads, and which team, on one line. */}
       {scopeTabs && (
-        <div className="-mx-1 overflow-x-auto px-1 pb-0.5 md:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {scopeTabs}
-        </div>
-      )}
-      {teamSwitcher && (
-        <div className="-mx-1 overflow-x-auto px-1 pb-0.5 md:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {teamSwitcher}
+        <div className="flex items-center gap-2 md:hidden">
+          <div className="min-w-0 flex-1">{scopeTabs}</div>
+          {teamPicker("w-32 shrink-0")}
         </div>
       )}
 
       {/* Mobile: one "Filters" button + a bottom sheet holding the controls. */}
       <div className="flex items-center gap-2 md:hidden">
+        <QueueSearch className="min-w-0 flex-1" />
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
           <SheetTrigger asChild>
-            <Button variant="outline" className="flex-1 justify-start">
+            <Button variant="outline" className="h-9 shrink-0 px-3" aria-label="Filters">
               <SlidersHorizontal className="size-4" />
-              Filters
-              {filtersActive && (
-                <span key={activeCount} className="numeric ml-auto animate-chip-in rounded-full bg-primary/12 px-2 py-0.5 text-meta font-semibold text-primary">
+              {activeCount > 0 && (
+                <span key={activeCount} className="numeric animate-chip-in rounded-full bg-primary/12 px-2 py-0.5 text-meta font-semibold text-primary">
                   {activeCount}
                 </span>
               )}
@@ -505,9 +504,7 @@ export function LeadsFilterBar({
             <X className="size-4" />
           </Button>
         )}
-        {pending && (
-          <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
-        )}
+        {tools}
       </div>
 
       {/* Desktop: Apple-style editing — scope tabs stay one tap away, and the
@@ -517,21 +514,22 @@ export function LeadsFilterBar({
           (LeadsViews) sits at the right end of this same row. */}
       <div className="hidden flex-wrap items-center gap-2 md:flex">
         {scopeTabs}
-        {teamSwitcher}
+        {teamPicker("w-32")}
+        <QueueSearch className="min-w-44 max-w-80 flex-1" />
 
         <Popover>
           <PopoverTrigger asChild>
             <Button variant="outline" className="h-9">
               <SlidersHorizontal className="size-4" />
               Filters
-              {filtersActive && (
+              {activeCount > 0 && (
                 <span key={activeCount} className="numeric animate-chip-in rounded-full bg-primary/12 px-2 py-0.5 text-meta font-semibold text-primary">
                   {activeCount}
                 </span>
               )}
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="start" sideOffset={8} className="w-80 space-y-4 p-4">
+          <PopoverContent align="start" sideOffset={8} className="max-h-[70dvh] w-80 space-y-3 overflow-y-auto p-4">
             {controls}
           </PopoverContent>
         </Popover>
@@ -549,9 +547,8 @@ export function LeadsFilterBar({
           </Button>
         )}
 
-        {pending && (
-          <Loader2 className="size-4 animate-spin text-muted-foreground" />
-        )}
+        {pending && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+        <div className="ml-auto flex items-center gap-2">{tools}</div>
       </div>
     </div>
   );

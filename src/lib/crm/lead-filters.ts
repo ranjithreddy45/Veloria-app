@@ -153,6 +153,30 @@ export function canViewLead(
   return !!viewer.salesTeam && !!lead.salesTeam && lead.salesTeam === viewer.salesTeam;
 }
 
+/** The search box as SQL conditions, all of which must hold. */
+export function leadSearchConditions(search: string): Record<string, unknown>[] {
+  const like = (v: string) => ({ contains: v, mode: "insensitive" });
+  const q = search.trim().slice(0, 100);
+  const digits = q.replace(/\D/g, "");
+  if (digits.length >= 4 && /^[\d\s+()./-]+$/.test(q)) {
+    // The last ten digits, so "+91 98765 43210" and "098765 43210" both match.
+    // Some numbers are stored with a space in the middle.
+    const local = digits.slice(-10);
+    const forms = new Set([local, q]);
+    if (local.length === 10) forms.add(`${local.slice(0, 5)} ${local.slice(5)}`);
+    return [{ OR: [{ title: like(q) }, ...[...forms].map((f) => ({ contact: { phone: { contains: f } } }))] }];
+  }
+  return q
+    .split(/\s+/)
+    .slice(0, 6)
+    .map((word) => ({
+      OR: [
+        { title: like(word) },
+        { contact: { OR: [{ firstName: like(word) }, { lastName: like(word) }, { email: like(word) }, { phone: { contains: word } }] } },
+      ],
+    }));
+}
+
 /**
  * The absolute [start, end] UTC instants of one IST calendar day. Anchored via
  * the shared BD range resolver so leads use the same IST (+5:30) day boundaries
@@ -262,27 +286,20 @@ export function buildLeadListWhere(
     if (filters.team === UNSORTED || isSalesTeam(filters.team)) teamFilter = filters.team;
   }
 
+  // Every word typed must match somewhere: "Asha Rao" finds first + last name.
+  // A phone number typed any way (spaces, +91, dashes) is matched by its digits.
   const search = filters?.search?.trim();
   if (search) {
-    where.OR = [
-      { title: { contains: search, mode: "insensitive" } },
-      {
-        contact: {
-          OR: [
-            { firstName: { contains: search, mode: "insensitive" } },
-            { lastName: { contains: search, mode: "insensitive" } },
-            { email: { contains: search, mode: "insensitive" } },
-          ],
-        },
-      },
-    ];
+    const existing: unknown[] = where.AND == null ? [] : Array.isArray(where.AND) ? where.AND : [where.AND];
+    where.AND = [...existing, ...leadSearchConditions(search)];
   }
 
   // Validate enum filters before querying — an unknown string would otherwise
   // make Prisma throw and surface as a generic "Failed to fetch leads".
-  if (filters?.status && LEAD_STATUS_VALUES.has(filters.status)) {
-    where.status = filters.status;
-  }
+  // One status, or several separated by commas.
+  const statuses = [...new Set((filters?.status ?? "").split(",").filter((v) => LEAD_STATUS_VALUES.has(v)))];
+  if (statuses.length === 1) where.status = statuses[0];
+  else if (statuses.length > 1) where.status = { in: statuses };
 
   if (filters?.source && LEAD_SOURCE_VALUES.has(filters.source)) {
     where.source = filters.source;
@@ -305,8 +322,8 @@ export function buildLeadListWhere(
     // viewer picked, never replacing it. ("Follow-up overdue" + New used to
     // return every open status, because this overwrote where.status.) A
     // closed status picked alongside a due bucket matches nothing.
-    const picked = typeof where.status === "string" ? (where.status as string) : null;
-    where.status = picked ? (OPEN_STATUSES.includes(picked) ? picked : { in: [] }) : { in: OPEN_STATUSES };
+    const open = statuses.filter((v) => OPEN_STATUSES.includes(v));
+    where.status = statuses.length === 0 ? { in: OPEN_STATUSES } : open.length === 1 ? open[0] : { in: open };
     if (filters.due === "overdue") where.followUpDate = { not: null, lt: new Date() };
     else where.lastTouchedAt = null;
   }
@@ -373,6 +390,7 @@ export function buildLeadListWhere(
   const quality = filters?.quality?.trim();
   if (quality === "UNREVIEWED" || quality === "QUALIFIED") where.leadQuality = quality;
   else if (quality === "JUNK") where.leadQuality = { in: JUNK_QUALITY_VALUES };
+  else if (quality && JUNK_QUALITY_VALUES.includes(quality)) where.leadQuality = quality;
 
   return { where, scope, canViewAll, viewerTeam: team, teamFilter };
 }
