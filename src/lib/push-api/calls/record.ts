@@ -10,6 +10,7 @@ import { withIngestLocks } from "../leads/ingest-lock";
 import { parsePushLead } from "../leads/schema";
 import { findNonCustomer } from "@/lib/crm/non-customer-number";
 import { CALLER_TYPE_LABEL, NON_CUSTOMER_TYPES } from "@/lib/crm/caller-type";
+import { CALL_AGENT_ROLES, findAgentByFirstName } from "@/lib/telephony/call-agent";
 import type { CallStatus, PushCall } from "./schema";
 
 /** Call outcomes that mean a rep was on the line with the caller. */
@@ -256,25 +257,9 @@ async function newestLeadFor(contactIds: string[]) {
   return leads.find((l) => !CLOSED_STATUSES.includes(l.status)) ?? leads[0] ?? null;
 }
 
-/** Roles a call can be credited to. Admins are excluded so a key can't file calls (or earn points) as them. */
-const AGENT_ROLES = [
-  "SALES_EXEC",
-  "SALES_HEAD",
-  "EVENT_COORDINATOR",
-  "STAFF",
-  "BD_EXECUTIVE",
-  "BD_HEAD",
-  "OPERATIONS",
-  "OPERATIONS_HEAD",
-  "PROPERTY_MANAGER",
-  "MARKETING",
-  // Customer Relationship Manager — their calls are credited to them.
-  "CUSTOMER_RELATIONSHIP_MANAGER",
-] as const;
-
-/** The Veloria user who made the call: by email, then by exact name; else the system user. */
+/** The Veloria user who made the call: by email, exact name, then a first name only one rep has; else the system user. */
 async function resolveAgent(call: PushCall): Promise<{ id: string; known: boolean }> {
-  const roleFilter = { isActive: true, role: { in: [...AGENT_ROLES] } };
+  const roleFilter = { isActive: true, role: { in: [...CALL_AGENT_ROLES] } };
   if (call.agentEmail) {
     const byEmail = await prisma.user.findFirst({ where: { email: call.agentEmail, ...roleFilter }, select: { id: true } });
     if (byEmail) return { id: byEmail.id, known: true };
@@ -287,6 +272,8 @@ async function resolveAgent(call: PushCall): Promise<{ id: string; known: boolea
     });
     // Two people with one name: don't credit either.
     if (byName.length === 1) return { id: byName[0]!.id, known: true };
+    const byFirstName = byName.length === 0 ? await findAgentByFirstName(call.agentName) : null;
+    if (byFirstName) return { id: byFirstName, known: true };
   }
   const systemId = await getSystemUserId();
   if (!systemId) throw new Error("push call: no active admin user to record the call as");
