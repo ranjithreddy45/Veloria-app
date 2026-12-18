@@ -345,10 +345,23 @@ export function buildLeadListWhere(
   // Hall/Property (preferred venue). "UNASSIGNED" is the no-venue bucket; any
   // other non-empty value narrows to that venue (a stale id returns no rows).
   const venueId = filters?.venueId?.trim();
-  if (venueId === "UNASSIGNED") {
-    where.preferredVenueId = null;
-  } else if (venueId) {
-    where.preferredVenueId = venueId;
+  // Same rule as the Hall column (lib/crm/lead-hall): the lead's own hall,
+  // else the hall on a live quotation. Filtering on the lead's own field alone
+  // dropped a row that reads "Grand Hall (from quote)" from the Grand Hall
+  // filter and listed it under "Unassigned".
+  if (venueId === "UNASSIGNED" || venueId) {
+    const liveQuoteWithHall = { supersededAt: null, OR: [{ venueId: { not: null } }, { customVenueName: { not: null } }] };
+    const hallCond: Record<string, unknown> =
+      venueId === "UNASSIGNED"
+        ? { preferredVenueId: null, salesQuotations: { none: liveQuoteWithHall } }
+        : {
+            OR: [
+              { preferredVenueId: venueId },
+              { preferredVenueId: null, salesQuotations: { some: { supersededAt: null, venueId } } },
+            ],
+          };
+    const existing: unknown[] = where.AND == null ? [] : Array.isArray(where.AND) ? where.AND : [where.AND];
+    where.AND = [...existing, hallCond];
   }
 
   // Area (where in Bengaluru). An unknown value is ignored, like the enums.

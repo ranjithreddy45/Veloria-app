@@ -168,3 +168,25 @@ describe("worklist buckets (due) narrow a picked status instead of replacing it"
     expect(buildLeadListWhere({ scope: "all", due: "overdue", status: "WON" }, M).where.status).toEqual({ in: [] });
   });
 });
+
+describe("hall filter follows the Hall column's rule", () => {
+  const and = (venueId: string) =>
+    (buildLeadListWhere({ scope: "all", venueId }, MANAGER).where.AND ?? []) as Record<string, unknown>[];
+  it("a hall matches the lead's own hall, or a live quote for it when the lead names none", () => {
+    expect(and("v1")).toContainEqual({
+      OR: [
+        { preferredVenueId: "v1" },
+        { preferredVenueId: null, salesQuotations: { some: { supersededAt: null, venueId: "v1" } } },
+      ],
+    });
+  });
+  it("Unassigned means no hall on the lead and none on any live quote", () => {
+    const cond = and("UNASSIGNED").find((c) => "salesQuotations" in c);
+    expect(cond).toMatchObject({ preferredVenueId: null, salesQuotations: { none: { supersededAt: null } } });
+  });
+  it("no hall filter adds no hall condition", () => {
+    const w = buildLeadListWhere({ scope: "all" }, MANAGER).where;
+    expect(JSON.stringify(w)).not.toContain("salesQuotations");
+    expect(w.preferredVenueId).toBeUndefined();
+  });
+});

@@ -1,5 +1,7 @@
 "use client";
 
+import { Fragment } from "react";
+import { countByHall, hallSourceNote, shortHallName, type LeadHall } from "@/lib/crm/lead-hall";
 import { format } from "date-fns";
 import {
   CalendarIcon,
@@ -63,6 +65,30 @@ interface CalendarLead {
   guestCount: number | null;
   contact: { firstName: string | null; lastName: string | null; company: string | null } | null;
   preferredVenue: { id: string; name: string } | null;
+  /** Which hall the lead is about (its own field, else its quote or site visit). */
+  hall?: LeadHall | null;
+  /** WON at a hall that is not ours. */
+  wonOutside?: boolean;
+}
+
+/** "Hosa Road · Grand Hall", with "from quote" when it is not the lead's own field. */
+function HallLine({ lead }: { lead: CalendarLead }) {
+  if (!lead.hall) {
+    return (
+      <span className="flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400">
+        <MapPinIcon className="size-3" />
+        Hall not chosen
+      </span>
+    );
+  }
+  const note = hallSourceNote(lead.hall.source);
+  return (
+    <span className="flex items-center gap-1" title={lead.hall.name}>
+      <MapPinIcon className="size-3" />
+      {shortHallName(lead.hall.name)}
+      {note && <span className="text-muted-foreground/80">({note})</span>}
+    </span>
+  );
 }
 
 interface DayDetailPanelProps {
@@ -70,6 +96,8 @@ interface DayDetailPanelProps {
   bookings: CalendarBooking[];
   blackouts: BlackoutDateEntry[];
   leads?: CalendarLead[];
+  /** Won leads on this day with no live booking: sold, slot never blocked. */
+  wonLeads?: CalendarLead[];
   /**
    * Lapsed holds on this day (window passed, no money against them). They no
    * longer occupy their slot, so they are not in `bookings`; each is named on
@@ -109,6 +137,7 @@ export function DayDetailPanel({
   bookings,
   blackouts,
   leads = [],
+  wonLeads = [],
   lapsedHolds = [],
   onClose,
   onBookSlot,
@@ -159,6 +188,8 @@ export function DayDetailPanel({
           </SheetTitle>
           <SheetDescription>
             {bookings.length} booking{bookings.length !== 1 ? "s" : ""}
+            {wonLeads.some((l) => !l.wonOutside) &&
+              ` · ${wonLeads.filter((l) => !l.wonOutside).length} won, slot not blocked`}
             {leads.length > 0 && ` · ${leads.length} enquir${leads.length !== 1 ? "ies" : "y"}`} on this day
           </SheetDescription>
         </SheetHeader>
@@ -364,6 +395,65 @@ export function DayDetailPanel({
             </>
           )}
 
+          {/* Sold events with no booking behind them */}
+          {[
+            {
+              key: "ours",
+              rows: wonLeads.filter((l) => !l.wonOutside),
+              title: "Won, slot not blocked",
+              note: "Sold, but no slot is blocked, so the date still shows as available. Open the lead to block the slot.",
+            },
+            {
+              key: "outside",
+              rows: wonLeads.filter((l) => l.wonOutside),
+              title: "Won, at an outside venue",
+              note: "Sold at a hall that is not ours, so there is no slot of ours to block.",
+            },
+          ]
+            .filter((g) => g.rows.length > 0)
+            .map((g) => (
+              <Fragment key={g.key}>
+                <Separator />
+                <h3
+                  className={cn(
+                    "flex items-center gap-1.5 text-body font-semibold uppercase tracking-[0.06em]",
+                    g.key === "ours" ? "text-emerald-700" : "text-slate-600 dark:text-slate-300"
+                  )}
+                >
+                  <InboxIcon className="size-4" />
+                  {g.title} (<span className="numeric">{g.rows.length}</span>)
+                </h3>
+                <p className="-mt-1 text-body text-muted-foreground">{g.note}</p>
+                <div className="space-y-2">
+                  {g.rows.map((lead) => (
+                    <Link
+                      key={lead.id}
+                      href={`/leads/${lead.id}`}
+                      className={cn(
+                        "flex items-center justify-between rounded-lg border border-dashed p-3 transition-colors",
+                        g.key === "ours"
+                          ? "border-emerald-500 bg-emerald-50/60 hover:bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/30"
+                          : "border-slate-400 bg-slate-50/60 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900/30"
+                      )}
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">{leadName(lead)}</p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          {lead.slot && <span className="flex items-center gap-1"><ClockIcon className="size-3" />{lead.slot}</span>}
+                          <HallLine lead={lead} />
+                          {typeof lead.guestCount === "number" && <span className="flex items-center gap-1"><UsersIcon className="size-3" />{lead.guestCount}</span>}
+                          {lead.eventType && <span>{lead.eventType}</span>}
+                        </div>
+                      </div>
+                      <Badge variant="outline" className="shrink-0 border-emerald-300 bg-emerald-100 text-meta text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300">
+                        Won
+                      </Badge>
+                    </Link>
+                  ))}
+                </div>
+              </Fragment>
+            ))}
+
           {/* Leads / enquiries received for this day */}
           {leads.length > 0 && (
             <>
@@ -375,6 +465,22 @@ export function DayDetailPanel({
               <p className="-mt-1 text-body text-muted-foreground">
                 Not booked yet — these customers have asked about this date.
               </p>
+              {/* The same enquiries, counted per hall. */}
+              <div className="flex flex-wrap gap-1.5">
+                {countByHall(leads).map((h) => (
+                  <span
+                    key={h.name ?? "none"}
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-meta font-medium",
+                      h.name
+                        ? "bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
+                        : "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
+                    )}
+                  >
+                    {h.name ?? "Hall not chosen"} <span className="numeric font-semibold">{h.count}</span>
+                  </span>
+                ))}
+              </div>
               <div className="space-y-2">
                 {leads.map((lead) => (
                   <Link
@@ -386,7 +492,7 @@ export function DayDetailPanel({
                       <p className="truncate text-sm font-medium">{leadName(lead)}</p>
                       <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         {lead.slot && <span className="flex items-center gap-1"><ClockIcon className="size-3" />{lead.slot}</span>}
-                        {lead.preferredVenue && <span className="flex items-center gap-1"><MapPinIcon className="size-3" />{lead.preferredVenue.name}</span>}
+                        <HallLine lead={lead} />
                         {typeof lead.guestCount === "number" && <span className="flex items-center gap-1"><UsersIcon className="size-3" />{lead.guestCount}</span>}
                         {lead.eventType && <span>{lead.eventType}</span>}
                       </div>

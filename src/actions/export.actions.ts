@@ -1,5 +1,7 @@
 "use server";
 
+import { hallsForLeads } from "@/lib/crm/lead-hall.server";
+import type { LeadHall } from "@/lib/crm/lead-hall";
 import { invoiceEventDays } from "@/lib/finance/invoice-event-date";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
 import { auth } from "@/../auth";
@@ -297,6 +299,9 @@ export async function exportLeads(filters?: LeadListFilters & { ids?: string[] }
     // contact's calls. Two leads for the same person therefore show the same call
     // history — that is the most faithful read of a contact-scoped call record.
     const leadContactIds = [...new Set(leads.map((l) => l.contactId))];
+    // The hall the lead is about: its own field, else its quote, else its site
+    // visit (lib/crm/lead-hall). The lead's own field alone was blank for 85%.
+    const exportHalls = await hallsForLeads(leadIds).catch(() => new Map<string, LeadHall>());
     const [crmNotes, meetings, callLogs] = await Promise.all([
       leadIds.length
         ? prisma.crmNote.findMany({
@@ -393,7 +398,7 @@ export async function exportLeads(filters?: LeadListFilters & { ids?: string[] }
         // Deliberately NOT wrapped in ="…": that survives Excel and breaks
         // Google Sheets and every plain CSV parser.
         phoneForExport(l.contact.phone),
-        l.preferredVenue?.name || "",
+        exportHalls.get(l.id)?.name || l.preferredVenue?.name || "",
         areaLabel(l.area) || "",
         l.status,
         l.source,

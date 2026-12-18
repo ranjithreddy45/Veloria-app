@@ -1,5 +1,7 @@
 "use client";
 
+import { istDayKey } from "@/lib/crm/ist-month";
+import { shortHallName, type LeadHall } from "@/lib/crm/lead-hall";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,7 +12,6 @@ import {
   eachDayOfInterval,
   isSameDay,
   isSameMonth,
-  isToday,
   addMonths,
   subMonths,
   getDay,
@@ -52,6 +53,12 @@ interface CalendarLead {
   guestCount: number | null;
   contact: { firstName: string | null; lastName: string | null; company: string | null } | null;
   preferredVenue: { id: string; name: string } | null;
+  /** A WON lead with no live booking: sold, but its slot was never blocked. */
+  wonNoBooking?: boolean;
+  /** Which hall the lead is about (its own field, else its quote or site visit). */
+  hall?: LeadHall | null;
+  /** WON at a hall that is not ours: there is no slot of ours to block. */
+  wonOutside?: boolean;
 }
 
 interface BlackoutDateEntry {
@@ -70,6 +77,8 @@ interface VenueOption {
 interface BookingCalendarProps {
   initialBookings: CalendarBooking[];
   initialLeads: CalendarLead[];
+  /** False when the viewer's role cannot read leads (the lead feed was refused). */
+  leadsAvailable?: boolean;
   initialBlackouts: BlackoutDateEntry[];
   venues: VenueOption[];
   initialMonth: number;
@@ -115,6 +124,7 @@ function leadName(l: CalendarLead): string {
 export function BookingCalendar({
   initialBookings,
   initialLeads,
+  leadsAvailable: leadsAvailableInitially = true,
   initialBlackouts,
   venues,
   initialMonth,
@@ -128,7 +138,10 @@ export function BookingCalendar({
     new Date(initialYear, initialMonth - 1, 1)
   );
   const [bookings, setBookings] = React.useState<CalendarBooking[]>(initialBookings);
-  const [leads, setLeads] = React.useState<CalendarLead[]>(initialLeads);
+  const [allLeads, setLeads] = React.useState<CalendarLead[]>(initialLeads);
+  // False when this person's role may not read leads: then the calendar must
+  // not print "0 won, 0 leads" as if it had counted.
+  const [leadsAvailable, setLeadsAvailable] = React.useState(leadsAvailableInitially);
   const [blackouts, setBlackouts] = React.useState<BlackoutDateEntry[]>(initialBlackouts);
   const [selectedDay, setSelectedDay] = React.useState<Date | null>(null);
   const [isLoading, setIsLoading] = React.useState(false);
@@ -172,7 +185,7 @@ export function BookingCalendar({
     try {
       const [bRes, lRes, blRes] = await Promise.all([
         getBookingsForCalendar(month, year, v),
-        getLeadsForCalendar(month, year, v),
+        getLeadsForCalendar(month, year),
         getBlackoutDates({ month, year }),
       ]);
       if (bRes.success) {
@@ -181,7 +194,14 @@ export function BookingCalendar({
         setCancelled(bRes.cancelled ?? 0);
         setCancelledPaid(bRes.cancelledPaid ?? 0);
       }
-      if (lRes.success) setLeads(lRes.data as CalendarLead[]);
+      if (lRes.success) {
+        setLeads(lRes.data as CalendarLead[]);
+        setLeadsAvailable(true);
+      } else if ("forbidden" in lRes && lRes.forbidden) {
+        // Only a role refusal means "not shown for your role"; on any other
+        // failure the leads already on screen stay.
+        setLeadsAvailable(false);
+      }
       if (blRes.success) setBlackouts(blRes.data as BlackoutDateEntry[]);
     } catch {
       // keep existing data on error
@@ -208,14 +228,72 @@ export function BookingCalendar({
     void loadData(currentDate, v);
   }
 
+  // Day matching by key, the same on the server and in the browser. A booking
+  // or blackout date is a calendar date saved as UTC midnight; a lead's event
+  // date is an instant saved at India midnight. Reading either off the device
+  // clock drew leads a day early on the server pass, then redrew them.
+  const cellKey = (day: Date) => format(day, "yyyy-MM-dd");
+  const todayKey = istDayKey(new Date()); // India's today, on the server pass too
+  const dateOnlyKey = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
   function getBookingsForDay(day: Date): CalendarBooking[] {
-    return bookings.filter((b) => isSameDay(new Date(b.date), day));
+    const k = cellKey(day);
+    return bookings.filter((b) => dateOnlyKey(b.date) === k);
   }
+  // Open enquiries and won-but-not-blocked events are different things to the
+  // reader: the first is a maybe, the second is sold.
+  // The hall filter, on the hall the lead is ABOUT. A sold event with no hall
+  // recorded could be at any hall, so it stays visible in every hall's view;
+  // an open enquiry with no hall is left out, and counted so the legend can
+  // say so.
+  const leads = React.useMemo(
+    () => allLeads.filter((l) => !venueId || l.hall?.id === venueId || (l.wonNoBooking && !l.hall)),
+    [allLeads, venueId]
+  );
+  const isWon = (l: CalendarLead) => !!l.wonNoBooking || !!l.wonOutside;
+  const openLeads = React.useMemo(() => leads.filter((l) => !isWon(l)), [leads]);
+  // Sold events with no booking: ours to block, plus those at an outside venue.
+  const wonLeads = React.useMemo(() => leads.filter(isWon), [leads]);
+  const onDay = (list: CalendarLead[], day: Date) => {
+    const k = cellKey(day);
+    return list.filter((l) => l.eventDate && istDayKey(l.eventDate) === k);
+  };
   function getLeadsForDay(day: Date): CalendarLead[] {
-    return leads.filter((l) => l.eventDate && isSameDay(new Date(l.eventDate), day));
+    return onDay(openLeads, day);
   }
+  function getWonForDay(day: Date): CalendarLead[] {
+    return onDay(wonLeads, day);
+  }
+  // Counted for the month on screen (the page header can't: it is rendered
+  // once, for the month the page opened on).
+  const monthKey = format(currentDate, "yyyy-MM");
+  const monthBookings = bookings.filter((b) => dateOnlyKey(b.date).startsWith(monthKey)).length;
+  const inMonth = (l: CalendarLead) => !!l.eventDate && istDayKey(l.eventDate).startsWith(monthKey);
+  const monthWon = wonLeads.filter((l) => inMonth(l) && l.wonNoBooking).length;
+  const monthOutside = wonLeads.filter((l) => inMonth(l) && l.wonOutside).length;
+  // The warning is about dates that can still be held: today onward.
+  const upcomingWon = wonLeads.filter(
+    (l) => inMonth(l) && l.wonNoBooking && istDayKey(l.eventDate as Date | string) >= todayKey
+  ).length;
+  const monthLeads = openLeads.filter(inMonth).length;
+  const monthLeadsNoHall = openLeads.filter((l) => inMonth(l) && !l.hall).length;
+  // Open enquiries this month that a hall filter leaves out for having no hall.
+  const hiddenNoHall = venueId
+    ? allLeads.filter((l) => !isWon(l) && inMonth(l) && !l.hall).length
+    : 0;
+  // The hall goes on the pill itself, on its own line (one line cut it off
+  // after "Hos…"), so the grid answers "which hall?" without a click.
+  const pillBody = (mark: string, l: CalendarLead) => (
+    <>
+      <span className="block truncate">
+        {mark} {leadName(l)}
+      </span>
+      {l.hall && <span className="block truncate font-normal opacity-80">{shortHallName(l.hall.name)}</span>}
+    </>
+  );
+  const hallTip = (l: CalendarLead) => (l.hall ? l.hall.name : "hall not chosen yet");
   function getBlackoutsForDay(day: Date): BlackoutDateEntry[] {
-    return blackouts.filter((b) => isSameDay(new Date(b.date), day));
+    const k = cellKey(day);
+    return blackouts.filter((b) => dateOnlyKey(b.date) === k);
   }
 
   function handleDayClick(day: Date) {
@@ -316,14 +394,57 @@ export function BookingCalendar({
         </div>
       )}
 
-      {/* Legend */}
+      {/*
+        Sold, but not on the booking list. Marking a lead Won does not block a
+        slot, so these events have no booking; they are drawn on the grid and
+        named here so nobody reads a sold date as free.
+      */}
+      {showBookings && upcomingWon > 0 && (
+        <div className="rounded-lg border border-amber-300/70 bg-amber-50 px-4 py-2.5 text-body text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          <span className="font-semibold">
+            {upcomingWon} upcoming won event{upcomingWon === 1 ? " has" : "s have"} no slot blocked this month.
+          </span>{" "}
+          {upcomingWon === 1 ? "It is" : "They are"} shown with a dashed green outline. Open the lead and block the
+          slot so the date is held.
+        </div>
+      )}
+
+      {/* Legend, with this month's counts */}
       <div className="flex flex-wrap items-center gap-4 px-1 text-body text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block size-3 rounded border border-green-200 bg-green-100" /> Booked (confirmed event)
+          <span className="inline-block size-3 rounded border border-green-200 bg-green-100" /> Booked (slot blocked)
+          <span className="numeric font-semibold text-foreground">{monthBookings}</span>
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block size-3 rounded border border-dashed border-sky-300 bg-sky-50" /> Lead (enquiry, not booked)
-        </span>
+        {leadsAvailable ? (
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block size-3 rounded border border-dashed border-emerald-500 bg-emerald-50" /> Won, slot not blocked
+              <span className="numeric font-semibold text-foreground">{monthWon}</span>
+            </span>
+            {monthOutside > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block size-3 rounded border border-dashed border-slate-400 bg-slate-50" /> Won, outside venue
+                <span className="numeric font-semibold text-foreground">{monthOutside}</span>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block size-3 rounded border border-dashed border-sky-300 bg-sky-50" /> Lead (enquiry, not booked)
+              <span className="numeric font-semibold text-foreground">{monthLeads}</span>
+              {monthLeadsNoHall > 0 && (
+                <span>
+                  (<span className="numeric">{monthLeadsNoHall}</span> with no hall chosen)
+                </span>
+              )}
+              {hiddenNoHall > 0 && (
+                <span>
+                  · <span className="numeric">{hiddenNoHall}</span> more with no hall chosen, not shown for one hall
+                </span>
+              )}
+            </span>
+          </>
+        ) : (
+          <span>Leads and won events are not shown for your role.</span>
+        )}
         {venueId && <span className="font-medium text-foreground/70">· Showing: {venueLabel}</span>}
       </div>
 
@@ -351,9 +472,11 @@ export function BookingCalendar({
           {allDays.map((day, i) => {
             const dayBookings = showBookings ? getBookingsForDay(day) : [];
             const dayLeads = showLeads ? getLeadsForDay(day) : [];
+            // Sold events belong with the bookings, not with the maybes.
+            const dayWon = showBookings ? getWonForDay(day) : [];
             const dayBlackouts = getBlackoutsForDay(day);
             const isCurrentMonth = isSameMonth(day, currentDate);
-            const isTodayDate = isToday(day);
+            const isTodayDate = cellKey(day) === todayKey;
             const isSelected = selectedDay ? isSameDay(day, selectedDay) : false;
             const hasBlackouts = dayBlackouts.length > 0;
 
@@ -373,14 +496,30 @@ export function BookingCalendar({
                 </div>
               );
             }
+            for (const l of dayWon) {
+              pills.push(
+                <div
+                  key={`w-${l.id}`}
+                  className={cn(
+                    "rounded-md border border-dashed px-1.5 py-[3px] text-meta font-medium leading-tight",
+                    l.wonOutside
+                      ? "border-slate-400 bg-slate-50 text-slate-700"
+                      : "border-emerald-500 bg-emerald-50 text-emerald-800"
+                  )}
+                  title={`${l.wonOutside ? "Won, at an outside venue" : "Won, slot not blocked"}: ${leadName(l)} (${hallTip(l)})`}
+                >
+                  {pillBody("✓", l)}
+                </div>
+              );
+            }
             for (const l of dayLeads) {
               pills.push(
                 <div
                   key={`l-${l.id}`}
-                  className="truncate rounded-md border border-dashed border-sky-300 bg-sky-50 px-1.5 py-[3px] text-meta font-medium leading-tight text-sky-700"
-                  title={`Lead: ${leadName(l)}${l.preferredVenue ? ` (${l.preferredVenue.name})` : ""}`}
+                  className="rounded-md border border-dashed border-sky-300 bg-sky-50 px-1.5 py-[3px] text-meta font-medium leading-tight text-sky-700"
+                  title={`Lead: ${leadName(l)} (${hallTip(l)})`}
                 >
-                  ◦ {leadName(l)}
+                  {pillBody("◦", l)}
                 </div>
               );
             }
@@ -416,6 +555,16 @@ export function BookingCalendar({
                   >
                     {format(day, "d")}
                   </span>
+                  {/* How many enquiries have come for this date. Counted from
+                      the whole day, not from the three pills that fit. */}
+                  {isCurrentMonth && dayLeads.length > 0 && (
+                    <span
+                      className="hidden rounded-full bg-sky-100 px-1.5 py-px text-meta font-semibold text-sky-700 sm:inline"
+                      title={`${dayLeads.length} enquir${dayLeads.length === 1 ? "y" : "ies"} for this date`}
+                    >
+                      <span className="numeric">{dayLeads.length}</span> lead{dayLeads.length === 1 ? "" : "s"}
+                    </span>
+                  )}
                   {hasBlackouts && isCurrentMonth && (
                     <>
                       {/* "Blocked" doesn't fit a 49px cell — a dot stands in. */}
@@ -443,7 +592,16 @@ export function BookingCalendar({
                       ))}
                       {/* sky matches the "Lead (enquiry)" legend swatch above —
                           there is no semantic token for the lead hue. */}
-                      {dayLeads.slice(0, 4 - Math.min(4, dayBookings.length)).map((l) => (
+                      {dayWon.slice(0, 4 - Math.min(4, dayBookings.length)).map((l) => (
+                        <span
+                          key={`d-w-${l.id}`}
+                          className={cn(
+                            "size-1.5 rounded-full border",
+                            l.wonOutside ? "border-slate-500 bg-slate-200" : "border-emerald-600 bg-emerald-200"
+                          )}
+                        />
+                      ))}
+                      {dayLeads.slice(0, Math.max(0, 4 - dayBookings.length - dayWon.length)).map((l) => (
                         <span
                           key={`d-l-${l.id}`}
                           className="size-1.5 rounded-full bg-sky-400"
@@ -476,8 +634,9 @@ export function BookingCalendar({
         selectedDay={selectedDay}
         bookings={selectedDay ? getBookingsForDay(selectedDay) : []}
         leads={selectedDay ? getLeadsForDay(selectedDay) : []}
+        wonLeads={selectedDay ? getWonForDay(selectedDay) : []}
         blackouts={selectedDay ? getBlackoutsForDay(selectedDay) : []}
-        lapsedHolds={selectedDay ? lapsedHolds.filter((b) => isSameDay(new Date(b.date), selectedDay)) : []}
+        lapsedHolds={selectedDay ? lapsedHolds.filter((b) => dateOnlyKey(b.date) === cellKey(selectedDay)) : []}
         onClose={() => setSelectedDay(null)}
         onBookSlot={(timeSlot) => {
           if (selectedDay) {

@@ -154,6 +154,13 @@ export interface CalendarTaskDTO {
   inquiryId: string | null;
   contactId: string | null;
   isOverdue: boolean;
+  /** Where (a show-around's hall), when the task recorded one. */
+  location?: string | null;
+}
+
+function taskLocation(metadata: unknown): string | null {
+  const loc = (metadata as { location?: unknown } | null)?.location;
+  return typeof loc === "string" && loc.trim() ? loc.trim() : null;
 }
 
 /** The current user's scheduled tasks (assigned to them) in a date window, for a calendar. */
@@ -167,7 +174,7 @@ export async function getMyCalendarTasks(fromISO: string, toISO: string): Promis
   const rows = await prisma.task.findMany({
     where: { assigneeId: u.id, dueDate: { gte: from, lte: to } },
     orderBy: { dueDate: "asc" },
-    select: { id: true, title: true, taskType: true, status: true, dueDate: true, leadId: true, inquiryId: true, contactId: true },
+    select: { id: true, title: true, taskType: true, status: true, dueDate: true, leadId: true, inquiryId: true, contactId: true, metadata: true },
     take: 500,
   });
   const now = Date.now();
@@ -177,6 +184,8 @@ export async function getMyCalendarTasks(fromISO: string, toISO: string): Promis
       id: r.id, title: r.title, taskType: r.taskType, status: r.status,
       dueDate: r.dueDate!.toISOString(), leadId: r.leadId, inquiryId: r.inquiryId, contactId: r.contactId,
       isOverdue: r.status !== "DONE" && !!r.dueDate && r.dueDate.getTime() < now,
+      // A show-around's hall, as typed or picked when it was scheduled.
+      location: taskLocation(r.metadata),
     })),
   };
 }

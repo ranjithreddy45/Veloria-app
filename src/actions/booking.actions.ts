@@ -32,6 +32,10 @@ import { ensureVenueSlabs } from "@/lib/sales/venue-tax";
 import { bookingSchema, type BookingInput } from "@/schemas/booking.schema";
 import type { BookingStatus, Prisma, TimeSlot } from "@prisma/client";
 import { serialize, formatINR } from "@/lib/utils";
+import { istMonthWindow } from "@/lib/crm/ist-month";
+import { wonLeadsWithoutBooking } from "@/lib/crm/won-without-booking";
+import { hallsForLeads } from "@/lib/crm/lead-hall.server";
+import type { LeadHall } from "@/lib/crm/lead-hall";
 import { logActivity } from "@/lib/activity-logger";
 import { advanceRefusal, checkAdvance } from "@/lib/sales/advance-gate";
 import { notify } from "@/lib/notify";
@@ -1614,43 +1618,41 @@ export async function getBookingsForCalendar(
 // ------------------------------------------------------------
 // Lets the calendar show which dates already have ENQUIRIES (leads), distinct
 // from dates that are already BOOKED — optionally scoped to one venue via the
-// lead's preferred venue. Open leads only (won leads become bookings).
+// lead's preferred venue. Open leads, plus won leads that have no live
+// booking yet (`wonNoBooking`): sold, but the slot was never blocked.
 // ============================================================
 
-export async function getLeadsForCalendar(
-  month: number,
-  year: number,
-  venueId?: string
-) {
+export async function getLeadsForCalendar(month: number, year: number) {
   try {
     const session = await auth();
     if (!session?.user) {
       return { success: false as const, error: "Unauthorized" };
     }
     if (!hasPermission(session.user.role, "leads:read")) {
-      return { success: false as const, error: "Insufficient permissions" };
+      // `forbidden` lets the calendar say "not shown for your role" for this
+      // and nothing else: a failed load must not read as a role rule.
+      return { success: false as const, error: "Insufficient permissions", forbidden: true as const };
     }
 
-    // Same UTC-explicit window as getBookingsForCalendar. Lead.eventDate is a
-    // full DateTime rather than `@db.Date`, so this is not the same off-by-one
-    // as bookings — but building a month boundary from local components on a
-    // server whose timezone you do not control is how that bug happened, and
-    // there is no reason for the two calendar feeds to disagree about where
-    // a month starts.
-    const startDate = new Date(Date.UTC(year, month - 1, 1));
-    const endDate = new Date(Date.UTC(year, month, 1) - 1);
+    // Lead.eventDate is a full DateTime saved at India midnight (18:30 UTC the
+    // day before), so the month is India's month. A UTC month put an event on
+    // the 1st into the previous month's feed and left it out of its own.
+    const { start: startDate, end: endDate } = istMonthWindow(year, month);
 
     // CRM venue scope: only leads at the CRM's venues or assigned to them.
     const leadScope = leadScopeWhere(await venueScopeFor(session.user));
 
-    const leads = await prisma.lead.findMany({
+    const rows = await prisma.lead.findMany({
       where: withScope<Prisma.LeadWhereInput>(
         {
-          eventDate: { gte: startDate, lte: endDate },
+          eventDate: { gte: startDate, lt: endDate },
           deletedAt: null,
-          // Open enquiries only — WON leads have converted to bookings, LOST are dead.
-          status: { notIn: ["WON", "LOST"] },
-          ...(venueId ? { preferredVenueId: venueId } : {}),
+          // LOST are dead. WON are kept and checked below: a won lead only
+          // leaves this list once a live booking stands in for it.
+          status: { not: "LOST" },
+          // No hall filter here: the calendar filters on the hall the lead is
+          // ABOUT (its own field, else its quotation, else its site visit) and
+          // has to be able to say how many it left out for having no hall.
         },
         leadScope,
       ),
@@ -1662,11 +1664,93 @@ export async function getLeadsForCalendar(
         eventDate: true,
         slot: true,
         guestCount: true,
+        contactId: true,
         contact: { select: { firstName: true, lastName: true, company: true } },
         preferredVenue: { select: { id: true, name: true } },
       },
       orderBy: { eventDate: "asc" },
     });
+
+    // Marking a lead Won does not create a booking (blocking the slot does).
+    // Won leads with a live booking are represented by that booking; the rest
+    // stay on the calendar as "won, slot not blocked" instead of vanishing.
+    const won = rows.filter((l) => l.status === "WON");
+    let uncovered = new Set<string>();
+    const outsideHall = new Map<string, string>();
+    if (won.length > 0) {
+      const wonIds = won.map((l) => l.id);
+      const contactIds = [...new Set(won.map((l) => l.contactId).filter((c): c is string => !!c))];
+      // SalesQuotation.bookingId is a plain ref (no relation), hence two reads.
+      const quoteLinks = await prisma.salesQuotation.findMany({
+        where: { leadId: { in: wonIds }, bookingId: { not: null } },
+        select: { leadId: true, bookingId: true },
+      });
+      const quoteBookingIds = quoteLinks.map((q) => q.bookingId).filter((b): b is string => !!b);
+      const liveBookings = await prisma.booking.findMany({
+        where: {
+          status: { not: "CANCELLED" },
+          OR: [
+            { contactId: { in: contactIds } },
+            { deal: { leadId: { in: wonIds } } },
+            { id: { in: quoteBookingIds } },
+          ],
+        },
+        select: {
+          id: true, contactId: true, date: true, timeSlot: true, status: true, holdExpiresAt: true,
+          deal: { select: { leadId: true } },
+        },
+      });
+      // A hold that has lapsed no longer occupies its slot and is off the grid
+      // (getBookingsForCalendar), so it cannot stand in for the lead either.
+      const lapsed = await findLapsedHoldIds(liveBookings);
+      uncovered = wonLeadsWithoutBooking(
+        won,
+        liveBookings
+          .filter((b) => !lapsed.has(b.id))
+          .map((b) => ({
+            id: b.id, contactId: b.contactId, date: b.date, timeSlot: b.timeSlot,
+            dealLeadId: b.deal?.leadId ?? null,
+          })),
+        quoteLinks,
+      );
+      // Sold at a hall that is not ours: there is no slot of ours to block,
+      // ever, so it is shown as won but never as "slot not blocked". Decided
+      // carefully, because a wrong "outside" silences the warning for one of
+      // our own halls: the quotations that went to the customer decide
+      // (approved, sent or converted); drafts and rejected ones only when the
+      // lead names no hall of ours and nothing else was quoted.
+      const wonQuotes = await prisma.salesQuotation.findMany({
+        where: { leadId: { in: wonIds }, supersededAt: null },
+        orderBy: { createdAt: "desc" },
+        select: { leadId: true, status: true, venueId: true, customVenueName: true },
+      });
+      const preferredOf = new Map(won.map((l) => [l.id, l.preferredVenue?.id ?? null]));
+      for (const id of wonIds) {
+        const mine = wonQuotes.filter((q) => q.leadId === id);
+        const firm = mine.filter((q) => q.status === "APPROVED" || q.status === "SENT" || q.status === "CONVERTED");
+        const deciding = firm.length > 0 ? firm : preferredOf.get(id) ? [] : mine;
+        if (deciding.length === 0 || deciding.some((q) => q.venueId)) continue;
+        const name = deciding.map((q) => q.customVenueName?.trim()).find(Boolean);
+        if (name) outsideHall.set(id, name);
+      }
+    }
+    // Display only: a failed hall lookup must not cost the whole feed.
+    const halls = await hallsForLeads(rows.map((l) => l.id)).catch((e: unknown) => {
+      console.error("[GET_LEADS_CALENDAR_HALLS_ERROR]", e);
+      return new Map<string, LeadHall>();
+    });
+    const leads = rows
+      .filter((l) => l.status !== "WON" || uncovered.has(l.id))
+      .map((l) => {
+        const outside = outsideHall.get(l.id);
+        return {
+          ...l,
+          hall: outside ? ({ id: null, name: outside, source: "quote" } satisfies LeadHall) : (halls.get(l.id) ?? null),
+          wonOutside: !!outside,
+        };
+      })
+      // contactId was only for the match above; the grid never needs it.
+      .map((l) => ({ ...l, contactId: undefined, wonNoBooking: l.status === "WON" && !l.wonOutside }));
 
     return { success: true as const, data: serialize(leads) };
   } catch (error) {
