@@ -195,8 +195,10 @@ export function Owner({ lead }: { lead: LeadQueueRow }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5" title={o.name ?? undefined}>
       <DotAvatar seed={o.id} name={o.name} size="xs" />
-      <span className="max-w-16 truncate 2xl:max-w-28 text-detail text-foreground/85">{o.name?.split(" ")[0] ?? "Unnamed"}</span>
-      {!o.isActive && <span className="text-meta text-destructive">(left)</span>}
+      <span className="flex min-w-0 flex-col leading-tight">
+        <span className="max-w-13 truncate text-detail text-foreground/85 @[1280px]:max-w-20">{o.name?.split(" ")[0] ?? "Unnamed"}</span>
+        {!o.isActive && <span className="text-meta text-destructive">(left)</span>}
+      </span>
     </span>
   );
 }

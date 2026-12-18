@@ -47,9 +47,9 @@ interface Column {
   cell: (props: { lead: LeadQueueRow }) => React.ReactNode;
 }
 
-function TwoLines({ main, note, title }: { main: React.ReactNode; note?: React.ReactNode; title?: string }) {
+function TwoLines({ main, note, title, tight }: { main: React.ReactNode; note?: React.ReactNode; title?: string; tight?: boolean }) {
   return (
-    <div className="min-w-0 max-w-28 leading-tight 2xl:max-w-44" title={title}>
+    <div className={cn("min-w-0 leading-tight @[1280px]:max-w-36", tight ? "max-w-24" : "max-w-28")} title={title}>
       <div className="truncate text-detail text-foreground/90">{main}</div>
       {note ? <div className="truncate text-meta text-muted-foreground">{note}</div> : null}
     </div>
@@ -70,7 +70,7 @@ function SourceCell({ lead }: { lead: LeadQueueRow }) {
 
 function ActivityCell({ lead }: { lead: LeadQueueRow }) {
   const a = useLastActivity(lead);
-  return a ? <TwoLines main={a.what} note={a.who} title={formatFollowUp(lead.lastTouchedAt)} /> : <Blank title={NOT_LOGGED} />;
+  return a ? <TwoLines main={a.what} note={a.who} title={formatFollowUp(lead.lastTouchedAt)} tight /> : <Blank title={NOT_LOGGED} />;
 }
 
 export const LEAD_COLUMNS: readonly Column[] = [
@@ -80,21 +80,31 @@ export const LEAD_COLUMNS: readonly Column[] = [
     base: true,
     cell: ({ lead }) => (
       // Call sits beside the action, so it is never scrolled out of view.
-      <div className="flex items-center gap-1 2xl:gap-1.5">
-        <CallLink lead={lead} className="size-7 shrink-0 p-0 2xl:size-8" />
-        <WhatsAppButton lead={lead} className="size-7 shrink-0 p-0 2xl:size-8" />
-        <NextAction lead={lead} className="w-34 2xl:w-48" />
+      <div className="flex items-center gap-1 @[1380px]:gap-1.5">
+        <CallLink lead={lead} className="size-7 shrink-0 p-0 @[1380px]:size-8" />
+        <WhatsAppButton lead={lead} className="size-7 shrink-0 p-0 @[1380px]:size-8" />
+        <NextAction lead={lead} className="w-34 @[1280px]:w-40 @[1380px]:w-46" />
       </div>
     ),
   },
-  { id: "status", label: "Status", base: true, cell: StatusPicker },
+  {
+    id: "status",
+    label: "Status",
+    base: true,
+    // "Contact not Connected" takes two lines on a small laptop rather than pushing Owner off the edge.
+    cell: ({ lead }) => (
+      <div className="max-w-28 @max-[1280px]:[&_[title]]:whitespace-normal @max-[1280px]:[&_[title]]:text-left @max-[1280px]:[&_[title]]:leading-tight @max-[1280px]:[&_span:has(>[title])]:h-auto @max-[1280px]:[&_span:has(>[title])]:min-h-5 @max-[1280px]:[&_span:has(>[title])]:rounded-xl @max-[1280px]:[&_span:has(>[title])]:py-0.5 @[1280px]:max-w-none">
+        <StatusPicker lead={lead} />
+      </div>
+    ),
+  },
   {
     id: "property",
     label: "Property",
     base: true,
     cell: ({ lead }) => {
       const p = propertyText(lead);
-      return p.main ? <TwoLines main={p.main} note={p.note} title={p.full} /> : <Blank />;
+      return p.main ? <TwoLines main={p.main} note={p.note} title={p.full} tight /> : <Blank />;
     },
   },
   {
@@ -204,11 +214,13 @@ export function LeadTable({
   const pinned = "sticky left-0 z-[1] bg-[var(--glass-fill)] backdrop-blur-md";
 
   return (
+    // Widths follow this box, not the window: the side menu takes its share first.
+    <div className="@container">
     <div className="surface-glass overflow-x-auto rounded-2xl border border-border">
       <table className="w-full border-collapse text-left text-detail">
         <thead>
           <tr className="border-b border-border text-meta font-medium text-muted-foreground">
-            <th scope="col" className={cn("px-3 py-2 font-medium", pinned)}>
+            <th scope="col" className={cn("py-2 pl-3 pr-1 font-medium @[1280px]:pr-3", pinned)}>
               <span className="flex items-center gap-3">
                 <Checkbox
                   checked={chosen === 0 ? false : chosen === ids.length ? true : "indeterminate"}
@@ -219,7 +231,7 @@ export function LeadTable({
               </span>
             </th>
             {columns.map((c) => (
-              <th key={c.id} scope="col" className="whitespace-nowrap px-1 py-2 font-medium 2xl:px-1.5">
+              <th key={c.id} scope="col" className="whitespace-nowrap px-1 py-2 font-medium @[1380px]:px-1.5">
                 {c.sort ? <SortHeader label={c.label} by={c.sort} descFirst={c.descFirst} /> : c.label}
               </th>
             ))}
@@ -245,17 +257,17 @@ export function LeadTable({
                   </tr>
                 )}
                 <tr className={cn("border-b border-border/60 last:border-0 hover:bg-muted/40", selected.has(lead.id) && "bg-primary/5")}>
-                  <td className={cn("px-3 py-2", pinned)}>
+                  <td className={cn("py-2 pl-3 pr-1 @[1280px]:pr-3", pinned)}>
                     <div className="flex items-center gap-3">
                       <Checkbox
                         checked={selected.has(lead.id)}
                         onCheckedChange={(v) => onSelect([lead.id], v === true)}
                         aria-label={`Select ${display.primary}`}
                       />
-                      <span className="hidden 2xl:block">
+                      <span className="hidden @[1380px]:block">
                         <DotAvatar seed={lead.contact.id} name={fullName} size="sm" />
                       </span>
-                      <div className="min-w-0 max-w-30 leading-tight 2xl:max-w-48">
+                      <div className="min-w-0 max-w-28 leading-tight @[1280px]:max-w-36">
                         <Link
                           href={`/leads/${lead.id}`}
                           data-morph={`lead-title-${lead.id}`}
@@ -275,7 +287,7 @@ export function LeadTable({
                     </div>
                   </td>
                   {columns.map((c) => (
-                    <td key={c.id} className="px-1 py-2 align-middle 2xl:px-1.5">
+                    <td key={c.id} className="px-1 py-2 align-middle @[1380px]:px-1.5">
                       <c.cell lead={lead} />
                     </td>
                   ))}
@@ -290,6 +302,7 @@ export function LeadTable({
           })}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }
