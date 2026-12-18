@@ -14,8 +14,9 @@ describe("search", () => {
   it.each(["+91 98765 43210", "09876543210", "98765-43210", "9876543210"])("finds a phone typed as %s", (q) => {
     const found = phones(q).join(" ");
     expect(found).toContain('"9876543210"');
-    expect(found).toContain('"98765 43210"');
+    for (const stored of ["98765 43210", "98765-43210", "987 654 3210", "987-654-3210", "9876-543-210"]) expect(found).toContain(`"${stored}"`);
   });
+  it("digits can also be part of an email", () => expect(JSON.stringify(leadSearchConditions("1990"))).toContain('"email":{"contains":"1990"'));
   it("finds the last four digits", () => expect(phones("3210").join()).toContain('"3210"'));
   it("a search can never widen who may see what", () => {
     const r = buildLeadListWhere({ search: "asha", scope: "all" }, { id: "r1", role: "SALES_EXEC" });

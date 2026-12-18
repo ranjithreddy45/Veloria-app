@@ -1,11 +1,12 @@
 import "server-only";
-import type { Prisma } from "@prisma/client";
+import { LeadSource, LeadStatus, type Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { serialize, type Serialized } from "@/lib/utils";
 import { buildLeadListWhere, type LeadScope, type LeadViewer } from "@/lib/crm/lead-filters";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
 import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
 import { hallsForLeads } from "@/lib/crm/lead-hall.server";
+import { buildOccasionOptions } from "@/lib/crm/occasion";
 import { campaignLabel } from "@/lib/crm/campaign-label";
 import { istAt, istDateKeyOf } from "@/lib/crm/follow-up-time";
 import { compareQueue, queueItem, QUEUE_VIEWS, type QueueGroup, type QueueItem, type QueueView } from "@/lib/crm/lead-queue";
@@ -39,6 +40,7 @@ const SLIM = {
   lastTouchedAt: true,
   lastModifiedAt: true,
   eventDate: true,
+  eventType: true,
   estimatedValue: true,
   contactId: true,
   assignedToId: true,
@@ -47,7 +49,6 @@ const SLIM = {
 const ROW = {
   ...SLIM,
   title: true,
-  eventType: true,
   guestCount: true,
   guestBand: true,
   perPlateBudget: true,
@@ -97,24 +98,27 @@ async function fullRows(placed: Placed[]) {
 
 export type LeadQueueRow = Serialized<Awaited<ReturnType<typeof fullRows>>[number]>;
 
+/** Postgres takes at most 32,767 values in one query. */
+async function inChunks<T>(ids: string[], read: (ids: string[]) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += 10_000) out.push(...(await read(ids.slice(i, i + 10_000))));
+  return out;
+}
+
 /**
  * Latest call to each open lead's client, or note on the lead. Same rule as the
- * missed-follow-up alert (QUALIFYING_CALL). Two grouped reads, any list size.
+ * missed-follow-up alert (QUALIFYING_CALL). Two grouped reads for a normal book.
  */
 async function lastContacts(open: Slim[]): Promise<Map<string, Date>> {
   const out = new Map<string, Date>();
   if (open.length === 0) return out;
   const [calls, notes] = await Promise.all([
-    prisma.callLog.groupBy({
-      by: ["contactId"],
-      where: { contactId: { in: [...new Set(open.map((l) => l.contactId))] }, ...QUALIFYING_CALL },
-      _max: { createdAt: true },
-    }),
-    prisma.crmNote.groupBy({
-      by: ["leadId"],
-      where: { leadId: { in: open.map((l) => l.id) } },
-      _max: { createdAt: true },
-    }),
+    inChunks([...new Set(open.map((l) => l.contactId))], (ids) =>
+      prisma.callLog.groupBy({ by: ["contactId"], where: { contactId: { in: ids }, ...QUALIFYING_CALL }, _max: { createdAt: true } }),
+    ),
+    inChunks(open.map((l) => l.id), (ids) =>
+      prisma.crmNote.groupBy({ by: ["leadId"], where: { leadId: { in: ids } }, _max: { createdAt: true } }),
+    ),
   ]);
   const byContact = new Map(calls.map((c) => [c.contactId, c._max.createdAt]));
   const byLead = new Map(notes.map((n) => [n.leadId, n._max.createdAt]));
@@ -242,6 +246,14 @@ function tally<K extends string>(leads: Placed[], keys: (l: Placed) => readonly 
   return out;
 }
 
+const STATUSES: ReadonlySet<string> = new Set(Object.values(LeadStatus));
+const SOURCES: ReadonlySet<string> = new Set(Object.values(LeadSource));
+
+/** A status or source that doesn't exist (a mistyped or old link) is ignored, not matched against nothing. */
+function known(p: LeadQueueParams): LeadQueueParams {
+  return { ...p, statuses: p.statuses.filter((s) => STATUSES.has(s)), sources: p.sources.filter((s) => SOURCES.has(s)) };
+}
+
 export interface LeadQueueStats {
   total: number;
   hot: number;
@@ -266,6 +278,7 @@ export interface LeadQueueData {
   statusCounts: Partial<Record<string, number>>;
   sourceCounts: Partial<Record<string, number>>;
   ownerOptions: { value: string; label: string; count: number }[];
+  occasionOptions: { value: string; label: string; count: number }[];
   scope: LeadScope;
   canViewAll: boolean;
   viewerTeam: string | null;
@@ -275,7 +288,8 @@ export interface LeadQueueData {
   now: string;
 }
 
-export async function loadLeadQueue(viewer: LeadViewer, p: LeadQueueParams, now: Date = new Date()): Promise<LeadQueueData> {
+export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, now: Date = new Date()): Promise<LeadQueueData> {
+  const p = known(asked);
   const { where, scope, canViewAll, viewerTeam, teamFilter } = await whereFor(viewer, p);
   const all = await placedLeads(where, now);
   const matched = all.filter((l) => passes(l, p));
@@ -298,7 +312,15 @@ export async function loadLeadQueue(viewer: LeadViewer, p: LeadQueueParams, now:
   for (const id of p.owners) ownerCounts[id] ??= 0;
 
   const ordered = await sorted(matched, p);
-  const ownerIds = Object.keys(ownerCounts).filter((id) => id !== NO_OWNER);
+  // Names only for owners of leads this viewer can see, never for an id put in the address.
+  const seen = new Set(all.map((l) => l.assignedToId));
+  const ownerIds = Object.keys(ownerCounts).filter((id) => seen.has(id));
+  // Occasions are counted as if none were picked, so the others stay on offer.
+  const forOccasions = p.filters.occasion
+    ? await placedLeads((await whereFor(viewer, { ...p, filters: { ...p.filters, occasion: undefined } })).where, now)
+    : all;
+  const occasions = new Map<string | null, number>();
+  for (const l of forOccasions) if (passes(l, p)) occasions.set(l.eventType, (occasions.get(l.eventType) ?? 0) + 1);
   const [rows, board, owners] = await Promise.all([
     p.layout === "list" ? fullRows(ordered.slice((page - 1) * p.rows, page * p.rows)) : [],
     p.layout === "board" ? boardColumns(ordered) : null,
@@ -322,6 +344,7 @@ export async function loadLeadQueue(viewer: LeadViewer, p: LeadQueueParams, now:
     ownerOptions: Object.entries(ownerCounts)
       .map(([value, count]) => ({ value, label: value === NO_OWNER ? "Unassigned" : (ownerName.get(value) ?? "Unknown"), count: count ?? 0 }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
+    occasionOptions: buildOccasionOptions([...occasions].map(([eventType, count]) => ({ eventType, count }))),
     scope,
     canViewAll,
     viewerTeam,
@@ -333,22 +356,28 @@ export async function loadLeadQueue(viewer: LeadViewer, p: LeadQueueParams, now:
 
 async function boardColumns(ordered: Placed[]) {
   const byStatus = new Map<string, Placed[]>();
-  for (const l of ordered) byStatus.set(l.status, [...(byStatus.get(l.status) ?? []), l]);
+  for (const l of ordered) {
+    const column = byStatus.get(l.status);
+    if (column) column.push(l);
+    else byStatus.set(l.status, [l]);
+  }
   const rows = await fullRows([...byStatus.values()].flatMap((ls) => ls.slice(0, BOARD_CARDS_PER_STATUS)));
   return [...byStatus].map(([status, ls]) => ({ status, total: ls.length, rows: rows.filter((r) => r.status === status) }));
 }
 
 /** The ids the list shows across all its pages, for the export. */
-export async function leadQueueIds(viewer: LeadViewer, p: LeadQueueParams): Promise<string[]> {
+export async function leadQueueIds(viewer: LeadViewer, asked: LeadQueueParams): Promise<string[]> {
+  const p = known(asked);
   const { where } = await whereFor(viewer, p);
   return (await placedLeads(where, new Date())).filter((l) => passes(l, p)).map((l) => l.id);
 }
 
 /** Campaign names with counts, for the filter panel. Read only when the panel opens. */
-export async function leadCampaignOptions(viewer: LeadViewer, p: LeadQueueParams): Promise<{ value: string; count: number }[]> {
+export async function leadCampaignOptions(viewer: LeadViewer, asked: LeadQueueParams): Promise<{ value: string; count: number }[]> {
+  const p = known(asked);
   const { where } = await whereFor(viewer, { ...p, campaign: null });
-  const [rows, matched] = await Promise.all([campaignRows(), prisma.lead.findMany({ where, select: { id: true }, take: MAX_MATCHED })]);
-  const ids = new Set(matched.map((l) => l.id));
+  const [rows, matched] = await Promise.all([campaignRows(), placedLeads(where, new Date())]);
+  const ids = new Set(matched.filter((l) => passes(l, p)).map((l) => l.id));
   const counts = new Map<string, number>();
   for (const r of rows) {
     const label = campaignLabel(r);

@@ -30,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -150,9 +151,9 @@ export function LeadsFilterBar({
   const createdTo = sp.get("createdTo") ?? "";
 
   const activeCount = PANEL_KEYS.filter((k) => !!sp.get(k)).length + (coldFirst ? 1 : 0);
-  // "Clear filters" also clears the search and the quick filter, so nothing
-  // can keep narrowing the list unseen.
-  const filtersActive = coldFirst || QUEUE_FILTER_KEYS.some((k) => !!sp.get(k));
+  // "Clear filters" also clears the search and the quick filter, and any
+  // sort, so nothing can keep changing the list unseen.
+  const filtersActive = !!sp.get("sort") || QUEUE_FILTER_KEYS.some((k) => !!sp.get(k));
   const [sheetOpen, setSheetOpen] = useState(false);
 
   // "Follow-up overdue" / "Never contacted" arrive from the work strip and have
@@ -206,8 +207,8 @@ export function LeadsFilterBar({
         onChange={(v) => push({ campaign: v.at(-1) ?? null })}
         onOpen={() => {
           void getLeadCampaignOptions(Object.fromEntries(sp.entries())).then((res) =>
-            setCampaigns(res.success ? res.data.map((c) => ({ ...c, label: c.value })) : []),
-          );
+            res.success ? setCampaigns(res.data.map((c) => ({ ...c, label: c.value }))) : toast.error(res.error),
+          ).catch(() => toast.error("Campaigns could not be loaded."));
         }}
         empty="No campaign is recorded on these leads"
       />
@@ -492,20 +493,18 @@ export function LeadsFilterBar({
             </div>
           </SheetContent>
         </Sheet>
-        {dueChip}
-        {filtersActive && (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Clear filters"
-            className="shrink-0 animate-chip-in text-muted-foreground"
-            onClick={clearFilters}
-          >
-            <X className="size-4" />
-          </Button>
-        )}
         {tools}
       </div>
+      {/* Their own line: beside the search they squeezed it to nothing. */}
+      {filtersActive && (
+        <div className="flex flex-wrap items-center gap-2 md:hidden">
+          {dueChip}
+          <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={clearFilters}>
+            <X className="size-3.5" />
+            Clear filters
+          </Button>
+        </div>
+      )}
 
       {/* Desktop: Apple-style editing — scope tabs stay one tap away, and the
           five filter controls collapse behind ONE "Filters" button with an

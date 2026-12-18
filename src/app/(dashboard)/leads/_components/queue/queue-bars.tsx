@@ -4,6 +4,7 @@ import * as React from "react";
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { QUEUE_VIEW_LABEL, QUEUE_VIEWS } from "@/lib/crm/lead-queue";
+import { QUEUE_FILTER_KEYS } from "@/lib/crm/lead-queue-params";
 import type { LeadQueueData } from "@/lib/crm/lead-queue.server";
 import { cn } from "@/lib/utils";
 import { STATUS_TABS } from "./labels";
@@ -17,14 +18,23 @@ export function QueueSearch({ className }: { className?: string }) {
   const { sp, go } = useQueueNav();
   const applied = sp.get("q") ?? "";
   const [draft, setDraft] = React.useState(applied);
-  // The search can be cleared from elsewhere (Clear filters, the back button).
-  React.useEffect(() => setDraft(applied), [applied]);
+  // The search can be changed from elsewhere (Clear filters, the back button).
+  // Our own search coming back must not overwrite what is being typed.
+  const sent = React.useRef(applied);
+  React.useEffect(() => {
+    if (applied === sent.current) return;
+    sent.current = applied;
+    setDraft(applied);
+  }, [applied]);
   const timer = React.useRef<number | undefined>(undefined);
   React.useEffect(() => () => window.clearTimeout(timer.current), []);
 
   function apply(value: string) {
     window.clearTimeout(timer.current);
-    if (value.trim() !== applied) go({ q: value.trim() || null }, "replace");
+    const q = value.trim();
+    if (q === sent.current) return;
+    sent.current = q;
+    go({ q: q || null }, "replace");
   }
 
   return (
@@ -116,7 +126,7 @@ export function QuickFilters({ data, unassignedCount }: { data: LeadQueueData; u
           onClick={() =>
             data.scope === "unassigned"
               ? go({ scope: "all" })
-              : go({ scope: "unassigned", show: null, team: null, q: null, status: null, source: null, owner: null, due: null, venue: null, area: null })
+              : go({ ...Object.fromEntries(QUEUE_FILTER_KEYS.map((k) => [k, null])), team: null, scope: "unassigned" })
           }
         />
       )}

@@ -9,7 +9,7 @@ import { DotAvatar } from "@/components/shared/dot-avatar";
 import { Checkbox } from "@/components/ui/checkbox";
 import { areaLabel } from "@/lib/crm/areas";
 import { campaignLabel, hasClickId } from "@/lib/crm/campaign-label";
-import { formatIstDate } from "@/lib/crm/follow-up-time";
+import { formatFollowUp, formatIstDate } from "@/lib/crm/follow-up-time";
 import { QUEUE_GROUP_LABEL, type QueueGroup } from "@/lib/crm/lead-queue";
 import { parseQueueSort, type QueueSortColumn } from "@/lib/crm/lead-queue-params";
 import type { LeadQueueRow } from "@/lib/crm/lead-queue.server";
@@ -32,6 +32,7 @@ import {
   StatusPicker,
   useLastActivity,
   useLeadAge,
+  WhatsAppButton,
 } from "./lead-row-parts";
 import { useQueueNav } from "./use-queue-nav";
 
@@ -69,7 +70,7 @@ function SourceCell({ lead }: { lead: LeadQueueRow }) {
 
 function ActivityCell({ lead }: { lead: LeadQueueRow }) {
   const a = useLastActivity(lead);
-  return a ? <TwoLines main={a.what} note={a.who} /> : <Blank title={NOT_LOGGED} />;
+  return a ? <TwoLines main={a.what} note={a.who} title={formatFollowUp(lead.lastTouchedAt)} /> : <Blank title={NOT_LOGGED} />;
 }
 
 export const LEAD_COLUMNS: readonly Column[] = [
@@ -79,8 +80,9 @@ export const LEAD_COLUMNS: readonly Column[] = [
     base: true,
     cell: ({ lead }) => (
       // Call sits beside the action, so it is never scrolled out of view.
-      <div className="flex items-center gap-1.5">
-        <CallLink lead={lead} className="size-8 shrink-0 p-0" />
+      <div className="flex items-center gap-1 2xl:gap-1.5">
+        <CallLink lead={lead} className="size-7 shrink-0 p-0 2xl:size-8" />
+        <WhatsAppButton lead={lead} className="size-7 shrink-0 p-0 2xl:size-8" />
         <NextAction lead={lead} className="w-34 2xl:w-48" />
       </div>
     ),
@@ -217,7 +219,7 @@ export function LeadTable({
               </span>
             </th>
             {columns.map((c) => (
-              <th key={c.id} scope="col" className="whitespace-nowrap px-1.5 py-2 font-medium">
+              <th key={c.id} scope="col" className="whitespace-nowrap px-1 py-2 font-medium 2xl:px-1.5">
                 {c.sort ? <SortHeader label={c.label} by={c.sort} descFirst={c.descFirst} /> : c.label}
               </th>
             ))}
@@ -273,7 +275,7 @@ export function LeadTable({
                     </div>
                   </td>
                   {columns.map((c) => (
-                    <td key={c.id} className="px-1.5 py-2 align-middle">
+                    <td key={c.id} className="px-1 py-2 align-middle 2xl:px-1.5">
                       <c.cell lead={lead} />
                     </td>
                   ))}

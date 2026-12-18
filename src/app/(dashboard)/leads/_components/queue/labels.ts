@@ -22,6 +22,10 @@ export const STATUS_TABS: { value: string; label: string }[] = [
   { value: "LOST", label: "Lost" },
 ];
 
+export function statusLabel(value: string): string {
+  return STATUS_TABS.find((t) => t.value === value)?.label ?? titleCase(value);
+}
+
 export function titleCase(raw: string): string {
   return raw
     .toLowerCase()

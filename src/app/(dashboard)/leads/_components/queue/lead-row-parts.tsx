@@ -11,6 +11,7 @@ import {
   Eye,
   GitBranchPlus,
   Mail,
+  MessageCircle,
   MoreHorizontal,
   Pencil,
   Phone,
@@ -45,6 +46,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { useLeadPerms } from "@/hooks/use-lead-perms";
 import { areaLabel } from "@/lib/crm/areas";
+import { whatsAppLink } from "@/lib/crm/after-call";
 import { callerUnknown } from "@/lib/crm/caller-type";
 import { formatIstDate } from "@/lib/crm/follow-up-time";
 import { hallSourceNote, shortHallName } from "@/lib/crm/lead-hall";
@@ -54,6 +56,7 @@ import { cn } from "@/lib/utils";
 import { AssignOwnerPopover } from "../assign-owner-popover";
 import { CallerTypeMenu } from "../caller-type-menu";
 import { leadDisplay } from "../lead-display-title";
+import { useAfterCall } from "./after-call";
 import { useNow } from "./now-context";
 
 // ============================================================
@@ -261,12 +264,40 @@ export function StatusPicker({ lead }: { lead: LeadQueueRow }) {
 }
 
 export function CallLink({ lead, children, className }: { lead: LeadQueueRow; children?: React.ReactNode; className?: string }) {
+  const ask = useAskAfterCall(lead);
   if (!lead.contact.phone) return null;
   return (
     <Button asChild variant="outline" size="sm" className={className}>
-      <a href={`tel:${lead.contact.phone}`} aria-label={`Call ${displayFor(lead).display.primary}`}>
+      <a
+        href={`tel:${lead.contact.phone}`}
+        title={`Call ${lead.contact.phone}`}
+        aria-label={`Call ${displayFor(lead).display.primary}`}
+        // The form waits behind the dialler, ready when the call ends.
+        onClick={ask}
+      >
         <Phone className="size-4" />
         {children}
+      </a>
+    </Button>
+  );
+}
+
+/** Opens the after-call form for this lead. Undefined when it isn't theirs to fill in. */
+function useAskAfterCall(lead: LeadQueueRow): (() => void) | undefined {
+  const open = useAfterCall();
+  const { canUpdate } = useLeadPerms();
+  if (!open || !canUpdate || lead.status === "WON" || lead.status === "LOST") return undefined;
+  return () => open({ id: lead.id, name: displayFor(lead).display.primary, status: lead.status });
+}
+
+/** Opens WhatsApp on the person's own phone. Nothing is sent or recorded by the app. */
+export function WhatsAppButton({ lead, className }: { lead: LeadQueueRow; className?: string }) {
+  const href = whatsAppLink(lead.contact.phone);
+  if (!href) return null;
+  return (
+    <Button asChild variant="outline" size="sm" className={className}>
+      <a href={href} target="_blank" rel="noopener noreferrer" title="Open WhatsApp" aria-label={`WhatsApp ${displayFor(lead).display.primary}`}>
+        <MessageCircle className="size-4 text-emerald-600 dark:text-emerald-400" />
       </a>
     </Button>
   );
@@ -275,6 +306,7 @@ export function CallLink({ lead, children, className }: { lead: LeadQueueRow; ch
 export function RowMenu({ lead }: { lead: LeadQueueRow }) {
   const perms = useLeadPerms();
   const router = useRouter();
+  const ask = useAskAfterCall(lead);
   const [confirm, setConfirm] = React.useState(false);
 
   async function remove() {
@@ -323,6 +355,11 @@ export function RowMenu({ lead }: { lead: LeadQueueRow }) {
               <Link href={`/leads/${lead.id}/edit`}>
                 <Pencil className="mr-2 size-3.5" /> Edit
               </Link>
+            </DropdownMenuItem>
+          )}
+          {ask && (
+            <DropdownMenuItem onSelect={ask}>
+              <PhoneCall className="mr-2 size-3.5" /> Log a call
             </DropdownMenuItem>
           )}
           {lead.contact.email && (

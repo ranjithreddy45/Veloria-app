@@ -57,7 +57,7 @@ export function MultiPick({
             <p className="px-2 py-2 text-detail text-muted-foreground">{empty}</p>
           ) : (
             all.map((o) => (
-              <label key={o.value} className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md px-2 text-body hover:bg-muted">
+              <label key={o.value} className="flex min-h-11 cursor-pointer md:min-h-9 items-center gap-2.5 rounded-md px-2 text-body hover:bg-muted">
                 <Checkbox
                   checked={value.includes(o.value)}
                   onCheckedChange={(v) => onChange(v === true ? [...value, o.value] : value.filter((x) => x !== o.value))}

@@ -34,23 +34,18 @@ import { WON_BOOKING_GAP } from "@/lib/marketing/lead-status-rules";
 import { cn } from "@/lib/utils";
 import { BulkAssignPopover } from "../bulk-assign-popover";
 import { LeadsFilterBar, type LeadsFilterBarProps } from "../leads-filter-bar";
+import { AfterCallProvider } from "./after-call";
 import { LeadBoard } from "./lead-board";
 import { LeadCard } from "./lead-card";
 import { BASE_COLUMNS, LEAD_COLUMNS, LeadTable } from "./lead-table";
 import { NowProvider } from "./now-context";
 import { QuickFilters, StatusTabs } from "./queue-bars";
-import { useQueueNav } from "./use-queue-nav";
+import { QueueNavProvider, useQueueNav } from "./use-queue-nav";
 
 /** What a saved view stores and puts back. */
 const VIEW_KEYS = [...QUEUE_FILTER_KEYS, "scope", "team", "sort"] as const;
 
-export function LeadsQueue({
-  data,
-  unassignedCount,
-  bar,
-  numbers,
-  empty,
-}: {
+type LeadsQueueProps = {
   data: LeadQueueData;
   unassignedCount: number;
   /** What the scope tabs, search and Filters need from the server. */
@@ -58,8 +53,28 @@ export function LeadsQueue({
   /** The figures: above the list on a laptop, below it on a phone. */
   numbers: React.ReactNode;
   empty: React.ReactNode;
-}) {
-  const { sp, go, pending } = useQueueNav();
+};
+
+export function LeadsQueue(props: LeadsQueueProps) {
+  return (
+    <QueueNavProvider>
+      <NowProvider serverNow={props.data.now}>
+        <AfterCallProvider>
+          <Queue {...props} />
+        </AfterCallProvider>
+      </NowProvider>
+    </QueueNavProvider>
+  );
+}
+
+function Queue({
+  data,
+  unassignedCount,
+  bar,
+  numbers,
+  empty,
+}: LeadsQueueProps) {
+  const { sp, current, go, pending } = useQueueNav();
   const [columns, setColumns] = useRememberedState<string[]>("lead-queue:columns", BASE_COLUMNS);
   const [selecting, setSelecting] = React.useState(false);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
@@ -82,13 +97,14 @@ export function LeadsQueue({
 
   function applyView(view: SavedViewData | null, auto?: boolean) {
     // Your default view opens the page only when the address asks for nothing.
-    if (auto && VIEW_KEYS.some((k) => sp.has(k))) return;
+    const now = current();
+    if (auto && VIEW_KEYS.some((k) => now.has(k))) return;
     const next: Record<string, string | null> = Object.fromEntries(VIEW_KEYS.map((k) => [k, null]));
     for (const f of (view?.filters ?? []) as { field: string; value: unknown }[]) {
       if ((VIEW_KEYS as readonly string[]).includes(f.field)) next[f.field] = String(f.value);
     }
     if (view?.columns.length) setColumns(view.columns);
-    go(next);
+    go(next, auto ? "replace" : "push");
   }
 
   const currentView = (): SavedViewState => ({
@@ -100,7 +116,7 @@ export function LeadsQueue({
   });
 
   return (
-    <NowProvider serverNow={data.now}>
+    <>
       <div className="flex flex-col gap-3">
         <div className="order-last md:order-none">
           <React.Fragment key="numbers">{numbers}</React.Fragment>
@@ -163,7 +179,7 @@ export function LeadsQueue({
         </div>
       </div>
       <BulkActions ids={selectedIds} onDone={clearSelection} />
-    </NowProvider>
+    </>
   );
 }
 
@@ -227,7 +243,9 @@ function ListTools({
       const result = await exportLeadQueue(Object.fromEntries(sp.entries()));
       if (!result.success) return void toast.error(result.error);
       downloadCSV(`leads-${new Date().toISOString().split("T")[0]}.csv`, toCSV(result.data.headers, result.data.rows));
-      toast.success(`${result.data.rows.length} leads exported`);
+      const { matched, rows } = result.data;
+      if (rows.length < matched) toast.warning(`${rows.length} of ${matched} leads exported`, { description: "One file holds at most 10,000 leads. Narrow the filters for the rest." });
+      else toast.success(`${rows.length} leads exported`);
     } catch {
       toast.error("The export did not finish. Please try again.");
     } finally {

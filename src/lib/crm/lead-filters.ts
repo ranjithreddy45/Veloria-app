@@ -160,11 +160,17 @@ export function leadSearchConditions(search: string): Record<string, unknown>[] 
   const digits = q.replace(/\D/g, "");
   if (digits.length >= 4 && /^[\d\s+()./-]+$/.test(q)) {
     // The last ten digits, so "+91 98765 43210" and "098765 43210" both match.
-    // Some numbers are stored with a space in the middle.
+    // Some numbers are stored as typed, with spaces or dashes in the middle.
     const local = digits.slice(-10);
     const forms = new Set([local, q]);
-    if (local.length === 10) forms.add(`${local.slice(0, 5)} ${local.slice(5)}`);
-    return [{ OR: [{ title: like(q) }, ...[...forms].map((f) => ({ contact: { phone: { contains: f } } }))] }];
+    if (local.length === 10) {
+      for (const gap of [" ", "-"]) {
+        for (const cuts of [[5], [3, 6], [4, 7]]) {
+          forms.add([0, ...cuts].map((from, i) => local.slice(from, cuts[i])).join(gap));
+        }
+      }
+    }
+    return [{ OR: [{ title: like(q) }, { contact: { email: like(q) } }, ...[...forms].map((f) => ({ contact: { phone: { contains: f } } }))] }];
   }
   return q
     .split(/\s+/)

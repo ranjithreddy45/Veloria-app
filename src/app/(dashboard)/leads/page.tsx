@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PlusIcon, Sparkles as SparklesIcon, FilterX as FilterXIcon } from "lucide-react";
 
-import { getLeadOccasionOptions, getTestLeadsCount, getUnassignedLeadsCount } from "@/actions/lead.actions";
+import { getTestLeadsCount, getUnassignedLeadsCount } from "@/actions/lead.actions";
 import { getLeadQueue } from "@/actions/lead-queue.actions";
 import { getVenues } from "@/actions/booking.actions";
 import { auth } from "@/../auth";
@@ -18,7 +18,7 @@ import { HelpHint } from "@/components/layout/help-hint";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { salesTeamLabel } from "@/lib/crm/sales-team";
-import { parseLeadQueueParams, QUEUE_FILTER_KEYS, type RawParams } from "@/lib/crm/lead-queue-params";
+import { QUEUE_FILTER_KEYS, type RawParams } from "@/lib/crm/lead-queue-params";
 import { LeadsQueue } from "./_components/queue/leads-queue";
 import { LeadsStatStrip } from "./_components/leads-stat-strip";
 import { WorkStrip } from "./_components/work-strip";
@@ -55,10 +55,8 @@ export default async function LeadsPage({
     venueScope.scoped && !SCOPED_USERS_SEE_ALL_LEADS
       ? { ...sp, venue: clampVenueFilter(venueScope, first(sp.venue)) }
       : sp;
-  const params = parseLeadQueueParams(raw);
-  const statFilters = { ...params.filters, status: params.statuses.join(",") || undefined };
 
-  const [queueResult, testCountResult, unassignedResult, venuesResult, occasionsResult, stranded] = await Promise.all([
+  const [queueResult, testCountResult, unassignedResult, venuesResult, stranded] = await Promise.all([
     getLeadQueue(raw),
     getTestLeadsCount(),
     getUnassignedLeadsCount(),
@@ -67,7 +65,6 @@ export default async function LeadsPage({
           .findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } })
           .then((data) => ({ success: true as const, data }))
       : getVenues({ activeOnly: true }),
-    getLeadOccasionOptions(statFilters),
     // Leads still owned by deactivated staff (leads:assign only; fails closed).
     getStrandedLeads(),
   ]);
@@ -216,7 +213,7 @@ export default async function LeadsPage({
             isVenueViewer: isVenueScopedRole(session?.user?.role),
             teamFilter,
             venues,
-            occasions: occasionsResult.success ? occasionsResult.data : [],
+            occasions: queue.occasionOptions,
           }}
           numbers={
             <div className="space-y-2">
@@ -256,6 +253,7 @@ export default async function LeadsPage({
                                 return v ? [[k, v] as [string, string]] : [];
                               }),
                             ),
+                            ...(teamFilter ? { team: teamFilter } : {}),
                             scope: "all",
                           }).toString()}`}
                         >

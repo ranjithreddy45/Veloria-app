@@ -18,6 +18,7 @@ import {
   StatusPicker,
   useLastActivity,
   useLeadAge,
+  WhatsAppButton,
 } from "./lead-row-parts";
 
 /** One lead on a phone: who, what to do now, what they want, and Call under the thumb. */
@@ -47,7 +48,7 @@ export function LeadCard({
           href={`/leads/${lead.id}`}
           data-morph={`lead-title-${lead.id}`}
           title={lead.title}
-          className="min-w-0 flex-1 truncate py-1 text-copy font-semibold text-foreground"
+          className="min-w-0 flex-1 truncate py-2 text-copy font-semibold text-foreground"
         >
           {display.primary}
         </Link>
@@ -71,6 +72,7 @@ export function LeadCard({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <WhatsAppButton lead={lead} className="size-11 p-0" />
           <CallLink lead={lead} className="h-11 px-4">
             Call
           </CallLink>
