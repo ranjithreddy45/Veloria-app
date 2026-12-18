@@ -11,6 +11,10 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      // `import "server-only"` is a marker Next resolves itself at build time;
+      // it is not an installed package, so without this any test that loads a
+      // file importing it fails before a single test runs.
+      "server-only": path.resolve(__dirname, "./node_modules/next/dist/compiled/server-only/empty.js"),
     },
   },
 });
