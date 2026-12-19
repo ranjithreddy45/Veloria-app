@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { resolveLeadArea } from "@/lib/crm/areas";
-import { getDefaultLeadOwnerId } from "@/lib/crm/default-lead-owner";
+import { getDefaultLeadOwnerIds } from "@/lib/crm/default-lead-owner";
 import { evaluateAssignmentRules } from "@/lib/assignment/evaluate";
 import { scheduleLeadsAssignedNotify } from "@/lib/crm/lead-assigned-notify";
 import { tryRecordLeadChange } from "@/lib/crm/lead-history";
@@ -148,12 +148,11 @@ export async function enrichLandingLead(leadId: string, input: EnrichInput): Pro
   }
 
   // Step 1 routed the lead before its area was known, so it usually sits with
-  // the default owner. If an AREA rule now matches, hand it over — only while
-  // nobody has worked it yet and it is still with the default owner.
+  // a default owner. If an AREA rule now matches, hand it over — only while
+  // nobody has worked it yet and it is still with a default owner.
   if (newArea && !lead.lastTouchedAt && lead.assignedToId) {
     try {
-      const fallback = await getDefaultLeadOwnerId();
-      if (fallback && lead.assignedToId === fallback) {
+      if ((await getDefaultLeadOwnerIds()).includes(lead.assignedToId)) {
         const pick = await evaluateAssignmentRules(
           { id: lead.id, source: lead.source, status: lead.status, score: lead.score ?? 0, eventType: eventType ?? lead.eventType ?? "", area: newArea },
           // The lead-type rule too: step 2 is also when the event type is

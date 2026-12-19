@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({
   missedCallRescue: { findUnique: vi.fn(async () => null), findFirst: vi.fn(async () => null), create: vi.fn(async () => ({ id: "r1" })) },
   contact: { findFirst: vi.fn(async (): Promise<unknown> => null) },
-  lead: { count: vi.fn(async () => 0), findFirst: vi.fn(async (): Promise<unknown> => null) },
+  lead: { count: vi.fn(async () => 0), findFirst: vi.fn(async (): Promise<unknown> => null), findUnique: vi.fn(async (): Promise<unknown> => ({ assignedToId: "nayana" })) },
   leadFirstResponse: { findUnique: vi.fn(async () => ({ status: "FAILED", failReason: "provider down", whatsappMessageId: null })) },
 }));
 const m = vi.hoisted(() => ({
@@ -23,6 +23,7 @@ vi.mock("@/lib/lead-capture", () => ({ captureLeadFromExternal: m.capture, getSy
 vi.mock("@/lib/lead-first-response", () => ({ runSpeedToLead: m.stl }));
 vi.mock("@/lib/crm/default-lead-owner", () => ({ getDefaultLeadOwnerId: vi.fn(async () => "rajitha") }));
 
+import { getDefaultLeadOwnerId } from "@/lib/crm/default-lead-owner";
 import { handleMissedCallRescue } from "./missed-call-rescue";
 
 beforeEach(() => vi.clearAllMocks());
@@ -51,9 +52,10 @@ describe("handleMissedCallRescue", () => {
     expect(m.notify).not.toHaveBeenCalled();
   });
 
-  it("the 'message failed' backstop goes to the default lead owner", async () => {
+  it("the 'message failed' backstop goes to whoever was given the lead, without using up a turn", async () => {
     await handleMissedCallRescue({ provider: "CALLVIBE", externalCallId: "callvibe:6", callerPhone: "+919000000006", rawStatus: "MISSED" });
-    expect(m.notify.mock.calls[0][0].userId).toBe("rajitha");
+    expect(m.notify.mock.calls[0][0].userId).toBe("nayana");
+    expect(getDefaultLeadOwnerId).not.toHaveBeenCalled();
   });
 
   it("an IVR provider's 'answered' is not a rep handling the call", async () => {

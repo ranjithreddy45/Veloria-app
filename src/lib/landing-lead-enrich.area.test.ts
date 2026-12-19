@@ -10,7 +10,7 @@ const db = vi.hoisted(() => ({
 const m = vi.hoisted(() => ({ rules: vi.fn(), owner: vi.fn(), notify: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/lib/assignment/evaluate", () => ({ evaluateAssignmentRules: m.rules }));
-vi.mock("@/lib/crm/default-lead-owner", () => ({ getDefaultLeadOwnerId: m.owner }));
+vi.mock("@/lib/crm/default-lead-owner", () => ({ getDefaultLeadOwnerIds: m.owner }));
 vi.mock("@/lib/crm/lead-assigned-notify", () => ({ scheduleLeadsAssignedNotify: m.notify }));
 
 import { enrichLandingLead } from "./landing-lead-enrich";
@@ -28,7 +28,7 @@ describe("website step 2: area", () => {
     db.venue.findFirst.mockResolvedValue({ id: "v1" });
     db.venue.findUnique.mockResolvedValue({ name: "Veloria Grand — Hosa Road · Grand Hall" });
     db.lead.updateMany.mockResolvedValue({ count: 1 });
-    m.owner.mockResolvedValue("rajitha");
+    m.owner.mockResolvedValue(["someone-else", "rajitha"]); // one of several default owners
     m.rules.mockResolvedValue("nayana");
   });
 
