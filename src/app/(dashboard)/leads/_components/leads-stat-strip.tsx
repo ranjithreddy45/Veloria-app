@@ -23,7 +23,7 @@ import { QUEUE_RULES } from "@/lib/crm/lead-queue";
 import type { LeadQueueStats } from "@/lib/crm/lead-queue.server";
 
 /** Short Indian form for a narrow phone tile: ₹12.3 Cr / ₹45.6 L. */
-function compactINR(n: number): string {
+export function compactINR(n: number): string {
   const abs = Math.abs(n);
   const fmt = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 1 });
   if (abs >= 1e7) return `₹${fmt(n / 1e7)} Cr`;

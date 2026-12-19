@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 
 import { guardLeadStatusChange } from "@/lib/crm/lead-status";
 import { recordLeadChange } from "@/lib/crm/lead-history";
+import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf } from "@/lib/crm/lost-reasons";
 import { stampsForStatus, WON_BOOKING_GAP } from "@/lib/marketing/lead-status-rules";
 import { wonBookingError, wonBookingLeadData, type WonBookingInput } from "@/lib/crm/won-booking";
 import { serialize } from "@/lib/utils";
@@ -477,7 +478,9 @@ export async function moveDeal(
   newStageId: string,
   newOrderInStage: number,
   /** The booking, when the move is to Won — saved with the move (see won-booking). */
-  booking?: WonBookingInput
+  booking?: WonBookingInput,
+  /** Why, when the move is to Lost: a value from LOST_REASONS, and an optional note. */
+  lostWhy?: { lostReason?: string; lostNote?: string }
 ) {
   try {
     const session = await auth();
@@ -492,7 +495,7 @@ export async function moveDeal(
 
     const deal = await prisma.deal.findUnique({
       where: { id: dealId },
-      select: { id: true, stageId: true, orderInStage: true, leadId: true, assignedToId: true, lead: { select: { assignedToId: true, status: true } } },
+      select: { id: true, stageId: true, orderInStage: true, leadId: true, assignedToId: true, lead: { select: { assignedToId: true, status: true, leadQuality: true, lostReason: true } } },
     });
 
     // CRM venue scope: only their deals (no-op for other roles).
@@ -513,6 +516,13 @@ export async function moveDeal(
     if (won) {
       const bad = wonBookingError(won);
       if (bad) return { success: false as const, error: bad };
+    }
+
+    // A lead that becomes Lost says why, here as everywhere else.
+    const closing = newStage.isLostStage && deal.lead?.status !== "LOST";
+    const lost = closing ? lostReasonOf(lostWhy?.lostReason) : null;
+    if (closing && !lost) {
+      return { success: false as const, error: LOST_REASON_NEEDED, needsLostReason: true as const };
     }
 
     // For an open-stage move we map stage position → lead status. Build the
@@ -601,6 +611,7 @@ export async function moveDeal(
       } else if (newStage.isLostStage) {
         dealUpdate.lostDate = new Date();
         dealUpdate.wonDate = null;
+        if (lost) dealUpdate.lostReason = lost.label;
       } else {
         // Moving to a regular stage - clear won/lost dates
         dealUpdate.wonDate = null;
@@ -664,6 +675,11 @@ export async function moveDeal(
           data: {
             status: nextStatus as Prisma.LeadUpdateInput["status"],
             ...guard.stamps,
+            ...(lost
+              ? lostLeadData(lost, deal.lead?.leadQuality)
+              : nextStatus !== "LOST" && deal.lead?.lostReason
+                ? { lostReason: null }
+                : {}),
           },
         });
         await recordLeadChange(tx, {
@@ -673,6 +689,7 @@ export async function moveDeal(
           via: "pipeline",
           actorId: session.user.id,
           actorName: session.user.name,
+          note: lost ? lostHistoryNote(lost, lostWhy?.lostNote) : null,
         });
         await recomputeLeadScore(tx, deal.leadId, nextStatus);
       }

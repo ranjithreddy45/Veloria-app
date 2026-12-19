@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { QUEUE_VIEW_LABEL, QUEUE_VIEWS } from "@/lib/crm/lead-queue";
+import { isQueueView, QUEUE_CHIPS, QUEUE_VIEW_LABEL } from "@/lib/crm/lead-queue";
 import { QUEUE_FILTER_KEYS } from "@/lib/crm/lead-queue-params";
 import type { LeadQueueData } from "@/lib/crm/lead-queue.server";
 import { cn } from "@/lib/utils";
@@ -131,7 +131,11 @@ export function QuickFilters({ data, unassignedCount }: { data: LeadQueueData; u
         />
       )}
       <Chip label="All" count={data.viewTotal} active={!show} onClick={() => go({ show: null })} />
-      {QUEUE_VIEWS.map((v) => (
+      {/* A view opened from the team numbers has no button, so it shows here while it is on. */}
+      {isQueueView(show) && !QUEUE_CHIPS.includes(show) && (
+        <Chip label={QUEUE_VIEW_LABEL[show]} count={data.viewCounts[show]} active onClick={() => go({ show: null })} />
+      )}
+      {QUEUE_CHIPS.map((v) => (
         <Chip
           key={v}
           label={QUEUE_VIEW_LABEL[v]}

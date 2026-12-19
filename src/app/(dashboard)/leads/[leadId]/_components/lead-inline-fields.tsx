@@ -185,20 +185,21 @@ export function LeadInlineFields({
     setFollowUpOpen(open);
   }
 
-  async function saveFollowUp(date: Date | undefined, opts: { undoable?: boolean } = {}) {
+  async function saveFollowUp(date: Date, opts: { undoable?: boolean } = {}) {
     setFollowUpOpen(false);
     setSavingFollowUp(true);
-    // What Undo writes back: the saved value before this change (null = none).
+    // What Undo writes back. With no date before, there is nothing to go back
+    // to: an open lead always keeps a next follow-up.
     const previous = followUpDate ? new Date(followUpDate) : null;
     try {
-      const result = await updateLead(leadId, { followUpDate: date ?? null });
+      const result = await updateLead(leadId, { followUpDate: date });
       if (result.success) {
         if (undoToast.current !== null) {
           toast.dismiss(undoToast.current);
           undoToast.current = null;
         }
-        const message = date ? `Follow-up set: ${formatFollowUp(date)}` : "Follow-up cleared";
-        if (opts.undoable) {
+        const message = `Follow-up set: ${formatFollowUp(date)}`;
+        if (opts.undoable && previous) {
           const id = toast.success(message, {
             action: {
               label: "Undo",
@@ -206,7 +207,7 @@ export function LeadInlineFields({
                 if (undoToast.current === id) undoToast.current = null;
                 const undone = await updateLead(leadId, { followUpDate: previous });
                 if (undone.success) {
-                  toast.success(previous ? `Follow-up back to ${formatFollowUp(previous)}` : "Follow-up cleared");
+                  toast.success(`Follow-up back to ${formatFollowUp(previous)}`);
                   router.refresh();
                 } else {
                   toast.error(undone.error);
@@ -216,7 +217,7 @@ export function LeadInlineFields({
           });
           undoToast.current = id;
         } else {
-          toast.success(date ? "Follow-up updated" : "Follow-up cleared");
+          toast.success(message);
         }
         router.refresh();
       } else {
@@ -377,17 +378,6 @@ export function LeadInlineFields({
               >
                 {draftInstant ? `Save: ${formatFollowUp(draftInstant)}` : "Pick a date"}
               </Button>
-              {followUp && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="w-full"
-                  onClick={() => saveFollowUp(undefined)}
-                >
-                  Clear follow-up
-                </Button>
-              )}
             </div>
           </PopoverContent>
         </Popover>

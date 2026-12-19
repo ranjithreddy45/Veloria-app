@@ -1,4 +1,5 @@
 import { effectiveDue, formatIstDate, formatIstTime, istAt, istClock, istDateKeyOf, isUntimedFollowUp } from "@/lib/crm/follow-up-time";
+import { DEFAULT_LEAD_RULES, isGoodFit, staleSince, type LeadRuleSet } from "@/lib/crm/lead-rules";
 import { worklistItem, type WorklistInput } from "@/lib/crm/lead-worklist";
 
 // ============================================================
@@ -48,8 +49,14 @@ export const QUEUE_GROUP_LABEL: Record<QueueGroup, string> = {
 };
 
 /** Quick filters: the `show` key in the address. */
-export const QUEUE_VIEWS = ["uncontacted", "overdue", "today", "visits", "hot", "nostep", "backlog"] as const;
+export const QUEUE_VIEWS = [
+  "uncontacted", "overdue", "today", "visits", "hot", "fit", "stale", "nostep", "backlog",
+  // Opened by a number on the manager strip; no button of their own.
+  "replied", "visited", "wonmonth",
+] as const;
 export type QueueView = (typeof QUEUE_VIEWS)[number];
+/** The ones with a button above the list. The rest show as a chip only while on. */
+export const QUEUE_CHIPS: readonly QueueView[] = QUEUE_VIEWS.slice(0, 9);
 
 export const QUEUE_VIEW_LABEL: Record<QueueView, string> = {
   uncontacted: "Uncontacted",
@@ -57,8 +64,13 @@ export const QUEUE_VIEW_LABEL: Record<QueueView, string> = {
   today: "Due today",
   visits: "Site visits",
   hot: "Hot",
+  fit: "Good fit",
+  stale: "Stale",
   nostep: "No next step",
   backlog: "Old backlog",
+  replied: "Replied to",
+  visited: "Site visit booked or done",
+  wonmonth: "Won this month",
 };
 
 export function isQueueView(v: unknown): v is QueueView {
@@ -104,6 +116,14 @@ export interface QueueInput extends WorklistInput {
   lastTouchedAt: Date | null;
   /** A site visit still to come. */
   hasVisit: boolean;
+  /** Any site visit that was not cancelled, past ones too. */
+  everVisited?: boolean;
+  eventDate?: Date | null;
+  guestCount?: number | null;
+  /** The property the lead is about, for that property's guest rule. */
+  venueId?: string | null;
+  firstRespondedAt?: Date | null;
+  wonAt?: Date | null;
 }
 
 export interface QueueItem {
@@ -112,12 +132,17 @@ export interface QueueItem {
   /** Sort position inside the group. */
   key: [number, number];
   views: QueueView[];
+  /** When it last had attention, if that is too long ago. */
+  staleSince: Date | null;
+  goodFit: boolean;
 }
 
-export function queueItem(l: QueueInput, now: Date = new Date()): QueueItem {
+export function queueItem(l: QueueInput, now: Date = new Date(), rules: LeadRuleSet = DEFAULT_LEAD_RULES): QueueItem {
   const w = worklistItem(l, now);
   const closed = w.bucket === "CLOSED";
   const { group, action, key } = place(l, w, now);
+  const stale = staleSince(l, rules, now);
+  const goodFit = isGoodFit(l, rules, now);
 
   const views: QueueView[] = [];
   if (!closed) {
@@ -128,8 +153,13 @@ export function queueItem(l: QueueInput, now: Date = new Date()): QueueItem {
     if (l.status === "QUALIFIED" || l.score >= QUEUE_RULES.hotScore) views.push("hot");
     if (group === "NO_STEP") views.push("nostep");
     if (group === "BACKLOG") views.push("backlog");
+    if (goodFit) views.push("fit");
+    if (stale) views.push("stale");
   }
-  return { group, action, key, views };
+  if (l.firstRespondedAt) views.push("replied");
+  if (l.everVisited) views.push("visited");
+  if (l.status === "WON" && l.wonAt && istDateKeyOf(l.wonAt).slice(0, 7) === istDateKeyOf(now).slice(0, 7)) views.push("wonmonth");
+  return { group, action, key, views, staleSince: stale, goodFit };
 }
 
 function place(

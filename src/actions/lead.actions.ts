@@ -47,6 +47,9 @@ import { scheduleLeadsAssignedNotify } from "@/lib/crm/lead-assigned-notify";
 import { istDayWindow } from "@/lib/home/ist";
 import { after } from "next/server";
 import { isSalesTeam, teamForEventType } from "@/lib/crm/sales-team";
+import { nextStepError } from "@/lib/crm/after-call";
+import { followUpStamp } from "@/lib/crm/lead-status";
+import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf } from "@/lib/crm/lost-reasons";
 import { assignedAtPatch, callerVia, recordLeadChange, tryRecordLeadChange, type LeadCallerVia } from "@/lib/crm/lead-history";
 import { isVenueScopedRole } from "@/lib/roles";
 // LeadStatus enum values matching Prisma schema
@@ -916,8 +919,13 @@ export async function updateLead(
       }
       updateData.assignedToId = data.assignedToId || null;
     }
-    if (data.followUpDate !== undefined)
+    if (data.followUpDate !== undefined) {
+      // An open lead always has a next follow-up: it can be moved, not removed.
+      if (!data.followUpDate && existing.followUpDate && existing.status !== "WON" && existing.status !== "LOST") {
+        return { success: false as const, error: "An open lead needs a next follow-up. Pick a new date instead." };
+      }
       updateData.followUpDate = data.followUpDate || null;
+    }
     if (data.lostReason !== undefined)
       updateData.lostReason = data.lostReason || null;
 
@@ -1365,11 +1373,21 @@ export async function getSalesFollowupQueue(): Promise<
   return { success: true, data: serialize({ overdue, today, upcoming }) as { overdue: unknown[]; today: unknown[]; upcoming: unknown[] } };
 }
 
+/** What a person was asked for along with a status change. */
+export interface LeadStatusDetails {
+  /** A value from LOST_REASONS. Required when the lead becomes Lost. */
+  lostReason?: string;
+  lostNote?: string;
+  /** ISO time of the next follow-up, for an open status. */
+  nextAt?: string;
+}
+
 export async function updateLeadStatus(
   id: string,
   status: LeadStatus,
   booking?: WonBookingInput,
   via: LeadCallerVia = "lead_page",
+  details?: LeadStatusDetails,
 ) {
   try {
     const session = await auth();
@@ -1432,13 +1450,26 @@ export async function updateLeadStatus(
       return { success: false as const, error: ruled.error };
     }
 
+    // Closing a lead says why, from the fixed list.
+    const lost = status === "LOST" && existing.status !== "LOST" ? lostReasonOf(details?.lostReason) : null;
+    if (status === "LOST" && existing.status !== "LOST" && !lost) {
+      return { success: false as const, error: LOST_REASON_NEEDED };
+    }
+
+    const isOpen = status !== "WON" && status !== "LOST";
+    const nextAt = isOpen && details?.nextAt ? new Date(details.nextAt) : null;
+    if (nextAt) {
+      const wrong = nextStepError(nextAt, new Date());
+      if (wrong) return { success: false as const, error: wrong };
+    }
+
     // Recalculate score with new status
     const score = calculateLeadScore({
       estimatedValue: existing.estimatedValue
         ? Number(existing.estimatedValue)
         : null,
       eventDate: existing.eventDate,
-      followUpDate: existing.followUpDate,
+      followUpDate: nextAt ?? existing.followUpDate,
       source: existing.source,
       guestCount: won?.guestCount ?? existing.guestCount,
       status,
@@ -1458,10 +1489,10 @@ export async function updateLeadStatus(
     if (won) {
       Object.assign(statusData, await wonBookingLeadData(prisma, id, existing.bookedAt, won));
     }
-    const OPEN_FOR_FOLLOWUP: LeadStatus[] = ["NOT_CONNECTED", "CONTACT_NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"];
-    if (OPEN_FOR_FOLLOWUP.includes(status) && !existing.followUpDate) {
-      statusData.followUpDate = nextBusinessDay();
-    }
+    Object.assign(statusData, nextAt ? { followUpDate: nextAt } : followUpStamp(status, existing.followUpDate, new Date()));
+    if (lost) Object.assign(statusData, lostLeadData(lost, existing.leadQuality));
+    // Reopened or won: the reason it was lost is kept in the history, not on the lead.
+    else if (status !== "LOST" && existing.lostReason) statusData.lostReason = null;
 
     // SCRM-001: a lead enters the Pipeline once it's Qualified (auto-create a deal), and
     // its Won/Lost / re-open state keeps the deal's stage in sync. Status change + deal
@@ -1491,8 +1522,11 @@ export async function updateLeadStatus(
         via: callerVia(via),
         actorId: session.user.id,
         actorName: session.user.name,
+        note: lost ? lostHistoryNote(lost, details?.lostNote) : null,
       });
       await syncPipelineDealForLead(tx, id, status, existing);
+      // The reason the pipeline card shows is the same one.
+      if (lost) await tx.deal.updateMany({ where: { leadId: id }, data: { lostReason: lost.label } });
       return updated;
     });
 

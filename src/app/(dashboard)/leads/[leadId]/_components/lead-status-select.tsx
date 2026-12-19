@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 // LeadStatus type matching Prisma schema
 type LeadStatus =
   | "NEW"
@@ -15,8 +14,7 @@ type LeadStatus =
   | "WON"
   | "LOST";
 
-import { updateLeadStatus } from "@/actions/lead.actions";
-import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
+import { useLeadStatusChange } from "@/components/crm/use-lead-status-change";
 import { LEAD_STATUS_COLORS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import {
@@ -55,53 +53,32 @@ const LEAD_STATUSES: { value: LeadStatus; label: string }[] = [
 interface LeadStatusSelectProps {
   leadId: string;
   currentStatus: string;
+  followUpDate: string | Date | null;
+  /** The person's name, for the questions it asks. */
+  who: string;
   /**
    * "chip": drawn as the status pill beside the lead's title, in the status
    * colour (same colours as the list's badge). Default: the plain select.
-   * Behaviour (Won opens the booking dialog, every other status saves) is
-   * the same in both.
+   * Behaviour (Won asks for the booking value, Lost for a reason) is the same
+   * in both, and the same as on the leads list.
    */
   variant?: "select" | "chip";
 }
 
-export function LeadStatusSelect({ leadId, currentStatus, variant = "select" }: LeadStatusSelectProps) {
+export function LeadStatusSelect({ leadId, currentStatus, followUpDate, who, variant = "select" }: LeadStatusSelectProps) {
   const router = useRouter();
-  const [isPending, setIsPending] = React.useState(false);
-  // Won needs the booking value, so Won opens the booking dialog instead of
-  // changing the status directly.
-  const [wonOpen, setWonOpen] = React.useState(false);
-
-  async function commitStatus(newStatus: LeadStatus) {
-    setIsPending(true);
-    try {
-      const result = await updateLeadStatus(leadId, newStatus);
-      if (result.success) {
-        toast.success(`Status updated to ${newStatus.replace(/_/g, " ").toLowerCase()}`);
-        router.refresh();
-        return true;
-      }
-      toast.error(result.error);
-      return false;
-    } catch {
-      toast.error("Failed to update status");
-      return false;
-    } finally {
-      setIsPending(false);
-    }
-  }
-
-  async function handleStatusChange(newStatus: string) {
-    if (newStatus === currentStatus) return;
-    if (newStatus === "WON") {
-      setWonOpen(true);
-      return;
-    }
-    await commitStatus(newStatus as LeadStatus);
-  }
+  const { shown, saving, change, dialogs } = useLeadStatusChange({
+    leadId,
+    status: currentStatus,
+    followUpDate,
+    who,
+    labelOf: (v) => LEAD_STATUSES.find((s) => s.value === v)?.label ?? v,
+    onSaved: () => router.refresh(),
+  });
 
   return (
     <>
-      <Select value={currentStatus} onValueChange={handleStatusChange} disabled={isPending}>
+      <Select value={shown} onValueChange={change} disabled={saving}>
         {variant === "chip" ? (
           <SelectTrigger
             size="sm"
@@ -112,10 +89,10 @@ export function LeadStatusSelect({ leadId, currentStatus, variant = "select" }: 
               // phone so a long status ("Contact not Connected") can't squeeze
               // the title away; the label ellipsises instead.
               "max-w-40 gap-1.5 rounded-full px-3 font-medium shadow-none sm:max-w-none",
-              LEAD_STATUS_COLORS[currentStatus] ?? "bg-muted text-foreground border-border",
+              LEAD_STATUS_COLORS[shown] ?? "bg-muted text-foreground border-border",
               // The base trigger brightens on hover in dark mode (dark:hover:bg-input/50),
               // which would grey out the status colour; keep the chip's own tint.
-              CHIP_DARK_HOVER[currentStatus],
+              CHIP_DARK_HOVER[shown],
             )}
           >
             <span className="inline-block size-1.5 shrink-0 rounded-full bg-current opacity-70" aria-hidden />
@@ -135,12 +112,7 @@ export function LeadStatusSelect({ leadId, currentStatus, variant = "select" }: 
         </SelectContent>
       </Select>
 
-      <MarkWonDialog
-        leadId={leadId}
-        open={wonOpen}
-        onOpenChange={setWonOpen}
-        onWon={() => router.refresh()}
-      />
+      {dialogs}
     </>
   );
 }

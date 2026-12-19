@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlarmClock,
+  BadgeCheck,
   CalendarClock,
   CircleDashed,
   Copy,
   Eye,
   GitBranchPlus,
+  Hourglass,
   Mail,
   MessageCircle,
   MoreHorizontal,
@@ -21,8 +23,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { convertLeadToDeal, deleteLead, updateLeadStatus } from "@/actions/lead.actions";
-import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
+import { convertLeadToDeal, deleteLead } from "@/actions/lead.actions";
+import { useLeadStatusChange } from "@/components/crm/use-lead-status-change";
 import { DotAvatar } from "@/components/shared/dot-avatar";
 import { LeadSourcePill, LeadStatusPill } from "@/components/shared/status-pill";
 import {
@@ -177,6 +179,36 @@ export function useLeadAge(lead: LeadQueueRow): string {
   return span === "just now" ? span : `${span} ago`;
 }
 
+/** Nobody has called, noted or messaged for longer than the rule allows. */
+export function StaleFlag({ lead }: { lead: LeadQueueRow }) {
+  const now = useNow();
+  if (!lead.staleSince) return null;
+  const span = shortSpan(now.getTime() - new Date(lead.staleSince).getTime());
+  return (
+    <span
+      className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-amber-500/15 px-1.5 py-0.5 text-meta font-medium text-amber-800 dark:text-amber-300"
+      title={`Nothing has happened on this lead for ${span}`}
+    >
+      <Hourglass className="size-3" aria-hidden />
+      Stale {span}
+    </span>
+  );
+}
+
+/** A real event date and enough guests for the property. */
+export function GoodFitFlag({ lead }: { lead: LeadQueueRow }) {
+  if (!lead.goodFit) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-success/12 px-1.5 py-0.5 text-meta font-medium text-success"
+      title="A real event date, and enough guests for the property"
+    >
+      <BadgeCheck className="size-3" aria-hidden />
+      Good fit
+    </span>
+  );
+}
+
 export const NOT_LOGGED = "No call, note or message has been logged on this lead yet";
 
 export function SourceWithCaller({ lead }: { lead: LeadQueueRow }) {
@@ -219,36 +251,24 @@ const STATUSES = [
 export function StatusPicker({ lead }: { lead: LeadQueueRow }) {
   const router = useRouter();
   const { canUpdate } = useLeadPerms();
-  const [pending, setPending] = React.useState(false);
-  const [wonOpen, setWonOpen] = React.useState(false);
-
-  async function change(next: string) {
-    if (next === lead.status) return;
-    // Won needs the booking value, so ask for it instead of being refused.
-    if (next === "WON") return setWonOpen(true);
-    setPending(true);
-    try {
-      const result = await updateLeadStatus(lead.id, next as (typeof STATUSES)[number][0]);
-      if (result.success) {
-        toast.success(`Status updated to ${STATUSES.find(([v]) => v === next)?.[1] ?? next}`);
-        router.refresh();
-      } else toast.error(result.error);
-    } catch {
-      toast.error("The status could not be changed. Please try again.");
-    } finally {
-      setPending(false);
-    }
-  }
+  const { shown, saving, change, dialogs } = useLeadStatusChange({
+    leadId: lead.id,
+    status: lead.status,
+    followUpDate: lead.followUpDate,
+    who: displayFor(lead).display.primary,
+    labelOf: (v) => STATUSES.find(([value]) => value === v)?.[1] ?? v,
+    onSaved: () => router.refresh(),
+  });
 
   if (!canUpdate) return <LeadStatusPill status={lead.status} size="xs" />;
   return (
     <>
-      <Select value={lead.status} onValueChange={change} disabled={pending}>
+      <Select value={shown} onValueChange={change} disabled={saving}>
         <SelectTrigger
           aria-label={`Change status of ${displayFor(lead).display.primary}`}
           className="h-auto border-0 bg-transparent p-0 shadow-none focus:ring-0 dark:bg-transparent dark:hover:bg-transparent [&>svg]:opacity-40"
         >
-          <LeadStatusPill status={lead.status} size="xs" />
+          <LeadStatusPill status={shown} size="xs" />
         </SelectTrigger>
         {/* Anchored to the button: the default placement needs a <SelectValue>, and
             without one it opens off the bottom of the page. */}
@@ -260,7 +280,7 @@ export function StatusPicker({ lead }: { lead: LeadQueueRow }) {
           ))}
         </SelectContent>
       </Select>
-      {wonOpen && <MarkWonDialog leadId={lead.id} open onOpenChange={setWonOpen} onWon={() => router.refresh()} />}
+      {dialogs}
     </>
   );
 }

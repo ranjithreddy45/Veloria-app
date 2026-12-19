@@ -103,3 +103,23 @@ describe("working hours and the timer", () => {
     expect([shortSpan(0), shortSpan(14 * 60_000), shortSpan(30 * H), shortSpan(72 * H)]).toEqual(["just now", "14 min", "30 h", "3 d"]);
   });
 });
+
+describe("flags and manager views", () => {
+  const at = new Date("2026-12-19T06:00:00Z");
+  const days = (n: number) => new Date(at.getTime() + n * 86_400_000);
+  const lead = (over: Partial<QueueInput>): QueueInput => ({
+    status: "CONTACTED", source: "WEBSITE", createdAt: days(-30), followUpDate: days(1), score: 0, lastContactAt: null, lastTouchedAt: days(-1), hasVisit: false, ...over,
+  });
+  it("flags stale and good fit on open leads only", () => {
+    const l = { lastTouchedAt: days(-20), eventDate: days(40), guestCount: 200 };
+    expect(queueItem(lead(l), at)).toMatchObject({ goodFit: true, staleSince: days(-20), views: expect.arrayContaining(["stale", "fit"]) });
+    expect(queueItem(lead({ ...l, status: "LOST" }), at)).toMatchObject({ goodFit: false, staleSince: null });
+  });
+  it("closed leads still count as replied to, visited and won this month", () => {
+    const views = (over: Partial<QueueInput>) => queueItem(lead({ status: "WON", firstRespondedAt: days(-29), everVisited: true, ...over }), at).views;
+    expect(views({ wonAt: days(-5) })).toEqual(["replied", "visited", "wonmonth"]);
+    // 30 Nov 6:30 PM UTC is already 1 Dec in India.
+    expect(views({ wonAt: new Date("2026-11-30T18:30:00Z") })).toContain("wonmonth");
+    expect(views({ wonAt: new Date("2026-11-30T18:29:00Z") })).not.toContain("wonmonth");
+  });
+});

@@ -19,14 +19,34 @@ import {
   stampsForStatus,
   validateLeadStatusChange,
 } from "@/lib/marketing/lead-status-rules";
+import { nextBusinessDayIst } from "@/lib/crm/follow-up-time";
 import { recordLeadChange, tryRecordLeadChange, type LeadChangeMeta } from "@/lib/crm/lead-history";
 
 /** Any Prisma client — the base one or a transaction. */
 type Db = PrismaClient | Prisma.TransactionClient;
 
+/** What to write along with the new status. */
+export interface StatusStamps {
+  qualifiedAt?: Date;
+  wonAt?: Date;
+  /** Set only when the lead becomes a working lead with no follow-up at all. */
+  followUpDate?: Date;
+}
+
+const WORKING = ["NOT_CONNECTED", "CONTACT_NOT_CONNECTED", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION"];
+
+/**
+ * An open lead must always have a next follow-up. When a status change would
+ * leave one without, it gets the next business day. A date already there stays,
+ * even a missed one: that is overdue work, not a gap.
+ */
+export function followUpStamp(nextStatus: string, followUpDate: Date | null | undefined, now: Date): { followUpDate?: Date } {
+  return WORKING.includes(nextStatus) && !followUpDate ? { followUpDate: nextBusinessDayIst(now) } : {};
+}
+
 export type LeadStatusGuard =
   /** `from` is the status the lead had when checked, for its history row. */
-  | { ok: true; from: string; stamps: { qualifiedAt?: Date; wonAt?: Date } }
+  | { ok: true; from: string; stamps: StatusStamps }
   | { ok: false; error: string };
 
 /**
@@ -51,6 +71,7 @@ export async function guardLeadStatusChange(
       bookingValue: true,
       qualifiedAt: true,
       wonAt: true,
+      followUpDate: true,
     },
   });
   if (!lead) return { ok: false, error: "Lead not found." };
@@ -66,11 +87,10 @@ export async function guardLeadStatusChange(
   return {
     ok: true,
     from: lead.status,
-    stamps: stampsForStatus(
-      nextStatus,
-      { qualifiedAt: lead.qualifiedAt, wonAt: lead.wonAt },
-      now
-    ),
+    stamps: {
+      ...stampsForStatus(nextStatus, { qualifiedAt: lead.qualifiedAt, wonAt: lead.wonAt }, now),
+      ...followUpStamp(nextStatus, lead.followUpDate, now),
+    },
   };
 }
 
@@ -87,13 +107,14 @@ export async function guardLeadStatusChangeMany(
   nextStatus: string,
   now: Date = new Date()
 ): Promise<{
-  allowed: { id: string; from: string; stamps: { qualifiedAt?: Date; wonAt?: Date } }[];
+  allowed: { id: string; from: string; quality?: string | null; stamps: StatusStamps }[];
   blocked: { id: string; error: string }[];
 }> {
   const leads = await db.lead.findMany({
     where: { id: { in: leadIds } },
     select: {
       id: true,
+      leadQuality: true,
       status: true,
       eventDate: true,
       guestCount: true,
@@ -101,10 +122,11 @@ export async function guardLeadStatusChangeMany(
       bookingValue: true,
       qualifiedAt: true,
       wonAt: true,
+      followUpDate: true,
     },
   });
 
-  const allowed: { id: string; from: string; stamps: { qualifiedAt?: Date; wonAt?: Date } }[] = [];
+  const allowed: { id: string; from: string; quality?: string | null; stamps: StatusStamps }[] = [];
   const blocked: { id: string; error: string }[] = [];
 
   for (const lead of leads) {
@@ -121,11 +143,11 @@ export async function guardLeadStatusChangeMany(
     allowed.push({
       id: lead.id,
       from: lead.status,
-      stamps: stampsForStatus(
-        nextStatus,
-        { qualifiedAt: lead.qualifiedAt, wonAt: lead.wonAt },
-        now
-      ),
+      quality: lead.leadQuality,
+      stamps: {
+        ...stampsForStatus(nextStatus, { qualifiedAt: lead.qualifiedAt, wonAt: lead.wonAt }, now),
+        ...followUpStamp(nextStatus, lead.followUpDate, now),
+      },
     });
   }
 

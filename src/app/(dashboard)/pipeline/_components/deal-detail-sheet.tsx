@@ -50,6 +50,7 @@ import {
 import { toast } from "sonner";
 import { updateDeal, deleteDeal, moveDeal, getPipelineStages } from "@/actions/pipeline.actions";
 import type { DealItem } from "./pipeline-board";
+import { MarkLostDialog, type LostAnswer } from "@/components/crm/mark-lost-dialog";
 import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
 import { DealScoreCard } from "@/components/ai/deal-score-card";
 import { EntityActivityTimeline } from "@/components/shared/entity-activity-timeline";
@@ -116,7 +117,6 @@ export function DealDetailSheet({
   const [editNotes, setEditNotes] = useState(deal.notes ?? "");
   const [stages, setStages] = useState<StageOption[]>([]);
   const [stagesLoaded, setStagesLoaded] = useState(false);
-  const [lostReasonInput, setLostReasonInput] = useState("");
   const [showLostReasonDialog, setShowLostReasonDialog] = useState(false);
   const [targetLostStageId, setTargetLostStageId] = useState<string | null>(null);
   // Won stage the rep chose when the lead still needs its booking value.
@@ -203,36 +203,17 @@ export function DealDetailSheet({
     });
   };
 
-  const handleMarkLost = () => {
-    if (!targetLostStageId) return;
-    startTransition(async () => {
-      // First update the lost reason
-      if (lostReasonInput.trim()) {
-        const reasonResult = await updateDeal(deal.id, {
-          lostReason: lostReasonInput.trim(),
-        });
-        if (!reasonResult.success) {
-          toast.error("Failed to save lost reason", {
-            description:
-              reasonResult.error ??
-              "The lost reason could not be recorded. Please try again.",
-          });
-          return;
-        }
-      }
-      const result = await moveDeal(deal.id, targetLostStageId, 0);
-      if (result.success) {
-        toast.error("Deal Lost", {
-          description: "The deal has been moved to the lost stage.",
-        });
-        setShowLostReasonDialog(false);
-        setLostReasonInput("");
-        onOpenChange(false);
-        onDealUpdated?.();
-      } else {
-        toast.error("Failed to move deal", { description: result.error });
-      }
-    });
+  const handleMarkLost = async (why: LostAnswer) => {
+    if (!targetLostStageId) return false;
+    const result = await moveDeal(deal.id, targetLostStageId, 0, undefined, why);
+    if (!result.success) {
+      toast.error("Failed to move deal", { description: result.error });
+      return false;
+    }
+    toast.success("Deal marked Lost");
+    onOpenChange(false);
+    onDealUpdated?.();
+    return true;
   };
 
   const handleMarkWon = () => {
@@ -639,7 +620,6 @@ export function DealDetailSheet({
         </SheetContent>
       </Sheet>
 
-      {/* Lost Reason Dialog */}
       <MarkWonDialog
         leadId={deal.leadId}
         open={wonStageId !== null}
@@ -654,47 +634,7 @@ export function DealDetailSheet({
         }}
       />
 
-      <AlertDialog open={showLostReasonDialog} onOpenChange={setShowLostReasonDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Mark Deal as Lost</AlertDialogTitle>
-            <AlertDialogDescription>
-              Please provide a reason for losing this deal. This helps with
-              future analysis and improving the sales process.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <div className="py-2">
-            <Label htmlFor="lost-reason" className="text-sm font-medium">
-              Lost Reason
-            </Label>
-            <Textarea
-              id="lost-reason"
-              value={lostReasonInput}
-              onChange={(e) => setLostReasonInput(e.target.value)}
-              placeholder="e.g., Budget constraints, Chose competitor, Timeline mismatch..."
-              rows={3}
-              className="mt-1.5"
-            />
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              onClick={() => {
-                setLostReasonInput("");
-                setTargetLostStageId(null);
-              }}
-            >
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleMarkLost}
-              className="bg-red-600 hover:bg-red-700"
-              disabled={isPending}
-            >
-              {isPending ? "Moving..." : "Mark as Lost"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <MarkLostDialog open={showLostReasonDialog} onOpenChange={setShowLostReasonDialog} who={deal.title} onSave={handleMarkLost} />
     </>
   );
 }

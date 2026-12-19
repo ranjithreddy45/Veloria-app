@@ -53,6 +53,8 @@ import { LeadInlineFields } from "./_components/lead-inline-fields";
 import { AIScoreCard } from "./_components/ai-score-card";
 import { SmartSuggestions } from "@/components/ai/smart-suggestions";
 import { CrmNotesPanel } from "@/components/crm/crm-notes-panel";
+import { LeadTimelineCard } from "./_components/lead-timeline-card";
+import { loadLeadTimeline } from "@/lib/crm/lead-timeline.server";
 import { LeadSiteVisits } from "./_components/lead-site-visits";
 import { LeadCallInsights } from "@/components/crm/lead-call-insights";
 import { getLeadCallInsights } from "@/actions/call.actions";
@@ -121,7 +123,15 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   const canDelete = hasPermission(role, "leads:delete");
   const canQuote = hasPermission(role, "quotes:create");
   const canConvert = canUpdate && hasPermission(role, "pipeline:update");
-  const [result, callsResult] = await Promise.all([getLead(leadId), getLeadCallInsights(leadId)]);
+  const [result, callsResult, timeline] = await Promise.all([
+    getLead(leadId),
+    getLeadCallInsights(leadId),
+    // Shown only past getLead's own access check below.
+    loadLeadTimeline(leadId, { quotes: hasPermission(role, "quotes:read") }).catch((e: unknown) => {
+      console.error("[LEAD_TIMELINE]", leadId, e);
+      return null;
+    }),
+  ]);
 
   if (!result.success || !result.data) {
     // Marked vendor / staff / other: say so, with Undo, instead of "not found".
@@ -351,7 +361,13 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
             morphId={`lead-title-${lead.id}`}
             help={
               canUpdate ? (
-                <LeadStatusSelect leadId={lead.id} currentStatus={lead.status} variant="chip" />
+                <LeadStatusSelect
+                  leadId={lead.id}
+                  currentStatus={lead.status}
+                  followUpDate={lead.followUpDate ?? null}
+                  who={titleDisplay.primary}
+                  variant="chip"
+                />
               ) : (
                 <StatusBadge status={lead.status} colorMap={LEAD_STATUS_COLORS} />
               )
@@ -933,11 +949,13 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
               error={callsResult.success ? undefined : callsResult.error}
             />
 
-            {/* Notes & call log — editable, multiple entries per user.
+            {/* Notes & call log, multiple entries per user; kept as written.
                 "Log call / note" at the top of the page jumps here. */}
             <div id="lead-notes" className="scroll-mt-24">
               <CrmNotesPanel leadId={lead.id} canWrite={canUpdate} />
             </div>
+
+            <LeadTimelineCard events={timeline} />
 
             {/* Site visits / tastings booked for this lead */}
             <LeadSiteVisits leadId={lead.id} />
@@ -1023,7 +1041,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
             {/* Quick Info: a compact two-column list (it was four full rows). */}
             <Card className="gap-3 py-4">
               <CardHeader>
-                <CardTitle className="text-base">Timeline</CardTitle>
+                <CardTitle className="text-base">Key dates</CardTitle>
               </CardHeader>
               <CardContent>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
