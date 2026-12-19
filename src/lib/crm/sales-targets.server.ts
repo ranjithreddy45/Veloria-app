@@ -1,4 +1,5 @@
 import "server-only";
+import { advancesBetween, type Advance } from "@/lib/crm/advances.server";
 import { istDayOfMonth, istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { managesLeads } from "@/lib/crm/lead-filters";
 import { NO_OWNER } from "@/lib/crm/lead-queue-params";
@@ -26,29 +27,25 @@ export async function targetsInForce(userId: string | null, now: Date) {
 }
 
 /**
- * Leads marked Won this month (India time) and their booking value, per owner,
- * against their target. `userId` null = everyone.
+ * Bookings whose advance came in this month (India time) and their value, per
+ * salesperson, against their target. `userId` null = everyone. An amount a
+ * manager typed stands for everything up to then; later advances add to it.
  */
-export async function monthAgainstTarget(userId: string | null, now: Date): Promise<Map<string, TeamTarget>> {
+export async function monthAgainstTarget(userId: string | null, now: Date, known?: Advance[]): Promise<Map<string, TeamTarget>> {
   const { year, month } = istMonthOf(now);
   const { start, end } = istMonthWindow(year, month);
-  const [targets, won] = await Promise.all([
-    targetsInForce(userId, now),
-    prisma.lead.groupBy({
-      by: ["assignedToId"],
-      where: { deletedAt: null, status: "WON", wonAt: { gte: start, lt: end }, ...(userId ? { assignedToId: userId } : {}) },
-      _count: { _all: true },
-      _sum: { bookingValue: true },
-    }),
-  ]);
+  const [targets, all] = await Promise.all([targetsInForce(userId, now), known ?? advancesBetween(start, end)]);
+  const advances = userId ? all.filter((a) => a.ownerId === userId) : all;
   const out = new Map<string, TeamTarget>();
   const of = (id: string) => {
     const t = out.get(id) ?? { ...NO_MONTH };
     out.set(id, t);
     return t;
   };
-  for (const w of won) {
-    Object.assign(of(w.assignedToId ?? NO_OWNER), { bookings: w._count._all, value: Number(w._sum.bookingValue ?? 0) });
+  for (const a of advances) {
+    const row = of(a.ownerId ?? NO_OWNER);
+    row.bookings += 1;
+    row.value += a.value;
   }
   for (const t of targets) {
     const entered = typedAmount(t, year, month);
@@ -58,8 +55,9 @@ export async function monthAgainstTarget(userId: string | null, now: Date): Prom
     row.targetBookings = t.bookings;
     row.targetValue = Number(t.bookingValue);
     if (entered !== null) {
-      row.value = entered;
-      row.enteredAt = t.achievedAt;
+      const since = t.achievedAt;
+      row.value = entered + (since ? advances.filter((a) => a.ownerId === t.userId && a.at > since).reduce((n, a) => n + a.value, 0) : 0);
+      row.enteredAt = since;
     }
   }
   return out;
@@ -98,7 +96,7 @@ export interface TargetBoard {
   people: { id: string; name: string; plan: TargetPlan }[];
   /** Booked by people without a target: in the team's total, in no row. */
   others: number;
-  /** Some amounts were typed, not counted from the Won leads. */
+  /** Some amounts start from a typed figure. */
   typed: boolean;
 }
 
@@ -110,26 +108,20 @@ export async function loadTargetBoard(viewer: { id: string; role: string }, now:
   const team = managesLeads(viewer.role);
   const { day, days } = istDayOfMonth(now);
   const { year, month } = istMonthOf(now);
-  const months = await monthAgainstTarget(team ? null : viewer.id, now);
+  const { start, end } = istMonthWindow(year, month);
+  const advances = await advancesBetween(start, end);
+  const months = await monthAgainstTarget(team ? null : viewer.id, now, advances);
   const whole = team ? sumMonth(months.values()) : (months.get(viewer.id) ?? null);
   const plan = targetPlan(whole, day, days);
   if (!whole || !plan) return null;
 
-  const { start, end } = istMonthWindow(year, month);
   const rows = team
     ? [...months].flatMap(([id, m]) => {
         const p = targetPlan(m, day, days);
         return p ? [{ id, plan: p }] : [];
       })
     : [];
-  const [won, head] = await Promise.all([
-    prisma.lead.aggregate({
-      where: { deletedAt: null, status: "WON", wonAt: { gte: start, lt: end }, bookingValue: { gt: 0 } },
-      _count: { _all: true },
-      _sum: { bookingValue: true },
-    }),
-    team ? loadSalesHead() : null,
-  ]);
+  const head = team ? await loadSalesHead() : null;
   const users = team
     ? await prisma.user.findMany({
         where: { id: { in: rows.map((r) => r.id) } },
@@ -144,7 +136,7 @@ export async function loadTargetBoard(viewer: { id: string; role: string }, now:
     plan,
     team,
     head: head && { name: head.name, isViewer: head.id === viewer.id },
-    bookings: bookingsToGo(plan, { count: won._count._all, value: Number(won._sum.bookingValue ?? 0) }),
+    bookings: bookingsToGo(plan, { count: advances.length, value: advances.reduce((n, a) => n + a.value, 0) }),
     people: rows
       .map((r) => ({ ...r, name: nameOf(r.id) }))
       .sort((a, b) => b.plan.behind / b.plan.target - a.plan.behind / a.plan.target || b.plan.toGo - a.plan.toGo || a.name.localeCompare(b.name)),

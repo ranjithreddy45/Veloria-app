@@ -27,13 +27,13 @@ export interface TeamNumbers {
 }
 
 export interface TeamTarget {
-  /** Leads marked Won this month. */
+  /** Bookings whose advance came in this month. */
   bookings: number;
-  /** Their booking value, or the amount a manager typed. */
+  /** Their value, or the amount a manager typed plus the advances since. */
   value: number;
   targetBookings: number;
   targetValue: number;
-  /** When a manager typed the amount. Null = counted from the Won leads. */
+  /** When a manager typed the amount. Null = counted from the advances alone. */
   enteredAt: Date | null;
   /** On a total: some of the amounts in it were typed. */
   partTyped?: boolean;

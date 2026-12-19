@@ -122,11 +122,10 @@ describe("flags and manager views", () => {
     expect(queueItem(lead(l), at)).toMatchObject({ goodFit: true, staleSince: days(-20), views: expect.arrayContaining(["stale", "fit"]) });
     expect(queueItem(lead({ ...l, status: "LOST" }), at)).toMatchObject({ goodFit: false, staleSince: null });
   });
-  it("closed leads still count as replied to, visited and won this month", () => {
+  it("closed leads still count as replied to, visited and advance received", () => {
     const views = (over: Partial<QueueInput>) => queueItem(lead({ status: "WON", firstRespondedAt: days(-29), everVisited: true, ...over }), at).views;
-    expect(views({ wonAt: days(-5) })).toEqual(["replied", "visited", "wonmonth"]);
-    // 30 Nov 6:30 PM UTC is already 1 Dec in India.
-    expect(views({ wonAt: new Date("2026-11-30T18:30:00Z") })).toContain("wonmonth");
-    expect(views({ wonAt: new Date("2026-11-30T18:29:00Z") })).not.toContain("wonmonth");
+    expect(views({ advanceThisMonth: true })).toEqual(["replied", "visited", "advance"]);
+    // Marked Won is not money.
+    expect(views({})).toEqual(["replied", "visited"]);
   });
 });

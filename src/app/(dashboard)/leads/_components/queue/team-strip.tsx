@@ -72,8 +72,8 @@ function OwnMonth({ month }: { month: TeamTarget }) {
 }
 
 /**
- * "₹5.8 L of ₹15 L" with a bar, and the number of bookings. An amount a manager
- * typed says when, and leaves the count out: it was not made from those leads.
+ * "₹5.8 L of ₹15 L" with a bar, and the number of bookings. An amount that
+ * starts from a typed figure says when, and leaves the count out.
  * A total with typed amounts in it says so, unless bookings are what is aimed at.
  */
 function MonthCell({ month, wide }: { month: TeamTarget | null; wide?: boolean }) {
@@ -89,7 +89,7 @@ function MonthCell({ month, wide }: { month: TeamTarget | null; wide?: boolean }
         {month.targetValue > 0 && <span className="font-normal text-muted-foreground"> of {compactINR(month.targetValue)}</span>}
       </span>
       {pct !== null && <Progress value={pct} className={cn("h-1.5", wide ? "w-28" : "my-0.5 w-24")} aria-label={`${pct}% of target`} />}
-      <span className="whitespace-nowrap text-meta tabular-nums text-muted-foreground">{typed ? `Entered ${dayLabel(month.enteredAt!)}` : byHand ? "Some entered by hand" : count}</span>
+      <span className="whitespace-nowrap text-meta tabular-nums text-muted-foreground">{typed ? `Entered ${dayLabel(month.enteredAt!)} + new advances` : byHand ? "Some entered by hand" : count}</span>
     </span>
   );
 }
@@ -120,9 +120,9 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
     });
     toList();
   }
-  /** This month is about the booking date, so every other filter would hide some of it. */
+  /** This month is about the day the advance came in, so every other filter would hide some of it. */
   function openMonth(row?: TeamRow) {
-    go({ ...Object.fromEntries(QUEUE_FILTER_KEYS.map((k) => [k, null])), team: null, show: "wonmonth", ...(row ? { owner: row.key } : {}) });
+    go({ ...Object.fromEntries(QUEUE_FILTER_KEYS.map((k) => [k, null])), team: null, show: "advance", ...(row ? { owner: row.key } : {}) });
     toList();
   }
   const toList = () => document.getElementById("lead-list")?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -184,7 +184,7 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
         ))}
         <button
           type="button"
-          title="Everyone's bookings this month against the targets. Opens the leads marked Won this month"
+          title="Everyone's bookings this month against the targets. Opens the leads whose advance came in this month"
           onClick={() => openMonth()}
           className="order-first flex min-w-32 flex-1 flex-col rounded-lg md:order-none px-2 py-1 text-left transition-colors hover:bg-muted/60"
         >
@@ -274,7 +274,7 @@ function TeamRowView({ name, note, row, person, onOpen, onMonth }: { name: strin
       })}
       {person && (
         <td className="px-1 py-0.5">
-          <button type="button" aria-label={`${name}, won this month`} onClick={onMonth} className="rounded-md px-2 py-1 text-left hover:bg-muted">
+          <button type="button" aria-label={`${name}, advances received this month`} onClick={onMonth} className="rounded-md px-2 py-1 text-left hover:bg-muted">
             <MonthCell month={row.month} />
           </button>
         </td>
