@@ -66,7 +66,7 @@ export async function getSalesSignals(
     // ── 1. New Leads ──
     if (!categories || categories.has("lead")) {
       const leads = await prisma.lead.findMany({
-        where: { createdAt: { gte: since } },
+        where: { deletedAt: null, createdAt: { gte: since } },
         orderBy: { createdAt: "desc" },
         take: 50,
         select: {
@@ -129,7 +129,7 @@ export async function getSalesSignals(
 
       // Also new deals
       const newDeals = await prisma.deal.findMany({
-        where: { createdAt: { gte: since } },
+        where: { lead: { deletedAt: null }, createdAt: { gte: since } },
         orderBy: { createdAt: "desc" },
         take: 30,
         select: {
@@ -336,7 +336,7 @@ export async function getSalesSignalsSummary(): Promise<
     const [newLeadsToday, dealsMoved, paymentsReceived, tasksCompleted] =
       await Promise.all([
         prisma.lead.count({
-          where: { createdAt: { gte: todayStart } },
+          where: { deletedAt: null, createdAt: { gte: todayStart } },
         }),
         prisma.activityLog.count({
           where: {

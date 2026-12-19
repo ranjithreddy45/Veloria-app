@@ -4,6 +4,7 @@ import { NOT_MARKED_NON_CUSTOMER } from "@/lib/crm/caller-type";
 import { auth } from "@/../auth";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { hiddenToKeep } from "@/lib/crm/hidden-leads";
 import { hasPermission } from "@/lib/permissions";
 import { isValidCronSecret } from "@/lib/cron-auth";
 
@@ -45,6 +46,8 @@ export interface TrashItem {
   /** ISO string — safe to pass across the server/client boundary. */
   deletedAt: string;
   daysLeft: number;
+  /** Hidden on purpose: stays here, never purged. */
+  kept?: boolean;
 }
 
 const RETENTION_DAYS = 30;
@@ -93,6 +96,7 @@ export async function getTrash(): Promise<{
       }),
     ]);
 
+    const keep = await hiddenToKeep(leads.map((l) => l.id));
     const now = Date.now();
     const ms = 1000 * 60 * 60 * 24;
 
@@ -103,6 +107,7 @@ export async function getTrash(): Promise<{
         return {
           id: l.id,
           type: "lead",
+          kept: keep.has(l.id),
           title: l.title,
           subtitle: `${l.contact.firstName} ${l.contact.lastName}`.trim(),
           deletedAt: deletedAt.toISOString(),
@@ -146,6 +151,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  *    Quote's and SalesQuotation's are optional and so SET NULL: deleting the
  *    lead would silently detach the quote rather than fail, so this check is
  *    the only thing keeping a quote linked to its enquiry.
+ *  - Hidden on purpose (hidden-leads.ts): kept in trash for good.
  *  - Pure child data with a restricting FK (LeadAttribution,
  *    LeadFirstResponse): deleted explicitly, in the same transaction as the
  *    lead, so a failed lead delete rolls them back.
@@ -191,7 +197,13 @@ export async function purgeOldTrash(): Promise<{
     },
   });
   const newlyKept: string[] = [];
+  // Read before anything is deleted: if this fails, nothing is purged.
+  const keep = await hiddenToKeep(oldLeads.map((l) => l.id));
   for (const lead of oldLeads) {
+    if (keep.has(lead.id)) {
+      skipped++;
+      continue;
+    }
     if (lead.deal || lead.quotes.length > 0 || lead.salesQuotations.length > 0) {
       skipped++;
       // Crossed the cutoff within the last day → first run to see it.

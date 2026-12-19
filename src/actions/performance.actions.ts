@@ -107,6 +107,7 @@ export async function getTeamPerformance(params?: {
       // periods and skew the conversion rate.
       prisma.lead.findMany({
         where: {
+          deletedAt: null,
           status: "WON",
           ...(dateFilter ? { createdAt: dateFilter } : {}),
         },
@@ -119,6 +120,7 @@ export async function getTeamPerformance(params?: {
       prisma.lead.groupBy({
         by: ["assignedToId"],
         where: {
+          deletedAt: null,
           assignedToId: { not: null },
           ...(dateFilter ? { createdAt: dateFilter } : {}),
         },
@@ -393,6 +395,7 @@ export async function getLeaderboard(params?: {
       // Sum estimated value of WON leads per assignee
       const wonLeads = await prisma.lead.findMany({
         where: {
+          deletedAt: null,
           status: "WON",
           updatedAt: { gte: startDate, lte: now },
         },
@@ -427,6 +430,7 @@ export async function getLeaderboard(params?: {
       // leads: count of WON leads
       const wonLeads = await prisma.lead.findMany({
         where: {
+          deletedAt: null,
           status: "WON",
           updatedAt: { gte: startDate, lte: now },
         },
@@ -508,6 +512,7 @@ export async function getIndividualMetrics(
     // Leads assigned and converted
     const leadsAssigned = await prisma.lead.count({
       where: {
+        deletedAt: null,
         assignedToId: userId,
         ...(dateFilter ? { createdAt: dateFilter } : {}),
       },
@@ -518,6 +523,7 @@ export async function getIndividualMetrics(
     // above so numerator and denominator cover the same lead cohort.
     const leadsConverted = await prisma.lead.count({
       where: {
+        deletedAt: null,
         assignedToId: userId,
         status: "WON",
         ...(dateFilter ? { createdAt: dateFilter } : {}),
@@ -540,6 +546,7 @@ export async function getIndividualMetrics(
     // Approximated by average time from creation to updatedAt for leads that have been actioned
     const actionedLeads = await prisma.lead.findMany({
       where: {
+        deletedAt: null,
         assignedToId: userId,
         status: { not: "NEW" },
         ...(dateFilter ? { createdAt: dateFilter } : {}),

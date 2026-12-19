@@ -72,6 +72,7 @@ export async function GET(request: Request) {
       where: {
         wonDate: null,
         lostDate: null,
+        lead: { deletedAt: null },
       },
       select: { id: true },
       orderBy: { aiScoredAt: { sort: "asc", nulls: "first" } },

@@ -49,7 +49,7 @@ export async function resolveAutoMetrics(employeeId: string, role: KraRole, peri
 
     // Open pipeline value (deals assigned to rep, not in a won/lost stage).
     const pipe = await safe(
-      () => prisma.deal.aggregate({ where: { assignedToId: employeeId, stage: { isWonStage: false, isLostStage: false } }, _sum: { value: true } }),
+      () => prisma.deal.aggregate({ where: { assignedToId: employeeId, lead: { deletedAt: null }, stage: { isWonStage: false, isLostStage: false } }, _sum: { value: true } }),
       null as null | { _sum: { value: unknown } },
     );
     m.pipeline_value = pipe?._sum.value != null ? Number(pipe._sum.value) : 0;

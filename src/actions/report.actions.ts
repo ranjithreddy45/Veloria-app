@@ -511,7 +511,7 @@ export async function getPipelineReport(range: DateRange = "12m") {
 
     const [deals, stages, leads] = await Promise.all([
       prisma.deal.findMany({
-        where: { createdAt: { gte: start, lte: end } },
+        where: { lead: { deletedAt: null }, createdAt: { gte: start, lte: end } },
         select: {
           value: true,
           stage: { select: { name: true, color: true, isWonStage: true, isLostStage: true } },
@@ -522,7 +522,7 @@ export async function getPipelineReport(range: DateRange = "12m") {
         select: { name: true, color: true },
       }),
       prisma.lead.findMany({
-        where: { createdAt: { gte: start, lte: end } },
+        where: { deletedAt: null, createdAt: { gte: start, lte: end } },
         select: { source: true, status: true },
       }),
     ]);

@@ -162,7 +162,7 @@ export async function getSalesFollowupAlerts(params: { employeeIds?: string[] | 
     }),
     // Today's scheduled quote follow-ups (Lead.followUpDate)
     prisma.lead.findMany({
-      where: { followUpDate: { gte: now, lte: endToday }, status: { notIn: ["WON", "LOST"] }, ...(empIds ? { assignedToId: { in: empIds } } : {}) },
+      where: { deletedAt: null, followUpDate: { gte: now, lte: endToday }, status: { notIn: ["WON", "LOST"] }, ...(empIds ? { assignedToId: { in: empIds } } : {}) },
       select: { id: true, followUpDate: true, contact: { select: { firstName: true, lastName: true } }, assignedTo: { select: { name: true } } },
       orderBy: { followUpDate: "asc" }, take: 200,
     }),
@@ -196,7 +196,7 @@ export async function getSalesLostAnalysis(params: Params): Promise<Result<unkno
   const empIds = params.employeeIds?.length ? params.employeeIds : null;
 
   const lostLeads = await prisma.lead.findMany({
-    where: { status: "LOST", updatedAt: inRange, ...(empIds ? { assignedToId: { in: empIds } } : {}) },
+    where: { deletedAt: null, status: "LOST", updatedAt: inRange, ...(empIds ? { assignedToId: { in: empIds } } : {}) },
     select: { id: true, lostReason: true, estimatedValue: true, eventType: true, contact: { select: { firstName: true, lastName: true } }, assignedTo: { select: { name: true } }, updatedAt: true },
     orderBy: { updatedAt: "desc" }, take: 500,
   });

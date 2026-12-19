@@ -154,6 +154,7 @@ async function detectLeadVolumeChanges(): Promise<DetectedAnomaly[]> {
 
     const currentWeekLeads = await prisma.lead.count({
       where: {
+        deletedAt: null,
         createdAt: { gte: thisWeekStart, lte: now },
       },
     });
@@ -166,6 +167,7 @@ async function detectLeadVolumeChanges(): Promise<DetectedAnomaly[]> {
 
       const count = await prisma.lead.count({
         where: {
+          deletedAt: null,
           createdAt: { gte: weekStart, lt: weekEnd },
         },
       });
@@ -343,6 +345,7 @@ async function detectConversionRateDrops(): Promise<DetectedAnomaly[]> {
 
     const currentMonthLeads = await prisma.lead.count({
       where: {
+        deletedAt: null,
         createdAt: { gte: thisMonthStart, lte: thisMonthEnd },
       },
     });
@@ -362,7 +365,7 @@ async function detectConversionRateDrops(): Promise<DetectedAnomaly[]> {
       const mEnd = endOfMonth(m);
 
       const leads = await prisma.lead.count({
-        where: { createdAt: { gte: mStart, lte: mEnd } },
+        where: { deletedAt: null, createdAt: { gte: mStart, lte: mEnd } },
       });
 
       const dealsWon = await prisma.deal.count({

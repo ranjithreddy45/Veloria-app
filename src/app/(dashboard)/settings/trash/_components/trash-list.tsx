@@ -103,12 +103,12 @@ export function TrashList({ items }: TrashListProps) {
                 </p>
                 <p
                   className={
-                    item.daysLeft <= 3
+                    !item.kept && item.daysLeft <= 3
                       ? "text-meta font-medium text-destructive"
                       : "text-meta text-muted-foreground/70"
                   }
                 >
-                  {item.daysLeft} day{item.daysLeft === 1 ? "" : "s"} left
+                  {item.kept ? "Hidden, kept" : `${item.daysLeft} day${item.daysLeft === 1 ? "" : "s"} left`}
                 </p>
               </div>
 

@@ -1,5 +1,6 @@
 "use server";
 
+import { HIDDEN_ACTION } from "@/lib/crm/hidden-leads";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
@@ -36,6 +37,8 @@ export async function getActivityLogs(params?: {
   userId?: string;
   page?: number;
   limit?: number;
+  /** The dashboard's short feed: one bulk hide must not fill it. The full log shows every row. */
+  skipBulkHides?: boolean;
 }) {
   try {
     const session = await auth();
@@ -66,6 +69,7 @@ export async function getActivityLogs(params?: {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const where: any = {};
     if (params?.entityType) where.entityType = params.entityType;
+    if (params?.skipBulkHides) where.action = { not: HIDDEN_ACTION };
     if (params?.userId) {
       if (!canQueryAnyUser && params.userId !== selfId) {
         return { success: false as const, error: "Forbidden" };

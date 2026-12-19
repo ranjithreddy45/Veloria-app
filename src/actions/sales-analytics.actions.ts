@@ -84,7 +84,7 @@ export async function getSalesExecutives(): Promise<Result<{ id: string; name: s
 
   const [byRole, leadOwners, bookingOwners] = await Promise.all([
     prisma.user.findMany({ where: { role: { in: ["SALES_EXEC", "SALES_HEAD"] }, isActive: true }, select: { id: true, name: true } }),
-    prisma.lead.findMany({ where: { assignedToId: { not: null } }, distinct: ["assignedToId"], select: { assignedTo: { select: { id: true, name: true } } } }),
+    prisma.lead.findMany({ where: { deletedAt: null, assignedToId: { not: null } }, distinct: ["assignedToId"], select: { assignedTo: { select: { id: true, name: true } } } }),
     prisma.booking.findMany({ distinct: ["createdById"], select: { createdBy: { select: { id: true, name: true } } } }),
   ]);
 
@@ -116,14 +116,14 @@ export async function getSalesAnalytics(params: SalesRangeParams): Promise<Resul
   const prevMonthRange = range.key === "month" ? resolveBdRange("month", null, null, new Date(range.start.getTime() - 1)) : null;
 
   const [leads, siteVisits, quotes, payLinks, payments, confirmed, lostBookings, lostLeads, velos, lastMonthAgg, enquiriesCreated] = await Promise.all([
-    prisma.lead.findMany({ where: { createdAt: inRange, ...(empIds ? { assignedToId: { in: empIds } } : {}) }, select: { source: true, status: true, assignedToId: true, createdById: true } }),
+    prisma.lead.findMany({ where: { deletedAt: null, createdAt: inRange, ...(empIds ? { assignedToId: { in: empIds } } : {}) }, select: { source: true, status: true, assignedToId: true, createdById: true } }),
     prisma.siteVisitBooking.findMany({ where: { status: "COMPLETED", completedAt: inRange, ...(empIds ? { assignedToId: { in: empIds } } : {}) }, select: { assignedToId: true } }),
     prisma.salesQuotation.findMany({ where: { status: "SENT", sentAt: inRange, ...(empIds ? { sentById: { in: empIds } } : {}) }, select: { sentById: true, createdById: true } }),
     prisma.quoteShareLink.findMany({ where: { paymentLinkUrl: { not: null }, createdAt: inRange, ...(empIds ? { createdById: { in: empIds } } : {}) }, select: { createdById: true } }),
     prisma.payment.findMany({ where: { status: "COMPLETED", paidAt: inRange }, select: { amount: true, invoice: { select: { createdById: true, bookingId: true, booking: { select: { createdById: true } } } } } }),
     prisma.booking.findMany({ where: { status: "CONFIRMED", createdAt: inRange, ...(empIds ? { createdById: { in: empIds } } : {}) }, select: { id: true, contactId: true, createdById: true, createdAt: true, totalAmount: true, decorCharges: true, otherServices: true } }),
     prisma.booking.findMany({ where: { status: "CANCELLED", updatedAt: inRange, ...(empIds ? { createdById: { in: empIds } } : {}) }, select: { createdById: true, totalAmount: true } }),
-    prisma.lead.findMany({ where: { status: "LOST", updatedAt: inRange, ...(empIds ? { assignedToId: { in: empIds } } : {}) }, select: { lostReason: true, estimatedValue: true } }),
+    prisma.lead.findMany({ where: { deletedAt: null, status: "LOST", updatedAt: inRange, ...(empIds ? { assignedToId: { in: empIds } } : {}) }, select: { lostReason: true, estimatedValue: true } }),
     prisma.velosLedger.findMany({ where: { awardedAt: inRange, ...(empIds ? { userId: { in: empIds } } : {}) }, select: { userId: true, points: true } }),
     prevMonthRange
       ? prisma.booking.aggregate({ where: { status: "CONFIRMED", createdAt: { gte: prevMonthRange.start, lte: prevMonthRange.end }, ...(empIds ? { createdById: { in: empIds } } : {}) }, _sum: { totalAmount: true } })

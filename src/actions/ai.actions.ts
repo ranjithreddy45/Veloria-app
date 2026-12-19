@@ -113,6 +113,7 @@ export async function aiScoreAllLeads() {
     // leads a Customer Relationship Manager may see ({} for other roles).
     const scope = await venueScopeFor(session.user);
     const openLeads: Prisma.LeadWhereInput = {
+      deletedAt: null,
       status: {
         notIn: ["WON", "LOST"],
       },
@@ -253,6 +254,7 @@ export async function aiScoreAllDeals() {
       where: {
         wonDate: null,
         lostDate: null,
+        lead: { deletedAt: null },
       },
       select: { id: true },
     });
