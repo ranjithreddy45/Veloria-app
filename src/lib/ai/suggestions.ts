@@ -423,6 +423,7 @@ async function generateContactSuggestions(
     where: { id: contactId },
     include: {
       leads: {
+        where: { deletedAt: null },
         include: {
           deal: {
             include: { stage: true },
@@ -698,6 +699,7 @@ Created: ${new Date(deal.createdAt).toLocaleDateString("en-IN")}`;
         where: { id: entityId },
         include: {
           leads: {
+            where: { deletedAt: null },
             select: { title: true, status: true, estimatedValue: true },
             take: 5,
             orderBy: { createdAt: "desc" },

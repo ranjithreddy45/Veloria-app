@@ -46,7 +46,7 @@ export async function getMyWorkqueue(): Promise<WorkqueueData | null> {
         orderBy: [{ dueDate: "asc" }, { priority: "desc" }],
         take: 100,
       }),
-      prisma.lead.count({ where: { assignedToId: userId } }),
+      prisma.lead.count({ where: { deletedAt: null, assignedToId: userId } }),
       prisma.booking.count({ where: { createdById: userId } }),
     ]);
   } catch (err) {

@@ -180,7 +180,7 @@ export async function getContact360Timeline(
       // 5. Leads + Deals
       !types || types.has("lead") || types.has("deal")
         ? prisma.lead.findMany({
-            where: { contactId, ...leadScope },
+            where: { contactId, deletedAt: null, ...leadScope },
             orderBy: { createdAt: "desc" },
             include: {
               deal: {

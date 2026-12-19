@@ -16,6 +16,7 @@ const { db } = vi.hoisted(() => {
       contact: table(),
       leadAttribution: table(),
       leadFirstResponse: table(),
+      activityLog: table(),
       $transaction: vi.fn(),
     },
   };
@@ -42,6 +43,7 @@ let infoSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   vi.clearAllMocks();
   db.contact.findMany.mockResolvedValue([]);
+  db.activityLog.findMany.mockResolvedValue([]);
   // Each builder returns a tagged "operation" so the batch can be inspected.
   db.leadAttribution.deleteMany.mockImplementation((args) => ({ op: "attribution", args }));
   db.leadFirstResponse.deleteMany.mockImplementation((args) => ({ op: "firstResponse", args }));
@@ -59,6 +61,24 @@ afterEach(() => {
 });
 
 describe("purgeOldTrash — leads", () => {
+  it("never erases a lead that was hidden to be kept", async () => {
+    db.lead.findMany.mockResolvedValue([trashedLead("hidden"), trashedLead("binned")]);
+    db.activityLog.findMany.mockResolvedValue([{ entityId: "hidden" }]);
+
+    expect(await purgeOldTrash()).toEqual({ leadsPurged: 1, contactsPurged: 0, skipped: 1 });
+    expect(db.activityLog.findMany.mock.calls[0][0].where).toEqual({ action: "hidden", entityType: "Lead", entityId: { in: ["hidden", "binned"] } });
+    expect(db.lead.deleteMany).toHaveBeenCalledTimes(1);
+    expect(db.lead.deleteMany.mock.calls[0][0].where.id).toBe("binned");
+  });
+
+  it("erases nothing when it cannot tell which leads are to be kept", async () => {
+    db.lead.findMany.mockResolvedValue([trashedLead("a")]);
+    db.activityLog.findMany.mockRejectedValue(new Error("db down"));
+
+    await expect(purgeOldTrash()).rejects.toThrow("db down");
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
   it("deletes attribution + first response, then the lead, in one transaction", async () => {
     db.lead.findMany.mockResolvedValue([trashedLead("lead_1")]);
 

@@ -34,7 +34,7 @@ export async function getOnboardingProgress(): Promise<OnboardingProgress | null
   if (!session?.user?.id) return null;
 
   const [leads, quotesSent, bookings, payments, teamUsers] = await Promise.all([
-    prisma.lead.count(),
+    prisma.lead.count({ where: { deletedAt: null } }),
     prisma.salesQuotation.count({ where: { status: { in: ["SENT", "APPROVED"] } } }),
     prisma.booking.count({ where: { status: { in: ["CONFIRMED", "IN_PROGRESS", "COMPLETED"] } } }),
     prisma.payment.count({ where: { status: "COMPLETED" } }),

@@ -440,7 +440,7 @@ function requirePermission(ctx: ToolContext | undefined, perm: Permission): stri
 async function getLeadsData(args: Record<string, unknown>): Promise<string> {
   const dateRange = getDateRange(args.dateRange as string | undefined);
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = { deletedAt: null };
   if (args.status) where.status = args.status;
   if (args.source) where.source = args.source;
   if (dateRange) where.createdAt = dateRange;
@@ -471,7 +471,7 @@ async function getLeadsData(args: Record<string, unknown>): Promise<string> {
 async function getDealsData(args: Record<string, unknown>): Promise<string> {
   const dateRange = getDateRange(args.dateRange as string | undefined);
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = { lead: { deletedAt: null } };
   if (args.stage) {
     where.stage = { name: { contains: args.stage as string, mode: "insensitive" } };
   }
@@ -683,7 +683,7 @@ async function searchContacts(args: Record<string, unknown>): Promise<string> {
       ],
     },
     include: {
-      _count: { select: { leads: true } },
+      _count: { select: { leads: { where: { deletedAt: null } } } },
     },
     take: 15,
   });
@@ -710,7 +710,7 @@ async function draftEmail(args: Record<string, unknown>): Promise<string> {
   const contact = await prisma.contact.findUnique({
     where: { id: contactId },
     include: {
-      leads: { orderBy: { createdAt: "desc" }, take: 1 },
+      leads: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 1 },
       bookings: { orderBy: { createdAt: "desc" }, take: 1, include: { venue: { select: { name: true } } } },
     },
   });
@@ -881,8 +881,8 @@ async function getEntityDetail(
       const c = await prisma.contact.findUnique({
         where: { id: entityId },
         include: {
-          _count: { select: { leads: true, bookings: true } },
-          leads: { orderBy: { createdAt: "desc" }, take: 3, select: { title: true, status: true } },
+          _count: { select: { leads: { where: { deletedAt: null } }, bookings: true } },
+          leads: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 3, select: { title: true, status: true } },
         },
       });
       if (!c) return JSON.stringify({ error: "Contact not found." });

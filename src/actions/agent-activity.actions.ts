@@ -58,7 +58,7 @@ export async function getAgentActivity(params?: {
         const communicationWhere: Record<string, unknown> = { createdById: agent.id };
         if (hasDateFilter) communicationWhere.createdAt = dateFilter;
 
-        const leadWhere: Record<string, unknown> = { assignedToId: agent.id };
+        const leadWhere: Record<string, unknown> = { deletedAt: null, assignedToId: agent.id };
         if (hasDateFilter) leadWhere.createdAt = dateFilter;
 
         const taskWhere: Record<string, unknown> = {

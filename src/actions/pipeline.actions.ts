@@ -38,10 +38,12 @@ async function pipelineTeamScope(
   // CRM venue scope: a venue-scoped user's board is their venues' deals (and
   // their own), never a sales team's and never the whole company's.
   const scope = await venueScopeFor(user);
-  if (scope.scoped) return { team: null, dealWhere: dealScopeWhere(scope) };
+  // A hidden or trashed lead takes its deal off the board with it.
+  const live: Prisma.DealWhereInput = { lead: { deletedAt: null } };
+  if (scope.scoped) return { team: null, dealWhere: { AND: [live, dealScopeWhere(scope)] } };
   const team = resolveTeamView(await leadViewer(user), requested);
-  if (!team) return { team: null, dealWhere: {} };
-  return { team, dealWhere: { lead: { salesTeam: team === UNSORTED ? null : team } } };
+  if (!team) return { team: null, dealWhere: live };
+  return { team, dealWhere: { lead: { deletedAt: null, salesTeam: team === UNSORTED ? null : team } } };
 }
 
 // ============================================================

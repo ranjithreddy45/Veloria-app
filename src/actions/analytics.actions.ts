@@ -457,7 +457,7 @@ export async function getMonthOverMonth() {
           where: { createdAt: { gte: monthStart, lte: monthEnd } },
         }),
         prisma.lead.count({
-          where: { createdAt: { gte: monthStart, lte: monthEnd } },
+          where: { deletedAt: null, createdAt: { gte: monthStart, lte: monthEnd } },
         }),
       ]);
 

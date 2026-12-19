@@ -35,7 +35,7 @@ function initials(name?: string | null) {
 export function ActivityFeed() {
   const { data, isLoading, isError } = useQuery({
     queryKey: ["dashboard", "activity-feed"],
-    queryFn: () => getActivityLogs({ limit: 8 }),
+    queryFn: () => getActivityLogs({ limit: 8, skipBulkHides: true }),
     // Poll at a relaxed cadence to keep the feed feeling live without piling
     // redundant load onto the DB when many staff have the dashboard open.
     // Don't also refetch on every window focus — the interval already covers it.
