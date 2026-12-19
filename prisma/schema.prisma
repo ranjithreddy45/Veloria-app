@@ -877,6 +877,8 @@ model LeadRules {
   minGuests     Int      @default(50)
   /// Head of Sales: the person accountable for the team's target. Plain ref.
   salesHeadId   String?
+  /// Counts the leads shared out between the default lead owners, so they take turns.
+  defaultOwnerTurn Int   @default(0)
   updatedById   String?
   updatedAt     DateTime @default(now()) @updatedAt
 }

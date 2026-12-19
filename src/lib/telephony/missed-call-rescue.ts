@@ -377,9 +377,10 @@ export async function handleMissedCallRescue(
     // so there is nothing to report as failed.
     if (!whatsappSent && !answered && failReason !== CALLER_UNKNOWN_REASON) {
       // Surface a rescued ring whose auto-message didn't land so a human
-      // can step in. runSpeedToLead also notifies; this targets the system
-      // actor as a backstop when there is no assignee.
-      const target = (await getDefaultLeadOwnerId()) || (await getSystemUserId());
+      // can step in: the person who was given the lead, or the system actor
+      // when nobody was.
+      const owner = await prisma.lead.findUnique({ where: { id: leadId }, select: { assignedToId: true } });
+      const target = owner?.assignedToId || (await getSystemUserId());
       if (target) {
         notify({
           userId: target,
