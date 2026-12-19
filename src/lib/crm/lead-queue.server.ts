@@ -10,7 +10,7 @@ import { shortHallName } from "@/lib/crm/lead-hall";
 import { loadLeadRules } from "@/lib/crm/lead-rules.server";
 import type { LeadRuleSet } from "@/lib/crm/lead-rules";
 import { OWN_SHOW_AROUND } from "@/lib/crm/visit-task";
-import { monthAgainstTarget } from "@/lib/crm/sales-targets.server";
+import { loadSalesHead, monthAgainstTarget } from "@/lib/crm/sales-targets.server";
 import { groupLeads, NO_MONTH, sumMonth, teamNumbers, type TeamNumbers, type TeamRow, type TeamTarget } from "@/lib/crm/lead-team";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
 import { campaignLabel } from "@/lib/crm/campaign-label";
@@ -300,6 +300,8 @@ export interface LeadTeam {
   /** This month's bookings against target: everyone's for a manager, your own otherwise. */
   month: TeamTarget;
   rows: TeamRow[];
+  /** By person only: the Head of Sales, who leads the list with the team's numbers. */
+  head: { id: string; name: string } | null;
 }
 
 export interface LeadQueueData {
@@ -339,7 +341,7 @@ async function loadTeam(viewer: LeadViewer, all: Placed[], p: LeadQueueParams, e
   const base = all.filter((l) => passes(l, p, "owner", "status", "show"));
   const numbers = (leads: Placed[]) => teamNumbers(leads.map((l) => ({ ...l, views: l.q.views })));
   const by = everyone ? p.by : null;
-  const month = await monthAgainstTarget(everyone ? null : viewer.id, now);
+  const [month, head] = await Promise.all([monthAgainstTarget(everyone ? null : viewer.id, now), by === "person" ? loadSalesHead() : null]);
 
   let rows: TeamRow[] = [];
   if (by === "person") {
@@ -372,7 +374,7 @@ async function loadTeam(viewer: LeadViewer, all: Placed[], p: LeadQueueParams, e
   }
   const last = (r: TeamRow) => (r.key === NO_OWNER || r.key === NO_HALL || r.key === OUTSIDE_HALL ? 1 : 0);
   rows.sort((a, b) => last(a) - last(b) || b.numbers.leads - a.numbers.leads || a.label.localeCompare(b.label));
-  return { by, total: numbers(base), month: everyone ? sumMonth(month.values()) : (month.get(viewer.id) ?? NO_MONTH), rows };
+  return { by, total: numbers(base), month: everyone ? sumMonth(month.values()) : (month.get(viewer.id) ?? NO_MONTH), rows, head };
 }
 
 export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, now: Date = new Date()): Promise<LeadQueueData> {

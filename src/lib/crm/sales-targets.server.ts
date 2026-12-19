@@ -74,13 +74,24 @@ export function typedAmount(
   return t.year === year && t.month === month && t.achieved !== null ? Number(t.achieved) : null;
 }
 
+/**
+ * The Head of Sales. The whole team's target is theirs: they make it when the
+ * team does and miss it when the team does. Null = nobody chosen, or they left.
+ */
+export async function loadSalesHead(): Promise<{ id: string; name: string } | null> {
+  const rules = await prisma.leadRules.findUnique({ where: { id: "default" }, select: { salesHeadId: true } });
+  if (!rules?.salesHeadId) return null;
+  const u = await prisma.user.findUnique({ where: { id: rules.salesHeadId }, select: { id: true, name: true, email: true, isActive: true } });
+  return u?.isActive ? { id: u.id, name: u.name ?? u.email ?? "Unnamed" } : null;
+}
+
 export interface TargetBoard {
   /** "December" */
   month: string;
   /** The team's plan for a manager, the viewer's own for a salesperson. */
   plan: TargetPlan;
   team: boolean;
-  /** Head of Sales, accountable for the team's plan. */
+  /** Head of Sales: the team's plan is theirs, so they lead the list with it. */
   head: { name: string; isViewer: boolean } | null;
   bookings: { count: number; each: number } | null;
   /** Everyone with a target, furthest behind first. */
@@ -111,28 +122,28 @@ export async function loadTargetBoard(viewer: { id: string; role: string }, now:
         return p ? [{ id, plan: p }] : [];
       })
     : [];
-  const [won, rules] = await Promise.all([
+  const [won, head] = await Promise.all([
     prisma.lead.aggregate({
       where: { deletedAt: null, status: "WON", wonAt: { gte: start, lt: end }, bookingValue: { gt: 0 } },
       _count: { _all: true },
       _sum: { bookingValue: true },
     }),
-    team ? prisma.leadRules.findUnique({ where: { id: "default" }, select: { salesHeadId: true } }) : null,
+    team ? loadSalesHead() : null,
   ]);
-  const headId = rules?.salesHeadId ?? null;
   const users = team
     ? await prisma.user.findMany({
-        where: { id: { in: [...rows.map((r) => r.id), ...(headId ? [headId] : [])] } },
-        select: { id: true, name: true, email: true, isActive: true },
+        where: { id: { in: rows.map((r) => r.id) } },
+        select: { id: true, name: true, email: true },
       })
     : [];
   const named = new Map(users.map((u) => [u.id, u]));
-  const nameOf = (id: string) => named.get(id)?.name ?? named.get(id)?.email ?? "Unknown";
+  // The Head of Sales's own bookings, if they have a target of their own, are one part of the team's.
+  const nameOf = (id: string) => `${named.get(id)?.name ?? named.get(id)?.email ?? "Unknown"}${id === head?.id ? " (own bookings)" : ""}`;
   return {
     month: new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "Asia/Kolkata" }).format(now),
     plan,
     team,
-    head: headId && named.get(headId)?.isActive ? { name: nameOf(headId), isViewer: headId === viewer.id } : null,
+    head: head && { name: head.name, isViewer: head.id === viewer.id },
     bookings: bookingsToGo(plan, { count: won._count._all, value: Number(won._sum.bookingValue ?? 0) }),
     people: rows
       .map((r) => ({ ...r, name: nameOf(r.id) }))
