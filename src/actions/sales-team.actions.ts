@@ -5,7 +5,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity-logger";
-import { canSeeAllLeads, resolveTeamView } from "@/lib/crm/lead-filters";
+import { managesLeads, resolveTeamView } from "@/lib/crm/lead-filters";
 import { leadViewer } from "@/lib/crm/lead-viewer";
 import { SALES_TEAMS, UNSORTED, isSalesTeam, salesTeamLabel } from "@/lib/crm/sales-team";
 import { TEAM_MEMBER_ROLES, ensureSalesTeams, sortUnsortedLeads } from "@/lib/crm/sales-team-db";
@@ -171,7 +171,7 @@ export async function getSalesTeamDashboard(input?: { team?: string; days?: numb
     if (viewer.venueIds) {
       return { success: true, data: { rows: [], canSwitch: false, viewerTeam: null, days: 30 } };
     }
-    const canSwitch = canSeeAllLeads(viewer.role);
+    const canSwitch = managesLeads(viewer.role);
     const only = resolveTeamView(viewer, input?.team);
     // A rep in no team has no team to report on.
     if (!canSwitch && !only) {

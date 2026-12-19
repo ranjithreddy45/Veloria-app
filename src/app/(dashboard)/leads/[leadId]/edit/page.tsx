@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { auth } from "@/../auth";
 import { leadFormOptions } from "@/lib/crm-venue-leads/pickers";
 import { getLead } from "@/actions/lead.actions";
@@ -25,6 +25,8 @@ export default async function EditLeadPage({ params }: EditLeadPageProps) {
   if (!leadResult.success || !leadResult.data) {
     notFound();
   }
+  // Not theirs to change: the lead page says whose it is.
+  if (!leadResult.mayChange) redirect(`/leads/${leadId}`);
 
   // Pickers. CRM venue scope: a Customer Relationship Manager is offered
   // only their venues' contacts and venues (plus this lead's own); every other

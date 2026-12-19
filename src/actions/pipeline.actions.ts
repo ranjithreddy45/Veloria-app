@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 
 import { guardLeadStatusChange } from "@/lib/crm/lead-status";
 import { recordLeadChange } from "@/lib/crm/lead-history";
-import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf } from "@/lib/crm/lost-reasons";
+import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf, reopenedLeadData } from "@/lib/crm/lost-reasons";
 import { stampsForStatus, WON_BOOKING_GAP } from "@/lib/marketing/lead-status-rules";
 import { wonBookingError, wonBookingLeadData, type WonBookingInput } from "@/lib/crm/won-booking";
 import { serialize } from "@/lib/utils";
@@ -495,7 +495,7 @@ export async function moveDeal(
 
     const deal = await prisma.deal.findUnique({
       where: { id: dealId },
-      select: { id: true, stageId: true, orderInStage: true, leadId: true, assignedToId: true, lead: { select: { assignedToId: true, status: true, leadQuality: true, lostReason: true } } },
+      select: { id: true, stageId: true, orderInStage: true, leadId: true, assignedToId: true, lead: { select: { assignedToId: true, status: true, leadQuality: true, qualityReason: true, lostReason: true } } },
     });
 
     // CRM venue scope: only their deals (no-op for other roles).
@@ -524,6 +524,8 @@ export async function moveDeal(
     if (closing && !lost) {
       return { success: false as const, error: LOST_REASON_NEEDED, needsLostReason: true as const };
     }
+
+    const reopened = deal.lead && !newStage.isLostStage ? reopenedLeadData(deal.lead) : {};
 
     // For an open-stage move we map stage position → lead status. Build the
     // ordered list of open stages so we can rank the target within it.
@@ -611,7 +613,9 @@ export async function moveDeal(
       } else if (newStage.isLostStage) {
         dealUpdate.lostDate = new Date();
         dealUpdate.wonDate = null;
-        if (lost) dealUpdate.lostReason = lost.label;
+        // A lead closed earlier already has its reason: the card shows that one.
+        const why = lost?.label ?? (isMovingStages ? deal.lead?.lostReason : null);
+        if (why) dealUpdate.lostReason = why;
       } else {
         // Moving to a regular stage - clear won/lost dates
         dealUpdate.wonDate = null;
@@ -651,18 +655,15 @@ export async function moveDeal(
             where: { id: deal.leadId },
             select: { bookedAt: true, leadQuality: true },
           });
-          if (
-            cur?.leadQuality &&
-            cur.leadQuality !== "QUALIFIED" &&
-            cur.leadQuality !== "UNREVIEWED"
-          ) {
+          const quality = reopened.leadQuality ?? cur?.leadQuality;
+          if (quality && quality !== "QUALIFIED" && quality !== "UNREVIEWED") {
             throw new Error(
               "LEAD_STATUS_BLOCKED:This lead is marked junk/duplicate. Change its Lead quality before marking it Won."
             );
           }
           await tx.lead.update({
             where: { id: deal.leadId },
-            data: await wonBookingLeadData(tx, deal.leadId, cur?.bookedAt ?? null, won),
+            data: { ...reopened, ...(await wonBookingLeadData(tx, deal.leadId, cur?.bookedAt ?? null, won)) },
           });
         }
         // Dragging a card is a status change like any other. Won without a
@@ -677,9 +678,9 @@ export async function moveDeal(
             ...guard.stamps,
             ...(lost
               ? lostLeadData(lost, deal.lead?.leadQuality)
-              : nextStatus !== "LOST" && deal.lead?.lostReason
-                ? { lostReason: null }
-                : {}),
+              : won // already written with the booking, which then set the quality to Qualified
+                ? {}
+                : reopened),
           },
         });
         await recordLeadChange(tx, {

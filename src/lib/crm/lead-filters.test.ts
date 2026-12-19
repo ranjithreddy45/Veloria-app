@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canViewLead, buildLeadListWhere, resolveTeamView } from "./lead-filters";
+import { canChangeLead, canViewLead, buildLeadListWhere, resolveTeamView } from "./lead-filters";
 
 // A manager (leads:assign) so scope is not silently downgraded to "mine".
 const MANAGER = { id: "u1", role: "SUPER_ADMIN" };
@@ -18,13 +18,15 @@ describe("buildLeadListWhere — shared by the leads list AND the CSV export", (
     expect(w.deletedAt).toBeNull();
   });
 
-  it("still confines a rep to their own book when they ask for everything", () => {
-    // The export previously re-implemented this guard by hand. Inheriting it
-    // means an own-book rep cannot CSV-download the whole company by editing a
-    // URL.
-    const r = buildLeadListWhere({ scope: "all" }, REP);
-    expect(r.scope).toBe("mine");
-    expect(r.where.assignedToId).toBe("u2");
+  it("shows a salesperson every lead when they ask, and opens on their own", () => {
+    const all = buildLeadListWhere({ scope: "all" }, REP);
+    expect(all).toMatchObject({ scope: "all", canViewAll: true, manages: false });
+    expect(all.where).not.toHaveProperty("assignedToId");
+    expect(buildLeadListWhere({}, REP)).toMatchObject({ scope: "mine", where: { assignedToId: "u2" } });
+  });
+
+  it("keeps someone who cannot read leads on their own book", () => {
+    expect(buildLeadListWhere({ scope: "all" }, { id: "v", role: "VENDOR" })).toMatchObject({ scope: "mine", canViewAll: false });
   });
 
   it("ignores junk instead of throwing at the database", () => {
@@ -82,18 +84,23 @@ describe("buildLeadListWhere — occasion", () => {
   });
 });
 
-describe("canViewLead — opening one lead by id (R1-4 / L18)", () => {
+describe("one lead by id: everyone opens any, but changes only their own", () => {
   const rep = { id: "rep-a", role: "SALES_EXEC" };
-  it("a sales exec cannot open another rep's lead, or an unassigned one", () => {
-    expect(canViewLead(rep, { assignedToId: "rep-b" })).toBe(false);
-    expect(canViewLead(rep, { assignedToId: null })).toBe(false);
+  it("a sales exec opens another rep's lead, or an unassigned one, without being able to change it", () => {
+    for (const lead of [{ assignedToId: "rep-b" }, { assignedToId: null }]) {
+      expect(canViewLead(rep, lead)).toBe(true);
+      expect(canChangeLead(rep, lead)).toBe(false);
+    }
+  });
+  it("someone who cannot read leads opens none", () => {
+    expect(canViewLead({ id: "v", role: "VENDOR" }, { assignedToId: "rep-b" })).toBe(false);
   });
   it("the assignee can", () => {
-    expect(canViewLead(rep, { assignedToId: "rep-a" })).toBe(true);
+    expect(canChangeLead(rep, { assignedToId: "rep-a" })).toBe(true);
   });
-  it("a sales head or admin can open any lead", () => {
-    expect(canViewLead({ id: "head", role: "SALES_HEAD" }, { assignedToId: "rep-b" })).toBe(true);
-    expect(canViewLead({ id: "admin", role: "ADMIN" }, { assignedToId: null })).toBe(true);
+  it("a sales head or admin can change any lead", () => {
+    expect(canChangeLead({ id: "head", role: "SALES_HEAD" }, { assignedToId: "rep-b" })).toBe(true);
+    expect(canChangeLead({ id: "admin", role: "ADMIN" }, { assignedToId: null })).toBe(true);
   });
 });
 
@@ -101,26 +108,26 @@ describe("sales teams — each team works its own CRM", () => {
   const WED_REP = { id: "w1", role: "SALES_EXEC", salesTeam: "WEDDING" };
   const HEAD = { id: "h1", role: "SALES_HEAD", salesTeam: "WEDDING" };
 
-  it("a rep in a team opens every lead of their team, and none of another team's", () => {
-    expect(canViewLead(WED_REP, { assignedToId: "w2", salesTeam: "WEDDING" })).toBe(true);
-    expect(canViewLead(WED_REP, { assignedToId: "c1", salesTeam: "CORPORATE" })).toBe(false);
-    expect(canViewLead(WED_REP, { assignedToId: null, salesTeam: null })).toBe(false);
+  it("a rep in a team changes every lead of their team, and none of another team's", () => {
+    expect(canChangeLead(WED_REP, { assignedToId: "w2", salesTeam: "WEDDING" })).toBe(true);
+    expect(canChangeLead(WED_REP, { assignedToId: "c1", salesTeam: "CORPORATE" })).toBe(false);
+    expect(canChangeLead(WED_REP, { assignedToId: null, salesTeam: null })).toBe(false);
     // Their own lead stays theirs even after it moves to another team.
-    expect(canViewLead(WED_REP, { assignedToId: "w1", salesTeam: "SOCIAL" })).toBe(true);
+    expect(canChangeLead(WED_REP, { assignedToId: "w1", salesTeam: "SOCIAL" })).toBe(true);
   });
 
   it("a rep in no team is not let into Unsorted leads through a null-equals-null match", () => {
-    expect(canViewLead({ id: "x", role: "SALES_EXEC", salesTeam: null }, { assignedToId: "y", salesTeam: null })).toBe(false);
+    expect(canChangeLead({ id: "x", role: "SALES_EXEC", salesTeam: null }, { assignedToId: "y", salesTeam: null })).toBe(false);
   });
 
-  it("defaults a team rep to the team scope, and holds them to it", () => {
+  it("defaults a team rep to the team scope", () => {
     expect(buildLeadListWhere({}, WED_REP)).toMatchObject({ scope: "team", viewerTeam: "WEDDING" });
     expect(buildLeadListWhere({}, WED_REP).where.salesTeam).toBe("WEDDING");
     expect(buildLeadListWhere({}, WED_REP).where.assignedToId).toBeUndefined();
-    // "all" and a team filter are manager views: downgraded / ignored.
+    // "All leads" is theirs to see; the team picker stays with managers.
     const r = buildLeadListWhere({ scope: "all", team: "CORPORATE" }, WED_REP);
-    expect(r.scope).toBe("team");
-    expect(r.where.salesTeam).toBe("WEDDING");
+    expect(r.scope).toBe("all");
+    expect(r.where).not.toHaveProperty("salesTeam");
     expect(r.teamFilter).toBeNull();
     // "My leads" still works for them.
     expect(buildLeadListWhere({ scope: "mine" }, WED_REP).where.assignedToId).toBe("w1");

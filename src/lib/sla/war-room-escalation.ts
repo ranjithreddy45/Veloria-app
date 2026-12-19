@@ -34,7 +34,6 @@ import type { SlaEscalationTier } from "@prisma/client";
 
 import { prisma } from "@/lib/prisma";
 import { notifyAwait } from "@/lib/notify";
-import { LEAD_SLA_MINUTES } from "@/lib/lead-pipeline";
 
 // ------------------------------------------------------------
 // Thresholds (minutes, relative to firstContactDue)
@@ -49,7 +48,10 @@ function envMinutes(key: string, fallback: number): number {
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
-/** Warn the rep this many minutes BEFORE firstContactDue. */
+/**
+ * Warn the rep this many minutes BEFORE firstContactDue. The job runs every 5
+ * minutes, so with a 5-minute target anything less would miss most leads.
+ */
 export const SLA_WARN_MINUTES = envMinutes("SLA_WARN_MINUTES", 5);
 
 /** Deep breach = this many minutes PAST firstContactDue → escalate to admins. */

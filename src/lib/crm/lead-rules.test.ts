@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LEAD_RULES as RULES, isGoodFit, leadRulesError, staleSince, type FlagInput } from "./lead-rules";
+import { DEFAULT_LEAD_RULES as RULES, isGoodFit, leadRulesError, sameRules, staleSince, type FlagInput } from "./lead-rules";
 
 const now = new Date("2026-12-19T06:00:00Z"); // 11:30 AM in India
 const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000);
@@ -45,4 +45,12 @@ describe("good fit", () => {
 it("refuses rules that make no sense", () => {
   expect(leadRulesError(RULES)).toBeNull();
   for (const bad of [{ staleNewHours: 0 }, { staleOpenDays: 1.5 }, { minGuests: NaN }, { byVenue: { v: -1 } }]) expect(leadRulesError({ ...RULES, ...bad })).toBeTruthy();
+});
+
+it("knows when nothing was changed", () => {
+  const a = { ...RULES, byVenue: { x: 100, y: 200 } };
+  expect(sameRules(a, { ...RULES, byVenue: { y: 200, x: 100 } })).toBe(true);
+  expect(sameRules(a, { ...RULES, byVenue: { x: 100 } })).toBe(false);
+  expect(sameRules(a, { ...RULES, byVenue: { x: 100, z: 200 } })).toBe(false);
+  expect(sameRules(a, { ...a, staleOpenDays: a.staleOpenDays + 1 })).toBe(false);
 });

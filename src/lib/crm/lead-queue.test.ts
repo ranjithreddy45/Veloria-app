@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { istAt } from "./follow-up-time";
-import { addWorkingMinutes, compareQueue, QUEUE_GROUPS, queueItem, responseClock, shortSpan, type QueueInput } from "./lead-queue";
+import { compareQueue, QUEUE_GROUPS, queueItem, responseClock, shortSpan, type QueueInput } from "./lead-queue";
+import { addWorkingMinutes, firstCallDue } from "./working-hours";
 
 const now = istAt("2026-12-23", 15, 0); // Wed 3 PM IST
 const H = 3_600_000;
@@ -87,9 +88,15 @@ describe("working hours and the timer", () => {
     expect(addWorkingMinutes(istAt("2026-12-23", 14, 0), 5)).toEqual(istAt("2026-12-23", 14, 5));
   });
   it("before opening, after closing, and across closing time", () => {
-    expect(addWorkingMinutes(istAt("2026-12-23", 3, 0), 5)).toEqual(istAt("2026-12-23", 9, 5));
-    expect(addWorkingMinutes(istAt("2026-12-23", 19, 0), 5)).toEqual(istAt("2026-12-24", 9, 5));
-    expect(addWorkingMinutes(istAt("2026-12-23", 18, 58), 5)).toEqual(istAt("2026-12-24", 9, 3));
+    expect(addWorkingMinutes(istAt("2026-12-23", 3, 0), 5)).toEqual(istAt("2026-12-23", 10, 35));
+    expect(addWorkingMinutes(istAt("2026-12-23", 19, 30), 5)).toEqual(istAt("2026-12-24", 10, 35));
+    expect(addWorkingMinutes(istAt("2026-12-23", 19, 28), 5)).toEqual(istAt("2026-12-24", 10, 33));
+  });
+  it("opens at 10:30, not before, and works Sundays", () => {
+    expect(addWorkingMinutes(istAt("2026-12-23", 10, 29), 5)).toEqual(istAt("2026-12-23", 10, 35));
+    expect(addWorkingMinutes(istAt("2026-12-23", 10, 30), 5)).toEqual(istAt("2026-12-23", 10, 35));
+    expect(firstCallDue(istAt("2026-12-20", 12, 0))).toEqual(istAt("2026-12-20", 12, 5)); // a Sunday
+    expect(firstCallDue(istAt("2026-12-19", 22, 0))).toEqual(istAt("2026-12-20", 10, 35));
   });
   it("reads right before, after and outside hours", () => {
     const created = istAt("2026-12-23", 14, 0);
@@ -97,7 +104,7 @@ describe("working hours and the timer", () => {
     expect(responseClock(created, due, istAt("2026-12-23", 14, 2))).toEqual({ text: "waiting 2 min, 3 min left", late: false });
     expect(responseClock(created, due, istAt("2026-12-23", 14, 14))).toEqual({ text: "waiting 14 min, late", late: true });
     const night = istAt("2026-12-22", 23, 0);
-    expect(responseClock(night, addWorkingMinutes(night, 5), istAt("2026-12-23", 1, 0)).text).toBe("by 9:05 AM (after hours)");
+    expect(responseClock(night, addWorkingMinutes(night, 5), istAt("2026-12-23", 1, 0)).text).toBe("by 10:35 AM (after hours)");
   });
   it("shortSpan", () => {
     expect([shortSpan(0), shortSpan(14 * 60_000), shortSpan(30 * H), shortSpan(72 * H)]).toEqual(["just now", "14 min", "30 h", "3 d"]);

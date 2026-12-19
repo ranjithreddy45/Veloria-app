@@ -211,8 +211,15 @@ export function GoodFitFlag({ lead }: { lead: LeadQueueRow }) {
 
 export const NOT_LOGGED = "No call, note or message has been logged on this lead yet";
 
+/** What this person may do to THIS lead: everyone sees every lead, but changes only their own. */
+function useRowPerms(lead: LeadQueueRow) {
+  const { canUpdate, canConvert, canDelete } = useLeadPerms();
+  const mine = lead.canChange;
+  return { canUpdate: mine && canUpdate, canConvert: mine && canConvert, canDelete: mine && canDelete };
+}
+
 export function SourceWithCaller({ lead }: { lead: LeadQueueRow }) {
-  const { canUpdate } = useLeadPerms();
+  const { canUpdate } = useRowPerms(lead);
   return (
     <>
       <LeadSourcePill source={lead.source} size="xs" />
@@ -223,7 +230,7 @@ export function SourceWithCaller({ lead }: { lead: LeadQueueRow }) {
 
 export function Owner({ lead }: { lead: LeadQueueRow }) {
   const o = lead.assignedTo;
-  if (!o) return <AssignOwnerPopover leadId={lead.id} />;
+  if (!o) return lead.canChange ? <AssignOwnerPopover leadId={lead.id} /> : <span className="text-detail text-muted-foreground">Unassigned</span>;
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5" title={o.name ?? undefined}>
       <DotAvatar seed={o.id} name={o.name} size="xs" />
@@ -250,7 +257,7 @@ const STATUSES = [
 /** Change the status from the row. The server's own checks still decide. */
 export function StatusPicker({ lead }: { lead: LeadQueueRow }) {
   const router = useRouter();
-  const { canUpdate } = useLeadPerms();
+  const { canUpdate } = useRowPerms(lead);
   const { shown, saving, change, dialogs } = useLeadStatusChange({
     leadId: lead.id,
     status: lead.status,
@@ -307,7 +314,7 @@ export function CallLink({ lead, children, className }: { lead: LeadQueueRow; ch
 /** Opens the after-call form for this lead. Undefined when it isn't theirs to fill in. */
 function useAskAfterCall(lead: LeadQueueRow): (() => void) | undefined {
   const open = useAfterCall();
-  const { canUpdate } = useLeadPerms();
+  const { canUpdate } = useRowPerms(lead);
   if (!open || !canUpdate || lead.status === "WON" || lead.status === "LOST") return undefined;
   return () => open({ id: lead.id, name: displayFor(lead).display.primary, status: lead.status });
 }
@@ -326,7 +333,7 @@ export function WhatsAppButton({ lead, className }: { lead: LeadQueueRow; classN
 }
 
 export function RowMenu({ lead }: { lead: LeadQueueRow }) {
-  const perms = useLeadPerms();
+  const perms = useRowPerms(lead);
   const router = useRouter();
   const ask = useAskAfterCall(lead);
   const [confirm, setConfirm] = React.useState(false);

@@ -27,7 +27,7 @@ vi.mock("@/../auth", () => ({ auth: vi.fn(async () => ({ user: { id: "u1", name:
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/permissions", () => ({ hasPermission: h.allowed }));
 vi.mock("@/lib/activity-logger", () => ({ logActivity: vi.fn() }));
-vi.mock("@/lib/crm/lead-viewer", () => ({ leadViewer: vi.fn(async () => ({})), canViewLeadAsync: h.canView }));
+vi.mock("@/lib/crm/lead-viewer", () => ({ leadViewer: vi.fn(async () => ({})), canViewLeadAsync: h.canView, canChangeLeadAsync: h.canView, NOT_YOUR_LEAD: "not yours" }));
 vi.mock("@/lib/crm/caller-welcome", () => ({ planCallerWelcome: h.plan }));
 vi.mock("@/lib/lead-capture", () => ({ sendWelcomeWhatsApp: h.send }));
 vi.mock("@/lib/lead-pipeline", () => ({ autoEnrollLeadIntoCadences: h.enrol }));

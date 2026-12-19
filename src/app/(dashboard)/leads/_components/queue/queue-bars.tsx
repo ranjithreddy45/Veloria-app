@@ -116,7 +116,7 @@ export function QuickFilters({ data, unassignedCount }: { data: LeadQueueData; u
   const show = sp.get("show");
   return (
     <div className={cn(STRIP, pending && "opacity-70")} role="group" aria-label="Quick filters">
-      {data.canViewAll && (unassignedCount > 0 || data.scope === "unassigned") && (
+      {data.manages && (unassignedCount > 0 || data.scope === "unassigned") && (
         <Chip
           label="Unassigned"
           count={unassignedCount}

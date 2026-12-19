@@ -17,7 +17,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity-logger";
-import { leadViewer, canViewLeadAsync } from "@/lib/crm/lead-viewer";
+import { canChangeLeadAsync, canViewLeadAsync, leadViewer, NOT_YOUR_LEAD } from "@/lib/crm/lead-viewer";
 import { isPhoneLead } from "@/lib/crm/call-lead";
 import { recordLeadChange } from "@/lib/crm/lead-history";
 import { welcomeGreetingName } from "@/lib/crm/greeting-name";
@@ -69,9 +69,8 @@ export async function markLeadCaller(leadId: string, type: CallerType): Promise<
         salesQuotations: { select: { id: true }, take: 1 },
       },
     });
-    if (!lead || !(await canViewLeadAsync(await leadViewer(gate.user), lead))) {
-      return { success: false, error: "Lead not found" };
-    }
+    if (!lead) return { success: false, error: "Lead not found" };
+    if (!(await canChangeLeadAsync(await leadViewer(gate.user), lead))) return { success: false, error: NOT_YOUR_LEAD };
     if (!isPhoneLead(lead.source)) return { success: false, error: "This lead did not come from a call" };
 
     const now = new Date();
@@ -236,9 +235,8 @@ export async function undoNotCustomer(leadId: string): Promise<{ success: true }
       where: { id: leadId, callerType: { in: [...NON_CUSTOMER_TYPES] } },
       include: { contact: { select: { phone: true } } },
     });
-    if (!lead || !(await canViewLeadAsync(await leadViewer(gate.user), lead))) {
-      return { success: false, error: "Lead not found" };
-    }
+    if (!lead) return { success: false, error: "Lead not found" };
+    if (!(await canChangeLeadAsync(await leadViewer(gate.user), lead))) return { success: false, error: NOT_YOUR_LEAD };
     const key = phoneKey(lead.contact.phone);
     const restoredStatus = lead.callerPrevStatus ?? "NEW";
     await prisma.$transaction(async (tx) => {

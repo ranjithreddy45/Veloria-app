@@ -222,7 +222,7 @@ export function LeadTable({
   onSelect: (ids: string[], on: boolean) => void;
 }) {
   const columns = LEAD_COLUMNS.filter((c) => visible.includes(c.id));
-  const ids = rows.map((r) => r.id);
+  const ids = rows.filter((r) => r.canChange).map((r) => r.id);
   const chosen = ids.filter((id) => selected.has(id)).length;
   const pinned = "sticky left-0 z-[1] bg-[var(--glass-fill)] backdrop-blur-md";
 
@@ -238,6 +238,7 @@ export function LeadTable({
                 <Checkbox
                   checked={chosen === 0 ? false : chosen === ids.length ? true : "indeterminate"}
                   onCheckedChange={(v) => onSelect(ids, v === true)}
+                  disabled={ids.length === 0}
                   aria-label="Select every lead on this page"
                 />
                 <SortHeader label="Lead" by="name" />
@@ -275,6 +276,7 @@ export function LeadTable({
                       <Checkbox
                         checked={selected.has(lead.id)}
                         onCheckedChange={(v) => onSelect([lead.id], v === true)}
+                        disabled={!lead.canChange}
                         aria-label={`Select ${display.primary}`}
                       />
                       <span className="hidden @[1380px]:block">

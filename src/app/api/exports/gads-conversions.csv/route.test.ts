@@ -112,6 +112,18 @@ describe("the file Google receives", () => {
     expect(body.endsWith("\n")).toBe(true);
   });
 
+  it("leaves out a lead closed as junk, and sends the same time again once it is reopened", async () => {
+    const row = { id: "lead-1", createdAt: new Date(NOW.getTime() - 9 * DAY), qualifiedAt: new Date(NOW.getTime() - 2 * DAY), wonAt: null, bookingValue: null, attribution: { gclid: "abc" } };
+    const lines = async (leadQuality: string) => {
+      db.lead.findMany.mockResolvedValue([{ ...row, leadQuality }]);
+      return (await (await GET(request(basic(USER, PASS)))).text()).trimEnd().split("\n").slice(2);
+    };
+    const before = await lines("UNREVIEWED");
+    expect(before).toHaveLength(1);
+    expect(await lines("DUPLICATE")).toEqual([]);
+    expect(await lines("UNREVIEWED")).toEqual(before);
+  });
+
   it("is still a valid file when nothing qualifies", async () => {
     const body = await (await GET(request(basic(USER, PASS)))).text();
     expect(body.trimEnd().split("\n")).toHaveLength(2);

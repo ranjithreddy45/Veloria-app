@@ -19,7 +19,7 @@ describe("search", () => {
   it("digits can also be part of an email", () => expect(JSON.stringify(leadSearchConditions("1990"))).toContain('"email":{"contains":"1990"'));
   it("finds the last four digits", () => expect(phones("3210").join()).toContain('"3210"'));
   it("a search can never widen who may see what", () => {
-    const r = buildLeadListWhere({ search: "asha", scope: "all" }, { id: "r1", role: "SALES_EXEC" });
+    const r = buildLeadListWhere({ search: "asha", scope: "mine" }, { id: "r1", role: "SALES_EXEC" });
     expect(r.where.assignedToId).toBe("r1");
     expect(r.where.OR).toBeUndefined();
   });

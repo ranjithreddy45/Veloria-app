@@ -11,8 +11,8 @@ import { isKnownLeadArea } from "@/lib/crm/custom-areas.server";
 import { ownerChangeError, newLeadOwnerError } from "@/lib/crm/owner-rule";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
-import { buildLeadListWhere, canSeeAllLeads, type LeadListFilters, type LeadScope } from "@/lib/crm/lead-filters";
-import { leadViewer, canViewLeadAsync } from "@/lib/crm/lead-viewer";
+import { buildLeadListWhere, managesLeads, type LeadListFilters, type LeadScope } from "@/lib/crm/lead-filters";
+import { canChangeLeadAsync, canViewLeadAsync, leadViewer, NOT_YOUR_LEAD } from "@/lib/crm/lead-viewer";
 import { venueScopeFor, leadScopeWhere, contactInScope } from "@/lib/crm-venue/scope";
 import { chooseLeadVenue } from "@/lib/crm-venue-leads/guards";
 import { isEnquirySource } from "@/lib/enquiry-source";
@@ -49,7 +49,7 @@ import { after } from "next/server";
 import { isSalesTeam, teamForEventType } from "@/lib/crm/sales-team";
 import { nextStepError } from "@/lib/crm/after-call";
 import { followUpStamp } from "@/lib/crm/lead-status";
-import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf } from "@/lib/crm/lost-reasons";
+import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf, reopenedLeadData } from "@/lib/crm/lost-reasons";
 import { assignedAtPatch, callerVia, recordLeadChange, tryRecordLeadChange, type LeadCallerVia } from "@/lib/crm/lead-history";
 import { isVenueScopedRole } from "@/lib/roles";
 // LeadStatus enum values matching Prisma schema
@@ -536,14 +536,15 @@ export async function getLead(id: string) {
     }
     // canViewLeadAsync = canViewLead for every role; CRM venue scope also
     // counts leads at their venue through a quotation / booking.
-    if (!(await canViewLeadAsync(await leadViewer(session.user), lead))) {
+    const viewer = await leadViewer(session.user);
+    if (!(await canViewLeadAsync(viewer, lead))) {
       return { success: false as const, error: "Lead not found" };
     }
 
     // Object-storage refs become URLs the browser can load; inline data-URLs
     // pass through untouched. The edit form echoes these back and the
     // sanitizer turns proxy URLs into refs again.
-    return { success: true as const, data: serialize({ ...lead, images: await resolveFileValues(lead.images) }) };
+    return { success: true as const, data: serialize({ ...lead, images: await resolveFileValues(lead.images) }), mayChange: await canChangeLeadAsync(viewer, lead) };
   } catch (error) {
     console.error("[GET_LEAD_ERROR]", error);
     return { success: false as const, error: "Failed to fetch lead" };
@@ -800,8 +801,8 @@ export async function updateLead(
     if (!existing) {
       return { success: false as const, error: "Lead not found" };
     }
-    if (!(await canViewLeadAsync(await leadViewer(session.user), existing))) {
-      return { success: false as const, error: "Lead not found" };
+    if (!(await canChangeLeadAsync(await leadViewer(session.user), existing))) {
+      return { success: false as const, error: NOT_YOUR_LEAD };
     }
 
     // CRM venue scope: full lead access, so a CRM may set the lead's venue to
@@ -1053,8 +1054,8 @@ export async function deleteLead(id: string) {
     if (!lead) {
       return { success: false as const, error: "Lead not found" };
     }
-    if (!(await canViewLeadAsync(await leadViewer(session.user), lead))) {
-      return { success: false as const, error: "Lead not found" };
+    if (!(await canChangeLeadAsync(await leadViewer(session.user), lead))) {
+      return { success: false as const, error: NOT_YOUR_LEAD };
     }
 
     if (lead.deal) {
@@ -1109,7 +1110,7 @@ export async function getUnassignedLeadsCount(): Promise<{ success: true; count:
   if (!hasPermission(session.user.role, "leads:read")) {
     return { success: false as const, error: "Insufficient permissions" };
   }
-  if (!canSeeAllLeads(session.user.role)) return { success: true as const, count: 0 };
+  if (!managesLeads(session.user.role)) return { success: true as const, count: 0 };
   const count = await prisma.lead.count({
     where: { deletedAt: null, assignedToId: null },
   });
@@ -1296,7 +1297,7 @@ async function syncPipelineDealForLead(
       // the terminal dates so pipeline metrics stop counting it as won/lost (audit fix).
       const entry = await entryStage();
       if (entry) {
-        await tx.deal.update({ where: { id: existingDeal.id }, data: { stageId: entry.id, wonDate: null, lostDate: null } });
+        await tx.deal.update({ where: { id: existingDeal.id }, data: { stageId: entry.id, wonDate: null, lostDate: null, lostReason: null } });
       }
     }
   }
@@ -1309,7 +1310,7 @@ async function syncPipelineDealForLead(
     if (stage && deal) {
       await tx.deal.update({
         where: { id: deal.id },
-        data: status === "WON" ? { stageId: stage.id, wonDate: new Date(), lostDate: null } : { stageId: stage.id, lostDate: new Date(), wonDate: null },
+        data: status === "WON" ? { stageId: stage.id, wonDate: new Date(), lostDate: null, lostReason: null } : { stageId: stage.id, lostDate: new Date(), wonDate: null },
       });
     }
   }
@@ -1406,8 +1407,8 @@ export async function updateLeadStatus(
     if (!existing) {
       return { success: false as const, error: "Lead not found" };
     }
-    if (!(await canViewLeadAsync(await leadViewer(session.user), existing))) {
-      return { success: false as const, error: "Lead not found" };
+    if (!(await canChangeLeadAsync(await leadViewer(session.user), existing))) {
+      return { success: false as const, error: NOT_YOUR_LEAD };
     }
 
     // The booking that comes with a Won, checked before anything else so a bad
@@ -1423,14 +1424,13 @@ export async function updateLeadStatus(
       return { success: false as const, error: "Assign an owner to this lead before marking it Won." };
     }
 
+    // Reopened or won: the reason it was lost is kept in the history, not on the lead.
+    const reopened = status !== "LOST" ? reopenedLeadData(existing) : {};
+
     // A booking is proof the lead was real, so a lead marked junk/duplicate can't
     // be Won without first re-reviewing its quality (marketing spec).
-    if (
-      status === "WON" &&
-      existing.leadQuality &&
-      existing.leadQuality !== "QUALIFIED" &&
-      existing.leadQuality !== "UNREVIEWED"
-    ) {
+    const quality = reopened.leadQuality ?? existing.leadQuality;
+    if (status === "WON" && quality && quality !== "QUALIFIED" && quality !== "UNREVIEWED") {
       return {
         success: false as const,
         error: "This lead is marked junk/duplicate. Change its Lead quality before marking it Won.",
@@ -1485,14 +1485,13 @@ export async function updateLeadStatus(
       qualifiedAt: existing.qualifiedAt,
       wonAt: existing.wonAt,
     });
-    const statusData: Prisma.LeadUncheckedUpdateInput = { status, score, ...stamps };
+    // The booking's own fields come after, so a Won lead ends up Qualified.
+    const statusData: Prisma.LeadUncheckedUpdateInput = { status, score, ...stamps, ...reopened };
     if (won) {
       Object.assign(statusData, await wonBookingLeadData(prisma, id, existing.bookedAt, won));
     }
     Object.assign(statusData, nextAt ? { followUpDate: nextAt } : followUpStamp(status, existing.followUpDate, new Date()));
     if (lost) Object.assign(statusData, lostLeadData(lost, existing.leadQuality));
-    // Reopened or won: the reason it was lost is kept in the history, not on the lead.
-    else if (status !== "LOST" && existing.lostReason) statusData.lostReason = null;
 
     // SCRM-001: a lead enters the Pipeline once it's Qualified (auto-create a deal), and
     // its Won/Lost / re-open state keeps the deal's stage in sync. Status change + deal
@@ -1592,8 +1591,8 @@ export async function convertLeadToDeal(leadId: string) {
     if (!existing) {
       return { success: false as const, error: "Lead not found" };
     }
-    if (!(await canViewLeadAsync(await leadViewer(session.user), existing))) {
-      return { success: false as const, error: "Lead not found" };
+    if (!(await canChangeLeadAsync(await leadViewer(session.user), existing))) {
+      return { success: false as const, error: NOT_YOUR_LEAD };
     }
 
     // Already converted — surface the existing deal, don't create a second one.
@@ -1633,10 +1632,12 @@ export async function convertLeadToDeal(leadId: string) {
         // The status right now, for the history row: the one above was read
         // before this transaction.
         const current = await tx.lead.findUnique({ where: { id: leadId }, select: { status: true } });
+        // Qualified is a working status, so it needs a next follow-up.
+        const next = followUpStamp(targetStatus, existing.followUpDate, new Date());
         const score = calculateLeadScore({
           estimatedValue: existing.estimatedValue ? Number(existing.estimatedValue) : null,
           eventDate: existing.eventDate,
-          followUpDate: existing.followUpDate,
+          followUpDate: next.followUpDate ?? existing.followUpDate,
           source: existing.source,
           guestCount: existing.guestCount,
           status: targetStatus,
@@ -1647,6 +1648,7 @@ export async function convertLeadToDeal(leadId: string) {
           data: {
             status: targetStatus,
             score,
+            ...next,
             ...stampsForStatus(targetStatus, {
               qualifiedAt: existing.qualifiedAt,
               wonAt: existing.wonAt,
@@ -1824,7 +1826,7 @@ export async function setLeadSalesTeam(leadId: string, team: string | null) {
     });
     if (!lead) return { success: false as const, error: "Lead not found" };
     const viewer = await leadViewer(session.user);
-    if (!(await canViewLeadAsync(viewer, lead))) return { success: false as const, error: "Lead not found" };
+    if (!(await canChangeLeadAsync(viewer, lead))) return { success: false as const, error: NOT_YOUR_LEAD };
     if (lead.salesTeam === team) return { success: true as const, data: { salesTeam: team } };
 
     await prisma.lead.update({ where: { id: leadId }, data: { salesTeam: team, salesTeamManual: true } });

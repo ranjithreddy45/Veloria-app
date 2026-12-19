@@ -256,16 +256,15 @@ export async function exportLeads(filters?: LeadListFilters & { ids?: string[] }
       return { success: false as const, error: "Insufficient permissions" };
     }
 
-    // Mirror the leads LIST scoping: reps see (and therefore export) only their
-    // own book; managers with leads:assign export org-wide. Without this, an
-    // own-book-only rep could CSV-download every lead in the company.
+    // Everyone may SEE every lead, but only a manager takes the whole company's
+    // customers away in a file: anyone else exports their own (or their team's).
     // Scope AND filters both come from the shared builder, so the file can
     // never contain a different set of rows than the screen that asked for it.
-    // buildLeadListWhere already downgrades scope to "mine" for anyone without
-    // the manager permission, so the own-book guard is inherited rather than
-    // re-implemented here.
     const { ids, ...listFilters } = filters ?? {};
-    const { where } = buildLeadListWhere(await withOccasionValues(listFilters), await leadViewer(session.user));
+    const { where, scope, manages } = buildLeadListWhere(await withOccasionValues(listFilters), await leadViewer(session.user));
+    if (!manages && (scope === "all" || scope === "unassigned")) {
+      return { success: false as const, error: "Only a manager can export everyone's leads. Switch to My leads to export yours." };
+    }
     // The rows the table is actually showing, when the viewer narrowed it in the
     // browser (Filter by, status tab, search). Intersected with `where`, so ids
     // can only ever narrow what this viewer may export, never widen it.

@@ -44,6 +44,16 @@ export function followUpStamp(nextStatus: string, followUpDate: Date | null | un
   return WORKING.includes(nextStatus) && !followUpDate ? { followUpDate: nextBusinessDayIst(now) } : {};
 }
 
+/** A lead in a batch that may change, with what the change needs to know about it. */
+export interface AllowedLead {
+  id: string;
+  from: string;
+  quality?: string | null;
+  qualityReason?: string | null;
+  lostReason?: string | null;
+  stamps: StatusStamps;
+}
+
 export type LeadStatusGuard =
   /** `from` is the status the lead had when checked, for its history row. */
   | { ok: true; from: string; stamps: StatusStamps }
@@ -107,7 +117,7 @@ export async function guardLeadStatusChangeMany(
   nextStatus: string,
   now: Date = new Date()
 ): Promise<{
-  allowed: { id: string; from: string; quality?: string | null; stamps: StatusStamps }[];
+  allowed: AllowedLead[];
   blocked: { id: string; error: string }[];
 }> {
   const leads = await db.lead.findMany({
@@ -115,6 +125,8 @@ export async function guardLeadStatusChangeMany(
     select: {
       id: true,
       leadQuality: true,
+      qualityReason: true,
+      lostReason: true,
       status: true,
       eventDate: true,
       guestCount: true,
@@ -126,7 +138,7 @@ export async function guardLeadStatusChangeMany(
     },
   });
 
-  const allowed: { id: string; from: string; quality?: string | null; stamps: StatusStamps }[] = [];
+  const allowed: AllowedLead[] = [];
   const blocked: { id: string; error: string }[] = [];
 
   for (const lead of leads) {
@@ -144,6 +156,8 @@ export async function guardLeadStatusChangeMany(
       id: lead.id,
       from: lead.status,
       quality: lead.leadQuality,
+      qualityReason: lead.qualityReason,
+      lostReason: lead.lostReason,
       stamps: {
         ...stampsForStatus(nextStatus, { qualifiedAt: lead.qualifiedAt, wonAt: lead.wonAt }, now),
         ...followUpStamp(nextStatus, lead.followUpDate, now),

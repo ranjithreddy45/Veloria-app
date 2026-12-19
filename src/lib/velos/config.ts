@@ -27,7 +27,7 @@ export const VELOS_DEFAULTS: VelosEventDef[] = [
 
   // Lead SLA (entityType 'lead') — the speed engine. Ships WITH the quality gate (A5).
   { eventType: "contact_logged_before_sla", points: 20, label: "Contacted within SLA", category: "lead_sla" },
-  { eventType: "contact_logged_within_15min", points: 10, label: "Contacted within 15 min (bonus)", category: "lead_sla" },
+  { eventType: "contact_logged_within_15min", points: 10, label: "Fast first contact (bonus)", category: "lead_sla" },
   { eventType: "lead_went_overdue", points: -10, label: "Lead went overdue", category: "lead_sla" },
   { eventType: "end_of_day_zero_overdue", points: 5, label: "Zero overdue leads (daily)", category: "lead_sla" },
 

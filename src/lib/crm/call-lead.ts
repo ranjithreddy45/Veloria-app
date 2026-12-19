@@ -7,7 +7,7 @@
 // response overdue", "needs a manager") is noise: in 14 days of Nov 2026 those
 // leads raised ~3,500 SLA alerts. A call lead is created quietly instead: no
 // first-response clock, no "lead assigned" notice, no new-lead group email,
-// no "call within 15 minutes" task. Customer-facing messages are unchanged.
+// no "call within 5 minutes" task. Customer-facing messages are unchanged.
 //
 // A call nobody handled keeps every alert: an inbound ring that didn't connect
 // (the call-activity push decides from the call's direction and status), a

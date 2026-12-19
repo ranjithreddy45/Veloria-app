@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { awardVelos } from "@/lib/velos/award";
 import { velosOnLeadContact } from "@/lib/velos/triggers";
+import { firstCallDue } from "@/lib/crm/working-hours";
 
 // ============================================================
 // First contact on a Sales lead — stopping the SLA clock, and paying for it.
@@ -24,9 +25,6 @@ import { velosOnLeadContact } from "@/lib/velos/triggers";
 // Both are the same omission — the read side was built, the write side was not —
 // and both are fixed by the one place a rep records having spoken to someone.
 // ============================================================
-
-/** How fast counts as "instant" for the bonus. */
-const FAST_RESPONSE_MS = 15 * 60 * 1000;
 
 /**
  * Record that a rep actually spoke to this lead.
@@ -101,7 +99,7 @@ export async function recordFirstContact(
       leadId: lead.id,
       ownerId,
       withinSla: lead.firstContactDue ? now <= lead.firstContactDue : false,
-      within15Min: now.getTime() - lead.createdAt.getTime() <= FAST_RESPONSE_MS,
+      fast: now <= firstCallDue(lead.createdAt),
     });
   } catch (e) {
     console.error("[FIRST_CONTACT] failed for lead", leadId, e);

@@ -6,6 +6,7 @@ import {
   toFeedCsv,
   type FeedLead,
 } from "@/lib/marketing/gads-conversion-feed";
+import { isJunkQuality } from "@/lib/crm/lost-reasons";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -91,6 +92,7 @@ export async function GET(request: Request) {
         qualifiedAt: true,
         wonAt: true,
         bookingValue: true,
+        leadQuality: true,
         attribution: { select: { gclid: true } },
       },
     });
@@ -98,7 +100,9 @@ export async function GET(request: Request) {
     const feedLeads: FeedLead[] = leads.map((l) => ({
       id: l.id,
       createdAt: l.createdAt,
-      qualifiedAt: l.qualifiedAt,
+      // Closed as junk: not a qualified lead. The time stays on the lead, so it is
+      // the same conversion if somebody reopens it.
+      qualifiedAt: isJunkQuality(l.leadQuality) ? null : l.qualifiedAt,
       wonAt: l.wonAt,
       bookingValue: l.bookingValue == null ? null : Number(l.bookingValue),
       gclid: l.attribution?.gclid ?? null,

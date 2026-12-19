@@ -79,7 +79,7 @@ export default async function LeadsPage({
   const testLeadCount = testCountResult.success ? testCountResult.count : 0;
 
   // Scope and permission are what the server resolved, not what the address asked for.
-  const { canViewAll, scope, viewerTeam, teamFilter } = queue;
+  const { canViewAll, manages, scope, viewerTeam, teamFilter } = queue;
   const filtersActive = QUEUE_FILTER_KEYS.some((k) => !!first(sp[k]));
   const { total: totalLeads, pipelineValue } = queue.stats;
 
@@ -189,7 +189,7 @@ export default async function LeadsPage({
             actions={actions}
             more={
               <LeadsMoreMenu
-                canViewAll={canViewAll}
+                canViewAll={manages}
                 canDeleteLeads={canDeleteLeads}
                 testLeadCount={testLeadCount}
               />
@@ -208,6 +208,7 @@ export default async function LeadsPage({
           unassignedCount={unassignedCount}
           bar={{
             canViewAll,
+            manages,
             scope,
             viewerTeam,
             isVenueViewer: isVenueScopedRole(session?.user?.role),

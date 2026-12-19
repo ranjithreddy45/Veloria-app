@@ -17,7 +17,8 @@ vi.mock("@/lib/marketing/click-id", () => ({ leadHasClickId: vi.fn(async () => t
 vi.mock("@/lib/crm/lead-filters", () => ({ canViewLead: m.canView }));
 vi.mock("@/lib/crm/lead-viewer", () => ({
   leadViewer: vi.fn(async () => ({ id: "rishav", role: "SALES_EXEC", salesTeam: null })),
-  canViewLeadAsync: vi.fn(async () => m.canView()),
+  canChangeLeadAsync: vi.fn(async () => m.canView()),
+  NOT_YOUR_LEAD: "not yours",
 }));
 vi.mock("@/actions/lead.actions", () => ({ updateLeadStatus: m.updateLeadStatus }));
 
@@ -63,11 +64,11 @@ describe("setLeadQuality → status", () => {
     expect(m.updateLeadStatus).not.toHaveBeenCalled();
   });
 
-  it("a lead the rep can't open is 'not found' and unchanged", async () => {
+  it("a lead that isn't theirs is refused and unchanged", async () => {
     m.findFirst.mockResolvedValue(lead("CONTACTED"));
     m.canView.mockReturnValue(false);
     const res = await setLeadQuality("megha", "QUALIFIED");
-    expect(res).toMatchObject({ success: false, error: "Lead not found" });
+    expect(res).toMatchObject({ success: false, error: "not yours" });
     expect(m.update).not.toHaveBeenCalled();
   });
 });

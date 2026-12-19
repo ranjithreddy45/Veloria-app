@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Choice } from "@/components/crm/next-step-picker";
 import { Button } from "@/components/ui/button";
@@ -32,25 +33,40 @@ export function MarkLostDialog({
   /** Resolves true when saved; the dialog then closes. */
   onSave: (answer: LostAnswer) => Promise<boolean>;
 }) {
+  // Closing half way through a save would look like "not closed" on a lead that is.
+  const [saving, setSaving] = React.useState(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md" onClick={(e) => e.stopPropagation()}>
-        {open && <LostForm who={who} onSave={onSave} onDone={() => onOpenChange(false)} />}
+        {open && <LostForm who={who} saving={saving} setSaving={setSaving} onSave={onSave} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function LostForm({ who, onSave, onDone }: { who: string; onSave: (a: LostAnswer) => Promise<boolean>; onDone: () => void }) {
+function LostForm({
+  who,
+  saving,
+  setSaving,
+  onSave,
+  onDone,
+}: {
+  who: string;
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
+  onSave: (a: LostAnswer) => Promise<boolean>;
+  onDone: () => void;
+}) {
   const [reason, setReason] = React.useState("");
   const [note, setNote] = React.useState("");
-  const [saving, setSaving] = React.useState(false);
 
   async function save() {
     if (!reason) return;
     setSaving(true);
     try {
       if (await onSave({ lostReason: reason, lostNote: note.trim() || undefined })) onDone();
+    } catch {
+      toast.error("This could not be saved. Check your connection and try again.");
     } finally {
       setSaving(false);
     }

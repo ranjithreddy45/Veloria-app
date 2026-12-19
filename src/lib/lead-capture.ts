@@ -821,7 +821,7 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
 
       // Notify the assigned agent on every channel (app + browser push, email,
       // WhatsApp): a lead landing at 9pm must not sit unseen until someone
-      // happens to open the CRM — the speed-to-lead SLA on it is 15 minutes.
+      // happens to open the CRM — the speed-to-lead SLA on it is 5 minutes.
       if (assignedToId && !data.historical && !data.fromCall) {
         // In-app (+ browser push), email and WhatsApp in one place — see
         // lead-assigned-notify. Awaited inside the deferred tail.

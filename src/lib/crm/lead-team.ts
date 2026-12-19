@@ -35,26 +35,27 @@ export interface TeamTarget {
   targetValue: number;
   /** When a manager typed the amount. Null = counted from the Won leads. */
   enteredAt: Date | null;
+  /** On a total: some of the amounts in it were typed. */
+  partTyped?: boolean;
 }
 
 export const NO_MONTH: TeamTarget = { bookings: 0, value: 0, targetBookings: 0, targetValue: 0, enteredAt: null };
 
 /**
- * The team's month. Once anyone has a target, only people with one count, so
- * the total is measured against the targets it is shown beside.
+ * The team's month: every booking, also by people without a target or on a lead
+ * nobody owns, because the total opens all of them.
  */
 export function sumMonth(months: Iterable<TeamTarget>): TeamTarget {
-  const all = [...months];
-  const aimed = all.filter((m) => m.targetBookings > 0 || m.targetValue > 0);
-  return (aimed.length ? aimed : all).reduce<TeamTarget>(
+  return [...months].reduce<TeamTarget>(
     (t, m) => ({
       bookings: t.bookings + m.bookings,
       value: t.value + m.value,
       targetBookings: t.targetBookings + m.targetBookings,
       targetValue: t.targetValue + m.targetValue,
-      enteredAt: m.enteredAt && (!t.enteredAt || m.enteredAt > t.enteredAt) ? m.enteredAt : t.enteredAt,
+      enteredAt: null,
+      partTyped: t.partTyped || m.enteredAt !== null,
     }),
-    NO_MONTH,
+    { ...NO_MONTH, partTyped: false },
   );
 }
 

@@ -6,7 +6,7 @@ import { exportLeads } from "@/actions/export.actions";
 import { updateLead, updateLeadStatus } from "@/actions/lead.actions";
 import { nextStepError, statusAfterCall } from "@/lib/crm/after-call";
 import { callOutcomeLabel, isCallOutcome } from "@/lib/crm/call-outcome";
-import { canViewLeadAsync, leadViewer } from "@/lib/crm/lead-viewer";
+import { canChangeLeadAsync, leadViewer, NOT_YOUR_LEAD } from "@/lib/crm/lead-viewer";
 import { leadCampaignOptions, leadQueueIds, loadLeadQueue, type LeadQueueData } from "@/lib/crm/lead-queue.server";
 import { parseLeadQueueParams, type RawParams } from "@/lib/crm/lead-queue-params";
 import { hasPermission } from "@/lib/permissions";
@@ -88,9 +88,8 @@ export async function saveAfterCall(input: {
       where: { id: String(input.leadId), deletedAt: null },
       select: { id: true, status: true, assignedToId: true, salesTeam: true, preferredVenueId: true, contactId: true },
     });
-    if (!lead || !(await canViewLeadAsync(await leadViewer(session.user), lead))) {
-      return { success: false, error: "Lead not found" };
-    }
+    if (!lead) return { success: false, error: "Lead not found" };
+    if (!(await canChangeLeadAsync(await leadViewer(session.user), lead))) return { success: false, error: NOT_YOUR_LEAD };
     if (lead.status === "WON" || lead.status === "LOST") {
       return { success: false, error: "This lead is already closed. Open it to add a note." };
     }

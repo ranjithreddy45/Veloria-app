@@ -11,7 +11,7 @@ const m = vi.hoisted(() => ({
 }));
 vi.mock("@/../auth", () => ({ auth: vi.fn(async () => ({ user: { id: "rep", role: m.role } })) }));
 vi.mock("@/lib/prisma", () => ({ prisma: { lead: { findFirst: vi.fn(async () => m.lead) } } }));
-vi.mock("@/lib/crm/lead-viewer", () => ({ leadViewer: vi.fn(async (u: unknown) => u), canViewLeadAsync: vi.fn(async () => m.canView) }));
+vi.mock("@/lib/crm/lead-viewer", () => ({ leadViewer: vi.fn(async (u: unknown) => u), canChangeLeadAsync: vi.fn(async () => m.canView), NOT_YOUR_LEAD: "not yours" }));
 vi.mock("@/lib/crm/lead-queue.server", () => ({ leadCampaignOptions: vi.fn(), leadQueueIds: vi.fn(), loadLeadQueue: vi.fn() }));
 vi.mock("@/actions/export.actions", () => ({ exportLeads: vi.fn() }));
 vi.mock("@/actions/lead.actions", () => ({ updateLead: m.updateLead, updateLeadStatus: m.updateLeadStatus }));
@@ -68,9 +68,9 @@ describe("saving the after-call form", () => {
     expect((await save(over)).success).toBe(false);
     nothingSaved();
   });
-  it("refuses a lead they can't see, a missing one, a closed one, and a role that can't update", async () => {
+  it("refuses someone else's lead, a missing one, a closed one, and a role that can't update", async () => {
     m.canView = false;
-    expect(await save()).toEqual({ success: false, error: "Lead not found" });
+    expect(await save()).toEqual({ success: false, error: "not yours" });
     m.canView = true;
     m.lead = null;
     expect(await save()).toEqual({ success: false, error: "Lead not found" });

@@ -3,6 +3,7 @@
 import { auth } from "@/../auth";
 import { scheduleLeadsAssignedNotify } from "@/lib/crm/lead-assigned-notify";
 import { hasPermission } from "@/lib/permissions";
+import { changeableLeadIds, NOT_YOUR_LEAD } from "@/lib/crm/lead-viewer";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-logger";
 import {
@@ -23,7 +24,7 @@ import { revalidatePath } from "next/cache";
 
 import { guardLeadStatusChangeMany } from "@/lib/crm/lead-status";
 import { tryRecordLeadChanges, type LeadChange } from "@/lib/crm/lead-history";
-import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf } from "@/lib/crm/lost-reasons";
+import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf, reopenedLeadData } from "@/lib/crm/lost-reasons";
 import { REASSIGN_DENIED } from "@/lib/crm/owner-rule";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
 import { filterContactIdsInScope, filterLeadIdsInScope } from "@/lib/crm-venue-leads/ids";
@@ -251,7 +252,8 @@ export async function bulkUpdateLeads(
     if (scope.scoped && data.assignedToId !== undefined && !hasPermission(session.user.role, "leads:assign")) {
       return { success: false as const, error: REASSIGN_DENIED };
     }
-    const ids = await filterLeadIdsInScope(scope, parsed.data.ids);
+    const ids = await changeableLeadIds(session.user, await filterLeadIdsInScope(scope, parsed.data.ids));
+    if (ids.length === 0) return { success: false as const, error: NOT_YOUR_LEAD };
 
     // When the payload carries a status, the same hard rule applies here as
     // everywhere else — this action is exported, so it is a real way in even
@@ -469,7 +471,8 @@ export async function bulkEnrollInCadence(
 
     const { cadenceId } = parsed.data;
     // CRM venue scope: only leads they can see (unchanged for other roles).
-    const ids = await filterLeadIdsInScope(await venueScopeFor(session.user), parsed.data.ids);
+    const ids = await changeableLeadIds(session.user, await filterLeadIdsInScope(await venueScopeFor(session.user), parsed.data.ids));
+    if (ids.length === 0) return { success: false as const, error: NOT_YOUR_LEAD };
 
     // Verify cadence exists
     const cadence = await prisma.cadence.findUnique({
@@ -567,7 +570,10 @@ export async function bulkChangeLeadStatus(
     const lost = status === "LOST" ? lostReasonOf(parsed.data.lostReason) : null;
     if (status === "LOST" && !lost) return { success: false as const, error: LOST_REASON_NEEDED };
     // CRM venue scope: only leads they can see (unchanged for other roles).
-    const ids = await filterLeadIdsInScope(await venueScopeFor(session.user), parsed.data.ids);
+    const seen = await filterLeadIdsInScope(await venueScopeFor(session.user), parsed.data.ids);
+    const ids = await changeableLeadIds(session.user, seen);
+    if (ids.length === 0) return { success: false as const, error: NOT_YOUR_LEAD };
+    const notTheirs = seen.length - ids.length;
 
     // A lead can't be marked Won without an owner (SCRM-004) — accountability for the close.
     // Mirror the single-lead updateLeadStatus guard so bulk ops can't bypass it.
@@ -611,7 +617,7 @@ export async function bulkChangeLeadStatus(
           data: {
             status,
             ...lead.stamps,
-            ...(lost ? lostLeadData(lost, lead.quality) : lead.from === "LOST" ? { lostReason: null } : {}),
+            ...(lost ? lostLeadData(lost, lead.quality) : lead.from === "LOST" ? reopenedLeadData({ ...lead, leadQuality: lead.quality }) : {}),
           },
         });
         done.push({ leadId: lead.id, before: { status: lead.from }, after: { status } });
@@ -643,8 +649,8 @@ export async function bulkChangeLeadStatus(
       success: true as const,
       data: {
         count: allowed.length,
-        skipped: blocked.length,
-        skippedReason: blocked[0]?.error,
+        skipped: blocked.length + notTheirs,
+        skippedReason: blocked[0]?.error ?? (notTheirs > 0 ? NOT_YOUR_LEAD : undefined),
       },
     };
   } catch (error) {

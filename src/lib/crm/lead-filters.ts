@@ -43,7 +43,7 @@ const JUNK_QUALITY_VALUES = [
 
 /**
  * Which leads the list shows. Defaults to "mine" (leads assigned to the signed-in
- * user). "all" and "unassigned" are manager views — see `canSeeAllLeads`.
+ * user). "all" and "unassigned" are open to everyone who can read leads.
  * "unassigned" is the routing inbox: leads with no owner yet (assignedToId=null).
  */
 /** "team" = every lead of the viewer's own sales team (Wedding / Corporate / Social). */
@@ -116,40 +116,38 @@ export interface LeadListFilters {
 
 const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-/**
- * "All leads" is the lead-manager view. It reuses the EXISTING `leads:assign`
- * permission — the one that already distinguishes a lead manager (SUPER_ADMIN /
- * ADMIN / SALES_HEAD) from a rep who only works their own book — rather than
- * introducing a new permission key.
- */
+/** Every lead in the company may be SEEN by anyone who works with leads (owner, 19 Dec 2026). */
 export function canSeeAllLeads(role: string): boolean {
-  return hasPermission(role, "leads:assign");
+  return hasPermission(role, "leads:read");
 }
 
 /**
- * May this viewer open, or act on, this ONE lead? The same rule as the list
- * (buildLeadListWhere): a lead manager (leads:assign) sees every lead; anyone
- * else the leads assigned to them plus every lead of their own sales team
- * (each team works its own CRM, in full view of each other) — never another
- * team's, never Unsorted. Every single-lead loader uses this, so a rep can't
- * open a lead outside that by typing its id. Refusals answer "not found".
+ * Lead managers: may change any lead, and get the team numbers, the team picker
+ * and the whole-company export. Reuses `leads:assign`, the permission that
+ * already tells a manager from a salesperson.
  */
-export function canViewLead(
-  viewer: LeadViewer,
-  lead: { assignedToId: string | null; salesTeam?: string | null; preferredVenueId?: string | null },
-): boolean {
-  // A lead manager (leads:assign) sees every lead — a CRM included, since full
-  // lead access was granted on 16 Dec 2026. A CRM whose leads:assign is taken
-  // away by a Settings override falls back to the venue rule below.
-  if (canSeeAllLeads(viewer.role)) return true;
-  if (viewer.venueIds) {
-    // Venue-scoped (CRM): own leads, or a lead whose preferred venue is theirs.
-    // A lead at their venue only through a quotation/booking needs the DB —
-    // use canViewLeadAsync (lead-viewer.ts); this sync check fails closed.
-    if (lead.assignedToId && lead.assignedToId === viewer.id) return true;
-    return !!lead.preferredVenueId && viewer.venueIds.includes(lead.preferredVenueId);
-  }
+export function managesLeads(role: string): boolean {
+  return hasPermission(role, "leads:assign");
+}
+
+type LeadOwnership = { assignedToId: string | null; salesTeam?: string | null; preferredVenueId?: string | null };
+
+/** May this viewer open this ONE lead? Refusals answer "not found". */
+export function canViewLead(viewer: LeadViewer, lead: LeadOwnership): boolean {
+  return canSeeAllLeads(viewer.role) || canChangeLead(viewer, lead);
+}
+
+/**
+ * May this viewer CHANGE this one lead? Seeing every lead did not widen this:
+ * a manager changes any; anyone else the leads assigned to them plus those of
+ * their own sales team.
+ */
+export function canChangeLead(viewer: LeadViewer, lead: LeadOwnership): boolean {
+  if (managesLeads(viewer.role)) return true;
   if (lead.assignedToId && lead.assignedToId === viewer.id) return true;
+  // Venue-scoped (CRM) whose leads:assign was taken away: a lead at their venue.
+  // One there only through a quotation/booking needs the DB: canChangeLeadAsync.
+  if (viewer.venueIds) return !!lead.preferredVenueId && viewer.venueIds.includes(lead.preferredVenueId);
   return !!viewer.salesTeam && !!lead.salesTeam && lead.salesTeam === viewer.salesTeam;
 }
 
@@ -213,9 +211,7 @@ function istRangeFilter(fromISO?: string, toISO?: string): { gte?: Date; lte?: D
 
 /**
  * Builds the list `where` clause plus the EFFECTIVE scope. Scope is resolved
- * server-side from the viewer's role — a client asking for `scope: "all"` without
- * the permission is silently downgraded to "mine", so the query can never widen
- * beyond what the role allows.
+ * server-side from the viewer's role, never taken from the link.
  */
 export function buildLeadListWhere(
   filters: LeadListFilters | undefined,
@@ -224,6 +220,8 @@ export function buildLeadListWhere(
   where: Record<string, unknown>;
   scope: LeadScope;
   canViewAll: boolean;
+  /** A lead manager: team numbers, team picker, whole-company export. */
+  manages: boolean;
   /** The viewer's own sales team (drives the "Team leads" tab), or null. */
   viewerTeam: string | null;
   /** The team a manager narrowed to (a key or UNSORTED), or null. */
@@ -250,19 +248,18 @@ export function buildLeadListWhere(
         const and = Array.isArray(w.AND) ? (w.AND as unknown[]) : w.AND ? [w.AND] : [];
         w.AND = [...and, venueLeadsWhere({ scoped: true, venueIds: viewer.venueIds, userId: viewer.id })];
       }
-      return { where: w, scope: venueScope, canViewAll: canAll, viewerTeam: null, teamFilter: null };
+      return { where: w, scope: venueScope, canViewAll: canAll, manages: managesLeads(viewer.role), viewerTeam: null, teamFilter: null };
     }
     // "all" / "unassigned": fall through to the company-wide views.
   }
 
   // ---- Ownership scoping (server-authoritative) ----
   const canViewAll = canSeeAllLeads(viewer.role);
-  // "team" is the viewer's own sales team, and the default (and widest view)
-  // for a rep in a team. "all" and "unassigned" are manager-only views; a rep
-  // asking for either is silently downgraded to their default, so the query
-  // can never widen past their team (or, outside a team, their own book).
+  // "team" is the viewer's own sales team, and the default for a rep in a team.
+  // Without leads:read, "all" and "unassigned" fall back to the default.
+  const manages = managesLeads(viewer.role);
   const team = viewer.salesTeam && isSalesTeam(viewer.salesTeam) ? viewer.salesTeam : null;
-  const fallback: LeadScope = team && !canViewAll ? "team" : "mine";
+  const fallback: LeadScope = team && !manages ? "team" : "mine";
   const requested = filters?.scope ?? fallback;
   const scope: LeadScope =
     (requested === "all" || requested === "unassigned") && canViewAll
@@ -286,7 +283,7 @@ export function buildLeadListWhere(
 
   // A lead manager can narrow any scope to one team's CRM, or to Unsorted.
   let teamFilter: string | null = null;
-  if (canViewAll && filters?.team) {
+  if (manages && filters?.team) {
     if (filters.team === UNSORTED) where.salesTeam = null;
     else if (isSalesTeam(filters.team)) where.salesTeam = filters.team;
     if (filters.team === UNSORTED || isSalesTeam(filters.team)) teamFilter = filters.team;
@@ -398,7 +395,7 @@ export function buildLeadListWhere(
   else if (quality === "JUNK") where.leadQuality = { in: JUNK_QUALITY_VALUES };
   else if (quality && JUNK_QUALITY_VALUES.includes(quality)) where.leadQuality = quality;
 
-  return { where, scope, canViewAll, viewerTeam: team, teamFilter };
+  return { where, scope, canViewAll, manages, viewerTeam: team, teamFilter };
 }
 
 /**
@@ -409,7 +406,7 @@ export function buildLeadListWhere(
  */
 export function resolveTeamView(viewer: LeadViewer, requested?: string | null): string | null {
   if (viewer.venueIds) return null;
-  if (canSeeAllLeads(viewer.role)) {
+  if (managesLeads(viewer.role)) {
     return requested === UNSORTED || isSalesTeam(requested) ? requested : null;
   }
   return isSalesTeam(viewer.salesTeam) ? viewer.salesTeam : null;

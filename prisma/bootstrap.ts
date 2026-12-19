@@ -321,7 +321,7 @@ async function main() {
       trigger: "LEAD_CREATED",
       actions: [
         { type: "SEND_EMAIL", config: { template: "Inquiry Acknowledgement", to: "contact" } },
-        { type: "CREATE_TASK", config: { title: "Call new inquiry within 15 minutes" } },
+        { type: "CREATE_TASK", config: { title: "Call new inquiry within 5 minutes" } },
       ],
     },
     {
