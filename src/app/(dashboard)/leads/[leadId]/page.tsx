@@ -474,7 +474,8 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
           fillMode="done"
           className="gap-0 overflow-hidden pt-1 pb-0 sm:pt-2"
           footer={
-            nextAction && (
+            // Nothing to do next on a lead that isn't theirs.
+            nextAction && result.mayChange && (
               <NextStepBar
                 action={nextAction}
                 inline={
