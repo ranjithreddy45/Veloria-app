@@ -210,40 +210,25 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
               </tr>
             </thead>
             <tbody>
+              {team.head && (
+                <TeamRowView
+                  name={team.head.name}
+                  note="Head of Sales, whole team"
+                  row={{ key: team.head.id, label: team.head.name, numbers: team.total, month: team.month }}
+                  person
+                  onOpen={(what) => open(what)}
+                  onMonth={() => openMonth()}
+                />
+              )}
               {team.rows.map((r) => (
-                <tr key={r.key} className="border-t">
-                  <th scope="row" className={cn("sticky left-0 z-10 max-w-40 truncate bg-card px-3 py-1 text-left font-medium", r.key === NO_OWNER && "text-destructive")} title={r.label}>
-                    {r.label}
-                  </th>
-                  {COLUMNS.map((c) => {
-                    const text = c.text(r.numbers);
-                    const tone = cn("tabular-nums", c.alarm?.(r.numbers) && "font-semibold text-destructive", text === "0" && "text-muted-foreground");
-                    return (
-                      <td key={c.label} className="px-0.5 py-0.5 text-right">
-                        {/* An outside hall has no entry in the Property filter, so its numbers only inform. */}
-                        {r.key === "OUTSIDE" ? (
-                          <span className={cn("px-2", tone)}>{text}</span>
-                        ) : (
-                          <button
-                            type="button"
-                            aria-label={`${r.label}, ${c.label}: ${text}`}
-                            onClick={() => open(c.opens, r)}
-                            className={cn("h-9 w-full whitespace-nowrap rounded-md px-2 text-right hover:bg-muted md:h-8", tone)}
-                          >
-                            {text}
-                          </button>
-                        )}
-                      </td>
-                    );
-                  })}
-                  {team.by === "person" && (
-                    <td className="px-1 py-0.5">
-                      <button type="button" aria-label={`${r.label}, won this month`} onClick={() => openMonth(r)} className="rounded-md px-2 py-1 text-left hover:bg-muted">
-                        <MonthCell month={r.month} />
-                      </button>
-                    </td>
-                  )}
-                </tr>
+                <TeamRowView
+                  key={r.key}
+                  name={r.key === team.head?.id ? `${r.label} (own leads)` : r.label}
+                  row={r}
+                  person={team.by === "person"}
+                  onOpen={(what) => open(what, r)}
+                  onMonth={() => openMonth(r)}
+                />
               ))}
             </tbody>
           </table>
@@ -252,5 +237,48 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
       )}
       {canSetUp && <LeadSetupDialog open={setup} onOpenChange={setSetup} />}
     </section>
+  );
+}
+
+/** Solid, so the numbers do not show through the name while the table scrolls sideways. */
+const LEAD_ROW = "bg-[color-mix(in_oklab,var(--primary)_6%,var(--card))]";
+
+/** One person or property. The Head of Sales's row (with a note) carries the team's numbers. */
+function TeamRowView({ name, note, row, person, onOpen, onMonth }: { name: string; note?: string; row: TeamRow; person: boolean; onOpen: (what: Open) => void; onMonth: () => void }) {
+  return (
+    <tr className={cn("border-t", note && LEAD_ROW)}>
+      <th scope="row" className={cn("sticky left-0 z-10 max-w-48 bg-card px-3 py-1 text-left font-medium", row.key === NO_OWNER && "text-destructive", note && cn("font-bold", LEAD_ROW))} title={name}>
+        <span className="block truncate">{name}</span>
+        {note && <span className="block truncate text-meta font-normal text-muted-foreground">{note}</span>}
+      </th>
+      {COLUMNS.map((c) => {
+        const text = c.text(row.numbers);
+        const tone = cn("tabular-nums", c.alarm?.(row.numbers) && "font-semibold text-destructive", text === "0" && "text-muted-foreground");
+        return (
+          <td key={c.label} className="px-0.5 py-0.5 text-right">
+            {/* An outside hall has no entry in the Property filter, so its numbers only inform. */}
+            {row.key === "OUTSIDE" ? (
+              <span className={cn("px-2", tone)}>{text}</span>
+            ) : (
+              <button
+                type="button"
+                aria-label={`${name}, ${c.label}: ${text}`}
+                onClick={() => onOpen(c.opens)}
+                className={cn("h-9 w-full whitespace-nowrap rounded-md px-2 text-right hover:bg-muted md:h-8", tone)}
+              >
+                {text}
+              </button>
+            )}
+          </td>
+        );
+      })}
+      {person && (
+        <td className="px-1 py-0.5">
+          <button type="button" aria-label={`${name}, won this month`} onClick={onMonth} className="rounded-md px-2 py-1 text-left hover:bg-muted">
+            <MonthCell month={row.month} />
+          </button>
+        </td>
+      )}
+    </tr>
   );
 }

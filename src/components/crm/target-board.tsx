@@ -14,7 +14,7 @@ const exact = (p: TargetPlan, n: number) => (p.unit === "value" ? formatINR(Math
 /** This month's sales target as work to do: how much to go, how much a day, and who is behind. */
 export function TargetBoard({ board }: { board: Board }) {
   const { plan, team, head, people } = board;
-  const title = team ? (head?.isViewer ? `Your team's ${board.month} target` : `Team sales target, ${board.month}`) : `Your ${board.month} target`;
+  const title = !team || head?.isViewer ? `Your ${board.month} target` : `Team sales target, ${board.month}`;
   return (
     <section aria-label={title} className="rounded-2xl border border-border bg-card p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -22,9 +22,9 @@ export function TargetBoard({ board }: { board: Board }) {
           <Target className="size-4.5 text-primary" aria-hidden />
           {title}
         </h2>
-        {team && head && !head.isViewer && (
+        {head && (
           <p className="text-detail text-muted-foreground">
-            Head of Sales: <span className="font-semibold text-foreground">{head.name}</span>
+            {head.isViewer ? "The whole sales team's target is yours" : <>Head of Sales: <span className="font-semibold text-foreground">{head.name}</span></>}
           </p>
         )}
       </div>
@@ -64,22 +64,10 @@ export function TargetBoard({ board }: { board: Board }) {
               </tr>
             </thead>
             <tbody>
+              {/* The team's target is the Head of Sales's own, so they come first. */}
+              {head && <PersonRow name={head.name} note="Head of Sales, whole team" plan={plan} href="/leads?scope=all" lead />}
               {people.map((p) => (
-                <tr key={p.id} className="border-t border-border/60">
-                  <th scope="row" className="max-w-28 truncate py-2 pr-1.5 sm:max-w-36 sm:pr-3 text-left font-medium" title={p.name}>
-                    <Link href={`/leads?scope=all&owner=${encodeURIComponent(p.id)}`} className="hover:underline">{p.name}</Link>
-                  </th>
-                  <td className="whitespace-nowrap px-1.5 py-2 text-right sm:px-3 tabular-nums" title={exact(p.plan, p.plan.achieved)}>{amount(p.plan, p.plan.achieved)}</td>
-                  <td className="hidden whitespace-nowrap px-1.5 py-2 text-right sm:px-3 tabular-nums text-muted-foreground sm:table-cell">{amount(p.plan, p.plan.target)}</td>
-                  <td className="whitespace-nowrap px-1.5 py-2 text-right sm:px-3 font-semibold tabular-nums" title={exact(p.plan, p.plan.toGo)}>{p.plan.toGo ? amount(p.plan, p.plan.toGo) : "Done"}</td>
-                  <td className="whitespace-nowrap px-1.5 py-2 text-right sm:px-3 tabular-nums" title={exact(p.plan, p.plan.perDay)}>{p.plan.toGo ? amount(p.plan, p.plan.perDay) : "–"}</td>
-                  <td className="hidden py-2 pl-3 md:table-cell">
-                    <span className="flex items-center gap-3">
-                      <Bar plan={p.plan} className="h-1.5 min-w-16 flex-1" />
-                      <span className="w-32 shrink-0 text-detail"><Status plan={p.plan} /></span>
-                    </span>
-                  </td>
-                </tr>
+                <PersonRow key={p.id} name={p.name} plan={p.plan} href={`/leads?scope=all&owner=${encodeURIComponent(p.id)}`} />
               ))}
             </tbody>
           </table>
@@ -98,6 +86,29 @@ export function TargetBoard({ board }: { board: Board }) {
         </p>
       )}
     </section>
+  );
+}
+
+function PersonRow({ name, note, plan, href, lead }: { name: string; note?: string; plan: TargetPlan; href: string; lead?: boolean }) {
+  return (
+    <tr className={cn("border-t border-border/60", lead && "bg-primary/6 font-semibold")}>
+      <th scope="row" className={cn("max-w-28 py-2 pr-1.5 text-left sm:max-w-56 sm:pr-3", lead ? "pl-2 font-bold" : "font-medium", lead && "rounded-l-lg")} title={name}>
+        <Link href={href} className="flex items-center hover:underline">
+          <span className={cn("min-w-0 sm:truncate", !lead && "truncate")}>{name}</span>
+        </Link>
+        {note && <span className="block text-meta font-normal text-muted-foreground">{note}</span>}
+      </th>
+      <td className="whitespace-nowrap px-1.5 py-2 text-right tabular-nums sm:px-3" title={exact(plan, plan.achieved)}>{amount(plan, plan.achieved)}</td>
+      <td className="hidden whitespace-nowrap px-1.5 py-2 text-right tabular-nums text-muted-foreground sm:table-cell sm:px-3">{amount(plan, plan.target)}</td>
+      <td className="whitespace-nowrap px-1.5 py-2 text-right font-semibold tabular-nums sm:px-3" title={exact(plan, plan.toGo)}>{plan.toGo ? amount(plan, plan.toGo) : "Done"}</td>
+      <td className="whitespace-nowrap px-1.5 py-2 text-right tabular-nums sm:px-3" title={exact(plan, plan.perDay)}>{plan.toGo ? amount(plan, plan.perDay) : "–"}</td>
+      <td className={cn("hidden py-2 pl-3 md:table-cell", lead && "rounded-r-lg pr-2")}>
+        <span className="flex items-center gap-3">
+          <Bar plan={plan} className="h-1.5 min-w-16 flex-1" />
+          <span className="w-32 shrink-0 text-detail"><Status plan={plan} /></span>
+        </span>
+      </td>
+    </tr>
   );
 }
 

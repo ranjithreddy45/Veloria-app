@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { sameRules, type LeadRuleSet } from "@/lib/crm/lead-rules";
+import { formatINR } from "@/lib/utils";
 
 /** Stale and Good fit rules, and each person's monthly target. */
 export function LeadSetupDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -70,6 +71,8 @@ function SetupForm({ setup, onDone }: { setup: LeadSetup; onDone: () => void }) 
   );
 
   const [head, setHead] = React.useState(setup.salesHeadId ?? NOBODY);
+
+  const teamTotal = Object.values(targets).reduce((n, t) => n + (Number(t.value) || 0), 0);
 
   async function save() {
     const changed = setup.people
@@ -157,6 +160,9 @@ function SetupForm({ setup, onDone }: { setup: LeadSetup; onDone: () => void }) 
               ))}
             </SelectContent>
           </Select>
+          {head !== NOBODY && teamTotal > 0 && (
+            <span className="w-full text-detail text-muted-foreground">Their target is the team&apos;s: {formatINR(teamTotal)}, the total of the targets below.</span>
+          )}
         </div>
         <p className="text-detail text-muted-foreground">Targets stay until you change them. Achieved is for this month only: leave it empty to count the leads marked Won.</p>
         <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-2 sm:grid-cols-[minmax(0,1fr)_5rem_8rem_8rem] sm:gap-x-2 gap-y-1.5 text-body">
