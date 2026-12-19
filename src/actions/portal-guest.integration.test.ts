@@ -66,6 +66,8 @@ afterAll(async () => {
   await prisma.guestList.deleteMany({ where: { bookingId: { in: ids.bookings } } });
   await prisma.booking.deleteMany({ where: { id: { in: ids.bookings } } });
   await prisma.contact.deleteMany({ where: { id: { in: ids.contacts } } });
+  // Sending an invitation is logged under the host.
+  await prisma.activityLog.deleteMany({ where: { userId: { in: ids.users } } });
   await prisma.user.deleteMany({ where: { id: { in: ids.users } } });
   if (ids.venue) await prisma.venue.deleteMany({ where: { id: ids.venue } });
 });
