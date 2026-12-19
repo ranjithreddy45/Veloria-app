@@ -23,6 +23,7 @@ import { revalidatePath } from "next/cache";
 
 import { guardLeadStatusChangeMany } from "@/lib/crm/lead-status";
 import { tryRecordLeadChanges, type LeadChange } from "@/lib/crm/lead-history";
+import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf } from "@/lib/crm/lost-reasons";
 import { REASSIGN_DENIED } from "@/lib/crm/owner-rule";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
 import { filterContactIdsInScope, filterLeadIdsInScope } from "@/lib/crm-venue-leads/ids";
@@ -562,6 +563,9 @@ export async function bulkChangeLeadStatus(
     }
 
     const { status } = parsed.data;
+    // One reason for the whole batch, the same rule as a single lead.
+    const lost = status === "LOST" ? lostReasonOf(parsed.data.lostReason) : null;
+    if (status === "LOST" && !lost) return { success: false as const, error: LOST_REASON_NEEDED };
     // CRM venue scope: only leads they can see (unchanged for other roles).
     const ids = await filterLeadIdsInScope(await venueScopeFor(session.user), parsed.data.ids);
 
@@ -583,12 +587,17 @@ export async function bulkChangeLeadStatus(
     // refusing forty leads because one lacks a guest count would just push
     // people back to changing them one at a time — so the ineligible ones are
     // left alone and counted, and the caller says how many were skipped.
-    const { allowed, blocked } = await guardLeadStatusChangeMany(prisma, ids, status);
+    const guarded = await guardLeadStatusChangeMany(prisma, ids, status);
+    const { blocked } = guarded;
+    // Already Lost: its own reason stays as it was.
+    const allowed = lost ? guarded.allowed.filter((l) => l.from !== "LOST") : guarded.allowed;
 
     if (allowed.length === 0) {
       return {
         success: false as const,
-        error: blocked[0]?.error ?? "None of the selected leads can take that status yet.",
+        error:
+          blocked[0]?.error ??
+          (lost && guarded.allowed.length > 0 ? "The selected leads are already Lost." : "None of the selected leads can take that status yet."),
       };
     }
 
@@ -599,7 +608,11 @@ export async function bulkChangeLeadStatus(
       for (const lead of allowed) {
         await prisma.lead.update({
           where: { id: lead.id },
-          data: { status, ...lead.stamps },
+          data: {
+            status,
+            ...lead.stamps,
+            ...(lost ? lostLeadData(lost, lead.quality) : lead.from === "LOST" ? { lostReason: null } : {}),
+          },
         });
         done.push({ leadId: lead.id, before: { status: lead.from }, after: { status } });
       }
@@ -609,6 +622,7 @@ export async function bulkChangeLeadStatus(
         via: "bulk",
         actorId: session.user.id,
         actorName: session.user.name,
+        note: lost ? lostHistoryNote(lost, parsed.data.lostNote) : null,
       });
     }
 

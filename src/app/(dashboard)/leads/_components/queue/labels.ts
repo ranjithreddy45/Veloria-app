@@ -10,26 +10,4 @@ export const AD_QUALITY_LABEL: Record<string, string> = {
   DUPLICATE: "Duplicate",
 };
 
-export const STATUS_TABS: { value: string; label: string }[] = [
-  { value: "NEW", label: "New" },
-  { value: "NOT_CONNECTED", label: "Not Connected" },
-  { value: "CONTACT_NOT_CONNECTED", label: "Contact not Connected" },
-  { value: "CONTACTED", label: "Contacted" },
-  { value: "QUALIFIED", label: "Qualified" },
-  { value: "PROPOSAL_SENT", label: "Proposal" },
-  { value: "NEGOTIATION", label: "Negotiation" },
-  { value: "WON", label: "Won" },
-  { value: "LOST", label: "Lost" },
-];
-
-export function statusLabel(value: string): string {
-  return STATUS_TABS.find((t) => t.value === value)?.label ?? titleCase(value);
-}
-
-export function titleCase(raw: string): string {
-  return raw
-    .toLowerCase()
-    .split("_")
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ");
-}
+export { LEAD_STATUS_LIST as STATUS_TABS, leadStatusLabel as statusLabel, titleCase } from "@/lib/crm/lead-status-label";

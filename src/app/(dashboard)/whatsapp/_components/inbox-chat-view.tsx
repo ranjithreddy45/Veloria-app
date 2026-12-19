@@ -49,7 +49,9 @@ import {
   getWhatsAppTemplates,
 } from "@/actions/whatsapp.actions";
 import { createLead, updateLeadStatus, updateLead, getAssignableUsers } from "@/actions/lead.actions";
+import { MarkLostDialog, type LostAnswer } from "@/components/crm/mark-lost-dialog";
 import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
+import { formatFollowUp } from "@/lib/crm/follow-up-time";
 import type { ConversationSummary } from "@/actions/whatsapp.actions";
 import type { LeadStatus } from "@prisma/client";
 
@@ -164,6 +166,7 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
     conversation.leadStatus
   );
   const [wonOpen, setWonOpen] = useState(false);
+  const [lostOpen, setLostOpen] = useState(false);
   // A lead this view created for a contact that had none. Kept with its
   // contact id so later stage/assignee changes update THIS lead instead of
   // creating another one, and a stale id never applies to a different
@@ -310,15 +313,21 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
   }
 
   // Handle status update
-  async function handleStatusChange(newStatus: string) {
+  async function handleStatusChange(newStatus: string, why?: LostAnswer): Promise<boolean> {
+    if (newStatus === currentLeadStatus) return true;
     // "Customer" is Won, and Won needs the booking value: ask for it first.
     if (newStatus === "WON") {
       if (!leadId) {
         toast.error("Create the lead first, then mark it Customer from here or the lead page.");
-        return;
+        return false;
       }
       setWonOpen(true);
-      return;
+      return false;
+    }
+    // Lost needs a reason: ask before anything is changed or created.
+    if (newStatus === "LOST" && !why) {
+      setLostOpen(true);
+      return false;
     }
     // Optimistic UI update
     const previousStatus = currentLeadStatus;
@@ -326,14 +335,15 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
     
     try {
       if (leadId) {
-        const result = await updateLeadStatus(leadId, newStatus as LeadStatus, undefined, "whatsapp_inbox");
+        const result = await updateLeadStatus(leadId, newStatus as LeadStatus, undefined, "whatsapp_inbox", why);
         if (result.success) {
-          toast.success("Status updated");
-        } else {
-          // Revert on failure
-          setCurrentLeadStatus(previousStatus);
-          toast.error(result.error || "Failed to update status");
+          const due = newStatus === "LOST" ? null : result.data.followUpDate;
+          toast.success("Status updated", due ? { description: `Next follow-up: ${formatFollowUp(due)}` } : undefined);
+          return true;
         }
+        // Revert on failure
+        setCurrentLeadStatus(previousStatus);
+        toast.error(result.error || "Failed to update status");
       } else {
         // Create new lead if they change status from dropdown and no lead exists
         const createResult = await createLead({
@@ -347,14 +357,15 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
           setCreatedLead({ contactId: conversation.contactId, id: newLeadId });
           if (newStatus === "NEW") {
             toast.success("Lead created");
-            return;
+            return true;
           }
           // New leads start as New; move it to the chosen stage. The stage can
           // be refused (e.g. Qualified needs event date, guests and type), so
           // only claim success when it actually saved.
-          const statusResult = await updateLeadStatus(newLeadId, newStatus as LeadStatus, undefined, "whatsapp_inbox");
+          const statusResult = await updateLeadStatus(newLeadId, newStatus as LeadStatus, undefined, "whatsapp_inbox", why);
           if (statusResult.success) {
             toast.success("Lead created and status updated");
+            return true;
           } else {
             setCurrentLeadStatus("NEW");
             toast.warning(
@@ -370,6 +381,7 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
       setCurrentLeadStatus(previousStatus);
       toast.error("Failed to update status");
     }
+    return false;
   }
 
   // Group messages by date
@@ -517,7 +529,7 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
           </Button>
           <Select
             value={currentLeadStatus || ""}
-            onValueChange={handleStatusChange}
+            onValueChange={(v) => void handleStatusChange(v)}
           >
             <SelectTrigger className="h-8 w-[140px] text-xs font-medium bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900 dark:hover:bg-emerald-900/50">
               <SelectValue placeholder={currentLeadStatus ? "Status" : "New Lead"} />
@@ -776,6 +788,12 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
           submit={(booking) => updateLeadStatus(leadId, "WON", booking, "whatsapp_inbox")}
         />
       )}
+      <MarkLostDialog
+        open={lostOpen}
+        onOpenChange={setLostOpen}
+        who={conversation.contactName}
+        onSave={(why) => handleStatusChange("LOST", why)}
+      />
     </div>
   );
 }

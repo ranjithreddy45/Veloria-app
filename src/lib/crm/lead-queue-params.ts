@@ -33,6 +33,8 @@ export interface LeadQueueParams {
   show: QueueView | null;
   sort: QueueSort;
   layout: "list" | "board";
+  /** The manager table, when open. */
+  by: "person" | "property" | null;
   page: number;
   rows: number;
 }
@@ -70,6 +72,7 @@ export function parseLeadQueueParams(raw: RawParams): LeadQueueParams {
   const click = one(raw, "click");
   const page = Number(one(raw, "page"));
   const rows = Number(one(raw, "rows"));
+  const by = one(raw, "by");
   return {
     filters: {
       search: one(raw, "q"),
@@ -94,6 +97,7 @@ export function parseLeadQueueParams(raw: RawParams): LeadQueueParams {
     show: isQueueView(show) ? show : null,
     sort: parseQueueSort(one(raw, "sort")),
     layout: one(raw, "layout") === "board" ? "board" : "list",
+    by: by === "person" || by === "property" ? by : null,
     page: Number.isInteger(page) && page > 0 ? page : 1,
     rows: (ROWS_OPTIONS as readonly number[]).includes(rows) ? rows : ROWS_OPTIONS[0],
   };

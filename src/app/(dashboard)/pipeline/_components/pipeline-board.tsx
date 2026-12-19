@@ -19,6 +19,7 @@ import { moveDeal } from "@/actions/pipeline.actions";
 import { PipelineColumn } from "./pipeline-column";
 import { DealCard } from "./deal-card";
 import { ConvertDealDialog } from "./convert-deal-dialog";
+import { MarkLostDialog } from "@/components/crm/mark-lost-dialog";
 import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
 
 // ============================================================
@@ -125,6 +126,8 @@ export function PipelineBoard({ initialStages }: PipelineBoardProps) {
     index: number;
   } | null>(null);
   const wonSavedRef = useRef(false);
+  const [lostPrompt, setLostPrompt] = useState<{ dealId: string; stageId: string; index: number } | null>(null);
+  const lostSavedRef = useRef(false);
 
   // Find the deal being dragged
   const activeDeal = useMemo(() => {
@@ -339,6 +342,10 @@ export function PipelineBoard({ initialStages }: PipelineBoardProps) {
             description: "The deal has been moved to the lost stage.",
           });
         }
+      } else if ("needsLostReason" in result && result.needsLostReason) {
+        // Same for Lost: the card waits where it was dropped for the reason.
+        lostSavedRef.current = false;
+        setLostPrompt({ dealId: activeIdStr, stageId: targetStage.id, index: targetIndex });
       } else if ("needsBookingValue" in result && result.needsBookingValue) {
         // Keep the card where it was dropped while the rep enters the value;
         // cancelling the dialog puts it back.
@@ -439,6 +446,28 @@ export function PipelineBoard({ initialStages }: PipelineBoardProps) {
               setConvertDeal(wonDeal);
               setShowConvertDialog(true);
             }
+          }}
+        />
+      )}
+
+      {lostPrompt && (
+        <MarkLostDialog
+          open
+          who={stages.flatMap((s) => s.deals).find((d) => d.id === lostPrompt.dealId)?.title ?? "This deal"}
+          onOpenChange={(o) => {
+            if (o) return;
+            if (!lostSavedRef.current) setStages(initialStages);
+            setLostPrompt(null);
+          }}
+          onSave={async (why) => {
+            const r = await moveDeal(lostPrompt.dealId, lostPrompt.stageId, lostPrompt.index, undefined, why);
+            if (!r.success) {
+              toast.error("Failed to move deal", { description: r.error });
+              return false;
+            }
+            lostSavedRef.current = true;
+            toast.success("Deal marked Lost");
+            return true;
           }}
         />
       )}

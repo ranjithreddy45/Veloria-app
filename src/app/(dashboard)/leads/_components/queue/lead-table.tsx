@@ -21,6 +21,7 @@ import {
   CallLink,
   displayFor,
   eventDay,
+  GoodFitFlag,
   guestText,
   NextAction,
   NOT_LOGGED,
@@ -29,6 +30,7 @@ import {
   RowMenu,
   ScoreChip,
   SourceWithCaller,
+  StaleFlag,
   StatusPicker,
   useLastActivity,
   useLeadAge,
@@ -70,7 +72,12 @@ function SourceCell({ lead }: { lead: LeadQueueRow }) {
 
 function ActivityCell({ lead }: { lead: LeadQueueRow }) {
   const a = useLastActivity(lead);
-  return a ? <TwoLines main={a.what} note={a.who} title={formatFollowUp(lead.lastTouchedAt)} tight /> : <Blank title={NOT_LOGGED} />;
+  return (
+    <div className="flex flex-col items-start gap-0.5">
+      {a ? <TwoLines main={a.what} note={a.who} title={formatFollowUp(lead.lastTouchedAt)} tight /> : !lead.staleSince && <Blank title={NOT_LOGGED} />}
+      <StaleFlag lead={lead} />
+    </div>
+  );
 }
 
 export const LEAD_COLUMNS: readonly Column[] = [
@@ -115,7 +122,13 @@ export const LEAD_COLUMNS: readonly Column[] = [
     cell: ({ lead }) => {
       const date = eventDay(lead);
       const note = [guestText(lead), budgetText(lead).main].filter(Boolean).join(" · ");
-      return date || note ? <TwoLines main={date ?? "Date not given"} note={note || "Guests not given"} title={note} /> : <Blank />;
+      if (!date && !note) return <Blank />;
+      return (
+        <div className="flex flex-col items-start gap-0.5">
+          <TwoLines main={date ?? "Date not given"} note={note || "Guests not given"} title={note} />
+          <GoodFitFlag lead={lead} />
+        </div>
+      );
     },
   },
   {

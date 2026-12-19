@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { StickyNote, Phone, Pencil, Trash2, Check, X, Plus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,7 @@ const timeAgo = (iso: string) => {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 };
 
-/** Editable notes + call log for a lead or an enquiry. Multiple notes; author edits/deletes own. */
+/** Notes and call log for a lead or an enquiry. On an enquiry the author may edit or delete their own; on a lead they stay as written. */
 export function CrmNotesPanel({
   leadId,
   inquiryId,
@@ -35,6 +36,7 @@ export function CrmNotesPanel({
   /** leads:update — read-only viewers (Event Coordinators) see the timeline only. */
   canWrite?: boolean;
 }) {
+  const router = useRouter();
   const [notes, setNotes] = useState<CrmNoteDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -74,6 +76,8 @@ export function CrmNotesPanel({
         toast.success("Note added");
       }
       await load();
+      // The lead page draws its timeline on the server.
+      if (leadId) router.refresh();
     } finally { setBusy(false); }
   }
 

@@ -5,7 +5,12 @@ import { serialize, type Serialized } from "@/lib/utils";
 import { buildLeadListWhere, type LeadScope, type LeadViewer } from "@/lib/crm/lead-filters";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
 import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
-import { hallsForLeads } from "@/lib/crm/lead-hall.server";
+import { hallsForLeads, NO_HALL, OUTSIDE_HALL, venueKeysForLeads } from "@/lib/crm/lead-hall.server";
+import { shortHallName } from "@/lib/crm/lead-hall";
+import { loadLeadRules } from "@/lib/crm/lead-rules.server";
+import type { LeadRuleSet } from "@/lib/crm/lead-rules";
+import { monthAgainstTarget } from "@/lib/crm/sales-targets.server";
+import { groupLeads, sumMonth, teamNumbers, type TeamNumbers, type TeamRow, type TeamTarget } from "@/lib/crm/lead-team";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
 import { campaignLabel } from "@/lib/crm/campaign-label";
 import { istAt, istDateKeyOf } from "@/lib/crm/follow-up-time";
@@ -44,12 +49,15 @@ const SLIM = {
   estimatedValue: true,
   contactId: true,
   assignedToId: true,
+  guestCount: true,
+  preferredVenueId: true,
+  firstRespondedAt: true,
+  wonAt: true,
 } satisfies Prisma.LeadSelect;
 
 const ROW = {
   ...SLIM,
   title: true,
-  guestCount: true,
   guestBand: true,
   perPlateBudget: true,
   salesTeam: true,
@@ -92,7 +100,7 @@ async function fullRows(placed: Placed[]) {
   const byId = new Map<string, FullRow>(rows.map((r) => [r.id, r]));
   return placed.flatMap((p) => {
     const row = byId.get(p.id);
-    return row ? [{ ...row, hall: halls.get(p.id) ?? null, group: p.q.group, action: p.q.action }] : [];
+    return row ? [{ ...row, hall: halls.get(p.id) ?? null, group: p.q.group, action: p.q.action, staleSince: p.q.staleSince, goodFit: p.q.goodFit }] : [];
   });
 }
 
@@ -131,20 +139,26 @@ async function lastContacts(open: Slim[]): Promise<Map<string, Date>> {
   return out;
 }
 
-/** Leads with a site visit still to come, today included. */
-async function leadsWithVisits(now: Date): Promise<Set<string>> {
+/** Leads with a site visit still to come (today included), and leads with any visit booked or done. */
+async function leadsWithVisits(now: Date): Promise<{ coming: Set<string>; any: Set<string> }> {
   const today = istAt(istDateKeyOf(now), 0);
   const [visits, tasks] = await Promise.all([
     prisma.siteVisitBooking.findMany({
-      where: { leadId: { not: null }, scheduledAt: { gte: today }, status: { in: ["REQUESTED", "CONFIRMED", "RESCHEDULED"] } },
-      select: { leadId: true },
+      where: { leadId: { not: null }, status: { notIn: ["CANCELLED", "NO_SHOW"] } },
+      select: { leadId: true, scheduledAt: true, status: true },
     }),
     prisma.task.findMany({
-      where: { leadId: { not: null }, taskType: "SHOW_AROUND", status: { not: "DONE" }, dueDate: { gte: today } },
-      select: { leadId: true },
+      where: { leadId: { not: null }, taskType: "SHOW_AROUND" },
+      select: { leadId: true, dueDate: true, status: true },
     }),
   ]);
-  return new Set([...visits, ...tasks].map((v) => v.leadId!));
+  return {
+    coming: new Set([
+      ...visits.filter((v) => v.scheduledAt >= today && v.status !== "COMPLETED").map((v) => v.leadId!),
+      ...tasks.filter((t) => t.dueDate && t.dueDate >= today && t.status !== "DONE").map((t) => t.leadId!),
+    ]),
+    any: new Set([...visits, ...tasks].map((v) => v.leadId!)),
+  };
 }
 
 /** SQL for the two ad filters, which live on the lead's attribution row. */
@@ -176,25 +190,41 @@ async function whereFor(viewer: LeadViewer, p: LeadQueueParams) {
 }
 
 /** Every lead the filters match, placed in the queue. Status, source, owner and quick filter come later, so each can be counted. */
-async function placedLeads(where: Prisma.LeadWhereInput, now: Date): Promise<Placed[]> {
-  const [leads, visits] = await Promise.all([
+async function placedLeads(where: Prisma.LeadWhereInput, now: Date, rules?: LeadRuleSet): Promise<Placed[]> {
+  const [leads, visits, set] = await Promise.all([
     prisma.lead.findMany({ where, select: SLIM, orderBy: [{ score: "desc" }, { createdAt: "desc" }, { id: "asc" }], take: MAX_MATCHED }),
     leadsWithVisits(now),
+    rules ?? loadLeadRules(),
   ]);
-  const contacted = await lastContacts(leads.filter((l) => !CLOSED.has(l.status)));
+  const open = leads.filter((l) => !CLOSED.has(l.status));
+  // The property is only worth looking up when some property has its own number.
+  const [contacted, venues] = await Promise.all([
+    lastContacts(open),
+    Object.keys(set.byVenue).length ? venueKeysForLeads(open) : new Map<string, string[]>(),
+  ]);
   return leads.map((l) => ({
     ...l,
-    q: queueItem({ ...l, lastContactAt: contacted.get(l.id) ?? null, hasVisit: visits.has(l.id) }, now),
+    q: queueItem(
+      {
+        ...l,
+        lastContactAt: contacted.get(l.id) ?? null,
+        hasVisit: visits.coming.has(l.id),
+        everVisited: visits.any.has(l.id),
+        venueId: venues.get(l.id)?.[0] ?? null,
+      },
+      now,
+      set,
+    ),
   }));
 }
 
 type Facet = "status" | "source" | "owner" | "show";
 
-function passes(l: Placed, p: LeadQueueParams, except?: Facet): boolean {
-  if (except !== "status" && p.statuses.length && !p.statuses.includes(l.status)) return false;
-  if (except !== "source" && p.sources.length && !p.sources.includes(l.source)) return false;
-  if (except !== "owner" && p.owners.length && !p.owners.includes(l.assignedToId ?? NO_OWNER)) return false;
-  if (except !== "show" && p.show && !l.q.views.includes(p.show)) return false;
+function passes(l: Placed, p: LeadQueueParams, ...except: Facet[]): boolean {
+  if (!except.includes("status") && p.statuses.length && !p.statuses.includes(l.status)) return false;
+  if (!except.includes("source") && p.sources.length && !p.sources.includes(l.source)) return false;
+  if (!except.includes("owner") && p.owners.length && !p.owners.includes(l.assignedToId ?? NO_OWNER)) return false;
+  if (!except.includes("show") && p.show && !l.q.views.includes(p.show)) return false;
   return true;
 }
 
@@ -262,6 +292,15 @@ export interface LeadQueueStats {
   pipelineValue: number;
 }
 
+/** The manager strip: totals for everyone, and the open table. */
+export interface LeadTeam {
+  by: "person" | "property" | null;
+  total: TeamNumbers;
+  /** This month's bookings against target: everyone's for a manager, your own otherwise. */
+  month: TeamTarget;
+  rows: TeamRow[];
+}
+
 export interface LeadQueueData {
   rows: LeadQueueRow[];
   /** Set for the board: cards and true totals per status. */
@@ -284,14 +323,54 @@ export interface LeadQueueData {
   viewerTeam: string | null;
   teamFilter: string | null;
   truncated: boolean;
+  team: LeadTeam;
   /** Server time the timers start from, so the first paint matches. */
   now: string;
+}
+
+/**
+ * Counted over the list's own filters except owner, status and quick filter,
+ * which are what each number sets when it is pressed.
+ */
+async function loadTeam(viewer: LeadViewer, all: Placed[], p: LeadQueueParams, everyone: boolean, now: Date): Promise<LeadTeam> {
+  const base = all.filter((l) => passes(l, p, "owner", "status", "show"));
+  const numbers = (leads: Placed[]) => teamNumbers(leads.map((l) => ({ ...l, views: l.q.views })));
+  const by = everyone ? p.by : null;
+  const month = await monthAgainstTarget(everyone ? null : viewer.id, now);
+
+  let rows: TeamRow[] = [];
+  if (by === "person") {
+    const groups = groupLeads(base, (l) => [l.assignedToId ?? NO_OWNER]);
+    // Someone with a target or a booking this month shows even with no lead in these dates.
+    for (const id of month.keys()) if (!groups.has(id)) groups.set(id, []);
+    const users = await prisma.user.findMany({
+      where: { id: { in: [...groups.keys()] } },
+      select: { id: true, name: true, email: true, isActive: true },
+    });
+    const names = new Map(users.map((u) => [u.id, `${u.name ?? u.email}${u.isActive ? "" : " (left)"}`]));
+    rows = [...groups].map(([key, leads]) => ({
+      key,
+      label: key === NO_OWNER ? "Unassigned" : (names.get(key) ?? "Unknown"),
+      numbers: numbers(leads),
+      month: month.get(key) ?? null,
+    }));
+  } else if (by === "property") {
+    const keys = await venueKeysForLeads(base);
+    const groups = groupLeads(base, (l) => keys.get(l.id) ?? [NO_HALL]);
+    const venues = await prisma.venue.findMany({ where: { id: { in: [...groups.keys()] } }, select: { id: true, name: true } });
+    const names = new Map([...venues.map((v) => [v.id, shortHallName(v.name)] as const), [NO_HALL, "No property recorded"], [OUTSIDE_HALL, "Outside hall"]]);
+    rows = [...groups].map(([key, leads]) => ({ key, label: names.get(key) ?? "Unknown", numbers: numbers(leads), month: null }));
+  }
+  const last = (r: TeamRow) => (r.key === NO_OWNER || r.key === NO_HALL || r.key === OUTSIDE_HALL ? 1 : 0);
+  rows.sort((a, b) => last(a) - last(b) || b.numbers.leads - a.numbers.leads || a.label.localeCompare(b.label));
+  return { by, total: numbers(base), month: sumMonth(month.values()), rows };
 }
 
 export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, now: Date = new Date()): Promise<LeadQueueData> {
   const p = known(asked);
   const { where, scope, canViewAll, viewerTeam, teamFilter } = await whereFor(viewer, p);
-  const all = await placedLeads(where, now);
+  const rules = await loadLeadRules();
+  const all = await placedLeads(where, now, rules);
   const matched = all.filter((l) => passes(l, p));
 
   const pageCount = Math.max(1, Math.ceil(matched.length / p.rows));
@@ -317,14 +396,15 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
   const ownerIds = Object.keys(ownerCounts).filter((id) => seen.has(id));
   // Occasions are counted as if none were picked, so the others stay on offer.
   const forOccasions = p.filters.occasion
-    ? await placedLeads((await whereFor(viewer, { ...p, filters: { ...p.filters, occasion: undefined } })).where, now)
+    ? await placedLeads((await whereFor(viewer, { ...p, filters: { ...p.filters, occasion: undefined } })).where, now, rules)
     : all;
   const occasions = new Map<string | null, number>();
   for (const l of forOccasions) if (passes(l, p)) occasions.set(l.eventType, (occasions.get(l.eventType) ?? 0) + 1);
-  const [rows, board, owners] = await Promise.all([
+  const [rows, board, owners, team] = await Promise.all([
     p.layout === "list" ? fullRows(ordered.slice((page - 1) * p.rows, page * p.rows)) : [],
     p.layout === "board" ? boardColumns(ordered) : null,
     prisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, email: true, isActive: true } }),
+    loadTeam(viewer, all, p, canViewAll && scope === "all", now),
   ]);
   const ownerName = new Map(owners.map((u) => [u.id, `${u.name ?? u.email}${u.isActive ? "" : " (left)"}`]));
 
@@ -350,6 +430,7 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
     viewerTeam,
     teamFilter,
     truncated: all.length >= MAX_MATCHED,
+    team,
     now: now.toISOString(),
   };
 }

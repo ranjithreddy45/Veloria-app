@@ -74,6 +74,8 @@ export interface LeadChangeMeta {
   actorId?: string | null;
   /** Their name, when already in hand; otherwise it is looked up. */
   actorName?: string | null;
+  /** Why the status changed (the Lost reason). Kept on the status row only. */
+  note?: string | null;
 }
 
 /**
@@ -148,6 +150,7 @@ export async function recordLeadChanges(db: Db, changes: LeadChange[], meta: Lea
       actorId,
       actorName,
       via: meta.via,
+      ...(meta.note && r.field === "STATUS" ? { note: meta.note } : {}),
     })),
   });
 }
@@ -173,6 +176,7 @@ export async function tryRecordLeadChanges(db: Db, changes: LeadChange[], meta: 
         at: new Date().toISOString(),
         via: meta.via,
         actorId: meta.actorId ?? null,
+        note: meta.note ?? null,
         rows: leadHistoryRows(changes),
       }),
       e,

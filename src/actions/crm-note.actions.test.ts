@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const db = vi.hoisted(() => ({
-  crmNote: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+  crmNote: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn(), delete: vi.fn() },
 }));
 const recordFirstContactMock = vi.hoisted(() => vi.fn(async () => {}));
 const touchLeadMock = vi.hoisted(() => vi.fn(async () => {}));
@@ -13,7 +13,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/crm/first-contact", () => ({ recordFirstContact: recordFirstContactMock }));
 vi.mock("@/lib/crm/engagement", () => ({ touchLead: touchLeadMock }));
 
-import { addCrmNote, editCrmNote } from "./crm-note.actions";
+import { addCrmNote, deleteCrmNote, editCrmNote } from "./crm-note.actions";
 
 describe("logging a call on a lead", () => {
   beforeEach(() => {
@@ -56,7 +56,7 @@ describe("logging a call on a lead", () => {
   });
 
   it("editing rejects a made-up outcome and never re-runs first contact", async () => {
-    db.crmNote.findUnique.mockResolvedValue({ authorId: "rep", leadId: "l1", contactId: null });
+    db.crmNote.findUnique.mockResolvedValue({ authorId: "rep", leadId: null, contactId: "c1" });
     const bad = await editCrmNote("n1", { body: "x", callOutcome: "MAYBE" });
     expect(bad.success).toBe(false);
     expect(db.crmNote.update).not.toHaveBeenCalled();
@@ -64,5 +64,13 @@ describe("logging a call on a lead", () => {
     const ok = await editCrmNote("n1", { body: "x", callOutcome: "CONNECTED" });
     expect(ok.success).toBe(true);
     expect(recordFirstContactMock).not.toHaveBeenCalled();
+  });
+
+  it("a note on a lead is never edited or deleted, not even by its author", async () => {
+    db.crmNote.findUnique.mockResolvedValue({ authorId: "rep", leadId: "l1", contactId: null });
+    expect((await editCrmNote("n1", { body: "changed" })).success).toBe(false);
+    expect((await deleteCrmNote("n1")).success).toBe(false);
+    expect(db.crmNote.update).not.toHaveBeenCalled();
+    expect(db.crmNote.delete).not.toHaveBeenCalled();
   });
 });

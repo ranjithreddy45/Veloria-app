@@ -1,0 +1,68 @@
+import "server-only";
+import { istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
+import { NO_OWNER } from "@/lib/crm/lead-queue-params";
+import { NO_MONTH, type TeamTarget } from "@/lib/crm/lead-team";
+import { prisma } from "@/lib/prisma";
+
+/**
+ * Each person's target for this month. A target stays in force until it is
+ * changed, so a month nobody has typed yet uses the latest earlier one.
+ */
+export async function targetsInForce(userId: string | null, now: Date) {
+  const { year, month } = istMonthOf(now);
+  return prisma.salesTarget.findMany({
+    where: { ...(userId ? { userId } : {}), OR: [{ year: { lt: year } }, { year, month: { lte: month } }] },
+    orderBy: [{ year: "desc" }, { month: "desc" }],
+    distinct: ["userId"],
+    select: { userId: true, year: true, month: true, bookings: true, bookingValue: true, achieved: true, achievedAt: true },
+  });
+}
+
+/**
+ * Leads marked Won this month (India time) and their booking value, per owner,
+ * against their target. `userId` null = everyone.
+ */
+export async function monthAgainstTarget(userId: string | null, now: Date): Promise<Map<string, TeamTarget>> {
+  const { year, month } = istMonthOf(now);
+  const { start, end } = istMonthWindow(year, month);
+  const [targets, won] = await Promise.all([
+    targetsInForce(userId, now),
+    prisma.lead.groupBy({
+      by: ["assignedToId"],
+      where: { deletedAt: null, status: "WON", wonAt: { gte: start, lt: end }, ...(userId ? { assignedToId: userId } : {}) },
+      _count: { _all: true },
+      _sum: { bookingValue: true },
+    }),
+  ]);
+  const out = new Map<string, TeamTarget>();
+  const of = (id: string) => {
+    const t = out.get(id) ?? { ...NO_MONTH };
+    out.set(id, t);
+    return t;
+  };
+  for (const w of won) {
+    Object.assign(of(w.assignedToId ?? NO_OWNER), { bookings: w._count._all, value: Number(w._sum.bookingValue ?? 0) });
+  }
+  for (const t of targets) {
+    const entered = typedAmount(t, year, month);
+    // Cleared targets (0 and 0) say nothing about this person.
+    if (t.bookings === 0 && Number(t.bookingValue) === 0 && entered === null) continue;
+    const row = of(t.userId);
+    row.targetBookings = t.bookings;
+    row.targetValue = Number(t.bookingValue);
+    if (entered !== null) {
+      row.value = entered;
+      row.enteredAt = t.achievedAt;
+    }
+  }
+  return out;
+}
+
+/** The amount a manager typed, for its own month only: unlike a target it never carries forward. */
+export function typedAmount(
+  t: { year: number; month: number; achieved: unknown },
+  year: number,
+  month: number,
+): number | null {
+  return t.year === year && t.month === month && t.achieved !== null ? Number(t.achieved) : null;
+}

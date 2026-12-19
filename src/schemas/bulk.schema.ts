@@ -16,8 +16,9 @@ export const bulkDeleteSchema = z.object({
 export const bulkUpdateLeadsSchema = z.object({
   ids: z.array(z.string()).min(1, "Select at least one lead"),
   data: z.object({
+    // Not LOST: that needs a reason, which bulkChangeLeadStatus asks for.
     status: z
-      .enum(["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON", "LOST"])
+      .enum(["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON"])
       .optional(),
     assignedToId: z.string().optional(),
     source: z
@@ -39,6 +40,9 @@ export const bulkEnrollCadenceSchema = z.object({
 export const bulkChangeLeadStatusSchema = z.object({
   ids: z.array(z.string()).min(1, "Select at least one lead"),
   status: z.enum(["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON", "LOST"]),
+  /** Required with LOST: a value from LOST_REASONS (crm/lost-reasons). */
+  lostReason: z.string().optional(),
+  lostNote: z.string().optional(),
 });
 
 export type BulkUpdateContactsInput = z.infer<typeof bulkUpdateContactsSchema>;

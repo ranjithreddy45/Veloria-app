@@ -9,12 +9,14 @@ import {
   CallLink,
   displayFor,
   eventDay,
+  GoodFitFlag,
   guestText,
   NextAction,
   Owner,
   propertyText,
   RowMenu,
   SourceWithCaller,
+  StaleFlag,
   StatusPicker,
   useLastActivity,
   useLeadAge,
@@ -66,6 +68,8 @@ export function LeadCard({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <SourceWithCaller lead={lead} />
             <Owner lead={lead} />
+            <GoodFitFlag lead={lead} />
+            <StaleFlag lead={lead} />
           </div>
           <p className="truncate text-meta text-muted-foreground">
             Came in {age} · {activity ? `${activity.what} (${activity.who.split(" ")[0]})` : "nothing logged"}

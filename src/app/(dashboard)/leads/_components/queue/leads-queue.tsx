@@ -9,6 +9,7 @@ import { aiScoreAllLeads } from "@/actions/ai.actions";
 import { bulkChangeLeadStatus, bulkDeleteLeads } from "@/actions/bulk.actions";
 import { exportLeadQueue } from "@/actions/lead-queue.actions";
 import type { SavedViewData } from "@/actions/saved-view.actions";
+import { MarkLostDialog } from "@/components/crm/mark-lost-dialog";
 import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
 import { BulkActionBar, TagIcon, TrashIcon, type BulkAction } from "@/components/shared/bulk-action-bar";
 import { SavedViewSelector, type SavedViewState } from "@/components/shared/saved-view-selector";
@@ -40,6 +41,7 @@ import { LeadCard } from "./lead-card";
 import { BASE_COLUMNS, LEAD_COLUMNS, LeadTable } from "./lead-table";
 import { NowProvider } from "./now-context";
 import { QuickFilters, StatusTabs } from "./queue-bars";
+import { TeamStrip } from "./team-strip";
 import { QueueNavProvider, useQueueNav } from "./use-queue-nav";
 
 /** What a saved view stores and puts back. */
@@ -122,6 +124,9 @@ function Queue({
           <React.Fragment key="numbers">{numbers}</React.Fragment>
         </div>
 
+        <TeamStrip data={data} />
+
+        <div id="lead-list" className="scroll-mt-20" />
         <LeadsFilterBar
           {...bar}
           counts={data}
@@ -330,6 +335,7 @@ function BulkActions({ ids, onDone }: { ids: string[]; onDone: () => void }) {
   const router = useRouter();
   const perms = useLeadPerms();
   const [wonId, setWonId] = React.useState<string | null>(null);
+  const [lostIds, setLostIds] = React.useState<string[]>([]);
   const plural = (n: number) => `${n} lead${n === 1 ? "" : "s"}`;
 
   // Some leads can be refused (Qualified and Won need details on the lead), so
@@ -342,7 +348,7 @@ function BulkActions({ ids, onDone }: { ids: string[]; onDone: () => void }) {
     router.refresh();
   }
 
-  const mark = (status: "CONTACTED" | "QUALIFIED" | "LOST", label: string, verb: string): BulkAction => ({
+  const mark = (status: "CONTACTED" | "QUALIFIED", label: string, verb: string): BulkAction => ({
     id: `mark-${status}`,
     label,
     icon: TagIcon,
@@ -370,7 +376,7 @@ function BulkActions({ ids, onDone }: { ids: string[]; onDone: () => void }) {
           mark("CONTACTED", "Mark contacted", "Updated"),
           mark("QUALIFIED", "Mark qualified", "Qualified"),
           { id: "mark-WON", label: "Mark won", icon: TagIcon, onClick: markWon },
-          mark("LOST", "Mark lost", "Lost"),
+          { id: "mark-LOST", label: "Mark lost", icon: TagIcon, onClick: async (picked: string[]) => setLostIds(picked) },
         ]
       : []),
     ...(perms.canDelete
@@ -415,6 +421,16 @@ function BulkActions({ ids, onDone }: { ids: string[]; onDone: () => void }) {
           }}
         />
       )}
+      <MarkLostDialog
+        open={lostIds.length > 0}
+        onOpenChange={(open) => !open && setLostIds([])}
+        who={plural(lostIds.length)}
+        onSave={async (why) => {
+          const result = await bulkChangeLeadStatus({ ids: lostIds, status: "LOST", ...why });
+          report(result, "Marked lost");
+          return result.success;
+        }}
+      />
     </>
   );
 }

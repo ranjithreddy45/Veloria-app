@@ -17,6 +17,7 @@
 
 import { Prisma, type WinbackKind } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { isJunkLostReason } from "@/lib/crm/lost-reasons";
 import { notifyAwait } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
@@ -501,6 +502,12 @@ export async function runLostLeadRevivalWinback(): Promise<WinbackRunResult> {
     for (const lead of leads) {
       try {
         if (!lead.contact || lead.contact.deletedAt) {
+          result.skipped++;
+          continue;
+        }
+
+        // Closed as junk by a person: there is no customer to win back.
+        if (isJunkLostReason(lead.lostReason)) {
           result.skipped++;
           continue;
         }

@@ -16,6 +16,9 @@ import { revalidatePath } from "next/cache";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
 import { parentInScope } from "@/lib/crm-venue-leads/ids";
 
+/** A lead's timeline is a record: notes on it are never edited or deleted. */
+const LEAD_NOTE_FIXED = "Notes on a lead can't be changed or deleted. Add a new note with the correction.";
+
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
 async function requireUser() {
@@ -56,12 +59,12 @@ export interface CrmNoteDTO {
   canEdit: boolean;
 }
 
-function dto(n: { id: string; kind: string; body: string; callOutcome: string | null; authorId: string; createdAt: Date; editedAt: Date | null }, authorName: string | null, meId: string, isAdmin: boolean): CrmNoteDTO {
+function dto(n: { id: string; leadId: string | null; kind: string; body: string; callOutcome: string | null; authorId: string; createdAt: Date; editedAt: Date | null }, authorName: string | null, meId: string, isAdmin: boolean): CrmNoteDTO {
   return {
     id: n.id, kind: n.kind as "NOTE" | "CALL", body: n.body, callOutcome: n.callOutcome,
     authorId: n.authorId, authorName, createdAt: n.createdAt.toISOString(),
     editedAt: n.editedAt ? n.editedAt.toISOString() : null,
-    canEdit: isAdmin || n.authorId === meId,
+    canEdit: !n.leadId && (isAdmin || n.authorId === meId),
   };
 }
 
@@ -153,6 +156,7 @@ export async function editCrmNote(id: string, input: { body: string; callOutcome
   if (!u) return { success: false, error: "Unauthorized" };
   const note = await prisma.crmNote.findUnique({ where: { id }, select: { authorId: true, leadId: true, contactId: true } });
   if (!note) return { success: false, error: "Note not found." };
+  if (note.leadId) return { success: false, error: LEAD_NOTE_FIXED };
   const isAdmin = u.role === "ADMIN" || u.role === "SUPER_ADMIN";
   if (note.authorId !== u.id && !isAdmin) return { success: false, error: "You can only edit your own notes." };
   const body = (input.body ?? "").trim();
@@ -172,6 +176,7 @@ export async function deleteCrmNote(id: string): Promise<Result<{ deleted: true 
   if (!u) return { success: false, error: "Unauthorized" };
   const note = await prisma.crmNote.findUnique({ where: { id }, select: { authorId: true, leadId: true, contactId: true } });
   if (!note) return { success: false, error: "Note not found." };
+  if (note.leadId) return { success: false, error: LEAD_NOTE_FIXED };
   const isAdmin = u.role === "ADMIN" || u.role === "SUPER_ADMIN";
   if (note.authorId !== u.id && !isAdmin) return { success: false, error: "You can only delete your own notes." };
   await prisma.crmNote.delete({ where: { id } });
