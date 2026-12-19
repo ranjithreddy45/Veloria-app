@@ -12,7 +12,9 @@ import {
   getTeamMembers,
   getDailyAccountabilityScorecard,
 } from "@/actions/performance.actions";
-import { getMyTargetAndIncentiveWallet } from "@/actions/incentive-calc.actions";
+import { getMyIncentiveWallet } from "@/actions/incentive-calc.actions";
+import { sessionAllows } from "@/lib/permission-claims";
+import { loadTargetBoard } from "@/lib/crm/sales-targets.server";
 import { PerformanceDashboard } from "./_components/performance-dashboard";
 import { TargetIncentiveWalletCard } from "./_components/target-incentive-wallet-card";
 
@@ -37,7 +39,7 @@ export default async function PerformancePage() {
       getLeaderboard({ metric: "revenue", period: "month" }),
       getDailyAccountabilityScorecard(),
       getTeamMembers(),
-      getMyTargetAndIncentiveWallet(),
+      getMyIncentiveWallet(),
     ]);
 
   const teamData = teamResult.success ? teamResult.data : [];
@@ -50,6 +52,7 @@ export default async function PerformancePage() {
     : [];
   const teamMembers = membersResult.success ? membersResult.data : [];
   const wallet = walletResult.success ? walletResult.data : null;
+  const board = session?.user?.id && sessionAllows(session, "leads:read") ? await loadTargetBoard({ id: session.user.id, role: session.user.role ?? "" }).catch(() => null) : null;
 
   return (
     <div className="space-y-6">
@@ -60,7 +63,7 @@ export default async function PerformancePage() {
         help={<PageHelp id="performance" />}
         description="Track team performance, venue metrics, and leaderboards across your operations."
       />
-      <TargetIncentiveWalletCard wallet={wallet} />
+      <TargetIncentiveWalletCard wallet={wallet} board={board} />
       <PerformanceDashboard
         initialTeamData={teamData}
         initialVenueData={venueData}

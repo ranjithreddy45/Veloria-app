@@ -8,7 +8,9 @@ import { redirect } from "next/navigation";
 import { auth } from "@/../auth";
 import { isVenueScopedRole } from "@/lib/roles";
 import { getSalesAnalytics, getSalesExecutives } from "@/actions/sales-analytics.actions";
-import { getMyTargetAndIncentiveWallet } from "@/actions/incentive-calc.actions";
+import { getMyIncentiveWallet } from "@/actions/incentive-calc.actions";
+import { sessionAllows } from "@/lib/permission-claims";
+import { loadTargetBoard } from "@/lib/crm/sales-targets.server";
 import { TargetIncentiveWalletCard } from "@/app/(dashboard)/performance/_components/target-incentive-wallet-card";
 import { TopPerformers } from "./_components/top-performers";
 import { PageHeader } from "@/components/layout/page-header";
@@ -91,12 +93,13 @@ export default async function SalesDashboardPage({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     getSalesAnalytics(params as any),
     auth(),
-    getMyTargetAndIncentiveWallet(),
+    getMyIncentiveWallet(),
   ]);
   // CRM venue scope: company-wide sales figures; a venue-scoped CRM has its
   // own venue home (middleware redirects too; the actions above refuse it).
   if (isVenueScopedRole(session?.user?.role)) redirect("/dashboard");
   const wallet = walletRes.success ? walletRes.data : null;
+  const board = session?.user?.id && sessionAllows(session, "leads:read") ? await loadTargetBoard({ id: session.user.id, role: session.user.role ?? "" }).catch(() => null) : null;
   // So the board can mark the viewer's own card and tell them their real gap.
   const viewerId = session?.user?.id ?? null;
   const execs = execRes.success ? (execRes.data as { id: string; name: string }[]) : [];
@@ -162,7 +165,7 @@ export default async function SalesDashboardPage({
         <BdFilterBar employees={execs} />
       </PageHeader>
 
-      <TargetIncentiveWalletCard wallet={wallet} />
+      <TargetIncentiveWalletCard wallet={wallet} board={board} />
 
       {!a ? (
         <Card className="gap-0 py-0">

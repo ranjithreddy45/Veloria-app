@@ -875,6 +875,8 @@ model LeadRules {
   staleOpenDays Int      @default(7)
   /// Guests needed for "Good fit", unless the property has its own number.
   minGuests     Int      @default(50)
+  /// Head of Sales: the person accountable for the team's target. Plain ref.
+  salesHeadId   String?
   updatedById   String?
   updatedAt     DateTime @default(now()) @updatedAt
 }

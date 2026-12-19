@@ -4,6 +4,8 @@ import { getDashboardFullData } from "@/actions/dashboard-full.actions";
 import { hasPermission } from "@/lib/permissions";
 import { sessionAllows, visibleActions } from "@/lib/permission-claims";
 import type { HubActionSpec } from "@/components/ui/quick-actions";
+import { TargetBoard } from "@/components/crm/target-board";
+import { loadTargetBoard } from "@/lib/crm/sales-targets.server";
 import { FullDashboardView } from "./_components/full-dashboard-view";
 import { isVenueScopedRole } from "@/lib/roles";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
@@ -106,5 +108,15 @@ export default async function DashboardPage() {
   // The Open leads tile links to /leads; only for someone middleware lets in.
   const canOpenLeads = sessionAllows(session, "leads:read");
 
-  return <FullDashboardView data={fullData} quickActions={quickActions} canOpenLeads={canOpenLeads} />;
+  // This month's sales target: the team's for a lead manager, their own for a
+  // salesperson. The page must still open if it cannot be read.
+  const board =
+    canOpenLeads && session?.user?.id
+      ? await loadTargetBoard({ id: session.user.id, role }).catch((e) => {
+          console.error("[TARGET_BOARD_ERROR]", e);
+          return null;
+        })
+      : null;
+
+  return <FullDashboardView data={fullData} quickActions={quickActions} canOpenLeads={canOpenLeads} targets={board && <TargetBoard key="targets" board={board} />} />;
 }

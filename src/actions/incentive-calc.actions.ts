@@ -129,18 +129,15 @@ export async function createComputedIncentives(input: { period: string; items: {
 
 export interface MyWalletSummary {
   period: string;
-  monthlyTarget: number;
-  achievedRevenue: number;
-  progressPct: number;
-  confirmedBookings: number;
   awardedIncentive: number;
   pendingIncentive: number;
 }
 
 /**
- * Returns the logged-in user's monthly target progress and live incentive wallet.
+ * The logged-in user's incentives this month, awarded and pending. Their target
+ * is the one set on the Leads page (loadTargetBoard).
  */
-export async function getMyTargetAndIncentiveWallet(): Promise<Result<MyWalletSummary>> {
+export async function getMyIncentiveWallet(): Promise<Result<MyWalletSummary>> {
   const session = await auth();
   const userId = (session?.user as { id?: string } | undefined)?.id;
   if (!userId) return { success: false, error: "Unauthorized" };
@@ -148,30 +145,10 @@ export async function getMyTargetAndIncentiveWallet(): Promise<Result<MyWalletSu
   const now = new Date();
   const istNow = new Date(now.getTime() + IST);
   const period = `${istNow.getUTCFullYear()}-${String(istNow.getUTCMonth() + 1).padStart(2, "0")}`;
-  const bounds = monthBounds(period)!;
-
-  const [deals, incentives] = await Promise.all([
-    prisma.deal.findMany({
-      where: {
-        assignedToId: userId,
-        wonDate: { gte: bounds.start, lte: bounds.end },
-      },
-      select: { value: true },
-    }),
-    prisma.performanceIncentive.findMany({
-      where: { userId, period },
-      select: { bonusAmount: true, isAwarded: true },
-    }),
-  ]);
-
-  const achievedRevenue = Math.round(
-    deals.reduce((sum, d) => sum + num(d.value), 0)
-  );
-  const monthlyTarget = 2_500_000; // ₹25,00,000 default monthly benchmark
-  const progressPct = Math.min(
-    100,
-    Math.round((achievedRevenue / monthlyTarget) * 100)
-  );
+  const incentives = await prisma.performanceIncentive.findMany({
+    where: { userId, period },
+    select: { bonusAmount: true, isAwarded: true },
+  });
 
   let awardedIncentive = 0;
   let pendingIncentive = 0;
@@ -184,10 +161,6 @@ export async function getMyTargetAndIncentiveWallet(): Promise<Result<MyWalletSu
     success: true,
     data: {
       period,
-      monthlyTarget,
-      achievedRevenue,
-      progressPct,
-      confirmedBookings: deals.length,
       awardedIncentive: Math.round(awardedIncentive),
       pendingIncentive: Math.round(pendingIncentive),
     },

@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-const db = vi.hoisted(() => ({ salesTarget: { findMany: vi.fn() }, lead: { groupBy: vi.fn() }, user: { findMany: vi.fn() } }));
+const db = vi.hoisted(() => ({ salesTarget: { findMany: vi.fn() }, lead: { groupBy: vi.fn(), aggregate: vi.fn() }, user: { findMany: vi.fn() }, leadRules: { findUnique: vi.fn() } }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
-import { monthAgainstTarget } from "./sales-targets.server";
+import { loadTargetBoard, monthAgainstTarget } from "./sales-targets.server";
 
 const now = new Date("2026-12-19T06:00:00Z");
 const won = (assignedToId: string | null, n: number, v: number) => ({ assignedToId, _count: { _all: n }, _sum: { bookingValue: v } });
@@ -41,4 +41,26 @@ it("asks for one person's leads when told to", async () => {
   await monthAgainstTarget("a", now);
   expect(db.lead.groupBy.mock.calls[0][0].where).toMatchObject({ assignedToId: "a", status: "WON" });
   expect(db.salesTarget.findMany.mock.calls[0][0].where).toMatchObject({ userId: "a" });
+});
+
+it("the team's board: who is furthest behind first, rows plus others add up, and whose target it is", async () => {
+  db.salesTarget.findMany.mockResolvedValue([target("a", 12), target("b", 12)]);
+  db.lead.groupBy.mockResolvedValue([won("a", 3, 900_000), won("b", 1, 100_000), won("helper", 1, 50_000)]);
+  db.lead.aggregate.mockResolvedValue({ _count: { _all: 5 }, _sum: { bookingValue: 1_050_000 } });
+  db.leadRules.findUnique.mockResolvedValue({ salesHeadId: "n" });
+  db.user.findMany.mockResolvedValue(["a", "b", "n"].map((id) => ({ id, name: id.toUpperCase(), email: null, isActive: true })));
+  const b = (await loadTargetBoard({ id: "n", role: "ADMIN" }, now))!;
+  expect(b).toMatchObject({ month: "December", team: true, head: { name: "N", isViewer: true }, others: 50_000, plan: { target: 3_000_000, achieved: 1_050_000 } });
+  expect(b.people.map((p) => p.name)).toEqual(["B", "A"]);
+  expect(b.people.reduce((n, p) => n + p.plan.achieved, b.others)).toBe(b.plan.achieved);
+});
+
+it("a salesperson's board is theirs alone, and there is none without a target", async () => {
+  db.salesTarget.findMany.mockResolvedValue([target("a", 12)]);
+  db.lead.groupBy.mockResolvedValue([]);
+  db.lead.aggregate.mockResolvedValue({ _count: { _all: 0 }, _sum: { bookingValue: null } });
+  expect(await loadTargetBoard({ id: "a", role: "SALES_EXEC" }, now)).toMatchObject({ team: false, head: null, people: [], bookings: null, plan: { toGo: 1_500_000 } });
+  expect(db.lead.groupBy.mock.calls[0][0].where).toMatchObject({ assignedToId: "a" });
+  db.salesTarget.findMany.mockResolvedValue([]);
+  expect(await loadTargetBoard({ id: "a", role: "SALES_EXEC" }, now)).toBeNull();
 });
