@@ -1,3 +1,4 @@
+import * as React from "react";
 import type { Metadata } from "next";
 import { auth } from "@/../auth";
 import { getDashboardFullData } from "@/actions/dashboard-full.actions";
@@ -5,6 +6,8 @@ import { hasPermission } from "@/lib/permissions";
 import { sessionAllows, visibleActions } from "@/lib/permission-claims";
 import type { HubActionSpec } from "@/components/ui/quick-actions";
 import { TargetBoard } from "@/components/crm/target-board";
+import { SalesGame } from "@/components/crm/sales-game";
+import { loadSalesGame } from "@/lib/crm/sales-game.server";
 import { loadTargetBoard } from "@/lib/crm/sales-targets.server";
 import { FullDashboardView } from "./_components/full-dashboard-view";
 import { isVenueScopedRole } from "@/lib/roles";
@@ -110,13 +113,24 @@ export default async function DashboardPage() {
 
   // This month's sales target: the team's for a lead manager, their own for a
   // salesperson. The page must still open if it cannot be read.
-  const board =
-    canOpenLeads && session?.user?.id
-      ? await loadTargetBoard({ id: session.user.id, role }).catch((e) => {
+  const viewerId = canOpenLeads ? session?.user?.id : undefined;
+  const [board, game] = viewerId
+    ? await Promise.all([
+        loadTargetBoard({ id: viewerId, role }).catch((e) => {
           console.error("[TARGET_BOARD_ERROR]", e);
           return null;
-        })
-      : null;
+        }),
+        loadSalesGame(viewerId).catch((e) => {
+          console.error("[SALES_GAME_ERROR]", e);
+          return null;
+        }),
+      ])
+    : [null, null];
 
-  return <FullDashboardView data={fullData} quickActions={quickActions} canOpenLeads={canOpenLeads} targets={board && <TargetBoard key="targets" board={board} />} />;
+  return <FullDashboardView data={fullData} quickActions={quickActions} canOpenLeads={canOpenLeads} targets={
+    <React.Fragment key="targets">
+      {board && <TargetBoard board={board} />}
+      {game && <SalesGame game={game} />}
+    </React.Fragment>
+  } />;
 }

@@ -15,14 +15,14 @@ export interface VelosEventDef {
 
 export const VELOS_DEFAULTS: VelosEventDef[] = [
   // Pipeline stage advances (entityType 'deal') — once per deal per stage.
-  { eventType: "contacted", points: 5, label: "Lead contacted", category: "pipeline" },
+  { eventType: "contacted", points: 1, label: "Lead contacted", category: "pipeline" },
   { eventType: "site_visit_scheduled", points: 15, label: "Site visit scheduled", category: "pipeline" },
-  { eventType: "site_visit_done", points: 25, label: "Site visit completed", category: "pipeline", isEffort: true },
-  { eventType: "quote_sent", points: 20, label: "Quote sent", category: "pipeline" },
+  { eventType: "site_visit_done", points: 30, label: "Site visit completed", category: "pipeline", isEffort: true },
+  { eventType: "quote_sent", points: 20, label: "Quotation given", category: "pipeline" },
   { eventType: "tentative_hold", points: 30, label: "Tentative hold", category: "pipeline" },
   { eventType: "token_paid", points: 60, label: "Token paid", category: "pipeline", clawbackEligible: true },
   { eventType: "contract_signed", points: 100, label: "Contract signed", category: "pipeline", clawbackEligible: true },
-  { eventType: "advance_received", points: 80, label: "Advance received", category: "pipeline", clawbackEligible: true },
+  { eventType: "advance_received", points: 100, label: "Advance received (+10 per ₹50,000)", category: "pipeline", clawbackEligible: true },
   { eventType: "event_executed", points: 120, label: "Event executed", category: "pipeline" },
 
   // Lead SLA (entityType 'lead') — the speed engine. Ships WITH the quality gate (A5).
@@ -50,7 +50,6 @@ export const VELOS_DEFAULTS: VelosEventDef[] = [
 // Anti-collusion + slump config (also overridable later via a settings row if needed).
 export const VELOS_TUNING = {
   KUDOS_MAX_PER_GIVER_PER_WEEK: 3,
-  ASSIST_SHARE: 0.25, // 25% of the close points
   SLUMP_THRESHOLD: 0.4, // last-7-days < baseline * this
   SLUMP_DAYS: 10, // OR days since last positive close
   SLUMP_BASELINE_WEEKS: 8,

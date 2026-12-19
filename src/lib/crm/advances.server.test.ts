@@ -1,0 +1,34 @@
+import { beforeEach, expect, it, vi } from "vitest";
+const db = vi.hoisted(() => ({ invoice: { findMany: vi.fn() }, salesQuotation: { findMany: vi.fn() } }));
+vi.mock("@/lib/prisma", () => ({ prisma: db }));
+import { advancesBetween } from "./advances.server";
+
+const start = new Date("2026-11-30T18:30:00Z");
+const end = new Date("2026-12-31T18:30:00Z");
+const day = (d: string) => new Date(`${d}T06:00:00Z`);
+const inv = (id: string, total: number, pays: [number, string][], over = {}) => ({ id, totalAmount: total, salesQuotationId: null, booking: null, payments: pays.map(([amount, d]) => ({ amount, paidAt: day(d), createdAt: day(d) })), ...over });
+const quote = (invoiceId: string | null, over = {}) => ({ id: `q-${invoiceId}`, invoiceId, leadId: `l-${invoiceId}`, eventDate: day("2027-01-10"), lead: { assignedToId: "nay", deletedAt: null, eventDate: null }, ...over });
+
+beforeEach(() => vi.clearAllMocks());
+
+it("credits the whole booking to the owner of the lead, whoever entered the payment", async () => {
+  db.invoice.findMany.mockResolvedValue([inv("a", 100_000, [[30_000, "2026-12-10"]])]);
+  db.salesQuotation.findMany.mockResolvedValue([quote("a")]);
+  expect(await advancesBetween(start, end)).toEqual([{ invoiceId: "a", leadId: "l-a", ownerId: "nay", value: 100_000, at: day("2026-12-10") }]);
+});
+
+it("leaves out a balance paid on last month's booking, an old event, and a hidden lead", async () => {
+  db.invoice.findMany.mockResolvedValue([
+    inv("balance", 100, [[30, "2026-11-10"], [70, "2026-12-10"]]),
+    inv("old", 100, [[100, "2026-12-18"]]),
+    inv("hidden", 100, [[100, "2026-12-18"]]),
+  ]);
+  db.salesQuotation.findMany.mockResolvedValue([quote("balance"), quote("old", { eventDate: day("2026-10-01") }), quote("hidden", { lead: { assignedToId: "x", deletedAt: new Date(), eventDate: null } })]);
+  expect(await advancesBetween(start, end)).toEqual([]);
+});
+
+it("finds the quotation from either side, and keeps money with no lead under nobody", async () => {
+  db.invoice.findMany.mockResolvedValue([inv("a", 100, [[100, "2026-12-10"]], { salesQuotationId: "q-null" }), inv("b", 50, [[50, "2026-12-10"]], { booking: { date: day("2026-12-20") } })]);
+  db.salesQuotation.findMany.mockResolvedValue([quote(null)]);
+  expect((await advancesBetween(start, end)).map((a) => [a.invoiceId, a.ownerId])).toEqual([["a", "nay"], ["b", null]]);
+});

@@ -48,7 +48,7 @@ export const QUEUE_GROUP_LABEL: Record<QueueGroup, string> = {
 export const QUEUE_VIEWS = [
   "uncontacted", "overdue", "today", "visits", "hot", "fit", "stale", "nostep", "backlog",
   // Opened by a number on the manager strip; no button of their own.
-  "replied", "visited", "wonmonth",
+  "replied", "visited", "advance",
 ] as const;
 export type QueueView = (typeof QUEUE_VIEWS)[number];
 /** The ones with a button above the list. The rest show as a chip only while on. */
@@ -66,7 +66,7 @@ export const QUEUE_VIEW_LABEL: Record<QueueView, string> = {
   backlog: "Old backlog",
   replied: "Replied to",
   visited: "Site visit booked or done",
-  wonmonth: "Won this month",
+  advance: "Advance received this month",
 };
 
 export function isQueueView(v: unknown): v is QueueView {
@@ -98,7 +98,8 @@ export interface QueueInput extends WorklistInput {
   /** The property the lead is about, for that property's guest rule. */
   venueId?: string | null;
   firstRespondedAt?: Date | null;
-  wonAt?: Date | null;
+  /** The advance for its booking came in this month. */
+  advanceThisMonth?: boolean;
 }
 
 export interface QueueItem {
@@ -133,7 +134,7 @@ export function queueItem(l: QueueInput, now: Date = new Date(), rules: LeadRule
   }
   if (l.firstRespondedAt) views.push("replied");
   if (l.everVisited) views.push("visited");
-  if (l.status === "WON" && l.wonAt && istDateKeyOf(l.wonAt).slice(0, 7) === istDateKeyOf(now).slice(0, 7)) views.push("wonmonth");
+  if (l.advanceThisMonth) views.push("advance");
   return { group, action, key, views, staleSince: stale, goodFit };
 }
 

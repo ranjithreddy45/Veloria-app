@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
+import { bookingSellers } from "@/lib/crm/booking-seller.server";
 import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
@@ -131,10 +132,7 @@ export async function getTeamPerformance(params?: {
         where: {
           ...(dateFilter ? { createdAt: dateFilter } : {}),
         },
-        select: {
-          createdById: true,
-          totalAmount: true,
-        },
+        select: { id: true },
       }),
     ]);
 
@@ -176,11 +174,9 @@ export async function getTeamPerformance(params?: {
     }
 
     // Count bookings
-    for (const booking of bookings) {
-      if (userMap.has(booking.createdById)) {
-        const entry = userMap.get(booking.createdById)!;
-        entry.bookingsWon += 1;
-      }
+    for (const seller of (await bookingSellers(bookings.map((b) => b.id))).values()) {
+      const entry = userMap.get(seller);
+      if (entry) entry.bookingsWon += 1;
     }
 
     const result: TeamMemberPerformance[] = users.map((u) => {
@@ -411,20 +407,15 @@ export async function getLeaderboard(params?: {
         }
       }
     } else if (metric === "bookings") {
-      // Count bookings created by each user
+      // Count bookings sold by each user
       const bookings = await prisma.booking.findMany({
         where: {
           createdAt: { gte: startDate, lte: now },
         },
-        select: { createdById: true },
+        select: { id: true },
       });
-      for (const b of bookings) {
-        if (userMetrics.has(b.createdById)) {
-          userMetrics.set(
-            b.createdById,
-            (userMetrics.get(b.createdById) ?? 0) + 1
-          );
-        }
+      for (const seller of (await bookingSellers(bookings.map((b) => b.id))).values()) {
+        if (userMetrics.has(seller)) userMetrics.set(seller, (userMetrics.get(seller) ?? 0) + 1);
       }
     } else {
       // leads: count of WON leads
@@ -495,14 +486,13 @@ export async function getIndividualMetrics(
 
     const dateFilter = buildDateFilter(params?.startDate, params?.endDate);
 
-    // Bookings managed (created by this user)
-    const bookings = await prisma.booking.findMany({
-      where: {
-        createdById: userId,
-        ...(dateFilter ? { createdAt: dateFilter } : {}),
-      },
-      select: { totalAmount: true },
+    // Bookings this person sold
+    const made = await prisma.booking.findMany({
+      where: dateFilter ? { createdAt: dateFilter } : {},
+      select: { id: true, totalAmount: true },
     });
+    const sellers = await bookingSellers(made.map((b) => b.id));
+    const bookings = made.filter((b) => sellers.get(b.id) === userId);
     const bookingsManaged = bookings.length;
     const revenueGenerated = bookings.reduce(
       (sum, b) => sum + Number(b.totalAmount),

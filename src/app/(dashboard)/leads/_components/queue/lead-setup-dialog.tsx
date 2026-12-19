@@ -164,7 +164,7 @@ function SetupForm({ setup, onDone }: { setup: LeadSetup; onDone: () => void }) 
             <span className="w-full text-detail text-muted-foreground">Their target is the team&apos;s: {formatINR(teamTotal)}, the total of the targets below.</span>
           )}
         </div>
-        <p className="text-detail text-muted-foreground">Targets stay until you change them. Achieved is for this month only: leave it empty to count the leads marked Won.</p>
+        <p className="text-detail text-muted-foreground">Targets stay until you change them. Achieved is for this month only: leave it empty to count the bookings whose advance is received. If you type an amount, advances received after that are added to it.</p>
         <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-2 sm:grid-cols-[minmax(0,1fr)_5rem_8rem_8rem] sm:gap-x-2 gap-y-1.5 text-body">
           <span className="hidden text-detail text-muted-foreground sm:block">Person</span>
           <span className="text-detail text-muted-foreground">Bookings</span>

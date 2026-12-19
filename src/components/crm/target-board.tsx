@@ -74,17 +74,16 @@ export function TargetBoard({ board }: { board: Board }) {
         </div>
       )}
 
-      {(team || board.typed) && (
-        <p className="mt-3 text-detail text-muted-foreground">
-          {board.others > 0 && `${compactINR(Math.round(board.others))} of the total was booked by people without a target. `}
-          {board.typed && "Some amounts were entered by hand, so they change only when someone updates them. "}
-          {team && (
-            <Link href="/leads?scope=all&by=person" className="font-medium text-primary hover:underline">
-              Change targets on the Leads page
-            </Link>
-          )}
-        </p>
-      )}
+      <p className="mt-3 text-detail text-muted-foreground">
+        A booking counts once its advance is received.{" "}
+        {board.others > 0 && `${compactINR(Math.round(board.others))} of the total came from bookings of people without a target. `}
+        {board.typed && "Some amounts start from a figure entered by hand; every advance received after that is added. "}
+        {team && (
+          <Link href="/leads?scope=all&by=person" className="font-medium text-primary hover:underline">
+            Change targets on the Leads page
+          </Link>
+        )}
+      </p>
     </section>
   );
 }

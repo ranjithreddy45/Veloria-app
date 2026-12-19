@@ -17,6 +17,7 @@
 
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
+import { bookingSellers } from "@/lib/crm/booking-seller.server";
 import { hasPermission } from "@/lib/permissions";
 import { isVenueScopedRole } from "@/lib/roles";
 import { resolveBdRange, type BdRangeKey } from "@/lib/acq/analytics-range";
@@ -82,16 +83,14 @@ export async function getSalesExecutives(): Promise<Result<{ id: string; name: s
   const user = await requireSales();
   if (!user) return { success: false, error: "Unauthorized" };
 
-  const [byRole, leadOwners, bookingOwners] = await Promise.all([
+  const [byRole, leadOwners] = await Promise.all([
     prisma.user.findMany({ where: { role: { in: ["SALES_EXEC", "SALES_HEAD"] }, isActive: true }, select: { id: true, name: true } }),
     prisma.lead.findMany({ where: { deletedAt: null, assignedToId: { not: null } }, distinct: ["assignedToId"], select: { assignedTo: { select: { id: true, name: true } } } }),
-    prisma.booking.findMany({ distinct: ["createdById"], select: { createdBy: { select: { id: true, name: true } } } }),
   ]);
 
   const map = new Map<string, string>();
   for (const u of byRole) map.set(u.id, u.name ?? "Unnamed");
   for (const r of leadOwners) if (r.assignedTo) map.set(r.assignedTo.id, r.assignedTo.name ?? "Unnamed");
-  for (const r of bookingOwners) if (r.createdBy) map.set(r.createdBy.id, r.createdBy.name ?? "Unnamed");
 
   const list = [...map.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   return { success: true, data: list };
@@ -115,18 +114,18 @@ export async function getSalesAnalytics(params: SalesRangeParams): Promise<Resul
   // to the previous IST month window. Null for any other range.
   const prevMonthRange = range.key === "month" ? resolveBdRange("month", null, null, new Date(range.start.getTime() - 1)) : null;
 
-  const [leads, siteVisits, quotes, payLinks, payments, confirmed, lostBookings, lostLeads, velos, lastMonthAgg, enquiriesCreated] = await Promise.all([
+  const [leads, siteVisits, quotes, payLinks, payments, allConfirmed, allLostBookings, lostLeads, velos, lastMonthBookings, enquiriesCreated] = await Promise.all([
     prisma.lead.findMany({ where: { deletedAt: null, createdAt: inRange, ...(empIds ? { assignedToId: { in: empIds } } : {}) }, select: { source: true, status: true, assignedToId: true, createdById: true } }),
     prisma.siteVisitBooking.findMany({ where: { status: "COMPLETED", completedAt: inRange, ...(empIds ? { assignedToId: { in: empIds } } : {}) }, select: { assignedToId: true } }),
     prisma.salesQuotation.findMany({ where: { status: "SENT", sentAt: inRange, ...(empIds ? { sentById: { in: empIds } } : {}) }, select: { sentById: true, createdById: true } }),
     prisma.quoteShareLink.findMany({ where: { paymentLinkUrl: { not: null }, createdAt: inRange, ...(empIds ? { createdById: { in: empIds } } : {}) }, select: { createdById: true } }),
-    prisma.payment.findMany({ where: { status: "COMPLETED", paidAt: inRange }, select: { amount: true, invoice: { select: { createdById: true, bookingId: true, booking: { select: { createdById: true } } } } } }),
-    prisma.booking.findMany({ where: { status: "CONFIRMED", createdAt: inRange, ...(empIds ? { createdById: { in: empIds } } : {}) }, select: { id: true, contactId: true, createdById: true, createdAt: true, totalAmount: true, decorCharges: true, otherServices: true } }),
-    prisma.booking.findMany({ where: { status: "CANCELLED", updatedAt: inRange, ...(empIds ? { createdById: { in: empIds } } : {}) }, select: { createdById: true, totalAmount: true } }),
+    prisma.payment.findMany({ where: { status: "COMPLETED", paidAt: inRange }, select: { amount: true, invoice: { select: { id: true, bookingId: true } } } }),
+    prisma.booking.findMany({ where: { status: "CONFIRMED", createdAt: inRange }, select: { id: true, contactId: true, createdAt: true, totalAmount: true, decorCharges: true, otherServices: true } }),
+    prisma.booking.findMany({ where: { status: "CANCELLED", updatedAt: inRange }, select: { id: true, totalAmount: true } }),
     prisma.lead.findMany({ where: { deletedAt: null, status: "LOST", updatedAt: inRange, ...(empIds ? { assignedToId: { in: empIds } } : {}) }, select: { lostReason: true, estimatedValue: true } }),
     prisma.velosLedger.findMany({ where: { awardedAt: inRange, ...(empIds ? { userId: { in: empIds } } : {}) }, select: { userId: true, points: true } }),
     prevMonthRange
-      ? prisma.booking.aggregate({ where: { status: "CONFIRMED", createdAt: { gte: prevMonthRange.start, lte: prevMonthRange.end }, ...(empIds ? { createdById: { in: empIds } } : {}) }, _sum: { totalAmount: true } })
+      ? prisma.booking.findMany({ where: { status: "CONFIRMED", createdAt: { gte: prevMonthRange.start, lte: prevMonthRange.end } }, select: { id: true, totalAmount: true } })
       : Promise.resolve(null),
     // True enquiry count = Contact rows (nav "Enquiry" → /contacts). Distinct from
     // `leads` above, which are Lead rows. NOTE: Contact has no creator/owner column,
@@ -136,7 +135,17 @@ export async function getSalesAnalytics(params: SalesRangeParams): Promise<Resul
     prisma.contact.count({ where: { createdAt: inRange, deletedAt: null } }),
   ]);
 
-  const lastMonthRevenue: number | null = lastMonthAgg ? num(lastMonthAgg._sum.totalAmount) : null;
+  // Finance types most bookings in: the credit goes to who sold them.
+  const sellers = await bookingSellers([
+    ...allConfirmed.map((b) => b.id),
+    ...allLostBookings.map((b) => b.id),
+    ...(lastMonthBookings ?? []).map((b) => b.id),
+    ...payments.flatMap((p) => p.invoice?.bookingId ?? []),
+  ]);
+  const inFilter = (id: string | undefined) => !empSet || (!!id && empSet.has(id));
+  const confirmed = allConfirmed.filter((b) => inFilter(sellers.get(b.id)));
+  const lostBookings = allLostBookings.filter((b) => inFilter(sellers.get(b.id)));
+  const lastMonthRevenue: number | null = lastMonthBookings ? lastMonthBookings.filter((b) => inFilter(sellers.get(b.id))).reduce((n, b) => n + num(b.totalAmount), 0) : null;
 
   const rows = new Map<string, SalesEmployeeMetrics>();
   const ensure = (id: string | null | undefined): SalesEmployeeMetrics | null => {
@@ -161,18 +170,25 @@ export async function getSalesAnalytics(params: SalesRangeParams): Promise<Resul
   for (const q of quotes) { const r = ensure(q.sentById ?? q.createdById); if (r) r.quotationsSent++; }
   for (const p of payLinks) { const r = ensure(p.createdById); if (r) r.paymentLinksSent++; }
 
+  // Who sold what an invoice is for: the owner of its quotation's lead.
+  const invoiced = await prisma.salesQuotation.findMany({
+    where: { invoiceId: { in: payments.map((p) => p.invoice.id) }, leadId: { not: null } },
+    orderBy: { createdAt: "asc" },
+    select: { invoiceId: true, lead: { select: { assignedToId: true } } },
+  });
+  const invoiceSellers = new Map(invoiced.map((q) => [q.invoiceId, q.lead?.assignedToId ?? undefined]));
+  const salesIds = new Set((await prisma.user.findMany({ where: { role: { in: ["SALES_EXEC", "SALES_HEAD"] } }, select: { id: true } })).map((u) => u.id));
+
   let advanceTotal = 0;
   const advanceBookingIds = new Set<string>();
   for (const p of payments) {
-    const owner = p.invoice?.booking?.createdById ?? p.invoice?.createdById;
+    const owner = invoiceSellers.get(p.invoice.id) ?? (p.invoice.bookingId ? sellers.get(p.invoice.bookingId) : undefined);
     const amt = num(p.amount);
-    // Accumulate the total + funnel count only for owners that pass the employee
-    // filter, so headline totals reconcile with the per-employee rows. (owner is
-    // always present — Invoice.createdById is required — so the no-filter case
-    // still counts every payment.)
+    // With an employee filter the total is theirs alone. Without one it is every
+    // payment, also the few whose seller is not recorded anywhere.
     const r = ensure(owner);
-    if (r) {
-      r.advanceCollected += amt;
+    if (r) r.advanceCollected += amt;
+    if (inFilter(owner)) {
       advanceTotal += amt;
       if (p.invoice?.bookingId) advanceBookingIds.add(p.invoice.bookingId);
     }
@@ -182,7 +198,7 @@ export async function getSalesAnalytics(params: SalesRangeParams): Promise<Resul
   const bookingContactIds: string[] = [];
   const bookingCreatedAt: { contactId: string; createdAt: Date }[] = [];
   for (const b of confirmed) {
-    const r = ensure(b.createdById);
+    const r = ensure(sellers.get(b.id));
     revenueBooked += num(b.totalAmount);
     const upsell = num(b.decorCharges) + num(b.otherServices);
     upsellTotal += upsell;
@@ -191,7 +207,7 @@ export async function getSalesAnalytics(params: SalesRangeParams): Promise<Resul
   }
 
   let lostValue = 0;
-  for (const b of lostBookings) { const r = ensure(b.createdById); if (r) r.bookingsLost++; lostValue += num(b.totalAmount); }
+  for (const b of lostBookings) { const r = ensure(sellers.get(b.id)); if (r) r.bookingsLost++; lostValue += num(b.totalAmount); }
 
   const lossReasonAgg = new Map<string, { count: number; value: number }>();
   for (const l of lostLeads) {
@@ -200,7 +216,8 @@ export async function getSalesAnalytics(params: SalesRangeParams): Promise<Resul
     cur.count++; cur.value += num(l.estimatedValue); lossReasonAgg.set(key, cur);
   }
 
-  for (const p of velos) { const r = ensure(p.userId); if (r) r.salesScore += p.points; }
+  // Points alone do not make someone a salesperson: finance earns them for payments.
+  for (const p of velos) { const r = rows.get(p.userId) ?? (salesIds.has(p.userId) ? ensure(p.userId) : null); if (r) r.salesScore += p.points; }
 
   // Names
   const ids = [...rows.keys()];
@@ -233,7 +250,7 @@ export async function getSalesAnalytics(params: SalesRangeParams): Promise<Resul
   const totals = {
     enquiriesCold: sum((r) => r.enquiriesCold), enquiriesCampaign: sum((r) => r.enquiriesCampaign), enquiriesTotal: sum((r) => r.enquiriesTotal),
     siteVisits: sum((r) => r.siteVisits), quotationsSent: sum((r) => r.quotationsSent), paymentLinksSent: sum((r) => r.paymentLinksSent),
-    advanceCollected: advanceTotal, bookingsConfirmed: sum((r) => r.bookingsConfirmed), bookingsLost: sum((r) => r.bookingsLost),
+    advanceCollected: advanceTotal, bookingsConfirmed: confirmed.length, bookingsLost: lostBookings.length,
     upsellValue: upsellTotal, salesScore: sum((r) => r.salesScore), revenueBooked, lostValue,
     // Two unambiguous headline counts. `enquiriesTotal`/`enquiriesCold`/
     // `enquiriesCampaign` above are Lead-derived (kept as-is: /sales/reports reads

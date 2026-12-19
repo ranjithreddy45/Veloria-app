@@ -10,6 +10,8 @@ import { shortHallName } from "@/lib/crm/lead-hall";
 import { loadLeadRules } from "@/lib/crm/lead-rules.server";
 import type { LeadRuleSet } from "@/lib/crm/lead-rules";
 import { OWN_SHOW_AROUND } from "@/lib/crm/visit-task";
+import { advancesBetween } from "@/lib/crm/advances.server";
+import { istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { loadSalesHead, monthAgainstTarget } from "@/lib/crm/sales-targets.server";
 import { groupLeads, NO_MONTH, sumMonth, teamNumbers, type TeamNumbers, type TeamRow, type TeamTarget } from "@/lib/crm/lead-team";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
@@ -53,7 +55,6 @@ const SLIM = {
   guestCount: true,
   preferredVenueId: true,
   firstRespondedAt: true,
-  wonAt: true,
 } satisfies Prisma.LeadSelect;
 
 const ROW = {
@@ -118,7 +119,7 @@ async function inChunks<T>(ids: string[], read: (ids: string[]) => Promise<T[]>)
  * Latest call to each open lead's client, or note on the lead. Same rule as the
  * missed-follow-up alert (QUALIFYING_CALL). Two grouped reads for a normal book.
  */
-async function lastContacts(open: Slim[]): Promise<Map<string, Date>> {
+export async function lastContacts(open: Pick<Slim, "id" | "contactId">[]): Promise<Map<string, Date>> {
   const out = new Map<string, Date>();
   if (open.length === 0) return out;
   const [calls, notes] = await Promise.all([
@@ -192,11 +193,15 @@ async function whereFor(viewer: LeadViewer, p: LeadQueueParams) {
 
 /** Every lead the filters match, placed in the queue. Status, source, owner and quick filter come later, so each can be counted. */
 async function placedLeads(where: Prisma.LeadWhereInput, now: Date, rules?: LeadRuleSet): Promise<Placed[]> {
-  const [leads, visits, set] = await Promise.all([
+  const { year, month } = istMonthOf(now);
+  const { start, end } = istMonthWindow(year, month);
+  const [leads, visits, set, advances] = await Promise.all([
     prisma.lead.findMany({ where, select: SLIM, orderBy: [{ score: "desc" }, { createdAt: "desc" }, { id: "asc" }], take: MAX_MATCHED }),
     leadsWithVisits(now),
     rules ?? loadLeadRules(),
+    advancesBetween(start, end),
   ]);
+  const advanced = new Set(advances.map((a) => a.leadId));
   const open = leads.filter((l) => !CLOSED.has(l.status));
   // The property is only worth looking up when some property has its own number.
   const [contacted, venues] = await Promise.all([
@@ -211,6 +216,7 @@ async function placedLeads(where: Prisma.LeadWhereInput, now: Date, rules?: Lead
         lastContactAt: contacted.get(l.id) ?? null,
         hasVisit: visits.coming.has(l.id),
         everVisited: visits.any.has(l.id),
+        advanceThisMonth: advanced.has(l.id),
         venueId: venues.get(l.id)?.[0] ?? null,
       },
       now,
