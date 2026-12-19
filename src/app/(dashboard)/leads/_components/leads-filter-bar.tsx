@@ -101,6 +101,7 @@ const DUE_LABEL: Record<string, string> = {
 export interface LeadsFilterBarProps {
   /** Server-resolved: may this viewer switch to "All leads" / "Unassigned"? */
   canViewAll: boolean;
+  manages: boolean;
   /** Server-resolved effective scope (a downgraded "all" shows as "mine"). */
   scope: "mine" | "team" | "all" | "unassigned" | "venue";
   /** The viewer's own sales team — adds the "Team leads" tab. */
@@ -124,6 +125,7 @@ export interface LeadsFilterBarProps {
 
 export function LeadsFilterBar({
   canViewAll,
+  manages,
   scope,
   viewerTeam = null,
   isVenueViewer = false,
@@ -375,12 +377,11 @@ export function LeadsFilterBar({
     </>
   );
 
-  // Ownership scope. Managers: My / (Team) / All, plus the team picker
-  // (Unassigned is a quick filter just below, so it can stand out). A rep in a sales team: Team leads (their default) / My leads.
-  // A rep in no team has nothing to switch, so no tabs. This is a view
-  // switch, not a filter, so it stays OUT of the mobile sheet and one tap
-  // away. The scope is always written explicitly because the default differs
-  // by person ("team" for a rep in a team, "mine" otherwise).
+  // Ownership scope: My / (Team) / All for everyone, plus the team picker for
+  // managers (Unassigned is a quick filter just below, so it can stand out).
+  // This is a view switch, not a filter, so it stays OUT of the mobile sheet
+  // and one tap away. The scope is always written explicitly because the
+  // default differs by person ("team" for a rep in a team, "mine" otherwise).
   const teamTab = viewerTeam
     ? [{ value: "team" as const, label: `${salesTeamLabel(viewerTeam)} team`, icon: Users }]
     : [];
@@ -406,19 +407,13 @@ export function LeadsFilterBar({
         { value: "all", label: "All leads", icon: Users },
       ]}
     />
-  ) : viewerTeam ? (
-    <ViewTabs
-      value={scope}
-      onValueChange={(v) => push({ scope: v })}
-      options={[...teamTab, { value: "mine", label: "My leads", icon: User }]}
-    />
   ) : null;
 
   // Managers look at one team's CRM at a time (or all of them). Picking a
   // team from "My leads" widens to All, or the switch would show only the
   // manager's own leads of that team.
   const teamPicker = (className: string) =>
-    canViewAll ? (
+    manages ? (
       <Select
         value={teamFilter ?? ANY_TEAM}
         onValueChange={(v) =>

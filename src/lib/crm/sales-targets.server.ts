@@ -6,16 +6,21 @@ import { prisma } from "@/lib/prisma";
 
 /**
  * Each person's target for this month. A target stays in force until it is
- * changed, so a month nobody has typed yet uses the latest earlier one.
+ * changed, so a month nobody has typed yet uses the latest earlier one. It ends
+ * with the month a person leaves: an old target of theirs is not carried on.
  */
 export async function targetsInForce(userId: string | null, now: Date) {
   const { year, month } = istMonthOf(now);
-  return prisma.salesTarget.findMany({
+  const latest = await prisma.salesTarget.findMany({
     where: { ...(userId ? { userId } : {}), OR: [{ year: { lt: year } }, { year, month: { lte: month } }] },
     orderBy: [{ year: "desc" }, { month: "desc" }],
     distinct: ["userId"],
     select: { userId: true, year: true, month: true, bookings: true, bookingValue: true, achieved: true, achievedAt: true },
   });
+  const carried = latest.filter((t) => t.year !== year || t.month !== month).map((t) => t.userId);
+  if (carried.length === 0) return latest;
+  const here = new Set((await prisma.user.findMany({ where: { id: { in: carried }, isActive: true }, select: { id: true } })).map((u) => u.id));
+  return latest.filter((t) => (t.year === year && t.month === month) || here.has(t.userId));
 }
 
 /**

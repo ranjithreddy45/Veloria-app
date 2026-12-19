@@ -68,3 +68,15 @@ export function leadRulesError(r: LeadRuleSet): string | null {
   if (Object.values(r.byVenue).some((n) => !whole(n, 10_000))) return "Each property's guests must be a whole number from 1 to 10,000.";
   return null;
 }
+
+/** Nothing was changed. The order of the properties does not matter. */
+export function sameRules(a: LeadRuleSet, b: LeadRuleSet): boolean {
+  const ids = Object.keys(a.byVenue);
+  return (
+    a.staleNewHours === b.staleNewHours &&
+    a.staleOpenDays === b.staleOpenDays &&
+    a.minGuests === b.minGuests &&
+    ids.length === Object.keys(b.byVenue).length &&
+    ids.every((id) => a.byVenue[id] === b.byVenue[id])
+  );
+}

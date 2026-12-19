@@ -22,7 +22,7 @@ vi.mock("@/../auth", () => ({ auth: async () => ({ user: { id: "head", name: "He
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/permissions", () => ({ hasPermission: () => true }));
 vi.mock("@/lib/activity-logger", () => ({ logActivity: vi.fn(async () => {}) }));
-vi.mock("@/lib/crm/lead-viewer", () => ({ leadViewer: async () => ({}), canViewLeadAsync: async () => true }));
+vi.mock("@/lib/crm/lead-viewer", () => ({ leadViewer: async () => ({}), canViewLeadAsync: async () => true, canChangeLeadAsync: async () => true, NOT_YOUR_LEAD: "not yours" }));
 vi.mock("@/lib/crm/lead-assigned-notify", () => ({ scheduleLeadsAssignedNotify: vi.fn() }));
 
 import { convertLeadToDeal, updateLead, updateLeadStatus } from "./lead.actions";

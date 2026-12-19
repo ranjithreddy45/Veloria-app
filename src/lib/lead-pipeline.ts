@@ -10,17 +10,19 @@
 
 import { prisma } from "@/lib/prisma";
 import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
+import { firstCallDue } from "@/lib/crm/working-hours";
 import { notifyAwait } from "@/lib/notify";
 import { logActivity } from "@/lib/activity-logger";
 import { triggerWorkflows } from "@/lib/workflow-executor";
 import { checkExitCriteria } from "@/lib/cadence-exit-checker";
 
-// First-response SLA target. Event sales live or die on minutes, not hours.
-export const LEAD_SLA_MINUTES = 15;
-
-/** Deadline by which a new lead must get its first human response. */
+/**
+ * Deadline by which a new lead must get its first human response: 5 working
+ * minutes. One that arrives at night is due just after opening, so nobody is
+ * alerted, or marked late, for a call that could not be made.
+ */
 export function leadSlaDeadline(from: Date = new Date()): Date {
-  return new Date(from.getTime() + LEAD_SLA_MINUTES * 60 * 1000);
+  return firstCallDue(from);
 }
 
 /** First active SUPER_ADMIN/ADMIN — used as the system actor for automated rows. */
@@ -259,7 +261,7 @@ export async function stampLeadResponded(contactId: string): Promise<void> {
   // Resolve any open SLA war-room escalations for this contact — a rep responded
   // somewhere in the system (not just via the cockpit button). Best-effort:
   // a failure here must never break the SLA-clock stamp. Dynamic import avoids
-  // a static cycle (war-room-escalation imports LEAD_SLA_MINUTES from here).
+  // a static cycle.
   try {
     const { resolveOpenEscalationsForContact } = await import(
       "@/lib/sla/war-room-escalation"

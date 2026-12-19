@@ -1,5 +1,6 @@
 import { effectiveDue, formatIstDate, formatIstTime, istAt, istClock, istDateKeyOf, isUntimedFollowUp } from "@/lib/crm/follow-up-time";
 import { DEFAULT_LEAD_RULES, isGoodFit, staleSince, type LeadRuleSet } from "@/lib/crm/lead-rules";
+import { FIRST_CALL_MINUTES, firstCallDue } from "@/lib/crm/working-hours";
 import { worklistItem, type WorklistInput } from "@/lib/crm/lead-worklist";
 
 // ============================================================
@@ -24,12 +25,7 @@ import { worklistItem, type WorklistInput } from "@/lib/crm/lead-worklist";
 // Display only: nothing here writes to a lead. Pure and safe in the browser.
 // ============================================================
 
-/** Times are India time. Display only: alerts and points still use their own 15 minutes. */
 export const QUEUE_RULES = {
-  /** A new lead should be called within this many working minutes. */
-  firstCallMinutes: 5,
-  workStartHour: 9,
-  workEndHour: 19,
   /** A follow-up missed longer ago than this is old backlog, not today's work. */
   backlogAfterDays: 30,
   hotScore: 70,
@@ -79,27 +75,6 @@ export function isQueueView(v: unknown): v is QueueView {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_MS = 60 * 1000;
-
-/**
- * `from` plus working minutes. A lead that arrives at 11 PM is due a few
- * minutes after the office opens, not in the middle of the night.
- */
-export function addWorkingMinutes(from: Date, minutes: number): Date {
-  const { workStartHour, workEndHour } = QUEUE_RULES;
-  let at = from;
-  const { hour } = istClock(from);
-  if (hour < workStartHour) at = istAt(istDateKeyOf(from), workStartHour);
-  else if (hour >= workEndHour) at = istAt(istDateKeyOf(from, 1), workStartHour);
-
-  let left = minutes * MIN_MS;
-  for (;;) {
-    const close = istAt(istDateKeyOf(at), workEndHour).getTime();
-    const room = close - at.getTime();
-    if (left <= room) return new Date(at.getTime() + left);
-    left -= room;
-    at = istAt(istDateKeyOf(at, 1), workStartHour);
-  }
-}
 
 export interface QueueAction {
   /** What to do, in two or three words. */
@@ -170,7 +145,7 @@ function place(
   if (w.bucket === "CLOSED") return { group: "CLOSED", action: null, key: [0, w.key] };
 
   if (w.bucket === "NEW_UNCALLED" || w.bucket === "STALE_NEW") {
-    const due = addWorkingMinutes(l.createdAt, QUEUE_RULES.firstCallMinutes);
+    const due = firstCallDue(l.createdAt);
     return {
       group: "NEW",
       action: { verb: "Call now", when: "", tone: now > due ? "late" : "now", dueAt: due.toISOString() },
@@ -265,7 +240,7 @@ export function responseClock(createdAt: Date, dueAt: Date, now: Date): Response
   if (now > dueAt) return { text: `${span}, late`, late: true };
   const left = dueAt.getTime() - now.getTime();
   // More than the target still to go means it arrived outside working hours.
-  if (left > QUEUE_RULES.firstCallMinutes * MIN_MS) {
+  if (left > FIRST_CALL_MINUTES * MIN_MS) {
     return { text: `by ${formatIstTime(dueAt)} (after hours)`, late: false };
   }
   return { text: `${span}, ${Math.max(1, Math.ceil(left / MIN_MS))} min left`, late: false };

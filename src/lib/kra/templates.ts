@@ -325,7 +325,7 @@ const INSIDE_SALES: KraTemplate = {
     {
       ref: "B", title: "Enquiry Handling — Speed, Quality & Volume", focus: "FUNNEL TOP", maxPoints: 25,
       kpis: [
-        { ref: "B1", name: "First Response Time", metric: "Enquiry → first meaningful response within SLA.", target: "15 min calls / 1 hr email-WA", maxPoints: 8, source: "AUTO", autoKey: "first_response_sla_pct", autoUnit: "PCT",
+        { ref: "B1", name: "First Response Time", metric: "Enquiry → first meaningful response within SLA.", target: "5 min calls / 1 hr email-WA", maxPoints: 8, source: "AUTO", autoKey: "first_response_sla_pct", autoUnit: "PCT",
           score: { kind: "numericTiers", unit: "PCT", tiers: [{ gte: 100, points: 8 }, { gte: 90, points: 5 }, { gte: 75, points: 2 }, { gte: 0, points: 0 }] } },
         { ref: "B2", name: "Enquiry Qualification Score", metric: "Event type, date, pax, budget, timeline captured.", target: "100% qualified", maxPoints: 7, source: "MANUAL",
           score: { kind: "manualBands", bands: [

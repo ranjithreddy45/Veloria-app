@@ -114,14 +114,15 @@ export async function velosOnPaymentCollected(opts: {
 }
 
 // Lead contact logged → SLA speed engine (shipped WITH the quality gate above).
-// before-SLA + within-15-min bonus stack; overdue penalty handled by the SLA cron.
+// before-SLA + fast bonus stack (fast = 5 working minutes for a sales lead, 15 minutes
+// for a property owner; the event keeps its old name so nothing is paid twice); overdue penalty handled by the SLA cron.
 export async function velosOnLeadContact(opts: {
-  leadId: string; ownerId: string | null | undefined; withinSla: boolean; within15Min: boolean;
+  leadId: string; ownerId: string | null | undefined; withinSla: boolean; fast: boolean;
 }): Promise<void> {
   try {
     if (!opts.ownerId) return;
     if (opts.withinSla) await awardVelos(prisma, { userId: opts.ownerId, eventType: "contact_logged_before_sla", entityType: "lead", entityId: opts.leadId });
-    if (opts.within15Min) await awardVelos(prisma, { userId: opts.ownerId, eventType: "contact_logged_within_15min", entityType: "lead", entityId: opts.leadId });
+    if (opts.fast) await awardVelos(prisma, { userId: opts.ownerId, eventType: "contact_logged_within_15min", entityType: "lead", entityId: opts.leadId });
   } catch {
     /* never break contact logging */
   }

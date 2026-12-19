@@ -44,7 +44,7 @@ const DATES = [
 export function TeamStrip({ data }: { data: LeadQueueData }) {
   const perms = useLeadPerms();
   const { team } = data;
-  if (!data.canViewAll || data.scope !== "all") return <OwnMonth month={team.month} />;
+  if (!data.manages || data.scope !== "all") return <OwnMonth month={team.month} />;
   return <ManagerStrip data={data} canSetUp={perms.canAssign} />;
 }
 
@@ -64,11 +64,13 @@ function OwnMonth({ month }: { month: TeamTarget }) {
 /**
  * "₹5.8 L of ₹15 L" with a bar, and the number of bookings. An amount a manager
  * typed says when, and leaves the count out: it was not made from those leads.
+ * A total with typed amounts in it says so, unless bookings are what is aimed at.
  */
 function MonthCell({ month, wide }: { month: TeamTarget | null; wide?: boolean }) {
   if (!month) return <span className="text-muted-foreground">–</span>;
   const typed = month.enteredAt !== null;
-  const pct = (typed ? null : targetPct(month.bookings, month.targetBookings)) ?? targetPct(month.value, month.targetValue);
+  const byHand = !!month.partTyped && month.targetBookings === 0;
+  const pct = (typed || (month.partTyped && month.targetValue > 0) ? null : targetPct(month.bookings, month.targetBookings)) ?? targetPct(month.value, month.targetValue);
   const count = `${num(month.bookings)}${month.targetBookings ? ` of ${num(month.targetBookings)}` : ""} ${month.bookings === 1 && !month.targetBookings ? "booking" : "bookings"}`;
   return (
     <span className={cn("flex min-w-0 gap-x-3", wide ? "flex-wrap items-center" : "flex-col")}>
@@ -77,7 +79,7 @@ function MonthCell({ month, wide }: { month: TeamTarget | null; wide?: boolean }
         {month.targetValue > 0 && <span className="font-normal text-muted-foreground"> of {compactINR(month.targetValue)}</span>}
       </span>
       {pct !== null && <Progress value={pct} className={cn("h-1.5", wide ? "w-28" : "my-0.5 w-24")} aria-label={`${pct}% of target`} />}
-      <span className="whitespace-nowrap text-meta tabular-nums text-muted-foreground">{typed ? `Entered ${dayLabel(month.enteredAt!)}` : count}</span>
+      <span className="whitespace-nowrap text-meta tabular-nums text-muted-foreground">{typed ? `Entered ${dayLabel(month.enteredAt!)}` : byHand ? "Some entered by hand" : count}</span>
     </span>
   );
 }
@@ -172,9 +174,9 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
         ))}
         <button
           type="button"
-          title="This month against everyone's targets. Opens the leads marked Won this month"
+          title="Everyone's bookings this month against the targets. Opens the leads marked Won this month"
           onClick={() => openMonth()}
-          className="order-first flex min-w-32 flex-1 flex-col md:order-none rounded-lg px-2 py-1 text-left transition-colors hover:bg-muted/60"
+          className="order-first flex min-w-32 flex-1 flex-col rounded-lg md:order-none px-2 py-1 text-left transition-colors hover:bg-muted/60"
         >
           <span className="block whitespace-nowrap text-meta text-muted-foreground">This month</span>
           <MonthCell month={team.month} />

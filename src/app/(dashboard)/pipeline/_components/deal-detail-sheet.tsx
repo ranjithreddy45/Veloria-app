@@ -172,15 +172,28 @@ export function DealDetailSheet({
     });
   };
 
+  /** Asks why, unless the lead was already closed with a reason of its own. */
+  const markLost = (stageId: string) => {
+    startTransition(async () => {
+      const result = await moveDeal(deal.id, stageId, 0);
+      if (result.success) {
+        toast.success("Deal marked Lost");
+        onOpenChange(false);
+        onDealUpdated?.();
+      } else if ("needsLostReason" in result && result.needsLostReason) {
+        setTargetLostStageId(stageId);
+        setShowLostReasonDialog(true);
+      } else {
+        toast.error("Failed to move deal", { description: result.error });
+      }
+    });
+  };
+
   const handleMoveToStage = (stageId: string) => {
     const stage = stages.find((s) => s.id === stageId);
     if (!stage) return;
 
-    if (stage.isLostStage) {
-      setTargetLostStageId(stageId);
-      setShowLostReasonDialog(true);
-      return;
-    }
+    if (stage.isLostStage) return markLost(stageId);
 
     startTransition(async () => {
       const result = await moveDeal(deal.id, stageId, 0);
@@ -228,8 +241,7 @@ export function DealDetailSheet({
   const handleMarkLostBtn = () => {
     const lostStage = stages.find((s) => s.isLostStage);
     if (lostStage) {
-      setTargetLostStageId(lostStage.id);
-      setShowLostReasonDialog(true);
+      markLost(lostStage.id);
     } else {
       toast.error("No 'Lost' stage found. Please configure pipeline stages.");
     }

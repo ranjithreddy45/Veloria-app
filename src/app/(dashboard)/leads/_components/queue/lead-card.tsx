@@ -44,7 +44,7 @@ export function LeadCard({
     <li className={cn("surface-glass space-y-2 rounded-2xl border border-border p-3", selected && "border-primary/50 bg-primary/5")}>
       <div className="flex items-center gap-2">
         {selecting && (
-          <Checkbox checked={selected} onCheckedChange={(v) => onSelect(v === true)} aria-label={`Select ${display.primary}`} className="size-5" />
+          <Checkbox checked={selected} onCheckedChange={(v) => onSelect(v === true)} disabled={!lead.canChange} aria-label={`Select ${display.primary}`} className="size-5" />
         )}
         <Link
           href={`/leads/${lead.id}`}

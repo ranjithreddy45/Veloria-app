@@ -38,7 +38,7 @@ export interface WorkflowExecutionContext {
   /**
    * Run only the customer-facing actions (email, WhatsApp, status): skip
    * CREATE_TASK and SEND_NOTIFICATION. Used for leads made from a call a rep
-   * already handled, where "call this new inquiry within 15 minutes" is noise.
+   * already handled, where "call this new inquiry within 5 minutes" is noise.
    */
   skipStaffActions?: boolean;
   /**

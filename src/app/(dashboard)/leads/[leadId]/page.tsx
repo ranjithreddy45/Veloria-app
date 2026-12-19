@@ -114,15 +114,7 @@ interface LeadDetailPageProps {
 export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   const { leadId } = await params;
   const session = await auth();
-  const canSendToCallVibe = !!session?.user?.role && hasPermission(session.user.role, "leads:update");
-  // Show only the controls this viewer can use: an Event Coordinator (read
-  // only) used to see every button and got "Insufficient permissions".
   const role = session?.user?.role ?? "";
-  const canUpdate = hasPermission(role, "leads:update");
-  const canAssign = hasPermission(role, "leads:assign");
-  const canDelete = hasPermission(role, "leads:delete");
-  const canQuote = hasPermission(role, "quotes:create");
-  const canConvert = canUpdate && hasPermission(role, "pipeline:update");
   const [result, callsResult, timeline] = await Promise.all([
     getLead(leadId),
     getLeadCallInsights(leadId),
@@ -136,11 +128,21 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   if (!result.success || !result.data) {
     // Marked vendor / staff / other: say so, with Undo, instead of "not found".
     const marked = await getNotCustomer(leadId);
-    if (marked) return <NotCustomerNotice row={marked} canUndo={canUpdate} />;
+    if (marked) return <NotCustomerNotice row={marked} canUndo={hasPermission(role, "leads:update")} />;
     notFound();
   }
 
   const lead = result.data;
+
+  // Show only the controls this viewer can use: an Event Coordinator (read
+  // only) used to see every button and got "Insufficient permissions". Everyone
+  // sees every lead, but changes only their own (a manager: any).
+  const can = (permission: string) => result.mayChange && hasPermission(role, permission);
+  const canUpdate = can("leads:update");
+  const canAssign = can("leads:assign");
+  const canDelete = can("leads:delete");
+  const canQuote = can("quotes:create");
+  const canConvert = canUpdate && can("pipeline:update");
 
   // Assignable users for the inline owner editor (mirrors the edit form's list).
   // (Shared list; it includes Customer Relationship Managers, who can own leads.)
@@ -324,7 +326,8 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   // "Ashitha K"; the channel is the Source key fact). Display only.
   const titleDisplay = leadDisplay({ title: lead.title, contactName });
   const eventDay = formatEventDay(lead.eventDate ?? null);
-  const createdBy = lead.createdBy ? lead.createdBy.name ?? lead.createdBy.email : null;
+  // A lead that came in by itself is saved under an admin's name, who did not enter it.
+  const createdBy = lead.createdBy && !lead.attribution ? lead.createdBy.name ?? lead.createdBy.email : null;
   const keyFacts: { key: string; icon: LucideIcon; text: string; strong?: boolean; numeric?: boolean }[] = [];
   if (lead.eventType) keyFacts.push({ key: "type", icon: PartyPopperIcon, text: lead.eventType, strong: true });
   if (eventDay) keyFacts.push({ key: "date", icon: CalendarIcon, text: eventDay, strong: true, numeric: true });
@@ -406,12 +409,20 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
               : null
           }
           canUpdate={canUpdate}
-          canSendToCallVibe={canSendToCallVibe}
+          canSendToCallVibe={canUpdate}
           // Hidden for viewers who can't convert, and once a deal exists.
           canConvert={canConvert && !lead.deal}
           canDelete={canDelete}
         />
       </div>
+
+      {!result.mayChange && hasPermission(role, "leads:update") && (
+        <p className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-body text-muted-foreground" role="note">
+          {lead.assignedTo?.name
+            ? `This is ${lead.assignedTo.name}'s lead. You can read it; only they or a manager can change it.`
+            : "Nobody owns this lead yet. You can read it; a manager can assign it to you."}
+        </p>
+      )}
 
       {/* A call nobody has identified yet: ask before anything is sent. */}
       {callerWelcome && <CallerTypeCard leadId={lead.id} welcome={callerWelcome} />}
@@ -698,7 +709,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
               plan={journeyData.plan}
               guestCount={lead.guestCount ?? null}
               canRead={journeyData.access.canReadQuotes}
-              canSave={journeyData.access.canSaveChoices}
+              canSave={canUpdate && journeyData.access.canSaveChoices}
               legacyNote={legacyNote(stepOf("vendors"))}
               venueName={lead.preferredVenue?.name ?? null}
               categoryLabels={categoryLabels}
@@ -720,7 +731,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
               guestCount={lead.guestCount ?? null}
               vegNonVeg={lead.vegNonVeg ?? null}
               canRead={journeyData.access.canReadQuotes}
-              canSave={journeyData.access.canSaveChoices}
+              canSave={canUpdate && journeyData.access.canSaveChoices}
               legacyNote={legacyNote(stepOf("menu"))}
             />
           ) : (

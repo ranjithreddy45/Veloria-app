@@ -820,7 +820,7 @@ export async function logAcqLeadContact(
       leadId,
       ownerId: lead.bdExecutiveId,
       withinSla: now <= lead.firstContactDue.getTime(), // contacted before the SLA deadline
-      within15Min: elapsedMin <= 15,
+      fast: elapsedMin <= 15,
     });
   }
 

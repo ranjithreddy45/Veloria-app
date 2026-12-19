@@ -20,7 +20,7 @@ import { Prisma } from "@prisma/client";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
-import { leadViewer, canViewLeadAsync } from "@/lib/crm/lead-viewer";
+import { canChangeLeadAsync, canViewLeadAsync, leadViewer, NOT_YOUR_LEAD } from "@/lib/crm/lead-viewer";
 import { getQuotePackageOptions, validatePackageLinesAgainstCatalog } from "@/actions/quote-packages.actions";
 import {
   isFoodVendorCategory,
@@ -56,7 +56,9 @@ async function gateLead(leadId: string, mode: "read" | "write") {
     select: { id: true, assignedToId: true, salesTeam: true, preferredVenueId: true, guestCount: true },
   });
   if (!lead) return { error: NOT_FOUND } as const;
-  if (!(await canViewLeadAsync(await leadViewer(user), lead))) return { error: NOT_FOUND } as const;
+  const viewer = await leadViewer(user);
+  if (!(await canViewLeadAsync(viewer, lead))) return { error: NOT_FOUND } as const;
+  if (mode === "write" && !(await canChangeLeadAsync(viewer, lead))) return { error: NOT_YOUR_LEAD } as const;
   return { user: { id: user.id, role }, lead } as const;
 }
 

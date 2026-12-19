@@ -204,7 +204,7 @@ export async function processInquiry(id: string) {
     }
 
     // Create the lead through the SAME path manual leads use (createLead) so a
-    // web inquiry gets a real score, a 15-min SLA firstContactDue, a default
+    // web inquiry gets a real score, a 5-minute SLA firstContactDue, a default
     // next-business-day followUpDate, assignment-rule evaluation, and the
     // LEAD_CREATED intake workflow — instead of becoming an invisible, unscored,
     // never-followed-up cold lead. Drop a past eventDate (createLead validates

@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity-logger";
 import { revalidatePath } from "next/cache";
 import { leadHasClickId } from "@/lib/marketing/click-id";
-import { leadViewer, canViewLeadAsync } from "@/lib/crm/lead-viewer";
+import { canChangeLeadAsync, leadViewer, NOT_YOUR_LEAD } from "@/lib/crm/lead-viewer";
 import { venueScopeFor, leadInScope } from "@/lib/crm-venue/scope";
 import { updateLeadStatus } from "@/actions/lead.actions";
 import type { LeadQuality, LeadStatus } from "@prisma/client";
@@ -62,8 +62,8 @@ export async function setLeadQuality(
     if (!lead) return { success: false as const, error: "Lead not found" };
     // Same visibility rule as every other single-lead write: a rep may only
     // touch leads they can open.
-    if (!(await canViewLeadAsync(await leadViewer(session.user), lead))) {
-      return { success: false as const, error: "Lead not found" };
+    if (!(await canChangeLeadAsync(await leadViewer(session.user), lead))) {
+      return { success: false as const, error: NOT_YOUR_LEAD };
     }
 
     // Can't mark a won lead as junk — a booking is proof it was real.

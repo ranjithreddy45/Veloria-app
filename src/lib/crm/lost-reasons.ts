@@ -51,6 +51,11 @@ export function isJunkLostReason(lostReason: string | null | undefined): boolean
   return !!lostReason && JUNK_LABELS.has(lostReason);
 }
 
+/** The ad quality says this was never a real enquiry. */
+export function isJunkQuality(quality: string | null | undefined): boolean {
+  return quality === "DUPLICATE" || !!quality?.startsWith("JUNK_");
+}
+
 /** What goes in the lead's history: the reason, then anything typed beside it. */
 export function lostHistoryNote(reason: LostReason, note?: string | null): string {
   const typed = note?.trim().slice(0, LOST_NOTE_MAX);
@@ -60,7 +65,8 @@ export function lostHistoryNote(reason: LostReason, note?: string | null): strin
 /**
  * The lead fields to write with a person's reason. A junk reason also fills in
  * the ad quality, the same way the Ad quality picker does, but only when nobody
- * has reviewed it yet: a person's earlier answer stays.
+ * has reviewed it yet: a person's earlier answer stays. The first-qualified
+ * time is never touched: Google reads a new time as a new conversion.
  */
 export function lostLeadData(reason: LostReason, currentQuality: string | null | undefined) {
   if (!reason.junk || (currentQuality && currentQuality !== "UNREVIEWED")) return { lostReason: reason.label };
@@ -68,7 +74,20 @@ export function lostLeadData(reason: LostReason, currentQuality: string | null |
     lostReason: reason.label,
     leadQuality: reason.junk,
     qualityReason: reason.label,
-    qualifiedAt: null,
     qlUploadStatus: "SKIPPED" as const,
+  };
+}
+
+/**
+ * The lead fields to write when a person takes a lead out of Lost. The reason
+ * goes, and so does a junk mark that came with it: otherwise the lead could not
+ * be marked Won. A quality somebody set by hand stays.
+ */
+export function reopenedLeadData(lead: { lostReason?: string | null; leadQuality?: string | null; qualityReason?: string | null }) {
+  const reason = LOST_REASONS.find((r) => r.junk && r.label === lead.lostReason);
+  const cameWithIt = !!reason && lead.leadQuality === reason.junk && lead.qualityReason === reason.label;
+  return {
+    ...(lead.lostReason ? { lostReason: null } : {}),
+    ...(cameWithIt ? { leadQuality: "UNREVIEWED" as const, qualityReason: null, qlUploadStatus: "PENDING" as const } : {}),
   };
 }

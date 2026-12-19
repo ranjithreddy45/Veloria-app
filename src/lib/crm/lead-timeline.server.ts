@@ -2,7 +2,8 @@ import "server-only";
 import { callOutcomeLabel } from "@/lib/crm/call-outcome";
 import { formatFollowUp } from "@/lib/crm/follow-up-time";
 import { leadStatusLabel } from "@/lib/crm/lead-status-label";
-import { dropLoggedCopies, newestFirst, talkTime, viaWords, withoutRecorded, type TimelineEvent } from "@/lib/crm/lead-timeline";
+import { dropLoggedCopies, newestFirst, talkTime, viaWords, visitEvents, withoutRecorded, type TimelineEvent } from "@/lib/crm/lead-timeline";
+import { OWN_SHOW_AROUND } from "@/lib/crm/visit-task";
 import { prisma } from "@/lib/prisma";
 
 const TAKE = 300;
@@ -16,14 +17,13 @@ const DISPOSITION: Record<string, string> = {
   CALLBACK_REQUESTED: "Asked to call back",
 };
 
-const VISIT: Record<string, string> = {
-  REQUESTED: "Site visit requested",
-  CONFIRMED: "Site visit confirmed",
-  COMPLETED: "Site visit done",
-  CANCELLED: "Site visit cancelled",
-  NO_SHOW: "Site visit: customer did not come",
-  RESCHEDULED: "Site visit moved",
-};
+const LOGGED: Record<string, string> = { EMAIL: "Email", SMS: "SMS", CALL: "Call", MEETING: "Meeting", NOTE: "Note" };
+
+/** The caller's name on a call the phone system sent. */
+function calledBy(metadata: unknown): string | null {
+  const name = (metadata as { agentName?: unknown } | null)?.agentName;
+  return typeof name === "string" && name.trim() ? name.trim() : null;
+}
 
 /**
  * Everything that happened on a lead. Read only. The caller checks access.
@@ -33,7 +33,7 @@ const VISIT: Record<string, string> = {
 export async function loadLeadTimeline(leadId: string, may: { quotes: boolean }): Promise<TimelineEvent[] | null> {
   const lead = await prisma.lead.findUnique({
     where: { id: leadId },
-    select: { id: true, contactId: true, createdAt: true, createdById: true },
+    select: { id: true, contactId: true, createdAt: true, createdById: true, attribution: { select: { leadId: true } } },
   });
   if (!lead) return null;
   const { contactId } = lead;
@@ -59,12 +59,12 @@ export async function loadLeadTimeline(leadId: string, may: { quotes: boolean })
     prisma.siteVisitBooking.findMany({
       where: { leadId },
       take: TAKE,
-      select: { id: true, status: true, scheduledAt: true, createdAt: true, assignedToId: true, venue: { select: { name: true } } },
+      select: { id: true, status: true, scheduledAt: true, createdAt: true, confirmedAt: true, completedAt: true, updatedAt: true, assignedToId: true, venue: { select: { name: true } } },
     }),
     prisma.task.findMany({
-      where: { leadId, taskType: "SHOW_AROUND" },
+      where: { leadId, ...OWN_SHOW_AROUND },
       take: TAKE,
-      select: { id: true, status: true, dueDate: true, createdAt: true, creatorId: true },
+      select: { id: true, status: true, dueDate: true, createdAt: true, completedAt: true, creatorId: true },
     }),
     may.quotes
       ? prisma.salesQuotation.findMany({
@@ -81,18 +81,30 @@ export async function loadLeadTimeline(leadId: string, may: { quotes: boolean })
     }),
   ]);
 
+  const visitLog = visits.length
+    ? await prisma.activityLog.findMany({
+        where: { entityType: "site_visit", entityId: { in: visits.map((v) => v.id) } },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, entityId: true, action: true, changes: true, createdAt: true, userId: true },
+      })
+    : [];
+  // A lead that came in by itself is saved under an admin's name, who did not enter it.
+  const enteredBy = lead.attribution ? null : lead.createdById;
+
   const ids = new Set<string>();
   for (const id of [
-    lead.createdById,
+    enteredBy,
     ...notes.map((n) => n.authorId),
     ...logs.flatMap((l) => [l.createdById, l.callLog?.agentId]),
     ...visits.map((v) => v.assignedToId),
+    ...visitLog.map((l) => l.userId),
     ...tasks.map((t) => t.creatorId),
     ...quotes.flatMap((q) => [q.createdById, q.sentById]),
     ...old.map((o) => o.userId),
   ]) if (id) ids.add(id);
-  const users = await prisma.user.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true, email: true } });
+  const users = await prisma.user.findMany({ where: { id: { in: [...ids] } }, select: { id: true, name: true, email: true, role: true } });
   const names = new Map(users.map((u) => [u.id, u.name ?? u.email]));
+  const admins = new Set(users.filter((u) => u.role === "ADMIN" || u.role === "SUPER_ADMIN").map((u) => u.id));
   const who = (id: string | null | undefined) => (id ? (names.get(id) ?? null) : null);
 
   const about = logs.filter((l) => {
@@ -101,7 +113,7 @@ export async function loadLeadTimeline(leadId: string, may: { quotes: boolean })
   });
 
   const events: TimelineEvent[] = [
-    { id: "created", kind: "created", at: lead.createdAt, title: "Lead created", who: who(lead.createdById) },
+    { id: "created", kind: "created", at: lead.createdAt, title: lead.attribution ? "Enquiry came in" : "Lead created", who: who(enteredBy) },
     ...history.map((h): TimelineEvent => {
       const via = viaWords(h.via);
       if (h.field === "OWNER") {
@@ -135,7 +147,8 @@ export async function loadLeadTimeline(leadId: string, may: { quotes: boolean })
       at: l.createdAt,
       title: `${l.direction === "INBOUND" ? "Customer called" : "Called the customer"}: ${DISPOSITION[l.callLog!.disposition] ?? l.callLog!.disposition}`,
       detail: talkTime(l.callLog!.durationSeconds),
-      who: who(l.callLog!.agentId),
+      // A caller the app did not recognise is saved under an admin: show the phone system's name.
+      who: (admins.has(l.callLog!.agentId) ? calledBy(l.metadata) : null) ?? who(l.callLog!.agentId),
     })),
     ...messages.map((m): TimelineEvent => ({
       id: m.id,
@@ -147,28 +160,38 @@ export async function loadLeadTimeline(leadId: string, may: { quotes: boolean })
     })),
     ...dropLoggedCopies(
       about.filter((l) => l.type === "WHATSAPP" && !l.callLog).map((l) => ({ ...l, at: l.createdAt })),
-      messages.map((m) => m.sentAt),
+      messages.map((m) => ({ at: m.sentAt, direction: m.direction })),
     ).map((l): TimelineEvent => ({ id: l.id, kind: "whatsapp", at: l.at, title: l.direction === "INBOUND" ? "Customer wrote on WhatsApp" : "WhatsApp message", detail: l.content, who: l.direction === "INBOUND" ? null : who(l.createdById) })),
     ...about.filter((l) => l.type !== "WHATSAPP" && !l.callLog).map((l): TimelineEvent => {
-      const what = l.type === "EMAIL" ? "Email" : l.type === "SMS" ? "SMS" : l.type === "CALL" ? "Call" : l.type === "MEETING" ? "Meeting" : "Message";
-      const inbound = l.direction === "INBOUND";
+      const what = LOGGED[l.type] ?? "Message";
+      const inbound = l.direction === "INBOUND" && l.type !== "NOTE";
       return {
         id: l.id,
-        kind: l.type === "EMAIL" ? "email" : l.type === "CALL" ? "call" : "other",
+        kind: l.type === "EMAIL" ? "email" : l.type === "CALL" ? "call" : l.type === "NOTE" ? "note" : "other",
         at: l.createdAt,
         title: inbound ? `${what} from the customer` : what,
-        detail: l.subject || l.content,
+        // An email's body is long and may be HTML, so its subject stands for it.
+        detail: l.type === "EMAIL" ? l.subject || l.content : [l.subject, l.content].filter(Boolean).join(": "),
         who: inbound ? null : who(l.createdById),
       };
     }),
-    ...visits.map((v): TimelineEvent => ({
-      id: v.id, kind: "visit", at: v.createdAt, title: VISIT[v.status] ?? "Site visit",
-      detail: [`For ${formatFollowUp(v.scheduledAt)}`, v.venue?.name].filter(Boolean).join(" · "), who: who(v.assignedToId),
-    })),
-    ...tasks.map((t): TimelineEvent => ({
-      id: t.id, kind: "visit", at: t.createdAt, title: t.status === "DONE" ? "Show-around done" : "Show-around planned",
-      detail: t.dueDate ? `For ${formatFollowUp(t.dueDate)}` : null, who: who(t.creatorId),
-    })),
+    ...visits.flatMap((v) => {
+      const log = visitLog.filter((l) => l.entityId === v.id);
+      const host = who(v.assignedToId);
+      return visitEvents(
+        v,
+        [`For ${formatFollowUp(v.scheduledAt)}`, v.venue?.name, host && `Host: ${host}`].filter(Boolean).join(" · "),
+        who(log.find((l) => l.action === "CREATE")?.userId),
+        log.flatMap((l) => {
+          const status = (l.changes as { status?: unknown } | null)?.status;
+          return typeof status === "string" ? [{ id: l.id, at: l.createdAt, status, who: who(l.userId) }] : [];
+        }),
+      );
+    }),
+    ...tasks.flatMap((t): TimelineEvent[] => [
+      { id: t.id, kind: "visit", at: t.createdAt, title: "Show-around planned", detail: t.dueDate ? `For ${formatFollowUp(t.dueDate)}` : null, who: who(t.creatorId) },
+      ...(t.status === "DONE" && t.completedAt ? [{ id: `${t.id}-done`, kind: "visit" as const, at: t.completedAt, title: "Show-around done", who: null }] : []),
+    ]),
     ...quotes.flatMap((q): TimelineEvent[] => [
       { id: q.id, kind: "quote", at: q.createdAt, title: `Quotation ${q.quoteNumber} made`, who: who(q.createdById) },
       ...(q.sentAt ? [{ id: `${q.id}-sent`, kind: "quote" as const, at: q.sentAt, title: `Quotation ${q.quoteNumber} sent`, who: who(q.sentById) }] : []),

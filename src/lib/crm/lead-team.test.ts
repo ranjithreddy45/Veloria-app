@@ -33,17 +33,16 @@ describe("team numbers", () => {
 });
 
 describe("the month against target", () => {
-  it("leaves people without a target out of the total once targets exist", () => {
+  it("counts everyone's bookings, with or without a target", () => {
     const a = { ...NO_MONTH, value: 5, targetValue: 10, bookings: 1 };
     const b = { ...NO_MONTH, value: 7, bookings: 2 };
-    expect(sumMonth([a, b])).toMatchObject({ value: 5, targetValue: 10, bookings: 1 });
+    expect(sumMonth([a, b])).toMatchObject({ value: 12, targetValue: 10, bookings: 3, partTyped: false });
     expect(sumMonth([b])).toMatchObject({ value: 7, targetValue: 0 });
   });
-  it("remembers the latest typed amount", () => {
-    const early = { ...NO_MONTH, targetValue: 1, enteredAt: new Date("2026-12-01") };
-    const late = { ...NO_MONTH, targetValue: 1, enteredAt: new Date("2026-12-19") };
-    expect(sumMonth([late, early]).enteredAt).toEqual(late.enteredAt);
-    expect(sumMonth([]).enteredAt).toBeNull();
+  it("says when a total has typed amounts in it, without taking their date", () => {
+    const typed = { ...NO_MONTH, targetValue: 1, enteredAt: new Date("2026-12-19") };
+    expect(sumMonth([typed, NO_MONTH])).toMatchObject({ partTyped: true, enteredAt: null });
+    expect(sumMonth([])).toMatchObject({ partTyped: false, enteredAt: null });
   });
   it("draws a bar only when there is a target", () => {
     expect([targetPct(3, 0), targetPct(3, 4), targetPct(9, 4), targetPct(0, 4)]).toEqual([null, 75, 100, 0]);

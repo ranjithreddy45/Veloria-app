@@ -51,7 +51,7 @@ import {
 import { createLead, updateLeadStatus, updateLead, getAssignableUsers } from "@/actions/lead.actions";
 import { MarkLostDialog, type LostAnswer } from "@/components/crm/mark-lost-dialog";
 import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
-import { formatFollowUp } from "@/lib/crm/follow-up-time";
+import { effectiveDue, formatFollowUp } from "@/lib/crm/follow-up-time";
 import type { ConversationSummary } from "@/actions/whatsapp.actions";
 import type { LeadStatus } from "@prisma/client";
 
@@ -338,7 +338,8 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
         const result = await updateLeadStatus(leadId, newStatus as LeadStatus, undefined, "whatsapp_inbox", why);
         if (result.success) {
           const due = newStatus === "LOST" ? null : result.data.followUpDate;
-          toast.success("Status updated", due ? { description: `Next follow-up: ${formatFollowUp(due)}` } : undefined);
+          // A date that has passed is overdue work, not the next follow-up.
+          toast.success("Status updated", due && effectiveDue(new Date(due)) > new Date() ? { description: `Next follow-up: ${formatFollowUp(due)}` } : undefined);
           return true;
         }
         // Revert on failure

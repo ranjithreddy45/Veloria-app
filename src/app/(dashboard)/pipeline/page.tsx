@@ -10,7 +10,7 @@ import { PipelineBoard } from "./_components/pipeline-board";
 import { ScoreAllDealsButton } from "./_components/score-all-deals-button";
 import { SyncLeadsButton } from "./_components/sync-leads-button";
 import { TeamSwitcher, TeamChip } from "@/components/crm/team-switcher";
-import { canSeeAllLeads } from "@/lib/crm/lead-filters";
+import { managesLeads } from "@/lib/crm/lead-filters";
 import { isVenueScopedRole } from "@/lib/roles";
 
 export const metadata: Metadata = { title: "Sales Pipeline" };
@@ -38,7 +38,7 @@ export default async function PipelinePage({
     auth(),
   ]);
   const team = stagesResult.success ? stagesResult.team : null;
-  const canSwitchTeam = canSeeAllLeads(session?.user?.role ?? "");
+  const canSwitchTeam = managesLeads(session?.user?.role ?? "");
 
   const stages = stagesResult.success ? stagesResult.data : [];
   const stats = statsResult.success ? statsResult.data : null;

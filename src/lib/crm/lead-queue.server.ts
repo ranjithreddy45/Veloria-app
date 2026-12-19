@@ -2,15 +2,16 @@ import "server-only";
 import { LeadSource, LeadStatus, type Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { serialize, type Serialized } from "@/lib/utils";
-import { buildLeadListWhere, type LeadScope, type LeadViewer } from "@/lib/crm/lead-filters";
+import { canChangeLead, buildLeadListWhere, type LeadScope, type LeadViewer } from "@/lib/crm/lead-filters";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
 import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
 import { hallsForLeads, NO_HALL, OUTSIDE_HALL, venueKeysForLeads } from "@/lib/crm/lead-hall.server";
 import { shortHallName } from "@/lib/crm/lead-hall";
 import { loadLeadRules } from "@/lib/crm/lead-rules.server";
 import type { LeadRuleSet } from "@/lib/crm/lead-rules";
+import { OWN_SHOW_AROUND } from "@/lib/crm/visit-task";
 import { monthAgainstTarget } from "@/lib/crm/sales-targets.server";
-import { groupLeads, sumMonth, teamNumbers, type TeamNumbers, type TeamRow, type TeamTarget } from "@/lib/crm/lead-team";
+import { groupLeads, NO_MONTH, sumMonth, teamNumbers, type TeamNumbers, type TeamRow, type TeamTarget } from "@/lib/crm/lead-team";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
 import { campaignLabel } from "@/lib/crm/campaign-label";
 import { istAt, istDateKeyOf } from "@/lib/crm/follow-up-time";
@@ -86,7 +87,7 @@ type Slim = Prisma.LeadGetPayload<{ select: typeof SLIM }>;
 type Placed = Slim & { q: QueueItem };
 type FullRow = Prisma.LeadGetPayload<{ select: typeof ROW }>;
 
-async function fullRows(placed: Placed[]) {
+async function fullRows(placed: Placed[], viewer: LeadViewer) {
   const ids = placed.map((l) => l.id);
   if (ids.length === 0) return [];
   const [rows, halls] = await Promise.all([
@@ -100,7 +101,7 @@ async function fullRows(placed: Placed[]) {
   const byId = new Map<string, FullRow>(rows.map((r) => [r.id, r]));
   return placed.flatMap((p) => {
     const row = byId.get(p.id);
-    return row ? [{ ...row, hall: halls.get(p.id) ?? null, group: p.q.group, action: p.q.action, staleSince: p.q.staleSince, goodFit: p.q.goodFit }] : [];
+    return row ? [{ ...row, hall: halls.get(p.id) ?? null, group: p.q.group, action: p.q.action, staleSince: p.q.staleSince, goodFit: p.q.goodFit, canChange: canChangeLead(viewer, row) }] : [];
   });
 }
 
@@ -148,7 +149,7 @@ async function leadsWithVisits(now: Date): Promise<{ coming: Set<string>; any: S
       select: { leadId: true, scheduledAt: true, status: true },
     }),
     prisma.task.findMany({
-      where: { leadId: { not: null }, taskType: "SHOW_AROUND" },
+      where: { leadId: { not: null }, ...OWN_SHOW_AROUND },
       select: { leadId: true, dueDate: true, status: true },
     }),
   ]);
@@ -320,6 +321,8 @@ export interface LeadQueueData {
   occasionOptions: { value: string; label: string; count: number }[];
   scope: LeadScope;
   canViewAll: boolean;
+  /** A lead manager: the team numbers, the team picker and the routing inbox. */
+  manages: boolean;
   viewerTeam: string | null;
   teamFilter: string | null;
   truncated: boolean;
@@ -332,7 +335,7 @@ export interface LeadQueueData {
  * Counted over the list's own filters except owner, status and quick filter,
  * which are what each number sets when it is pressed.
  */
-async function loadTeam(viewer: LeadViewer, all: Placed[], p: LeadQueueParams, everyone: boolean, now: Date): Promise<LeadTeam> {
+async function loadTeam(viewer: LeadViewer, all: Placed[], p: LeadQueueParams, everyone: boolean, now: Date, rules: LeadRuleSet): Promise<LeadTeam> {
   const base = all.filter((l) => passes(l, p, "owner", "status", "show"));
   const numbers = (leads: Placed[]) => teamNumbers(leads.map((l) => ({ ...l, views: l.q.views })));
   const by = everyone ? p.by : null;
@@ -355,20 +358,26 @@ async function loadTeam(viewer: LeadViewer, all: Placed[], p: LeadQueueParams, e
       month: month.get(key) ?? null,
     }));
   } else if (by === "property") {
-    const keys = await venueKeysForLeads(base);
-    const groups = groupLeads(base, (l) => keys.get(l.id) ?? [NO_HALL]);
+    // Pressing a row sets the Property filter, so the rows are counted without it.
+    const anywhere = p.filters.venueId
+      ? (await placedLeads((await whereFor(viewer, { ...p, filters: { ...p.filters, venueId: undefined } })).where, now, rules)).filter((l) =>
+          passes(l, p, "owner", "status", "show"),
+        )
+      : base;
+    const keys = await venueKeysForLeads(anywhere);
+    const groups = groupLeads(anywhere, (l) => keys.get(l.id) ?? [NO_HALL]);
     const venues = await prisma.venue.findMany({ where: { id: { in: [...groups.keys()] } }, select: { id: true, name: true } });
     const names = new Map([...venues.map((v) => [v.id, shortHallName(v.name)] as const), [NO_HALL, "No property recorded"], [OUTSIDE_HALL, "Outside hall"]]);
     rows = [...groups].map(([key, leads]) => ({ key, label: names.get(key) ?? "Unknown", numbers: numbers(leads), month: null }));
   }
   const last = (r: TeamRow) => (r.key === NO_OWNER || r.key === NO_HALL || r.key === OUTSIDE_HALL ? 1 : 0);
   rows.sort((a, b) => last(a) - last(b) || b.numbers.leads - a.numbers.leads || a.label.localeCompare(b.label));
-  return { by, total: numbers(base), month: sumMonth(month.values()), rows };
+  return { by, total: numbers(base), month: everyone ? sumMonth(month.values()) : (month.get(viewer.id) ?? NO_MONTH), rows };
 }
 
 export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, now: Date = new Date()): Promise<LeadQueueData> {
   const p = known(asked);
-  const { where, scope, canViewAll, viewerTeam, teamFilter } = await whereFor(viewer, p);
+  const { where, scope, canViewAll, manages, viewerTeam, teamFilter } = await whereFor(viewer, p);
   const rules = await loadLeadRules();
   const all = await placedLeads(where, now, rules);
   const matched = all.filter((l) => passes(l, p));
@@ -401,10 +410,10 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
   const occasions = new Map<string | null, number>();
   for (const l of forOccasions) if (passes(l, p)) occasions.set(l.eventType, (occasions.get(l.eventType) ?? 0) + 1);
   const [rows, board, owners, team] = await Promise.all([
-    p.layout === "list" ? fullRows(ordered.slice((page - 1) * p.rows, page * p.rows)) : [],
-    p.layout === "board" ? boardColumns(ordered) : null,
+    p.layout === "list" ? fullRows(ordered.slice((page - 1) * p.rows, page * p.rows), viewer) : [],
+    p.layout === "board" ? boardColumns(ordered, viewer) : null,
     prisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, email: true, isActive: true } }),
-    loadTeam(viewer, all, p, canViewAll && scope === "all", now),
+    loadTeam(viewer, all, p, manages && scope === "all", now, rules),
   ]);
   const ownerName = new Map(owners.map((u) => [u.id, `${u.name ?? u.email}${u.isActive ? "" : " (left)"}`]));
 
@@ -427,6 +436,7 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
     occasionOptions: buildOccasionOptions([...occasions].map(([eventType, count]) => ({ eventType, count }))),
     scope,
     canViewAll,
+    manages,
     viewerTeam,
     teamFilter,
     truncated: all.length >= MAX_MATCHED,
@@ -435,14 +445,14 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
   };
 }
 
-async function boardColumns(ordered: Placed[]) {
+async function boardColumns(ordered: Placed[], viewer: LeadViewer) {
   const byStatus = new Map<string, Placed[]>();
   for (const l of ordered) {
     const column = byStatus.get(l.status);
     if (column) column.push(l);
     else byStatus.set(l.status, [l]);
   }
-  const rows = await fullRows([...byStatus.values()].flatMap((ls) => ls.slice(0, BOARD_CARDS_PER_STATUS)));
+  const rows = await fullRows([...byStatus.values()].flatMap((ls) => ls.slice(0, BOARD_CARDS_PER_STATUS)), viewer);
   return [...byStatus].map(([status, ls]) => ({ status, total: ls.length, rows: rows.filter((r) => r.status === status) }));
 }
 

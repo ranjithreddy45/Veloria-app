@@ -58,7 +58,7 @@ export const PROCESSES: Process[] = [
         title: "Enquiry comes in",
         who: "Website / phone / walk-in",
         what: "A customer asks about a venue through the website widget, a form, WhatsApp, or a phone call.",
-        auto: ["Captured as a Lead automatically", "Instant acknowledgement sent", "Assigned to a sales rep with a 15-min first-response timer"],
+        auto: ["Captured as a Lead automatically", "Instant acknowledgement sent", "Assigned to a sales rep with a 5-minute first-response timer"],
         status: "Lead · New",
       },
       {

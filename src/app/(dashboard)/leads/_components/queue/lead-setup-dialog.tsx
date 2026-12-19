@@ -9,6 +9,7 @@ import { getLeadSetup, saveLeadRules, saveSalesTargets, type LeadSetup } from "@
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { sameRules, type LeadRuleSet } from "@/lib/crm/lead-rules";
 
 /** Stale and Good fit rules, and each person's monthly target. */
 export function LeadSetupDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -69,17 +70,25 @@ function SetupForm({ setup, onDone }: { setup: LeadSetup; onDone: () => void }) 
     const changed = setup.people
       .map((p) => ({ userId: p.id, bookings: Number(targets[p.id].bookings || 0), value: Number(targets[p.id].value || 0), achieved: targets[p.id].achieved.trim() ? Number(targets[p.id].achieved) : null }))
       .filter((t, i) => t.bookings !== setup.people[i].bookings || t.value !== setup.people[i].value || t.achieved !== setup.people[i].achieved);
+    const rules: LeadRuleSet = {
+      staleNewHours: Number(newHours),
+      staleOpenDays: Number(openDays),
+      minGuests: Number(minGuests),
+      byVenue: Object.fromEntries(Object.entries(venues).filter(([, v]) => v.trim()).map(([id, v]) => [id, Number(v)])),
+    };
+    // Only what was changed here is sent, so a target saved late does not undo
+    // the rules somebody else saved meanwhile.
+    const newRules = !sameRules(rules, setup.rules);
     setSaving(true);
     try {
-      const rules = await saveLeadRules({
-        staleNewHours: Number(newHours),
-        staleOpenDays: Number(openDays),
-        minGuests: Number(minGuests),
-        byVenue: Object.fromEntries(Object.entries(venues).filter(([, v]) => v.trim()).map(([id, v]) => [id, Number(v)])),
-      });
-      if (!rules.success) return void toast.error(rules.error);
-      const saved = changed.length ? await saveSalesTargets(changed) : rules;
-      if (!saved.success) return void toast.error(saved.error, { description: "The rules were saved; the targets were not." });
+      if (newRules) {
+        const r = await saveLeadRules(rules);
+        if (!r.success) return void toast.error(r.error);
+      }
+      if (changed.length) {
+        const t = await saveSalesTargets(changed);
+        if (!t.success) return void toast.error(t.error, newRules ? { description: "The rules were saved; the targets were not." } : undefined);
+      }
       toast.success("Rules and targets saved");
       onDone();
       router.refresh();
