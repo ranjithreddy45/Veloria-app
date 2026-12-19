@@ -42,6 +42,8 @@ interface FullDashboardViewProps {
   quickActions: readonly HubActionSpec[];
   /** Whether the Open leads tile may link to /leads (leads:read, override-aware). */
   canOpenLeads: boolean;
+  /** This month's sales target, for people who have one to meet. */
+  targets?: React.ReactNode;
 }
 
 /**
@@ -142,7 +144,7 @@ function formatDateLabel(isoDate: string) {
 const WIDGET_PERIODS: readonly string[] = ["This Month", "This Quarter", "This Year", "All Time"];
 const isISODay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-export function FullDashboardView({ data, quickActions, canOpenLeads }: FullDashboardViewProps) {
+export function FullDashboardView({ data, quickActions, canOpenLeads, targets }: FullDashboardViewProps) {
   // Every picker here is a period or a day: kept for the rest of the day only,
   // so the hub opens on its usual view again tomorrow.
   const [timeRange, setTimeRange] = useRememberedState<string>("full-dashboard:revenue-range", "Last 12 Months", {
@@ -392,6 +394,8 @@ export function FullDashboardView({ data, quickActions, canOpenLeads }: FullDash
           className={KPI_TILE}
         />
       </section>
+
+      {targets}
 
       {/* ============================================================ */}
       {/* 3. MIDDLE ANALYTICS BAND: Revenue Trend | Lead Pipeline | Bookings Type */}

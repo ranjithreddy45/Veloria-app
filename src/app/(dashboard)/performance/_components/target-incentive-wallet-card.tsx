@@ -1,50 +1,25 @@
 "use client";
 
-import { WalletIcon, TargetIcon, SparklesIcon } from "lucide-react";
+import { WalletIcon, SparklesIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { TargetBoard } from "@/components/crm/target-board";
 import type { MyWalletSummary } from "@/actions/incentive-calc.actions";
+import type { TargetBoard as Board } from "@/lib/crm/sales-targets.server";
 
+/** The month's target as set on the Leads page (the team's for a manager), and the viewer's incentives. */
 export function TargetIncentiveWalletCard({
   wallet,
+  board,
 }: {
   wallet: MyWalletSummary | null;
+  board: Board | null;
 }) {
-  if (!wallet) return null;
-
-  const remaining = Math.max(0, wallet.monthlyTarget - wallet.achievedRevenue);
+  if (!wallet && !board) return null;
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between pb-2">
-          <CardTitle className="text-sm font-medium">
-            Monthly Target Progress ({wallet.period})
-          </CardTitle>
-          <TargetIcon className="size-4 text-muted-foreground" />
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-bold">
-              ₹{wallet.achievedRevenue.toLocaleString("en-IN")}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              of ₹{wallet.monthlyTarget.toLocaleString("en-IN")} ({wallet.progressPct}%)
-            </span>
-          </div>
-          <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full rounded-full bg-emerald-600 transition-all"
-              style={{ width: `${wallet.progressPct}%` }}
-            />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {remaining > 0
-              ? `₹${remaining.toLocaleString("en-IN")} remaining to hit 100% target · ${wallet.confirmedBookings} confirmed booking(s)`
-              : `Target achieved! ${wallet.confirmedBookings} confirmed booking(s) this month.`}
-          </p>
-        </CardContent>
-      </Card>
-
+    <div className="space-y-4">
+      {board && <TargetBoard board={board} />}
+      {wallet && (
       <Card>
         <CardHeader className="flex flex-row items-center justify-between pb-2">
           <CardTitle className="text-sm font-medium">
@@ -67,6 +42,7 @@ export function TargetIncentiveWalletCard({
           </div>
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

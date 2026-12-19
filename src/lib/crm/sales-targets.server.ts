@@ -1,7 +1,9 @@
 import "server-only";
-import { istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
+import { istDayOfMonth, istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
+import { managesLeads } from "@/lib/crm/lead-filters";
 import { NO_OWNER } from "@/lib/crm/lead-queue-params";
-import { NO_MONTH, type TeamTarget } from "@/lib/crm/lead-team";
+import { NO_MONTH, sumMonth, type TeamTarget } from "@/lib/crm/lead-team";
+import { bookingsToGo, targetPlan, type TargetPlan } from "@/lib/crm/target-plan";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -70,4 +72,72 @@ export function typedAmount(
   month: number,
 ): number | null {
   return t.year === year && t.month === month && t.achieved !== null ? Number(t.achieved) : null;
+}
+
+export interface TargetBoard {
+  /** "December" */
+  month: string;
+  /** The team's plan for a manager, the viewer's own for a salesperson. */
+  plan: TargetPlan;
+  team: boolean;
+  /** Head of Sales, accountable for the team's plan. */
+  head: { name: string; isViewer: boolean } | null;
+  bookings: { count: number; each: number } | null;
+  /** Everyone with a target, furthest behind first. */
+  people: { id: string; name: string; plan: TargetPlan }[];
+  /** Booked by people without a target: in the team's total, in no row. */
+  others: number;
+  /** Some amounts were typed, not counted from the Won leads. */
+  typed: boolean;
+}
+
+/**
+ * What is left to do this month. A lead manager sees the team and each person;
+ * a salesperson sees only their own. Null = nothing to aim at, so no panel.
+ */
+export async function loadTargetBoard(viewer: { id: string; role: string }, now: Date = new Date()): Promise<TargetBoard | null> {
+  const team = managesLeads(viewer.role);
+  const { day, days } = istDayOfMonth(now);
+  const { year, month } = istMonthOf(now);
+  const months = await monthAgainstTarget(team ? null : viewer.id, now);
+  const whole = team ? sumMonth(months.values()) : (months.get(viewer.id) ?? null);
+  const plan = targetPlan(whole, day, days);
+  if (!whole || !plan) return null;
+
+  const { start, end } = istMonthWindow(year, month);
+  const rows = team
+    ? [...months].flatMap(([id, m]) => {
+        const p = targetPlan(m, day, days);
+        return p ? [{ id, plan: p }] : [];
+      })
+    : [];
+  const [won, rules] = await Promise.all([
+    prisma.lead.aggregate({
+      where: { deletedAt: null, status: "WON", wonAt: { gte: start, lt: end }, bookingValue: { gt: 0 } },
+      _count: { _all: true },
+      _sum: { bookingValue: true },
+    }),
+    team ? prisma.leadRules.findUnique({ where: { id: "default" }, select: { salesHeadId: true } }) : null,
+  ]);
+  const headId = rules?.salesHeadId ?? null;
+  const users = team
+    ? await prisma.user.findMany({
+        where: { id: { in: [...rows.map((r) => r.id), ...(headId ? [headId] : [])] } },
+        select: { id: true, name: true, email: true, isActive: true },
+      })
+    : [];
+  const named = new Map(users.map((u) => [u.id, u]));
+  const nameOf = (id: string) => named.get(id)?.name ?? named.get(id)?.email ?? "Unknown";
+  return {
+    month: new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "Asia/Kolkata" }).format(now),
+    plan,
+    team,
+    head: headId && named.get(headId)?.isActive ? { name: nameOf(headId), isViewer: headId === viewer.id } : null,
+    bookings: bookingsToGo(plan, { count: won._count._all, value: Number(won._sum.bookingValue ?? 0) }),
+    people: rows
+      .map((r) => ({ ...r, name: nameOf(r.id) }))
+      .sort((a, b) => b.plan.behind / b.plan.target - a.plan.behind / a.plan.target || b.plan.toGo - a.plan.toGo || a.name.localeCompare(b.name)),
+    others: plan.unit === "value" ? [...months].reduce((n, [, m]) => n + (targetPlan(m, day, days) ? 0 : m.value), 0) : 0,
+    typed: whole.enteredAt !== null || !!whole.partTyped,
+  };
 }

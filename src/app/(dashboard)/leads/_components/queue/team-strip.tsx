@@ -10,7 +10,8 @@ import { NO_OWNER, QUEUE_FILTER_KEYS } from "@/lib/crm/lead-queue-params";
 import type { QueueView } from "@/lib/crm/lead-queue";
 import type { LeadQueueData } from "@/lib/crm/lead-queue.server";
 import { replyTime, targetPct, type TeamNumbers, type TeamRow, type TeamTarget } from "@/lib/crm/lead-team";
-import { istDayKey, shiftDayKey } from "@/lib/crm/ist-month";
+import { istDayKey, istDayOfMonth, shiftDayKey } from "@/lib/crm/ist-month";
+import { targetPlan } from "@/lib/crm/target-plan";
 import { cn, formatINR } from "@/lib/utils";
 import { compactINR } from "../leads-stat-strip";
 import { LeadSetupDialog } from "./lead-setup-dialog";
@@ -49,6 +50,9 @@ export function TeamStrip({ data }: { data: LeadQueueData }) {
 }
 
 function OwnMonth({ month }: { month: TeamTarget }) {
+  const { day, days } = istDayOfMonth(useNow());
+  const plan = targetPlan(month, day, days);
+  const amount = (n: number) => (plan?.unit === "value" ? compactINR(Math.round(n)) : num(Math.ceil(n)));
   if (!month.bookings && !month.value && !month.targetBookings && !month.targetValue) return null;
   return (
     <div className="surface-glass flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border px-3 py-2 text-body">
@@ -57,6 +61,12 @@ function OwnMonth({ month }: { month: TeamTarget }) {
         Your month
       </span>
       <MonthCell month={month} wide />
+      {plan && plan.toGo > 0 && (
+        <span className="whitespace-nowrap tabular-nums">
+          <strong className="font-semibold">{amount(plan.toGo)} to go</strong>
+          <span className="text-muted-foreground">: {amount(plan.perDay)} a day for {plan.daysLeft} {plan.daysLeft === 1 ? "day" : "days"}</span>
+        </span>
+      )}
     </div>
   );
 }

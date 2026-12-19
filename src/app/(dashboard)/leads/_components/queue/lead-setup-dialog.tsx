@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { getLeadSetup, saveLeadRules, saveSalesTargets, type LeadSetup } from "@/actions/lead-setup.actions";
+import { getLeadSetup, saveLeadRules, saveSalesHead, saveSalesTargets, type LeadSetup } from "@/actions/lead-setup.actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { sameRules, type LeadRuleSet } from "@/lib/crm/lead-rules";
 
 /** Stale and Good fit rules, and each person's monthly target. */
@@ -53,6 +54,8 @@ function Setup({ onDone }: { onDone: () => void }) {
   return <SetupForm setup={setup} onDone={onDone} />;
 }
 
+const NOBODY = "none";
+
 function SetupForm({ setup, onDone }: { setup: LeadSetup; onDone: () => void }) {
   const router = useRouter();
   const [saving, setSaving] = React.useState(false);
@@ -65,6 +68,8 @@ function SetupForm({ setup, onDone }: { setup: LeadSetup; onDone: () => void }) 
   const [targets, setTargets] = React.useState<Record<string, { bookings: string; value: string; achieved: string }>>(
     Object.fromEntries(setup.people.map((p) => [p.id, { bookings: p.bookings ? String(p.bookings) : "", value: p.value ? String(p.value) : "", achieved: p.achieved === null ? "" : String(p.achieved) }])),
   );
+
+  const [head, setHead] = React.useState(setup.salesHeadId ?? NOBODY);
 
   async function save() {
     const changed = setup.people
@@ -88,6 +93,10 @@ function SetupForm({ setup, onDone }: { setup: LeadSetup; onDone: () => void }) 
       if (changed.length) {
         const t = await saveSalesTargets(changed);
         if (!t.success) return void toast.error(t.error, newRules ? { description: "The rules were saved; the targets were not." } : undefined);
+      }
+      if (head !== (setup.salesHeadId ?? NOBODY)) {
+        const h = await saveSalesHead(head === NOBODY ? null : head);
+        if (!h.success) return void toast.error(h.error);
       }
       toast.success("Rules and targets saved");
       onDone();
@@ -135,6 +144,20 @@ function SetupForm({ setup, onDone }: { setup: LeadSetup; onDone: () => void }) 
 
       <fieldset className="space-y-2">
         <legend className="text-copy font-semibold">Monthly targets</legend>
+        <div className="flex flex-wrap items-center gap-2 pb-1 text-body">
+          <span id="sales-head-label">Head of Sales, accountable for the team&apos;s total</span>
+          <Select value={head} onValueChange={setHead}>
+            <SelectTrigger aria-labelledby="sales-head-label" className="w-60 max-w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NOBODY}>Nobody chosen</SelectItem>
+              {setup.heads.map((u) => (
+                <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <p className="text-detail text-muted-foreground">Targets stay until you change them. Achieved is for this month only: leave it empty to count the leads marked Won.</p>
         <div className="grid grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-2 sm:grid-cols-[minmax(0,1fr)_5rem_8rem_8rem] sm:gap-x-2 gap-y-1.5 text-body">
           <span className="hidden text-detail text-muted-foreground sm:block">Person</span>

@@ -1,0 +1,130 @@
+"use client";
+
+import Link from "next/link";
+import { Target } from "lucide-react";
+
+import { compactINR } from "@/app/(dashboard)/leads/_components/leads-stat-strip";
+import type { TargetBoard as Board } from "@/lib/crm/sales-targets.server";
+import type { TargetPlan } from "@/lib/crm/target-plan";
+import { cn, formatINR } from "@/lib/utils";
+
+const amount = (p: TargetPlan, n: number) => (p.unit === "value" ? compactINR(Math.round(n)) : `${Math.ceil(n).toLocaleString("en-IN")}`);
+const exact = (p: TargetPlan, n: number) => (p.unit === "value" ? formatINR(Math.round(n)) : `${Math.ceil(n)} bookings`);
+
+/** This month's sales target as work to do: how much to go, how much a day, and who is behind. */
+export function TargetBoard({ board }: { board: Board }) {
+  const { plan, team, head, people } = board;
+  const title = team ? (head?.isViewer ? `Your team's ${board.month} target` : `Team sales target, ${board.month}`) : `Your ${board.month} target`;
+  return (
+    <section aria-label={title} className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h2 className="flex items-center gap-2 text-base font-bold text-foreground">
+          <Target className="size-4.5 text-primary" aria-hidden />
+          {title}
+        </h2>
+        {team && head && !head.isViewer && (
+          <p className="text-detail text-muted-foreground">
+            Head of Sales: <span className="font-semibold text-foreground">{head.name}</span>
+          </p>
+        )}
+      </div>
+
+      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-4">
+        <Figure label="Achieved" value={amount(plan, plan.achieved)} note={`of ${amount(plan, plan.target)}`} title={exact(plan, plan.achieved)} />
+        <Figure label="Still to do" value={plan.toGo ? amount(plan, plan.toGo) : "Done"} note={plan.toGo ? `${100 - plan.pct}% of the target` : "Target reached"} title={exact(plan, plan.toGo)} strong />
+        <Figure
+          label="Needed every day"
+          value={plan.toGo ? amount(plan, plan.perDay) : "–"}
+          note={plan.daysLeft === 1 ? "Last day, today" : `${plan.daysLeft} days left, with today`}
+          title={exact(plan, plan.perDay)}
+        />
+        {board.bookings && (
+          <Figure label="That is about" value={`${board.bookings.count.toLocaleString("en-IN")} ${board.bookings.count === 1 ? "booking" : "bookings"}`} note={`at ${compactINR(Math.round(board.bookings.each))}, this month's average`} />
+        )}
+      </dl>
+
+      <div className="mt-4">
+        <Bar plan={plan} className="h-2.5" />
+        <p className="mt-1.5 text-detail text-muted-foreground">
+          <Status plan={plan} /> {plan.behind > 0 && `To be on track it should be ${amount(plan, plan.expected)} by now.`}
+        </p>
+      </div>
+
+      {people.length > 0 && (
+        <div className="mt-4 overflow-x-auto border-t border-border pt-2">
+          <table className="w-full text-body">
+            <thead>
+              <tr className="text-left text-meta text-muted-foreground">
+                <th scope="col" className="py-1.5 pr-3 font-medium">Person</th>
+                <th scope="col" className="whitespace-nowrap px-1.5 py-1.5 text-right sm:px-3 font-medium">Achieved</th>
+                <th scope="col" className="hidden whitespace-nowrap px-1.5 py-1.5 text-right sm:px-3 font-medium sm:table-cell">Target</th>
+                <th scope="col" className="whitespace-nowrap px-1.5 py-1.5 text-right sm:px-3 font-medium">Still to do</th>
+                <th scope="col" className="whitespace-nowrap px-1.5 py-1.5 text-right sm:px-3 font-medium">Every day</th>
+                <th scope="col" className="hidden w-[32%] py-1.5 pl-3 font-medium md:table-cell">Progress</th>
+              </tr>
+            </thead>
+            <tbody>
+              {people.map((p) => (
+                <tr key={p.id} className="border-t border-border/60">
+                  <th scope="row" className="max-w-28 truncate py-2 pr-1.5 sm:max-w-36 sm:pr-3 text-left font-medium" title={p.name}>
+                    <Link href={`/leads?scope=all&owner=${encodeURIComponent(p.id)}`} className="hover:underline">{p.name}</Link>
+                  </th>
+                  <td className="whitespace-nowrap px-1.5 py-2 text-right sm:px-3 tabular-nums" title={exact(p.plan, p.plan.achieved)}>{amount(p.plan, p.plan.achieved)}</td>
+                  <td className="hidden whitespace-nowrap px-1.5 py-2 text-right sm:px-3 tabular-nums text-muted-foreground sm:table-cell">{amount(p.plan, p.plan.target)}</td>
+                  <td className="whitespace-nowrap px-1.5 py-2 text-right sm:px-3 font-semibold tabular-nums" title={exact(p.plan, p.plan.toGo)}>{p.plan.toGo ? amount(p.plan, p.plan.toGo) : "Done"}</td>
+                  <td className="whitespace-nowrap px-1.5 py-2 text-right sm:px-3 tabular-nums" title={exact(p.plan, p.plan.perDay)}>{p.plan.toGo ? amount(p.plan, p.plan.perDay) : "–"}</td>
+                  <td className="hidden py-2 pl-3 md:table-cell">
+                    <span className="flex items-center gap-3">
+                      <Bar plan={p.plan} className="h-1.5 min-w-16 flex-1" />
+                      <span className="w-32 shrink-0 text-detail"><Status plan={p.plan} /></span>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {(team || board.typed) && (
+        <p className="mt-3 text-detail text-muted-foreground">
+          {board.others > 0 && `${compactINR(Math.round(board.others))} of the total was booked by people without a target. `}
+          {board.typed && "Some amounts were entered by hand, so they change only when someone updates them. "}
+          {team && (
+            <Link href="/leads?scope=all&by=person" className="font-medium text-primary hover:underline">
+              Change targets on the Leads page
+            </Link>
+          )}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Figure({ label, value, note, title, strong }: { label: string; value: string; note: string; title?: string; strong?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-meta text-muted-foreground">{label}</dt>
+      <dd>
+        <span title={title} className={cn("block whitespace-nowrap text-2xl font-bold tabular-nums leading-tight", strong && "text-primary")}>{value}</span>
+        <span className="block text-detail text-muted-foreground">{note}</span>
+      </dd>
+    </div>
+  );
+}
+
+/** The filled part is what is done; the tick is where an even month would be today. */
+function Bar({ plan, className }: { plan: TargetPlan; className?: string }) {
+  return (
+    <span role="img" aria-label={`${plan.pct}% of target`} className={cn("relative block rounded-full bg-primary/15", className)}>
+      <span className="absolute inset-y-0 left-0 rounded-full bg-primary" style={{ width: `${Math.min(100, plan.pct)}%` }} />
+      {plan.toGo > 0 && plan.expectedPct > 0 && <span className="absolute -inset-y-0.5 w-0.5 rounded-full bg-foreground/60" style={{ left: `${plan.expectedPct}%` }} />}
+    </span>
+  );
+}
+
+function Status({ plan }: { plan: TargetPlan }) {
+  if (plan.toGo === 0) return <span className="font-semibold text-success">{plan.pct > 100 ? `Done, ${plan.pct - 100}% over.` : "Done."}</span>;
+  if (plan.behind > 0) return <span className="font-semibold text-destructive">{amount(plan, plan.behind)} behind.</span>;
+  return <span className="font-semibold text-success">On track.</span>;
+}

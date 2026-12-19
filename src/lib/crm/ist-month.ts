@@ -24,6 +24,12 @@ export function istMonthOf(now: Date = new Date()): { month: number; year: numbe
   return { month: d.getUTCMonth() + 1, year: d.getUTCFullYear() };
 }
 
+/** Today's day of the month in India, and how many days that month has. */
+export function istDayOfMonth(now: Date = new Date()): { day: number; days: number } {
+  const d = new Date(now.getTime() + IST_OFFSET_MS);
+  return { day: d.getUTCDate(), days: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate() };
+}
+
 const IST_TIME = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
 
 /** India clock time of an instant as { time: "9:00", meridiem: "AM" }. Same on server and browser. */

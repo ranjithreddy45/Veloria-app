@@ -18,6 +18,8 @@ import { prisma } from "@/lib/prisma";
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
 const SALES_ROLES = ["SALES_HEAD", "SALES_EXEC", "CUSTOMER_RELATIONSHIP_MANAGER"];
+/** People who see the whole team's numbers. */
+const HEAD_ROLES = ["SALES_HEAD", "ADMIN", "SUPER_ADMIN"];
 const MAX_VALUE = 10_000_000_000; // ₹1,000 crore a month: anything above is a typo
 
 async function manager() {
@@ -30,6 +32,9 @@ export interface LeadSetup {
   venues: { id: string; name: string }[];
   /** `achieved` is the amount typed for this month, or null to count the Won leads. */
   people: { id: string; name: string; bookings: number; value: number; achieved: number | null }[];
+  /** Who can be Head of Sales, accountable for the team's target, and who is. */
+  heads: { id: string; name: string }[];
+  salesHeadId: string | null;
 }
 
 export async function getLeadSetup(): Promise<Result<LeadSetup>> {
@@ -37,8 +42,10 @@ export async function getLeadSetup(): Promise<Result<LeadSetup>> {
   try {
     const now = new Date();
     const { year, month } = istMonthOf(now);
-    const [rules, venues, targets, owners] = await Promise.all([
+    const [rules, saved, heads, venues, targets, owners] = await Promise.all([
       loadLeadRules(),
+      prisma.leadRules.findUnique({ where: { id: "default" }, select: { salesHeadId: true } }),
+      prisma.user.findMany({ where: { isActive: true, role: { in: HEAD_ROLES as never } }, select: { id: true, name: true, email: true }, orderBy: { name: "asc" } }),
       prisma.venue.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
       targetsInForce(null, now),
       prisma.lead.findMany({
@@ -60,6 +67,8 @@ export async function getLeadSetup(): Promise<Result<LeadSetup>> {
       data: {
         rules,
         venues,
+        heads: heads.map((u) => ({ id: u.id, name: u.name ?? u.email ?? "Unnamed" })),
+        salesHeadId: heads.some((u) => u.id === saved?.salesHeadId) ? saved!.salesHeadId : null,
         people: users.map((u) => ({
           id: u.id,
           name: u.name ?? u.email ?? "Unnamed",
@@ -107,6 +116,25 @@ export async function saveLeadRules(input: LeadRuleSet): Promise<Result<null>> {
   } catch (e) {
     console.error("[SAVE_LEAD_RULES_ERROR]", e);
     return { success: false, error: "The rules could not be saved. Please try again." };
+  }
+}
+
+/** Head of Sales: whose name the team's target carries. Null = nobody. */
+export async function saveSalesHead(userId: string | null): Promise<Result<null>> {
+  const actorId = await manager();
+  if (!actorId) return { success: false, error: "Only a Sales Head or Admin can change these." };
+  try {
+    if (userId !== null && !(await prisma.user.count({ where: { id: String(userId), isActive: true, role: { in: HEAD_ROLES as never } } }))) {
+      return { success: false, error: "The Head of Sales must be an active Sales Head or Admin." };
+    }
+    const before = await prisma.leadRules.findUnique({ where: { id: "default" }, select: { salesHeadId: true } });
+    await prisma.leadRules.upsert({ where: { id: "default" }, create: { id: "default", salesHeadId: userId, updatedById: actorId }, update: { salesHeadId: userId, updatedById: actorId } });
+    await logActivity({ userId: actorId, action: "sales_head_set", entityType: "LeadRules", entityId: "default", changes: { from: before?.salesHeadId ?? null, to: userId } });
+    revalidatePath("/dashboard");
+    return { success: true, data: null };
+  } catch (e) {
+    console.error("[SAVE_SALES_HEAD_ERROR]", e);
+    return { success: false, error: "The Head of Sales could not be saved. Please try again." };
   }
 }
 
