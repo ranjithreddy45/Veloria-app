@@ -469,9 +469,11 @@ function SidebarCollapsibleItem({
 }) {
   const isGroupActive =
     pathname === item.href ||
-    pathname.startsWith(item.href + "/") ||
+    (!item.children?.length && pathname.startsWith(item.href + "/")) ||
     !!item.children?.some(
-      (child) => pathname === child.href || pathname.startsWith(child.href + "/")
+      (child) =>
+        pathname === child.href ||
+        (child.href !== item.href && pathname.startsWith(child.href + "/"))
     );
   const { state } = useSidebar();
 
@@ -561,7 +563,7 @@ function SidebarCollapsibleItem({
                       "hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
                       "pr-8 pointer-coarse:pr-11",
                       isChildActive &&
-                        "data-[active=true]:bg-primary/[0.11] data-[active=true]:font-semibold data-[active=true]:text-primary shadow-[inset_0_0_0_1px_oklch(0.45_0.11_352/0.16)] data-[active=true]:hover:bg-primary/[0.14] data-[active=true]:hover:text-primary"
+                        "data-[active=true]:bg-sidebar-accent/70 data-[active=true]:font-semibold data-[active=true]:text-primary shadow-none data-[active=true]:hover:bg-sidebar-accent data-[active=true]:hover:text-primary"
                     )}
                   >
                     <Link href={child.href} onClick={() => onNavigate(child.href)}>
