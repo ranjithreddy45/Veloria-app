@@ -20,7 +20,7 @@ import { recordLeadChanges } from "@/lib/crm/lead-history";
 
 /** Only roles a lead may be assigned to (mirrors ASSIGNABLE_ROLES in lead.actions.ts). */
 // A Customer Relationship Manager can own leads (CRM venue scope).
-export const ASSIGNABLE_ROLES = ["SALES_EXEC", "SALES_HEAD", "EVENT_COORDINATOR", "ADMIN", "SUPER_ADMIN", "CUSTOMER_RELATIONSHIP_MANAGER"];
+export const ASSIGNABLE_ROLES = ["SALES_EXEC", "SALES_HEAD", "EVENT_COORDINATOR", "ADMIN", "SUPER_ADMIN"];
 
 const OPEN_LEAD = { deletedAt: null, status: { notIn: ["WON", "LOST"] as ("WON" | "LOST")[] } };
 
@@ -125,12 +125,11 @@ export async function reassignStrandedLeads(input: ReassignInput): Promise<Reass
     const moveIds = stillStranded.map((l) => l.id);
     if (moveIds.length === 0) continue;
     const fromOf = new Map(stillStranded.map((l) => [l.id, l.assignedToId]));
-    const assignedAt = new Date();
 
     const res = await prisma.$transaction(async (tx) => {
       const updated = await tx.lead.updateMany({
         where: { id: { in: moveIds }, assignedToId: { in: inactive } },
-        data: { assignedToId: to, assignedAt },
+        data: { assignedToId: to },
       });
       // Someone may have taken one a moment ago: record only those that moved.
       const movedIds =
@@ -138,7 +137,7 @@ export async function reassignStrandedLeads(input: ReassignInput): Promise<Reass
           ? moveIds
           : (
               await tx.lead.findMany({
-                where: { id: { in: moveIds }, assignedToId: to, assignedAt },
+                where: { id: { in: moveIds }, assignedToId: to },
                 select: { id: true },
               })
             ).map((l) => l.id);
