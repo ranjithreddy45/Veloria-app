@@ -138,7 +138,7 @@ export default async function PeoplePage({ searchParams }: PageProps) {
             </div>
           ) : (
             <DirectoryTable
-              rows={list.rows as unknown as DirectoryRow[]}
+              rows={JSON.parse(JSON.stringify(list.rows)) as DirectoryRow[]}
               total={list.total}
               page={list.page}
               pageSize={list.pageSize}
