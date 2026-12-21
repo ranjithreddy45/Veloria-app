@@ -12,11 +12,13 @@ import { ensureHrOpsGuards, guardMessage, isGuardError } from "../db-guards";
 /** Runtime switches (HrOpsFlag rows). Missing row = off. */
 export const HR_OPS_FLAGS = {
   tasks: "tasks",
+  outbound: "outbound",
 } as const;
 export type HrOpsFlagKey = (typeof HR_OPS_FLAGS)[keyof typeof HR_OPS_FLAGS];
 
 export const HR_OPS_FLAG_LABEL: Record<HrOpsFlagKey, string> = {
-  tasks: "HR tasks (assign, track, verify)",
+  tasks: "HR tasks (assign, track, verify), with reminders and escalations",
+  outbound: "Send HR-ops emails (production only; in-app messages are always on)",
 };
 
 export async function isHrOpsFlagOn(key: HrOpsFlagKey): Promise<boolean> {

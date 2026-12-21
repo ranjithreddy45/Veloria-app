@@ -438,6 +438,7 @@ export const sidebarNavigation: NavItem[] = [
     permissions: ["hr:read"],
     children: [
       { title: "HR tasks", href: "/hr-ops/tasks", icon: "ClipboardList", permissions: ["hr:read"] },
+      { title: "HR approvals", href: "/hr-ops/approvals", icon: "CheckCircle2", permissions: ["hr:read"] },
       { title: "HR-ops settings", href: "/hr-ops/settings", icon: "Settings", permissions: ["hr:read"] },
     ],
   },

@@ -25,7 +25,7 @@ import type { PrismaClient } from "@prisma/client";
 
 export const GUARD_PREFIX = "HROPS_GUARD";
 /** Bump when HR_OPS_GUARD_SQL changes, so running processes reinstall once. */
-export const GUARDS_VERSION = 2;
+export const GUARDS_VERSION = 3;
 const VERSION_KEY = "db.guardsVersion";
 const LOCK_KEY = 726_100_001; // pg advisory lock id for installing the guards
 
@@ -157,7 +157,9 @@ export const HR_OPS_GUARD_SQL: string[] = [
   `CREATE OR REPLACE TRIGGER hr_task_extension_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrTaskExtension" FOR EACH ROW EXECUTE FUNCTION hr_task_extension_guard()`,
   `CREATE OR REPLACE TRIGGER hr_task_attachment_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrTaskAttachment" FOR EACH ROW EXECUTE FUNCTION hr_ops_immutable_row()`,
   `CREATE OR REPLACE TRIGGER hr_task_exclusion_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrTaskExclusion" FOR EACH ROW EXECUTE FUNCTION hr_task_exclusion_guard()`,
-  ...["HrTaskEvent", "HrOpsAuditEvent", "HrTask", "HrTaskExtension", "HrTaskAttachment", "HrTaskExclusion"].map(
+  // Phase 2: delay explanations are a record of what was said — never edited or deleted.
+  `CREATE OR REPLACE TRIGGER hr_delay_explanation_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrDelayExplanation" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
+  ...["HrTaskEvent", "HrOpsAuditEvent", "HrTask", "HrTaskExtension", "HrTaskAttachment", "HrTaskExclusion", "HrDelayExplanation"].map(
     (t) => `CREATE OR REPLACE TRIGGER hr_ops_no_truncate BEFORE TRUNCATE ON "${t}" FOR EACH STATEMENT EXECUTE FUNCTION hr_ops_no_truncate()`,
   ),
 ];

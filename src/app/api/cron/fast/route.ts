@@ -18,6 +18,7 @@ import { backfillLeadAreas } from "@/lib/crm/area-backfill";
 import { drainMetaLeadJobs } from "@/lib/meta/queue";
 import { maybeRunMetaBackfill } from "@/lib/meta/schedule";
 import { claimCronLease, releaseCronLease, withCronLease } from "@/lib/cron/lease";
+import { runHrOpsTick } from "@/lib/hr-ops/server/engine-runner";
 import { sendDailySalesReport } from "@/lib/crm/daily-sales-report.server";
 
 export const maxDuration = 120;
@@ -170,6 +171,16 @@ async function runFast() {
   // Managers' WhatsApp for new website / Google leads: one retry, and any send
   // a restart cut short. Never throws.
   results.leadWhatsApp = await retryDueNewLeadWhatsApps();
+  try {
+    // HR-ops follow-up (docs/hr-ops): reminders, delay explanations, escalations
+    // and the message outbox. Keyed deliveries make a double run harmless; the
+    // lease stops two runs overlapping. Skips itself while HR tasks are off.
+    results.hrOps = await withCronLease("job:hr-ops", 3 * 60 * 1000, () => runHrOpsTick()).then((r) =>
+      r.ran ? r.value : { skipped: "Another run is in progress" },
+    );
+  } catch (e) {
+    results.hrOps = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
   try {
     // One-time fill of Lead.area on older leads (crm/area-backfill); a no-op
     // once every lead has been read.

@@ -22,7 +22,12 @@ const jobs = vi.hoisted(() => ({
 
 // The lease always grants in these tests (lease behaviour has its own tests).
 vi.mock("@/lib/crm/follow-up-missed", () => ({ sendMissedFollowUpAlerts: jobs.sendMissedFollowUpAlerts }));
-vi.mock("@/lib/cron/lease", () => ({ claimCronLease: vi.fn(async () => "holder"), releaseCronLease: vi.fn(async () => {}) }));
+vi.mock("@/lib/cron/lease", () => ({
+  claimCronLease: vi.fn(async () => "holder"),
+  releaseCronLease: vi.fn(async () => {}),
+  // The lane wraps some jobs in their own lease (daily sales report, HR-ops).
+  withCronLease: vi.fn(async (_key: string, _ms: number, fn: () => Promise<unknown>) => ({ ran: true, value: await fn() })),
+}));
 vi.mock("@/lib/cadence-executor", () => ({ processDueCadenceSteps: jobs.processDueCadenceSteps }));
 vi.mock("@/lib/lead-pipeline", () => ({
   processCadenceExits: jobs.processCadenceExits,
@@ -37,6 +42,7 @@ vi.mock("@/lib/integrations/callvibe/push", () => ({ processDueCallVibePushJobs:
 vi.mock("@/lib/crm/new-lead-alert", () => ({ processDueLeadAlerts: jobs.processDueLeadAlerts }));
 vi.mock("@/lib/crm/new-lead-whatsapp", () => ({ retryDueNewLeadWhatsApps: vi.fn(async () => ({ retried: 0, sent: 0 })) }));
 vi.mock("@/lib/crm/area-backfill", () => ({ backfillLeadAreas: vi.fn(async () => ({ scanned: 0, filled: 0 })) }));
+vi.mock("@/lib/hr-ops/server/engine-runner", () => ({ runHrOpsTick: vi.fn(async () => ({ skipped: "test" })) }));
 vi.mock("next/server", () => ({
   NextResponse: {
     json: (body: unknown, init?: { status?: number }) => ({ status: init?.status ?? 200, body }),

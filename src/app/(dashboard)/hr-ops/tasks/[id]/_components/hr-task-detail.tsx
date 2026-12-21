@@ -25,6 +25,8 @@ import {
   requestHrTaskExtension,
 } from "@/actions/hr-ops-task.actions";
 import { readImageAsDataUrl } from "@/lib/images/downscale-image";
+import { submitDelayExplanation } from "@/actions/hr-ops-followup.actions";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { HrTaskStatus } from "@/lib/hr-ops/task-machine";
 import {
   HR_TASK_ACTION_LABEL,
@@ -124,6 +126,7 @@ export function HrTaskDetail({ task }: { task: Task }) {
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="space-y-5">
+        {task.can.explain && <ExplanationCard taskId={task.id} currentDueAt={task.currentDueAt} />}
         {/* What to do now — first on the page, so it is two taps from a notification. */}
         <Card>
           <CardContent className="space-y-3 pt-5">
@@ -231,6 +234,26 @@ export function HrTaskDetail({ task }: { task: Task }) {
             )}
           </CardContent>
         </Card>
+
+        {task.explanations.length > 0 && (
+          <Card>
+            <CardHeader><CardTitle className="text-copy">Delay explanations</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              {task.explanations.map((x) => (
+                <dl key={x.id} className="grid gap-1.5 rounded-lg border p-3 text-body">
+                  <div className="text-meta text-muted-foreground">{x.by} · {fmtIst(x.at, true)} · for the deadline {fmtIst(x.dueAtExplained)}</div>
+                  <div><dt className="inline font-medium">Why not completed: </dt><dd className="inline">{x.whyNotCompleted}</dd></div>
+                  <div><dt className="inline font-medium">Done so far: </dt><dd className="inline">{x.completedSoFar}</dd></div>
+                  <div><dt className="inline font-medium">What&apos;s preventing it: </dt><dd className="inline">{x.whatIsPreventing}</dd></div>
+                  {x.responsibleOther && <div><dt className="inline font-medium">Waiting on: </dt><dd className="inline">{x.responsibleOther}</dd></div>}
+                  <div><dt className="inline font-medium">Done to resolve it: </dt><dd className="inline">{x.actionsTaken}</dd></div>
+                  {x.proposedCompletion && <div><dt className="inline font-medium">Will complete by: </dt><dd className="inline">{fmtIst(x.proposedCompletion)}</dd></div>}
+                  <div><dt className="inline font-medium">Management help needed: </dt><dd className="inline">{x.managementNeeded ? "Yes" : "No"}</dd></div>
+                </dl>
+              ))}
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2 text-copy"><History className="size-4" /> History</CardTitle></CardHeader>
@@ -367,5 +390,56 @@ export function HrTaskDetail({ task }: { task: Task }) {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** The seven questions (spec 4.2). Stays on top of the task until answered. */
+function ExplanationCard({ taskId, currentDueAt }: { taskId: string; currentDueAt: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = React.useState(false);
+  const [f, setF] = React.useState({ whyNotCompleted: "", completedSoFar: "", whatIsPreventing: "", responsibleOther: "", actionsTaken: "", proposed: "", managementNeeded: false });
+  const set = (k: keyof typeof f, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
+  const q = (k: "whyNotCompleted" | "completedSoFar" | "whatIsPreventing" | "responsibleOther" | "actionsTaken", label: string) => (
+    <div className="space-y-1">
+      <Label htmlFor={`x-${k}`} className="text-detail">{label}</Label>
+      <Textarea id={`x-${k}`} rows={2} value={f[k]} onChange={(e) => set(k, e.target.value)} maxLength={2000} />
+    </div>
+  );
+  async function submit() {
+    setBusy(true);
+    const r = await submitDelayExplanation(taskId, {
+      whyNotCompleted: f.whyNotCompleted, completedSoFar: f.completedSoFar, whatIsPreventing: f.whatIsPreventing,
+      responsibleOther: f.responsibleOther || null, actionsTaken: f.actionsTaken, managementNeeded: f.managementNeeded,
+      proposedCompletion: f.proposed ? new Date(`${f.proposed}:00+05:30`).toISOString() : null,
+    });
+    setBusy(false);
+    if (!r.success) { toast.error(r.error); return; }
+    toast.success(r.data.extensionRequested ? "Explanation saved; your new date was sent to management as a request." : "Explanation saved.");
+    router.refresh();
+  }
+  const ready = f.whyNotCompleted.trim().length >= 5 && f.completedSoFar.trim().length >= 2 && f.whatIsPreventing.trim().length >= 2 && f.actionsTaken.trim().length >= 2;
+  return (
+    <Card className="border-destructive/40">
+      <CardHeader>
+        <CardTitle className="text-copy text-destructive">This task is overdue — explain the delay</CardTitle>
+        <p className="text-detail text-muted-foreground">Deadline was {fmtIst(currentDueAt)}. Until you answer, you can&apos;t change this task&apos;s status. The rest of the CRM works as normal.</p>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        {q("whyNotCompleted", "1. Why was the task not completed?")}
+        {q("completedSoFar", "2. What has been completed so far?")}
+        {q("whatIsPreventing", "3. What is preventing completion?")}
+        {q("responsibleOther", "4. Is another person or department responsible? Who? (optional)")}
+        {q("actionsTaken", "5. What has been done to resolve it?")}
+        <div className="space-y-1">
+          <Label htmlFor="x-proposed" className="text-detail">6. When will it be completed? (IST) — this becomes a request, not a new deadline</Label>
+          <Input id="x-proposed" type="datetime-local" value={f.proposed} onChange={(e) => set("proposed", e.target.value)} />
+        </div>
+        <label className="flex items-center gap-2 text-body">
+          <Checkbox checked={f.managementNeeded} onCheckedChange={(v) => set("managementNeeded", v === true)} />
+          7. Management intervention is required
+        </label>
+        <div><Button onClick={submit} disabled={busy || !ready} className="gap-1.5">{busy && <Loader2 className="size-4 animate-spin" />} Submit explanation</Button></div>
+      </CardContent>
+    </Card>
   );
 }
