@@ -14,6 +14,8 @@ export { HR_OPS_FLAGS, HR_OPS_FLAG_LABEL, isHrOpsFlagOn, type HrOpsFlagKey } fro
 export interface HrOpsContext {
   userId: string;
   userName: string | null;
+  /** The CRM role (User.role) — used only where an existing module's own permission still applies (recruitment, D50). */
+  role: string | null;
   viewer: Viewer;
 }
 
@@ -43,7 +45,7 @@ export async function buildContext(userId: string, role: string | null, userName
     bootstrapOpen: managementGrants === 0,
     managedEmployeeIds: me ? reportsOf(org, me.id) : new Set(),
   };
-  return { userId, userName, viewer };
+  return { userId, userName, role, viewer };
 }
 
 export interface AuditInput {

@@ -181,3 +181,67 @@ export function reportsOf(employees: { id: string; reportingManagerId: string | 
   }
   return out;
 }
+
+// ------------------------------------------------------------
+// Recruitment (Phase 4)
+// ------------------------------------------------------------
+/** Roles that run hiring for a company: move candidates, own requisitions. */
+export const RECRUIT_WORK_ROLES: HrOpsRole[] = ["CEO", "MANAGEMENT", "HR_HEAD", "HR_EXECUTIVE", "RECRUITER"];
+const RECRUIT_READ_ROLES: HrOpsRole[] = [...RECRUIT_WORK_ROLES, "AUDITOR", "VERIFIER", "DEPARTMENT_HEAD"];
+
+export interface RequisitionRef {
+  legalEntityId: string;
+  ownerUserId: string;
+  raisedById: string;
+}
+
+export interface RequisitionAccess {
+  canView: boolean;
+  /** Owner or a hiring role for the company: steps, candidates, delay reasons. */
+  canWork: boolean;
+  /** Approve or decline, hold, resume, cancel. */
+  isManagement: boolean;
+  isOwner: boolean;
+}
+
+export function requisitionAccess(v: Viewer, r: RequisitionRef): RequisitionAccess {
+  const scope = { legalEntityId: r.legalEntityId };
+  const isOwner = v.userId === r.ownerUserId;
+  const isManagement = holds(v, MANAGEMENT_ROLES, scope);
+  const canWork = isOwner || holds(v, RECRUIT_WORK_ROLES, scope);
+  return { canView: canWork || v.userId === r.raisedById || holds(v, RECRUIT_READ_ROLES, scope), canWork, isManagement, isOwner };
+}
+
+/** May raise a requisition for this company (hiring roles and department heads). */
+export function canRaiseRequisition(v: Viewer, legalEntityId: string): boolean {
+  return holds(v, [...RECRUIT_WORK_ROLES, "DEPARTMENT_HEAD"], { legalEntityId });
+}
+
+/** Companies whose requisitions this viewer may list ("all" for an unscoped read role). */
+export function recruitCompanies(v: Viewer): "all" | string[] {
+  const g = v.grants.filter((x) => RECRUIT_READ_ROLES.includes(x.role) && x.departmentId == null && x.location == null);
+  if (g.some((x) => x.legalEntityId == null)) return "all";
+  return Array.from(new Set(g.map((x) => x.legalEntityId!)));
+}
+
+
+/**
+ * May this viewer read candidate records (HR panel, bench) for this company?
+ * A company-wide grant of a hiring or read role — a department-scoped grant
+ * doesn't open other departments' candidates (D75). The CRM's own recruit:read
+ * role (single-company ATS) is checked by the caller.
+ */
+export function canReadCandidates(v: Viewer, legalEntityId: string): boolean {
+  return holds(v, RECRUIT_READ_ROLES, { legalEntityId });
+}
+
+/**
+ * Spec 2.1: salaries need their own permission. An offer's pay is shown to
+ * management and the HR head for the company, to the CRM's payroll permission,
+ * and to people taking part in that offer (who drafted it, asked for or decides
+ * its approvals) — not to every recruitment reader (D75).
+ */
+export function canSeeOfferPay(v: Viewer, legalEntityId: string | null, p: { crmPayroll: boolean; involved: boolean }): boolean {
+  if (p.crmPayroll || p.involved) return true;
+  return legalEntityId ? holds(v, ["CEO", "MANAGEMENT", "HR_HEAD"], { legalEntityId }) : holds(v, ["CEO", "MANAGEMENT", "HR_HEAD"]);
+}

@@ -48,6 +48,7 @@ Reuse: `PageHeader`, `DataTable`, `KanbanBoard` + dnd-kit board, `ViewTabs`, mon
 - Inactivity flag (no meaningful activity for N working days, default 3).
 - Fair hiring: mandatory source/referral/relationship declaration, repeated at offer; server-enforced conflict block with independent evaluator and unconflicted approver (open item 1); hard-match undeclared-link flags; blind scorecards; offer prerequisites and above-band approval.
 - Bench of pre-screened candidates per repeat role.
+- Status (21 Dec 2026): built on `hr-ops/phase-4-recruitment` (stacked on Phase 3), not merged, not deployed — see PROGRESS. Decisions D48–D67. Independent review fixes D68–D79 (offers and hiring only inside a running process, department heads by department, company scoping and pay visibility, My part in hiring, clocks close and pause, DB-checked status moves). Built as planned, with these differences: management clocks in calendar hours (D51); the spec's address hard-match is impossible — `Employee` has no address — so phone and email only (D61); offer stages follow the ATS offer's status (D58); blind scorecards replace the ATS's free rating while the switch is on (D64); hold moves the deadlines by the time held (D56). "Candidates contacted" added to the end-of-day report (D66).
 
 ## Phase 5: quality of hire, scoring, integrity (spec 6.4, 8, 9) — AC 11, 12
 
@@ -94,3 +95,14 @@ Built with the default shown; collected here for one answer session.
 | 17 | Set `HR_OPS_OUTBOUND_LIVE=1` on production and turn on "Send HR-ops emails" when ready (D35) | Email logged, not sent |
 | 18 | Which checklist items to switch on at go-live — the spec suggests five or six daily items first (spec 13, DECISIONS D47) | Every seeded item active except the two suggestions; management switches items off in the template screen before turning checklists on |
 | 19 | Due days the spec leaves open: statutory filings with proof, and payroll inputs cut-off (DECISIONS D47) | Statutory by the 15th, payroll inputs by the 25th (moved to the nearest earlier working day) |
+| 20 | Default optional stages per band (DECISIONS D55): A — assessment, reference verification, salary negotiation; B — reference verification; C, D — none; LAUNCH — resume screening, HR screening, assessment, reference verification | As listed; management edits them in Recruitment settings |
+| 21 | The spec asks for hard-match flags on address, but `Employee` has no address field (D61) | Phone and email only; add an address field later if wanted |
+| 22 | Job openings without a requisition (all openings today): no band, so no deadlines, no skip rules, no delay flags (D55) | Fair-hiring rules still apply to them; raise a requisition to start the clock — and, after review, to make an offer (question 27) |
+| 23 | Hold: pause the deadlines by the time held (D56), or keep them running | Paused |
+| 24 | Offers on a requisition with no band top (D59) | Counted as above band: management approves every such offer |
+| 25 | Interview-slot clock: from Shortlisted until an interview is scheduled (D51) — or until the interview is held? | Until scheduled |
+| 26 | Who holds the Department Head grants for offer approvals (D59, D71) | Nobody yet: falls back to Management. A grant must name the department it heads |
+| 27 | While the switch is on, an offer needs a running requisition for its position, an application, and the candidate at Shortlisted or later (D73). Offers on openings with no requisition are refused | Refused: raise and approve a requisition first |
+| 28 | Candidates whose offer was accepted before the switch went on (no Offer accepted stage recorded) can't be hired through the CRM while it is on (D74) | Move them to Offer accepted through the offer, or hire them before switching on |
+| 29 | The ATS's job-opening department is free text; it is matched to a Department by name (D71). Unmatched text means no department head | Fall back to Management; fix the department names to match |
+| 30 | Pay visibility (spec 2.1, D75): the HR-ops screens show CTC only to payroll, CEO/Management/HR Head and people taking part in the offer; the ATS's own offer list still shows it to every `recruit:read` user | Leave the ATS list as is; restrict it later if wanted |

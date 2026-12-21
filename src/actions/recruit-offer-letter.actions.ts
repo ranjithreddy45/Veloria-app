@@ -3,6 +3,7 @@
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { offerLetterDraftReason } from "@/lib/hr-ops/server/recruit-hooks";
 
 // ============================================================
 // Recruitment — Offer-letter generation.
@@ -238,5 +239,7 @@ export async function getOfferLetter(offerId: string, templateId?: string) {
     job: job ? { id: job.id, title: job.postingTitle } : null,
     templateName,
     mergedHtml,
+    // HR-ops Phase 4 (switch on): before the offer-letter approval, the letter is a marked draft (L1).
+    draftReason: await offerLetterDraftReason(offer.id),
   };
 }

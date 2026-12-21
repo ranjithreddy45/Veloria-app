@@ -36,6 +36,7 @@ export function EodSnapshotView({ s }: { s: EodSnapshot }) {
       </Section>
       <Section title="Recruitment">
         {s.recruitment.candidatesAdded} candidate{s.recruitment.candidatesAdded === 1 ? "" : "s"} added · {s.recruitment.interviewsCompleted} interview{s.recruitment.interviewsCompleted === 1 ? "" : "s"} completed · {s.recruitment.offersReleased} offer{s.recruitment.offersReleased === 1 ? "" : "s"} sent
+        {s.recruitment.candidatesContacted !== undefined && ` · ${s.recruitment.candidatesContacted} candidate${s.recruitment.candidatesContacted === 1 ? "" : "s"} contacted`}
       </Section>
       <Section title="Employee issues resolved">{list(s.employeeIssuesResolved)}</Section>
       <Section title="Attendance corrections decided">{s.attendanceCorrectionsDecided}</Section>

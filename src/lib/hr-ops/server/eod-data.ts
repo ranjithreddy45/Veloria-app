@@ -2,7 +2,8 @@
 // The system-filled part of the end-of-day report (spec 7): built from the
 // CRM's own records for one person and one IST day. HR adds only the
 // explanations. Recruitment counts read the ATS as it is today (candidates
-// added, interviews completed, offers sent); Phase 4 adds stage history.
+// added, interviews completed, offers sent); Phase 4 adds candidates contacted,
+// read from the recruitment stage history.
 // ============================================================
 
 import { prisma } from "@/lib/prisma";
@@ -19,7 +20,7 @@ export async function buildEodSnapshot(p: { employeeId: string; userId: string; 
   const nextEnd = next ? istTime(shiftDayKey(next, 1), "00:00") : end;
   const open = [...OPEN_STATUSES];
 
-  const [completed, openTasks, checklist, nextChecklist, candidates, interviews, offers, regsDecided, leavePending, regsPending] = await Promise.all([
+  const [completed, openTasks, checklist, nextChecklist, candidates, interviews, offers, regsDecided, leavePending, regsPending, contacted] = await Promise.all([
     prisma.hrTask.findMany({ where: { assigneeEmployeeId: p.employeeId, completedAt: { gte: start, lt: end } }, select: { code: true, title: true, category: { select: { key: true } } }, orderBy: { completedAt: "asc" } }),
     prisma.hrTask.findMany({ where: { assigneeEmployeeId: p.employeeId, status: { in: open } }, select: { id: true, code: true, title: true, status: true, priority: true, currentDueAt: true }, orderBy: { currentDueAt: "asc" } }),
     prisma.hrChecklistInstance.findMany({ where: { ownerEmployeeId: p.employeeId, OR: [{ periodKey: p.dayKey }, { dueAt: { gte: start, lt: end } }] }, select: { title: true, status: true, dueAt: true, autoRuleKey: true } }),
@@ -30,6 +31,7 @@ export async function buildEodSnapshot(p: { employeeId: string; userId: string; 
     prisma.regularization.count({ where: { approverId: p.employeeId, decidedAt: { gte: start, lt: end }, status: { in: ["APPROVED", "REJECTED"] } } }),
     prisma.leaveRequest.count({ where: { approverId: p.employeeId, status: "PENDING" } }),
     prisma.regularization.count({ where: { approverId: p.employeeId, status: "PENDING", cancelledAt: null } }),
+    prisma.recStageEvent.findMany({ where: { actorId: p.userId, createdAt: { gte: start, lt: end }, kind: { in: ["ADDED", "STAGE", "EXIT", "INTERVIEW_HELD", "OFFER"] } }, select: { candidateId: true }, distinct: ["candidateId"] }),
   ]);
 
   const overdueTasks = openTasks.filter((t) => t.currentDueAt < p.now && t.status !== "SUBMITTED");
@@ -60,7 +62,7 @@ export async function buildEodSnapshot(p: { employeeId: string; userId: string; 
       pastDue: stillOpen.filter((c) => c.dueAt <= p.now).map((c) => c.title),
       missed: checklist.filter((c) => c.status === "MISSED" && !isDone(c)).map((c) => c.title),
     },
-    recruitment: { candidatesAdded: candidates, interviewsCompleted: interviews, offersReleased: offers },
+    recruitment: { candidatesAdded: candidates, interviewsCompleted: interviews, offersReleased: offers, candidatesContacted: contacted.length },
     employeeIssuesResolved: completed.filter((t) => t.category.key === "employee-relations").map((t) => ({ code: t.code, title: t.title })),
     attendanceCorrectionsDecided: regsDecided,
     pendingApprovals: { leave: leavePending, attendanceCorrections: regsPending },

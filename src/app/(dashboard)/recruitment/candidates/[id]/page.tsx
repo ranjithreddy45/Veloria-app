@@ -9,10 +9,13 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { getCandidateDetail } from "@/actions/recruit-candidate.actions";
 import { getCandidateResume } from "@/actions/recruit.actions";
+import { getCandidateHrPanel } from "@/actions/hr-ops-recruitment.actions";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 
 import { CandidateProfile } from "./_components/candidate-profile";
 import { CandidateActivity } from "./_components/candidate-activity";
 import { CreateEmployeeButton } from "./_components/hire-button";
+import { HrPanel } from "./_components/hr-panel";
 
 export const metadata: Metadata = { title: "Candidate" };
 
@@ -33,6 +36,8 @@ export default async function CandidateDetailPage({
   if (!detail) notFound();
 
   const { resumeUrl } = await getCandidateResume(id);
+  // HR-ops Phase 4: the fair-hiring panel, only while the recruitment switch is on.
+  const hr = await getCandidateHrPanel(id);
 
   // Recruitment → HR handoff is offered once the candidate is hired:
   // stage HIRED, a HIRED application, or an accepted offer.
@@ -69,8 +74,10 @@ export default async function CandidateDetailPage({
           offers={detail.offers}
           jobOptions={detail.jobOptions}
           canWrite={canWrite}
+          blindScores={hr.success ? hr.data.on : await isHrOpsFlagOn("recruitment")}
         />
       </div>
+      {hr.success && hr.data.on && <HrPanel p={hr.data} />}
     </div>
   );
 }

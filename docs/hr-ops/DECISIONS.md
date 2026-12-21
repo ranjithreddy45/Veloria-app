@@ -198,3 +198,166 @@ Checklist items do not send their own reminders. With 50 seeded items per owner,
 - "Seed defaults" in HR-ops settings adds the spec 5.2 checklists once, owned by the HR Head role: daily (15 items), weekly (13), monthly (14) and the eight scorecard items — all active — plus the two suggested additions, switched off. It never overwrites a checklist or item that already exists. The spec gives no day for two scorecard items; they default to the 15th (statutory filings) and the 25th (payroll inputs cut-off). **Owner to confirm** (question 19).
 - Checklists and recurring tasks sit behind the `checklists` switch, the end-of-day report behind `eod`; both are off by default. Checklist templates and end-of-day settings are changed by management only (D29).
 - At go-live the spec suggests starting with five or six daily items (spec 13). Every seeded checklist is active, so management may want to switch most items off before turning `checklists` on. **Owner choice** (question 18).
+
+## Phase 4 — recruitment (21 Dec 2026)
+
+### D48. Recruitment extends the ATS, it does not replace it (21 Dec 2026)
+The existing `/recruitment` module (`Rec*` tables) stays the place where candidates, interviews and offers are worked. Phase 4 adds new tables beside it (requisition, stage history, clocks, delay flags, declarations, conflicts, evaluators, scorecards, approvals, bench) and four nullable columns (`RecCandidate.referralName`, `RecCandidate.referredByEmployeeId`, `RecApplication.hrStage`, `RecOffer.selectionReason`); no unique key on an existing table. The ATS actions call hooks in `server/recruit-hooks.ts`; with the `recruitment` switch off (the default) every hook does nothing and the ATS behaves exactly as before.
+
+### D49. A requisition is one job opening, approved by management (21 Dec 2026)
+One requisition per job opening (unique `jobOpeningId`). Raised by a recruitment role or a department head, with a business reason and an owner who holds HR Head, HR Executive or Recruiter for that company. Approved or declined by a CEO or Management grant holder for that company, never by the person who raised it (also enforced by the database). Approval copies the band policy and fixes the deadlines; the hiring clock starts at approval. A decline needs a note and cancels the requisition. Position steps: JD finalised, published, then filled (automatically, D57), on hold or cancelled — hold and cancel need a reason.
+
+### D50. Deadlines are calendar days, ending 23:59 IST (21 Dec 2026)
+Spec 6.2 states the band table in calendar days, so the shortlist, offer and join deadlines are the end of the IST day N calendar days after the clock start (approval; for LAUNCH, the signing date). Weekends and holidays are not skipped. The table is editable (`RecBandPolicy`, management only, versioned and audited); a row can be specific to urgency and complexity, and the most specific active row wins. LAUNCH has shortlist 0 — it shortlists from the bench, so there is no shortlist deadline.
+
+### D51. Management clocks are calendar hours (21 Dec 2026)
+Requisition decision 24 h, interview slot 48 h, written feedback 24 h (editable, `recruitment.clockHours`), counted in **calendar hours** — the spec gives them in hours, and management and interviewers are not on HR's working calendar. Each clock is logged with start, due and met times. Time past due is management's, stored per requisition for Phase 5 to subtract from HR's figures (`hrAttributableLateMinutes` merges overlapping clocks so the same hour is not subtracted twice). *Amended after review: which clocks count, and how, is D69–D70; clocks close with their requisition, D77.*
+- Requisition decision: starts when raised, met at approve or decline.
+- Interview slot: starts when an application reaches Shortlisted; met when an interview is scheduled or the candidate leaves Shortlisted.
+- Written feedback: starts when an interview is marked completed; owned by the interviewer; met when they submit their scorecard.
+
+### D52. Inactivity is working days on the owner's calendar (21 Dec 2026)
+A requisition is inactive after N working days (default 3, `recruitment.inactivityDays`) on its owner's calendar with no meaningful activity. Meaningful = a candidate added, moved stage (forward, backward or exit — *after review, a backward move counts too, as written here; the first build left it out*), interviewed, or given an offer; an interview booked without an application counts for the candidate's latest one, as when it was scheduled. Notes, edits and pool-stage changes in the ATS do not count. The count starts from the latest of approval, the last meaningful activity and the last resume from hold. Each inactive spell is one flag (occurrence = the last activity time), so a second run never raises it twice; new activity closes it.
+
+### D53. Delay flags and messages follow Phase 2 (21 Dec 2026)
+A breached shortlist, offer or join deadline, and inactivity, each raise one `RecDelayFlag` (unique on requisition, kind, occurrence). The owner is messaged at once; the escalation ladder uses the Phase 2 thresholds (manager after 1 working day, management after 2, CEO after 3) on the owner's calendar, through the same outbox, so a double run never double-sends. A deadline met (late) closes its flag; a flag on a requisition that is no longer running closes. The owner explains a flag once (append-only reason). Management clocks past due remind their owner (management, for a requisition decision) and escalate to the CEO.
+
+### D54. The 16-step pipeline sits beside the ATS stages (21 Dec 2026)
+`RecApplication.hrStage` holds the spec 6.1 stage; the ATS's own six stages are kept in step (Sourced/Resume screening → Screening; HR screening → Submissions; Interview scheduled … Salary negotiation → Interview; Offer released/accepted/Joining confirmed → Offered; Joined onward → Hired; Rejected/No-show → Rejected; Withdrawn/Offer declined/Failed to join → Archived). Every change writes an append-only `RecStageEvent` in the same transaction; the database refuses an `hrStage` change without one. Picking an ATS stage while the switch is on moves to the first spec stage it maps to. Exits need a reason (5+ characters) and are terminal; no-show only from Interview scheduled, offer declined only after an offer is released, failed to join only after acceptance; nothing moves back past Joined.
+
+### D55. Skipping a stage (21 Dec 2026)
+Moving forward past a mandatory stage needs an approval (`RecApproval` SKIP_STAGE) from Management, decided by someone other than the requester; on approval the move is made. Optional stages by default (owner question 20): band A — assessment, reference verification, salary negotiation; B — reference verification; C and D — none; LAUNCH — resume screening, HR screening, assessment, reference verification. The spine (sourced, interview scheduled, interview completed, offer released, offer accepted, joined) is never optional. An application on a job opening without a requisition has no band, so every stage is optional for it (question 22). The system never skips a stage on its own.
+
+### D56. Hold pauses the deadlines (21 Dec 2026)
+Putting a requisition on hold needs a reason; the database stamps when it began. On resuming, the database adds the exact time held to all three deadlines and to `heldMinutes`. Inactivity restarts from the resume. Delay flags close while on hold. Owner to confirm (question 23).
+
+### D57. Milestones come from the stage history; filled is automatic (21 Dec 2026)
+Shortlist met = the first candidate reaching Shortlisted; offer met = as many candidates reaching Offer accepted as there are positions; join met = as many reaching Joined. Each is set once. When the join milestone is met the requisition becomes Filled and its job opening Filled. The job opening's own status follows the requisition (hold, resume, cancel); while a requisition exists, the ATS's own Hold/Cancel/Filled buttons are refused in favour of the requisition screens.
+
+### D58. Offer stages follow the offer itself (21 Dec 2026)
+Offer released and offer accepted can only be reached through the ATS offer (status Sent, Accepted), so its prerequisites can't be stepped around. Creating an offer moves the candidate to Salary negotiation; Sent moves to Offer released; Accepted to Offer accepted; Hire moves through Joining confirmed to Joined.
+
+### D59. Offer prerequisites (21 Dec 2026)
+Before an offer is sent: a documented selection reason (10+ characters), the candidate's and the sender's offer-stage declarations, and approved department-head, budget and offer-letter approvals; plus a management approval when the CTC is above the requisition's band top. A requisition with no band top counts as above band (question 24), so management sees every offer until a top is set. Department-head approval goes to the head of the position's department (D71) and falls back to Management when there is none or they are all conflicted; the offer letter is approved by HR Head or Management, never the requester.
+
+### D60. Declarations (21 Dec 2026)
+- The candidate's source is mandatory; a referral (any source containing "referr") also needs the referrer's name, and a referral by an employee records that employee.
+- HR records the candidate's own declaration of relationships with staff.
+- Everyone who evaluates, approves, negotiates or decides for a candidate first declares their own relationship with them (a one-click "no relationship" is enough), and declares again at the offer stage.
+- Declarations are append-only. A declared relationship, and a referral by an employee, create a conflict that is **confirmed and permanent** — it can't be dismissed.
+
+### D61. Hard-match flags (21 Dec 2026)
+Candidates are compared with every employee's phone, personal and work email, emergency-contact phone and login email. Phones match on the last 10 digits, emails case-insensitively. **Never on surnames.** The spec also asks for address; `Employee` has no address field, so address matching is not possible (question 21). A match creates an OPEN possible conflict, which blocks that employee's login from the candidate until management confirms or dismisses it with a note — never the matched person.
+
+### D62. Conflict refusal is server-side, for everyone (21 Dec 2026)
+Every evaluate, approve, negotiate or decide action refuses a conflicted person, founders and super admins included: moving stages, scheduling (a conflicted interviewer — *and, after review, a conflicted scheduler: booking an interview moves the candidate on*), interview outcomes, scorecards, offers (create, send, accept), background checks, hire, approvals, and pool-stage changes in the ATS. Once anyone is conflicted on a candidate, management must assign an independent (unconflicted) evaluator before the candidate moves to Shortlisted or beyond.
+
+### D63. Unconflicted approver, and open item 1 (21 Dec 2026)
+Approvers are worked out at decision time: the holders of the right grant for the company, minus anyone conflicted and the requester. Management approvals go to CEO and Management holders, so a conflicted MD (CEO grant) is replaced by another Management holder. With nobody left, the approval stays **blocked** — pending, undecidable — and the requester is told. Spec open item 1 is built with that default (question 1).
+
+### D64. Blind scorecards (21 Dec 2026)
+Each interviewer submits one scorecard per interview (five criteria 1–5, overall, recommendation; append-only). Until they have submitted, they can't see other interviewers' scores for that candidate; the ATS's own free rating and feedback fields are hidden in the same way and can't be written while the switch is on (the scorecard replaces them). *After review:* the ATS's outcome dialog shows only the status while the switch is on, and a rating or feedback saved before the switch went on no longer blocks a status change — only a new or changed one is refused.
+
+### D65. Bench (21 Dec 2026)
+A bench role (for example "Banquet steward") has a target count and optionally a company. The hiring team adds pre-screened candidates — the person adding them must have declared and be unconflicted, as for any evaluation; removal needs a reason and is kept. A LAUNCH requisition names its bench role and shortlists from it.
+
+### D66. Candidates contacted (21 Dec 2026)
+The end-of-day report's optional "candidates contacted" = distinct candidates the writer added, moved, interviewed or made an offer to that IST day (meaningful stage events with the writer as actor). Shown only when the recruitment switch is on (completes D45).
+
+### D67. Guards version 5 (21 Dec 2026)
+`GUARDS_VERSION` 5 adds the recruitment triggers (see DATA_MODEL). The five-minute tick installs them before the recruitment step. Rolling back sets the stored version to 4.
+
+## Phase 4 — independent review fixes (21 Dec 2026)
+
+Two independent reviews of commit 7b2e431d found 5 serious, 7 medium and 7 low issues; all are fixed. The entries below record the choices made.
+
+### D68. Escalation looks back one year at most (21 Dec 2026)
+`escalationReached` counts working minutes from no earlier than 366 days before now (`ESCALATION_SCAN_DAYS`). Every threshold is a few working days, so a delay older than that has reached every level; counting from years back used to hit the calendar's 4,000-day limit and stop the whole recruitment step. Each flag's escalation also runs in its own try/catch, so one bad row can't stop the rest.
+
+### D69. HR-attributable lateness (21 Dec 2026)
+HR's share of a missed deadline = the lateness minus management time lost **while HR's clock ran**:
+- the requisition-decision clock is left out — it runs before the hiring clock starts, and the deadlines are counted from approval anyway;
+- each clock counts only from the hiring clock's start (`clockStartAt`);
+- time on hold is left out (the deadlines already moved by it, D56);
+- only management clocks count (D70); overlapping clocks count once.
+Example: band A with a 48-hour decision delay, HR one day late → one day is HR's (it was zero before).
+
+### D70. Which clocks are management time (21 Dec 2026)
+A clock is management time when nobody owns it (the requisition decision), or when its owner holds CEO, Management or Department Head for the company and is not the requisition's owner. Feedback or interview-slot clocks owed by HR or a recruiter don't excuse HR. The requisition page still lists every clock, marked management or not; only management clocks feed "management time lost".
+
+### D71. Department heads by department (21 Dec 2026)
+A department-head approval goes to `DEPARTMENT_HEAD` grants **for the position's department** (company-wide or in that company). A grant with no department makes nobody head of every department. The ATS stores the department as free text, matched to an active `Department` by id or by name (case ignored); no match means no head, so management approves (question 29).
+
+### D72. Requisition status moves and DB-stamped times (21 Dec 2026)
+The database allows only the lifecycle moves (`allowedStatusMove` mirrors them):
+- raised → approved or cancelled;
+- running → a later running step, on hold, filled or cancelled;
+- on hold → a running step or cancelled;
+- filled and cancelled are final.
+A jump such as Sourcing → Raised, which used to stop the flags quietly, is refused.
+
+At approval the database checks three things: the clock starts at approval (within 10 minutes of the database's time) or at the signing date; the deadlines are in order after it; and they fall within 400 days. The approval time was already stamped by the database.
+
+Management clocks: the database stamps the start and keeps the length the app asks for (1–720 hours), so a clock can't be back-dated.
+
+Deriving the deadlines inside the trigger was considered and not done: the band table is versioned in the app, and the trigger would need its own copy. The sanity checks above bound what the app can write.
+
+### D73. Offers sit inside a running hiring process (21 Dec 2026)
+With the switch on, an offer can be created, released (Sent) or accepted, and its approvals requested, only when all of these hold:
+- it names a job opening the candidate has applied to;
+- that opening has a running requisition (approved, not on hold, filled or cancelled);
+- the candidate is at Shortlisted or later and hasn't exited;
+- an independent evaluator is in place when anyone is conflicted.
+So an offer can't borrow another opening's higher band top to avoid the above-band approval.
+
+Consequence: offers on openings without a requisition are refused while the switch is on (question 27).
+
+### D74. Hiring only from an accepted offer (21 Dec 2026)
+With the switch on, hiring ("Create employee") needs two things:
+- an application at Offer accepted or Joining confirmed (reachable only through an accepted offer, D58), with that offer accepted;
+- the D73 frame, plus the decider's fair-hiring check.
+
+The pool stages Offered and Hired can no longer be picked by hand; they follow the offer and the hire. A candidate whose offer was accepted before the switch went on can't be hired through the CRM while it is on (question 28).
+
+### D75. Company scoping and pay visibility (21 Dec 2026)
+- The candidate HR panel and declarations need the CRM's own `recruit:read` or a company-wide recruitment grant for the candidate's company. The CRM's ATS is single-company, so its permission stays company-wide. A grant elsewhere, or a department-only grant, isn't enough.
+- The bench lists roles only for companies the person reads. A role is changed by management or the HR head for its own company, and "every company" needs an unscoped grant.
+- The "needs an evaluator" list shows only candidates of companies the person manages.
+
+Spec 2.1 says salaries need their own permission. In the HR panel and on My part in hiring, an offer's CTC and band top show only to:
+- the CRM's `hr:payroll` permission;
+- CEO, Management or HR Head for the company;
+- people taking part in that offer (who drafted it, who asked for or decided its approvals, and its approvers).
+
+The ATS's own offer list is unchanged (its `recruit:read` users already saw pay); question 30.
+
+### D76. My part in hiring (21 Dec 2026)
+`/hr-ops/recruitment/my-part` lists, for the signed-in person, three kinds of item:
+- pending approvals they may decide;
+- interviews they owe a scorecard for;
+- candidates they are the independent evaluator for.
+
+Each candidate card asks for the declaration first (and again at the offer stage), then shows the blind scorecard and the approve/reject controls.
+
+It needs no ATS access, so department heads and managers can take part. Approval, evaluator and feedback messages now link there; My Work shows the count. `declareRelationship` accepts anyone taking part (approver, interviewer or evaluator), as well as readers.
+
+### D77. Clocks close with their requisition; nothing runs on hold (21 Dec 2026)
+- When a requisition is filled, cancelled or declined, its open clocks get `closedAt` (stamped by the database), a closed state distinct from met. Lost time is measured to `closedAt`.
+- No clock starts while a requisition is on hold or closed, except the decision clock while it is raised. Clock reminders skip held or closed requisitions, and the queue drops them as stale.
+- Deadline lateness stops at the close or at the start of a hold.
+
+### D78. Conflicted managers stay out (21 Dec 2026)
+A manager conflicted on a candidate can't do three things for them:
+- review possible conflicts;
+- assign an independent evaluator;
+- revoke one.
+These items are hidden from that person's queue, and the server refuses them.
+
+### D79. Smaller review fixes (21 Dec 2026)
+- **Delay explanations** — only the requisition's owner explains a delay (D53 said so; the server had allowed the whole hiring team).
+- **Approval map** — offer approvals are read oldest first, so the latest decision per kind wins.
+- **Offer letter** — while the switch is on and the offer is a draft, the letter is marked as a draft (banner and stamp) until its offer-letter approval is in. HR can still preview it.
+- **Stage menu** — the HR panel's stage menu no longer offers Offer released, Offer accepted, Joining confirmed or Joined, and explains why.
+- **Hold and Cancel** — the requisition page shows them to any manager, the raiser included, as the server allows. Approve and decline stay hidden from the raiser.
+- **First offer** — the offer-stage declaration appears once the person has declared for evaluation or an application is at Shortlisted or later, so the first offer can be made (it used to appear only after an offer existed).
+

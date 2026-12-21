@@ -74,7 +74,8 @@ export interface EodSnapshot {
   };
   /** open = not done yet; pastDue = the open ones already past their deadline (absent on reports saved before it existed). */
   checklist: { done: number; total: number; open: string[]; pastDue?: string[]; missed: string[] };
-  recruitment: { candidatesAdded: number; interviewsCompleted: number; offersReleased: number };
+  /** candidatesContacted (Phase 4): distinct candidates the person added, moved, interviewed or offered that day — absent on reports saved before it existed. */
+  recruitment: { candidatesAdded: number; interviewsCompleted: number; offersReleased: number; candidatesContacted?: number };
   employeeIssuesResolved: { code: string; title: string }[];
   attendanceCorrectionsDecided: number;
   pendingApprovals: { leave: number; attendanceCorrections: number };

@@ -440,6 +440,7 @@ export const sidebarNavigation: NavItem[] = [
       { title: "HR tasks", href: "/hr-ops/tasks", icon: "ClipboardList", permissions: ["hr:read"] },
       { title: "HR checklists", href: "/hr-ops/checklists", icon: "ListChecks", permissions: ["hr:read"] },
       { title: "End-of-day report", href: "/hr-ops/eod", icon: "NotebookPen", permissions: ["hr:read"] },
+      { title: "Recruitment accountability", href: "/hr-ops/recruitment", icon: "Briefcase", permissions: ["hr:read"] },
       { title: "HR approvals", href: "/hr-ops/approvals", icon: "CheckCircle2", permissions: ["hr:read"] },
       { title: "HR-ops settings", href: "/hr-ops/settings", icon: "Settings", permissions: ["hr:read"] },
     ],
