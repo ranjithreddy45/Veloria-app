@@ -370,9 +370,14 @@ export function buildLeadListWhere(
   const createdRange = istRangeFilter(filters?.createdFrom, filters?.createdTo);
   if (createdRange) where.createdAt = createdRange;
 
-  // Won period: the day it was won, not the day it came in.
+  // Won period: the day it was won, not the day it came in. Only leads still
+  // Won: one won and later marked Lost is not a win (same rule as every "won
+  // in a period" count, lib/crm/won-period). AND, so a status filter narrows it.
   const wonRange = istRangeFilter(filters?.wonFrom, filters?.wonTo);
-  if (wonRange) where.wonAt = wonRange;
+  if (wonRange) {
+    const existing: unknown[] = where.AND == null ? [] : Array.isArray(where.AND) ? where.AND : [where.AND];
+    where.AND = [...existing, { status: "WON", wonAt: wonRange }];
+  }
 
   // Hall/Property (preferred venue). "UNASSIGNED" is the no-venue bucket; any
   // other non-empty value narrows to that venue (a stale id returns no rows).
