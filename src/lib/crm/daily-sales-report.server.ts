@@ -13,6 +13,7 @@ import { sumMonth } from "@/lib/crm/lead-team";
 import { targetPlan } from "@/lib/crm/target-plan";
 import { SALES_TEAMS, salesTeamLabel } from "@/lib/crm/sales-team";
 import { NO_OWNER } from "@/lib/crm/lead-queue-params";
+import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
 import {
   REPORT_HOUR_IST,
   REPORT_LAST_HOUR_IST,
@@ -114,6 +115,7 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     return p ? [{ id, p }] : [];
   });
   const users = await prisma.user.findMany({ where: { id: { in: withTarget.map((r) => r.id) } }, select: { id: true, name: true, email: true } });
+  const work = await workOf(withTarget.map((r) => r.id), monthStart, dayStart, now);
   const nameOf = new Map(users.map((u) => [u.id, u.name ?? u.email ?? "Unknown"]));
   const overdueOf = new Map(overdue.map((o) => [o.assignedToId, o._count._all]));
   const people: ReportPerson[] = withTarget
@@ -126,8 +128,15 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
       toGo: p.toGo,
       overdue: overdueOf.get(id) ?? 0,
       ...todayFor(id),
+      engagedToday: work.engagedToday.get(id) ?? 0,
+      leadsMonth: leadsMonth.filter((l) => l.assignedToId === id).length,
+      engagedMonth: work.engagedMonth.get(id) ?? 0,
+      quotesMonth: quotes.filter((q) => q.lead?.assignedToId === id).length,
+      wonMonth: wonMonth.filter((l) => l.assignedToId === id).length,
+      bookedMonth: monthAdvances.filter((a) => a.ownerId === id).length,
+      cold: work.cold.get(id) ?? 0,
     }))
-    .sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name));
+    .sort((a, b) => b.pct - a.pct || b.achieved - a.achieved || b.wonMonth - a.wonMonth || a.name.localeCompare(b.name));
 
   // ---- Each sales team ---------------------------------------------------
   const advLeadIds = [...new Set(monthAdvances.flatMap((a) => (a.leadId ? [a.leadId] : [])))];
@@ -161,6 +170,7 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     day: fmtDay.format(now).replace(",", ""),
     month: fmtMonth.format(now),
     head: head?.name ?? null,
+    dayOfMonth: day,
     team: whole && {
       unit: whole.unit,
       target: whole.target,
@@ -176,6 +186,64 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     teams,
     venues,
   };
+}
+
+/**
+ * Per person: different leads they worked (a call that counts as contact, or a
+ * note) this month and today, and their open leads nobody has worked in 7 days.
+ * Leads are counted by client (contact), so two calls to one client are one lead.
+ */
+async function workOf(ids: string[], monthStart: Date, dayStart: Date, now: Date) {
+  const engagedMonth = new Map<string, number>();
+  const engagedToday = new Map<string, number>();
+  const cold = new Map<string, number>();
+  if (ids.length === 0) return { engagedMonth, engagedToday, cold };
+  const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const [calls, notes, open] = await Promise.all([
+    prisma.callLog.findMany({
+      where: { agentId: { in: ids }, createdAt: { gte: monthStart }, ...QUALIFYING_CALL },
+      select: { agentId: true, contactId: true, createdAt: true },
+    }),
+    prisma.crmNote.findMany({
+      where: { authorId: { in: ids }, createdAt: { gte: monthStart }, leadId: { not: null } },
+      select: { authorId: true, leadId: true, createdAt: true },
+    }),
+    prisma.lead.findMany({
+      where: { assignedToId: { in: ids }, deletedAt: null, status: OPEN },
+      select: { id: true, contactId: true, assignedToId: true },
+    }),
+  ]);
+  const noteLeads = await prisma.lead.findMany({
+    where: { id: { in: [...new Set(notes.map((n) => n.leadId!))] } },
+    select: { id: true, contactId: true },
+  });
+  const contactOf = new Map(noteLeads.map((l) => [l.id, l.contactId]));
+  const touches = [
+    ...calls.map((c) => ({ uid: c.agentId, contactId: c.contactId, at: c.createdAt })),
+    ...notes.flatMap((n) => {
+      const c = contactOf.get(n.leadId!);
+      return c ? [{ uid: n.authorId, contactId: c, at: n.createdAt }] : [];
+    }),
+  ];
+  for (const id of ids) {
+    const mine = touches.filter((t) => t.uid === id);
+    engagedMonth.set(id, new Set(mine.map((t) => t.contactId)).size);
+    engagedToday.set(id, new Set(mine.filter((t) => t.at >= dayStart).map((t) => t.contactId)).size);
+  }
+
+  // Going cold: worked by nobody (any rep, call or note) in the last 7 days.
+  const contacts = [...new Set(open.map((l) => l.contactId))];
+  const [recentCalls, recentNotes] = await Promise.all([
+    prisma.callLog.findMany({ where: { contactId: { in: contacts }, createdAt: { gte: weekAgo }, ...QUALIFYING_CALL }, select: { contactId: true }, distinct: ["contactId"] }),
+    prisma.crmNote.findMany({ where: { leadId: { in: open.map((l) => l.id) }, createdAt: { gte: weekAgo } }, select: { leadId: true }, distinct: ["leadId"] }),
+  ]);
+  const warmContacts = new Set(recentCalls.map((c) => c.contactId));
+  const warmLeads = new Set(recentNotes.map((n) => n.leadId));
+  for (const l of open) {
+    if (!l.assignedToId || warmContacts.has(l.contactId) || warmLeads.has(l.id)) continue;
+    cold.set(l.assignedToId, (cold.get(l.assignedToId) ?? 0) + 1);
+  }
+  return { engagedMonth, engagedToday, cold };
 }
 
 async function venueRows(
