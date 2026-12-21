@@ -580,6 +580,9 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
               ))}
             </div>
           </div>
+          <p className="mt-2 text-meta text-muted-foreground">
+            Won counts leads won in this period, whenever they came in. The other rows are leads that came in this period.
+          </p>
         </div>
 
         {/* Card 3: Bookings by Event Type (3 cols) */}

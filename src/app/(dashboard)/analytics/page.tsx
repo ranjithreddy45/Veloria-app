@@ -11,6 +11,7 @@ import {
   getRevenueAnalytics,
   getBookingAnalytics,
   getLeadConversionFunnel,
+  getWonLeadCount,
   getVenueUtilization,
   getMonthOverMonth,
   getTopClients,
@@ -55,6 +56,7 @@ export default async function AnalyticsPage() {
     momRes,
     topClientsRes,
     cashflowRes,
+    wonRes,
   ] = await Promise.all([
     getRevenueAnalytics(),
     getBookingAnalytics(),
@@ -63,6 +65,7 @@ export default async function AnalyticsPage() {
     getMonthOverMonth(),
     canViewAdvanced ? getTopClients(10) : Promise.resolve(null),
     canViewAdvanced ? getCashflow() : Promise.resolve(null),
+    getWonLeadCount(),
   ]);
 
   // Extract data or fall back to empty defaults
@@ -108,6 +111,7 @@ export default async function AnalyticsPage() {
         initialRevenue={revenue}
         initialBookings={bookingsData}
         initialFunnel={funnel}
+        initialWonCount={wonRes.success ? wonRes.data : null}
         initialUtilization={utilization}
         initialMoM={mom}
         initialTopClients={topClients}

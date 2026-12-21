@@ -11,6 +11,7 @@ import { subMonths, format, addDays, startOfWeek, endOfWeek } from "date-fns";
 import { istDateOnly, istDayWindow, istMonthWindow, istWeekWindow } from "@/lib/home/ist";
 import { getAvailabilityGrid, type VenueRow } from "@/actions/availability.actions";
 import { getLeaderboard } from "@/actions/velos.actions";
+import { countWonIn } from "@/lib/crm/won-period";
 
 // ============================================================
 // Types for Full Pixel-Perfect Dashboard
@@ -343,7 +344,7 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     // 7. Lead Pipeline Stage Breakdown (with createdAt for time period filtering)
     prisma.lead.findMany({
       where: { deletedAt: null },
-      select: { status: true, createdAt: true },
+      select: { status: true, createdAt: true, wonAt: true },
       take: 10000,
     }),
 
@@ -533,6 +534,8 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
 
   for (const period of timePeriods) {
     let filteredLeads = leadPipelineRaw;
+    const periodStart =
+      period === "This Month" ? monthStart : period === "This Quarter" ? quarterStart : period === "This Year" ? yearStart : null;
     if (period === "This Month") {
       filteredLeads = leadPipelineRaw.filter((l) => l.createdAt && new Date(l.createdAt) >= monthStart);
     } else if (period === "This Quarter") {
@@ -551,7 +554,13 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     const denominator = topCount > 0 ? topCount : 1;
 
     const stages = stageOrder.map((s) => {
-      const count = s.statuses.reduce((sum, st) => sum + (map.get(st) || 0), 0);
+      // Won = won in this period, whenever the lead came in (an October lead
+      // closed in December is a December win). The other rows are the leads
+      // that came in this period, by how far they have got.
+      const count =
+        s.stage === "WON"
+          ? countWonIn(leadPipelineRaw, periodStart)
+          : s.statuses.reduce((sum, st) => sum + (map.get(st) || 0), 0);
       const percentage = Math.round((count / denominator) * 100);
       return {
         stage: s.stage,

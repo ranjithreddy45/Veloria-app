@@ -42,6 +42,7 @@ import {
   getRevenueAnalytics,
   getBookingAnalytics,
   getLeadConversionFunnel,
+  getWonLeadCount,
   getVenueUtilization,
   getMonthOverMonth,
   getTopClients,
@@ -66,6 +67,8 @@ interface AnalyticsDashboardProps {
   initialRevenue: RevenueAnalyticsData;
   initialBookings: BookingAnalyticsData;
   initialFunnel: LeadFunnelData;
+  /** Leads won in the period, whenever they came in. Null = could not be read. */
+  initialWonCount: number | null;
   initialUtilization: VenueUtilizationData;
   initialMoM: MonthOverMonthData;
   initialTopClients: TopClientData;
@@ -242,6 +245,7 @@ export function AnalyticsDashboard({
   initialRevenue,
   initialBookings,
   initialFunnel,
+  initialWonCount,
   initialUtilization,
   initialMoM,
   initialTopClients,
@@ -279,6 +283,7 @@ export function AnalyticsDashboard({
   const [revenue, setRevenue] = useState(initialRevenue);
   const [bookings, setBookings] = useState(initialBookings);
   const [funnel, setFunnel] = useState(initialFunnel);
+  const [wonCount, setWonCount] = useState(initialWonCount);
   const [utilization, setUtilization] = useState(initialUtilization);
   const [mom, setMoM] = useState(initialMoM);
   const [topClients, setTopClients] = useState(initialTopClients);
@@ -294,7 +299,7 @@ export function AnalyticsDashboard({
           endDate: range.endDate,
         };
 
-        const [revRes, bookRes, funnelRes, momRes, clientRes, cashRes] =
+        const [revRes, bookRes, funnelRes, momRes, clientRes, cashRes, wonRes] =
           await Promise.all([
             getRevenueAnalytics(params),
             getBookingAnalytics(params),
@@ -302,11 +307,13 @@ export function AnalyticsDashboard({
             getMonthOverMonth(),
             getTopClients(10),
             getCashflow(),
+            getWonLeadCount(params),
           ]);
 
         if (revRes.success) setRevenue(revRes.data);
         if (bookRes.success) setBookings(bookRes.data);
         if (funnelRes.success) setFunnel(funnelRes.data);
+        setWonCount(wonRes.success ? wonRes.data : null);
         if (momRes.success) setMoM(momRes.data);
         if (clientRes.success) setTopClients(clientRes.data);
         if (cashRes.success) setCashflow(cashRes.data);
@@ -713,8 +720,10 @@ export function AnalyticsDashboard({
                 icon: <UsersIcon className="size-4" />,
               },
               {
+                // Won in these dates, whenever the lead came in. The funnel
+                // below follows the leads that came in during these dates.
                 label: "Won Leads",
-                value: funnel.find((s) => s.stage === "WON")?.count ?? 0,
+                value: wonCount ?? "–",
                 icon: <TrendingUpIcon className="size-4" />,
               },
               {

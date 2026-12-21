@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { serialize, type Serialized } from "@/lib/utils";
 import { COLLECTIBLE_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
 import { subMonths, format, addDays } from "date-fns";
+import { wonInWhere } from "@/lib/crm/won-period";
 
 // ============================================================
 // Types
@@ -218,12 +219,11 @@ export async function getDashboardStats(): Promise<Serialized<DashboardStats>> {
     prisma.lead.count({
       where: { deletedAt: null, createdAt: { gte: lastMonthStart, lte: lastMonthEnd } },
     }),
-    // Won leads this month (for conversion rate)
+    // Won leads this month: by the day won, whenever the lead came in
     prisma.lead.count({
       where: {
         deletedAt: null,
-        status: "WON",
-        updatedAt: { gte: thisMonthStart, lte: thisMonthEnd },
+        ...wonInWhere({ gte: thisMonthStart, lte: thisMonthEnd }),
       },
     }),
     // Total leads processed this month (for conversion rate)

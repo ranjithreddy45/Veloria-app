@@ -80,6 +80,14 @@ export interface LeadListFilters {
   createdFrom?: string;
   createdTo?: string;
   /**
+   * Won period — IST yyyy-mm-dd, inclusive. Matches the day the lead was marked
+   * Won (Lead.wonAt), whenever it came in: an October lead closed in December
+   * is a December win (owner, 21 Dec 2026). Leads won before 5 Dec 2026 have no
+   * won date and so never match a won period.
+   */
+  wonFrom?: string;
+  wonTo?: string;
+  /**
    * Marketing channel, from `Contact.enquirySource` — the axis ad spend is
    * reconciled against. "NONE" = no channel recorded.
    */
@@ -361,6 +369,10 @@ export function buildLeadListWhere(
   // Lead-creation period.
   const createdRange = istRangeFilter(filters?.createdFrom, filters?.createdTo);
   if (createdRange) where.createdAt = createdRange;
+
+  // Won period: the day it was won, not the day it came in.
+  const wonRange = istRangeFilter(filters?.wonFrom, filters?.wonTo);
+  if (wonRange) where.wonAt = wonRange;
 
   // Hall/Property (preferred venue). "UNASSIGNED" is the no-venue bucket; any
   // other non-empty value narrows to that venue (a stale id returns no rows).

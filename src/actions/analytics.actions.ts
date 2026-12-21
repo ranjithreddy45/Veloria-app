@@ -6,6 +6,7 @@ import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
 import { isVenueScopedRole } from "@/lib/roles";
 import { subMonths, format, startOfMonth, endOfMonth } from "date-fns";
+import { wonInWhere } from "@/lib/crm/won-period";
 
 // ============================================================
 // Types
@@ -280,6 +281,36 @@ export async function getBookingAnalytics(params?: {
       success: false as const,
       error: "Failed to load booking analytics",
     };
+  }
+}
+
+// ============================================================
+// Leads won in a period
+// ============================================================
+
+/**
+ * Leads WON in the period, whenever they came in (owner, 21 Dec 2026: an
+ * October lead closed in December is a December win). The funnel below is a
+ * different question: how far the leads that came in during the period got.
+ * Same period rules as the funnel (no dates = the last 12 months).
+ */
+export async function getWonLeadCount(params?: { startDate?: string; endDate?: string }) {
+  try {
+    const session = await auth();
+    if (!session?.user) {
+      return { success: false as const, error: "Unauthorized" };
+    }
+    if (!hasPermission(session.user.role as string, "analytics:read") || isVenueScopedRole(session.user.role)) {
+      return { success: false as const, error: "Insufficient permissions" };
+    }
+    const now = new Date();
+    const start = params?.startDate ? new Date(params.startDate) : subMonths(now, 12);
+    const end = params?.endDate ? new Date(params.endDate) : now;
+    const count = await prisma.lead.count({ where: { deletedAt: null, ...wonInWhere({ gte: start, lte: end }) } });
+    return { success: true as const, data: count };
+  } catch (error) {
+    console.error("[WON_LEAD_COUNT_ERROR]", error);
+    return { success: false as const, error: "Failed to count won leads" };
   }
 }
 

@@ -7,6 +7,8 @@ import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
 import { INTERNAL_ROLES, isVenueScopedRole } from "@/lib/roles";
+import { wonInWhere } from "@/lib/crm/won-period";
+import { istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 
 // ============================================================
 // Types
@@ -92,7 +94,7 @@ export async function getTeamPerformance(params?: {
     // result, so running them in parallel makes total latency the max of the
     // queries rather than their sum. allLeads is computed via groupBy so we
     // count totals per user in the DB instead of pulling every lead row.
-    const [users, wonLeads, leadTotals, bookings] = await Promise.all([
+    const [users, wonLeads, cohortWon, leadTotals, bookings] = await Promise.all([
       // Get all active internal users (staff by allowlist)
       prisma.user.findMany({
         where: {
@@ -101,21 +103,27 @@ export async function getTeamPerformance(params?: {
         },
         select: { id: true, name: true, role: true },
       }),
-      // Get leads with WON status grouped by assignedTo.
-      // Conversion rate semantics: cohort = leads CREATED in the period, so the
-      // WON numerator must use the same date field (createdAt) as the leadTotals
-      // denominator below. Using updatedAt here would mix leads from different
-      // periods and skew the conversion rate.
+      // "Leads Won": leads WON in the period, whenever they came in — an
+      // October lead closed in December is a December win (owner, 21 Dec 2026).
       prisma.lead.findMany({
-        where: {
-          deletedAt: null,
-          status: "WON",
-          ...(dateFilter ? { createdAt: dateFilter } : {}),
-        },
+        where: { deletedAt: null, ...wonInWhere(dateFilter) },
         select: {
           assignedToId: true,
           estimatedValue: true,
         },
+      }),
+      // Conversion is a different question: of the leads that CAME IN in the
+      // period, how many are Won. Numerator and denominator (leadTotals below)
+      // both filter on createdAt so they cover the same leads.
+      prisma.lead.groupBy({
+        by: ["assignedToId"],
+        where: {
+          deletedAt: null,
+          status: "WON",
+          assignedToId: { not: null },
+          ...(dateFilter ? { createdAt: dateFilter } : {}),
+        },
+        _count: { _all: true },
       }),
       // Count all leads per assignedTo for conversion calculation
       prisma.lead.groupBy({
@@ -143,6 +151,7 @@ export async function getTeamPerformance(params?: {
         bookingsWon: number;
         revenueGenerated: number;
         leadsConverted: number;
+        cohortWon: number;
         totalLeads: number;
       }
     >();
@@ -152,6 +161,7 @@ export async function getTeamPerformance(params?: {
         bookingsWon: 0,
         revenueGenerated: 0,
         leadsConverted: 0,
+        cohortWon: 0,
         totalLeads: 0,
       });
     }
@@ -163,6 +173,11 @@ export async function getTeamPerformance(params?: {
         entry.leadsConverted += 1;
         entry.revenueGenerated += Number(lead.estimatedValue ?? 0);
       }
+    }
+
+    for (const group of cohortWon) {
+      const entry = group.assignedToId ? userMap.get(group.assignedToId) : undefined;
+      if (entry) entry.cohortWon += group._count._all;
     }
 
     // Count total leads per user for conversion rate
@@ -194,7 +209,7 @@ export async function getTeamPerformance(params?: {
             : 0,
         conversionRate:
           data.totalLeads > 0
-            ? Math.round((data.leadsConverted / data.totalLeads) * 100)
+            ? Math.round((data.cohortWon / data.totalLeads) * 100)
             : 0,
       };
     });
@@ -357,21 +372,12 @@ export async function getLeaderboard(params?: {
     const period = params?.period ?? "month";
 
     // Calculate date range based on period
+    // India's month / quarter / year (the server clock is UTC).
     const now = new Date();
-    let startDate: Date;
-    switch (period) {
-      case "month":
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-        break;
-      case "quarter": {
-        const quarterMonth = Math.floor(now.getMonth() / 3) * 3;
-        startDate = new Date(now.getFullYear(), quarterMonth, 1);
-        break;
-      }
-      case "year":
-        startDate = new Date(now.getFullYear(), 0, 1);
-        break;
-    }
+    const { month: istMonth, year: istYear } = istMonthOf(now);
+    const startMonth =
+      period === "month" ? istMonth : period === "quarter" ? Math.floor((istMonth - 1) / 3) * 3 + 1 : 1;
+    const startDate = istMonthWindow(istYear, startMonth).start;
 
     // Get internal users
     const users = await prisma.user.findMany({
@@ -388,12 +394,12 @@ export async function getLeaderboard(params?: {
     }
 
     if (metric === "revenue") {
-      // Sum estimated value of WON leads per assignee
+      // Sum estimated value of leads WON in the period (by the day won; the
+      // last-edited date moved a win into whatever month it was touched).
       const wonLeads = await prisma.lead.findMany({
         where: {
           deletedAt: null,
-          status: "WON",
-          updatedAt: { gte: startDate, lte: now },
+          ...wonInWhere({ gte: startDate, lte: now }),
         },
         select: { assignedToId: true, estimatedValue: true },
       });
@@ -418,12 +424,11 @@ export async function getLeaderboard(params?: {
         if (userMetrics.has(seller)) userMetrics.set(seller, (userMetrics.get(seller) ?? 0) + 1);
       }
     } else {
-      // leads: count of WON leads
+      // leads: count of leads WON in the period
       const wonLeads = await prisma.lead.findMany({
         where: {
           deletedAt: null,
-          status: "WON",
-          updatedAt: { gte: startDate, lte: now },
+          ...wonInWhere({ gte: startDate, lte: now }),
         },
         select: { assignedToId: true },
       });
@@ -719,8 +724,7 @@ export async function getDailyAccountabilityScorecard() {
           where: {
             deletedAt: null,
             assignedToId: { in: repIds },
-            status: "WON",
-            updatedAt: { gte: startOfDay },
+            ...wonInWhere({ gte: startOfDay }),
           },
           _count: { _all: true },
         }),

@@ -227,7 +227,7 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
                       Bookings
                     </SortButton>
                   </th>
-                  <th className="hidden px-3 py-3 text-right md:table-cell">
+                  <th className="hidden px-3 py-3 text-right md:table-cell" title="Leads won in these dates, whenever they came in">
                     <SortButton
                       active={sortKey === "leadsConverted"}
                       asc={sortAsc}
@@ -245,7 +245,7 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
                       Avg Deal
                     </SortButton>
                   </th>
-                  <th className="px-3 py-3 text-right">
+                  <th className="px-3 py-3 text-right" title="Of the leads that came in during these dates, how many are Won">
                     <SortButton
                       active={sortKey === "conversionRate"}
                       asc={sortAsc}
