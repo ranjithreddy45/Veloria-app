@@ -42,7 +42,7 @@ import {
   type MetricKey,
   type MetricValue,
 } from "@/lib/hr-ops/dashboards";
-import { cleanSavedQuery, parseFilterQuery, type RawQuery } from "@/lib/hr-ops/dashboard-query";
+import { cleanSavedQuery, parseFilterQuery, plainQuery, type RawQuery } from "@/lib/hr-ops/dashboard-query";
 import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
 import { recordsToCsv } from "@/lib/hr-ops/reports";
 import type { Ref } from "@/lib/hr-ops/scorecard";
@@ -76,7 +76,7 @@ async function startDrill(): Promise<Result<HrOpsContext>> {
   return ok(ctx);
 }
 
-const rawQuery = z.record(z.string(), z.union([z.string().max(200), z.array(z.string().max(200)).max(60)]).optional());
+const rawQuery = z.preprocess(plainQuery, z.record(z.string(), z.union([z.string().max(200), z.array(z.string().max(200)).max(60)]).optional()));
 const metricKeys = (ms: MetricValue[]) => ms.map((m) => m.key);
 /** Confidential kinds of record (spec 2.1): a view of them is logged by id. */
 const CONFIDENTIAL_SENSITIVITY = new Set(["CANDIDATE", "COST", "PERFORMANCE", "GRIEVANCE"]);

@@ -12,6 +12,15 @@ import { istDayKey } from "./calendar";
 export type RawQuery = Record<string, string | string[] | undefined>;
 export type FilterDims = Omit<DashboardFilter, "asOf" | "range">;
 
+/**
+ * A page's `searchParams` is not a plain object in Next 16, and zod's
+ * `z.record` refuses anything that isn't ("expected record, received object"),
+ * which turned every dashboard into "Invalid filter". Copy it first.
+ */
+export function plainQuery(q: unknown): unknown {
+  return q && typeof q === "object" && !Array.isArray(q) ? Object.fromEntries(Object.entries(q)) : q;
+}
+
 
 function asParams(q: RawQuery | URLSearchParams): URLSearchParams {
   if (q instanceof URLSearchParams) return q;

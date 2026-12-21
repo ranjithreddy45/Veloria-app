@@ -64,3 +64,19 @@ describe("how a number reads", () => {
     expect(deltaIntent("tasks_assigned", "up")).toBe("neutral");
   });
 });
+
+describe("plainQuery (Next 16 searchParams are not plain objects)", () => {
+  it("lets z.record accept a class-backed query object", async () => {
+    const { z } = await import("zod");
+    const { plainQuery } = await import("./dashboard-query");
+    class Params {
+      constructor() {
+        Object.assign(this, { range: "month:2026-12" });
+      }
+    }
+    const rec = z.record(z.string(), z.string().optional());
+    expect(rec.safeParse(new Params()).success).toBe(false); // the bug: "expected record, received object"
+    expect(z.preprocess(plainQuery, rec).safeParse(new Params())).toEqual({ success: true, data: { range: "month:2026-12" } });
+    expect(plainQuery(undefined)).toBeUndefined();
+  });
+});
