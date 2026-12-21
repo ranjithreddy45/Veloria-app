@@ -34,6 +34,66 @@ export interface ReportPerson extends ReportToday {
   toGo: number;
   /** Open leads whose follow-up time has passed. */
   overdue: number;
+  /** Different leads they called or wrote a note on, today. */
+  engagedToday: number;
+  /** This month: leads they were given, worked, quoted, won and booked. */
+  leadsMonth: number;
+  engagedMonth: number;
+  quotesMonth: number;
+  wonMonth: number;
+  bookedMonth: number;
+  /** Their open leads nobody has called or written a note on in 7 days. */
+  cold: number;
+}
+
+/** Below this many untouched open leads, nobody is flagged for it. */
+export const COLD_FLAG = 25;
+
+/** Gold, silver, bronze by % of target; everyone after is a number. */
+export function rankBadge(i: number): string {
+  return ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
+}
+
+/** Won this month out of the leads they worked this month. Null = worked none. */
+export function closeRate(p: Pick<ReportPerson, "wonMonth" | "engagedMonth">): number | null {
+  return p.engagedMonth > 0 ? Math.round((p.wonMonth / p.engagedMonth) * 100) : null;
+}
+
+export type Pace = "ahead" | "behind" | "none";
+
+/** On pace for the month, behind it, or nothing booked yet. */
+export function pace(p: Pick<ReportPerson, "pct" | "achieved">, expectedPct: number | null): Pace {
+  if (p.achieved <= 0) return "none";
+  return expectedPct === null || p.pct >= expectedPct ? "ahead" : "behind";
+}
+
+/** Today's good news, by name: bookings first, then the busiest. */
+export function highlights(people: readonly ReportPerson[]): string[] {
+  const out: string[] = [];
+  for (const p of [...people].filter((x) => x.advances > 0).sort((a, b) => b.advanceValue - a.advanceValue)) {
+    out.push(`🎉 ${firstName(p.name)} booked ${p.advances} today (${rupees(p.advanceValue)})`);
+  }
+  const top = <K extends keyof ReportPerson>(k: K) =>
+    [...people].sort((a, b) => Number(b[k]) - Number(a[k]))[0];
+  const engaged = top("engagedToday");
+  if (engaged && engaged.engagedToday > 0) out.push(`⚡ ${firstName(engaged.name)} worked the most leads today (${engaged.engagedToday})`);
+  const quotes = top("quotes");
+  if (quotes && quotes.quotes > 0) out.push(`📝 ${firstName(quotes.name)} got the most quotes approved today (${quotes.quotes})`);
+  const won = top("wonMonth");
+  if (won && won.wonMonth > 0) out.push(`🏆 ${firstName(won.name)} has won the most leads this month (${won.wonMonth})`);
+  return out;
+}
+
+/** What each person should fix first. Facts only, no blame words. */
+export function needsAttention(people: readonly ReportPerson[], dayOfMonth: number): string[] {
+  const out: string[] = [];
+  for (const p of people) {
+    const name = firstName(p.name);
+    if (p.achieved <= 0 && dayOfMonth > 3) out.push(`${name}: no booking yet this month (${amount(p.unit, p.toGo)} to go)`);
+    if (p.engagedToday === 0) out.push(`${name}: no lead called or noted today`);
+    if (p.cold >= COLD_FLAG) out.push(`${name}: ${p.cold} open leads not called or noted in 7 days`);
+  }
+  return out;
 }
 
 export interface ReportTeam {
@@ -71,6 +131,8 @@ export interface DailySalesReport {
   /** "December" */
   month: string;
   head: string | null;
+  /** Day of the month in India, 1-31. */
+  dayOfMonth: number;
   team: ReportTarget | null;
   today: ReportToday;
   people: ReportPerson[];
@@ -125,7 +187,7 @@ export function targetLine(t: ReportTarget | null): string {
 /** The positional values of the WhatsApp template, {{1}}..{{7}}, in order. */
 export function reportWhatsAppParams(r: DailySalesReport): Record<string, string> {
   const people = r.people.length
-    ? r.people.map((p) => `${firstName(p.name)} ${amount(p.unit, p.achieved)} of ${amount(p.unit, p.target)} (${p.pct}%)`).join(" | ")
+    ? r.people.map((p, i) => `${rankBadge(i)} ${firstName(p.name)} ${p.pct}% (${amount(p.unit, p.achieved)}, ${p.wonMonth} won)`).join(" | ")
     : "No targets set";
   const teams = r.teams.length
     ? r.teams.map((t) => `${t.label.replace(/ events$/i, "")} ${t.leadsMonth} leads, ${t.wonMonth} won, ${t.advancesMonth} booked`).join(" | ")
@@ -196,21 +258,62 @@ export function reportEmailHtml(r: DailySalesReport, appUrl: string): string {
 </div>`
     : `<p style="font-size:13px;color:#64748b">No team target is set for ${esc(r.month)}.</p>`;
 
-  const people = table(
-    ["Salesperson", "Achieved", "Target", "%", "To go", "Leads today", "Calls today", "Quotes today", "Advances today", "Overdue follow-ups"],
+  const chip = (pc: Pace) =>
+    pc === "ahead"
+      ? '<span style="background:#dcfce7;color:#166534;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap">On pace</span>'
+      : pc === "behind"
+        ? '<span style="background:#ffedd5;color:#9a3412;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap">Behind pace</span>'
+        : '<span style="background:#fee2e2;color:#991b1b;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap">No booking yet</span>';
+  const board = table(
+    ["#", "Salesperson", "Achieved", "% of target", "To go", "Leads given", "Worked", "Quoted", "Won", "Bookings", "Win rate"],
+    r.people.map((p, i) => {
+      const rate = closeRate(p);
+      return [
+        `<span style="font-size:16px">${rankBadge(i)}</span>`,
+        `${esc(p.name)}<br>${chip(pace(p, expected))}`,
+        `<b>${esc(amount(p.unit, p.achieved))}</b><br><span style="color:#64748b">of ${esc(amount(p.unit, p.target))}</span>`,
+        pctCell(p.pct, expected),
+        esc(amount(p.unit, p.toGo)),
+        String(p.leadsMonth),
+        String(p.engagedMonth),
+        String(p.quotesMonth),
+        String(p.wonMonth),
+        String(p.bookedMonth),
+        rate === null ? "–" : `${rate}%`,
+      ];
+    }),
+    2,
+  );
+  const todayTable = table(
+    ["Salesperson", "Leads worked", "Calls (connected)", "Quotes approved", "Won", "Booked", "Going cold", "Overdue follow-ups"],
     r.people.map((p) => [
       esc(p.name),
-      esc(amount(p.unit, p.achieved)),
-      esc(amount(p.unit, p.target)),
-      pctCell(p.pct, expected),
-      esc(amount(p.unit, p.toGo)),
-      String(p.newLeads),
+      p.engagedToday > 0 ? String(p.engagedToday) : '<span style="color:#b91c1c;font-weight:600">0</span>',
       `${p.calls} <span style="color:#64748b">(${p.connected})</span>`,
       String(p.quotes),
-      p.advances > 0 ? `${p.advances} · ${esc(rupees(p.advanceValue))}` : "0",
-      p.overdue > 0 ? `<span style="color:#b91c1c;font-weight:600">${p.overdue}</span>` : "0",
+      String(p.won),
+      p.advances > 0 ? `<b style="color:#047857">${p.advances} · ${esc(rupees(p.advanceValue))}</b>` : "0",
+      p.cold >= COLD_FLAG ? `<span style="color:#b91c1c;font-weight:600">${p.cold}</span>` : String(p.cold),
+      p.overdue > 0 ? `<span style="color:#b45309">${p.overdue}</span>` : "0",
     ]),
   );
+  const good = highlights(r.people);
+  const attention = needsAttention(r.people, r.dayOfMonth);
+  const list = (items: string[], bg: string, border: string, title: string) =>
+    items.length
+      ? `<div style="background:${bg};border:1px solid ${border};border-radius:10px;padding:12px 16px;margin:12px 0"><div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px">${esc(title)}</div>${items
+          .map((t) => `<div style="font-size:13px;color:#1e293b;margin:3px 0">${esc(t)}</div>`)
+          .join("")}</div>`
+      : "";
+  const people = `${list(good, "#fefce8", "#fde68a", "Today's highlights")}
+${h2(`${r.month} leaderboard`)}
+${board}
+<p style="font-size:12px;color:#64748b;margin:6px 0 0">Ranked by % of target. Achieved = value of bookings whose advance came in this month; Bookings = how many. Leads given = new leads assigned this month. Worked = different leads they called or wrote a note on this month. Win rate = won ÷ worked. Pace = where an even month would be today (${expected ?? 0}%).</p>
+${h2("Today, person by person")}
+${todayTable}
+<p style="font-size:12px;color:#64748b;margin:6px 0 0">Going cold = their open leads that nobody has called or noted in 7 days. Calls are counted from the phone system; a phone that is not connected shows 0.</p>
+${list(attention, "#fef2f2", "#fecaca", "Needs attention")}
+`;
 
   const teams = table(
     ["Team", "New leads today", `Leads in ${r.month}`, `Won in ${r.month}`, "Advances", "Advance value"],
@@ -226,10 +329,7 @@ export function reportEmailHtml(r: DailySalesReport, appUrl: string): string {
 <h1 style="font-size:20px;margin:0 0 4px">Sales report · ${esc(r.day)}</h1>
 <p style="font-size:13px;color:#475569;margin:0">Today: ${esc(todayLine(r.today))}.</p>
 ${team}
-${h2("Each salesperson")}
-${people}
-<p style="font-size:12px;color:#64748b;margin:6px 0 0">Achieved = value of bookings whose advance came in this month. Calls in brackets = connected. Red % = behind an even pace for the month.</p>
-${h2("Each team")}
+${people}${h2("Each team")}
 ${teams}
 <p style="font-size:12px;color:#64748b;margin:6px 0 0">Leads = came in this month. Won = marked Won this month, whenever the lead came in.</p>
 ${h2("Each venue")}
