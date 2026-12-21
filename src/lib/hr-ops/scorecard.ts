@@ -850,7 +850,7 @@ function place(ref: Ref, met: boolean, ctx: Ctx, t: Tally) {
   if (flagId) {
     t.missed.push({ ...ref, label: `${ref.label ?? ref.id} (confirmed integrity finding)` });
     // Linked to the flag so the person scored can open it (A3).
-    t.excluded.push({ item: ref, kind: "INTEGRITY_CONFIRMED", reason: "Counted as not met: a confirmed integrity finding", by: [{ type: "HrIntegrityFlag", id: flagId }], confirmedBy: [], minutes: null, stillCounted: true });
+    t.excluded.push({ item: ref, kind: "INTEGRITY_CONFIRMED", reason: "Counted as not met: a confirmed integrity finding", by: [{ type: "HrIntegrityFlag", id: flagId, label: "Confirmed integrity finding" }], confirmedBy: [], minutes: null, stillCounted: true });
   } else (met ? t.met : t.missed).push(ref);
 }
 
