@@ -1,0 +1,600 @@
+"use server";
+
+// ============================================================
+// HR-ops tasks — server actions (docs/hr-ops/SPEC.md §3).
+// Every action: signed in → module switched on → access checked on the
+// server (lib/hr-ops/access) → transition checked (lib/hr-ops/task-machine)
+// → guarded write → append-only event. Times that matter (acknowledged,
+// submitted, completed, verified, cancelled) are stamped by the database.
+// Notifications carry a title and a link only (spec 2.4).
+// ============================================================
+
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { notifyAwait } from "@/lib/notify";
+import { storeIncomingFile, readFileValueAsDataUrl } from "@/lib/storage/data-url";
+import { dataUrlBytes } from "@/lib/hr/claim-attachments";
+import { canAssignTasks, grantCovers, holdsAnywhere, taskAccess, type HrOpsRole, type Scope } from "@/lib/hr-ops/access";
+import { HR_TASK_STATUSES, OPEN_STATUSES, allowedNextStatuses, checkTransition, isOpen, isOverdue, type HrTaskStatus } from "@/lib/hr-ops/task-machine";
+import { likelyDuplicates } from "@/lib/hr-ops/duplicates";
+import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
+import { explainFailure, getHrOpsContext, isHrOpsFlagOn, type HrOpsContext } from "@/lib/hr-ops/server/context";
+
+type Result<T> = { success: true; data: T } | { success: false; error: string };
+const ok = <T,>(data: T): Result<T> => ({ success: true, data });
+const no = (error: string): Result<never> => ({ success: false, error });
+
+const PRIORITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW"] as const;
+const TASK_PATHS = ["/hr-ops/tasks", "/hr-ops"];
+const revalidate = (id?: string) => {
+  for (const p of TASK_PATHS) revalidatePath(p);
+  if (id) revalidatePath(`/hr-ops/tasks/${id}`);
+};
+
+async function start(): Promise<Result<HrOpsContext>> {
+  const ctx = await getHrOpsContext();
+  if (!ctx) return no("Not signed in.");
+  if (!(await isHrOpsFlagOn("tasks"))) return no("HR tasks are switched off. Management can turn them on in HR-ops settings.");
+  await ensureHrOpsGuards(prisma);
+  return ok(ctx);
+}
+
+const TASK_SCOPE_SELECT = {
+  id: true, code: true, title: true, status: true, legalEntityId: true, departmentId: true, location: true,
+  assigneeEmployeeId: true, assignedById: true, currentDueAt: true, evidenceRequired: true, categoryId: true,
+  updatedAt: true,
+} as const;
+
+async function loadTaskFor(ctx: HrOpsContext, id: string) {
+  const t = await prisma.hrTask.findUnique({ where: { id }, select: TASK_SCOPE_SELECT });
+  if (!t) return null;
+  const access = taskAccess(ctx.viewer, t);
+  return access.canView ? { t, access } : null;
+}
+
+/** Users holding a role that covers this scope (for notifications). */
+async function usersHolding(roles: HrOpsRole[], scope: Scope): Promise<string[]> {
+  const grants = await prisma.hrOpsRoleGrant.findMany({
+    where: { role: { in: roles }, revokedAt: null, user: { isActive: true } },
+    select: { userId: true, role: true, legalEntityId: true, departmentId: true, location: true },
+  });
+  return Array.from(new Set(grants.filter((g) => grantCovers({ ...g, role: g.role as HrOpsRole }, scope)).map((g) => g.userId)));
+}
+
+async function employeeUserId(employeeId: string): Promise<string | null> {
+  const e = await prisma.employee.findUnique({ where: { id: employeeId }, select: { userId: true } });
+  return e?.userId ?? null;
+}
+
+/** In-app notification, title + link only. Sensitive detail never goes in the message. */
+async function tell(userIds: (string | null | undefined)[], title: string, taskId: string, type: "TASK_ASSIGNED" | "SYSTEM" = "SYSTEM") {
+  const ids = Array.from(new Set(userIds.filter((x): x is string => !!x)));
+  await Promise.all(
+    ids.map((userId) =>
+      notifyAwait({ userId, type, title, message: "Open the task to see the details.", actionUrl: `/hr-ops/tasks/${taskId}`, metadata: { hrTaskId: taskId } }),
+    ),
+  );
+}
+
+async function nextCode(tx: Prisma.TransactionClient): Promise<string> {
+  const rows = await tx.$queryRaw<{ n: bigint }[]>`SELECT nextval('hr_task_code_seq') AS n`;
+  return `HR-${String(Number(rows[0].n)).padStart(6, "0")}`;
+}
+
+// ------------------------------------------------------------
+// Reads
+// ------------------------------------------------------------
+export interface HrTaskRow {
+  id: string;
+  code: string;
+  title: string;
+  status: HrTaskStatus;
+  priority: (typeof PRIORITIES)[number];
+  category: string;
+  company: string;
+  assigneeName: string;
+  assigneeEmployeeId: string;
+  assignedByName: string;
+  originalDueAt: string;
+  currentDueAt: string;
+  extensionCount: number;
+  overdue: boolean;
+  latestUpdate: string | null;
+  verificationStatus: string;
+  completedAt: string | null;
+  updatedAt: string;
+}
+
+const fullName = (e: { firstName: string; lastName: string } | null | undefined) => (e ? `${e.firstName} ${e.lastName}`.trim() : "—");
+
+/** Every task the viewer may see (access decided per row), newest due first. */
+export async function listHrTasks(filter?: { status?: string; mine?: boolean; q?: string }): Promise<Result<{ rows: HrTaskRow[]; canAssign: boolean }>> {
+  const s = await start();
+  if (!s.success) return s;
+  const { viewer } = s.data;
+  const where: Prisma.HrTaskWhereInput = {};
+  if (filter?.status && (HR_TASK_STATUSES as readonly string[]).includes(filter.status)) where.status = filter.status as HrTaskStatus;
+  if (filter?.mine) where.assigneeEmployeeId = viewer.employeeId ?? "__none__";
+  if (filter?.q?.trim()) where.OR = [{ title: { contains: filter.q.trim(), mode: "insensitive" } }, { code: { contains: filter.q.trim(), mode: "insensitive" } }];
+  const rows = await prisma.hrTask.findMany({
+    where,
+    orderBy: [{ currentDueAt: "asc" }],
+    take: 1000,
+    include: {
+      category: { select: { name: true } },
+      legalEntity: { select: { name: true } },
+      assignee: { select: { firstName: true, lastName: true } },
+      assignedBy: { select: { name: true } },
+    },
+  });
+  const now = new Date();
+  const visible = rows.filter((t) => taskAccess(viewer, t).canView);
+  return ok({
+    canAssign: holdsAnywhere(viewer, ["CEO", "MANAGEMENT", "HR_HEAD"]),
+    rows: visible.map((t) => ({
+      id: t.id,
+      code: t.code,
+      title: t.title,
+      status: t.status as HrTaskStatus,
+      priority: t.priority,
+      category: t.category.name,
+      company: t.legalEntity.name,
+      assigneeName: fullName(t.assignee),
+      assigneeEmployeeId: t.assigneeEmployeeId,
+      assignedByName: t.assignedBy.name ?? "—",
+      originalDueAt: t.originalDueAt.toISOString(),
+      currentDueAt: t.currentDueAt.toISOString(),
+      extensionCount: t.extensionCount,
+      overdue: isOverdue({ status: t.status as HrTaskStatus, currentDueAt: t.currentDueAt }, now),
+      latestUpdate: t.latestUpdate,
+      verificationStatus: t.verificationStatus,
+      completedAt: t.completedAt?.toISOString() ?? null,
+      updatedAt: t.updatedAt.toISOString(),
+    })),
+  });
+}
+
+export async function getHrTask(id: string) {
+  const s = await start();
+  if (!s.success) return s;
+  const ctx = s.data;
+  const found = await loadTaskFor(ctx, id);
+  if (!found) return no("Task not found, or you don't have access to it.");
+  const t = await prisma.hrTask.findUniqueOrThrow({
+    where: { id },
+    include: {
+      category: { select: { name: true, autoVerify: true } },
+      legalEntity: { select: { name: true } },
+      assignee: { select: { firstName: true, lastName: true, userId: true } },
+      assignedBy: { select: { name: true } },
+      events: { orderBy: { createdAt: "asc" } },
+      attachments: { orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, mimeType: true, sizeBytes: true, createdAt: true, uploadedById: true } },
+      extensions: { orderBy: { createdAt: "asc" } },
+      exclusions: { orderBy: { createdAt: "asc" } },
+    },
+  });
+  const actorIds = Array.from(new Set([
+    ...t.events.map((e) => e.actorId),
+    ...t.extensions.flatMap((x) => [x.requestedById, x.decidedById]),
+    ...t.attachments.map((a) => a.uploadedById),
+    t.verifiedById,
+  ].filter((x): x is string => !!x)));
+  const names = new Map((await prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } })).map((u) => [u.id, u.name ?? "—"]));
+  const a = found.access;
+  const pendingExtension = t.extensions.find((x) => x.status === "PENDING") ?? null;
+  return ok({
+    id: t.id, code: t.code, title: t.title, description: t.description, status: t.status as HrTaskStatus, priority: t.priority,
+    category: t.category.name, autoVerify: t.category.autoVerify, company: t.legalEntity.name, location: t.location,
+    assigneeName: fullName(t.assignee), assigneeEmployeeId: t.assigneeEmployeeId, assignedByName: t.assignedBy.name ?? "—",
+    assignedAt: t.assignedAt.toISOString(), originalDueAt: t.originalDueAt.toISOString(), currentDueAt: t.currentDueAt.toISOString(),
+    extensionCount: t.extensionCount, estimatedMinutes: t.estimatedMinutes, latestUpdate: t.latestUpdate,
+    evidenceRequired: t.evidenceRequired, dependsOnText: t.dependsOnText, delayReason: t.delayReason,
+    acknowledgedAt: t.acknowledgedAt?.toISOString() ?? null, submittedAt: t.submittedAt?.toISOString() ?? null,
+    completedAt: t.completedAt?.toISOString() ?? null, verificationStatus: t.verificationStatus,
+    verifiedBy: t.verifiedById ? names.get(t.verifiedById) ?? "—" : null, verifiedAt: t.verifiedAt?.toISOString() ?? null,
+    managementComment: t.managementComment, cancelledReason: t.cancelledReason,
+    overdue: isOverdue({ status: t.status as HrTaskStatus, currentDueAt: t.currentDueAt }, new Date()),
+    events: t.events.map((e) => ({ id: e.id, kind: e.kind, fromStatus: e.fromStatus, toStatus: e.toStatus, field: e.field, oldValue: e.oldValue, newValue: e.newValue, note: e.note, actor: e.actorId ? names.get(e.actorId) ?? "—" : "System", source: e.source, at: e.createdAt.toISOString() })),
+    attachments: t.attachments.map((x) => ({ id: x.id, fileName: x.fileName, mimeType: x.mimeType, sizeBytes: x.sizeBytes, at: x.createdAt.toISOString(), by: names.get(x.uploadedById) ?? "—" })),
+    extensions: t.extensions.map((x) => ({ id: x.id, requestedDueAt: x.requestedDueAt.toISOString(), reason: x.reason, status: x.status, requestedBy: names.get(x.requestedById) ?? "—", decidedBy: x.decidedById ? names.get(x.decidedById) ?? "—" : null, decidedAt: x.decidedAt?.toISOString() ?? null, decisionNote: x.decisionNote, dueAt: x.dueAt.toISOString(), at: x.createdAt.toISOString() })),
+    // What this viewer may do — the server re-checks every one of these.
+    can: {
+      next: a.isAuditorOnly ? [] : allowedNextStatuses(t.status as HrTaskStatus, a.actor, { evidenceRequired: t.evidenceRequired, evidenceCount: t.attachments.length }),
+      update: a.actor.isAssignee && isOpen(t.status as HrTaskStatus),
+      addEvidence: a.actor.isAssignee && isOpen(t.status as HrTaskStatus),
+      requestExtension: a.actor.isAssignee && isOpen(t.status as HrTaskStatus) && t.status !== "SUBMITTED" && !pendingExtension,
+      decideExtension: a.actor.isManagement && !!pendingExtension && pendingExtension.requestedById !== ctx.userId,
+      reassign: a.actor.isManagement && isOpen(t.status as HrTaskStatus),
+      comment: a.actor.isManagement || a.actor.isVerifier,
+      readOnly: a.isAuditorOnly,
+    },
+    pendingExtensionId: pendingExtension?.id ?? null,
+  });
+}
+
+/** What the "new task" form needs: companies the viewer may assign in, categories, people. */
+export async function getHrTaskFormOptions() {
+  const s = await start();
+  if (!s.success) return s;
+  const { viewer } = s.data;
+  const [entities, categories, employees, departments] = await Promise.all([
+    prisma.legalEntity.findMany({ where: { isActive: true }, orderBy: [{ order: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    prisma.hrTaskCategory.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, evidenceRequired: true } }),
+    prisma.employee.findMany({
+      where: { deletedAt: null, status: { notIn: ["EXITED"] } },
+      orderBy: [{ firstName: "asc" }],
+      select: { id: true, firstName: true, lastName: true, empCode: true, userId: true, legalEntity: { select: { name: true } } },
+    }),
+    prisma.department.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
+  const assignable = entities.filter((e) => canAssignTasks(viewer, { legalEntityId: e.id }));
+  if (assignable.length === 0) return no("You can't assign HR tasks. Management grants this in HR-ops settings.");
+  return ok({
+    entities: assignable,
+    categories,
+    departments,
+    employees: employees.map((e) => ({ id: e.id, label: `${fullName(e)} · ${e.empCode}`, company: e.legalEntity.name, hasLogin: !!e.userId })),
+  });
+}
+
+// ------------------------------------------------------------
+// Create
+// ------------------------------------------------------------
+const CreateSchema = z.object({
+  title: z.string().trim().min(3, "Give the task a title.").max(200),
+  description: z.string().trim().max(5000).optional(),
+  categoryId: z.string().min(1, "Pick a category."),
+  legalEntityId: z.string().min(1, "Pick the company."),
+  departmentId: z.string().optional().nullable(),
+  location: z.string().trim().max(120).optional().nullable(),
+  assigneeEmployeeId: z.string().min(1, "Pick who does it."),
+  priority: z.enum(PRIORITIES),
+  dueAt: z.string().min(1, "Set the deadline."),
+  estimatedMinutes: z.number().int().min(1).max(60 * 24 * 30).optional().nullable(),
+  evidenceRequired: z.boolean().optional(),
+  dependsOnText: z.string().trim().max(300).optional().nullable(),
+  /** Create anyway after seeing the likely-duplicate warning. */
+  confirmDuplicate: z.boolean().optional(),
+});
+export type CreateHrTaskInput = z.input<typeof CreateSchema>;
+
+export async function createHrTask(input: CreateHrTaskInput): Promise<Result<{ id: string; code: string; assigneeNotified: boolean } | { duplicates: { id: string; code: string; title: string }[] }>> {
+  const s = await start();
+  if (!s.success) return s;
+  const ctx = s.data;
+  const parsed = CreateSchema.safeParse(input);
+  if (!parsed.success) return no(parsed.error.issues[0]?.message ?? "Check the form.");
+  const d = parsed.data;
+  const scope = { legalEntityId: d.legalEntityId, departmentId: d.departmentId ?? null, location: d.location ?? null };
+  if (!canAssignTasks(ctx.viewer, scope)) return no("You can't assign HR tasks for this company.");
+
+  const dueAt = new Date(d.dueAt);
+  if (Number.isNaN(dueAt.getTime())) return no("The deadline isn't a valid date and time.");
+  if (dueAt.getTime() <= Date.now() + 5 * 60_000) return no("The deadline must be in the future.");
+  const [category, assignee] = await Promise.all([
+    prisma.hrTaskCategory.findFirst({ where: { id: d.categoryId, isActive: true }, select: { id: true, evidenceRequired: true } }),
+    prisma.employee.findFirst({ where: { id: d.assigneeEmployeeId, deletedAt: null, status: { notIn: ["EXITED"] } }, select: { id: true, userId: true } }),
+  ]);
+  if (!category) return no("That category no longer exists.");
+  if (!assignee) return no("That person is not an active employee.");
+
+  if (!d.confirmDuplicate) {
+    const open = await prisma.hrTask.findMany({
+      where: { assigneeEmployeeId: assignee.id, status: { in: [...OPEN_STATUSES] } },
+      select: { id: true, code: true, title: true, assigneeEmployeeId: true, assignedAt: true, currentDueAt: true },
+    });
+    const dups = likelyDuplicates({ assigneeEmployeeId: assignee.id, title: d.title, startAt: new Date(), dueAt }, open);
+    if (dups.length) return ok({ duplicates: dups.map((x) => ({ id: x.id, code: x.code, title: x.title })) });
+  }
+
+  try {
+    const created = await prisma.$transaction(async (tx) => {
+      const code = await nextCode(tx);
+      const task = await tx.hrTask.create({
+        data: {
+          code, title: d.title, description: d.description || null, categoryId: category.id, legalEntityId: d.legalEntityId,
+          departmentId: d.departmentId || null, location: d.location || null, assignedById: ctx.userId, assigneeEmployeeId: assignee.id,
+          priority: d.priority, originalDueAt: dueAt, currentDueAt: dueAt, estimatedMinutes: d.estimatedMinutes ?? null,
+          evidenceRequired: d.evidenceRequired ?? category.evidenceRequired, dependsOnText: d.dependsOnText || null,
+        },
+        select: { id: true, code: true },
+      });
+      await tx.hrTaskEvent.create({ data: { taskId: task.id, kind: "CREATED", toStatus: "ASSIGNED", actorId: ctx.userId, note: d.confirmDuplicate ? "Created after a likely-duplicate warning" : null } });
+      return task;
+    });
+    await tell([assignee.userId], `New task assigned: ${created.code}`, created.id, "TASK_ASSIGNED");
+    revalidate(created.id);
+    return ok({ id: created.id, code: created.code, assigneeNotified: !!assignee.userId });
+  } catch (e) {
+    return no(await explainFailure(e, { actorId: ctx.userId, entityType: "HrTask", entityId: "new" }));
+  }
+}
+
+// ------------------------------------------------------------
+// Status changes
+// ------------------------------------------------------------
+export async function changeHrTaskStatus(id: string, input: { to: string; note?: string; expectedStatus?: string }): Promise<Result<{ status: HrTaskStatus }>> {
+  const s = await start();
+  if (!s.success) return s;
+  const ctx = s.data;
+  const found = await loadTaskFor(ctx, id);
+  if (!found) return no("Task not found, or you don't have access to it.");
+  const { t, access } = found;
+  if (access.isAuditorOnly) return no("Auditors can read tasks but not change them.");
+  if (!(HR_TASK_STATUSES as readonly string[]).includes(input.to)) return no("Unknown status.");
+  const from = t.status as HrTaskStatus;
+  if (input.expectedStatus && input.expectedStatus !== from) return no("This task changed since you opened it — refresh to see where it is now.");
+  const to = input.to as HrTaskStatus;
+  const evidenceCount = await prisma.hrTaskAttachment.count({ where: { taskId: id } });
+  const note = input.note?.trim() || null;
+  const check = checkTransition({ from, to, actor: access.actor, note, evidenceRequired: t.evidenceRequired, evidenceCount });
+  if (!check.ok) return no(check.error);
+
+  const now = new Date(); // replaced by the database clock in the guard trigger
+  const eff = check.effect;
+  const data: Prisma.HrTaskUpdateManyMutationInput = { status: eff.status };
+  if (eff.verificationStatus) data.verificationStatus = eff.verificationStatus;
+  for (const col of eff.stamp ?? []) (data as Record<string, unknown>)[col] = now;
+  for (const col of eff.clear ?? []) (data as Record<string, unknown>)[col] = null;
+  if (eff.noteField && note) (data as Record<string, unknown>)[eff.noteField] = note;
+  if (to === "COMPLETED" || (from === "SUBMITTED" && to === "REOPENED")) data.verifiedById = ctx.userId;
+  if (to === "AWAITING_INFO" || to === "BLOCKED") data.dependsOnText = note;
+  if (note && (to === "AWAITING_INFO" || to === "BLOCKED")) data.latestUpdate = note;
+
+  try {
+    const done = await prisma.$transaction(async (tx) => {
+      const upd = await tx.hrTask.updateMany({ where: { id, status: from }, data });
+      if (upd.count === 0) return false;
+      await tx.hrTaskEvent.create({ data: { taskId: id, kind: "STATUS", fromStatus: from, toStatus: to, note, actorId: ctx.userId } });
+      return true;
+    });
+    if (!done) return no("This task changed since you opened it — refresh to see where it is now.");
+  } catch (e) {
+    return no(await explainFailure(e, { actorId: ctx.userId, entityType: "HrTask", entityId: id }));
+  }
+
+  let final: HrTaskStatus = to;
+  // Auto-verify: low-risk categories complete themselves on submission (management controls the list).
+  if (to === "SUBMITTED") {
+    const cat = await prisma.hrTaskCategory.findUnique({ where: { id: t.categoryId }, select: { autoVerify: true } });
+    if (cat?.autoVerify) {
+      const sys = checkTransition({ from: "SUBMITTED", to: "COMPLETED", actor: { isAssignee: false, isAssigner: false, isManagement: false, isVerifier: false, isSystem: true }, evidenceRequired: false, evidenceCount });
+      if (sys.ok) {
+        await prisma.$transaction(async (tx) => {
+          const upd = await tx.hrTask.updateMany({ where: { id, status: "SUBMITTED" }, data: { status: "COMPLETED", verificationStatus: "AUTO_VERIFIED", completedAt: new Date(), verifiedAt: new Date() } });
+          if (upd.count) await tx.hrTaskEvent.create({ data: { taskId: id, kind: "STATUS", fromStatus: "SUBMITTED", toStatus: "COMPLETED", note: "Auto-verified (low-risk category)", source: "SYSTEM" } });
+        });
+        final = "COMPLETED";
+      }
+    }
+  }
+
+  // Who needs to know.
+  const assigneeUser = await employeeUserId(t.assigneeEmployeeId);
+  if (final === "SUBMITTED") {
+    const verifiers = (await usersHolding(["VERIFIER"], t)).filter((u) => u !== assigneeUser);
+    await tell(verifiers, `Task waiting for verification: ${t.code}`, id);
+  } else if (final === "REOPENED" || final === "CANCELLED" || final === "COMPLETED") {
+    if (assigneeUser !== ctx.userId) await tell([assigneeUser], `Task ${final === "REOPENED" ? "reopened" : final === "CANCELLED" ? "cancelled" : "completed"}: ${t.code}`, id);
+  }
+  revalidate(id);
+  return ok({ status: final });
+}
+
+// ------------------------------------------------------------
+// Progress update, evidence, comments
+// ------------------------------------------------------------
+export async function postHrTaskUpdate(id: string, text: string): Promise<Result<{ id: string }>> {
+  const s = await start();
+  if (!s.success) return s;
+  const ctx = s.data;
+  const found = await loadTaskFor(ctx, id);
+  if (!found) return no("Task not found, or you don't have access to it.");
+  if (!found.access.actor.isAssignee) return no("Only the person doing the task posts progress updates.");
+  if (!isOpen(found.t.status as HrTaskStatus)) return no("This task is closed.");
+  const note = text.trim();
+  if (note.length < 3) return no("Write the update.");
+  if (note.length > 2000) return no("Keep the update under 2,000 characters.");
+  try {
+    await prisma.$transaction([
+      prisma.hrTask.update({ where: { id }, data: { latestUpdate: note } }),
+      prisma.hrTaskEvent.create({ data: { taskId: id, kind: "UPDATE", note, actorId: ctx.userId } }),
+    ]);
+  } catch (e) {
+    return no(await explainFailure(e, { actorId: ctx.userId, entityType: "HrTask", entityId: id }));
+  }
+  revalidate(id);
+  return ok({ id });
+}
+
+export async function addHrTaskComment(id: string, text: string): Promise<Result<{ id: string }>> {
+  const s = await start();
+  if (!s.success) return s;
+  const ctx = s.data;
+  const found = await loadTaskFor(ctx, id);
+  if (!found) return no("Task not found, or you don't have access to it.");
+  if (!found.access.actor.isManagement && !found.access.actor.isVerifier) return no("Only management or the verifier comment here.");
+  if (found.t.status === "CANCELLED") return no("A cancelled task can't be commented on.");
+  const note = text.trim();
+  if (note.length < 2 || note.length > 2000) return no("Write a comment (up to 2,000 characters).");
+  try {
+    await prisma.$transaction([
+      prisma.hrTask.update({ where: { id }, data: { managementComment: note } }),
+      prisma.hrTaskEvent.create({ data: { taskId: id, kind: "COMMENT", note, actorId: ctx.userId } }),
+    ]);
+  } catch (e) {
+    return no(await explainFailure(e, { actorId: ctx.userId, entityType: "HrTask", entityId: id }));
+  }
+  await tell([await employeeUserId(found.t.assigneeEmployeeId)], `New comment on ${found.t.code}`, id);
+  revalidate(id);
+  return ok({ id });
+}
+
+const EVIDENCE_MIME = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+const EVIDENCE_MAX_ONE = 2_500_000;
+const EVIDENCE_MAX_CALL = 6_000_000;
+
+export async function addHrTaskEvidence(id: string, files: { fileName: string; mimeType: string; data: string }[]): Promise<Result<{ added: number }>> {
+  const s = await start();
+  if (!s.success) return s;
+  const ctx = s.data;
+  const found = await loadTaskFor(ctx, id);
+  if (!found) return no("Task not found, or you don't have access to it.");
+  if (!found.access.actor.isAssignee) return no("Only the person doing the task attaches evidence.");
+  if (!isOpen(found.t.status as HrTaskStatus) || found.t.status === "SUBMITTED") return no("Evidence can be added while the task is in progress.");
+  if (!files.length) return no("Choose a file.");
+  if (files.length > 5) return no("Attach up to 5 files at a time.");
+  let total = 0;
+  for (const f of files) {
+    const name = f.fileName?.trim() || "that file";
+    if (!EVIDENCE_MIME.includes(f.mimeType)) return no(`${name} is a ${f.mimeType || "unknown"} file. Attach a JPG, PNG, WEBP or PDF.`);
+    const bytes = dataUrlBytes(f.data);
+    if (bytes <= 0) return no(`${name} appears to be empty.`);
+    if (bytes > EVIDENCE_MAX_ONE) return no(`${name} is over 2.5MB — photograph it at a lower resolution or save it as a PDF.`);
+    total += bytes;
+  }
+  if (total > EVIDENCE_MAX_CALL) return no("These files are over 6MB together — attach them in two goes.");
+  try {
+    const stored = await Promise.all(files.map((f) => storeIncomingFile(f.data, { prefix: "hr-ops/evidence", ownerType: "HrTask", ownerId: id, createdById: ctx.userId })));
+    await prisma.$transaction([
+      ...files.map((f, i) =>
+        prisma.hrTaskAttachment.create({ data: { taskId: id, fileName: f.fileName.slice(0, 200), mimeType: f.mimeType, sizeBytes: dataUrlBytes(f.data), data: stored[i], uploadedById: ctx.userId } }),
+      ),
+      prisma.hrTaskEvent.create({ data: { taskId: id, kind: "EVIDENCE", note: files.map((f) => f.fileName).join(", ").slice(0, 1000), actorId: ctx.userId } }),
+    ]);
+  } catch (e) {
+    return no(await explainFailure(e, { actorId: ctx.userId, entityType: "HrTask", entityId: id }));
+  }
+  revalidate(id);
+  return ok({ added: files.length });
+}
+
+export async function getHrTaskAttachment(attachmentId: string): Promise<Result<{ fileName: string; mimeType: string; data: string }>> {
+  const s = await start();
+  if (!s.success) return s;
+  const ctx = s.data;
+  const att = await prisma.hrTaskAttachment.findUnique({ where: { id: attachmentId }, select: { taskId: true, fileName: true, mimeType: true, data: true } });
+  if (!att) return no("File not found.");
+  const found = await loadTaskFor(ctx, att.taskId);
+  if (!found) return no("File not found, or you don't have access to it.");
+  return ok({ fileName: att.fileName, mimeType: att.mimeType, data: await readFileValueAsDataUrl(att.data) });
+}
+
+// ------------------------------------------------------------
+// Deadlines: requests and decisions (spec 3.3)
+// ------------------------------------------------------------
+async function approvalDueHours(): Promise<number> {
+  const row = await prisma.hrOpsSetting.findUnique({ where: { key: "approval.dueHours" }, select: { value: true } });
+  const n = typeof row?.value === "number" ? row.value : Number((row?.value as { hours?: number } | null)?.hours);
+  return Number.isFinite(n) && n > 0 ? n : 24;
+}
+
+export async function requestHrTaskExtension(id: string, input: { newDueAt: string; reason: string }): Promise<Result<{ id: string }>> {
+  const s = await start();
+  if (!s.success) return s;
+  const ctx = s.data;
+  const found = await loadTaskFor(ctx, id);
+  if (!found) return no("Task not found, or you don't have access to it.");
+  const { t, access } = found;
+  if (!access.actor.isAssignee) return no("Only the person doing the task can ask for more time.");
+  if (!isOpen(t.status as HrTaskStatus) || t.status === "SUBMITTED") return no("This task can't be extended now.");
+  const reason = input.reason?.trim() ?? "";
+  if (reason.length < 10) return no("Explain why more time is needed (at least a sentence).");
+  const newDue = new Date(input.newDueAt);
+  if (Number.isNaN(newDue.getTime())) return no("Pick a valid new deadline.");
+  if (newDue.getTime() <= t.currentDueAt.getTime()) return no("The new deadline must be later than the current one.");
+  if (newDue.getTime() <= Date.now()) return no("The new deadline must be in the future.");
+  const pending = await prisma.hrTaskExtension.count({ where: { taskId: id, status: "PENDING" } });
+  if (pending) return no("A request for more time is already waiting for a decision.");
+  const dueAt = new Date(Date.now() + (await approvalDueHours()) * 3_600_000);
+  try {
+    const ext = await prisma.$transaction(async (tx) => {
+      const x = await tx.hrTaskExtension.create({ data: { taskId: id, requestedById: ctx.userId, requestedDueAt: newDue, reason, dueAt }, select: { id: true } });
+      await tx.hrTaskEvent.create({ data: { taskId: id, kind: "EXTENSION_REQUESTED", field: "currentDueAt", oldValue: t.currentDueAt.toISOString(), newValue: newDue.toISOString(), note: reason, actorId: ctx.userId } });
+      return x;
+    });
+    const mgmt = (await usersHolding(["MANAGEMENT", "CEO"], t)).filter((u) => u !== ctx.userId);
+    await tell(mgmt, `More time requested on ${t.code}`, id);
+    revalidate(id);
+    return ok({ id: ext.id });
+  } catch (e) {
+    return no(await explainFailure(e, { actorId: ctx.userId, entityType: "HrTask", entityId: id }));
+  }
+}
+
+export async function decideHrTaskExtension(extensionId: string, input: { approve: boolean; note?: string }): Promise<Result<{ id: string }>> {
+  const s = await start();
+  if (!s.success) return s;
+  const ctx = s.data;
+  const ext = await prisma.hrTaskExtension.findUnique({ where: { id: extensionId }, select: { id: true, taskId: true, status: true, requestedDueAt: true, requestedById: true } });
+  if (!ext) return no("Request not found.");
+  const found = await loadTaskFor(ctx, ext.taskId);
+  if (!found) return no("Request not found, or you don't have access to it.");
+  const { t, access } = found;
+  if (!access.actor.isManagement) return no("Only management decides deadline extensions.");
+  if (ext.requestedById === ctx.userId) return no("You can't decide your own request.");
+  if (ext.status !== "PENDING") return no("This request was already decided.");
+  const note = input.note?.trim() || null;
+  if (!input.approve && (!note || note.length < 3)) return no("Give the reason for rejecting.");
+  try {
+    const done = await prisma.$transaction(async (tx) => {
+      const upd = await tx.hrTaskExtension.updateMany({ where: { id: ext.id, status: "PENDING" }, data: { status: input.approve ? "APPROVED" : "REJECTED", decidedById: ctx.userId, decisionNote: note, decidedAt: new Date() } });
+      if (upd.count === 0) return false;
+      if (input.approve) {
+        const moved = await tx.hrTask.updateMany({
+          where: { id: t.id, currentDueAt: t.currentDueAt, status: { in: [...OPEN_STATUSES] } },
+          data: { currentDueAt: ext.requestedDueAt, extensionCount: { increment: 1 } },
+        });
+        if (moved.count === 0) throw new Error("TASK_MOVED");
+      }
+      await tx.hrTaskEvent.create({
+        data: { taskId: t.id, kind: "EXTENSION_DECIDED", field: "currentDueAt", oldValue: t.currentDueAt.toISOString(), newValue: input.approve ? ext.requestedDueAt.toISOString() : t.currentDueAt.toISOString(), note: `${input.approve ? "Approved" : "Rejected"}${note ? ` — ${note}` : ""}`, actorId: ctx.userId },
+      });
+      return true;
+    });
+    if (!done) return no("This request was already decided.");
+  } catch (e) {
+    if (e instanceof Error && e.message === "TASK_MOVED") return no("The task changed meanwhile — refresh and decide again.");
+    return no(await explainFailure(e, { actorId: ctx.userId, entityType: "HrTaskExtension", entityId: ext.id }));
+  }
+  await tell([ext.requestedById], `Deadline request ${input.approve ? "approved" : "rejected"}: ${t.code}`, t.id);
+  revalidate(t.id);
+  return ok({ id: ext.id });
+}
+
+// ------------------------------------------------------------
+// Reassign (management) — the history is kept.
+// ------------------------------------------------------------
+export async function reassignHrTask(id: string, input: { assigneeEmployeeId: string; reason: string }): Promise<Result<{ id: string }>> {
+  const s = await start();
+  if (!s.success) return s;
+  const ctx = s.data;
+  const found = await loadTaskFor(ctx, id);
+  if (!found) return no("Task not found, or you don't have access to it.");
+  const { t, access } = found;
+  if (!access.actor.isManagement) return no("Only management reassigns tasks.");
+  if (!isOpen(t.status as HrTaskStatus)) return no("Only an open task can be reassigned.");
+  const reason = input.reason?.trim() ?? "";
+  if (reason.length < 3) return no("Give the reason for reassigning.");
+  if (input.assigneeEmployeeId === t.assigneeEmployeeId) return no("That person already has the task.");
+  const next = await prisma.employee.findFirst({ where: { id: input.assigneeEmployeeId, deletedAt: null, status: { notIn: ["EXITED"] } }, select: { id: true, userId: true, firstName: true, lastName: true } });
+  if (!next) return no("That person is not an active employee.");
+  const prev = await prisma.employee.findUnique({ where: { id: t.assigneeEmployeeId }, select: { firstName: true, lastName: true, userId: true } });
+  try {
+    const done = await prisma.$transaction(async (tx) => {
+      const upd = await tx.hrTask.updateMany({ where: { id, assigneeEmployeeId: t.assigneeEmployeeId, status: t.status }, data: { assigneeEmployeeId: next.id } });
+      if (upd.count === 0) return false;
+      await tx.hrTaskEvent.create({ data: { taskId: id, kind: "REASSIGNED", field: "assignee", oldValue: fullName(prev), newValue: fullName(next), note: reason, actorId: ctx.userId } });
+      return true;
+    });
+    if (!done) return no("This task changed since you opened it — refresh to see where it is now.");
+  } catch (e) {
+    return no(await explainFailure(e, { actorId: ctx.userId, entityType: "HrTask", entityId: id }));
+  }
+  await tell([next.userId], `Task reassigned to you: ${t.code}`, id, "TASK_ASSIGNED");
+  await tell([prev?.userId], `Task reassigned to someone else: ${t.code}`, id);
+  revalidate(id);
+  return ok({ id });
+}
