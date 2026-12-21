@@ -103,7 +103,8 @@ export function paymentSteps(inv: CollectInvoiceInput, todayKey: string): Paymen
         break;
       }
     }
-    if (unpaid <= 1 && !paidKey) paidKey = madeKey; // settled with no payment row (an adjustment)
+    // Settled with no payment covering it (e.g. marked paid by an adjustment):
+    // owed nothing, but there is no real paid date, so it is left out of "paid on time".
     const stepKey = istDayKey(s.dueDate);
     const dueKey = stepKey < madeKey ? madeKey : stepKey;
     return {
@@ -175,7 +176,8 @@ export function onTimeOf(steps: readonly PaymentStep[], todayKey: string): OnTim
     const age = daysBetweenKeys(s.dueKey, todayKey);
     if (age < 1 || age > ON_TIME_DAYS) continue; // not due yet (today counts tomorrow), or too old
     if (s.unpaid > 0) unpaid++;
-    else if (s.paidKey && s.paidKey <= s.dueKey) onTime++;
+    else if (!s.paidKey) continue; // settled without a dated payment
+    else if (s.paidKey <= s.dueKey) onTime++;
     else late++;
   }
   const total = onTime + late + unpaid;

@@ -14,6 +14,8 @@ import { isVenueScopedRole } from "@/lib/roles";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
 import { getCrmHomeData } from "@/lib/crm-venue/home-data";
 import { CrmHome } from "@/components/crm-venue/crm-home";
+import { loadCollections } from "@/lib/finance/collections.server";
+import { CollectionsPanel } from "./_components/collections-panel";
 
 export const metadata: Metadata = { title: "Dashboard · Veloria Grand" };
 
@@ -28,6 +30,15 @@ export default async function DashboardPage() {
     const firstName = (crmSession?.user?.name ?? "").trim().split(/\s+/)[0] || "there";
     return <CrmHome data={data} firstName={firstName} />;
   }
+
+  // Collections (owner, 21 Dec 2026): management, Finance and the Head of
+  // Sales see everyone, a salesperson their own bookings, anyone else nothing
+  // (null). Started now so it runs alongside everything below; a failure only
+  // hides the panel.
+  const collectionsLoad = loadCollections(crmSession?.user).catch((e) => {
+    console.error("[COLLECTIONS_PANEL_ERROR]", e);
+    return null;
+  });
 
   const [fullData, session] = await Promise.all([getDashboardFullData(), auth()]);
 
@@ -114,8 +125,8 @@ export default async function DashboardPage() {
   // This month's sales target: the team's for a lead manager, their own for a
   // salesperson. The page must still open if it cannot be read.
   const viewerId = canOpenLeads ? session?.user?.id : undefined;
-  const [board, game] = viewerId
-    ? await Promise.all([
+  const targetsLoad = viewerId
+    ? Promise.all([
         loadTargetBoard({ id: viewerId, role }).catch((e) => {
           console.error("[TARGET_BOARD_ERROR]", e);
           return null;
@@ -125,12 +136,14 @@ export default async function DashboardPage() {
           return null;
         }),
       ])
-    : [null, null];
+    : Promise.resolve([null, null] as const);
+  const [[board, game], collections] = await Promise.all([targetsLoad, collectionsLoad]);
 
   return <FullDashboardView data={fullData} quickActions={quickActions} canOpenLeads={canOpenLeads} targets={
     <React.Fragment key="targets">
       {board && <TargetBoard board={board} />}
       {game && <SalesGame game={game} />}
+      {collections && <CollectionsPanel data={collections} canOpenPage={sessionAllows(session, "invoices:read")} />}
     </React.Fragment>
   } />;
 }

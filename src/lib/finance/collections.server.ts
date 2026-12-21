@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { hasPermission } from "@/lib/permissions";
+import { claimsAllow, type PermissionClaims } from "@/lib/permission-claims";
 import { invoiceVenueIds } from "@/lib/crm-venue/scope";
 import { loadSalesHead } from "@/lib/crm/sales-targets.server";
 import { istDayKey } from "@/lib/crm/ist-month";
@@ -31,12 +31,20 @@ export type CollectionsScope = { kind: "all" } | { kind: "own"; userId: string }
 
 const OWN_ROLES = new Set(["SALES_EXEC", "SALES_HEAD"]);
 
-export async function collectionsScopeFor(user: { id?: string | null; role?: string | null } | null | undefined): Promise<CollectionsScope> {
+export type CollectionsUser = (PermissionClaims & { id?: string | null; role?: string | null }) | null | undefined;
+
+/**
+ * Reads the session's own permission claims (role defaults plus per-person
+ * additions/removals), the same way middleware does. Nobody without
+ * invoices:read sees any collections.
+ */
+export async function collectionsScopeFor(user: CollectionsUser): Promise<CollectionsScope> {
   if (!user?.id || !user.role) return { kind: "none" };
-  if (hasPermission(user.role, "finance:read")) return { kind: "all" };
+  if (!claimsAllow(user.role, user, "invoices:read")) return { kind: "none" };
+  if (claimsAllow(user.role, user, "finance:read")) return { kind: "all" };
   const head = await loadSalesHead();
   if (head?.id === user.id) return { kind: "all" };
-  if (OWN_ROLES.has(user.role) && hasPermission(user.role, "invoices:read")) return { kind: "own", userId: user.id };
+  if (OWN_ROLES.has(user.role)) return { kind: "own", userId: user.id };
   return { kind: "none" };
 }
 
@@ -52,6 +60,16 @@ export interface CollectionsData {
   venues: (CollectionsGroupRow & { name: string })[];
   overdue: (PaymentStep & { ownerName: string | null; venueName: string | null })[];
   upcoming: (PaymentStep & { ownerName: string | null; venueName: string | null })[];
+  /** Everyone and every venue in this person's view, for the page's filters (ignores the filter). */
+  choices: { people: { id: string; name: string }[]; venues: { id: string; name: string }[] };
+  /** The filter that was applied (all-scope only; ignored for "own"). */
+  filter: CollectionsFilter;
+}
+
+/** Optional narrowing for the Collections page. Only applied when the scope is "all". */
+export interface CollectionsFilter {
+  ownerId?: string | null;
+  venueId?: string | null;
 }
 
 /** Every invoice's payment steps, with its salesperson and venue. */
@@ -112,17 +130,23 @@ export async function loadPaymentSteps(now: Date = new Date()): Promise<{ steps:
 
 /** The Collections panel and page. Null = this person sees nothing. */
 export async function loadCollections(
-  user: { id?: string | null; role?: string | null } | null | undefined,
+  user: CollectionsUser,
   now: Date = new Date(),
+  filter: CollectionsFilter = {},
 ): Promise<CollectionsData | null> {
   const scope = await collectionsScopeFor(user);
   if (scope.kind === "none") return null;
   const { steps: all, todayKey } = await loadPaymentSteps(now);
-  const steps = scope.kind === "own" ? all.filter((s) => s.ownerId === scope.userId) : all;
+  const scoped = scope.kind === "own" ? all.filter((s) => s.ownerId === scope.userId) : all;
+  const applied: CollectionsFilter = scope.kind === "all" ? { ownerId: filter.ownerId || null, venueId: filter.venueId || null } : {};
+  const steps =
+    applied.ownerId || applied.venueId
+      ? scoped.filter((s) => (!applied.ownerId || s.ownerId === applied.ownerId) && (!applied.venueId || s.venueId === applied.venueId))
+      : scoped;
 
   const month = istMonthWindow(now);
   const dayStart = new Date(Date.parse(`${todayKey}T00:00:00+05:30`));
-  const ownInvoices = scope.kind === "own" ? [...new Set(steps.map((s) => s.invoiceId))] : null;
+  const ownInvoices = scope.kind === "own" || steps !== scoped ? [...new Set(steps.map((s) => s.invoiceId))] : null;
   const paid = await prisma.payment.findMany({
     where: {
       status: "COMPLETED",
@@ -134,14 +158,14 @@ export async function loadCollections(
   const collectedMonth = Math.round(paid.reduce((n, p) => n + Number(p.amount), 0));
   const collectedToday = Math.round(paid.filter((p) => (p.paidAt ?? p.createdAt) >= dayStart).reduce((n, p) => n + Number(p.amount), 0));
 
-  const ownerIds = [...new Set(steps.flatMap((s) => (s.ownerId ? [s.ownerId] : [])))];
-  const venueIds = [...new Set(steps.flatMap((s) => (s.venueId ? [s.venueId] : [])))];
+  const ownerIds = [...new Set(scoped.flatMap((s) => (s.ownerId ? [s.ownerId] : [])))];
+  const venueIds = [...new Set(scoped.flatMap((s) => (s.venueId ? [s.venueId] : [])))];
   const [users, venues] = await Promise.all([
     ownerIds.length ? prisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, email: true } }) : [],
     venueIds.length ? prisma.venue.findMany({ where: { id: { in: venueIds } }, select: { id: true, name: true } }) : [],
   ]);
   const userName = new Map(users.map((u) => [u.id, u.name ?? u.email ?? "Unknown"]));
-  const venueName = new Map(venues.map((v) => [v.id, v.name]));
+  const venueName = new Map(venues.map((v) => [v.id, v.name.replace(/^Veloria Grand\s*[—-]\s*/, "")]));
   const named = (s: PaymentStep) => ({
     ...s,
     ownerName: s.ownerId ? (userName.get(s.ownerId) ?? null) : null,
@@ -158,5 +182,10 @@ export async function loadCollections(
     venues: groupCollections(steps, todayKey, (s) => s.venueId).map((r) => ({ ...r, name: r.key ? (venueName.get(r.key) ?? "Unknown") : "No venue" })),
     overdue: overdueSteps(steps).map(named),
     upcoming: upcomingSteps(steps).map(named),
+    choices: {
+      people: ownerIds.map((id) => ({ id, name: userName.get(id) ?? "Unknown" })).sort((a, b) => a.name.localeCompare(b.name)),
+      venues: venueIds.map((id) => ({ id, name: venueName.get(id) ?? "Unknown" })).sort((a, b) => a.name.localeCompare(b.name)),
+    },
+    filter: applied,
   };
 }

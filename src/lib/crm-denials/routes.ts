@@ -27,6 +27,7 @@ const DENIED_PREFIXES = [
   "/concierge", // customer-app inbox for every booking
   "/admin/draw", // Guest Draw register (every entrant's contact details)
   "/approvals", // company approval queue and history
+  "/collections", // money owed and collected across every venue and salesperson
   "/settings", // company configuration (personal pages allowed below)
 ] as const;
 

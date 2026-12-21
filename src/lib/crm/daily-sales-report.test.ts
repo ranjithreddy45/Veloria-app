@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  ageingLine,
   closeRate,
+  collectionsAttention,
+  collectionsLine,
   highlights,
   needsAttention,
   pace,
@@ -13,6 +16,7 @@ import {
   targetLine,
   waText,
   type DailySalesReport,
+  type ReportCollections,
 } from "./daily-sales-report";
 
 const report: DailySalesReport = {
@@ -115,3 +119,92 @@ describe("daily sales report", () => {
     expect(reportSubject(report)).toBe("Sales report Mon 21 Dec: 18% of December target");
   });
 });
+
+const collections: ReportCollections = {
+  collectedToday: 45_000,
+  collectedMonth: 1_820_000,
+  outstanding: 9_640_000,
+  overdue: 740_000,
+  overdueSteps: 19,
+  overdueAfterEvent: 120_000,
+  dueNext7: 310_000,
+  onTime: { pct: 62, onTime: 31, total: 50 },
+  ageing: [
+    { label: "1–7 days", amount: 150_000, count: 4 },
+    { label: "8–30 days", amount: 420_000, count: 10 },
+    { label: "31–60 days", amount: 170_000, count: 5 },
+    { label: "Over 60 days", amount: 0, count: 0 },
+  ],
+  people: [
+    { name: "Rishav Nahata", outstanding: 2_100_000, overdue: 190_000, overdueSteps: 3, dueNext30: 400_000, onTimePct: 80 },
+    { name: "Nayana", outstanding: 6_000_000, overdue: 550_000, overdueSteps: 16, dueNext30: 900_000, onTimePct: 45 },
+    { name: null, outstanding: 1_540_000, overdue: 0, overdueSteps: 0, dueNext30: 0, onTimePct: null },
+  ],
+};
+
+describe("daily sales report: collections", () => {
+  it("sums up money in and money owed in one line", () => {
+    expect(collectionsLine(collections)).toBe(
+      "Collected today ₹45,000 · this month ₹18.2 L · Still to collect ₹96.4 L · Overdue ₹7.4 L (19 payments, ₹1.2 L after the event) · Due this week ₹3.1 L · Paid on time 62%",
+    );
+    const clean = { ...collections, overdue: 0, overdueSteps: 0, overdueAfterEvent: 0, onTime: { pct: null, onTime: 0, total: 0 } };
+    expect(collectionsLine(clean)).toContain("Nothing overdue");
+    expect(collectionsLine(clean)).toContain("Paid on time: nothing fell due in the last 90 days");
+  });
+
+  it("splits overdue money by age", () => {
+    expect(ageingLine(collections)).toBe("Overdue by age: 1–7 days ₹1.5 L, 8–30 days ₹4.2 L, 31–60 days ₹1.7 L, Over 60 days ₹0");
+    expect(ageingLine({ ...collections, overdueSteps: 0 })).toBeNull();
+  });
+
+  it("names each salesperson with overdue money, most first, by first name", () => {
+    expect(collectionsAttention(collections)).toEqual([
+      "Nayana: ₹5.5 L overdue on 16 payments",
+      "Rishav: ₹1.9 L overdue on 3 payments",
+    ]);
+    expect(collectionsAttention({ ...collections, people: [{ ...collections.people[2], overdue: 10_000, overdueSteps: 1 }] })).toEqual([
+      "No salesperson: ₹10,000 overdue on 1 payment",
+    ]);
+  });
+
+  it("adds a Collections section between the people and the teams", () => {
+    const html = reportEmailHtml({ ...report, collections }, "https://app.example.com");
+    const at = (t: string) => html.indexOf(t);
+    expect(at(">Collections<")).toBeGreaterThan(at("Needs attention"));
+    expect(at(">Collections<")).toBeLessThan(at("Each team"));
+    expect(html).toContain("Collected today ₹45,000 · this month ₹18.2 L");
+    expect(html).toContain("Overdue by age: 1–7 days ₹1.5 L");
+    expect(html).toContain("Overdue payments to chase");
+    expect(html).toContain("Nayana: ₹5.5 L overdue on 16 payments");
+    expect(html).toContain("No salesperson");
+    for (const h of ["Salesperson", "Still to collect", "Overdue (payments)", "Due in 30 days", "Paid on time"]) expect(html).toContain(`>${h}<`);
+    // The existing attention list is unchanged: overdue money is not in it.
+    expect(needsAttention(report.people, 21).some((t) => t.includes("overdue on"))).toBe(false);
+  });
+
+  it("leaves the section out when collections could not be loaded", () => {
+    const html = reportEmailHtml(report, "https://app.example.com");
+    expect(html).not.toContain(">Collections<");
+    expect(html).not.toContain("Still to collect");
+    expect(html).toContain("Each team");
+  });
+
+  it("escapes salesperson names and carries no customer", () => {
+    const html = reportEmailHtml(
+      { ...report, collections: { ...collections, people: [{ ...collections.people[0], name: "<i>Y</i>" }] } },
+      "https://app.example.com",
+    );
+    expect(html).toContain("&lt;i&gt;Y&lt;/i&gt;");
+    expect(html).not.toContain("<i>Y</i>");
+    // The type has no place for a customer: a stray field is not printed either.
+    const leaky = { ...collections, people: [{ ...collections.people[0], customer: "Priya Sharma", phone: "9876543210" }] };
+    const out = reportEmailHtml({ ...report, collections: leaky }, "https://app.example.com");
+    expect(out).not.toContain("Priya");
+    expect(out).not.toContain("9876543210");
+  });
+
+  it("does not change the WhatsApp values", () => {
+    expect(reportWhatsAppParams({ ...report, collections })).toEqual(reportWhatsAppParams(report));
+  });
+});
+

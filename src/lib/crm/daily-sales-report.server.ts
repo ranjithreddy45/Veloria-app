@@ -14,6 +14,8 @@ import { targetPlan } from "@/lib/crm/target-plan";
 import { SALES_TEAMS, salesTeamLabel } from "@/lib/crm/sales-team";
 import { NO_OWNER } from "@/lib/crm/lead-queue-params";
 import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
+import { groupCollections, summarizeCollections } from "@/lib/finance/collections";
+import { loadPaymentSteps } from "@/lib/finance/collections.server";
 import {
   REPORT_HOUR_IST,
   REPORT_LAST_HOUR_IST,
@@ -21,6 +23,7 @@ import {
   reportSubject,
   reportWhatsAppParams,
   type DailySalesReport,
+  type ReportCollections,
   type ReportPerson,
   type ReportTeam,
   type ReportToday,
@@ -162,6 +165,12 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
   // ---- Each venue ---------------------------------------------------------
   const venues = await venueRows(leadsMonth, quotes, closes, advLead, isToday);
 
+  // ---- Collections (company-wide). A failure here must not stop the report.
+  const collections = await collectionsFor(now, monthStart, monthEnd, dayStart).catch((e) => {
+    console.error("[DAILY_SALES_REPORT] collections could not be loaded; sending without them", e);
+    return undefined;
+  });
+
   const fmtDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
   const fmtMonth = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", month: "long" });
   return {
@@ -183,6 +192,52 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     people,
     teams,
     venues,
+    ...(collections ? { collections } : {}),
+  };
+}
+
+/**
+ * Money in and money still owed, for the whole company: the same payment steps
+ * as the Collections panel (collections.server.ts), with no scope. Only amounts,
+ * counts and staff names leave this function; the steps' customer names do not.
+ */
+async function collectionsFor(now: Date, monthStart: Date, monthEnd: Date, dayStart: Date): Promise<ReportCollections> {
+  const [{ steps, todayKey }, paid] = await Promise.all([
+    loadPaymentSteps(now),
+    // Cash recorded this India month, by the date paid (else when it was recorded).
+    prisma.payment.findMany({
+      where: {
+        status: "COMPLETED",
+        OR: [{ paidAt: { gte: monthStart, lt: monthEnd } }, { paidAt: null, createdAt: { gte: monthStart, lt: monthEnd } }],
+      },
+      select: { amount: true, paidAt: true, createdAt: true },
+    }),
+  ]);
+  const summary = summarizeCollections(steps, todayKey);
+  const rows = groupCollections(steps, todayKey, (s) => s.ownerId);
+  const ownerIds = rows.flatMap((r) => (r.key ? [r.key] : []));
+  const users = ownerIds.length
+    ? await prisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, email: true } })
+    : [];
+  const nameOf = new Map(users.map((u) => [u.id, u.name ?? u.email ?? "Unknown"]));
+  return {
+    collectedToday: Math.round(paid.filter((p) => (p.paidAt ?? p.createdAt) >= dayStart).reduce((n, p) => n + Number(p.amount), 0)),
+    collectedMonth: Math.round(paid.reduce((n, p) => n + Number(p.amount), 0)),
+    outstanding: summary.outstanding,
+    overdue: summary.overdue,
+    overdueSteps: summary.overdueSteps,
+    overdueAfterEvent: summary.overdueAfterEvent,
+    dueNext7: summary.dueNext7,
+    onTime: { pct: summary.onTime.pct, onTime: summary.onTime.onTime, total: summary.onTime.total },
+    ageing: summary.ageing.map((a) => ({ label: a.label, amount: a.amount, count: a.count })),
+    people: rows.map((r) => ({
+      name: r.key ? (nameOf.get(r.key) ?? "Unknown") : null,
+      outstanding: r.outstanding,
+      overdue: r.overdue,
+      overdueSteps: r.overdueSteps,
+      dueNext30: r.dueNext30,
+      onTimePct: r.onTime.pct,
+    })),
   };
 }
 

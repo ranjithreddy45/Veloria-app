@@ -1363,6 +1363,7 @@ export const ROUTE_PERMISSIONS: { prefix: string; permission: Permission }[] = [
   { prefix: "/tasks", permission: "tasks:read" },
   { prefix: "/invoices", permission: "invoices:read" },
   { prefix: "/payments", permission: "payments:read" },
+  { prefix: "/collections", permission: "invoices:read" }, // who owes what and when; the page scopes rows itself (collections.server.ts)
   { prefix: "/finance", permission: "finance:read" },
   { prefix: "/beo", permission: "beo:read" },
   { prefix: "/kitchen", permission: "kitchen:read" },

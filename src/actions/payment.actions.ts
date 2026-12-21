@@ -25,6 +25,9 @@ import { razorpayKeyId, razorpayKeySecret, razorpayConfigured, razorpayWebhookSe
 import { resolvePublicPayAmount } from "@/lib/payments/public-pay-amount";
 import { postPaymentReceived } from "@/lib/finance/receivables";
 import { isCollectibleInvoice } from "@/lib/finance/issued-invoices";
+import { formatKey, parsePaidOn } from "@/lib/finance/paid-on";
+import { istDateKey } from "@/lib/home/ist";
+import { fyForDate, periodForDate } from "@/lib/finance/ledger";
 import { HOLD_FACTS_SELECT, isHoldLapsed } from "@/lib/holds/lapsed-hold";
 import {
   CANCELLED_BOOKING_CHECKOUT_ERROR,
@@ -243,6 +246,8 @@ export async function recordPayment(data: {
   transactionId?: string;
   notes?: string;
   receiptUrl?: string;
+  /** "Date paid", an India day as YYYY-MM-DD. Empty = now. See src/lib/finance/paid-on.ts. */
+  paidOn?: string;
 }) {
   try {
     const session = await auth();
@@ -258,6 +263,12 @@ export async function recordPayment(data: {
       return { success: false as const, error: "Amount must be positive" };
     }
 
+    // "Date paid": empty or today = now (unchanged); an earlier day = noon India
+    // time that day; never in the future, never before this month (3-day grace).
+    const paidOn = parsePaidOn(data.paidOn, new Date());
+    if (!paidOn.ok) return { success: false as const, error: paidOn.error };
+    const paidAt = paidOn.date;
+
     const invoice = await prisma.invoice.findUnique({
       where: { id: data.invoiceId },
       select: {
@@ -267,11 +278,20 @@ export async function recordPayment(data: {
         balanceDue: true,
         status: true,
         dueDate: true,
+        issueDate: true,
       },
     });
 
     if (!invoice) {
       return { success: false as const, error: "Invoice not found" };
+    }
+    // The ledger books the sale on the invoice's issue date; cash dated before
+    // it would be posted against the customer before they owed anything.
+    if (paidOn.backdated && istDateKey(paidAt) < istDateKey(invoice.issueDate)) {
+      return {
+        success: false as const,
+        error: `Date paid can't be before the invoice date (${formatKey(istDateKey(invoice.issueDate))}).`,
+      };
     }
     // CRM venue scope (payments:create is not a CRM permission today).
     if (!(await invoiceInScope(await venueScopeFor(session.user), invoice.id))) {
@@ -313,6 +333,24 @@ export async function recordPayment(data: {
       return { success: false as const, error: "Unsupported receipt — use an image, PDF or https link." };
     }
 
+    // The cash receipt is posted to the GL on the payment's date
+    // (postPaymentReceived uses paidAt). If Finance has closed that month, the
+    // posting would be refused after the payment is saved, leaving cash off the
+    // books, so refuse here instead. Only an earlier day can land in a closed month.
+    if (paidOn.backdated) {
+      const period = await prisma.finPeriod.findUnique({
+        where: { fy_period: { fy: fyForDate(paidAt), period: periodForDate(paidAt) } },
+        select: { status: true },
+      });
+      if (period && period.status !== "OPEN") {
+        const month = paidAt.toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+        return {
+          success: false as const,
+          error: `The accounts for ${month} are closed, so a payment can't be dated in that month. Pick a later date or ask Finance.`,
+        };
+      }
+    }
+
     // Atomic: allocate the receipt number from a gapless FinSequence counter,
     // create the payment, and CREDIT the invoice with a relative increment (not
     // an absolute write from a stale read), then re-read inside the same
@@ -333,7 +371,7 @@ export async function recordPayment(data: {
           notes: data.notes || null,
           receiptUrl: data.receiptUrl || null,
           receiptUploadedAt: data.receiptUrl ? new Date() : null,
-          paidAt: new Date(),
+          paidAt,
         },
       });
       const credited = await tx.invoice.update({
@@ -408,7 +446,8 @@ export async function recordPayment(data: {
             invoiceNumber: invoiceWithContact.invoiceNumber,
             paymentAmount: formatINR(data.amount),
             paymentMethod: data.method,
-            paymentDate: format(new Date(), "dd MMM yyyy"),
+            // The day the customer paid, on India's calendar.
+            paymentDate: paidAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }),
             remainingBalance: formatINR(Math.max(0, newBalanceDue)),
             isFullyPaid,
           }),

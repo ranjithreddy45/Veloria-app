@@ -51,6 +51,12 @@ describe("collections", () => {
     expect(paymentSteps(inv({ status: "REFUNDED" }), "2026-12-21")).toEqual([]);
   });
 
+  it("a step marked paid without a payment covering it owes nothing and is left out of paid on time", () => {
+    const s = paymentSteps(inv({ status: "PAID", paid: 100_000, payments: [{ amount: 30_000, at: ist("2026-11-01") }] }), "2026-12-21");
+    expect(s.map((x) => [x.unpaid, x.paidKey])).toEqual([[0, "2026-11-01"], [0, null], [0, null]]);
+    expect(onTimeOf(s, "2026-12-21")).toEqual({ onTime: 1, late: 0, unpaid: 0, total: 1, pct: 100 });
+  });
+
   it("an invoice with no plan is one step due on its due date", () => {
     const s = paymentSteps(inv({ installments: [], paid: 0, payments: [], dueDate: ist("2026-12-25") }), "2026-12-21");
     expect(s.map((x) => [x.step, x.unpaid, x.daysOverdue])).toEqual([["Full amount", 100_000, -4]]);
