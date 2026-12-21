@@ -54,7 +54,7 @@ describe("A2 (D125): nobody decides their own probation, nor someone above them"
   });
   it("the DB guard walks up from the decider (v7)", () => {
     const sql = HR_OPS_GUARD_SQL.join("\n");
-    expect(GUARDS_VERSION).toBe(7);
+    expect(GUARDS_VERSION).toBeGreaterThanOrEqual(7);
     expect(sql).toMatch(/WITH RECURSIVE up AS[\s\S]*"userId" = NEW\."decidedById"[\s\S]*up\."id" = NEW\."employeeId"/);
   });
 });
@@ -211,6 +211,7 @@ describe("module switch off: queued messages are skipped (D135)", () => {
     expect(deliveryModule("HrNewHireFeedbackAsk")).toBe("hire_reviews");
     expect(deliveryModule("HrScoreDispute")).toBe("scorecard");
     expect(deliveryModule("HrIntegrityFlag")).toBe("integrity");
+    expect(deliveryModule("HrReportRun")).toBe("reports");
     expect(deliveryModule("HrOpsDigest")).toBeNull();
   });
 });

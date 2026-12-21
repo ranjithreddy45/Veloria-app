@@ -10,6 +10,7 @@ import { DEFAULT_MIN_SAMPLE, NEW_HIRE_FEEDBACK_MILESTONES, isMilestone, type Mil
 import { INDICATOR_DEFAULTS, type IndicatorConfig, type IndicatorKey } from "../scorecard";
 import { isPeriodKey } from "../scorecard-io";
 import type { HrOpsRole } from "../access";
+import { ATTENTION_DEFAULTS, DASHBOARD_DEFAULTS, checkAttentionSettings, checkDashboardSettings, type AttentionSettings, type DashboardSettings } from "../dashboards";
 
 export const SETTING_KEYS = {
   eod: "eod.times",
@@ -23,6 +24,9 @@ export const SETTING_KEYS = {
   qohMinSample: "qoh.minSample",
   feedbackMilestones: "qoh.feedbackMilestones",
   reviewsStartedAt: "reviews.startedAt",
+  // Phase 6
+  dashboards: "dashboards.settings",
+  attention: "attention.settings",
 } as const;
 
 export const EOD_ROLES_DEFAULT: HrOpsRole[] = ["HR_HEAD", "HR_EXECUTIVE"];
@@ -92,4 +96,19 @@ export async function reviewsStartedAt(now: Date): Promise<Date> {
   await prisma.hrOpsSetting.upsert({ where: { key: SETTING_KEYS.reviewsStartedAt }, create: { key: SETTING_KEYS.reviewsStartedAt, value: now.toISOString() }, update: {} });
   const again = await value(SETTING_KEYS.reviewsStartedAt);
   return typeof again === "string" ? new Date(again) : now;
+}
+
+// ------------------------------------------------------------
+// Phase 6: dashboards and the attention panel
+// ------------------------------------------------------------
+/** Dashboard thresholds (fresh within, stuck after, repeated extensions); the defaults when missing or invalid. */
+export async function loadDashboardSettings(): Promise<DashboardSettings> {
+  const v = { ...DASHBOARD_DEFAULTS, ...((await value(SETTING_KEYS.dashboards)) as Partial<DashboardSettings> | null ?? {}) };
+  return checkDashboardSettings(v) ? DASHBOARD_DEFAULTS : v;
+}
+
+/** The attention panel's thresholds (spec 10.3); the defaults when missing or invalid. */
+export async function loadAttentionSettings(): Promise<AttentionSettings> {
+  const v = { ...ATTENTION_DEFAULTS, ...((await value(SETTING_KEYS.attention)) as Partial<AttentionSettings> | null ?? {}) };
+  return checkAttentionSettings(v) ? ATTENTION_DEFAULTS : v;
 }

@@ -23,6 +23,10 @@
 //    statutory notices and payroll corrections append-only; disputes, flags,
 //    reviews, filings, grievances, probation and exit types stamped by the
 //    DB and decided once — never by the person they concern.
+//  • Phase 6 (dashboards and reports): report runs and recruitment costs
+//    append-only (a cost is corrected by a reversing row of the opposite
+//    amount); a report schedule is never deleted (switch it off), its report
+//    and creator never change.
 //
 // `prisma db push` cannot create triggers, so this runs idempotently: from
 // prisma/bootstrap.ts and, because production deploys do not run bootstrap,
@@ -36,7 +40,7 @@ import type { PrismaClient } from "@prisma/client";
 
 export const GUARD_PREFIX = "HROPS_GUARD";
 /** Bump when HR_OPS_GUARD_SQL changes, so running processes reinstall once. */
-export const GUARDS_VERSION = 7;
+export const GUARDS_VERSION = 8;
 const VERSION_KEY = "db.guardsVersion";
 const LOCK_KEY = 726_100_001; // pg advisory lock id for installing the guards
 
@@ -52,6 +56,8 @@ export const P5_GUARDED_TABLES = [
   "HrScorecardVersion", "HrScorecardSnapshot", "HrScoreDispute", "HrIntegrityFlag", "HrHireReview", "HrHireReviewAppendix", "HrNewHireFeedback", "HrHireLink",
   "HrEmployeeProbation", "HrExitDetail", "HrStatutoryFiling", "HrStatutoryNotice", "HrPayrollCorrection", "HrGrievance",
 ];
+/** Phase 6's new tables (HrSavedView is the owner's own and is not guarded). */
+export const P6_GUARDED_TABLES = ["HrReportSchedule", "HrReportRun", "HrRecruitmentCost"];
 /** Append-only (insert, never update or delete; createdAt from the DB). */
 const P5_APPEND_ONLY = ["HrScorecardVersion", "HrScorecardSnapshot", "HrHireReviewAppendix", "HrStatutoryNotice", "HrPayrollCorrection", "HrNewHireFeedback", "HrHireLink"];
 
@@ -719,6 +725,34 @@ ${confirmationSql("recordedById")}
      RETURN NEW;
    END $f$ LANGUAGE plpgsql`,
 
+  // Phase 6: a schedule is switched off, never deleted; what it reports and who made it never change.
+  `CREATE OR REPLACE FUNCTION hr_report_schedule_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: report schedules are never deleted — switch one off instead'; END IF;
+     IF TG_OP = 'INSERT' THEN NEW."createdAt" := ${NOW}; RETURN NEW; END IF;
+     IF NEW."reportKey" IS DISTINCT FROM OLD."reportKey" OR NEW."createdById" IS DISTINCT FROM OLD."createdById" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a schedule''s report and creator never change';
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  // Phase 6: a recruitment cost is corrected by a reversing row of exactly the opposite amount, once.
+  `CREATE OR REPLACE FUNCTION hr_recruitment_cost_guard() RETURNS trigger AS $f$
+   DECLARE orig RECORD;
+   BEGIN
+     IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION '${GUARD_PREFIX}: % is append-only — % refused', TG_TABLE_NAME, TG_OP; END IF;
+     NEW."createdAt" := ${NOW};
+     IF NEW."reversesId" IS NULL THEN
+       IF NEW."amount" <= 0 THEN RAISE EXCEPTION '${GUARD_PREFIX}: a recruitment cost is above zero'; END IF;
+       RETURN NEW;
+     END IF;
+     SELECT * INTO orig FROM "HrRecruitmentCost" WHERE "id" = NEW."reversesId";
+     IF NOT FOUND OR orig."reversesId" IS NOT NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: a reversal reverses an original cost'; END IF;
+     IF NEW."amount" <> -orig."amount" OR NEW."legalEntityId" <> orig."legalEntityId" THEN RAISE EXCEPTION '${GUARD_PREFIX}: a reversal is the opposite amount in the same company'; END IF;
+     IF EXISTS (SELECT 1 FROM "HrRecruitmentCost" WHERE "reversesId" = NEW."reversesId") THEN RAISE EXCEPTION '${GUARD_PREFIX}: a cost is reversed once'; END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
   // Triggers (CREATE OR REPLACE TRIGGER needs Postgres 14+; production runs 17, CI 16).
   `CREATE OR REPLACE TRIGGER hr_task_event_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrTaskEvent" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
   `CREATE OR REPLACE TRIGGER hr_audit_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrOpsAuditEvent" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
@@ -754,7 +788,11 @@ ${confirmationSql("recordedById")}
   `CREATE OR REPLACE TRIGGER hr_exit_detail_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrExitDetail" FOR EACH ROW EXECUTE FUNCTION hr_exit_detail_guard()`,
   `CREATE OR REPLACE TRIGGER hr_statutory_filing_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrStatutoryFiling" FOR EACH ROW EXECUTE FUNCTION hr_statutory_filing_guard()`,
   `CREATE OR REPLACE TRIGGER hr_grievance_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrGrievance" FOR EACH ROW EXECUTE FUNCTION hr_grievance_guard()`,
-  ...[...HR_OPS_GUARDED_TABLES, ...REC_GUARDED_TABLES, ...P5_GUARDED_TABLES].map(
+  // Phase 6: dashboards and reports.
+  `CREATE OR REPLACE TRIGGER hr_report_schedule_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrReportSchedule" FOR EACH ROW EXECUTE FUNCTION hr_report_schedule_guard()`,
+  `CREATE OR REPLACE TRIGGER hr_p6_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrReportRun" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
+  `CREATE OR REPLACE TRIGGER hr_recruitment_cost_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrRecruitmentCost" FOR EACH ROW EXECUTE FUNCTION hr_recruitment_cost_guard()`,
+  ...[...HR_OPS_GUARDED_TABLES, ...REC_GUARDED_TABLES, ...P5_GUARDED_TABLES, ...P6_GUARDED_TABLES].map(
     (t) => `CREATE OR REPLACE TRIGGER hr_ops_no_truncate BEFORE TRUNCATE ON "${t}" FOR EACH STATEMENT EXECUTE FUNCTION hr_ops_no_truncate()`,
   ),
 ];

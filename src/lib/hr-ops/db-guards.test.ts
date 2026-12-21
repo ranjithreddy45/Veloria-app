@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GUARDS_VERSION, HR_OPS_GUARD_SQL, P5_GUARDED_TABLES, REC_GUARDED_TABLES, guardMessage, isGuardError } from "./db-guards";
+import { GUARDS_VERSION, HR_OPS_GUARD_SQL, P5_GUARDED_TABLES, P6_GUARDED_TABLES, REC_GUARDED_TABLES, guardMessage, isGuardError } from "./db-guards";
 
 describe("db guards", () => {
   it("pulls the guard's sentence out of Prisma's error wrapper", () => {
@@ -42,7 +42,7 @@ describe("db guards", () => {
     expect(sql).toMatch(/this clock was closed with its requisition/);
   });
   it("phase 5 (version 6): guards every new table; snapshots append-only; decisions once, never by the person concerned", () => {
-    expect(GUARDS_VERSION).toBe(7);
+    expect(GUARDS_VERSION).toBeGreaterThanOrEqual(7);
     const sql = HR_OPS_GUARD_SQL.join("\n");
     for (const t of P5_GUARDED_TABLES) {
       expect(sql).toContain(`ON "${t}" FOR EACH ROW`);
@@ -56,6 +56,20 @@ describe("db guards", () => {
     expect(sql).toMatch(/a submitted review is locked/);
     expect(sql).toMatch(/marked filed only with proof/);
     expect(sql).toMatch(/a grievance never changes what was raised/);
+    expect(sql).not.toMatch(/\bDROP\b|\bDELETE FROM\b/);
+  });
+  it("phase 6 (version 8): report runs and recruitment costs append-only; schedules never deleted", () => {
+    expect(GUARDS_VERSION).toBe(8);
+    const sql = HR_OPS_GUARD_SQL.join("\n");
+    for (const t of P6_GUARDED_TABLES) {
+      expect(sql).toContain(`ON "${t}" FOR EACH ROW`);
+      expect(sql).toContain(`BEFORE TRUNCATE ON "${t}"`);
+    }
+    expect(sql).toMatch(/ON "HrReportRun" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only/);
+    expect(sql).toMatch(/report schedules are never deleted/);
+    expect(sql).toMatch(/a reversal is the opposite amount in the same company/);
+    expect(sql).toMatch(/a cost is reversed once/);
+    expect(sql).not.toContain(`"HrSavedView"`);
     expect(sql).not.toMatch(/\bDROP\b|\bDELETE FROM\b/);
   });
 });

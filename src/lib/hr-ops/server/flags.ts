@@ -15,6 +15,8 @@ export const HR_OPS_FLAGS = {
   hire_reviews: "hire_reviews",
   scorecard: "scorecard",
   integrity: "integrity",
+  dashboards: "dashboards",
+  reports: "reports",
 } as const;
 export type HrOpsFlagKey = (typeof HR_OPS_FLAGS)[keyof typeof HR_OPS_FLAGS];
 
@@ -27,6 +29,8 @@ export const HR_OPS_FLAG_LABEL: Record<HrOpsFlagKey, string> = {
   hire_reviews: "New-employee reviews at day 7, 15, 30, 60, 90 and 180, and the new employee's own feedback",
   scorecard: "The monthly HR scorecard (13 KPIs), disputes and explanations. Scores never trigger pay or disciplinary action",
   integrity: "Integrity checks: neutral flags for management review (duplicates, bulk changes, repeated extensions and more)",
+  dashboards: "Dashboards: HR home, recruitment, Management Attention Required and individual views; every number opens its records",
+  reports: "Reports: the eleven HR reports with CSV download, and their scheduled delivery (a title and a link only)",
 };
 
 export async function isHrOpsFlagOn(key: HrOpsFlagKey): Promise<boolean> {

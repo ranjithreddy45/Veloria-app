@@ -67,6 +67,42 @@ export async function openRecord(viewer: Viewer, type: string, rawId: string): P
       const ok = viewer.employeeId === l.employeeId || viewer.managedEmployeeIds.has(l.employeeId) || holds(viewer, ["CEO", "MANAGEMENT", "HR_HEAD", "AUDITOR"], { legalEntityId: l.employee.legalEntityId });
       return ok ? { kind: "leave", from: l.startDate, to: l.endDate, days: l.days, status: l.status } : { kind: "none" };
     }
+    // Phase 6 drill-downs: each opens the page that shows the record, which does its own access check.
+    case "RecDelayFlag": {
+      const f = await prisma.recDelayFlag.findUnique({ where: { id }, select: { requisitionId: true } });
+      return f ? { kind: "redirect", href: `/hr-ops/recruitment/${f.requisitionId}` } : { kind: "none" };
+    }
+    case "RecApplication": {
+      const a = await prisma.recApplication.findUnique({ where: { id }, select: { candidateId: true } });
+      return a ? { kind: "redirect", href: `/recruitment/candidates/${a.candidateId}` } : { kind: "none" };
+    }
+    case "RecInterview": {
+      const i = await prisma.recInterview.findUnique({ where: { id }, select: { candidateId: true } });
+      return i ? { kind: "redirect", href: `/recruitment/candidates/${i.candidateId}` } : { kind: "none" };
+    }
+    case "RecApproval": {
+      const a = await prisma.recApproval.findUnique({ where: { id }, select: { requisitionId: true, candidateId: true } });
+      return a ? { kind: "redirect", href: a.requisitionId ? `/hr-ops/recruitment/${a.requisitionId}` : `/recruitment/candidates/${a.candidateId}` } : { kind: "none" };
+    }
+    case "RecConflict": {
+      const c = await prisma.recConflict.findUnique({ where: { id }, select: { candidateId: true } });
+      return c ? { kind: "redirect", href: `/recruitment/candidates/${c.candidateId}` } : { kind: "none" };
+    }
+    case "HrScorecardSnapshot": {
+      const s = await prisma.hrScorecardSnapshot.findUnique({ where: { id }, select: { subjectEmployeeId: true, periodKey: true } });
+      return s ? { kind: "redirect", href: `/hr-ops/scorecard?employee=${s.subjectEmployeeId}&month=${s.periodKey}&snapshot=${id}` } : { kind: "none" };
+    }
+    case "HrExitDetail": {
+      const x = await prisma.hrExitDetail.findUnique({ where: { id }, select: { journeyId: true } });
+      return x ? { kind: "redirect", href: `/people/lifecycle/${x.journeyId}` } : { kind: "none" };
+    }
+    case "HrEmployeeProbation":
+    case "HrNewHireFeedback": {
+      const r = type === "HrEmployeeProbation"
+        ? await prisma.hrEmployeeProbation.findUnique({ where: { id }, select: { employeeId: true } })
+        : await prisma.hrNewHireFeedback.findUnique({ where: { id }, select: { employeeId: true } });
+      return r ? { kind: "redirect", href: `/hr-ops/reviews?employee=${r.employeeId}` } : { kind: "none" };
+    }
     default:
       return { kind: "none" };
   }

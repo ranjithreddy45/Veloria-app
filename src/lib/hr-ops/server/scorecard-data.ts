@@ -123,7 +123,7 @@ async function leaveExclusions(employeeId: string, from: Date, to: Date): Promis
 const overlapping = (ex: TimeExclusion[], from: Date, to: Date | null) => ex.filter((e) => e.start < (to ?? new Date(8.64e15)) && (e.end ?? new Date(8.64e15)) > from);
 
 /** Same rule as the required-documents checklist: a title or category that contains the name, or the other way round. */
-function docMatches(reqName: string, d: { title: string; categoryName: string | null }): boolean {
+export function docMatches(reqName: string, d: { title: string; categoryName: string | null }): boolean {
   const needle = reqName.trim().toLowerCase();
   if (!needle) return false;
   const title = d.title.toLowerCase();

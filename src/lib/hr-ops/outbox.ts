@@ -62,7 +62,7 @@ export function deliveryKey(p: { entityType: string; entityId: string; ruleKey: 
 }
 
 /** The module switches a queued message can belong to (server/flags.ts keys). */
-export type DeliveryModule = "tasks" | "checklists" | "eod" | "recruitment" | "hire_reviews" | "scorecard" | "integrity";
+export type DeliveryModule = "tasks" | "checklists" | "eod" | "recruitment" | "hire_reviews" | "scorecard" | "integrity" | "reports";
 
 /**
  * Which module a queued message belongs to, from what it is about. A message
@@ -77,5 +77,6 @@ export function deliveryModule(entityType: string): DeliveryModule | null {
   if (entityType === "HrHireReview" || entityType.startsWith("HrNewHireFeedback")) return "hire_reviews";
   if (entityType === "HrScorecardSnapshot" || entityType === "HrScoreDispute") return "scorecard";
   if (entityType === "HrIntegrityFlag") return "integrity";
+  if (entityType === "HrReportRun") return "reports";
   return null;
 }

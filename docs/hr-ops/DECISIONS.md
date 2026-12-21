@@ -605,3 +605,146 @@ The subject's own employee record is left out of hire links, the day-90 facts (K
 
 ### D135. A switched-off module's queued messages are skipped (addendum)
 The drain maps each message to its module from what it is about (`outbox.ts:deliveryModule`). If that module's switch is off, the message is marked `SKIPPED` ("The … switch is off") and kept, not deleted. Digests belong to no single module and are unaffected.
+
+## Phase 6: dashboards and reports (21 Dec 2026)
+
+Spec 10 and 11, AC 13 and AC 17. Behind the `dashboards` and `reports` switches, both off by default. One metric registry (`src/lib/hr-ops/dashboards.ts`) computes every number from facts the viewer may see; each number carries the ids of the records it counted, so the same list opens from a dashboard tile, a drill-down page, a report row and a CSV.
+
+### D136. "Completed" counts by completion date
+Dashboard "completed" and "completed on time" count by the date the task was completed. The scorecard indicator counts by the month the deadline falls in (D83). Both show their definition.
+
+### D137. Point-in-time and flow figures
+- Point-in-time figures describe the records as of the moment the page loads and have no previous-period figure: pending, overdue, due today, awaiting approval, without updates, blocked, CRM compliance, open positions, days open, overdue positions, stuck, decisions overdue, activity today.
+- Flow figures compare with the previous period of the same kind.
+- All tiles on one page use one "as of", so they agree.
+
+### D138. Daily checklist completion
+Daily items done on time (auto-done counts) ÷ daily items whose deadline has passed in the period. Items not yet due are listed as "not yet due" and not counted.
+
+### D139. "Without updates"
+Uses the D104 freshness rule: 3 working days on the person's calendar. The attention rule for Critical and High tasks uses 1 working day.
+
+### D140. The recruitment funnel
+Counts distinct applications, by the date an application first reached the stage. "Sourced" counts distinct candidates added. Pool moves and edits never count.
+
+### D141. Interviews
+Scheduled = interviews booked in the period, whatever their later status. Conducted = interview-held events. No-shows = applications exited as No-show.
+
+### D142. Time to hire
+Calendar days from the requisition's clock start (approval) to Joined, per joiner. Joiners with no requisition are listed apart and not averaged.
+
+### D143. Cost per hire
+- Recruitment costs recorded in the period ÷ joiners in the period. With no joiners there is no value (not 0).
+- Costs come from the new `HrRecruitmentCost` record, never from salaries or offer amounts.
+- Only CEO, Management, HR Head and Auditor see it (owner question 43).
+
+### D144. Stuck candidates
+A candidate is "stuck" after 7 calendar days in one pre-join stage (setting `dashboards.settings.stuckAfterDays`).
+
+### D145. Headcount
+Derived from joining and exit dates at 00:00 IST on the period boundaries, not from today's status, so a past period can be recomputed and periods compare.
+
+### D146. An exit with no type
+Counts as a resignation (D92) and is shown as "type not recorded".
+
+### D147. Who sees the attention panel
+CEO and Management; Auditors read it without actions. The HR Head sees their own work on the dashboards but not the panel, which mostly concerns HR's own work (owner question 41).
+
+### D148. One item per record, ranked
+One attention item per record. The first rule in the spec 10.3 order wins; the others are listed on the item. Ranking: impact, then age, then rule order, then id. Performance items are never merged.
+
+### D149. Attention thresholds
+Defaults (`ATTENTION_DEFAULTS`, editable by management on the attention page, audited; owner question 45):
+- Critical overdue: Critical priority past its deadline, or any priority overdue by the CEO escalation step, 3 working days.
+- High priority with no update: 1 working day.
+- Repeatedly postponed: 2 approved extensions (High from 4).
+- Missing end-of-day reports and incomplete checklists: 7-day look-back.
+- Attendance corrections waiting: 24 hours.
+- Declining recruitment quality: 10 points, at least 5 hires on each side.
+- Scorecard deterioration: 10 points.
+
+### D150. Grievances, POSH, conflicts and own scores
+- Grievance items show a code only (`G-` and the last six characters of the id), never the summary.
+- POSH and restricted items go only to POSH committee members.
+- An item is never shown to the person it is about, filtered in the loader and again in the pure layer.
+- A conflict item is never shown to the matched person.
+- A viewer's own scorecard never appears in their panel.
+
+### D151. Candidate lists need a company-wide hiring grant
+A department head sees hiring counts for their department but cannot open the candidate list (D75). The drill-down says "Counts only for your role".
+
+### D152. "Repeated process exceptions"
+The spec's "Repeated process violations" report is titled "Repeated process exceptions". Spec 9 requires neutral wording, and `isNeutral` rejects "violat*".
+
+### D153. Excel and PDF
+CSV in UTF-8 with a BOM and CRLF, which Excel opens directly. Text cells that would run as formulas get a leading apostrophe; numbers stay numbers. Print uses the browser's print (save as PDF). No new dependency (owner question 42).
+
+### D154. Deliveries are a title and a link
+A scheduled delivery carries the report's title and a link only. The link builds the report for whoever opens it, with their permissions at that moment, so a message never shows more than the reader may see.
+
+### D155. Default schedules
+Seeded once, when the first tick with `reports` on finds no schedule (owner question 44):
+- Daily HR activity, 19:45 working days, to CEO and Management: on.
+- Daily pending and overdue, 10:15 working days, to HR Head and Management: on.
+- Weekly HR performance, Monday 11:00, to CEO, Management, HR Head: on.
+- Weekly recruitment, Monday 11:00, to HR Head, Recruiter, Management: on.
+- Monthly HR management, the 3rd at 11:00, to CEO and Management: on.
+- The six other monthly reports, the 3rd at 11:00: off until management switches them on.
+
+Daily reports skip non-working days. Weekly and monthly runs move forward to the next working day, never earlier.
+
+Seeding adds only missing reports, never overwrites an edited schedule, and takes a database lock, so a page view and a tick at once never seed twice (schedules are never deleted, so a duplicate would deliver twice for good).
+
+### D156. Which period a run covers
+A daily report covers the run's own day. Weekly and monthly reports cover the last complete ISO week or calendar month.
+
+### D157. Report-only figures share the registry
+People, repeated-exception and flag figures live in the same metric registry, so a number means the same on a dashboard and in a report (spec 10.5).
+
+### D158. The run log stores values and ids
+`HrReportRun.digest` stores the "as of" and, per figure, its value and sorted record ids (`type:id`), not rendered rows with names. AC 13 can be re-checked later by rebuilding from the same "as of", without a second copy of personal detail.
+
+### D159. Declining recruitment quality
+Compares the last 3 calendar months of day-90 dates (including the current month) with the 3 before, and needs at least 5 hires in each.
+
+### D160. Custom ranges
+The previous period of a custom range is the same number of days immediately before it. A custom range is at most 400 days.
+
+### D161. Scorecard KPIs in monthly reports
+Monthly reports show the scorecard's KPI parts from the engine (`scoreScorecard`) for the first HR Head subject covering the viewer's companies. KPI 12 (grievance and discipline) is shown only to CEO, Management and HR Head.
+
+### D162. No backfill
+A run more than 24 hours late is skipped and shows as missing in the run history. Management can save a run by hand from the report page.
+
+### D163. Attention actions open the record's own page
+"Approve", "Reassign", "Comment" and "Escalate" on an attention item link to the record's page (task, approvals centre, requisition, candidate), where the existing server-checked actions are. Phase 6 adds no new write path to Phase 1–5 records.
+
+### D164. Scheduled runs are built for a system viewer
+Each scheduled run is built for `system:hr-reports` with a CEO grant scoped to the schedule's company (all companies when it has none), so the stored digest is what that company's management would see. Recipients are the live holders of the schedule's roles for that company (not department- or location-scoped) plus named active users.
+
+### D165. A run that does not reconcile sends nothing
+A scheduled run whose report fails `reconcileReport` is stored as `FAILED` with its errors, sends nothing, and alerts admins through `reportSystemFailure`. Two ticks at once store one run (`@@unique([scheduleId, rangeKind, rangeKey])`) and one delivery per recipient and channel (the outbox dedupe key).
+
+### D166. In-app first; email only by choice
+Seeded schedules deliver in the app only until owner question 47 is answered. When management adds email, it goes through the outbox like Phases 2–3: logged (`SANDBOXED`) outside production, and live only with `HR_OPS_OUTBOUND_LIVE=1` and the `outbound` switch. Report deliveries belong to the `reports` module, so switching it off skips them (D135).
+
+### D167. "Decisions overdue" leaves out grievances and conflicts
+Grievance confirmations and conflict reviews are not counted in "Decisions overdue", so they never reach the person concerned or the matched person through it. They have their own attention rules (D150).
+
+### D168. Stuck candidates only on running requisitions
+"Stuck" applications are loaded only for requisitions that are still running; a closed or cancelled position has nobody to move them.
+
+### D169. Filters live in the address
+The default period is the current month. The filter (period, company, department, location, person, priority) lives in the address as ids only, never a name, so every view can be bookmarked and every drill-down carries the same filter. A person's saved views (`HrSavedView`) are theirs alone, checked before saving, and not guarded: the owner removes their own.
+
+### D170. Recruitment costs are append-only
+- Management and the HR Head record costs for their companies; auditors read; every list is logged by id.
+- A mistake is corrected by a reversing row of the opposite amount in the same company; the original stays.
+- A cost is reversed once: a database guard and a unique `reversesId` (on this new table) hold even under two clicks at once.
+
+### D171. Views and downloads are logged
+- Opening a report logs a view (`HrReport`, key and period); a CSV logs an `EXPORTED` audit event.
+- A drill-down into candidates, costs, scorecards or grievances logs the ids opened; the attention panel logs the grievance, scorecard and conflict refs it showed.
+
+### D172. /hr-ops opens the dashboard when it is on
+With `dashboards` on, `/hr-ops` is the HR dashboard. With it off, `/hr-ops` still opens the task list, as in Phases 1–5.

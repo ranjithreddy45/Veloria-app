@@ -28,7 +28,6 @@ import {
   type AttendanceDayStatus,
   type Dimension,
   type FormField,
-  type HireOutcome,
   type NewHireFeedback,
   type SystemFields,
 } from "@/lib/hr-ops/quality-of-hire";
@@ -36,6 +35,7 @@ import type { HireRating } from "@/lib/hr-ops/scorecard";
 import { explainFailure, getHrOpsContext, isHrOpsFlagOn, logConfidentialView, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
 import { fullName } from "@/lib/hr-ops/server/people";
 import { loadFeedbackMilestones, loadQohMinSample } from "@/lib/hr-ops/server/settings";
+import { loadHireOutcomes } from "@/lib/hr-ops/server/hire-outcomes";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -294,42 +294,8 @@ export async function getQualityOfHire(dimension: Dimension): Promise<Result<{ d
   if (!z.enum(["recruiter", "department", "source", "role"]).safeParse(dimension).success) return no("Invalid request.");
   const scope = companiesHolding(ctx.viewer, ["CEO", "MANAGEMENT", "HR_HEAD", "AUDITOR"]);
   if (scope !== "all" && !scope.length) return no("Only management, the HR head and auditors see quality of hire.");
-  const links = await prisma.hrHireLink.findMany();
-  const emps = await prisma.employee.findMany({
-    where: { id: { in: links.map((l) => l.employeeId) }, deletedAt: null, dateOfJoining: { not: null }, ...(scope === "all" ? {} : { legalEntityId: { in: scope } }) },
-    select: { id: true, firstName: true, lastName: true, legalEntityId: true, departmentId: true, department: { select: { name: true } }, dateOfJoining: true, dateOfExit: true },
-  });
-  const ids = emps.map((e) => e.id);
-  const [reviews, probations, feedback, journeys, recruiters] = await Promise.all([
-    prisma.hrHireReview.findMany({ where: { employeeId: { in: ids }, milestoneDay: 90 }, select: { id: true, employeeId: true, overall: true, submittedAt: true } }),
-    prisma.hrEmployeeProbation.findMany({ where: { employeeId: { in: ids } }, select: { id: true, employeeId: true, outcome: true } }),
-    prisma.hrNewHireFeedback.findMany({ where: { employeeId: { in: ids } }, select: { id: true, employeeId: true, milestoneDay: true, onboardingQuality: true, managementSupport: true, roleClarity: true } }),
-    prisma.employeeJourney.findMany({ where: { employeeId: { in: ids }, type: "OFFBOARDING" }, select: { id: true, employeeId: true } }),
-    prisma.user.findMany({ where: { id: { in: links.map((l) => l.recruiterUserId).filter((x): x is string => !!x) } }, select: { id: true, name: true } }),
-  ]);
-  const exits = journeys.length ? await prisma.hrExitDetail.findMany({ where: { journeyId: { in: journeys.map((j) => j.id) } }, select: { employeeId: true, exitType: true } }) : [];
-  const hires: HireOutcome[] = emps.map((e) => {
-    const l = links.find((x) => x.employeeId === e.id)!;
-    const r = reviews.find((x) => x.employeeId === e.id);
-    const pr = probations.find((x) => x.employeeId === e.id);
-    const ex = exits.find((x) => x.employeeId === e.id);
-    return {
-      employee: { type: "Employee", id: e.id, label: fullName(e) },
-      companyId: e.legalEntityId,
-      recruiterUserId: l.recruiterUserId,
-      recruiterLabel: recruiters.find((u) => u.id === l.recruiterUserId)?.name ?? null,
-      departmentId: e.departmentId,
-      departmentLabel: e.department?.name ?? null,
-      source: l.source,
-      role: l.role,
-      joinedAt: e.dateOfJoining!,
-      exitAt: e.dateOfExit,
-      voluntaryExit: e.dateOfExit ? ex?.exitType !== "INVOLUNTARY" : null,
-      review90: r ? { ref: { type: "HrHireReview", id: r.id }, overall: (r.overall as HireRating | null) ?? null, submittedAt: r.submittedAt } : null,
-      probation: pr ? { ref: { type: "HrEmployeeProbation", id: pr.id }, outcome: (pr.outcome as "CONFIRMED" | "EXTENDED" | "NOT_CONFIRMED" | null) ?? null } : null,
-      feedback: feedback.filter((f) => f.employeeId === e.id && isMilestone(f.milestoneDay)).map((f) => ({ ref: { type: "HrNewHireFeedback", id: f.id }, milestoneDay: f.milestoneDay as NewHireFeedback["milestoneDay"], onboardingQuality: f.onboardingQuality, managementSupport: f.managementSupport, roleClarity: f.roleClarity })),
-    };
-  });
+  // One loader for the analysis and the Phase 6 dashboards, so both count the same hires.
+  const hires = await loadHireOutcomes(scope);
   const a = analyseQualityOfHire(hires, dimension, new Date(), await loadQohMinSample());
   return ok({ ...a, hires: hires.length });
 }

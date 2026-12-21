@@ -10,7 +10,7 @@ Resume from this file. Spec: [SPEC.md](SPEC.md) · plan: [ROADMAP.md](ROADMAP.md
 | 3 Checklists and daily report | **Built** 21 Dec 2026 — draft PR stacked on PR #120; not merged, not deployed; awaiting CI | `hr-ops/phase-3-checklists` |
 | 4 Recruitment | **Built** 21 Dec 2026 — not committed by the builder, not merged, not deployed; awaiting review and CI | `hr-ops/phase-4-recruitment` |
 | 5 Quality and scoring | **Built** 21 Dec 2026 — not committed by the builder, not merged, not deployed; awaiting review and CI | `hr-ops/phase-5-scoring` |
-| 6 Dashboards and reports | Not started | — |
+| 6 Dashboards and reports | **Built** 21 Dec 2026 — not committed by the builder, not merged, not deployed; awaiting review and CI | `hr-ops/phase-6-dashboards` |
 | 7 Release readiness | Not started | — |
 
 ## Phase 0 — done
@@ -157,11 +157,23 @@ Two independent reviews of commit 7b2e431d; every finding fixed in the working t
 | L6 | DB guard gaps | Status moves restricted; approval clock-start and deadline sanity; clock start stamped by the DB (D72) |
 | L7 | Backward moves not meaningful | Any stage move counts (D52) |
 
+## Phase 6 — built (21 Dec 2026), pending review and CI
+
+Branch `hr-ops/phase-6-dashboards` (after Phase 5, PR #124). Not committed by the builder, not merged, not deployed. Decisions D136–D172; owner questions 41–47.
+
+- **Schema** (additive, four new tables): `HrReportSchedule`, `HrReportRun`, `HrRecruitmentCost`, `HrSavedView` (DATA_MODEL). Guards v8: schedules never deleted, runs append-only, costs append-only with one reversal each. Down SQL: `migrations/phase-6.down.sql`.
+- **Rules** (pure, unit-tested): `dashboards.ts` (42 figures, each with its definition, formula and record ids; the attention panel's 13 rules; HR, recruitment and individual views), `reports.ts` (eleven reports, reconciliation, CSV, schedules, delivery key), `dashboard-query.ts` (filters in the address, ids only), `dashboard-format.ts`.
+- **Loaders**: `server/dashboard-data.ts` loads only the facts a page needs, scoped to the viewer's companies (or self and team), with grievances, POSH and conflicts filtered before anything is counted. `server/hire-outcomes.ts` is shared with Phase 5's quality-of-hire page.
+- **Jobs**: `server/report-jobs.ts`, called from the five-minute job while `reports` is on. A due schedule is built once for a system viewer scoped to its company, stored with its digest, and announced through the outbox (title and link only). A run that does not reconcile is stored as failed, sends nothing and alerts admins. No backfill beyond 24 hours.
+- **Actions**: `hr-ops-dashboard.actions.ts` (dashboards, attention, individual view, drill-down, drill CSV, saved views, thresholds) and `hr-ops-reports.actions.ts` (reports, CSV, save a run, schedules, run history, recruitment costs). Each checks its switch and the viewer's roles on the server, validates input with zod, and logs views and downloads of confidential records.
+- **Screens**: `/hr-ops` (HR dashboard when `dashboards` is on, the task list otherwise), `/hr-ops/recruitment/dashboard`, `/hr-ops/attention`, `/hr-ops/me`, `/hr-ops/people/[employeeId]`, `/hr-ops/metrics` (drill-down), `/hr-ops/reports`, `/hr-ops/reports/[key]`, `/hr-ops/recruitment/costs`; CSV at `/api/hr-ops/reports/[key]/csv` and `/api/hr-ops/metrics/csv`. Four menu entries. Existing look; no app-wide change.
+- **Tests**: unit — `dashboards.test.ts`, `reports.test.ts`, `dashboard-query.test.ts`, the v8 guard test. Integration (CI only): `src/lib/hr-ops/dashboards.integration.test.ts` — AC 17 (ids exist, overdue equals an independent query, every drill-down returns the number's ids), AC 13 (every report reconciles; a stored digest equals a recomputation), role visibility, cost reversals, scheduler idempotency and sandboxed email.
+
 ## Next
 
-1. Commit the Phase 5 review fixes, push and open a draft PR stacked on the Phase 4 PR (#123); read CI (the integration tests run only there).
-2. Owner questions in ROADMAP — new: 31–40. None block Phase 6.
-3. Phase 6 (dashboards and reports, spec 10, 11; AC 13, 17) on a new branch from `hr-ops/phase-5-scoring`. It can read the Phase 5 snapshots and the record-id facts the scorecard loaders return.
+1. Independent review of Phase 6, then commit, push and open a draft PR stacked on the Phase 5 PR (#124); read CI (the integration tests run only there).
+2. Owner questions in ROADMAP — new: 41–47. None block Phase 7.
+3. Phase 7 (release readiness): the release documents in `docs/hr-ops/release/` now cover Phase 6; rehearse the up and down SQL of every phase on a copy with the production schema.
 
 ## How to run the tests
 

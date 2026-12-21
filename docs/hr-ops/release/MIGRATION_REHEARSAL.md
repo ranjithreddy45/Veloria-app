@@ -1,4 +1,4 @@
-# HR-ops migration rehearsal (up and down, Phases 1–5; Phase 6 to add)
+# HR-ops migration rehearsal (up and down, Phases 1–6; Phase 6 in step 12)
 
 Spec 0.3: "Rehearse up and down on a copy with the production schema." Phase 7 must rehearse before the owner decides on deployment.
 
@@ -217,8 +217,8 @@ use_phase hr-ops/phase-5-scoring && hrops_tests $P5T
 
 This proves a phase can be reinstalled after a rollback, and that the guards reinstall on their own.
 
-### Step 12 (Phase 6, when built)
-Add Phase 6 to section 1 and repeat the up/down pair for it: `phase-6.down.sql`, guards version 7, and the `dashboards`/`reports` switches.
+### Step 12 (Phase 6, built 21 Dec 2026)
+Add Phase 6 to section 1 and repeat the up/down pair for it on `hr-ops/phase-6-dashboards`: `phase-6.down.sql`, guards version 8 up and 7 after the down, the four tables (`HrReportSchedule`, `HrReportRun`, `HrRecruitmentCost`, `HrSavedView`), and the `dashboards`/`reports` switches. Its test file is `src/lib/hr-ops/dashboards.integration.test.ts`.
 
 ### Step 13: clean up
 ```bash

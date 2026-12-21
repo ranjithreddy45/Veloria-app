@@ -12135,3 +12135,106 @@ model HrGrievance {
 
   @@index([legalEntityId, type, raisedAt])
 }
+
+// ============================================================
+// HR-ops Phase 6 — dashboards and reports (docs/hr-ops/SPEC.md 10, 11).
+// Four new tables, no change to any existing table. Reversible with
+// docs/hr-ops/migrations/phase-6.down.sql. Guards in src/lib/hr-ops/db-guards.ts.
+// ============================================================
+
+/// A report's delivery schedule (spec 11). Management edits it; every change is audited. Never deleted: switch it off.
+model HrReportSchedule {
+  id               String   @id @default(cuid())
+  /// src/lib/hr-ops/reports.ts ReportKey.
+  reportKey        String
+  /// Null = every company.
+  legalEntityId    String?
+  /// DAILY | WEEKLY | MONTHLY.
+  frequency        String
+  /// WEEKLY: 0 = Sunday … 6 = Saturday.
+  weekday          Int?
+  /// MONTHLY: 1–28.
+  monthDay         Int?
+  /// "HH:MM" IST.
+  time             String
+  workingDaysOnly  Boolean  @default(true)
+  recipientRoles   String[] @default([])
+  recipientUserIds String[] @default([])
+  /// IN_APP, EMAIL.
+  channels         String[] @default(["IN_APP"])
+  active           Boolean  @default(false)
+  createdById      String?
+  updatedById      String?
+  /// Server-set (DB guard).
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  runs             HrReportRun[]
+
+  @@index([active])
+  @@index([reportKey])
+}
+
+/// One scheduled (or saved on-demand) run of a report: what it counted, by record id, and who was told. Append-only.
+model HrReportRun {
+  id               String            @id @default(cuid())
+  /// Null = saved on demand by management.
+  scheduleId       String?
+  schedule         HrReportSchedule? @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  reportKey        String
+  legalEntityId    String?
+  /// DAY | WEEK | MONTH | CUSTOM and its key (dashboards.ts DateRange).
+  rangeKind        String
+  rangeKey         String
+  /// The scheduled time this run is for (or the moment it was saved).
+  runFor           DateTime
+  /// OK | FAILED (FAILED = it did not reconcile with its records, or could not be built; nothing was sent).
+  status           String
+  recipientUserIds String[]          @default([])
+  /// reports.ts runDigest: each figure's value and its sorted record ids. No names, no text.
+  digest           Json
+  /// reports.ts reconcileReport: the problems found (empty when it matched its records, AC 13).
+  reconcileErrors  Json
+  error            String?           @db.Text
+  createdById      String?
+  /// Server-set (DB guard).
+  createdAt        DateTime          @default(now())
+
+  @@unique([scheduleId, rangeKind, rangeKey])
+  @@index([reportKey, createdAt])
+}
+
+/// A recruitment cost for cost per hire (spec 10.2). Never a salary or an offer figure. Append-only: a correction is a reversing row.
+model HrRecruitmentCost {
+  id            String   @id @default(cuid())
+  legalEntityId String
+  requisitionId String?
+  /// AGENCY | JOB_BOARD | REFERRAL_BONUS | ASSESSMENT | ADVERTISING | OTHER.
+  kind          String
+  /// Rupees; negative only on a reversing row.
+  amount        Decimal  @db.Decimal(12, 2)
+  /// The IST day the cost was incurred (stored as that date at 00:00 UTC).
+  incurredOn    DateTime @db.Date
+  note          String   @db.Text
+  /// The row this one reverses (its amount is the negative of that row's).
+  /// Unique on this new table: a cost is reversed once, even under two clicks at once.
+  reversesId    String?  @unique
+  recordedById  String
+  /// Server-set (DB guard).
+  createdAt     DateTime @default(now())
+
+  @@index([legalEntityId, incurredOn])
+  @@index([requisitionId])
+}
+
+/// A person's saved dashboard filter (a query string, checked before it is saved and before it is used). Theirs alone.
+model HrSavedView {
+  id        String   @id @default(cuid())
+  userId    String
+  /// "home" | "recruitment" | "metrics".
+  page      String
+  name      String
+  query     String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([userId, page])
+}

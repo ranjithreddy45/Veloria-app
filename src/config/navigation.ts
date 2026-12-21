@@ -437,6 +437,12 @@ export const sidebarNavigation: NavItem[] = [
     icon: "ClipboardList",
     permissions: ["hr:read"],
     children: [
+      // Phase 6 (behind the "dashboards" and "reports" switches; while
+      // "dashboards" is off, /hr-ops still opens the task list).
+      { title: "HR dashboard", href: "/hr-ops", icon: "LayoutDashboard", permissions: ["hr:read"] },
+      { title: "Management attention", href: "/hr-ops/attention", icon: "AlertTriangle", permissions: ["hr:read"] },
+      { title: "Recruitment dashboard", href: "/hr-ops/recruitment/dashboard", icon: "BarChart3", permissions: ["hr:read"] },
+      { title: "HR reports", href: "/hr-ops/reports", icon: "BarChart3", permissions: ["hr:read"] },
       { title: "HR tasks", href: "/hr-ops/tasks", icon: "ClipboardList", permissions: ["hr:read"] },
       { title: "HR checklists", href: "/hr-ops/checklists", icon: "ListChecks", permissions: ["hr:read"] },
       { title: "End-of-day report", href: "/hr-ops/eod", icon: "NotebookPen", permissions: ["hr:read"] },

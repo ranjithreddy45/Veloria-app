@@ -10,7 +10,11 @@ import type { Ref } from "./scorecard";
 export const rowIdOf = (id: string) => id.split("@")[0];
 
 /** Types with no page of their own under their id: /hr-ops/open finds the exact record (A5). */
-const RESOLVED = new Set(["RecStageEvent", "RecManagementClock", "RecBenchRole", "RecBenchEntry", "JourneyTask", "ExitInterview", "HrPayrollRun", "HrKraDocument", "HrTaskExclusion", "HrTaskExtension", "HrChecklistInstance", "LeaveRequest"]);
+const RESOLVED = new Set([
+  "RecStageEvent", "RecManagementClock", "RecBenchRole", "RecBenchEntry", "JourneyTask", "ExitInterview", "HrPayrollRun", "HrKraDocument", "HrTaskExclusion", "HrTaskExtension", "HrChecklistInstance", "LeaveRequest",
+  // Phase 6 drill-downs.
+  "RecDelayFlag", "RecApplication", "RecInterview", "RecApproval", "RecConflict", "HrScorecardSnapshot", "HrExitDetail", "HrEmployeeProbation", "HrNewHireFeedback",
+]);
 /** Kept by hand on the records page: opened filtered to exactly that record. */
 const RECORDS = new Set(["HrStatutoryFiling", "HrStatutoryNotice", "HrPayrollCorrection", "HrGrievance"]);
 
@@ -33,6 +37,18 @@ export function refLink(ref: Ref): string | null {
       return `/performance/kra/${id}`;
     case "HrIntegrityFlag":
       return `/hr-ops/integrity?flag=${id}`;
+    // Phase 6 drill-downs.
+    case "RecCandidate":
+      return `/recruitment/candidates/${id}`;
+    case "Regularization":
+      return "/people/attendance/regularizations";
+    case "HrRecruitmentCost":
+      return `/hr-ops/recruitment/costs?id=${encodeURIComponent(id)}`;
+    case "EodDue": {
+      // "<employeeId>|<dayKey>": a report that was due and has no row; the day's list shows who wrote one.
+      const day = ref.id.split("|")[1] ?? "";
+      return /^\d{4}-\d{2}-\d{2}$/.test(day) ? `/hr-ops/eod?day=${day}` : "/hr-ops/eod";
+    }
     default:
       return null;
   }
@@ -70,4 +86,16 @@ export const REF_TYPE_LABEL: Record<string, string> = {
   HrIntegrityFlag: "Integrity flag",
   HrExitDetail: "Exit type",
   HrEmployeeProbation: "Probation",
+  // Phase 6
+  RecDelayFlag: "Hiring delay",
+  RecApplication: "Application",
+  RecInterview: "Interview",
+  RecApproval: "Hiring approval",
+  RecConflict: "Possible conflict",
+  RecCandidate: "Candidate",
+  HrScorecardSnapshot: "Scorecard",
+  HrNewHireFeedback: "New employee's feedback",
+  HrRecruitmentCost: "Recruitment cost",
+  Regularization: "Attendance correction",
+  EodDue: "End-of-day report (missing)",
 };

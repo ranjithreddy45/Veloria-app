@@ -240,4 +240,19 @@ Expected records with no row of their own carry the id `<rowId>@<what>` (for exa
 
 ## Phase 6: dashboards and reports
 
-No new tables beyond `HrReportSchedule` (reportKey, recipients, frequency, format). Every number comes from one metric service (`src/lib/hr-ops/metrics.ts`) that returns both the count and the record ids, so each number opens exactly the records it counts (spec 10.5).
+Built 21 Dec 2026 (DECISIONS D136–D172). Four new tables; no change to an existing table and no `@unique` on one. Every number comes from one metric registry (`src/lib/hr-ops/dashboards.ts`, pure) over facts loaded by `src/lib/hr-ops/server/dashboard-data.ts`; each number carries the ids of the records it counted, so it opens exactly those records (spec 10.5, AC 17). Reports (`src/lib/hr-ops/reports.ts`) are built from the same figures and checked by `reconcileReport` (AC 13).
+
+| Table | Key fields | Write protection |
+|---|---|---|
+| `HrReportSchedule` | reportKey, legalEntityId? (null = every company), frequency DAILY/WEEKLY/MONTHLY, weekday?, monthDay? (1–28), time "HH:MM" IST, workingDaysOnly, recipientRoles[], recipientUserIds[], channels[] (IN_APP, EMAIL; default IN_APP), active (default off), createdById, updatedById | Management only (server, `checkSchedule`, audited). DB: never deleted ("switch one off instead"); reportKey, createdById and createdAt never change; createdAt set by the DB. Seeded once per report (D155) |
+| `HrReportRun` | scheduleId? (null = saved by hand), reportKey, legalEntityId?, rangeKind, rangeKey, runFor, status OK/FAILED, recipientUserIds[], digest Json (`{asOf, figures}`: each figure's value and sorted `type:id` ids, D158), reconcileErrors Json, error?, createdById?; **unique (scheduleId, rangeKind, rangeKey)** | Append-only (UPDATE and DELETE refused). The unique key makes two ticks store one run |
+| `HrRecruitmentCost` | legalEntityId, requisitionId?, kind (AGENCY, JOB_BOARD, REFERRAL_BONUS, ASSESSMENT, ADVERTISING, OTHER), amount Decimal(12,2), incurredOn Date, note, reversesId? **@unique** (new table), recordedById | Append-only. Amount above zero unless a reversal; a reversal is the opposite amount of an original in the same company, once (D170). Never salaries or offer figures |
+| `HrSavedView` | userId, page (home, recruitment, attention), name, query (cleaned with `cleanSavedQuery`) | Owner only, by the server; not guarded (the owner removes their own) |
+
+All three guarded tables reject TRUNCATE. `GUARDS_VERSION` is 8. Down SQL: `migrations/phase-6.down.sql`.
+
+Switches (`HrOpsFlag`, off by default): `dashboards` (the HR dashboard at `/hr-ops`, recruitment dashboard, attention panel, individual views, drill-down) and `reports` (reports, CSV, schedules, recruitment costs, and the scheduled runs in the five-minute job). Report deliveries belong to the `reports` module in the outbox (`deliveryModule("HrReportRun")`).
+
+Settings (`HrOpsSetting`, management, audited): `dashboards.settings` (`DASHBOARD_DEFAULTS`: fresh 3 working days, stuck after 7 days, repeated extensions 2) and `attention.settings` (`ATTENTION_DEFAULTS`, D149). An invalid stored value falls back to the defaults.
+
+Reads only (no new column): tasks and their events, extensions, exclusions and delay explanations; checklist instances; end-of-day reports and missed-day reasons; requisitions, stage events, interviews, applications, delay flags, approvals, conflicts; grievances (codes only, POSH only for the committee); regularizations; joiners and exits; integrity flags; scorecard snapshots; hire links and reviews (`server/hire-outcomes.ts`, shared with Phase 5's quality-of-hire page).
