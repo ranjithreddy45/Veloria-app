@@ -1,0 +1,89 @@
+# HR-ops roadmap
+
+From the Phase 0 audit ([AUDIT.md](AUDIT.md)). Each phase is one branch, tested and committed before the next, ending with an independent review against [SPEC.md](SPEC.md). Data model: [DATA_MODEL.md](DATA_MODEL.md). Why things are built this way: [DECISIONS.md](DECISIONS.md).
+
+Stop points (spec 0.3): merging to `main`, deploying, any production migration, sending real messages, deleting or overwriting data, touching existing employee/user tables. Everything new is behind an `HrOpsFlag`, off by default.
+
+## Phase 1: foundations and tasks (spec 2, 3) — AC 1, 7, 8, 14
+
+Build:
+- `HrOpsFlag` store and settings screen (management only).
+- `HrOpsRoleGrant` + one access check `hrOpsCan()` used by every HR-ops page, action, API route, export and notification link; confidential permissions per record type; view/export logging.
+- Business calendar service (`src/lib/hr-ops/calendar.ts`): per company/team hours and weekly offs, `Holiday`, approved leave; working-minutes arithmetic, unit-tested. Seed HR 10:00–19:00 Sun off, Veloria sales Tue off.
+- Append-only `HrOpsAuditEvent` + DB triggers from `prisma/bootstrap.ts`; test that UPDATE/DELETE by the app's DB user fails (AC 7).
+- `HrTask` lifecycle as a pure state machine (transitions table from spec 3.2, verifier ≠ assignee, overdue computed), `HrTaskEvent` history, evidence attachments, extension requests, reassignment, cancel with reason, duplicate warning.
+- Views: list, Kanban (status columns, drag = transition), calendar (month grid), timeline (task history); quick assign; one-click update; search; saved filters (`SavedView` entityType `HR_TASK`); recurring tasks deferred to Phase 3 (shares the checklist generator).
+- Task-assigned notification through the Phase 2 outbox interface (in-app only in Phase 1, sandboxed).
+
+Reuse: `PageHeader`, `DataTable`, `KanbanBoard` + dnd-kit board, `ViewTabs`, month grid from leave calendar, `FileUpload` + `storeIncomingFile`, `notify`.
+
+## Phase 2: follow-up engine (spec 4) — AC 2, 3, 4, 15, 16
+
+- `HrOpsReminderRule` table seeded with the spec 4.1 defaults; management editor; changes audited and applied from then on.
+- Engine as a pure function `(task, rules, calendar, now) → actions`, run every 5 min in the `fast` lane under a lease; every action keyed so double runs do nothing.
+- Recipient resolution across levels with dedupe and send-once-at-highest-level (AC 4).
+- `HrOpsDelivery` outbox: unique key, retries with back-off, admin flag on give-up (AC 16); quiet hours, digest, daily cap with critical exemption; sandbox mode.
+- Delay explanation form (7 questions); blocks other status changes on that task; proposed date → extension request.
+- Leave pause and High/Critical reassignment prompt; completed/cancelled/submitted tasks stop reminders (AC 15).
+- Approval centre (read model) with waiting time and escalation of its own items.
+- Notification preferences per channel; escalations cannot be switched off.
+- WhatsApp templates list with draft wording for the owner (not sent).
+
+## Phase 3: checklists and daily report (spec 5, 7) — AC 5, 6
+
+- Template editor (management), seed templates from spec 5.2: daily, weekly, monthly, the eight scorecard items (active) and two suggestions (inactive).
+- Idempotent generator (unique key per item + owner + company + period), only on the owner's working days (calendar service).
+- Auto-complete rules for items the data proves (leave applications pending, attendance discrepancies, onboarding documents …), marked "auto".
+- Missed items stay visible; one short reason per missed day.
+- Recurring HR tasks reuse the generator.
+- End-of-day report: generated from CRM activity, HR adds explanations only, reminder 18:30, due 19:00, none on weekly off/holiday/leave, locked on submit, corrections appended; management daily summary.
+
+## Phase 4: recruitment (spec 6.1–6.3) — AC 9, 10
+
+- Requisition record with band deadlines (table in spec 6.2, editable), approval, owner, clock from approval.
+- Candidate stages mapped onto the spec's 16-step pipeline; stage-event history; mandatory exit reasons; optional stages by band; skip needs approval.
+- Management clocks (requisition decision 24 h, interview slot 48 h, feedback 24 h) logged and excluded from HR's score.
+- Inactivity flag (no meaningful activity for N working days, default 3).
+- Fair hiring: mandatory source/referral/relationship declaration, repeated at offer; server-enforced conflict block with independent evaluator and unconflicted approver (open item 1); hard-match undeclared-link flags; blind scorecards; offer prerequisites and above-band approval.
+- Bench of pre-screened candidates per repeat role.
+
+## Phase 5: quality of hire, scoring, integrity (spec 6.4, 8, 9) — AC 11, 12
+
+- Review milestones 7/15/30/60/90/180 days after joining (owner = reporting manager), short forms at 7/15, full from 30; new-employee feedback beside the rating; analysis by recruiter/department/source/role with minimum sample size.
+- Minimum records the KPIs need: probation end date, exit type, statutory filings with proof, payroll input submission and corrections, grievances (with POSH restricted), standby bench, hiring-tracker and monthly-report submissions.
+- Versioned 13-KPI scorecard; scoring rules incl. half points, pass/fail KPIs 6 and 13, two-part KPIs, gap defaults, missing-data redistribution, "insufficient data" under 60 measurable points, exclusions shown, shadow first month, disputes. Never linked to pay or discipline.
+- Operating-discipline indicators (shown, not scored).
+- Integrity flags with neutral wording and reviewer outcome; rejected backdating attempts (logged by the Phase 1 triggers) feed the "altered closed records" flag.
+
+## Phase 6: dashboards and reports (spec 10, 11) — AC 13, 17
+
+- One metric service returning counts and record ids; every number clickable to its records.
+- HR management dashboard, recruitment dashboard, "Management Attention Required" (ranked, rule-based impact and recommendation, actions in place), individual views.
+- The eleven reports with date filters, previous-period comparison, CSV/Excel/PDF (Excel dependency decided here), scheduled delivery, permission-aware exports.
+
+## Phase 7: release readiness
+
+Full regression against the Phase 0 baseline, security review per role, migration rehearsal (up and down), deploy and rollback runbook, user guides/SOPs per role, `COMPLETION_REPORT.md`. Owner decides on deployment.
+
+**Rollout after deployment** (spec 13): tasks, reminders, five or six daily checklist items, the EOD report; the rest by flag.
+
+## Owner questions
+
+Built with the default shown; collected here for one answer session.
+
+| # | Question | Default until answered |
+|---|---|---|
+| 1 | Unconflicted approver when the MD is conflicted | Another Management grant; none → approval stays blocked |
+| 2 | Charter scoring gap defaults (spec 8.1) | (a) two-part KPIs: each part half the points; (b) half-point bands for non-percentage measures — interviews per offer >4 and ≤5, payroll corrections exactly 1, voluntary attrition >4% and ≤6%; (c) KPI 2 uses the last three months when fewer than 3 hires reach day 90 |
+| 3 | WhatsApp number for internal alerts | In-app and email only |
+| 4 | POSH Internal Committee members | None; POSH type locked |
+| 5 | Data retention periods | Keep everything |
+| 6 | Confirm a separate HR task list (`HrTask`) instead of extending CRM tasks (DECISIONS D2) | Separate, shown together in My Work |
+| 7 | Who holds the Verifier, CEO and Management grants (no names in code) | Nobody until granted; verifications wait, flagged |
+| 8 | Duplicate employee tables: `FinEmployee` and `StaffProfile` hold salaries outside `Employee` (AUDIT §1) | Left untouched; HR-ops uses `Employee` only |
+| 9 | Weekly offs in leave and payroll calculations are hard-coded Sat/Sun (AUDIT §4) — fix separately? | Left untouched (payroll impact) |
+| 10 | Fix the unauthenticated `/api/health/email?test=` sender now, separately | Recommended immediately |
+| 11 | Which cron actually runs on the server (the `fast` lane is driven by GitHub Actions) | Check before go-live |
+| 12 | Production schema rule: the repo's knowledge base says "no db push in production", every deploy script uses `db push` (DECISIONS D10) | Follow `db push`, also ship explicit up/down SQL |
+| 13 | Confirm the separate HR-ops role-grant table and delivery outbox (DECISIONS D5, D13) | Built as recorded, reversible exceptions |
+| 14 | May HR-ops read production to count duplicate employee *rows* (AUDIT §1)? | Not read |
