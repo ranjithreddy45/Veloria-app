@@ -24,6 +24,9 @@
 import type { PrismaClient } from "@prisma/client";
 
 export const GUARD_PREFIX = "HROPS_GUARD";
+/** Bump when HR_OPS_GUARD_SQL changes, so running processes reinstall once. */
+export const GUARDS_VERSION = 2;
+const VERSION_KEY = "db.guardsVersion";
 const LOCK_KEY = 726_100_001; // pg advisory lock id for installing the guards
 
 // Prisma DateTime columns are `timestamp(3)` holding UTC.
@@ -93,10 +96,18 @@ export const HR_OPS_GUARD_SQL: string[] = [
      IF NEW."currentDueAt" IS DISTINCT FROM OLD."currentDueAt" AND NEW."extensionCount" <> OLD."extensionCount" + 1 THEN
        RAISE EXCEPTION '${GUARD_PREFIX}: the deadline changes only through an approved extension';
      END IF;
-     IF OLD."status" = 'COMPLETED' AND NEW."status" = 'COMPLETED' AND (
-          NEW."title" IS DISTINCT FROM OLD."title" OR NEW."assigneeEmployeeId" IS DISTINCT FROM OLD."assigneeEmployeeId"
-          OR NEW."verificationStatus" IS DISTINCT FROM OLD."verificationStatus" OR NEW."currentDueAt" IS DISTINCT FROM OLD."currentDueAt") THEN
-       RAISE EXCEPTION '${GUARD_PREFIX}: a completed task can only be reopened or commented on';
+     IF OLD."status" = 'COMPLETED' THEN
+       IF NEW."status" NOT IN ('COMPLETED', 'REOPENED') THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a completed task can only be reopened';
+       END IF;
+       IF NEW."status" = 'COMPLETED' AND (
+            NEW."title" IS DISTINCT FROM OLD."title" OR NEW."description" IS DISTINCT FROM OLD."description"
+            OR NEW."assigneeEmployeeId" IS DISTINCT FROM OLD."assigneeEmployeeId" OR NEW."categoryId" IS DISTINCT FROM OLD."categoryId"
+            OR NEW."priority" IS DISTINCT FROM OLD."priority" OR NEW."currentDueAt" IS DISTINCT FROM OLD."currentDueAt"
+            OR NEW."verificationStatus" IS DISTINCT FROM OLD."verificationStatus" OR NEW."verifiedById" IS DISTINCT FROM OLD."verifiedById"
+            OR NEW."evidenceRequired" IS DISTINCT FROM OLD."evidenceRequired" OR NEW."latestUpdate" IS DISTINCT FROM OLD."latestUpdate") THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a completed task can only be reopened or commented on';
+       END IF;
      END IF;
      NEW."acknowledgedAt" := hr_ops_stamp(OLD."acknowledgedAt", NEW."acknowledgedAt", NEW."status"::text, 'acknowledgedAt', false);
      NEW."submittedAt"    := hr_ops_stamp(OLD."submittedAt",    NEW."submittedAt",    NEW."status"::text, 'submittedAt', true);
@@ -151,22 +162,38 @@ export const HR_OPS_GUARD_SQL: string[] = [
   ),
 ];
 
-type Db = Pick<PrismaClient, "$transaction" | "$executeRawUnsafe">;
+type Db = Pick<PrismaClient, "$transaction" | "$executeRawUnsafe" | "hrOpsSetting">;
 
 /** Install (or refresh) every guard. Idempotent; serialised across processes by an advisory lock. */
 export async function installHrOpsGuards(db: Db): Promise<void> {
-  await db.$transaction(async (tx) => {
-    await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(${LOCK_KEY})`);
-    for (const sql of HR_OPS_GUARD_SQL) await tx.$executeRawUnsafe(sql);
-  });
+  await db.$transaction(
+    async (tx) => {
+      await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(${LOCK_KEY})`);
+      for (const sql of HR_OPS_GUARD_SQL) await tx.$executeRawUnsafe(sql);
+      await tx.hrOpsSetting.upsert({
+        where: { key: VERSION_KEY },
+        create: { key: VERSION_KEY, value: GUARDS_VERSION },
+        update: { value: GUARDS_VERSION },
+      });
+    },
+    { timeout: 30_000, maxWait: 30_000 },
+  );
 }
 
 let ensured: Promise<void> | null = null;
 
-/** Once per process, before the first HR-ops write. A failure is retried on the next call. */
+/**
+ * Once per process, before HR-ops work: skip when this guard version is
+ * already installed (a one-row read), otherwise install. A failure is retried
+ * on the next call. Bootstrap always reinstalls (installHrOpsGuards).
+ */
 export function ensureHrOpsGuards(db: Db): Promise<void> {
   if (!ensured) {
-    ensured = installHrOpsGuards(db).catch((e) => {
+    ensured = (async () => {
+      const row = await db.hrOpsSetting.findUnique({ where: { key: VERSION_KEY }, select: { value: true } }).catch(() => null);
+      if (row?.value === GUARDS_VERSION) return;
+      await installHrOpsGuards(db);
+    })().catch((e) => {
       ensured = null;
       throw e;
     });

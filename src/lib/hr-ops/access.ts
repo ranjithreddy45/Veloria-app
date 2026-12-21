@@ -45,8 +45,15 @@ export interface Viewer {
   /** The viewer's own Employee id, if their login is linked to one. */
   employeeId: string | null;
   grants: Grant[];
-  /** Holds the CRM's SUPER_ADMIN role: may manage HR-ops settings and grants (bootstrap), nothing more. */
+  /** Holds the CRM's SUPER_ADMIN role. */
   isSuperAdmin: boolean;
+  /**
+   * True while nobody holds an unscoped CEO or Management grant. Only then may a
+   * Super Admin administer HR-ops — to make the first grants. Afterwards the
+   * Super Admin role gives no HR-ops power (an HR person who is also a Super
+   * Admin can't grant themselves Management or switch on auto-verify).
+   */
+  bootstrapOpen: boolean;
   /** Employee ids that report to the viewer, directly or indirectly. */
   managedEmployeeIds: ReadonlySet<string>;
 }
@@ -81,7 +88,7 @@ const READ_ALL_ROLES: HrOpsRole[] = ["CEO", "MANAGEMENT", "HR_HEAD", "VERIFIER",
 
 /** May this viewer change HR-ops flags, settings, grants, calendars and categories? */
 export function canAdministerHrOps(v: Viewer): boolean {
-  return v.isSuperAdmin || holds(v, MANAGEMENT_ROLES);
+  return holds(v, MANAGEMENT_ROLES) || (v.isSuperAdmin && v.bootstrapOpen);
 }
 
 /** May this viewer assign tasks in this scope? */

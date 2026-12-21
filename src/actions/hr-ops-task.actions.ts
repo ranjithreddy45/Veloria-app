@@ -15,8 +15,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { notifyAwait } from "@/lib/notify";
 import { storeIncomingFile, readFileValueAsDataUrl } from "@/lib/storage/data-url";
-import { dataUrlBytes } from "@/lib/hr/claim-attachments";
-import { canAssignTasks, grantCovers, holdsAnywhere, taskAccess, type HrOpsRole, type Scope } from "@/lib/hr-ops/access";
+import { checkEvidence } from "@/lib/hr-ops/evidence";
+import { canAssignTasks, grantCovers, holdsAnywhere, taskAccess, type HrOpsRole, type Scope, type Viewer } from "@/lib/hr-ops/access";
 import { HR_TASK_STATUSES, OPEN_STATUSES, allowedNextStatuses, checkTransition, isOpen, isOverdue, type HrTaskStatus } from "@/lib/hr-ops/task-machine";
 import { likelyDuplicates } from "@/lib/hr-ops/duplicates";
 import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
@@ -109,19 +109,43 @@ export interface HrTaskRow {
 
 const fullName = (e: { firstName: string; lastName: string } | null | undefined) => (e ? `${e.firstName} ${e.lastName}`.trim() : "—");
 
-/** Every task the viewer may see (access decided per row), newest due first. */
-export async function listHrTasks(filter?: { status?: string; mine?: boolean; q?: string }): Promise<Result<{ rows: HrTaskRow[]; canAssign: boolean }>> {
+const READ_ALL: HrOpsRole[] = ["CEO", "MANAGEMENT", "HR_HEAD", "VERIFIER", "AUDITOR"];
+const LIST_LIMIT = 2000;
+
+/**
+ * The database filter for "tasks this viewer may see" — the same rule as
+ * taskAccess(), so nothing is fetched only to be thrown away (and no visible
+ * task can fall off the end of a capped list). taskAccess() still re-checks
+ * every row.
+ */
+function visibleWhere(v: Viewer): Prisma.HrTaskWhereInput {
+  const or: Prisma.HrTaskWhereInput[] = [{ assignedById: v.userId }];
+  if (v.employeeId) or.push({ assigneeEmployeeId: v.employeeId });
+  if (v.managedEmployeeIds.size) or.push({ assigneeEmployeeId: { in: [...v.managedEmployeeIds] } });
+  for (const g of v.grants.filter((g) => READ_ALL.includes(g.role))) {
+    if (g.legalEntityId == null && g.departmentId == null && g.location == null) return {}; // sees everything
+    or.push({
+      ...(g.legalEntityId ? { legalEntityId: g.legalEntityId } : {}),
+      ...(g.departmentId ? { departmentId: g.departmentId } : {}),
+      ...(g.location ? { location: g.location } : {}),
+    });
+  }
+  return { OR: or };
+}
+
+/** Every task the viewer may see (access decided per row), soonest due first. */
+export async function listHrTasks(filter?: { status?: string; mine?: boolean; q?: string }): Promise<Result<{ rows: HrTaskRow[]; canAssign: boolean; truncated: boolean }>> {
   const s = await start();
   if (!s.success) return s;
   const { viewer } = s.data;
-  const where: Prisma.HrTaskWhereInput = {};
+  const where: Prisma.HrTaskWhereInput = { AND: [visibleWhere(viewer)] };
   if (filter?.status && (HR_TASK_STATUSES as readonly string[]).includes(filter.status)) where.status = filter.status as HrTaskStatus;
   if (filter?.mine) where.assigneeEmployeeId = viewer.employeeId ?? "__none__";
-  if (filter?.q?.trim()) where.OR = [{ title: { contains: filter.q.trim(), mode: "insensitive" } }, { code: { contains: filter.q.trim(), mode: "insensitive" } }];
+  if (filter?.q?.trim()) (where.AND as Prisma.HrTaskWhereInput[]).push({ OR: [{ title: { contains: filter.q.trim(), mode: "insensitive" } }, { code: { contains: filter.q.trim(), mode: "insensitive" } }] });
   const rows = await prisma.hrTask.findMany({
     where,
     orderBy: [{ currentDueAt: "asc" }],
-    take: 1000,
+    take: LIST_LIMIT + 1,
     include: {
       category: { select: { name: true } },
       legalEntity: { select: { name: true } },
@@ -130,8 +154,10 @@ export async function listHrTasks(filter?: { status?: string; mine?: boolean; q?
     },
   });
   const now = new Date();
-  const visible = rows.filter((t) => taskAccess(viewer, t).canView);
+  const truncated = rows.length > LIST_LIMIT;
+  const visible = rows.slice(0, LIST_LIMIT).filter((t) => taskAccess(viewer, t).canView);
   return ok({
+    truncated,
     canAssign: holdsAnywhere(viewer, ["CEO", "MANAGEMENT", "HR_HEAD"]),
     rows: visible.map((t) => ({
       id: t.id,
@@ -225,17 +251,19 @@ export async function getHrTaskFormOptions() {
     prisma.employee.findMany({
       where: { deletedAt: null, status: { notIn: ["EXITED"] } },
       orderBy: [{ firstName: "asc" }],
-      select: { id: true, firstName: true, lastName: true, empCode: true, userId: true, legalEntity: { select: { name: true } } },
+      select: { id: true, firstName: true, lastName: true, empCode: true, userId: true, legalEntityId: true, legalEntity: { select: { name: true } } },
     }),
     prisma.department.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   const assignable = entities.filter((e) => canAssignTasks(viewer, { legalEntityId: e.id }));
   if (assignable.length === 0) return no("You can't assign HR tasks. Management grants this in HR-ops settings.");
+  // People are listed only from companies the viewer may assign in (DECISIONS D28).
+  const inScope = new Set(assignable.map((e) => e.id));
   return ok({
     entities: assignable,
     categories,
     departments,
-    employees: employees.map((e) => ({ id: e.id, label: `${fullName(e)} · ${e.empCode}`, company: e.legalEntity.name, hasLogin: !!e.userId })),
+    employees: employees.filter((e) => inScope.has(e.legalEntityId)).map((e) => ({ id: e.id, label: `${fullName(e)} · ${e.empCode}`, company: e.legalEntity.name, hasLogin: !!e.userId })),
   });
 }
 
@@ -275,10 +303,12 @@ export async function createHrTask(input: CreateHrTaskInput): Promise<Result<{ i
   if (dueAt.getTime() <= Date.now() + 5 * 60_000) return no("The deadline must be in the future.");
   const [category, assignee] = await Promise.all([
     prisma.hrTaskCategory.findFirst({ where: { id: d.categoryId, isActive: true }, select: { id: true, evidenceRequired: true } }),
-    prisma.employee.findFirst({ where: { id: d.assigneeEmployeeId, deletedAt: null, status: { notIn: ["EXITED"] } }, select: { id: true, userId: true } }),
+    prisma.employee.findFirst({ where: { id: d.assigneeEmployeeId, deletedAt: null, status: { notIn: ["EXITED"] } }, select: { id: true, userId: true, legalEntityId: true } }),
   ]);
   if (!category) return no("That category no longer exists.");
   if (!assignee) return no("That person is not an active employee.");
+  if (!canAssignTasks(ctx.viewer, { legalEntityId: assignee.legalEntityId })) return no("You can't assign tasks to people in that person's company.");
+  if (d.departmentId && !(await prisma.department.findFirst({ where: { id: d.departmentId, isActive: true }, select: { id: true } }))) return no("That department no longer exists.");
 
   if (!d.confirmDuplicate) {
     const open = await prisma.hrTask.findMany({
@@ -286,7 +316,12 @@ export async function createHrTask(input: CreateHrTaskInput): Promise<Result<{ i
       select: { id: true, code: true, title: true, assigneeEmployeeId: true, assignedAt: true, currentDueAt: true },
     });
     const dups = likelyDuplicates({ assigneeEmployeeId: assignee.id, title: d.title, startAt: new Date(), dueAt }, open);
-    if (dups.length) return ok({ duplicates: dups.map((x) => ({ id: x.id, code: x.code, title: x.title })) });
+    if (dups.length) {
+      // Show titles only of tasks the viewer may open.
+      const scopes = await prisma.hrTask.findMany({ where: { id: { in: dups.map((x) => x.id) } }, select: TASK_SCOPE_SELECT });
+      const canSee = new Set(scopes.filter((t) => taskAccess(ctx.viewer, t).canView).map((t) => t.id));
+      return ok({ duplicates: dups.map((x) => (canSee.has(x.id) ? { id: x.id, code: x.code, title: x.title } : { id: x.id, code: "—", title: "A similar task you can't open" })) });
+    }
   }
 
   try {
@@ -329,6 +364,7 @@ export async function changeHrTaskStatus(id: string, input: { to: string; note?:
   const to = input.to as HrTaskStatus;
   const evidenceCount = await prisma.hrTaskAttachment.count({ where: { taskId: id } });
   const note = input.note?.trim() || null;
+  if (note && note.length > 2000) return no("Keep the note under 2,000 characters.");
   const check = checkTransition({ from, to, actor: access.actor, note, evidenceRequired: t.evidenceRequired, evidenceCount });
   if (!check.ok) return no(check.error);
 
@@ -362,11 +398,17 @@ export async function changeHrTaskStatus(id: string, input: { to: string; note?:
     if (cat?.autoVerify) {
       const sys = checkTransition({ from: "SUBMITTED", to: "COMPLETED", actor: { isAssignee: false, isAssigner: false, isManagement: false, isVerifier: false, isSystem: true }, evidenceRequired: false, evidenceCount });
       if (sys.ok) {
-        await prisma.$transaction(async (tx) => {
-          const upd = await tx.hrTask.updateMany({ where: { id, status: "SUBMITTED" }, data: { status: "COMPLETED", verificationStatus: "AUTO_VERIFIED", completedAt: new Date(), verifiedAt: new Date() } });
-          if (upd.count) await tx.hrTaskEvent.create({ data: { taskId: id, kind: "STATUS", fromStatus: "SUBMITTED", toStatus: "COMPLETED", note: "Auto-verified (low-risk category)", source: "SYSTEM" } });
-        });
-        final = "COMPLETED";
+        try {
+          const auto = await prisma.$transaction(async (tx) => {
+            const upd = await tx.hrTask.updateMany({ where: { id, status: "SUBMITTED" }, data: { status: "COMPLETED", verificationStatus: "AUTO_VERIFIED", completedAt: new Date(), verifiedAt: new Date() } });
+            if (upd.count) await tx.hrTaskEvent.create({ data: { taskId: id, kind: "STATUS", fromStatus: "SUBMITTED", toStatus: "COMPLETED", note: "Auto-verified (low-risk category)", source: "SYSTEM" } });
+            return upd.count > 0;
+          });
+          if (auto) final = "COMPLETED";
+        } catch (e) {
+          // The submission itself is saved; it now waits for the verifier instead.
+          console.error("[HR_OPS] auto-verify", id, e);
+        }
       }
     }
   }
@@ -432,11 +474,7 @@ export async function addHrTaskComment(id: string, text: string): Promise<Result
   return ok({ id });
 }
 
-const EVIDENCE_MIME = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-const EVIDENCE_MAX_ONE = 2_500_000;
-const EVIDENCE_MAX_CALL = 6_000_000;
-
-export async function addHrTaskEvidence(id: string, files: { fileName: string; mimeType: string; data: string }[]): Promise<Result<{ added: number }>> {
+export async function addHrTaskEvidence(id: string, files: unknown): Promise<Result<{ added: number }>> {
   const s = await start();
   if (!s.success) return s;
   const ctx = s.data;
@@ -444,31 +482,23 @@ export async function addHrTaskEvidence(id: string, files: { fileName: string; m
   if (!found) return no("Task not found, or you don't have access to it.");
   if (!found.access.actor.isAssignee) return no("Only the person doing the task attaches evidence.");
   if (!isOpen(found.t.status as HrTaskStatus) || found.t.status === "SUBMITTED") return no("Evidence can be added while the task is in progress.");
-  if (!files.length) return no("Choose a file.");
-  if (files.length > 5) return no("Attach up to 5 files at a time.");
-  let total = 0;
-  for (const f of files) {
-    const name = f.fileName?.trim() || "that file";
-    if (!EVIDENCE_MIME.includes(f.mimeType)) return no(`${name} is a ${f.mimeType || "unknown"} file. Attach a JPG, PNG, WEBP or PDF.`);
-    const bytes = dataUrlBytes(f.data);
-    if (bytes <= 0) return no(`${name} appears to be empty.`);
-    if (bytes > EVIDENCE_MAX_ONE) return no(`${name} is over 2.5MB — photograph it at a lower resolution or save it as a PDF.`);
-    total += bytes;
-  }
-  if (total > EVIDENCE_MAX_CALL) return no("These files are over 6MB together — attach them in two goes.");
+  // Judged by the bytes, not the browser's claim: only real JPG/PNG/WEBP/PDF (lib/hr-ops/evidence).
+  const checked = checkEvidence(files);
+  if (!checked.ok) return no(checked.error);
+  const list = checked.files;
   try {
-    const stored = await Promise.all(files.map((f) => storeIncomingFile(f.data, { prefix: "hr-ops/evidence", ownerType: "HrTask", ownerId: id, createdById: ctx.userId })));
+    const stored = await Promise.all(list.map((f) => storeIncomingFile(f.data, { prefix: "hr-ops/evidence", ownerType: "HrTask", ownerId: id, createdById: ctx.userId })));
     await prisma.$transaction([
-      ...files.map((f, i) =>
-        prisma.hrTaskAttachment.create({ data: { taskId: id, fileName: f.fileName.slice(0, 200), mimeType: f.mimeType, sizeBytes: dataUrlBytes(f.data), data: stored[i], uploadedById: ctx.userId } }),
+      ...list.map((f, i) =>
+        prisma.hrTaskAttachment.create({ data: { taskId: id, fileName: f.fileName, mimeType: f.mimeType, sizeBytes: f.sizeBytes, data: stored[i], uploadedById: ctx.userId } }),
       ),
-      prisma.hrTaskEvent.create({ data: { taskId: id, kind: "EVIDENCE", note: files.map((f) => f.fileName).join(", ").slice(0, 1000), actorId: ctx.userId } }),
+      prisma.hrTaskEvent.create({ data: { taskId: id, kind: "EVIDENCE", note: list.map((f) => f.fileName).join(", ").slice(0, 1000), actorId: ctx.userId } }),
     ]);
   } catch (e) {
     return no(await explainFailure(e, { actorId: ctx.userId, entityType: "HrTask", entityId: id }));
   }
   revalidate(id);
-  return ok({ added: files.length });
+  return ok({ added: list.length });
 }
 
 export async function getHrTaskAttachment(attachmentId: string): Promise<Result<{ fileName: string; mimeType: string; data: string }>> {
@@ -579,8 +609,9 @@ export async function reassignHrTask(id: string, input: { assigneeEmployeeId: st
   const reason = input.reason?.trim() ?? "";
   if (reason.length < 3) return no("Give the reason for reassigning.");
   if (input.assigneeEmployeeId === t.assigneeEmployeeId) return no("That person already has the task.");
-  const next = await prisma.employee.findFirst({ where: { id: input.assigneeEmployeeId, deletedAt: null, status: { notIn: ["EXITED"] } }, select: { id: true, userId: true, firstName: true, lastName: true } });
+  const next = await prisma.employee.findFirst({ where: { id: input.assigneeEmployeeId, deletedAt: null, status: { notIn: ["EXITED"] } }, select: { id: true, userId: true, firstName: true, lastName: true, legalEntityId: true } });
   if (!next) return no("That person is not an active employee.");
+  if (!canAssignTasks(ctx.viewer, { legalEntityId: next.legalEntityId })) return no("You can't assign tasks to people in that person's company.");
   const prev = await prisma.employee.findUnique({ where: { id: t.assigneeEmployeeId }, select: { firstName: true, lastName: true, userId: true } });
   try {
     const done = await prisma.$transaction(async (tx) => {

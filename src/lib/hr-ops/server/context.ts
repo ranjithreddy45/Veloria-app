@@ -3,6 +3,7 @@
 // is switched on. Every HR-ops action and page starts here.
 // ============================================================
 
+import "server-only";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { reportsOf, type Grant, type HrOpsRole, type Viewer } from "../access";
@@ -38,19 +39,21 @@ export async function getHrOpsContext(): Promise<HrOpsContext | null> {
 }
 
 export async function buildContext(userId: string, role: string | null, userName: string | null): Promise<HrOpsContext> {
-  const [grants, me, org] = await Promise.all([
+  const [grants, me, org, managementGrants] = await Promise.all([
     prisma.hrOpsRoleGrant.findMany({
       where: { userId, revokedAt: null },
       select: { role: true, legalEntityId: true, departmentId: true, location: true },
     }),
     prisma.employee.findFirst({ where: { userId, deletedAt: null }, select: { id: true } }),
     prisma.employee.findMany({ where: { deletedAt: null }, select: { id: true, reportingManagerId: true } }),
+    prisma.hrOpsRoleGrant.count({ where: { role: { in: ["CEO", "MANAGEMENT"] }, revokedAt: null, legalEntityId: null, departmentId: null, location: null, user: { isActive: true } } }),
   ]);
   const viewer: Viewer = {
     userId,
     employeeId: me?.id ?? null,
     grants: grants.map((g): Grant => ({ role: g.role as HrOpsRole, legalEntityId: g.legalEntityId, departmentId: g.departmentId, location: g.location })),
     isSuperAdmin: role === "SUPER_ADMIN",
+    bootstrapOpen: managementGrants === 0,
     managedEmployeeIds: me ? reportsOf(org, me.id) : new Set(),
   };
   return { userId, userName, viewer };

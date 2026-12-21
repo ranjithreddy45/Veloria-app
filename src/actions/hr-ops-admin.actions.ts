@@ -89,6 +89,10 @@ export async function grantHrOpsRole(input: z.input<typeof GrantSchema>): Promis
   const p = GrantSchema.safeParse(input);
   if (!p.success) return no(p.error.issues[0]?.message ?? "Check the form.");
   const d = p.data;
+  // No self-grants — except the very first Management/CEO grant, made by a CRM
+  // Super Admin while nobody holds one (someone has to be first).
+  const firstGrant = a.data.viewer.isSuperAdmin && a.data.viewer.bootstrapOpen && (d.role === "CEO" || d.role === "MANAGEMENT") && !d.legalEntityId && !d.departmentId && !d.location;
+  if (d.userId === a.data.userId && !firstGrant) return no("You can't grant a role to yourself — ask another member of management.");
   const user = await prisma.user.findFirst({ where: { id: d.userId, isActive: true }, select: { id: true } });
   if (!user) return no("That person has no active login.");
   const dup = await prisma.hrOpsRoleGrant.findFirst({

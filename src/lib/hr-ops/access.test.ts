@@ -5,7 +5,7 @@ import { likelyDuplicates, titleSimilarity } from "./duplicates";
 const VG = "entity-veloria";
 const NESTIVE = "entity-nestive";
 const g = (role: Grant["role"], legalEntityId: string | null = null): Grant => ({ role, legalEntityId, departmentId: null, location: null });
-const viewer = (over: Partial<Viewer>): Viewer => ({ userId: "u-x", employeeId: null, grants: [], isSuperAdmin: false, managedEmployeeIds: new Set(), ...over });
+const viewer = (over: Partial<Viewer>): Viewer => ({ userId: "u-x", employeeId: null, grants: [], isSuperAdmin: false, bootstrapOpen: false, managedEmployeeIds: new Set(), ...over });
 const task = { legalEntityId: VG, assigneeEmployeeId: "e-hr", assignedById: "u-md" };
 
 describe("task access", () => {
@@ -39,8 +39,9 @@ describe("task access", () => {
     expect(canAssignTasks(viewer({ grants: [g("HR_HEAD", VG)] }), { legalEntityId: VG })).toBe(true);
     expect(canAssignTasks(viewer({ grants: [g("HR_EXECUTIVE")] }), { legalEntityId: VG })).toBe(false);
   });
-  it("administration: Super Admin (bootstrap) or an unscoped CEO/Management grant", () => {
-    expect(canAdministerHrOps(viewer({ isSuperAdmin: true }))).toBe(true);
+  it("administration: an unscoped CEO/Management grant; a Super Admin only before the first such grant", () => {
+    expect(canAdministerHrOps(viewer({ isSuperAdmin: true, bootstrapOpen: true }))).toBe(true);
+    expect(canAdministerHrOps(viewer({ isSuperAdmin: true, bootstrapOpen: false }))).toBe(false);
     expect(canAdministerHrOps(viewer({ grants: [g("MANAGEMENT", VG)] }))).toBe(false);
     expect(canAdministerHrOps(viewer({ grants: [g("CEO")] }))).toBe(true);
   });

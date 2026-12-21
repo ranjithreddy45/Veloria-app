@@ -41,12 +41,19 @@ type Task = Extract<Awaited<ReturnType<typeof getHrTask>>, { success: true }>["d
 
 const istLocal = (iso: string) => new Date(new Date(iso).getTime() + 330 * 60_000).toISOString().slice(0, 16);
 
-function openDataUrl(dataUrl: string, fileName: string) {
-  const [meta, b64] = dataUrl.split(",");
-  const mime = /data:([^;]+)/.exec(meta)?.[1] ?? "application/octet-stream";
+const SAFE_TO_OPEN = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+
+/**
+ * Open a stored evidence file. The type comes from the server's record (checked
+ * against the file's bytes on upload), never from the data-URL itself, and
+ * anything outside the safe list is downloaded rather than opened.
+ */
+function openDataUrl(dataUrl: string, fileName: string, storedMime: string) {
+  const b64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  const mime = SAFE_TO_OPEN.includes(storedMime) ? storedMime : "application/octet-stream";
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-  const w = window.open(url, "_blank", "noopener");
+  const w = mime === "application/octet-stream" ? null : window.open(url, "_blank", "noopener");
   if (!w) {
     const a = document.createElement("a");
     a.href = url; a.download = fileName; a.click();
@@ -214,7 +221,7 @@ export function HrTaskDetail({ task }: { task: Task }) {
                     <Button size="sm" variant="ghost" className="gap-1" onClick={async () => {
                       const r = await getHrTaskAttachment(a.id);
                       if (!r.success) { toast.error(r.error); return; }
-                      openDataUrl(r.data.data, r.data.fileName);
+                      openDataUrl(r.data.data, r.data.fileName, r.data.mimeType);
                     }}>
                       <Download className="size-4" /> Open
                     </Button>

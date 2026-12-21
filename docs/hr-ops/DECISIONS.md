@@ -20,7 +20,7 @@ The owner reported that SPEC.md changed in sections 1.3, 2.2, 3.2, 5.2, 6.4, 7, 
 All work happens on a feature branch (`hr-ops/phase-N-…`) in a local worktree on the developer's Mac, never on the production server, against synthetic data only. Integration tests run in CI against `veloria_test`. Nothing is merged or deployed without the owner (spec 0.3).
 
 ### D2. Tasks: a new `HrTask`, not the CRM `Task` (21 Dec 2026)
-The CRM `Task` model's status enum is shared with sales follow-ups and cadences (15+ files); adding the spec's 9 statuses would change sales behaviour. `ExecutionTask` is bound to event plans and stores "delayed" as a status, which the spec forbids. A new `HrTask` + `HrTaskEvent` keeps both untouched. To avoid a "second task list" for staff, HR tasks will appear in `/my-work` alongside CRM tasks (Phase 1 view work), and the new pages live under one HR-ops module.
+The CRM `Task` model's status enum is shared with sales follow-ups and cadences (15+ files); adding the spec's 9 statuses would change sales behaviour. `ExecutionTask` is bound to event plans and stores "delayed" as a status, which the spec forbids. A new `HrTask` + `HrTaskEvent` keeps both untouched. To avoid a "second task list" for staff, HR tasks are to appear in `/my-work` alongside CRM tasks — **moved to Phase 2** (amended 21 Dec, see D27): Phase 1 ships the pages under one HR-ops module, and assignees reach their tasks from the notification link.
 *Spec 0.2 says never create a second task system beside an existing one.* This is a deliberate, recorded exception: the existing systems cannot carry the spec's lifecycle without breaking sales. **Owner to confirm.**
 
 ### D3. Who is a person (21 Dec 2026)
@@ -35,7 +35,7 @@ New tables reference companies with `legalEntityId` → `LegalEntity.id`. Where 
 **Recorded exception to spec 0.2** ("never create a second … permission layer"). Why the existing ones cannot carry it: `User.role` holds one value; `RolePermission` overrides apply to a whole role, never to one person; and none of the six mechanisms has company/department/location scope. Adding scope to the session would re-create the 431 cookie overflow. To reverse: drop `HrOpsRoleGrant` and point `hrOpsCan()` back at `sessionAllows` alone. **Owner to confirm.**
 
 ### D6. One access check for HR-ops (21 Dec 2026)
-All HR-ops pages, actions, API routes, exports and notification links call one function (`hrOpsCan(user, action, record)`) that combines the grant table, the record's scope and the override-aware permission check (`sessionAllows`). The pre-existing override mismatch in ~250 other action files is reported (AUDIT §2) but not refactored here — out of scope.
+All HR-ops pages and actions decide access with the pure functions in `src/lib/hr-ops/access.ts` (`taskAccess`, `canAssignTasks`, `canAdministerHrOps`) applied to a Viewer built on the server from the grant table and the org chart (`src/lib/hr-ops/server/context.ts`). *Amended 21 Dec:* there is no single `hrOpsCan()` and `sessionAllows` is not consulted — HR-ops power comes only from HR-ops grants, never from the CRM role table, so CRM permission overrides cannot widen it. The CRM permission `hr:read` decides only whether the menu entry shows (D27). The pre-existing override mismatch in ~250 other action files is reported (AUDIT §2) but not refactored here — out of scope.
 
 ### D7. Recipient resolution (21 Dec 2026)
 Escalations resolve every level's recipients first (assignee → reporting manager → Management grant → CEO grant), remove duplicates by user, and send one message per person at the highest level that person holds (spec 1.3, AC 4).
@@ -98,3 +98,22 @@ Every threshold the spec calls configurable (EOD times, caps, retries, approval 
 - **Recurring tasks** (spec 3.4) are built in Phase 3, not Phase 1: they need the same period generator as checklists (idempotent per period, working days only). Building it twice would create two generators.
 - **"Timeline" view** (spec 3.4) is built as a per-task history timeline plus a date-axis view of tasks by due date. A full Gantt is not built unless the owner asks: no acceptance criterion depends on it and the repo has no Gantt component.
 - **"Block update and delete at database level"** (spec 2.3) binds the application's own database user too, so a mistaken record is corrected only by a new row — which is what the spec intends.
+
+### D26. Guards install themselves (21 Dec 2026)
+Production deploys run `prisma db push` but not `prisma/bootstrap.ts`, so the database guards (D9) are also installed lazily: once per server process, before HR-ops work, `ensureHrOpsGuards()` reads a version marker (`HrOpsSetting` `db.guardsVersion`) and installs only when it is missing or older, under a Postgres advisory lock (safe with 4 pm2 workers) and a 30-second transaction timeout. Bootstrap always reinstalls.
+
+### D27. Menu visibility vs access (21 Dec 2026)
+The "HR accountability" menu entry shows to holders of the CRM permission `hr:read` (HR, admins, finance, auditor), because the sidebar can only filter on CRM permissions. That is visibility only: what anyone may see or do is decided by HR-ops grants on the server (D6). People without `hr:read` who are assigned a task reach it from the notification link; listing HR tasks in `/my-work` for them is Phase 2.
+
+### D28. Who may be assigned (21 Dec 2026)
+An assigner may pick only employees of companies they may assign in, and the server checks the assignee's company as well as the task's. An unscoped Management/CEO/HR Head grant covers every company, so the HR Manager (who serves three companies) can be assigned work for any of them by unscoped management.
+
+### D29. Super Admin is a bootstrap, not a bypass (21 Dec 2026)
+A CRM Super Admin may administer HR-ops only while nobody holds an unscoped CEO/Management grant — to make the first grants. Nobody can grant a role to themselves, except that first Management/CEO grant. So an HR person who is also a CRM Super Admin cannot give themselves Management or switch on auto-verify for their own work. (Independent review, Phase 1.)
+
+### D30. Evidence and other Phase 1 review fixes (21 Dec 2026)
+- Evidence files are judged by their bytes, not by what the browser claims: declared type, data-URL type and file signature must agree, and only JPG/PNG/WEBP/PDF are accepted (`src/lib/hr-ops/evidence.ts`). Opening uses the stored type. This closed a stored-XSS route found in review.
+- Company-scoped grants and calendars use `onDelete: Restrict`, so deleting a company can never silently widen a grant to "all companies".
+- A completed task can be changed only by reopening it; its verifier, verification and submission are frozen at database level.
+- The task list is scoped in the query (not filtered after a capped fetch), and says so if more than 2,000 tasks match.
+- **Known limit:** the database owner can `DISABLE TRIGGER`. Today the app connects as the table owner, so the guards stop the app and its users, not someone with the database password. The real fix is a separate database role for the app that does not own the tables — **owner question 15**.

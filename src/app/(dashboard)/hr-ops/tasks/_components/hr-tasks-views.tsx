@@ -189,7 +189,7 @@ function MonthGrid({ rows }: { rows: HrTaskRow[] }) {
             {d && <div className="mb-1 text-meta text-muted-foreground">{Number(d.slice(8))}</div>}
             {d && (byDay.get(d) ?? []).slice(0, 3).map((r) => (
               <Link key={r.id} href={`/hr-ops/tasks/${r.id}`} className={`mb-1 block truncate rounded px-1 py-0.5 hover:underline ${r.overdue ? "bg-destructive/10 text-destructive" : "bg-primary/10"}`} title={`${r.code} ${r.title}`}>
-                {r.title}
+                {r.overdue ? "Overdue · " : ""}{r.title}
               </Link>
             ))}
             {d && (byDay.get(d)?.length ?? 0) > 3 && <div className="text-meta text-muted-foreground">+{byDay.get(d)!.length - 3} more</div>}

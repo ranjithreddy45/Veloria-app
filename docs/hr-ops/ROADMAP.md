@@ -27,6 +27,7 @@ Reuse: `PageHeader`, `DataTable`, `KanbanBoard` + dnd-kit board, `ViewTabs`, mon
 - Leave pause and High/Critical reassignment prompt; completed/cancelled/submitted tasks stop reminders (AC 15).
 - Approval centre (read model) with waiting time and escalation of its own items.
 - Notification preferences per channel; escalations cannot be switched off.
+- Carried over from Phase 1: HR tasks in `/my-work` (D2, D27); calendar loader feeding `Holiday` and approved leave into `calendar.ts`; assigning people to work calendars; the "No verifier assigned" attention state (D11); saved filters (`SavedView` entityType `HR_TASK`); editing a task's dependency person/department.
 - WhatsApp templates list with draft wording for the owner (not sent).
 
 ## Phase 3: checklists and daily report (spec 5, 7) — AC 5, 6
@@ -87,3 +88,4 @@ Built with the default shown; collected here for one answer session.
 | 12 | Production schema rule: the repo's knowledge base says "no db push in production", every deploy script uses `db push` (DECISIONS D10) | Follow `db push`, also ship explicit up/down SQL |
 | 13 | Confirm the separate HR-ops role-grant table and delivery outbox (DECISIONS D5, D13) | Built as recorded, reversible exceptions |
 | 14 | May HR-ops read production to count duplicate employee *rows* (AUDIT §1)? | Not read |
+| 15 | Run the app as a database role that does not own the tables, so nobody with the app's credentials can disable the HR-ops guards (DECISIONS D30) | App keeps the owner role; guards stop the app, not the owner |

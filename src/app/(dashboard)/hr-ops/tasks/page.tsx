@@ -72,6 +72,11 @@ export default async function HrTasksPage({ searchParams }: { searchParams: Prom
             <StatTile label="Awaiting verification" value={awaitingVerification.length} accent="indigo" icon={<ShieldCheck />} sub="Submitted, not yet verified" />
             <StatTile label="Completed" value={done.length} accent="emerald" icon={<CheckCircle2 />} sub="Verified" />
           </div>
+          {res.data.truncated && (
+            <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-body dark:border-amber-800 dark:bg-amber-950/40">
+              Showing the 2,000 tasks with the nearest deadlines; tasks due later are not listed here.
+            </p>
+          )}
           <HrTasksViews rows={rows} mine={sp.mine === "1"} />
         </>
       )}

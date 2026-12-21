@@ -10866,7 +10866,8 @@ model HrOpsRoleGrant {
   user          User         @relation("HrOpsGrantUser", fields: [userId], references: [id], onDelete: Cascade)
   role          HrOpsRole
   legalEntityId String?
-  legalEntity   LegalEntity? @relation(fields: [legalEntityId], references: [id])
+  /// Restrict: deleting a company must never silently turn a company-scoped grant into "all companies".
+  legalEntity   LegalEntity? @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
   departmentId  String?
   location      String?
   grantedById   String?
@@ -10881,7 +10882,7 @@ model HrOpsRoleGrant {
 model HrWorkCalendar {
   id            String                 @id @default(cuid())
   legalEntityId String?
-  legalEntity   LegalEntity?           @relation(fields: [legalEntityId], references: [id])
+  legalEntity   LegalEntity?           @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
   teamKey       String?
   name          String
   workStart     String                 @default("10:00") // IST, HH:MM

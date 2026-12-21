@@ -70,6 +70,10 @@ describe("HR-ops database guards (AC 7)", () => {
     await refused(prisma.hrTask.update({ where: { id: taskId }, data: { completedAt: new Date("2021-06-01") } }));
     await refused(prisma.$executeRawUnsafe(`UPDATE "HrTask" SET "completedAt" = '2021-06-01' WHERE id = $1`, taskId));
     await refused(prisma.$executeRawUnsafe(`UPDATE "HrTask" SET "completedAt" = NULL WHERE id = $1`, taskId));
+    // A completed task can only be reopened — not pushed back to work, and its verification is frozen.
+    await refused(prisma.$executeRawUnsafe(`UPDATE "HrTask" SET status = 'IN_PROGRESS' WHERE id = $1`, taskId));
+    await refused(prisma.$executeRawUnsafe(`UPDATE "HrTask" SET "verifiedById" = 'someone-else' WHERE id = $1`, taskId));
+    await refused(prisma.$executeRawUnsafe(`UPDATE "HrTask" SET "verificationStatus" = 'AUTO_VERIFIED' WHERE id = $1`, taskId));
   }, T);
 
   it("history rows cannot be edited or deleted, even by direct SQL", async () => {
