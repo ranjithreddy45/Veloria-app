@@ -21,12 +21,12 @@ const report: DailySalesReport = {
   head: "Nickson Walter Fernandes",
   dayOfMonth: 21,
   team: { unit: "value", target: 8_000_000, achieved: 1_410_000, pct: 18, expectedPct: 65, toGo: 6_590_000, perDay: 599_091, daysLeft: 11 },
-  today: { newLeads: 12, calls: 104, connected: 54, quotes: 3, won: 2, advances: 1, advanceValue: 240_000 },
+  today: { newLeads: 12, calls: 104, connected: 54, quotes: 3, advances: 1, advanceValue: 240_000 },
   people: [
-    { name: "Nayana", unit: "value", target: 1_500_000, achieved: 579_325, pct: 39, toGo: 920_675, overdue: 4, newLeads: 3, calls: 30, connected: 12, quotes: 1, won: 0, advances: 2, advanceValue: 220_000, engagedToday: 5, leadsMonth: 135, engagedMonth: 261, quotesMonth: 9, wonMonth: 17, bookedMonth: 4, cold: 427 },
-    { name: "Rishav Nahata", unit: "value", target: 2_000_000, achieved: 0, pct: 0, toGo: 2_000_000, overdue: 0, newLeads: 2, calls: 10, connected: 5, quotes: 0, won: 0, advances: 0, advanceValue: 0, engagedToday: 0, leadsMonth: 31, engagedMonth: 85, quotesMonth: 1, wonMonth: 1, bookedMonth: 0, cold: 0 },
+    { name: "Nayana", unit: "value", target: 1_500_000, achieved: 579_325, pct: 39, toGo: 920_675, overdue: 4, newLeads: 3, calls: 30, connected: 12, quotes: 1, advances: 2, advanceValue: 220_000, engagedToday: 5, leadsMonth: 135, engagedMonth: 261, quotesMonth: 9, bookedMonth: 4, wonNoPay: 0, cold: 427 },
+    { name: "Rishav Nahata", unit: "value", target: 2_000_000, achieved: 0, pct: 0, toGo: 2_000_000, overdue: 0, newLeads: 2, calls: 10, connected: 5, quotes: 0, advances: 0, advanceValue: 0, engagedToday: 0, leadsMonth: 31, engagedMonth: 85, quotesMonth: 1, bookedMonth: 0, wonNoPay: 1, cold: 0 },
   ],
-  teams: [{ label: "Wedding", newLeadsToday: 2, leadsMonth: 40, wonMonth: 9, advancesMonth: 3, valueMonth: 900_000 }],
+  teams: [{ label: "Wedding", newLeadsToday: 2, leadsMonth: 40, advancesMonth: 3, valueMonth: 900_000 }],
   venues: [
     { name: "Veloria Grand — KR Puram", newLeadsToday: 1, leadsMonth: 20, quotesMonth: 5, advancesMonth: 2, valueMonth: 450_000 },
     { name: "No hall yet", newLeadsToday: 4, leadsMonth: 200, quotesMonth: 0, advancesMonth: 0, valueMonth: 0 },
@@ -53,10 +53,10 @@ describe("daily sales report", () => {
       expect(v).not.toMatch(/[\n\t]| {4}/);
       expect(v.length).toBeGreaterThan(0);
     }
-    expect(p["4"]).toBe("🥇 Nayana 39% (₹5.8 L, 17 won) | 🥈 Rishav 0% (₹0, 1 won)");
+    expect(p["4"]).toBe("🥇 Nayana 39% (₹5.8 L, 4 closed) | 🥈 Rishav 0% (₹0, 0 closed)");
     expect(p["6"]).toBe("KR Puram 2 (₹4.5 L)");
     expect(p["7"]).toBe("Nickson Walter Fernandes");
-    expect(p["5"]).toBe("Wedding 40 leads, 9 won, 3 booked");
+    expect(p["5"]).toBe("Wedding 40 leads, 3 closed");
   });
 
   it("keeps the seven values short enough for one WhatsApp message", () => {
@@ -67,8 +67,8 @@ describe("daily sales report", () => {
 
   it("ranks, paces and rates each person", () => {
     expect([0, 1, 2, 3].map(rankBadge)).toEqual(["🥇", "🥈", "🥉", "4."]);
-    expect(closeRate({ wonMonth: 17, engagedMonth: 261 })).toBe(7);
-    expect(closeRate({ wonMonth: 0, engagedMonth: 0 })).toBeNull();
+    expect(closeRate({ bookedMonth: 17, engagedMonth: 261 })).toBe(7);
+    expect(closeRate({ bookedMonth: 0, engagedMonth: 0 })).toBeNull();
     expect(pace({ pct: 70, achieved: 1 }, 65)).toBe("ahead");
     expect(pace({ pct: 39, achieved: 1 }, 65)).toBe("behind");
     expect(pace({ pct: 0, achieved: 0 }, 65)).toBe("none");
@@ -76,15 +76,16 @@ describe("daily sales report", () => {
 
   it("names today's good news and what needs attention, by first name", () => {
     expect(highlights(report.people)).toEqual([
-      "🎉 Nayana booked 2 today (₹2.2 L)",
+      "🎉 Nayana closed 2 today (₹2.2 L)",
       "⚡ Nayana worked the most leads today (5)",
       "📝 Nayana got the most quotes approved today (1)",
-      "🏆 Nayana has won the most leads this month (17)",
+      "🏆 Nayana has closed the most this month (4)",
     ]);
     expect(needsAttention(report.people, 21)).toEqual([
       "Nayana: 427 open leads not called or noted in 7 days",
       "Rishav: no booking yet this month (₹20 L to go)",
       "Rishav: no lead called or noted today",
+      "Rishav: 1 lead marked Won this month with no payment recorded",
     ]);
     // Too early in the month to call out a missing booking.
     expect(needsAttention(report.people, 2)).not.toContain("Rishav: no booking yet this month (₹20 L to go)");
@@ -108,6 +109,7 @@ describe("daily sales report", () => {
     expect(html).toContain("Needs attention");
     expect(html).toContain("Each team");
     expect(html).toContain("Each venue");
+    expect(html).not.toMatch(/>Won</);
     expect(html).toContain("&lt;b&gt;X&lt;/b&gt;");
     expect(html).not.toContain("<b>X</b>");
     expect(reportSubject(report)).toBe("Sales report Mon 21 Dec: 18% of December target");

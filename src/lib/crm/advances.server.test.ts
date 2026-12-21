@@ -27,6 +27,15 @@ it("leaves out a balance paid on last month's booking, an old event, and a hidde
   expect(await advancesBetween(start, end)).toEqual([]);
 });
 
+it("a booking counts the day its first payment came in, even a small token; a balance after an old token does not", async () => {
+  db.invoice.findMany.mockResolvedValue([
+    inv("token", 100_000, [[10_000, "2026-12-21"]]),
+    inv("sept", 100_000, [[19_000, "2026-09-28"], [81_000, "2026-12-21"]]),
+  ]);
+  db.salesQuotation.findMany.mockResolvedValue([quote("token"), quote("sept")]);
+  expect((await advancesBetween(start, end)).map((a) => [a.invoiceId, a.at])).toEqual([["token", day("2026-12-21")]]);
+});
+
 it("finds the quotation from either side, and keeps money with no lead under nobody", async () => {
   db.invoice.findMany.mockResolvedValue([inv("a", 100, [[100, "2026-12-10"]], { salesQuotationId: "q-null" }), inv("b", 50, [[50, "2026-12-10"]], { booking: { date: day("2026-12-20") } })]);
   db.salesQuotation.findMany.mockResolvedValue([quote(null)]);

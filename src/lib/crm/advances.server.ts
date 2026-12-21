@@ -1,5 +1,5 @@
 import "server-only";
-import { advanceReachedAt, isSaleOfItsMonth } from "@/lib/crm/advances";
+import { firstPaidAt, isSaleOfItsMonth } from "@/lib/crm/advances";
 import { prisma } from "@/lib/prisma";
 
 export interface Advance {
@@ -12,7 +12,7 @@ export interface Advance {
   at: Date;
 }
 
-/** Bookings whose advance came in between these times. Refunded or cancelled ones are not in it. */
+/** Bookings whose first payment came in between these times. Refunded or cancelled ones are not in it. */
 export async function advancesBetween(start: Date, end: Date): Promise<Advance[]> {
   const invoices = await prisma.invoice.findMany({
     where: {
@@ -37,7 +37,8 @@ export async function advancesBetween(start: Date, end: Date): Promise<Advance[]
 
   return invoices.flatMap((i) => {
     const value = Number(i.totalAmount);
-    const at = advanceReachedAt(value, i.payments);
+    if (!(value > 0)) return [];
+    const at = firstPaidAt(i.payments);
     if (!at || at < start || at >= end) return [];
     const mine = quotes.filter((q) => q.invoiceId === i.id || q.id === i.salesQuotationId);
     const q = mine.find((x) => x.leadId) ?? mine[0];
