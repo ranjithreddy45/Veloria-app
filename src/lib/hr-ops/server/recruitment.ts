@@ -536,6 +536,22 @@ export async function departmentForOpening(text: string | null): Promise<string 
   return d?.id ?? null;
 }
 
+/**
+ * Many openings at once (S-7): one query for the active departments, then the
+ * same match as departmentForOpening (id, or name ignoring case and spacing).
+ */
+export async function departmentResolver(): Promise<(text: string | null | undefined) => string | null> {
+  const deps = await prisma.department.findMany({ where: { isActive: true }, select: { id: true, name: true } });
+  const norm = (x: string) => x.trim().toLowerCase().replace(/\s+/g, " ");
+  const byId = new Set(deps.map((d) => d.id));
+  const byName = new Map(deps.map((d) => [norm(d.name), d.id]));
+  return (text) => {
+    const t = (text ?? "").trim();
+    if (!t) return null;
+    return byId.has(t) ? t : byName.get(norm(t)) ?? null;
+  };
+}
+
 /** Spec 6.2/6.3: the hiring process this offer sits in — see `offerFrameGap` (S2). Null = fine. */
 export async function offerFrameCheck(candidateId: string, jobOpeningId: string | null): Promise<string | null> {
   if (!jobOpeningId) return offerFrameGap({ hasOpening: false, stage: null, requisitionStatus: null, evaluatorGap: null });

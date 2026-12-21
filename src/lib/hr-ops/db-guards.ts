@@ -18,6 +18,11 @@
 //    clocks, delay flags, conflicts, approvals, evaluator assignments and
 //    bench entries stamped by the DB and changed only in the allowed ways;
 //    an application's recorded stage changes only with its history row.
+//  • Phase 5 (quality of hire, scorecard, integrity): scorecard versions and
+//    snapshots, hire links, new-employee feedback, review corrections,
+//    statutory notices and payroll corrections append-only; disputes, flags,
+//    reviews, filings, grievances, probation and exit types stamped by the
+//    DB and decided once — never by the person they concern.
 //
 // `prisma db push` cannot create triggers, so this runs idempotently: from
 // prisma/bootstrap.ts and, because production deploys do not run bootstrap,
@@ -31,7 +36,7 @@ import type { PrismaClient } from "@prisma/client";
 
 export const GUARD_PREFIX = "HROPS_GUARD";
 /** Bump when HR_OPS_GUARD_SQL changes, so running processes reinstall once. */
-export const GUARDS_VERSION = 5;
+export const GUARDS_VERSION = 7;
 const VERSION_KEY = "db.guardsVersion";
 const LOCK_KEY = 726_100_001; // pg advisory lock id for installing the guards
 
@@ -42,6 +47,27 @@ const NOW = `(now() AT TIME ZONE 'UTC')`;
 export const HR_OPS_GUARDED_TABLES = ["HrTaskEvent", "HrOpsAuditEvent", "HrTask", "HrTaskExtension", "HrTaskAttachment", "HrTaskExclusion", "HrDelayExplanation", "HrChecklistInstance", "HrChecklistAttachment", "HrMissedDayReason", "HrEodReport", "HrEodAppendix"];
 /** Phase 4's new tables (the ATS's own RecApplication only gets the stage guard, not a truncate guard). */
 export const REC_GUARDED_TABLES = ["RecStageEvent", "RecRequisitionEvent", "RecDeclaration", "RecScorecard", "RecRequisition", "RecManagementClock", "RecDelayFlag", "RecConflict", "RecApproval", "RecEvaluatorAssignment", "RecBenchEntry"];
+/** Phase 5's new tables. */
+export const P5_GUARDED_TABLES = [
+  "HrScorecardVersion", "HrScorecardSnapshot", "HrScoreDispute", "HrIntegrityFlag", "HrHireReview", "HrHireReviewAppendix", "HrNewHireFeedback", "HrHireLink",
+  "HrEmployeeProbation", "HrExitDetail", "HrStatutoryFiling", "HrStatutoryNotice", "HrPayrollCorrection", "HrGrievance",
+];
+/** Append-only (insert, never update or delete; createdAt from the DB). */
+const P5_APPEND_ONLY = ["HrScorecardVersion", "HrScorecardSnapshot", "HrHireReviewAppendix", "HrStatutoryNotice", "HrPayrollCorrection", "HrNewHireFeedback", "HrHireLink"];
+
+/**
+ * D121: an entry the HR Head recorded with a value they are scored on carries
+ * needsConfirmation; management (not the recorder) confirms it once, at the
+ * database's time. Whether it needs confirmation never changes.
+ */
+const confirmationSql = (recorder: string) => `
+     IF NEW."needsConfirmation" IS DISTINCT FROM OLD."needsConfirmation" THEN RAISE EXCEPTION '${GUARD_PREFIX}: whether an entry needs confirmation never changes'; END IF;
+     IF NEW."confirmedById" IS DISTINCT FROM OLD."confirmedById" OR NEW."confirmedAt" IS DISTINCT FROM OLD."confirmedAt" THEN
+       IF OLD."confirmedAt" IS NOT NULL OR OLD."confirmedById" IS NOT NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: an entry is confirmed once'; END IF;
+       IF NOT NEW."needsConfirmation" THEN RAISE EXCEPTION '${GUARD_PREFIX}: this entry needs no confirmation'; END IF;
+       IF NEW."confirmedById" IS NULL OR NEW."confirmedById" = NEW."${recorder}" THEN RAISE EXCEPTION '${GUARD_PREFIX}: an entry is confirmed by someone other than who recorded it'; END IF;
+       NEW."confirmedAt" := ${NOW};
+     END IF;`;
 
 export const HR_OPS_GUARD_SQL: string[] = [
   `CREATE SEQUENCE IF NOT EXISTS hr_task_code_seq START 1`,
@@ -486,6 +512,213 @@ export const HR_OPS_GUARD_SQL: string[] = [
      RETURN NEW;
    END $f$ LANGUAGE plpgsql`,
 
+  // Phase 5: a dispute or explanation never changes what it says; a dispute is decided once — not by the
+  // person who raised it, nor by the person scored — and an upheld one names the revision it made.
+  `CREATE OR REPLACE FUNCTION hr_score_dispute_guard() RETURNS trigger AS $f$
+   DECLARE subject text;
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: disputes are never deleted'; END IF;
+     IF TG_OP = 'INSERT' THEN
+       IF NEW."kind" NOT IN ('DISPUTE', 'EXPLANATION') THEN RAISE EXCEPTION '${GUARD_PREFIX}: a dispute is a DISPUTE or an EXPLANATION'; END IF;
+       IF NEW."kind" = 'DISPUTE' AND NEW."recordId" IS NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: a dispute names the record'; END IF;
+       NEW."raisedAt" := ${NOW}; NEW."decidedAt" := NULL; NEW."decidedById" := NULL; NEW."decisionNote" := NULL; NEW."resultSnapshotId" := NULL;
+       NEW."status" := CASE WHEN NEW."kind" = 'EXPLANATION' THEN 'NOTED'::"HrScoreDisputeStatus" ELSE 'OPEN'::"HrScoreDisputeStatus" END;
+       RETURN NEW;
+     END IF;
+     IF NEW."snapshotId" IS DISTINCT FROM OLD."snapshotId" OR NEW."kind" IS DISTINCT FROM OLD."kind" OR NEW."kpiKey" IS DISTINCT FROM OLD."kpiKey"
+        OR NEW."recordType" IS DISTINCT FROM OLD."recordType" OR NEW."recordId" IS DISTINCT FROM OLD."recordId" OR NEW."reason" IS DISTINCT FROM OLD."reason"
+        OR NEW."raisedById" IS DISTINCT FROM OLD."raisedById" OR NEW."raisedAt" IS DISTINCT FROM OLD."raisedAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a dispute never changes what it says';
+     END IF;
+     IF NEW."status" IS DISTINCT FROM OLD."status" OR NEW."decidedById" IS DISTINCT FROM OLD."decidedById" OR NEW."decisionNote" IS DISTINCT FROM OLD."decisionNote" THEN
+       IF OLD."status" <> 'OPEN' OR NEW."status" NOT IN ('UPHELD', 'REJECTED') THEN RAISE EXCEPTION '${GUARD_PREFIX}: a dispute is decided once'; END IF;
+       SELECT s."subjectUserId" INTO subject FROM "HrScorecardSnapshot" s WHERE s."id" = NEW."snapshotId";
+       IF NEW."decidedById" IS NULL OR NEW."decidedById" = OLD."raisedById" OR NEW."decidedById" IS NOT DISTINCT FROM subject THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a dispute is decided by someone other than the person who raised it or is scored';
+       END IF;
+       IF coalesce(btrim(NEW."decisionNote"), '') = '' THEN RAISE EXCEPTION '${GUARD_PREFIX}: a dispute decision needs a note'; END IF;
+       NEW."decidedAt" := ${NOW};
+     ELSIF NEW."decidedAt" IS DISTINCT FROM OLD."decidedAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: the decision time is set by the database';
+     END IF;
+     IF NEW."resultSnapshotId" IS DISTINCT FROM OLD."resultSnapshotId" AND (OLD."resultSnapshotId" IS NOT NULL OR NEW."status" <> 'UPHELD') THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: only an upheld dispute names its new revision, once';
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  // Integrity flags: what was found never changes; the person concerned adds one note; reviewed once,
+  // from OPEN, with a note, never by the person concerned (spec 9).
+  `CREATE OR REPLACE FUNCTION hr_integrity_flag_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: integrity flags are never deleted'; END IF;
+     IF TG_OP = 'INSERT' THEN
+       NEW."raisedAt" := ${NOW}; NEW."status" := 'OPEN'; NEW."subjectNote" := NULL; NEW."subjectNoteAt" := NULL;
+       NEW."reviewedById" := NULL; NEW."reviewedAt" := NULL; NEW."outcomeNote" := NULL;
+       RETURN NEW;
+     END IF;
+     IF NEW."dedupeKey" IS DISTINCT FROM OLD."dedupeKey" OR NEW."kind" IS DISTINCT FROM OLD."kind" OR NEW."severity" IS DISTINCT FROM OLD."severity"
+        OR NEW."subjectUserId" IS DISTINCT FROM OLD."subjectUserId" OR NEW."subjectEmployeeId" IS DISTINCT FROM OLD."subjectEmployeeId"
+        OR NEW."legalEntityId" IS DISTINCT FROM OLD."legalEntityId" OR NEW."title" IS DISTINCT FROM OLD."title" OR NEW."detail" IS DISTINCT FROM OLD."detail"
+        OR NEW."evidence"::text IS DISTINCT FROM OLD."evidence"::text OR NEW."recordIds" IS DISTINCT FROM OLD."recordIds" OR NEW."raisedAt" IS DISTINCT FROM OLD."raisedAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: an integrity flag never changes what it found';
+     END IF;
+     IF OLD."subjectNote" IS NULL AND NEW."subjectNote" IS NOT NULL THEN
+       IF coalesce(btrim(NEW."subjectNote"), '') = '' THEN RAISE EXCEPTION '${GUARD_PREFIX}: an explanation needs words'; END IF;
+       NEW."subjectNoteAt" := ${NOW};
+     ELSIF NEW."subjectNote" IS DISTINCT FROM OLD."subjectNote" OR NEW."subjectNoteAt" IS DISTINCT FROM OLD."subjectNoteAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: the explanation of the person concerned is written once';
+     END IF;
+     IF NEW."status" IS DISTINCT FROM OLD."status" OR NEW."reviewedById" IS DISTINCT FROM OLD."reviewedById" OR NEW."outcomeNote" IS DISTINCT FROM OLD."outcomeNote" THEN
+       IF OLD."status" <> 'OPEN' OR NEW."status" NOT IN ('EXPLAINED', 'CORRECTED', 'CONFIRMED') THEN RAISE EXCEPTION '${GUARD_PREFIX}: a flag is reviewed once'; END IF;
+       IF NEW."reviewedById" IS NULL OR NEW."reviewedById" IS NOT DISTINCT FROM OLD."subjectUserId" THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a flag is reviewed by someone other than the person concerned';
+       END IF;
+       IF length(btrim(coalesce(NEW."outcomeNote", ''))) < 10 THEN RAISE EXCEPTION '${GUARD_PREFIX}: a review records what was found'; END IF;
+       NEW."reviewedAt" := ${NOW};
+     ELSIF NEW."reviewedAt" IS DISTINCT FROM OLD."reviewedAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: the review time is set by the database';
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  // New-employee reviews: the milestone and its due time never change; answers are given only by
+  // submitting (DB time), once; after that only corrections (appendix rows) are added.
+  `CREATE OR REPLACE FUNCTION hr_hire_review_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: reviews are never deleted'; END IF;
+     IF TG_OP = 'INSERT' THEN
+       NEW."createdAt" := ${NOW}; NEW."answers" := NULL; NEW."system" := NULL; NEW."overall" := NULL; NEW."probationOutcome" := NULL;
+       NEW."submittedById" := NULL; NEW."submittedAt" := NULL;
+       RETURN NEW;
+     END IF;
+     IF NEW."employeeId" IS DISTINCT FROM OLD."employeeId" OR NEW."legalEntityId" IS DISTINCT FROM OLD."legalEntityId" OR NEW."milestoneDay" IS DISTINCT FROM OLD."milestoneDay"
+        OR NEW."dueAt" IS DISTINCT FROM OLD."dueAt" OR NEW."form" IS DISTINCT FROM OLD."form" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a review''s milestone and due time never change';
+     END IF;
+     IF OLD."submittedAt" IS NOT NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: a submitted review is locked — add a correction instead'; END IF;
+     IF NEW."submittedAt" IS NOT NULL THEN
+       IF NEW."answers" IS NULL OR NEW."submittedById" IS NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: a review is submitted with its answers and who gave them'; END IF;
+       NEW."submittedAt" := ${NOW};
+     ELSIF NEW."answers" IS NOT NULL OR NEW."system" IS NOT NULL OR NEW."overall" IS NOT NULL OR NEW."probationOutcome" IS NOT NULL OR NEW."submittedById" IS NOT NULL THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: answers are recorded only by submitting the review';
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  `CREATE OR REPLACE FUNCTION hr_probation_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: probation records are never deleted'; END IF;
+     IF TG_OP = 'INSERT' THEN NEW."createdAt" := ${NOW}; NEW."outcome" := NULL; NEW."decidedById" := NULL; NEW."decidedAt" := NULL; RETURN NEW; END IF;
+     IF NEW."employeeId" IS DISTINCT FROM OLD."employeeId" OR NEW."legalEntityId" IS DISTINCT FROM OLD."legalEntityId"
+        OR NEW."createdById" IS DISTINCT FROM OLD."createdById" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" OR OLD."outcome" IS NOT NULL THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a probation decision is made once and then never changes';
+     END IF;
+     IF NEW."outcome" IS NOT NULL THEN
+       IF NEW."outcome" NOT IN ('CONFIRMED', 'EXTENDED', 'NOT_CONFIRMED') OR NEW."decidedById" IS NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: a probation decision names its outcome and who decided'; END IF;
+       -- D125: never the employee, nor anyone who reports to them (walk up from the decider).
+       IF EXISTS (
+         WITH RECURSIVE up AS (
+           SELECT e."id", e."reportingManagerId", 0 AS depth FROM "Employee" e WHERE e."userId" = NEW."decidedById"
+           UNION ALL
+           SELECT m."id", m."reportingManagerId", up.depth + 1 FROM "Employee" m JOIN up ON m."id" = up."reportingManagerId" WHERE up.depth < 25
+         ) SELECT 1 FROM up WHERE up."id" = NEW."employeeId"
+       ) THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a probation decision is made by someone outside the employee''s own reporting line';
+       END IF;
+       NEW."decidedAt" := ${NOW};
+     ELSIF NEW."decidedById" IS NOT NULL OR NEW."decidedAt" IS NOT NULL THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a probation decision needs its outcome';
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  `CREATE OR REPLACE FUNCTION hr_exit_detail_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: exit records are never deleted'; END IF;
+     IF NEW."exitType" NOT IN ('VOLUNTARY', 'INVOLUNTARY') THEN RAISE EXCEPTION '${GUARD_PREFIX}: an exit is voluntary or involuntary'; END IF;
+     IF TG_OP = 'INSERT' THEN NEW."createdAt" := ${NOW}; NEW."correctedById" := NULL; NEW."correctedAt" := NULL; NEW."correctionNote" := NULL; NEW."confirmedById" := NULL; NEW."confirmedAt" := NULL; RETURN NEW; END IF;
+     IF NEW."journeyId" IS DISTINCT FROM OLD."journeyId" OR NEW."employeeId" IS DISTINCT FROM OLD."employeeId" OR NEW."legalEntityId" IS DISTINCT FROM OLD."legalEntityId"
+        OR NEW."recordedById" IS DISTINCT FROM OLD."recordedById" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: an exit type is corrected at most once';
+     END IF;
+     IF OLD."correctedAt" IS NOT NULL AND (NEW."exitType" IS DISTINCT FROM OLD."exitType" OR NEW."correctedById" IS DISTINCT FROM OLD."correctedById"
+        OR NEW."correctionNote" IS DISTINCT FROM OLD."correctionNote" OR NEW."correctedAt" IS DISTINCT FROM OLD."correctedAt") THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: an exit type is corrected at most once';
+     END IF;
+${confirmationSql("recordedById")}
+     IF OLD."correctedAt" IS NOT NULL THEN RETURN NEW; END IF;
+     IF NEW."exitType" IS DISTINCT FROM OLD."exitType" THEN
+       IF NEW."correctedById" IS NULL OR coalesce(btrim(NEW."correctionNote"), '') = '' THEN RAISE EXCEPTION '${GUARD_PREFIX}: correcting an exit type needs who and why'; END IF;
+       NEW."correctedAt" := ${NOW};
+     ELSIF NEW."correctedById" IS DISTINCT FROM OLD."correctedById" OR NEW."correctionNote" IS DISTINCT FROM OLD."correctionNote" OR NEW."correctedAt" IS DISTINCT FROM OLD."correctedAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a correction changes the exit type';
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  // Statutory filings: what is due never changes; filed once (DB time) with proof, then frozen.
+  `CREATE OR REPLACE FUNCTION hr_statutory_filing_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: statutory filings are never deleted'; END IF;
+     IF TG_OP = 'INSERT' THEN
+       NEW."createdAt" := ${NOW}; NEW."filedAt" := NULL; NEW."filedById" := NULL; NEW."proofName" := NULL; NEW."proofMime" := NULL; NEW."proofData" := NULL;
+       NEW."confirmedById" := NULL; NEW."confirmedAt" := NULL;
+       RETURN NEW;
+     END IF;
+     IF NEW."legalEntityId" IS DISTINCT FROM OLD."legalEntityId" OR NEW."kind" IS DISTINCT FROM OLD."kind" OR NEW."periodKey" IS DISTINCT FROM OLD."periodKey"
+        OR NEW."dueDate" IS DISTINCT FROM OLD."dueDate" OR NEW."createdById" IS DISTINCT FROM OLD."createdById" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a filing''s due date never changes';
+     END IF;
+${confirmationSql("createdById")}
+     -- Filed: locked with its proof; only a management confirmation may still be added (D121).
+     IF OLD."filedAt" IS NOT NULL THEN
+       IF NEW."filedAt" IS DISTINCT FROM OLD."filedAt" OR NEW."filedById" IS DISTINCT FROM OLD."filedById" OR NEW."proofName" IS DISTINCT FROM OLD."proofName"
+          OR NEW."proofMime" IS DISTINCT FROM OLD."proofMime" OR NEW."proofData" IS DISTINCT FROM OLD."proofData" OR NEW."note" IS DISTINCT FROM OLD."note" THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a filed return is locked with its proof';
+       END IF;
+       RETURN NEW;
+     END IF;
+     IF NEW."filedAt" IS NOT NULL THEN
+       IF NEW."filedById" IS NULL OR coalesce(NEW."proofData", '') = '' THEN RAISE EXCEPTION '${GUARD_PREFIX}: a filing is marked filed only with proof'; END IF;
+       NEW."filedAt" := ${NOW};
+     ELSIF NEW."filedById" IS NOT NULL OR NEW."proofData" IS NOT NULL OR NEW."proofName" IS NOT NULL OR NEW."proofMime" IS NOT NULL THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: proof is attached by marking the filing filed';
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  // Grievances: raised at the DB's time; type, deadline and summary never change; closed once with an outcome.
+  `CREATE OR REPLACE FUNCTION hr_grievance_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: grievances are never deleted'; END IF;
+     IF TG_OP = 'INSERT' THEN
+       NEW."createdAt" := ${NOW}; NEW."raisedAt" := ${NOW}; NEW."closedAt" := NULL; NEW."closedById" := NULL; NEW."outcomeNote" := NULL;
+       NEW."confirmedById" := NULL; NEW."confirmedAt" := NULL;
+       RETURN NEW;
+     END IF;
+     IF NEW."legalEntityId" IS DISTINCT FROM OLD."legalEntityId" OR NEW."type" IS DISTINCT FROM OLD."type" OR NEW."raisedByEmployeeId" IS DISTINCT FROM OLD."raisedByEmployeeId"
+        OR NEW."aboutEmployeeId" IS DISTINCT FROM OLD."aboutEmployeeId" OR NEW."summary" IS DISTINCT FROM OLD."summary" OR NEW."raisedAt" IS DISTINCT FROM OLD."raisedAt"
+        OR NEW."dueAt" IS DISTINCT FROM OLD."dueAt" OR NEW."recordedById" IS DISTINCT FROM OLD."recordedById" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a grievance never changes what was raised';
+     END IF;
+${confirmationSql("recordedById")}
+     -- Closed: locked; only a management confirmation may still be added (D121).
+     IF OLD."closedAt" IS NOT NULL THEN
+       IF NEW."closedAt" IS DISTINCT FROM OLD."closedAt" OR NEW."closedById" IS DISTINCT FROM OLD."closedById" OR NEW."outcomeNote" IS DISTINCT FROM OLD."outcomeNote" THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a closed grievance is locked';
+       END IF;
+       RETURN NEW;
+     END IF;
+     IF NEW."closedAt" IS NOT NULL THEN
+       IF NEW."closedById" IS NULL OR coalesce(btrim(NEW."outcomeNote"), '') = '' THEN RAISE EXCEPTION '${GUARD_PREFIX}: closing a grievance records who closed it and the outcome'; END IF;
+       NEW."closedAt" := ${NOW};
+     ELSIF NEW."closedById" IS NOT NULL OR NEW."outcomeNote" IS NOT NULL THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: an outcome is recorded by closing the grievance';
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
   // Triggers (CREATE OR REPLACE TRIGGER needs Postgres 14+; production runs 17, CI 16).
   `CREATE OR REPLACE TRIGGER hr_task_event_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrTaskEvent" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
   `CREATE OR REPLACE TRIGGER hr_audit_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrOpsAuditEvent" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
@@ -512,7 +745,16 @@ export const HR_OPS_GUARD_SQL: string[] = [
   `CREATE OR REPLACE TRIGGER rec_evaluator_guard BEFORE INSERT OR UPDATE OR DELETE ON "RecEvaluatorAssignment" FOR EACH ROW EXECUTE FUNCTION rec_evaluator_guard()`,
   `CREATE OR REPLACE TRIGGER rec_bench_entry_guard BEFORE INSERT OR UPDATE OR DELETE ON "RecBenchEntry" FOR EACH ROW EXECUTE FUNCTION rec_bench_entry_guard()`,
   `CREATE OR REPLACE TRIGGER rec_application_stage_guard BEFORE INSERT OR UPDATE ON "RecApplication" FOR EACH ROW EXECUTE FUNCTION rec_application_stage_guard()`,
-  ...[...HR_OPS_GUARDED_TABLES, ...REC_GUARDED_TABLES].map(
+  // Phase 5: quality of hire, scorecard, integrity.
+  ...P5_APPEND_ONLY.map((t) => `CREATE OR REPLACE TRIGGER hr_p5_append_only BEFORE INSERT OR UPDATE OR DELETE ON "${t}" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`),
+  `CREATE OR REPLACE TRIGGER hr_score_dispute_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrScoreDispute" FOR EACH ROW EXECUTE FUNCTION hr_score_dispute_guard()`,
+  `CREATE OR REPLACE TRIGGER hr_integrity_flag_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrIntegrityFlag" FOR EACH ROW EXECUTE FUNCTION hr_integrity_flag_guard()`,
+  `CREATE OR REPLACE TRIGGER hr_hire_review_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrHireReview" FOR EACH ROW EXECUTE FUNCTION hr_hire_review_guard()`,
+  `CREATE OR REPLACE TRIGGER hr_probation_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrEmployeeProbation" FOR EACH ROW EXECUTE FUNCTION hr_probation_guard()`,
+  `CREATE OR REPLACE TRIGGER hr_exit_detail_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrExitDetail" FOR EACH ROW EXECUTE FUNCTION hr_exit_detail_guard()`,
+  `CREATE OR REPLACE TRIGGER hr_statutory_filing_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrStatutoryFiling" FOR EACH ROW EXECUTE FUNCTION hr_statutory_filing_guard()`,
+  `CREATE OR REPLACE TRIGGER hr_grievance_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrGrievance" FOR EACH ROW EXECUTE FUNCTION hr_grievance_guard()`,
+  ...[...HR_OPS_GUARDED_TABLES, ...REC_GUARDED_TABLES, ...P5_GUARDED_TABLES].map(
     (t) => `CREATE OR REPLACE TRIGGER hr_ops_no_truncate BEFORE TRUNCATE ON "${t}" FOR EACH STATEMENT EXECUTE FUNCTION hr_ops_no_truncate()`,
   ),
 ];

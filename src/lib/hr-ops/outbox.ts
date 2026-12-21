@@ -60,3 +60,22 @@ export function decideDelivery(d: DeliveryDecisionInput): DeliveryDecision {
 export function deliveryKey(p: { entityType: string; entityId: string; ruleKey: string; occurrence: string; userId: string; channel: Channel }): string {
   return [p.entityType, p.entityId, p.ruleKey, p.occurrence, p.userId, p.channel].join("|");
 }
+
+/** The module switches a queued message can belong to (server/flags.ts keys). */
+export type DeliveryModule = "tasks" | "checklists" | "eod" | "recruitment" | "hire_reviews" | "scorecard" | "integrity";
+
+/**
+ * Which module a queued message belongs to, from what it is about. A message
+ * whose module was switched off after it was queued is skipped, not sent (and
+ * not deleted — RUNBOOK). Null = not tied to one module (a digest): always sent.
+ */
+export function deliveryModule(entityType: string): DeliveryModule | null {
+  if (entityType === "HrTask" || entityType === "HrTaskExtension") return "tasks";
+  if (entityType === "HrChecklistInstance") return "checklists";
+  if (entityType.startsWith("HrEod")) return "eod";
+  if (entityType.startsWith("Rec")) return "recruitment";
+  if (entityType === "HrHireReview" || entityType.startsWith("HrNewHireFeedback")) return "hire_reviews";
+  if (entityType === "HrScorecardSnapshot" || entityType === "HrScoreDispute") return "scorecard";
+  if (entityType === "HrIntegrityFlag") return "integrity";
+  return null;
+}

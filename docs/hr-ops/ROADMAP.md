@@ -57,6 +57,7 @@ Reuse: `PageHeader`, `DataTable`, `KanbanBoard` + dnd-kit board, `ViewTabs`, mon
 - Versioned 13-KPI scorecard; scoring rules incl. half points, pass/fail KPIs 6 and 13, two-part KPIs, gap defaults, missing-data redistribution, "insufficient data" under 60 measurable points, exclusions shown, shadow first month, disputes. Never linked to pay or discipline.
 - Operating-discipline indicators (shown, not scored).
 - Integrity flags with neutral wording and reviewer outcome; rejected backdating attempts (logged by the Phase 1 triggers) feed the "altered closed records" flag.
+- Status (21 Dec 2026): built on `hr-ops/phase-5-scoring` (stacked on Phase 4), not merged, not deployed — see PROGRESS. Decisions D80–D115. Built as planned, with these differences: payroll inputs are the checklist item, not a separate submission record (D109); per-company results live inside the one snapshot row (D107); every month stays shadow until management names the first live month (D97).
 
 ## Phase 6: dashboards and reports (spec 10, 11) — AC 13, 17
 
@@ -106,3 +107,13 @@ Built with the default shown; collected here for one answer session.
 | 28 | Candidates whose offer was accepted before the switch went on (no Offer accepted stage recorded) can't be hired through the CRM while it is on (D74) | Move them to Offer accepted through the offer, or hire them before switching on |
 | 29 | The ATS's job-opening department is free text; it is matched to a Department by name (D71). Unmatched text means no department head | Fall back to Management; fix the department names to match |
 | 30 | Pay visibility (spec 2.1, D75): the HR-ops screens show CTC only to payroll, CEO/Management/HR Head and people taking part in the offer; the ATS's own offer list still shows it to every `recruit:read` user | Leave the ATS list as is; restrict it later if wanted |
+| 31 | KPI 1: count requisitions or heads (positions)? (D88) | One per requisition, met when its positions joined |
+| 32 | KPI 9: does an uploaded KRA document count as "scored"? (D91) | Yes — a submitted KRA scorecard or an uploaded KRA document for the month |
+| 33 | Should HR Executives get a scorecard too? (D95) | No — HR Head grant holders only |
+| 34 | What may the reporting manager see of the new employee's own feedback? (D102) | The three ratings; the comment only management and the HR head |
+| 35 | Which month goes live (rated) after the shadow period? (D97) | None: every month is shadow until management sets it |
+| 36 | Confirm the inclusive half-point edges and that a measured part carries a two-part KPI when the other part has no data (D80, D81) | Inclusive; the measured part carries the KPI |
+| 37 | Statutory due days fixed by rule (D121): PF and ESI on the 15th, PT (Karnataka) on the 20th of the following month; LWF and S&E typed and, when the HR Head types them, confirmed by management. Right days and states? | As listed |
+| 38 | Which integrity findings may change a score (D118)? | Bulk changes: every KPI; undeclared links: KPI 4 only; the rest (duplicates, repeated extensions or reopens, closed-record edits, no progress, end-of-day mismatch) are reviewed but never scored |
+| 39 | The HR Head's own disciplinary entries, involuntary exits and typed filing dates wait for management confirmation (D121) rather than raising a flag. Agree? | Confirmation |
+| 40 | Should someone in the employee's reporting line above them (not only outside it) be refused a probation decision? (D125) | No: only the employee and those below them are refused |

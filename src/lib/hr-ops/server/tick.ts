@@ -4,15 +4,25 @@
 // and every message goes through the outbox.
 // ============================================================
 
+import { prisma } from "@/lib/prisma";
+import { ensureHrOpsGuards } from "../db-guards";
 import { autoCompleteChecklists, generateChecklists, generateRecurringTasks, markMissed } from "./checklists";
 import { drainDeliveries, enqueue, evaluateAll, type Message } from "./engine-runner";
 import { evaluateEodAll } from "./eod-runner";
 import { isHrOpsFlagOn } from "./flags";
+import { runHireReviews } from "./hire-reviews";
+import { runIntegrityDaily, runIntegrityFast } from "./integrity-scan";
 import { evaluateRecruitmentAll } from "./recruitment";
+import { runMonthlySnapshots } from "./scorecard-jobs";
 
 export async function runHrOpsTick(now = new Date()): Promise<Record<string, unknown>> {
-  const [tasks, checklists, eod, recruitment] = await Promise.all([isHrOpsFlagOn("tasks"), isHrOpsFlagOn("checklists"), isHrOpsFlagOn("eod"), isHrOpsFlagOn("recruitment")]);
-  if (!tasks && !checklists && !eod && !recruitment) return { skipped: "HR-ops is switched off" };
+  const [tasks, checklists, eod, recruitment, hireReviews, scorecard, integrity] = await Promise.all([
+    isHrOpsFlagOn("tasks"), isHrOpsFlagOn("checklists"), isHrOpsFlagOn("eod"), isHrOpsFlagOn("recruitment"),
+    isHrOpsFlagOn("hire_reviews"), isHrOpsFlagOn("scorecard"), isHrOpsFlagOn("integrity"),
+  ]);
+  if (!tasks && !checklists && !eod && !recruitment && !hireReviews && !scorecard && !integrity) return { skipped: "HR-ops is switched off" };
+  // S-6: after a deploy that bumps GUARDS_VERSION, install the new guards before any step writes (cheap when the marker matches).
+  await ensureHrOpsGuards(prisma);
   const out: Record<string, unknown> = {};
   const errors: string[] = [];
   const messages: Message[] = [];
@@ -39,6 +49,29 @@ export async function runHrOpsTick(now = new Date()): Promise<Record<string, unk
       const r = await evaluateRecruitmentAll(now);
       messages.push(...r.messages);
       return { recruitmentFlagsRaised: r.flagsRaised, recruitmentFlagsResolved: r.flagsResolved, recruitmentHardMatches: r.hardMatches, recruitmentMessages: r.messages.length };
+    });
+  }
+  // Phase 5 (each behind its own switch). Scores are never sent anywhere but the outbox's title-and-link messages.
+  if (hireReviews) {
+    await step("hire-reviews", async () => {
+      const r = await runHireReviews(now);
+      messages.push(...r.messages);
+      return { reviewsScheduled: r.scheduled, hireLinksBackfilled: r.linked, reviewMessages: r.messages.length };
+    });
+  }
+  if (scorecard) {
+    await step("scorecard", async () => {
+      const r = await runMonthlySnapshots(now);
+      messages.push(...r.messages);
+      return { scorecardSnapshots: r.snapshots };
+    });
+  }
+  if (integrity) {
+    await step("integrity", async () => {
+      const f = await runIntegrityFast(now);
+      const d = await runIntegrityDaily(now);
+      messages.push(...f.messages, ...d.messages);
+      return { integrityFlagsRaised: f.raised + d.raised };
     });
   }
   if (messages.length) await step("enqueue", async () => ({ queuedExtra: (await enqueue(messages, now)).length }));

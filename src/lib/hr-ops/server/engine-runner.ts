@@ -29,7 +29,7 @@ import {
   type RuleTrigger,
   type RuleUnit,
 } from "../engine";
-import { backoffMinutes, decideDelivery, deliveryKey, type Channel } from "../outbox";
+import { backoffMinutes, decideDelivery, deliveryKey, deliveryModule, type Channel, type DeliveryModule } from "../outbox";
 import type { HrTaskStatus } from "../task-machine";
 import { loadEmployeeCalendars, loadUserCalendars } from "./calendars";
 import { isHrOpsFlagOn } from "./flags";
@@ -294,8 +294,13 @@ export async function drainDeliveries(now: Date, opts: { limit?: number; onlyKey
   const extStatus = new Map(extNow.map((x) => [x.id, x.status as string]));
   // Recruitment (Phase 4): a delay flag once resolved, a clock once met, an approval once decided, a conflict once reviewed.
   const recStale = await recruitmentStale(due);
+  const p5 = await phase5Stale(due);
+  // A message whose module has been switched off since it was queued is skipped (kept, not deleted — RUNBOOK).
+  const modules = Array.from(new Set(due.map((d) => deliveryModule(d.entityType)).filter((m): m is DeliveryModule => !!m)));
+  const moduleOn = new Map(await Promise.all(modules.map(async (m) => [m, await isHrOpsFlagOn(m)] as const)));
   const stale = (d: (typeof due)[number]): boolean => {
     if (REC_WATCHED.has(d.entityType)) return recStale.has(`${d.entityType}|${d.entityId}`);
+    if (P5_WATCHED.has(d.entityType)) return d.kind !== "INFO" && p5.has(`${d.entityType}|${d.entityId}`);
     if (d.entityType === "HrTaskExtension") return extStatus.get(d.entityId) !== "PENDING";
     if (d.entityType === "HrEodDue") return eodIn.has(d.entityId);
     if (d.entityType !== "HrTask") return false;
@@ -326,6 +331,12 @@ export async function drainDeliveries(now: Date, opts: { limit?: number; onlyKey
       data: { claimedUntil: new Date(wallNow.getTime() + 2 * 60_000) },
     });
     if (won.count === 0) continue;
+    const mod = deliveryModule(d.entityType);
+    if (mod && moduleOn.get(mod) === false) {
+      await prisma.hrOpsDelivery.update({ where: { id: d.id }, data: { status: "SKIPPED", lastError: `The ${mod} switch is off`, claimedUntil: null } });
+      result.skipped++;
+      continue;
+    }
     if (stale(d)) {
       await prisma.hrOpsDelivery.update({ where: { id: d.id }, data: { status: "SKIPPED", lastError: "Resolved before it was sent", claimedUntil: null } });
       result.skipped++;
@@ -420,6 +431,26 @@ async function recruitmentStale(due: { entityType: string; entityId: string }[])
     ...r.filter((y) => y.status === "RAISED").map((y) => `RecRequisition|${y.id}`),
   ]);
   return new Set(due.filter((d) => REC_WATCHED.has(d.entityType) && !live.has(`${d.entityType}|${d.entityId}`)).map((d) => `${d.entityType}|${d.entityId}`));
+}
+
+// Phase 5: a review once submitted, a flag once reviewed, a dispute once decided — their reminders stop.
+const P5_WATCHED = new Set(["HrHireReview", "HrIntegrityFlag", "HrScoreDispute"]);
+
+async function phase5Stale(due: { entityType: string; entityId: string }[]): Promise<Set<string>> {
+  const ids = (t: string) => due.filter((d) => d.entityType === t).map((d) => d.entityId);
+  const [reviews, flags, disputes] = [ids("HrHireReview"), ids("HrIntegrityFlag"), ids("HrScoreDispute")];
+  if (!reviews.length && !flags.length && !disputes.length) return new Set();
+  const [r, f, d] = await Promise.all([
+    reviews.length ? prisma.hrHireReview.findMany({ where: { id: { in: reviews } }, select: { id: true, submittedAt: true } }) : [],
+    flags.length ? prisma.hrIntegrityFlag.findMany({ where: { id: { in: flags } }, select: { id: true, status: true } }) : [],
+    disputes.length ? prisma.hrScoreDispute.findMany({ where: { id: { in: disputes } }, select: { id: true, status: true } }) : [],
+  ]);
+  const live = new Set<string>([
+    ...r.filter((y) => !y.submittedAt).map((y) => `HrHireReview|${y.id}`),
+    ...f.filter((y) => y.status === "OPEN").map((y) => `HrIntegrityFlag|${y.id}`),
+    ...d.filter((y) => y.status === "OPEN").map((y) => `HrScoreDispute|${y.id}`),
+  ]);
+  return new Set(due.filter((x) => P5_WATCHED.has(x.entityType) && !live.has(`${x.entityType}|${x.entityId}`)).map((x) => `${x.entityType}|${x.entityId}`));
 }
 
 function escapeHtml(s: string): string {
