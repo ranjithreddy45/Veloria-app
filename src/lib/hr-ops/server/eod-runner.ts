@@ -36,7 +36,8 @@ export async function evaluateEodAll(now: Date): Promise<Message[]> {
   const today = istDayKey(now);
   // Nothing is chased for a day before the report was switched on, or before the person became a writer.
   const flag = await prisma.hrOpsFlag.findUnique({ where: { key: HR_OPS_FLAGS.eod }, select: { updatedAt: true } });
-  const firstDay = flag ? istDayKey(flag.updatedAt) : today;
+  // (No row means the switch was never touched — only reachable from tests and scripts; no cut-off then.)
+  const firstDay = flag ? istDayKey(flag.updatedAt) : "";
   const days = Array.from({ length: LOOKBACK_DAYS + 1 }, (_, i) => shiftDayKey(today, i - LOOKBACK_DAYS)).filter((d) => d >= firstDay);
   const [cals, reports, grants] = await Promise.all([
     loadEmployeeCalendars(people.map((p) => p.employeeId), new Date(now.getTime() - (LOOKBACK_DAYS + 2) * DAY), new Date(now.getTime() + 4 * DAY)),
