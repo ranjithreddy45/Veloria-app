@@ -11,7 +11,11 @@
 // candidates; a person with no HR role sees only their own view.
 // Scheduler: two concurrent runs and a third make one run and one delivery
 // per recipient and channel; email is logged (sandboxed) outside production;
-// runs are append-only and schedules are never deleted.
+// runs are append-only and schedules are never deleted. Review fixes
+// (D173–D187): a report that can't be built is not stored and is retried; a
+// lost delivery is re-queued; every report's figures match independent SQL
+// counts; crafted keys, impossible cost dates, out-of-audience recipients and
+// moved reversals are refused.
 // Synthetic data only. *_test databases only.
 import { afterAll, beforeAll, describe as vitestDescribe, expect, it, vi } from "vitest";
 
@@ -23,13 +27,14 @@ import { prisma } from "@/lib/prisma";
 import { installHrOpsGuards } from "./db-guards";
 import { drillHref, type MetricValue } from "./dashboards";
 import { rangeOf } from "./dashboard-query";
-import { REPORTS, reconcileReport, runDigest, type ReportKey } from "./reports";
+import { REPORTS, reconcileReport, runDigest, type ReportKey, type ReportModel } from "./reports";
 import type { Ref } from "./scorecard";
+import { ACTIVE_REQ } from "./recruitment";
 import { OPEN_STATUSES } from "./task-machine";
 import { drainDeliveries } from "./server/engine-runner";
-import { buildReportFor, runReportSchedules, systemViewer } from "./server/report-jobs";
+import { buildReportFor, recipientsOf, runReportSchedules, systemViewer } from "./server/report-jobs";
 import { getAttentionPanel, getHrDashboard, getIndividualView, getMetricRecords, getRecruitmentDashboard } from "@/actions/hr-ops-dashboard.actions";
-import { getReport, getReportCsv, listRecruitmentCosts, recordRecruitmentCost, reverseRecruitmentCost } from "@/actions/hr-ops-reports.actions";
+import { getReport, getReportCsv, listRecruitmentCosts, recordRecruitmentCost, reverseRecruitmentCost, saveSchedule } from "@/actions/hr-ops-reports.actions";
 
 const dbName = (() => {
   try {
@@ -44,7 +49,7 @@ const U = Date.now();
 const T = 120_000;
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
-const ids = { entity: "", code: "", dept: "", ceo: "", mgmt: "", auditor: "", dh: "", staff: "", ceoEmp: "", staffEmp: "", cat: "", g1: "", g2: "", g3: "", schedule: "" };
+const ids = { entity: "", code: "", dept: "", ceo: "", mgmt: "", auditor: "", dh: "", staff: "", ceoEmp: "", staffEmp: "", cat: "", g1: "", g2: "", g3: "", schedule: "", candidate: "" };
 const tasks: Record<string, string> = {};
 const as = (userId: string) => {
   session.user = { id: userId, role: "HR_MANAGER", name: "Test" };
@@ -106,7 +111,12 @@ beforeAll(async () => {
   ids.g2 = (await g("GENERAL", ids.staffEmp)).id;
   ids.g3 = (await g("POSH", ids.staffEmp)).id;
 
-  await prisma.recCandidate.create({ data: { entityId: ids.code, firstName: "Kiran", lastName: `Cand${U}`, source: "Job board" } });
+  ids.candidate = (await prisma.recCandidate.create({ data: { entityId: ids.code, firstName: "Kiran", lastName: `Cand${U}`, source: "Job board" } })).id;
+  // R9: a candidate added (an "added" event) on an opening in the test department, so "Candidates sourced" is not zero
+  // and the department head has a count to see.
+  const opening = await prisma.recJobOpening.create({ data: { entityId: ids.code, postingTitle: `Dash opening ${U}`, department: `Dash Dept ${U}` } });
+  const app = await prisma.recApplication.create({ data: { candidateId: ids.candidate, jobOpeningId: opening.id } });
+  await prisma.recStageEvent.create({ data: { candidateId: ids.candidate, applicationId: app.id, kind: "ADDED", toStage: "SOURCED", meaningful: true, actorId: ids.ceo } });
 }, T);
 
 afterAll(async () => {
@@ -161,14 +171,29 @@ describe("HR-ops dashboards: every number opens exactly its records (AC 17, real
       const all = [...res.data.model.headline, ...res.data.model.detail];
       expect(await missingRefs(all.flatMap((m) => m.refs))).toEqual([]);
       const sourced = all.find((m) => m.key === "rec_candidates_sourced");
-      if (sourced) {
-        const d = await getMetricRecords(drillHref({ metric: "rec_candidates_sourced", filter: res.data.model.filter }));
-        expect(d.success && d.data.records !== null).toBe(true);
-      }
+      expect(sourced?.value).toBe(1);
+      expect(idsOf(sourced!.refs)).toEqual([`RecCandidate:${ids.candidate}`]);
+      const d = await getMetricRecords(drillHref({ metric: "rec_candidates_sourced", filter: res.data.model.filter }));
+      expect(d.success && d.data.records !== null).toBe(true);
+      // A3: the by-source table's candidates are logged by id, under their own type.
+      expect(await prisma.hrOpsAuditEvent.count({ where: { entityType: "RecCandidate", action: "VIEWED", actorId: ids.ceo } })).toBeGreaterThan(0);
 
+      // A department head: a non-zero count, no records, and no candidate in what the server sends (A6).
       as(ids.dh);
       const dh = await getMetricRecords(drillHref({ metric: "rec_candidates_sourced", filter: res.data.model.filter }));
-      expect(!dh.success || dh.data.records === null).toBe(true);
+      expect(dh.success).toBe(true);
+      if (dh.success) {
+        expect(dh.data.records).toBeNull();
+        expect(dh.data.value?.value).toBe(1);
+      }
+      const dhDash = await getRecruitmentDashboard(filter());
+      expect(dhDash.success).toBe(true);
+      if (dhDash.success) {
+        const json = JSON.stringify(dhDash.data.model);
+        expect(json).not.toContain(ids.candidate);
+        expect(json).not.toContain(`Cand${U}`);
+        expect(dhDash.data.model.bySource.reduce((n, r) => n + r.sourced.length, 0)).toBe(1);
+      }
     },
     T,
   );
@@ -222,15 +247,42 @@ describe("HR-ops dashboards: role visibility (spec 2.1, real DB)", () => {
 
 describe("HR-ops reports: every figure reconciles to its records (AC 13, real DB)", () => {
   it(
-    "every report reconciles, its ids exist, and its CSV downloads",
+    "every report reconciles, its ids exist, a few of its figures equal independent SQL counts, and its CSV downloads",
     async () => {
       as(ids.ceo);
+      // R9: counts written straight against the tables, not through the report code.
+      const independent: Partial<Record<string, (r: ReportModel) => Promise<number>>> = {
+        tasks_overdue: async (r) => prisma.hrTask.count({ where: { legalEntityId: ids.entity, status: { in: OPEN_STATUSES.filter((x) => x !== "SUBMITTED") }, currentDueAt: { lt: new Date(r.generatedAt) } } }),
+        tasks_blocked: async () => prisma.hrTask.count({ where: { legalEntityId: ids.entity, status: { in: ["BLOCKED", "AWAITING_INFO"] } } }),
+        tasks_awaiting_approval: async () => prisma.hrTask.count({ where: { legalEntityId: ids.entity, OR: [{ status: "SUBMITTED" }, { status: { in: [...OPEN_STATUSES] }, extensions: { some: { status: "PENDING" } } }] } }),
+        tasks_assigned: async (r) => prisma.hrTask.count({ where: { legalEntityId: ids.entity, assignedAt: { gte: r.range.from, lt: r.range.to } } }),
+        rec_candidates_sourced: async (r) => {
+          const cands = (await prisma.recCandidate.findMany({ where: { entityId: ids.code }, select: { id: true } })).map((c) => c.id);
+          const ev = await prisma.recStageEvent.findMany({ where: { kind: "ADDED", candidateId: { in: cands }, createdAt: { gte: r.range.from, lt: r.range.to } }, select: { candidateId: true } });
+          return new Set(ev.map((e) => e.candidateId)).size;
+        },
+        rec_open_positions: async () => prisma.recRequisition.count({ where: { legalEntityId: ids.entity, approvedAt: { not: null }, status: { in: [...ACTIVE_REQ, "ON_HOLD"] } } }),
+        people_headcount_end: async (r) =>
+          prisma.employee.count({ where: { legalEntityId: ids.entity, deletedAt: null, AND: [{ OR: [{ dateOfJoining: null }, { dateOfJoining: { lte: r.range.to } }] }, { OR: [{ dateOfExit: null }, { dateOfExit: { gt: r.range.to } }] }] } }),
+        people_exits: async (r) => prisma.employee.count({ where: { legalEntityId: ids.entity, deletedAt: null, dateOfExit: { gte: r.range.from, lt: r.range.to } } }),
+        checklist_missed: async (r) => prisma.hrChecklistInstance.count({ where: { legalEntityId: ids.entity, status: "MISSED", periodEndsAt: { gt: r.range.from, lte: r.range.to } } }),
+        integrity_flags_raised: async (r) => prisma.hrIntegrityFlag.count({ where: { legalEntityId: ids.entity, raisedAt: { gte: r.range.from, lt: r.range.to } } }),
+      };
       for (const def of REPORTS) {
         const r = await getReport(def.key);
         expect(r.success, def.key).toBe(true);
         if (!r.success) continue;
         expect(reconcileReport(r.data), def.key).toEqual([]);
         expect(await missingRefs(Object.values(r.data.metrics).flatMap((m) => m?.refs ?? [])), def.key).toEqual([]);
+        const checked = Object.keys(r.data.metrics).filter((k) => independent[k]);
+        // hr_compliance has no figures of its own (only scorecard KPI parts, checked by the Phase 5 tests).
+        if (def.key !== "hr_compliance") expect(checked.length, `${def.key}: no independently checked figure`).toBeGreaterThan(0);
+        for (const k of checked) expect(r.data.metrics[k as keyof typeof r.data.metrics]?.value, `${def.key} ${k}`).toBe(await independent[k]!(r.data));
+      }
+      // A7: a crafted key is refused, not looked up.
+      for (const k of ["constructor", "__proto__", "toString"]) {
+        expect((await getReport(k)).success, k).toBe(false);
+        expect((await getReportCsv(k)).success, k).toBe(false);
       }
       const csv = await getReportCsv("daily_pending_overdue");
       expect(csv.success).toBe(true);
@@ -255,6 +307,19 @@ describe("HR-ops reports: every figure reconciles to its records (AC 13, real DB
       await expect(prisma.hrRecruitmentCost.update({ where: { id: c.data.id }, data: { note: "changed" } })).rejects.toThrow(/HROPS_GUARD/);
       const rows = await prisma.hrRecruitmentCost.findMany({ where: { OR: [{ id: c.data.id }, { reversesId: c.data.id }] } });
       expect(rows.reduce((s, r) => s + Number(r.amount), 0)).toBe(0);
+      // A8: impossible or too-early dates are refused.
+      for (const incurredOn of ["2026-02-30", "2026-13-01", "2019-12-31"]) {
+        expect((await recordRecruitmentCost({ legalEntityId: ids.entity, requisitionId: null, kind: "JOB_BOARD", amount: 10, incurredOn, note: "Synthetic bad date" })).success, incurredOn).toBe(false);
+      }
+      // R10: a reversal written straight to the table must keep the original's date, requisition and kind.
+      const c2 = await recordRecruitmentCost({ legalEntityId: ids.entity, requisitionId: null, kind: "AGENCY", amount: 900, incurredOn: "2026-12-01", note: "Synthetic agency fee" });
+      expect(c2.success).toBe(true);
+      if (c2.success) {
+        const rev = { legalEntityId: ids.entity, requisitionId: null, kind: "AGENCY", amount: "-900.00", incurredOn: new Date("2026-12-01T00:00:00Z"), note: "Synthetic reversal", reversesId: c2.data.id, recordedById: ids.ceo };
+        await expect(prisma.hrRecruitmentCost.create({ data: { ...rev, incurredOn: new Date("2026-11-01T00:00:00Z") } })).rejects.toThrow(/same date, requisition and kind/);
+        await expect(prisma.hrRecruitmentCost.create({ data: { ...rev, kind: "OTHER" } })).rejects.toThrow(/same date, requisition and kind/);
+        expect((await reverseRecruitmentCost({ id: c2.data.id, note: "Synthetic correction" })).success).toBe(true);
+      }
       as(ids.dh);
       expect((await listRecruitmentCosts()).success).toBe(false);
     },
@@ -272,8 +337,21 @@ describe("HR-ops report scheduler: idempotent, title and link only (real DB)", (
           data: { reportKey: key, legalEntityId: ids.entity, frequency: "DAILY", time: "00:00", workingDaysOnly: false, recipientRoles: ["CEO"], channels: ["IN_APP", "EMAIL"], active: true, createdById: ids.ceo },
         })
       ).id;
-      const now = new Date();
+      // R9: keep the run and the tick a minute later on the same IST day (near midnight, step past it).
+      const real = new Date();
+      const toMidnight = DAY - ((real.getTime() + 330 * 60_000) % DAY);
+      const now = toMidnight < 10 * 60_000 ? new Date(real.getTime() + toMidnight + 5 * 60_000) : real;
       const only = { onlyIds: [ids.schedule] };
+
+      // R1: a report that can't be built is not stored, admins are told once, and the next tick tries again.
+      const broken = async () => {
+        throw new Error("Synthetic build failure");
+      };
+      await runReportSchedules(now, { ...only, build: broken });
+      await runReportSchedules(now, { ...only, build: broken });
+      expect(await prisma.hrReportRun.count({ where: { scheduleId: ids.schedule } })).toBe(0);
+      expect(await prisma.hrOpsAuditEvent.count({ where: { entityType: "HrReportSchedule", entityId: ids.schedule, action: "RUN_ALERT" } })).toBe(1);
+
       await Promise.all([runReportSchedules(now, only), runReportSchedules(now, only)]);
       await runReportSchedules(new Date(now.getTime() + 60_000), only);
 
@@ -292,6 +370,25 @@ describe("HR-ops report scheduler: idempotent, title and link only (real DB)", (
         expect(r.title).not.toMatch(/\d+ (overdue|task)/i); // a title and a link, never the figures
       }
 
+      // R2: a delivery lost after the run was stored is queued again by the next tick (and only that one).
+      await prisma.hrOpsDelivery.delete({ where: { id: rows[0].id } });
+      await runReportSchedules(new Date(now.getTime() + 120_000), only);
+      const requeued = await prisma.hrOpsDelivery.findMany({ where: { entityType: "HrReportRun", entityId: run.id } });
+      expect(requeued).toHaveLength(rows.length);
+      expect(new Set(requeued.map((r) => r.dedupeKey))).toEqual(new Set(rows.map((r) => r.dedupeKey)));
+      rows.splice(0, rows.length, ...requeued);
+
+      // R6: an all-company schedule reaches the role's holders in any company.
+      expect(await recipientsOf({ legalEntityId: null, recipientRoles: ["CEO"], recipientUserIds: [] })).toContain(ids.ceo);
+
+      // A9: a schedule can't send a report to a role that can't open it.
+      as(ids.ceo);
+      const sched = await prisma.hrReportSchedule.findUniqueOrThrow({ where: { id: ids.schedule } });
+      const edit = { id: sched.id, frequency: "DAILY" as const, time: sched.time, weekday: null, monthDay: null, workingDaysOnly: false, recipientUserIds: [], channels: ["IN_APP" as const, "EMAIL" as const], active: true };
+      const refused = await saveSchedule({ ...edit, recipientRoles: ["CEO", "RECRUITER"] });
+      expect(refused.success).toBe(false);
+      if (!refused.success) expect(refused.error).toMatch(/RECRUITER/);
+
       // The stored digest equals a recomputation from the same "as of".
       const digest = run.digest as { asOf: string; figures: Record<string, { value: number | null; ids: string[] }> };
       const again = await buildReportFor(systemViewer(ids.entity), key, rangeOf(`${run.rangeKind}:${run.rangeKey}`)!, new Date(digest.asOf));
@@ -299,7 +396,8 @@ describe("HR-ops report scheduler: idempotent, title and link only (real DB)", (
       expect(runDigest(again.model!)).toEqual(digest.figures);
       expect(digest.figures.tasks_overdue?.ids).toEqual([`HrTask:${tasks.O1}`, `HrTask:${tasks.O2}`].sort());
 
-      await drainDeliveries(new Date(), { onlyKeys: rows.map((r) => r.dedupeKey) });
+      // The pinned clock can be a few minutes ahead of the real one: drain as of after it.
+      await drainDeliveries(new Date(Math.max(Date.now(), now.getTime() + 180_000)), { onlyKeys: rows.map((r) => r.dedupeKey) });
       const after = await prisma.hrOpsDelivery.findMany({ where: { id: { in: rows.map((r) => r.id) } } });
       expect(after.filter((r) => r.channel === "EMAIL").every((r) => r.status === "SANDBOXED")).toBe(true);
       expect(after.filter((r) => r.channel === "IN_APP").every((r) => r.status === "SENT")).toBe(true);

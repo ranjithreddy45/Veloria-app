@@ -3,25 +3,19 @@ import { AlertTriangle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusPill } from "@/components/shared/status-pill";
 import { ATTENTION_RULES, IMPACT_LABEL, type AttentionAction, type AttentionItem, type Impact } from "@/lib/hr-ops/dashboards";
-import { refLink } from "@/lib/hr-ops/scorecard-links";
+import { attentionActionHref, refLink } from "@/lib/hr-ops/scorecard-links";
 import { fmtIst } from "@/lib/hr-ops/labels";
 
 // ============================================================
 // Management Attention Required items (spec 10.3). Each shows the rule, the
 // impact and why, how long it has been open, the latest explanation and a
-// recommendation. The actions open the record's own page, where the existing
-// server-checked actions are (D147); an auditor sees no actions.
+// recommendation. The actions open the page where the existing server-checked
+// action is (D147); one with no such page is not shown (D184); an auditor
+// sees no actions.
 // ============================================================
 
 const IMPACT_HUE: Record<Impact, "red" | "amber" | "slate"> = { HIGH: "red", MEDIUM: "amber", LOW: "slate" };
-const ACTION_LABEL: Record<AttentionAction, string> = { APPROVE: "Approve or decline", REASSIGN: "Reassign", COMMENT: "Comment", ESCALATE: "Escalate", OPEN: "Open" };
-
-function actionHref(a: AttentionAction, item: AttentionItem): string | null {
-  const main = item.refs[0];
-  if (a === "APPROVE" && (main?.type === "HrTaskExtension" || main?.type === "HrTask")) return "/hr-ops/approvals";
-  if (a === "APPROVE" && main?.type === "RecApproval") return "/hr-ops/recruitment/approvals";
-  return main ? refLink(main) : null;
-}
+const ACTION_LABEL: Record<AttentionAction, string> = { APPROVE: "Approve or decline", REASSIGN: "Reassign", COMMENT: "Comment", OPEN: "Open" };
 
 export function AttentionItems({ items, readOnly }: { items: AttentionItem[]; readOnly: boolean }) {
   return (
@@ -47,7 +41,7 @@ export function AttentionItems({ items, readOnly }: { items: AttentionItem[]; re
               {i.refs.length > 6 && <span className="text-meta text-muted-foreground">and {i.refs.length - 6} more</span>}
               {!readOnly &&
                 i.actions.map((a) => {
-                  const href = actionHref(a, i);
+                  const href = attentionActionHref(a, i.refs[0]);
                   return href ? <Link key={a} href={href} className="rounded-lg border border-primary/40 px-2 py-1 text-meta font-medium hover:bg-primary/5">{ACTION_LABEL[a]}</Link> : null;
                 })}
             </div>

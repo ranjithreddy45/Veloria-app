@@ -22,7 +22,7 @@
 // ============================================================
 
 import { HR_DEFAULT_CALENDAR, addWorkingDays, istDayKey, istTime, shiftDayKey, workingDaysBetween, weekdayOf, type WorkCalendar } from "./calendar";
-import { grantCovers, type Grant, type HrOpsRole, type Viewer } from "./access";
+import { grantCovers, holdsAnywhere, type Grant, type HrOpsRole, type Viewer } from "./access";
 import { isoWeekKey } from "./checklist";
 import { OPEN_STATUSES, isOverdue, type HrTaskStatus } from "./task-machine";
 import { ACTIVE_REQ, DELAY_LABEL, STAGE_LABEL, deadlineStates, isExitStage, stageRank, type AnyStage, type Band, type DeadlineKind, type ReqStatus, type SpecStage } from "./recruitment";
@@ -50,8 +50,13 @@ const DAY_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayText = (k: string) => `${Number(k.slice(8, 10))} ${MON[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
 
+/** A real calendar day as YYYY-MM-DD (not 2026-02-30). */
+export function isDayKey(k: unknown): k is string {
+  return typeof k === "string" && DAY_RE.test(k) && shiftDayKey(k, 0) === k;
+}
+
 function checkDay(k: string): void {
-  if (!DAY_RE.test(k) || shiftDayKey(k, 0) !== k) throw new Error(`Bad day "${k}" — expected YYYY-MM-DD`);
+  if (!isDayKey(k)) throw new Error(`Bad day "${k}" — expected YYYY-MM-DD`);
 }
 
 export function dayRange(dayKey: string): DateRange {
@@ -1489,7 +1494,7 @@ function scopeFacts(v: Viewer, a: Audience, facts: DashboardFacts, filter: Dashb
 /** May this viewer open the records of this metric (not only see the count)? Candidate records need a company-wide hiring grant (D75). */
 function drillableFor(v: Viewer, spec: MetricSpec): boolean {
   if (spec.sensitivity !== "CANDIDATE") return true;
-  return v.grants.some((g) => CANDIDATE_OPENERS.includes(g.role) && g.departmentId == null && g.location == null);
+  return canOpenCandidates(v);
 }
 
 /**
@@ -1557,22 +1562,42 @@ export function drillHref(q: DrillQuery): string {
   return `/hr-ops/metrics?${p.toString()}`;
 }
 
+/** Ids in a filter (company, department, person). */
+export const FILTER_ID_RE = /^[\w.-]{1,64}$/;
+/** A work location as typed on the employee record (letters, digits, spaces and simple punctuation). */
+export const FILTER_LOCATION_RE = /^[\w .,'-]{1,64}$/;
+
+/**
+ * R8 (D179): the one reading of the filter dimensions in an address, used by
+ * the dashboards (parseFilterQuery) and the drill-down (parseDrillQuery), so
+ * both keep and drop the same values. Trimmed, de-duplicated, at most 50 each.
+ */
+export function parseFilterDims(p: URLSearchParams): Pick<DashboardFilter, "companyIds" | "departmentIds" | "locations" | "people" | "priorities"> {
+  const list = (k: string, re: RegExp) => {
+    const xs = Array.from(new Set(p.getAll(k).map((x) => x.trim()).filter((x) => x && re.test(x)))).slice(0, 50);
+    return xs.length ? xs : undefined;
+  };
+  const priorities = Array.from(new Set(p.getAll("priority"))).filter((x): x is TaskPriority => (PRIORITIES as readonly string[]).includes(x));
+  return {
+    companyIds: list("company", FILTER_ID_RE),
+    departmentIds: list("department", FILTER_ID_RE),
+    locations: list("location", FILTER_LOCATION_RE),
+    people: list("person", FILTER_ID_RE),
+    priorities: priorities.length ? priorities : undefined,
+  };
+}
+
 export function parseDrillQuery(search: string | URLSearchParams): DrillQuery {
   const p = typeof search === "string" ? new URLSearchParams(search.replace(/^.*\?/, "")) : search;
   const metric = p.get("metric") ?? "";
   if (!(METRIC_KEYS as string[]).includes(metric)) throw new Error("Unknown metric.");
   const [kind, ...rest] = (p.get("range") ?? "").split(":");
   const range = parseRange(kind, rest.join(":"));
-  const priorities = p.getAll("priority").filter((x): x is TaskPriority => (PRIORITIES as readonly string[]).includes(x));
-  const list = (k: string) => {
-    const xs = p.getAll(k).filter((x) => /^[\w .-]{1,64}$/.test(x));
-    return xs.length ? xs : undefined;
-  };
   return {
     metric: metric as MetricKey,
     group: p.get("group") ?? undefined,
     previous: p.get("previous") === "1" || undefined,
-    filter: { range, companyIds: list("company"), departmentIds: list("department"), locations: list("location"), people: list("person"), priorities: priorities.length ? priorities : undefined },
+    filter: { range, ...parseFilterDims(p) },
   };
 }
 
@@ -1610,6 +1635,102 @@ export function recruitmentBySource(v: Viewer, facts: DashboardFacts, filter: Da
     const joined = reach("JOINED");
     return { source: s, sourced, shortlisted: reach("SHORTLISTED"), offersAccepted: reach("OFFER_ACCEPTED"), joined, conversion: pct(joined.length, sourced.length) };
   });
+}
+
+// ------------------------------------------------------------
+// Loader helpers kept pure for tests (R4, A1)
+// ------------------------------------------------------------
+/**
+ * Where a recruitment approval sits (R4): its requisition's company and
+ * department; for an offer approval without one, the requisition or the
+ * company code of the offer's opening (as offerContext). Pure, for tests (used by server/dashboard-data.ts).
+ */
+export function approvalPlace(
+  a: { requisitionId: string | null; offerId: string | null },
+  d: {
+    reqs: { id: string; legalEntityId: string; jobOpening: { department: string | null } }[];
+    reqsByOpening: { id: string; jobOpeningId: string; legalEntityId: string }[];
+    openings: { id: string; entityId: string; department: string | null }[];
+    offers: { id: string; jobOpeningId: string | null }[];
+    /** A company short code or id → the company id (legalEntityForCode, from loaded rows). */
+    companyOfCode: (code: string) => string | null;
+    resolveDept: (text: string | null | undefined) => string | null;
+  },
+): { companyId: string | null; departmentId: string | null; requisitionId: string | null } {
+  const req = a.requisitionId ? d.reqs.find((r) => r.id === a.requisitionId) : undefined;
+  if (req) return { companyId: req.legalEntityId, departmentId: d.resolveDept(req.jobOpening.department), requisitionId: req.id };
+  const openingId = a.offerId ? d.offers.find((o) => o.id === a.offerId)?.jobOpeningId ?? null : null;
+  if (!openingId) return { companyId: null, departmentId: null, requisitionId: null };
+  const byOpening = d.reqsByOpening.find((r) => r.jobOpeningId === openingId);
+  const opening = d.openings.find((o) => o.id === openingId);
+  return {
+    companyId: byOpening?.legalEntityId ?? (opening ? d.companyOfCode(opening.entityId) : null),
+    departmentId: opening ? d.resolveDept(opening.department) : null,
+    requisitionId: byOpening?.id ?? null,
+  };
+}
+
+/** A1 (D178): put the owner's Employee id on facts known only by User id (server/dashboard-data.ts fillOwnerEmployees reads the map). */
+export function applyOwnerEmployees(lists: Dims[][], byUser: Map<string, string>): void {
+  for (const list of lists) for (const f of list) if (!f.employeeId && f.userId && byUser.has(f.userId)) f.employeeId = byUser.get(f.userId)!;
+}
+
+// ------------------------------------------------------------
+// View logging (spec 2.1; A3, D181): confidential records by kind, each kind
+// logged under its own type.
+// ------------------------------------------------------------
+export const CONFIDENTIAL_REF_TYPES: ReadonlySet<string> = new Set([
+  "HrGrievance", "HrScorecardSnapshot", "RecConflict", "RecCandidate", "RecApplication", "RecInterview", "RecStageEvent", "RecApproval", "HrRecruitmentCost", "HrIntegrityFlag", "HrExitDetail", "ExitInterview",
+]);
+
+/** Ref ids grouped by record type, each id once, in first-seen order (only the listed types when `only` is given). */
+export function refIdsByType(refs: readonly Ref[], only?: ReadonlySet<string>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const r of refs) {
+    if (r.type === "Hidden" || (only && !only.has(r.type))) continue;
+    const list = out.get(r.type) ?? [];
+    if (!list.includes(r.id)) list.push(r.id);
+    out.set(r.type, list);
+  }
+  return out;
+}
+
+// ------------------------------------------------------------
+// Counts only (A6, D180): what leaves the server for a viewer who may see a
+// number but not open its records (candidate data for a department head).
+// ------------------------------------------------------------
+
+/** The same number of records, with nothing that identifies them. */
+export function opaqueRefs(refs: Ref[], tag = "r"): Ref[] {
+  return refs.map((_, i) => ({ type: "Hidden", id: `${tag}${i}` }));
+}
+
+/** A metric the viewer may not open: its counts stay, its records, groups and samples are reduced to placeholders. */
+export function countsOnly(m: MetricValue): MetricValue {
+  if (m.drillable) return m;
+  return {
+    ...m,
+    refs: opaqueRefs(m.refs),
+    groups: m.groups.map((g, gi) => ({ ...g, refs: opaqueRefs(g.refs, `g${gi}-`) })),
+    samples: m.samples.map((x, i) => ({ ref: { type: "Hidden", id: `s${i}` }, value: x.value })),
+    previous: m.previous ? { ...m.previous, refs: opaqueRefs(m.previous.refs, "p") } : null,
+  };
+}
+
+/** May this viewer open candidate records (a company-wide hiring grant, D75)? */
+export function canOpenCandidates(v: Viewer): boolean {
+  return v.grants.some((g) => CANDIDATE_OPENERS.includes(g.role) && g.departmentId == null && g.location == null);
+}
+
+/** The recruitment dashboard as sent to the browser: counts only where the viewer may not open candidates. */
+export function recruitmentForViewer<T extends { headline: MetricValue[]; detail: MetricValue[]; bySource: SourceRow[] }>(v: Viewer, model: T): T {
+  const open = canOpenCandidates(v);
+  return {
+    ...model,
+    headline: model.headline.map(countsOnly),
+    detail: model.detail.map(countsOnly),
+    bySource: open ? model.bySource : model.bySource.map((r, i) => ({ ...r, sourced: opaqueRefs(r.sourced, `${i}a`), shortlisted: opaqueRefs(r.shortlisted, `${i}b`), offersAccepted: opaqueRefs(r.offersAccepted, `${i}c`), joined: opaqueRefs(r.joined, `${i}d`) })),
+  };
 }
 
 /** Open positions as a table: one row per requisition, with days open and the next unmet deadline. */
@@ -1658,8 +1779,13 @@ export type Impact = "HIGH" | "MEDIUM" | "LOW";
 export const IMPACT_LABEL: Record<Impact, string> = { HIGH: "High impact", MEDIUM: "Medium impact", LOW: "Low impact" };
 const IMPACT_WEIGHT: Record<Impact, number> = { HIGH: 3, MEDIUM: 2, LOW: 1 };
 
-/** In-place actions (spec 10.3). OPEN goes to the record's own page. */
-export type AttentionAction = "APPROVE" | "REASSIGN" | "COMMENT" | "ESCALATE" | "OPEN";
+/**
+ * Actions offered beside an item (spec 10.3). Each opens the page where the
+ * existing server-checked action is (D147); an action with no such page is
+ * not offered (A4, D184). Escalating in place and reassigning a grievance
+ * have no action yet — a spec gap recorded in PROGRESS.
+ */
+export type AttentionAction = "APPROVE" | "REASSIGN" | "COMMENT" | "OPEN";
 
 export interface AttentionSettings {
   /** Any task this many working days overdue counts as critical (the CEO escalation step, spec 4.1). */
@@ -1714,67 +1840,67 @@ export const ATTENTION_RULES: Record<AttentionKind, { label: string; rule: strin
     label: "Critical overdue tasks",
     rule: "An open task past its deadline that is Critical priority, or is overdue by the CEO escalation step (default 3 working days) at any priority.",
     impact: "High when the task is Critical or High priority; otherwise Medium.",
-    actions: ["REASSIGN", "COMMENT", "ESCALATE"],
+    actions: ["REASSIGN", "COMMENT"],
   },
   HIGH_PRIORITY_NO_UPDATE: {
     label: "High-priority tasks without updates",
     rule: "An open Critical or High task with the assignee that no person has updated for the set time (default 1 working day).",
     impact: "High for Critical; Medium for High.",
-    actions: ["COMMENT", "REASSIGN", "ESCALATE"],
+    actions: ["COMMENT", "REASSIGN"],
   },
   RECRUITMENT_PAST_DEADLINE: {
     label: "Recruitment past deadline",
     rule: "A running requisition past its first-shortlist, offer-accepted or joining deadline, not yet met.",
     impact: "High for a new venue launch or a band C/D (manager, head) role, or when the joining deadline has passed; otherwise Medium.",
-    actions: ["COMMENT", "REASSIGN", "ESCALATE"],
+    actions: ["OPEN"],
   },
   REPEATEDLY_POSTPONED: {
     label: "Repeatedly postponed tasks",
     rule: "An open task whose deadline has been extended the set number of times or more (default 2, spec 9).",
     impact: "High for Critical or High priority; otherwise Medium.",
-    actions: ["COMMENT", "REASSIGN", "ESCALATE"],
+    actions: ["COMMENT", "REASSIGN"],
   },
   MISSING_EOD: {
     label: "Missing end-of-day reports",
     rule: "End-of-day reports due in the look-back window (default 7 days) and not submitted; one item per person.",
     impact: "Medium when 3 or more days are missing; otherwise Low.",
-    actions: ["COMMENT", "ESCALATE"],
+    actions: ["OPEN"],
   },
   INCOMPLETE_CHECKLISTS: {
     label: "Incomplete checklists",
     rule: "Checklist items in the look-back window that are Missed, or open past their deadline; one item per person.",
     impact: "Medium when a scorecard item (spec 5.2) is among them, or 5 or more are open; otherwise Low.",
-    actions: ["COMMENT", "ESCALATE"],
+    actions: ["OPEN"],
   },
   PENDING_APPROVALS: {
     label: "Pending management approvals",
     rule: "A verification, deadline request, requisition, offer, stage skip, conflict review or correction past its due time (default 24 hours, spec 4.3), or with nobody able to decide it.",
     impact: "High when nobody can decide it, or it holds up hiring (requisition, offer, stage skip); otherwise Medium.",
-    actions: ["APPROVE", "COMMENT", "ESCALATE"],
+    actions: ["APPROVE", "OPEN"],
   },
   GRIEVANCE_PAST_LIMIT: {
     label: "Grievances past their limit",
     rule: "An open grievance past its limit (7 working days, KPI 12). No detail is shown, and never to the person it is about.",
     impact: "Always High.",
-    actions: ["REASSIGN", "ESCALATE", "OPEN"],
+    actions: ["OPEN"],
   },
   DECLINING_RECRUITMENT_QUALITY: {
     label: "Declining recruitment quality",
     rule: "The share of hires still employed and rated Meets or better at day 90 fell by the set points (default 10) between the last 3 months of day-90 dates and the 3 before, with at least the minimum sample (default 5) in each.",
     impact: "Always Medium.",
-    actions: ["COMMENT", "OPEN"],
+    actions: ["OPEN"],
   },
   ATTENDANCE_DISCREPANCIES: {
     label: "Unresolved attendance discrepancies",
     rule: "Attendance correction requests waiting longer than the limit (default 24 hours); one item per company.",
     impact: "Medium when 5 or more are waiting; otherwise Low.",
-    actions: ["OPEN", "ESCALATE"],
+    actions: ["OPEN"],
   },
   MISSING_DOCUMENTS: {
     label: "Missing employee documents",
     rule: "Joiners whose personnel file is still incomplete after its deadline (joining day + 7 days, KPI 8); one item per company.",
     impact: "Always Medium.",
-    actions: ["COMMENT", "ESCALATE", "OPEN"],
+    actions: ["OPEN"],
   },
   POTENTIAL_CONFLICT: {
     label: "Potential conflicts of interest",
@@ -1786,7 +1912,7 @@ export const ATTENTION_RULES: Record<AttentionKind, { label: string; rule: strin
     label: "Significant performance deterioration",
     rule: "A scorecard down by the set points (default 10) from the previous month, a rating a band lower, or an operating-discipline indicator past its threshold (spec 8.2). Scores inform; nothing happens automatically (spec 8.4).",
     impact: "High when the rating is Unacceptable; otherwise Medium.",
-    actions: ["COMMENT", "OPEN"],
+    actions: ["OPEN"],
   },
 };
 
@@ -1865,7 +1991,7 @@ function attentionFor(kind: AttentionKind, f: Required<DashboardFacts>, asOf: Da
               : !t.latestExplanation
                 ? "Ask for the delay explanation (it is required once 2 working hours overdue)."
                 : "Agree a recovery date, or reassign the task.",
-          actions: t.pendingExtension ? ["APPROVE", "REASSIGN", "COMMENT", "ESCALATE"] : undefined,
+          actions: t.pendingExtension ? ["APPROVE", "REASSIGN", "COMMENT"] : undefined,
           refs: [t.ref, ...(t.latestExplanation ? [t.latestExplanation.ref] : [])],
         });
       }
@@ -2009,7 +2135,7 @@ function attentionFor(kind: AttentionKind, f: Required<DashboardFacts>, asOf: Da
           latestExplanation: null,
           impact: "HIGH",
           impactReason: "An employee's grievance is open past the 7-working-day limit.",
-          recommendation: g.handlerUserId ? "Ask the handler for a closure date, or reassign it." : "Assign a handler who is not involved.",
+          recommendation: g.handlerUserId ? "Ask the handler for a closure date." : "Nobody is handling it: open the grievance and follow it up with someone who is not involved.",
           refs: [g.ref],
         });
       }
@@ -2260,6 +2386,11 @@ function performanceFor(v: Viewer, facts: DashboardFacts, filter: DashboardFilte
   return (facts.scorecards ?? [])
     .filter((p) => canSeeFact(v, aud, p) && matchesFilter(filter, p))
     .map((p) => ({ employeeId: p.employeeId, label: p.label ?? p.employeeId, current: p.current, previous: p.previous, indicators: p.indicators }));
+}
+
+/** Who opens the HR dashboard (10.1): HR read roles, or a manager for their team (A5). */
+export function canSeeHrDashboard(v: Viewer): boolean {
+  return holdsAnywhere(v, HR_READ_ROLES) || v.managedEmployeeIds.size > 0;
 }
 
 export function hrDashboard(v: Viewer, facts: DashboardFacts, filter: DashboardFilter, opts: ComputeOptions & { attention?: AttentionSettings; attentionTop?: number } = {}): DashboardModel {

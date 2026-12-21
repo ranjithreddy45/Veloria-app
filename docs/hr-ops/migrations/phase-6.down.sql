@@ -1,4 +1,4 @@
--- HR-ops Phase 6 — down. Removes exactly what Phase 6 added (DECISIONS D136–D172).
+-- HR-ops Phase 6 — down. Removes exactly what Phase 6 added (DECISIONS D136–D188).
 -- Run only with the owner's approval, after a backup. Drops data in these tables
 -- (report schedules, the report run history with its stored digests, recruitment
 -- costs, saved dashboard views). Phase 6 added no column to an existing table,

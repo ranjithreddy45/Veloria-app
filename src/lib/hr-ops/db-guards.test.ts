@@ -58,8 +58,8 @@ describe("db guards", () => {
     expect(sql).toMatch(/a grievance never changes what was raised/);
     expect(sql).not.toMatch(/\bDROP\b|\bDELETE FROM\b/);
   });
-  it("phase 6 (version 8): report runs and recruitment costs append-only; schedules never deleted", () => {
-    expect(GUARDS_VERSION).toBe(8);
+  it("phase 6 (version 9 after review R10): report runs and recruitment costs append-only; schedules never deleted", () => {
+    expect(GUARDS_VERSION).toBe(9);
     const sql = HR_OPS_GUARD_SQL.join("\n");
     for (const t of P6_GUARDED_TABLES) {
       expect(sql).toContain(`ON "${t}" FOR EACH ROW`);
@@ -69,6 +69,7 @@ describe("db guards", () => {
     expect(sql).toMatch(/report schedules are never deleted/);
     expect(sql).toMatch(/a reversal is the opposite amount in the same company/);
     expect(sql).toMatch(/a cost is reversed once/);
+    expect(sql).toMatch(/a reversal has the same date, requisition and kind as the cost it reverses/);
     expect(sql).not.toContain(`"HrSavedView"`);
     expect(sql).not.toMatch(/\bDROP\b|\bDELETE FROM\b/);
   });

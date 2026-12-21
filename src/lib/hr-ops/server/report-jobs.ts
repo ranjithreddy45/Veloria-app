@@ -7,7 +7,8 @@
 //  • The run stores each figure's value and sorted record ids (runDigest) and
 //    whether the report reconciled with its records (reconcileReport). A run
 //    that does not reconcile is stored as FAILED, nothing is sent and admins
-//    are alerted.
+//    are alerted once. A report that could not be built is not stored, so the
+//    next tick retries it (D173).
 //  • The message is a title and a link, never a figure (spec 2.4). The link
 //    builds the report for whoever opens it, with their own permissions.
 //  • No backfill: a run more than 24 hours late is skipped (it shows as
@@ -27,10 +28,12 @@ import {
   buildReport,
   deliveryKey,
   deliveryMessage,
-  lastRunAtOrBefore,
+  lastScheduledRun,
   nextRuns,
   rangeForRun,
   reconcileReport,
+  recipientGrantMatches,
+  reportAsOf,
   resolveRecipients,
   runDigest,
   type Frequency,
@@ -175,20 +178,31 @@ export async function upcomingRuns(s: ScheduleRow, now: Date, count = 3): Promis
   return nextRuns(ruleOf(s), now, count, await scheduleCalendar(s.legalEntityId, now));
 }
 
-/** Active users holding the schedule's recipient roles for its company, plus the named users. */
-async function recipientsOf(s: ScheduleRow): Promise<string[]> {
+/**
+ * Active users holding the schedule's recipient roles, plus the named users
+ * (D175). An all-company schedule reaches holders in any company; a company's
+ * schedule reaches holders for that company or for all companies. Department-
+ * or location-scoped holders are included: the message is only a link, and
+ * the report it opens shows each reader only what their grant covers.
+ */
+export async function recipientsOf(s: Pick<ScheduleRow, "legalEntityId" | "recipientRoles" | "recipientUserIds">): Promise<string[]> {
   const roles = s.recipientRoles as HrOpsRole[];
   const grants = roles.length ? await liveGrants(roles) : [];
-  const holders = grants.filter((g) => g.departmentId == null && g.location == null && (s.legalEntityId == null ? g.legalEntityId == null : g.legalEntityId == null || g.legalEntityId === s.legalEntityId));
+  const holders = grants.filter((g) => recipientGrantMatches(s.legalEntityId, g.legalEntityId));
   const named = s.recipientUserIds.length ? (await prisma.user.findMany({ where: { id: { in: s.recipientUserIds }, isActive: true }, select: { id: true } })).map((u) => u.id) : [];
   return resolveRecipients(roles, holders, named);
 }
 
 const isUnique = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 
-/** Store a run (append-only). Returns null when the same schedule and period already has one (a second tick). */
-export async function recordRun(p: { scheduleId: string | null; key: ReportKey; legalEntityId: string | null; range: DateRange; runFor: Date; asOf: Date; model: ReportModel | null; error?: string; recipients: string[]; actorId: string | null }) {
-  const errors = p.model ? reconcileReport(p.model) : [p.error ?? "The report could not be built."];
+/**
+ * Store a run (append-only). Returns null when the same schedule and period
+ * already has one (a second tick). Only a report that was built is stored:
+ * FAILED means it did not reconcile with its records (D173); a report that
+ * could not be built is not stored, so the next tick tries again.
+ */
+export async function recordRun(p: { scheduleId: string | null; key: ReportKey; legalEntityId: string | null; range: DateRange; runFor: Date; asOf: Date; model: ReportModel; recipients: string[]; actorId: string | null }) {
+  const errors = reconcileReport(p.model);
   try {
     return await prisma.hrReportRun.create({
       data: {
@@ -200,9 +214,9 @@ export async function recordRun(p: { scheduleId: string | null; key: ReportKey; 
         runFor: p.runFor,
         status: errors.length ? "FAILED" : "OK",
         recipientUserIds: errors.length ? [] : p.recipients,
-        digest: { asOf: p.asOf.toISOString(), figures: p.model ? runDigest(p.model) : {} } as Prisma.InputJsonValue,
+        digest: { asOf: p.asOf.toISOString(), figures: runDigest(p.model) } as Prisma.InputJsonValue,
         reconcileErrors: errors as Prisma.InputJsonValue,
-        error: p.error ?? null,
+        error: null,
         createdById: p.actorId,
       },
     });
@@ -212,43 +226,89 @@ export async function recordRun(p: { scheduleId: string | null; key: ReportKey; 
   }
 }
 
+/** Alert admins once per schedule, period and kind of problem (an audit row marks it sent). */
+async function alertOnce(scheduleId: string, rangeKey: string, kind: string, alert: { title: string; detail: string; actionUrl: string }): Promise<void> {
+  const field = `${kind}|${rangeKey}`.slice(0, 190);
+  if (await prisma.hrOpsAuditEvent.findFirst({ where: { entityType: "HrReportSchedule", entityId: scheduleId, action: "RUN_ALERT", field }, select: { id: true } })) return;
+  await prisma.hrOpsAuditEvent.create({ data: { entityType: "HrReportSchedule", entityId: scheduleId, action: "RUN_ALERT", field, newValue: alert.title.slice(0, 500), source: "SYSTEM" } });
+  await reportSystemFailure({ area: "HR reports", ...alert });
+}
+
 /**
  * The scheduled runs (every tick while the "reports" switch is on). Each due
  * schedule is built for the system viewer of its company, stored once, and
  * announced to its recipients through the outbox (title and link only).
  */
-export async function runReportSchedules(now: Date, opts: { onlyIds?: string[] } = {}): Promise<{ reportRuns: number; reportDeliveries: number; reportFailures: number }> {
+export async function runReportSchedules(
+  now: Date,
+  // onlyIds and build are for tests: their own schedules only, and a builder that fails on purpose (R1).
+  opts: { onlyIds?: string[]; build?: typeof buildReportFor } = {},
+): Promise<{ reportRuns: number; reportDeliveries: number; reportFailures: number }> {
+  const build = opts.build ?? buildReportFor;
   if (!(await prisma.hrReportSchedule.count())) await seedReportSchedules(null);
-  // onlyIds: the tests run their own schedules only (like drainDeliveries' onlyKeys).
   const schedules = await prisma.hrReportSchedule.findMany({ where: { active: true, ...(opts.onlyIds ? { id: { in: opts.onlyIds } } : {}) }, orderBy: { createdAt: "asc" } });
   let runs = 0;
   let deliveries = 0;
   let failures = 0;
   for (const s of schedules) {
     const key = s.reportKey as ReportKey;
-    if (!REPORT_BY_KEY[key]) continue;
-    const runFor = lastRunAtOrBefore(ruleOf(s), now, await scheduleCalendar(s.legalEntityId, now));
-    if (!runFor || now.getTime() - runFor.getTime() > MAX_LATE_MS) continue;
-    const range = rangeForRun(key, runFor);
-    const done = await prisma.hrReportRun.findUnique({ where: { scheduleId_rangeKind_rangeKey: { scheduleId: s.id, rangeKind: range.kind, rangeKey: range.key } }, select: { id: true } });
-    if (done) continue;
-    let model: ReportModel | null = null;
-    let error: string | undefined;
-    try {
-      model = (await buildReportFor(systemViewer(s.legalEntityId), key, range, now)).model;
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+    if (!Object.hasOwn(REPORT_BY_KEY, key)) continue;
+    const due = lastScheduledRun(ruleOf(s), now, await scheduleCalendar(s.legalEntityId, now));
+    if (!due || now.getTime() - due.at.getTime() > MAX_LATE_MS) continue;
+    const runFor = due.at;
+    // D174: the period comes from the scheduled day, not the day a holiday moved the run to.
+    const range = rangeForRun(key, runFor, due.nominalDay);
+    const announceIfOk = async (run: { id: string; status: string; recipientUserIds: string[] }) =>
+      run.status === "OK" ? announce(run.id, s.id, key, range, run.recipientUserIds, s.channels, now) : 0;
+    const done = await prisma.hrReportRun.findUnique({ where: { scheduleId_rangeKind_rangeKey: { scheduleId: s.id, rangeKind: range.kind, rangeKey: range.key } }, select: { id: true, status: true, recipientUserIds: true } });
+    if (done) {
+      // D173: a stop between storing and announcing loses nothing — the outbox key makes this a no-op when already queued.
+      deliveries += await announceIfOk(done);
+      continue;
     }
+    // D176: "today" figures of a past period are as of its end, not as of now.
+    const asOf = reportAsOf(range, now);
+    let model: ReportModel | null = null;
+    try {
+      model = (await build(systemViewer(s.legalEntityId), key, range, asOf)).model;
+    } catch (e) {
+      // Nothing stored: the next tick tries again (until 24 hours late).
+      failures++;
+      await alertOnce(s.id, range.key, "BUILD_ERROR", {
+        title: `${REPORT_BY_KEY[key].title} could not be built`,
+        detail: `${range.label}: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}. Nothing was stored or sent; the next run of the HR job tries again.`,
+        actionUrl: `/hr-ops/reports/${key}`,
+      });
+      continue;
+    }
+    if (!model) continue;
     const recipients = await recipientsOf(s);
-    const run = await recordRun({ scheduleId: s.id, key, legalEntityId: s.legalEntityId, range, runFor, asOf: now, model, error, recipients, actorId: null });
-    if (!run) continue;
+    const run = await recordRun({ scheduleId: s.id, key, legalEntityId: s.legalEntityId, range, runFor, asOf, model, recipients, actorId: null });
+    if (!run) {
+      // Another tick stored it first: make sure its messages are queued.
+      const other = await prisma.hrReportRun.findUnique({ where: { scheduleId_rangeKind_rangeKey: { scheduleId: s.id, rangeKind: range.kind, rangeKey: range.key } }, select: { id: true, status: true, recipientUserIds: true } });
+      if (other) deliveries += await announceIfOk(other);
+      continue;
+    }
     runs++;
     if (run.status !== "OK") {
       failures++;
-      await reportSystemFailure({ area: "HR reports", title: `${REPORT_BY_KEY[key].title} did not match its records`, detail: `Run ${run.id} (${range.label}) was stored as failed and not sent. ${(run.reconcileErrors as string[]).slice(0, 3).join("; ")}`, actionUrl: `/hr-ops/reports/${key}` });
+      await alertOnce(s.id, range.key, "NOT_RECONCILED", {
+        title: `${REPORT_BY_KEY[key].title} did not match its records`,
+        detail: `Run ${run.id} (${range.label}) was stored as failed and not sent. ${(run.reconcileErrors as string[]).slice(0, 3).join("; ")}`,
+        actionUrl: `/hr-ops/reports/${key}`,
+      });
       continue;
     }
-    deliveries += await announce(run.id, s.id, key, range, run.recipientUserIds, s.channels, now);
+    if (!run.recipientUserIds.length) {
+      await alertOnce(s.id, range.key, "NO_RECIPIENTS", {
+        title: `${REPORT_BY_KEY[key].title} has nobody to send to`,
+        detail: `${range.label}: nobody holds the schedule's roles (${s.recipientRoles.join(", ") || "none"}) and no person is named. The run is stored; add a recipient on the reports page.`,
+        actionUrl: "/hr-ops/reports",
+      });
+      continue;
+    }
+    deliveries += await announceIfOk(run);
   }
   return { reportRuns: runs, reportDeliveries: deliveries, reportFailures: failures };
 }

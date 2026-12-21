@@ -17,11 +17,12 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { HR_OPS_ROLES, canAdministerHrOps, holds, holdsAnywhere, type HrOpsRole } from "@/lib/hr-ops/access";
 import { istDayKey } from "@/lib/hr-ops/calendar";
-import { COST_ROLES } from "@/lib/hr-ops/dashboards";
+import { COST_ROLES, isDayKey } from "@/lib/hr-ops/dashboards";
 import { rangeOf } from "@/lib/hr-ops/dashboard-query";
 import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
-import { COST_KINDS, REPORT_BY_KEY, canViewReport, checkSchedule, defaultRange, reportToCsv, reportsFor, type ReportKey, type ReportModel } from "@/lib/hr-ops/reports";
+import { COST_EARLIEST_DAY, COST_KINDS, REPORT_BY_KEY, REPORT_KEYS, canViewReport, checkRecipientRoles, checkSchedule, defaultRange, isReportKey, reportAsOf, reportRowRefs, reportToCsv, reportsFor, type ReportKey, type ReportModel } from "@/lib/hr-ops/reports";
 import { explainFailure, getHrOpsContext, isHrOpsFlagOn, logConfidentialView, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
+import { logRefViews } from "@/lib/hr-ops/server/dashboard-data";
 import { buildReportFor, recordRun, ruleOf, seedReportSchedules, upcomingRuns, type ScheduleRow } from "@/lib/hr-ops/server/report-jobs";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -36,7 +37,8 @@ async function start(): Promise<Result<HrOpsContext>> {
   return ok(ctx);
 }
 
-const reportKey = z.string().refine((k): k is ReportKey => !!REPORT_BY_KEY[k as ReportKey], "Unknown report.");
+// A7: an enum over the eleven keys, so "constructor" or "__proto__" is refused rather than looked up.
+const reportKey = z.enum(REPORT_KEYS);
 const ID = z.string().regex(/^[\w-]{1,64}$/);
 
 // ------------------------------------------------------------
@@ -54,7 +56,8 @@ async function buildFor(ctx: HrOpsContext, key: ReportKey, rangeText: string | u
   if (!canViewReport(ctx.viewer, key)) return no("This report is not available to you.");
   const now = new Date();
   const range = rangeOf(rangeText) ?? defaultRange(key, now);
-  const { model } = await buildReportFor(ctx.viewer, key, range, now);
+  // D176: a past period is built as of its end, as the scheduled run was.
+  const { model } = await buildReportFor(ctx.viewer, key, range, reportAsOf(range, now));
   if (!model) return no("This report is not available to you.");
   return ok(model);
 }
@@ -65,7 +68,11 @@ export async function getReport(key: string, range?: string): Promise<Result<Rep
   const k = reportKey.safeParse(key);
   if (!k.success || (range != null && (typeof range !== "string" || range.length > 40))) return no("Invalid request.");
   const r = await buildFor(s.data, k.data as ReportKey, range);
-  if (r.success) await logConfidentialView(s.data.userId, "HrReport", [`${r.data.key}:${r.data.range.kind}:${r.data.range.key}`], "Report viewed");
+  if (r.success) {
+    await logConfidentialView(s.data.userId, "HrReport", [`${r.data.key}:${r.data.range.kind}:${r.data.range.key}`], "Report viewed");
+    // A3: and the confidential records its tables list, by kind (spec 2.1).
+    await logRefViews(s.data.userId, reportRowRefs(r.data), `Report: ${r.data.key} ${r.data.range.key}`);
+  }
   return r;
 }
 
@@ -108,6 +115,8 @@ export async function saveReportRun(key: string, range?: string): Promise<Result
 export interface ScheduleView extends ScheduleRow {
   title: string;
   next: string[];
+  /** The roles that can open the report: the only roles a schedule may send it to (A9). */
+  audience: HrOpsRole[];
 }
 
 export async function getSchedules(): Promise<Result<ScheduleView[]>> {
@@ -119,9 +128,9 @@ export async function getSchedules(): Promise<Result<ScheduleView[]>> {
   const now = new Date();
   const out: ScheduleView[] = [];
   for (const r of rows) {
-    const def = REPORT_BY_KEY[r.reportKey as ReportKey];
-    if (!def) continue;
-    out.push({ ...r, title: def.title, next: r.active ? (await upcomingRuns(r, now)).map((d) => d.toISOString()) : [] });
+    if (!isReportKey(r.reportKey)) continue;
+    const def = REPORT_BY_KEY[r.reportKey];
+    out.push({ ...r, title: def.title, audience: def.audience, next: r.active ? (await upcomingRuns(r, now)).map((d) => d.toISOString()) : [] });
   }
   return ok(out);
 }
@@ -150,7 +159,9 @@ export async function saveSchedule(input: z.input<typeof scheduleInput>): Promis
   const bad = checkSchedule(ruleOf(d));
   if (bad) return no(bad);
   const before = await prisma.hrReportSchedule.findUnique({ where: { id: d.id } });
-  if (!before) return no("Not found.");
+  if (!before || !isReportKey(before.reportKey)) return no("Not found.");
+  const roleProblem = checkRecipientRoles(before.reportKey, d.recipientRoles);
+  if (roleProblem) return no(roleProblem);
   if (d.recipientUserIds.length) {
     const found = await prisma.user.count({ where: { id: { in: d.recipientUserIds }, isActive: true } });
     if (found !== new Set(d.recipientUserIds).size) return no("Every named recipient must be an active user.");
@@ -179,7 +190,7 @@ export async function listReportRuns(key?: string) {
     take: 60,
     select: { id: true, scheduleId: true, reportKey: true, rangeKind: true, rangeKey: true, runFor: true, status: true, recipientUserIds: true, reconcileErrors: true, createdAt: true },
   });
-  return ok(rows.map((r) => ({ ...r, title: REPORT_BY_KEY[r.reportKey as ReportKey]?.title ?? r.reportKey, reconcileErrors: (r.reconcileErrors as string[]) ?? [] })));
+  return ok(rows.map((r) => ({ ...r, title: isReportKey(r.reportKey) ? REPORT_BY_KEY[r.reportKey].title : r.reportKey, reconcileErrors: (r.reconcileErrors as string[]) ?? [] })));
 }
 
 // ------------------------------------------------------------
@@ -213,7 +224,8 @@ const costInput = z.object({
   requisitionId: ID.nullable(),
   kind: z.enum(COST_KINDS),
   amount: z.number().positive().max(100_000_000),
-  incurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  // A8: a real calendar day, not before COST_EARLIEST_DAY (the future is refused below, in IST).
+  incurredOn: z.string().refine((d) => isDayKey(d) && d >= COST_EARLIEST_DAY),
   note: z.string().trim().min(5).max(500),
 });
 
@@ -222,7 +234,7 @@ export async function recordRecruitmentCost(input: z.input<typeof costInput>): P
   if (!s.success) return s;
   const ctx = s.data;
   const p = costInput.safeParse(input);
-  if (!p.success) return no("Enter the company, kind, an amount above zero, the date and a short note (at least 5 characters).");
+  if (!p.success) return no(`Enter the company, kind, an amount above zero, a real date from ${COST_EARLIEST_DAY} on and a short note (at least 5 characters).`);
   if (!holds(ctx.viewer, RECORDERS, { legalEntityId: p.data.legalEntityId })) return no("Only management and the HR head record recruitment costs for this company.");
   if (p.data.incurredOn > istDayKey(new Date())) return no("A cost can't be dated in the future.");
   if (p.data.requisitionId) {

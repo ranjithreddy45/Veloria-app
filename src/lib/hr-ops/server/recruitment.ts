@@ -581,14 +581,40 @@ export async function hireCheck(candidateId: string): Promise<string | null> {
 }
 
 /** Who may decide an approval right now (resolved at decision time, so later conflicts count). */
-export async function approversFor(kind: ApprovalKind, p: { legalEntityId: string | null; candidateId: string; requesterId: string | null; departmentId?: string | null }) {
-  const roles: HrOpsRole[] = ["CEO", "MANAGEMENT", "DEPARTMENT_HEAD", "HR_HEAD"];
-  const grants = await liveGrants(roles);
+const APPROVAL_ROLES: HrOpsRole[] = ["CEO", "MANAGEMENT", "DEPARTMENT_HEAD", "HR_HEAD"];
+type ApproverInput = { legalEntityId: string | null; candidateId: string; requesterId: string | null; departmentId?: string | null };
+
+/** The one rule for who may decide a recruitment approval, given the live grants and the candidate's conflicts. */
+function approversFrom(kind: ApprovalKind, p: ApproverInput, grants: Holder[], conflicted: ReadonlySet<string>) {
   // Department heads by the position's department only (M2); everyone else by company.
   const company = (p.legalEntityId ? holdersFor(grants, p.legalEntityId) : grants.filter((g) => g.legalEntityId == null && g.departmentId == null && g.location == null).map((g) => ({ userId: g.userId, role: g.role })))
     .filter((h) => h.role !== "DEPARTMENT_HEAD");
   const holders = [...company, ...departmentHeadsFor(grants, p.legalEntityId, p.departmentId ?? null)];
-  return resolveApprovers(kind, { holders, conflicted: await conflictedSet(p.candidateId), requesterId: p.requesterId });
+  return resolveApprovers(kind, { holders, conflicted, requesterId: p.requesterId });
+}
+
+export async function approversFor(kind: ApprovalKind, p: ApproverInput) {
+  return approversFrom(kind, p, await liveGrants(APPROVAL_ROLES), await conflictedSet(p.candidateId));
+}
+
+/**
+ * Many approvals at once (dashboards, R4): the grants and the candidates'
+ * conflicts are read once — two queries in all — then the same rule as
+ * approversFor is applied to each.
+ */
+export async function approverResolver(candidateIds: string[]): Promise<(kind: ApprovalKind, p: ApproverInput) => ReturnType<typeof resolveApprovers>> {
+  const [grants, conflicts] = await Promise.all([
+    liveGrants(APPROVAL_ROLES),
+    candidateIds.length ? prisma.recConflict.findMany({ where: { candidateId: { in: Array.from(new Set(candidateIds)) } }, select: { candidateId: true, userId: true, status: true } }) : Promise.resolve([]),
+  ]);
+  const byCandidate = new Map<string, Set<string>>();
+  for (const c of conflicts) {
+    if (c.status === "DISMISSED" || !c.userId) continue;
+    const set = byCandidate.get(c.candidateId) ?? new Set<string>();
+    set.add(c.userId);
+    byCandidate.set(c.candidateId, set);
+  }
+  return (kind, p) => approversFrom(kind, p, grants, byCandidate.get(p.candidateId) ?? new Set());
 }
 
 // ------------------------------------------------------------

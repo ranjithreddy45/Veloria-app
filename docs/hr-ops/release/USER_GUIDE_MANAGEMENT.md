@@ -50,7 +50,7 @@ This guide is for the CEO, Management, Department Heads and Auditors. It covers 
 - Pick the period (today, this week, last week, this month, last month, or your own dates) and narrow by company, department, person or priority. Save a view you use often.
 - **Needs attention first** shows the top three items from the attention list.
 
-**Management attention.** **Management attention** lists what needs a decision, highest impact first, then the oldest. Each item says who is responsible, how long it has been open, their latest explanation, why it matters and what to do next. The buttons open the record, where you approve, reassign, comment or escalate as usual.
+**Management attention.** **Management attention** lists what needs a decision, highest impact first, then the oldest. Each item says who is responsible, how long it has been open, their latest explanation, why it matters and what to do next. The buttons open the page where you act: a task's page to reassign or comment, the approvals page to approve or decline, the checklists page for a checklist sign-off, or the record itself. There is no Escalate button yet, and a grievance's handler can't be changed from here (owner question 48).
 - Complaints show a code only. Nothing about a person is shown to that person.
 - The thresholds (for example "critical overdue after 3 working days") are under "The rules and thresholds" at the bottom of the page. You can change them; each change is recorded.
 

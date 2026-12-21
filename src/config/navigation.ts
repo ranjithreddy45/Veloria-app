@@ -472,6 +472,11 @@ export const sidebarNavigation: NavItem[] = [
       // KRA sheet from HR / the manager + the employee's supporting documents.
       // HR, KRA managers and reporting managers switch employees on the page.
       { title: "My KRA", href: "/me/kra", icon: "Target", permissions: [] },
+      // HR-ops Phase 6 (A5): one's own tasks, checklist and scorecard figures,
+      // and a manager's team. /hr-ops is not hr:read-gated (middleware lets
+      // every internal user in; the page checks HR-ops grants), so staff
+      // reach it here. Says so when the "dashboards" switch is off.
+      { title: "My HR view", href: "/hr-ops/me", icon: "LayoutDashboard", permissions: [] },
       { title: "My Reimbursements", href: "/me/reimbursements", icon: "Receipt", permissions: [] },
       // Claims waiting on THIS user's approval (level 1 / level 2 approvers).
       { title: "My Approvals", href: "/me/approvals", icon: "CheckCircle2", permissions: [] },

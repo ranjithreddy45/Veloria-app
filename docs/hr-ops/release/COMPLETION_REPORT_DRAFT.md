@@ -72,7 +72,7 @@ All behind the `HrOpsFlag` switches; a missing row means off.
 - The HR dashboard (`/hr-ops`), the recruitment dashboard (`/hr-ops/recruitment/dashboard`), Management attention (`/hr-ops/attention`: 13 rules, ranked by impact then age, each with its rule, responsible person, latest explanation and a recommendation), My HR view (`/hr-ops/me`) and team views (`/hr-ops/people/[employeeId]`). Filters for period, company, department, person and priority; saved views.
 - The eleven reports (`/hr-ops/reports`, `/hr-ops/reports/[key]`) with previous-period comparison, CSV that Excel opens, print, a run history, and schedules that deliver a title and a link; each run is checked against its records before it is sent (AC 13).
 - Recruitment costs for cost per hire (`/hr-ops/recruitment/costs`), append-only with reversals.
-- Tables `HrReportSchedule`, `HrReportRun`, `HrRecruitmentCost`, `HrSavedView`; guards version 8.
+- Tables `HrReportSchedule`, `HrReportRun`, `HrRecruitmentCost`, `HrSavedView`; guards version 9 (after the review fixes, D173–D188).
 
 ## 2. Features tested
 

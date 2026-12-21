@@ -18,7 +18,7 @@ import { RefCount } from "./ref-cell";
 export function IndividualBody({ view, filter }: { view: IndividualView; filter: DashboardFilter }) {
   return (
     <div className="space-y-6">
-      <MetricGrid metrics={view.metrics} filter={{ ...filter, people: [view.subject.employeeId] }} />
+      <MetricGrid metrics={view.metrics} filter={{ ...filter, people: [view.subject.employeeId, ...(view.subject.userId ? [view.subject.userId] : [])] }} />
       <Card>
         <CardHeader>
           <CardTitle className="text-copy">Open tasks ({view.openTasks.length})</CardTitle>

@@ -68,7 +68,7 @@ export default async function HrReportsPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {schedules.data.map((s) => (
-              <ScheduleEditor key={s.id} canEdit={canEdit} s={{ id: s.id, title: s.title, frequency: s.frequency, time: s.time, weekday: s.weekday, monthDay: s.monthDay, workingDaysOnly: s.workingDaysOnly, recipientRoles: s.recipientRoles, recipientUserIds: s.recipientUserIds, channels: s.channels, active: s.active, next: s.next }} />
+              <ScheduleEditor key={s.id} canEdit={canEdit} s={{ id: s.id, title: s.title, frequency: s.frequency, time: s.time, weekday: s.weekday, monthDay: s.monthDay, workingDaysOnly: s.workingDaysOnly, recipientRoles: s.recipientRoles, recipientUserIds: s.recipientUserIds, channels: s.channels, active: s.active, next: s.next, audience: s.audience }} />
             ))}
           </CardContent>
         </Card>

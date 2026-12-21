@@ -20,12 +20,14 @@ import { prisma } from "@/lib/prisma";
 import { canAdministerHrOps, holdsAnywhere, type HrOpsRole } from "@/lib/hr-ops/access";
 import {
   ATTENTION_ROLES,
-  HR_READ_ROLES,
+  FILTER_LOCATION_RE,
   RECRUIT_READ,
   attentionPanel,
+  canSeeHrDashboard,
   checkAttentionSettings,
   checkDashboardSettings,
   computeMetric,
+  countsOnly,
   describeMetric,
   drillRecords,
   hrDashboard,
@@ -33,6 +35,7 @@ import {
   isReadOnlyViewer,
   parseDrillQuery,
   recruitmentDashboard,
+  recruitmentForViewer,
   type AttentionSettings,
   type DashboardFilter,
   type DashboardSettings,
@@ -44,7 +47,7 @@ import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
 import { recordsToCsv } from "@/lib/hr-ops/reports";
 import type { Ref } from "@/lib/hr-ops/scorecard";
 import { getHrOpsContext, isHrOpsFlagOn, logConfidentialView, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
-import { ATTENTION_FACTS, factsFor, loadDashboardFacts, loadDashboardOptions, type FactName, type Loaded } from "@/lib/hr-ops/server/dashboard-data";
+import { ATTENTION_FACTS, factsFor, loadDashboardFacts, loadDashboardOptions, logRefViews, type FactName, type Loaded } from "@/lib/hr-ops/server/dashboard-data";
 import { fullName } from "@/lib/hr-ops/server/people";
 import { SETTING_KEYS } from "@/lib/hr-ops/server/settings";
 
@@ -60,6 +63,19 @@ async function start(): Promise<Result<HrOpsContext>> {
   return ok(ctx);
 }
 
+/**
+ * A2 (D182): a figure opens its records when either switch is on — the
+ * dashboards link to it, and so do the reports' figures.
+ */
+async function startDrill(): Promise<Result<HrOpsContext>> {
+  const ctx = await getHrOpsContext();
+  if (!ctx) return no("Not signed in.");
+  const [dash, reports] = await Promise.all([isHrOpsFlagOn("dashboards"), isHrOpsFlagOn("reports")]);
+  if (!dash && !reports) return no("Dashboards and reports are switched off.");
+  await ensureHrOpsGuards(prisma);
+  return ok(ctx);
+}
+
 const rawQuery = z.record(z.string(), z.union([z.string().max(200), z.array(z.string().max(200)).max(60)]).optional());
 const metricKeys = (ms: MetricValue[]) => ms.map((m) => m.key);
 /** Confidential kinds of record (spec 2.1): a view of them is logged by id. */
@@ -69,6 +85,8 @@ export interface FilterOptions {
   companies: { id: string; label: string }[];
   departments: { id: string; label: string }[];
   people: { id: string; label: string }[];
+  /** Work locations on the records this viewer can see (R8). */
+  locations: string[];
 }
 
 async function filterOptions(ctx: HrOpsContext, loaded: Loaded): Promise<FilterOptions> {
@@ -80,10 +98,13 @@ async function filterOptions(ctx: HrOpsContext, loaded: Loaded): Promise<FilterO
   ]);
   const people = new Map<string, string>();
   for (const list of [loaded.facts.tasks, loaded.facts.checklist, loaded.facts.eod] as ({ employeeId: string; label?: string }[] | undefined)[]) for (const x of list ?? []) if (x.label) people.set(x.employeeId, x.label);
+  const locations = new Set<string>();
+  for (const list of Object.values(loaded.facts)) if (Array.isArray(list)) for (const x of list as { location?: string | null }[]) if (typeof x?.location === "string" && FILTER_LOCATION_RE.test(x.location.trim())) locations.add(x.location.trim());
   return {
     companies: companies.map((c) => ({ id: c.id, label: c.name })),
     departments: departments.map((d) => ({ id: d.id, label: d.name })),
     people: [...people].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)),
+    locations: [...locations].sort((a, b) => a.localeCompare(b)),
   };
 }
 
@@ -104,13 +125,17 @@ export async function getHrDashboard(q: RawQuery = {}) {
   const ctx = s.data;
   const p = rawQuery.safeParse(q);
   if (!p.success) return no("Invalid filter.");
-  if (!holdsAnywhere(ctx.viewer, HR_READ_ROLES) && !ctx.viewer.managedEmployeeIds.size) return no("The HR dashboard is for management, HR and managers. Your own figures are under My HR view.");
+  if (!canSeeHrDashboard(ctx.viewer)) return no("The HR dashboard is for management, HR and managers. Your own figures are under My HR view.");
   const hrMetrics = ["tasks_assigned", "tasks_due_today", "tasks_completed", "tasks_completed_on_time", "tasks_on_time_rate", "tasks_pending", "tasks_overdue", "tasks_high_priority_pending", "tasks_awaiting_approval", "tasks_rejected_reopened", "tasks_without_updates", "tasks_blocked", "checklist_daily_completion", "checklist_missed", "crm_compliance", "recruitment_activity_today", "eod_on_time", "approvals_overdue"] as MetricKey[];
   const attention = holdsAnywhere(ctx.viewer, ATTENTION_ROLES);
   const need = Array.from(new Set([...factsFor(hrMetrics), "scorecards" as FactName, ...(attention ? ATTENTION_FACTS : [])]));
   const { filter, loaded, opts, rangeFallback } = await compute(ctx, p.data, need);
-  const model = hrDashboard(ctx.viewer, loaded.facts, filter, { settings: opts.settings, calendarFor: loaded.calendarFor, attention: opts.attention, attentionTop: 3 });
+  const full = hrDashboard(ctx.viewer, loaded.facts, filter, { settings: opts.settings, calendarFor: loaded.calendarFor, attention: opts.attention, attentionTop: 3 });
+  // A6: any figure the viewer may count but not open leaves the server as counts only.
+  const model = { ...full, headline: full.headline.map(countsOnly), detail: full.detail.map(countsOnly) };
   if (model.performance.length) await logConfidentialView(ctx.userId, "HrScorecardSnapshot", model.performance.map((x) => x.current?.ref.id).filter((x): x is string => !!x), "HR dashboard");
+  // A3: the attention items on the home page name grievances, conflicts and scorecards — logged by id, by kind.
+  await logRefViews(ctx.userId, model.attentionFirst.flatMap((i) => i.refs), "HR dashboard: attention items");
   return ok({ model, options: await filterOptions(ctx, loaded), canSeeAttention: attention, rangeFallback, metrics: metricKeys([...model.headline, ...model.detail]) });
 }
 
@@ -126,9 +151,13 @@ export async function getRecruitmentDashboard(q: RawQuery = {}) {
   if (!holdsAnywhere(ctx.viewer, RECRUIT_READ)) return no("The recruitment dashboard is for management, HR, recruiters, auditors and department heads.");
   const recMetrics = ["rec_open_positions", "rec_days_open", "rec_overdue_positions", "rec_candidates_sourced", "rec_shortlisted", "rec_interviews_scheduled", "rec_interviews_conducted", "rec_no_shows", "rec_offers_released", "rec_offers_accepted", "rec_joined", "rec_failed_to_join", "rec_time_to_hire", "rec_cost_per_hire", "rec_delay_reasons", "rec_stuck"] as MetricKey[];
   const { filter, loaded, opts, rangeFallback } = await compute(ctx, p.data, factsFor(recMetrics));
-  const model = recruitmentDashboard(ctx.viewer, loaded.facts, filter, { settings: opts.settings, calendarFor: loaded.calendarFor });
+  const full = recruitmentDashboard(ctx.viewer, loaded.facts, filter, { settings: opts.settings, calendarFor: loaded.calendarFor });
+  // A6 (D180): a viewer who may not open candidates gets counts only — no names or ids leave the server.
+  const model = recruitmentForViewer(ctx.viewer, full);
   const cost = model.detail.find((m) => m.key === "rec_cost_per_hire");
   if (cost) await logConfidentialView(ctx.userId, "HrRecruitmentCost", cost.refs.filter((r) => r.type === "HrRecruitmentCost").map((r) => r.id), "Recruitment dashboard: cost per hire");
+  // A3: the by-source table lists candidates (when the viewer may open them).
+  await logRefViews(ctx.userId, model.bySource.flatMap((r) => [...r.sourced, ...r.shortlisted, ...r.offersAccepted, ...r.joined]), "Recruitment dashboard: by source");
   return ok({ model, options: await filterOptions(ctx, loaded), rangeFallback });
 }
 
@@ -145,7 +174,7 @@ export async function getAttentionPanel(q: RawQuery = {}) {
   const { filter, loaded, opts } = await compute(ctx, p.data, ATTENTION_FACTS);
   const panel = attentionPanel(ctx.viewer, loaded.facts, filter.asOf, { settings: opts.attention, calendarFor: loaded.calendarFor, filter });
   const confidential = panel.items.flatMap((i) => i.refs).filter((r) => ["HrGrievance", "HrScorecardSnapshot", "RecConflict"].includes(r.type));
-  if (confidential.length) await logConfidentialView(ctx.userId, "HrAttention", confidential.map((r) => `${r.type}:${r.id}`), "Management attention panel");
+  if (confidential.length) await logRefViews(ctx.userId, confidential, "Management attention panel");
   return ok({ panel, readOnly: isReadOnlyViewer(ctx.viewer) || panel.readOnly, settings: opts.attention, options: await filterOptions(ctx, loaded) });
 }
 
@@ -165,6 +194,7 @@ export async function getIndividualView(employeeId: string | null, q: RawQuery =
   const { filter, loaded, opts } = await compute(ctx, p.data, need);
   const view = individualView(ctx.viewer, { employeeId: emp.id, userId: emp.userId, companyId: emp.legalEntityId, departmentId: emp.departmentId, label: fullName(emp) }, loaded.facts, filter, { settings: opts.settings, calendarFor: loaded.calendarFor });
   if (!view.allowed) return no("Not available: you see your own view, your team's, or everyone's with an HR read role.");
+  view.metrics = view.metrics.map(countsOnly);
   if (view.scorecard?.current && !view.self) await logConfidentialView(ctx.userId, "HrScorecardSnapshot", [view.scorecard.current.ref.id], "Individual view");
   return ok({ view, filter });
 }
@@ -183,7 +213,7 @@ export interface DrillResult {
 }
 
 export async function getMetricRecords(search: string): Promise<Result<DrillResult>> {
-  const s = await start();
+  const s = await startDrill();
   if (!s.success) return s;
   const ctx = s.data;
   if (typeof search !== "string" || search.length > 4000) return no("Invalid request.");
@@ -200,7 +230,8 @@ export async function getMetricRecords(search: string): Promise<Result<DrillResu
   const d = describeMetric(q.metric);
   if (!m) return no("This figure is not available to you.");
   const refs = drillRecords(m, q);
-  if (refs && CONFIDENTIAL_SENSITIVITY.has(d.sensitivity)) await logConfidentialView(ctx.userId, refs[0]?.type ?? "HrMetric", refs.map((r) => r.id), `Drill-down: ${q.metric}`);
+  // A3: grouped by record type (a figure can list more than one kind of record).
+  if (refs && CONFIDENTIAL_SENSITIVITY.has(d.sensitivity)) await logRefViews(ctx.userId, refs, `Drill-down: ${q.metric}`, null);
   const sample = (r: Ref) => m.samples.find((x) => x.ref.type === r.type && x.ref.id === r.id)?.value ?? null;
   return ok({ metric: d, value: m, records: refs ? refs.map((r) => ({ ref: r, sample: sample(r) })) : null, filter, group: q.group ?? null, previous: !!q.previous });
 }
@@ -257,12 +288,21 @@ export async function deleteView(id: string): Promise<Result<true>> {
 // ------------------------------------------------------------
 // Thresholds (management; audited)
 // ------------------------------------------------------------
+/**
+ * A10 (D183, as D130): management reads and saves the thresholds while the
+ * dashboards switch is still off, so they can set them before switch-on. With
+ * the switch on, the HR head and auditors read them too. Only management saves.
+ */
 export async function getDashboardSettings(): Promise<Result<{ dashboards: DashboardSettings; attention: AttentionSettings; canEdit: boolean }>> {
   const ctx = await getHrOpsContext();
   if (!ctx) return no("Not signed in.");
-  if (!holdsAnywhere(ctx.viewer, ["CEO", "MANAGEMENT", "HR_HEAD", "AUDITOR"] as HrOpsRole[]) && !canAdministerHrOps(ctx.viewer)) return no("Only management, the HR head and auditors see these thresholds.");
+  const admin = canAdministerHrOps(ctx.viewer);
+  const on = await isHrOpsFlagOn("dashboards");
+  if (!admin && !on) return no("Dashboards are switched off.");
+  if (!admin && !holdsAnywhere(ctx.viewer, ["CEO", "MANAGEMENT", "HR_HEAD", "AUDITOR"] as HrOpsRole[])) return no("Only management, the HR head and auditors see these thresholds.");
+  await ensureHrOpsGuards(prisma);
   const o = await loadDashboardOptions();
-  return ok({ dashboards: o.settings, attention: o.attention, canEdit: canAdministerHrOps(ctx.viewer) });
+  return ok({ dashboards: o.settings, attention: o.attention, canEdit: admin });
 }
 
 const dashInput = z.object({ freshWorkingDays: z.number().int(), stuckAfterDays: z.number().int(), repeatedExtensions: z.number().int() });
@@ -281,7 +321,9 @@ const attnInput = z.object({
 export async function saveDashboardSettings(input: { dashboards: z.input<typeof dashInput>; attention: z.input<typeof attnInput> }): Promise<Result<true>> {
   const ctx = await getHrOpsContext();
   if (!ctx) return no("Not signed in.");
-  if (!canAdministerHrOps(ctx.viewer)) return no("Only management can change these thresholds.");
+  // The switch or an administrator (D183): only administrators save, so they may also save while it is off (D130).
+  if (!canAdministerHrOps(ctx.viewer)) return no((await isHrOpsFlagOn("dashboards")) ? "Only management can change these thresholds." : "Dashboards are switched off.");
+  await ensureHrOpsGuards(prisma);
   const d = dashInput.safeParse(input?.dashboards);
   const a = attnInput.safeParse(input?.attention);
   if (!d.success || !a.success) return no("Invalid settings.");

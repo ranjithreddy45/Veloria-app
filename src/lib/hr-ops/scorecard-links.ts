@@ -4,6 +4,7 @@
 // access check; a link is never the check.
 // ============================================================
 
+import type { AttentionAction } from "./dashboards";
 import type { Ref } from "./scorecard";
 
 /** "<rowId>@<what>" → rowId (expectations with no row of their own, scorecard-data.ts). */
@@ -52,6 +53,36 @@ export function refLink(ref: Ref): string | null {
     default:
       return null;
   }
+}
+
+/**
+ * Where an attention action opens (A4, D184): the page that holds the
+ * server-checked action for the item's main record. Null = no such page, and
+ * the button is not shown.
+ */
+export function attentionActionHref(a: AttentionAction, main: Ref | undefined): string | null {
+  if (!main) return null;
+  if (a === "APPROVE") {
+    switch (main.type) {
+      case "HrTask":
+      case "HrTaskExtension":
+        return "/hr-ops/approvals";
+      case "HrChecklistInstance":
+        return "/hr-ops/checklists";
+      case "RecApproval":
+      case "RecRequisition":
+      case "RecConflict":
+        return "/hr-ops/recruitment/approvals";
+      case "HrExitDetail":
+      case "HrStatutoryFiling":
+        return "/hr-ops/records";
+      default:
+        return null;
+    }
+  }
+  // Comment and reassign are on the task page only.
+  if (a === "COMMENT" || a === "REASSIGN") return main.type === "HrTask" ? refLink(main) : null;
+  return refLink(main);
 }
 
 /** Several records of one kind kept on the records page, as one filtered list (A5). */

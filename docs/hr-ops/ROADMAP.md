@@ -64,7 +64,7 @@ Reuse: `PageHeader`, `DataTable`, `KanbanBoard` + dnd-kit board, `ViewTabs`, mon
 - One metric service returning counts and record ids; every number clickable to its records.
 - HR management dashboard, recruitment dashboard, "Management Attention Required" (ranked, rule-based impact and recommendation, actions in place), individual views.
 - The eleven reports with date filters, previous-period comparison, CSV/Excel/PDF (Excel dependency decided here), scheduled delivery, permission-aware exports.
-- Status (21 Dec 2026): built on `hr-ops/phase-6-dashboards` (after Phase 5), not merged, not deployed — see PROGRESS. Decisions D136–D172. Built as planned, with these differences: Excel is CSV that Excel opens and PDF is the browser's print (no new dependency, D153); attention actions open the record's own page rather than acting in the panel (D163); seeded schedules deliver in the app only until owner question 47 (D166).
+- Status (22 Dec 2026): built on `hr-ops/phase-6-dashboards` (after Phase 5) and review-fixed (D173–D188), not merged, not deployed — see PROGRESS. Decisions D136–D188. Built as planned, with these differences: Excel is CSV that Excel opens and PDF is the browser's print (no new dependency, D153); attention actions open the page where the existing action is rather than acting in the panel (D163), and in-place escalate and grievance reassignment are not built (D184, owner question 48); seeded schedules deliver in the app only until owner question 47 (D166).
 
 ## Phase 7: release readiness
 
@@ -125,3 +125,4 @@ Built with the default shown; collected here for one answer session.
 | 45 | Are the attention thresholds right? (D149) | Critical overdue 3 working days; High with no update 1 working day; 2 extensions; 7-day look-back; attendance 24 h; quality drop 10 points on 5 hires; score drop 10 points |
 | 46 | Should department heads receive the department-wise manpower report for their department each month? | No (they can open it) |
 | 47 | Should scheduled reports go by email as well as in the app, and may they go to addresses outside the company domain? (D166) | In the app only; email is a per-schedule choice, logged outside production, and carries only a title and a link |
+| 48 | Spec 10.3 lists in-place actions on attention items. Should "Escalate" exist, and to whom, and should management be able to reassign a grievance's handler? (D184) | Not built: an item opens the page where the existing action is (task reassign and comment, approvals, records); no escalate button and no grievance reassignment until decided |

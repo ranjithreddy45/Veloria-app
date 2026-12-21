@@ -20,7 +20,11 @@ import { prisma } from "@/lib/prisma";
 import { holdsAnywhere, type HrOpsRole, type Viewer } from "../access";
 import { HR_DEFAULT_CALENDAR, istDayKey, istTime, shiftDayKey, type WorkCalendar } from "../calendar";
 import {
+  CONFIDENTIAL_REF_TYPES,
   METRIC_BY_KEY,
+  applyOwnerEmployees,
+  approvalPlace,
+  refIdsByType,
   previousRange,
   type AttendanceIssueFact,
   type ApprovalFact,
@@ -33,6 +37,7 @@ import {
   type DashboardFacts,
   type DateRange,
   type DelayFlagFact,
+  type Dims,
   type EodDueFact,
   type GrievanceFact,
   type InterviewFact,
@@ -51,13 +56,14 @@ import {
 } from "../dashboards";
 import { eodDueAt, eodDueOn } from "../eod";
 import { ACTIVE_REQ, currentStage, type AnyStage, type Band, type DeadlineKind, type ReqStatus } from "../recruitment";
-import { previousMonthKey, type IndicatorResult, type Rating, type ScorecardResult, type TimeExclusion } from "../scorecard";
+import { classifyExit, previousMonthKey, type IndicatorResult, type Rating, type Ref, type ScorecardResult, type TimeExclusion } from "../scorecard";
 import type { HrTaskStatus } from "../task-machine";
 import type { ReportFacts } from "../reports";
 import { loadEmployeeCalendars } from "./calendars";
+import { logConfidentialView } from "./context";
 import { loadHireOutcomes } from "./hire-outcomes";
 import { fullName } from "./people";
-import { approversFor, departmentResolver, liveGrants } from "./recruitment";
+import { approverResolver, type approversFor, departmentResolver, liveGrants } from "./recruitment";
 import { docMatches, loadScorecardFacts, scorecardSubjects } from "./scorecard-data";
 import { loadAttentionSettings, loadDashboardSettings, loadEodRoles, loadEodSettings } from "./settings";
 
@@ -138,7 +144,10 @@ export async function loadDashboardFacts(p: LoadInput): Promise<Loaded> {
     prisma.legalEntity.findMany({ select: { id: true, shortCode: true } }),
     departmentResolver(),
   ]);
-  const ctx: Shared = { ...w, entityByCode: new Map(entities.filter((e) => e.shortCode).map((e) => [e.shortCode as string, e.id])), resolveDept };
+  const entityByCode = new Map(entities.filter((e) => e.shortCode).map((e) => [e.shortCode as string, e.id]));
+  const entityIds = new Set(entities.map((e) => e.id));
+  const companyOfCode = (code: string) => entityByCode.get(code) ?? (entityIds.has(code) ? code : null);
+  const ctx: Shared = { ...w, entityByCode, companyOfCode, resolveDept };
   if (!nothing) {
     const jobs: Promise<void>[] = [];
     const add = <K extends FactName>(k: K, fn: () => Promise<DashboardFacts[K]>) => {
@@ -164,6 +173,7 @@ export async function loadDashboardFacts(p: LoadInput): Promise<Loaded> {
     add("integrityFlags", () => loadIntegrityFlags(ctx));
     if (p.scorecardFacts && p.range.kind === "MONTH") jobs.push(loadReportScorecardFacts(s, p.range.key, p.asOf).then((x) => void (facts.scorecardFacts = x)));
     await Promise.all(jobs);
+    await fillOwnerEmployees(facts);
   }
   // Calendars of everyone whose working days a metric counts.
   const empIds = new Set<string>();
@@ -174,6 +184,29 @@ export async function loadDashboardFacts(p: LoadInput): Promise<Loaded> {
   const calendarFor: CalendarFor = (id) => (id ? cals.get(id) : undefined) ?? HR_DEFAULT_CALENDAR;
   const deptName = new Map(departments.map((d) => [d.id, d.name]));
   return { facts, calendarFor, departmentLabel: (id) => (id ? deptName.get(id) ?? "Department not found" : "No department") };
+}
+
+/** Log a view of the records behind a screen, one log row per record type (spec 2.1; A3, D181). */
+export async function logRefViews(actorId: string, refs: readonly Ref[], what: string, only: ReadonlySet<string> | null = CONFIDENTIAL_REF_TYPES): Promise<void> {
+  // null = every kind (a figure that is confidential as a whole).
+  for (const [type, ids] of refIdsByType(refs, only ?? undefined)) await logConfidentialView(actorId, type, ids, what);
+}
+
+/** Facts whose accountable person is known only by User id (requisition owners and the like). */
+const USER_OWNED: FactName[] = ["requisitions", "recEvents", "interviews", "applications", "delayFlags", "costs"];
+
+/**
+ * A1 (D178): put the owner's Employee id on facts that carry only a User id,
+ * so the person filter, the individual view and its drill-down count the same
+ * records whichever id they were given.
+ */
+export async function fillOwnerEmployees(facts: ReportFacts): Promise<void> {
+  const lists = USER_OWNED.map((k) => (facts[k] ?? []) as Dims[]);
+  const userIds = Array.from(new Set(lists.flat().filter((f) => !f.employeeId && f.userId).map((f) => f.userId as string)));
+  if (!userIds.length) return;
+  const emps = await prisma.employee.findMany({ where: { userId: { in: userIds }, deletedAt: null }, select: { id: true, userId: true } });
+  const byUser = new Map(emps.filter((e) => e.userId).map((e) => [e.userId as string, e.id]));
+  applyOwnerEmployees(lists, byUser);
 }
 
 /** Settings for the pure layer (management-edited, defaults when unset). */
@@ -189,6 +222,7 @@ interface Shared {
   asOf: Date;
   viewer: Viewer;
   entityByCode: Map<string, string>;
+  companyOfCode: (code: string) => string | null;
   resolveDept: (text: string | null | undefined) => string | null;
 }
 
@@ -563,7 +597,7 @@ async function loadApprovals(c: Shared): Promise<ApprovalFact[]> {
     prisma.hrTask.findMany({ where: { status: "SUBMITTED", ...companyScope }, select: { id: true, code: true, title: true, legalEntityId: true, departmentId: true, location: true, assigneeEmployeeId: true, submittedAt: true, updatedAt: true, assignee: { select: { userId: true } } } }),
     prisma.hrChecklistInstance.findMany({ where: { verificationStatus: "PENDING", ...companyScope }, select: { id: true, title: true, periodKey: true, legalEntityId: true, ownerEmployeeId: true, completedAt: true, updatedAt: true, owner: { select: { userId: true } } } }),
     prisma.recRequisition.findMany({ where: { status: "RAISED", ...companyScope }, select: { id: true, legalEntityId: true, raisedAt: true, raisedById: true, jobOpening: { select: { postingTitle: true, department: true } } } }),
-    prisma.recApproval.findMany({ where: { status: "PENDING" }, select: { id: true, kind: true, candidateId: true, requisitionId: true, requestedById: true, requestedAt: true, dueAt: true } }),
+    prisma.recApproval.findMany({ where: { status: "PENDING" }, select: { id: true, kind: true, candidateId: true, requisitionId: true, offerId: true, requestedById: true, requestedAt: true, dueAt: true } }),
     prisma.hrExitDetail.findMany({ where: { needsConfirmation: true, confirmedAt: null, ...companyScope }, select: { id: true, legalEntityId: true, employeeId: true, recordedById: true, createdAt: true } }),
     prisma.hrStatutoryFiling.findMany({ where: { needsConfirmation: true, confirmedAt: null, ...companyScope }, select: { id: true, legalEntityId: true, createdById: true, createdAt: true } }),
   ]);
@@ -629,14 +663,23 @@ async function loadApprovals(c: Shared): Promise<ApprovalFact[]> {
     });
   }
   if (recApprovals.length) {
-    const reqs = await prisma.recRequisition.findMany({ where: { id: { in: recApprovals.map((a) => a.requisitionId).filter((x): x is string => !!x) } }, select: { id: true, legalEntityId: true, jobOpening: { select: { department: true } } } });
+    // R4: an offer approval may have no requisition; its company and department then come from the offer's opening (as offerContext).
+    const offers = await prisma.recOffer.findMany({ where: { id: { in: recApprovals.map((a) => a.offerId).filter((x): x is string => !!x) } }, select: { id: true, jobOpeningId: true } });
+    const openingIds = Array.from(new Set(offers.map((o) => o.jobOpeningId).filter((x): x is string => !!x)));
+    const [reqs, reqsByOpening, openings, resolve] = await Promise.all([
+      prisma.recRequisition.findMany({ where: { id: { in: recApprovals.map((a) => a.requisitionId).filter((x): x is string => !!x) } }, select: { id: true, legalEntityId: true, jobOpening: { select: { department: true } } } }),
+      openingIds.length ? prisma.recRequisition.findMany({ where: { jobOpeningId: { in: openingIds } }, select: { id: true, jobOpeningId: true, legalEntityId: true } }) : Promise.resolve([]),
+      openingIds.length ? prisma.recJobOpening.findMany({ where: { id: { in: openingIds } }, select: { id: true, entityId: true, department: true } }) : Promise.resolve([]),
+      approverResolver(recApprovals.map((a) => a.candidateId)),
+    ]);
     for (const a of recApprovals) {
-      const req = reqs.find((r) => r.id === a.requisitionId);
-      const companyId = req?.legalEntityId ?? null;
+      const place = approvalPlace(a, { reqs, reqsByOpening, openings, offers, companyOfCode: c.companyOfCode, resolveDept: c.resolveDept });
+      const companyId = place.companyId;
       if (!inCompanies(c.s, companyId)) continue;
-      const departmentId = req ? c.resolveDept(req.jobOpening.department) : null;
-      const res = await approversFor(a.kind as Parameters<typeof approversFor>[0], { legalEntityId: companyId, candidateId: a.candidateId, requesterId: a.requestedById, departmentId });
+      const departmentId = place.departmentId;
+      const res = resolve(a.kind as Parameters<typeof approversFor>[0], { legalEntityId: companyId, candidateId: a.candidateId, requesterId: a.requestedById, departmentId });
       const kind: ApprovalKind = a.kind === "SKIP_STAGE" ? "SKIP_STAGE" : "OFFER";
+      const requisitionId = a.requisitionId ?? place.requisitionId;
       out.push({
         ref: { type: "RecApproval", id: a.id },
         kind,
@@ -644,7 +687,7 @@ async function loadApprovals(c: Shared): Promise<ApprovalFact[]> {
         approverUserIds: res.approvers,
         requestedAt: a.requestedAt,
         dueAt: a.dueAt,
-        subject: a.requisitionId ? { type: "RecRequisition", id: a.requisitionId } : { type: "RecCandidate", id: a.candidateId },
+        subject: requisitionId ? { type: "RecRequisition", id: requisitionId } : { type: "RecCandidate", id: a.candidateId },
         companyId,
         departmentId,
       });
@@ -774,10 +817,10 @@ async function loadPeople(c: Shared): Promise<PersonFact[]> {
   const journeys = leavers.length
     ? await prisma.employeeJourney.findMany({ where: { employeeId: { in: leavers.map((l) => l.id) }, type: "OFFBOARDING" }, select: { id: true, employeeId: true, createdAt: true, exitInterview: { select: { id: true } } }, orderBy: { createdAt: "desc" } })
     : [];
-  const types = journeys.length ? await prisma.hrExitDetail.findMany({ where: { journeyId: { in: journeys.map((j) => j.id) } }, select: { employeeId: true, exitType: true } }) : [];
+  const details = journeys.length ? await prisma.hrExitDetail.findMany({ where: { journeyId: { in: journeys.map((j) => j.id) } }, select: { journeyId: true, exitType: true, needsConfirmation: true, confirmedAt: true } }) : [];
   return emps.map((e): PersonFact => {
-    const j = journeys.find((x) => x.employeeId === e.id);
-    const t = types.find((x) => x.employeeId === e.id);
+    // D92/D121/D177: the same rule as scorecard KPI 11 (latest offboarding journey; an unconfirmed "involuntary" counts as a resignation).
+    const x = e.dateOfExit ? classifyExit(e.id, journeys, details) : null;
     return {
       ref: { type: "Employee", id: e.id, label: fullName(e) },
       employeeId: e.id,
@@ -786,9 +829,8 @@ async function loadPeople(c: Shared): Promise<PersonFact[]> {
       departmentLabel: e.department?.name ?? null,
       joinedAt: e.dateOfJoining,
       exitAt: e.dateOfExit,
-      // D92/D146: an exit with no recorded type counts as a resignation.
-      voluntaryExit: e.dateOfExit ? (t ? t.exitType !== "INVOLUNTARY" : null) : null,
-      exitInterview: j?.exitInterview ? { type: "ExitInterview", id: j.exitInterview.id } : null,
+      voluntaryExit: x ? x.voluntary : null,
+      exitInterview: x?.exitInterview ?? null,
       reportingManagerId: e.reportingManagerId,
       companyId: e.legalEntityId,
       departmentId: e.departmentId,

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { getMetricRecords } from "@/actions/hr-ops-dashboard.actions";
 import { fmtValue } from "@/lib/hr-ops/dashboard-format";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
+import type { Ref } from "@/lib/hr-ops/scorecard";
 import { REF_TYPE_LABEL, refLink } from "@/lib/hr-ops/scorecard-links";
 import { DashboardLinks } from "../_components/dashboard-links";
 
@@ -20,14 +21,19 @@ export const metadata: Metadata = { title: "Figure and its records" };
 // ============================================================
 
 export default async function MetricRecordsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  if (!(await isHrOpsFlagOn("dashboards"))) {
+  // A2 (D182): the dashboards and the reports both link here, so either switch opens it.
+  const [dashOn, reportsOn] = await Promise.all([isHrOpsFlagOn("dashboards"), isHrOpsFlagOn("reports")]);
+  if (!dashOn && !reportsOn) {
     return (
       <div className="space-y-6">
         <PageHeader title="Figure and its records" />
-        <EmptyState icon={<ListChecks className="size-6" />} title="Dashboards are switched off" description="Management turns them on in HR-ops settings." />
+        <EmptyState icon={<ListChecks className="size-6" />} title="Dashboards and reports are switched off" description="Management turns them on in HR-ops settings." />
       </div>
     );
   }
+  // Links only to pages that are on: the dashboards, and the costs page (behind "reports").
+  const linkHide = [...(dashOn ? [] : ["/hr-ops", "/hr-ops/recruitment/dashboard"]), "/hr-ops/me", "/hr-ops/attention", ...(reportsOn ? [] : ["/hr-ops/reports"])];
+  const recordHref = (ref: Ref) => (ref.type === "HrRecruitmentCost" && !reportsOn ? null : refLink(ref) ?? `/hr-ops/open?type=${encodeURIComponent(ref.type)}&id=${encodeURIComponent(ref.id)}`);
   const sp = await searchParams;
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) for (const x of Array.isArray(v) ? v : v != null ? [v] : []) qs.append(k, x);
@@ -36,7 +42,7 @@ export default async function MetricRecordsPage({ searchParams }: { searchParams
   if (!res.success) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Figure and its records" actions={<DashboardLinks current="" />} />
+        <PageHeader title="Figure and its records" actions={<DashboardLinks current="" hide={linkHide} />} />
         <EmptyState tone="warning" title="Not available" description={res.error} />
       </div>
     );
@@ -56,7 +62,7 @@ export default async function MetricRecordsPage({ searchParams }: { searchParams
                 <a href={`/api/hr-ops/metrics/csv?${search}`}><Download className="size-4" /> CSV</a>
               </Button>
             )}
-            <DashboardLinks current="" hide={["/hr-ops/me", "/hr-ops/attention"]} />
+            <DashboardLinks current="" hide={linkHide} />
           </div>
         }
       />
@@ -94,10 +100,10 @@ export default async function MetricRecordsPage({ searchParams }: { searchParams
             </thead>
             <tbody>
               {records.map(({ ref, sample }) => {
-                const href = refLink(ref) ?? `/hr-ops/open?type=${encodeURIComponent(ref.type)}&id=${encodeURIComponent(ref.id)}`;
+                const href = recordHref(ref);
                 return (
                   <tr key={`${ref.type}:${ref.id}`} className="border-b last:border-0 hover:bg-muted/40">
-                    <td className="px-3 py-2"><Link className="font-medium hover:underline" href={href}>{ref.label ?? ref.id}</Link></td>
+                    <td className="px-3 py-2">{href ? <Link className="font-medium hover:underline" href={href}>{ref.label ?? ref.id}</Link> : <span className="font-medium">{ref.label ?? ref.id}</span>}</td>
                     <td className="px-3 py-2 text-muted-foreground">{REF_TYPE_LABEL[ref.type] ?? ref.type}</td>
                     {records.some((r) => r.sample != null) && <td className="px-3 py-2 tabular-nums">{sample ?? "—"}</td>}
                   </tr>

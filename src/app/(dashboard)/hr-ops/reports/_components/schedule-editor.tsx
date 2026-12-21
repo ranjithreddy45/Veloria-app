@@ -26,6 +26,8 @@ export interface ScheduleProps {
   channels: string[];
   active: boolean;
   next: string[];
+  /** Roles that can open the report: the only ones offered (A9, D186). */
+  audience: string[];
 }
 
 export function ScheduleEditor({ s, canEdit }: { s: ScheduleProps; canEdit: boolean }) {
@@ -101,9 +103,11 @@ export function ScheduleEditor({ s, canEdit }: { s: ScheduleProps; canEdit: bool
         </div>
         <div className="flex flex-wrap gap-3 text-detail">
           <span className="text-meta text-muted-foreground">Send to:</span>
-          {HR_OPS_ROLES.map((r) => (
+          {/* A role already set that can't open the report is still listed, so it can be unticked. */}
+          {HR_OPS_ROLES.filter((r) => s.audience.includes(r) || s.recipientRoles.includes(r)).map((r) => (
             <label key={r} className="flex items-center gap-1.5">
               <input type="checkbox" checked={f.recipientRoles.includes(r)} onChange={() => set("recipientRoles", toggle(f.recipientRoles, r))} /> {HR_OPS_ROLE_LABEL[r]}
+              {!s.audience.includes(r) && <span className="text-meta text-red-700 dark:text-red-400">(can&apos;t open this report)</span>}
             </label>
           ))}
         </div>

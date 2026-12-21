@@ -115,14 +115,21 @@ function* nominalDays(r: ScheduleRule, startDay: string): Generator<string> {
   }
 }
 
+/** A run time and the scheduled ("nominal") day it stands for — the day the period is counted from (D174). */
+export interface ScheduledRun {
+  at: Date;
+  nominalDay: string;
+}
+
 /**
- * The next `count` run times strictly after `after`, in IST, working-day
- * aware on `cal` (default the HR calendar, spec 2.2; pass holidays in it).
+ * The next `count` runs strictly after `after`, in IST, working-day aware on
+ * `cal` (default the HR calendar, spec 2.2; pass holidays in it), each with
+ * the nominal day it stands for.
  */
-export function nextRuns(r: ScheduleRule, after: Date, count = 1, cal: WorkCalendar = HR_DEFAULT_CALENDAR): Date[] {
+export function nextScheduledRuns(r: ScheduleRule, after: Date, count = 1, cal: WorkCalendar = HR_DEFAULT_CALENDAR): ScheduledRun[] {
   const bad = checkSchedule(r);
   if (bad) throw new Error(bad);
-  const out: Date[] = [];
+  const out: ScheduledRun[] = [];
   // Start a week back so a weekly/monthly nominal day just before `after` that moved past it is found.
   const start = shiftDayKey(istDayKey(after), r.frequency === "MONTHLY" ? -31 : -7);
   let guard = 0;
@@ -131,17 +138,27 @@ export function nextRuns(r: ScheduleRule, after: Date, count = 1, cal: WorkCalen
     const day = runDayFor(r, nominal, cal);
     if (!day) continue;
     const at = istTime(day, r.time);
-    if (at > after && !out.some((x) => x.getTime() === at.getTime())) out.push(at);
+    if (at > after && !out.some((x) => x.at.getTime() === at.getTime())) out.push({ at, nominalDay: nominal });
     if (out.length >= count) break;
   }
   return out;
 }
 
-/** Is a run due now? (The job runs every few minutes; the run log's unique key stops a second send.) */
-export function lastRunAtOrBefore(r: ScheduleRule, at: Date, cal: WorkCalendar = HR_DEFAULT_CALENDAR): Date | null {
+/** The next `count` run times strictly after `after` (see nextScheduledRuns). */
+export function nextRuns(r: ScheduleRule, after: Date, count = 1, cal: WorkCalendar = HR_DEFAULT_CALENDAR): Date[] {
+  return nextScheduledRuns(r, after, count, cal).map((x) => x.at);
+}
+
+/** The latest run at or before `at`, with its nominal day (the run log's unique key stops a second send). */
+export function lastScheduledRun(r: ScheduleRule, at: Date, cal: WorkCalendar = HR_DEFAULT_CALENDAR): ScheduledRun | null {
   const from = new Date(at.getTime() - 40 * 86_400_000);
-  const runs = nextRuns(r, from, 60, cal).filter((x) => x <= at);
+  const runs = nextScheduledRuns(r, from, 60, cal).filter((x) => x.at <= at);
   return runs.length ? runs[runs.length - 1] : null;
+}
+
+/** Is a run due now? The time of the latest run at or before `at`. */
+export function lastRunAtOrBefore(r: ScheduleRule, at: Date, cal: WorkCalendar = HR_DEFAULT_CALENDAR): Date | null {
+  return lastScheduledRun(r, at, cal)?.at ?? null;
 }
 
 // ------------------------------------------------------------
@@ -377,21 +394,53 @@ export const REPORT_BY_KEY = Object.fromEntries(REPORTS.map((r) => [r.key, r])) 
 
 export function canViewReport(v: Viewer, key: ReportKey): boolean {
   const def = REPORT_BY_KEY[key];
-  return !!def && v.grants.some((g) => def.audience.includes(g.role));
+  return isReportKey(key) && !!def && v.grants.some((g) => def.audience.includes(g.role));
 }
+
+/** Every report key, for z.enum (A7: a crafted key like "constructor" is refused, not looked up). */
+export const REPORT_KEYS = REPORTS.map((r) => r.key) as [ReportKey, ...ReportKey[]];
+
+/** Is this one of the eleven reports? (Own keys only — never the object's prototype.) */
+export function isReportKey(k: unknown): k is ReportKey {
+  return typeof k === "string" && Object.hasOwn(REPORT_BY_KEY, k);
+}
+
+/** A9 (D186): a schedule may send a report only to roles that can open it. */
+export function checkRecipientRoles(key: ReportKey, roles: readonly HrOpsRole[]): string | null {
+  const def = REPORT_BY_KEY[key];
+  const bad = roles.filter((r) => !def.audience.includes(r));
+  return bad.length ? `These roles can't open "${def.title}", so it can't be sent to them: ${bad.join(", ")}.` : null;
+}
+
+/** A8 (D185): the earliest date a recruitment cost may carry. */
+export const COST_EARLIEST_DAY = "2020-01-01";
 
 /** The reports this viewer may open, in catalogue order. */
 export function reportsFor(v: Viewer): ReportDef[] {
   return REPORTS.filter((r) => canViewReport(v, r.key));
 }
 
-/** The period a run at `runAt` reports: daily reports cover the run's own day; weekly and monthly the last complete week or month. */
-export function rangeForRun(key: ReportKey, runAt: Date): DateRange {
+/**
+ * The period a run reports: daily reports cover their day; weekly and monthly
+ * the last complete week or month before it. Counted from the scheduled
+ * (nominal) day when given, so a run moved past a weekly off or holiday still
+ * reports its own period and none is skipped (D174).
+ */
+export function rangeForRun(key: ReportKey, runAt: Date, nominalDay?: string): DateRange {
   const def = REPORT_BY_KEY[key];
-  const day = istDayKey(runAt);
+  const day = nominalDay ?? istDayKey(runAt);
   if (def.period === "DAY") return dayRange(day);
   if (def.period === "WEEK") return previousRange(weekRange(day));
   return previousRange(monthRange(day.slice(0, 7)));
+}
+
+/**
+ * The "as of" a report is built at (D176): now for a current period; the
+ * period's last moment for a past one, so "today" figures (due today, activity
+ * today) describe the period's last day rather than the day it is read.
+ */
+export function reportAsOf(range: DateRange, now: Date): Date {
+  return range.to.getTime() <= now.getTime() ? new Date(range.to.getTime() - 1) : now;
 }
 
 /** The default period on the reports page for a viewer opening it now. */
@@ -413,6 +462,10 @@ export function deliveryMessage(key: ReportKey, range: DateRange): { title: stri
 export function deliveryKey(p: { scheduleId: string; reportKey: ReportKey; range: DateRange; recipientUserId: string; channel: "IN_APP" | "EMAIL" }): string {
   return ["report", p.scheduleId, p.reportKey, `${p.range.kind}:${p.range.key}`, p.recipientUserId, p.channel].join("|");
 }
+
+/** R6 (D175): does a grant for `grantCompany` (null = all) receive a schedule for `scheduleCompany` (null = all)? */
+export const recipientGrantMatches = (scheduleCompany: string | null, grantCompany: string | null): boolean =>
+  scheduleCompany == null || grantCompany == null || grantCompany === scheduleCompany;
 
 /** Recipients by role: holders of any listed role (company scope respected by the caller), each user once. */
 export function resolveRecipients(roles: HrOpsRole[], holders: { userId: string; role: HrOpsRole; active?: boolean }[], extraUserIds: string[] = []): string[] {
@@ -974,6 +1027,11 @@ export function recordsToCsv(m: MetricValue): string {
 }
 
 /** For the run log: each metric's value and its sorted ids, so a later check can show the report matched its records (AC 13). */
+/** The records a report's tables list (what a reader sees by name), for the view log (A3). */
+export function reportRowRefs(r: ReportModel): Ref[] {
+  return r.sections.flatMap((s) => s.tables.flatMap((t) => t.rows.map((row) => row.ref).filter((x): x is Ref => !!x)));
+}
+
 export function runDigest(r: ReportModel): Record<string, { value: number | null; ids: string[] }> {
   const out: Record<string, { value: number | null; ids: string[] }> = {};
   for (const [k, m] of Object.entries(r.metrics)) if (m) out[k] = { value: m.value, ids: m.refs.map((x) => `${x.type}:${x.id}`).sort() };

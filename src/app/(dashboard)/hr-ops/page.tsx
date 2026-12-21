@@ -5,10 +5,10 @@ import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getHrDashboard, listSavedViews } from "@/actions/hr-ops-dashboard.actions";
-import { RANKING_RULE } from "@/lib/hr-ops/dashboards";
+import { RANKING_RULE, canSeeHrDashboard } from "@/lib/hr-ops/dashboards";
 import { filterQuery } from "@/lib/hr-ops/dashboard-query";
 import { RATING_LABEL } from "@/lib/hr-ops/scorecard";
-import { isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
+import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { AttentionEmpty, AttentionItems } from "./_components/attention-list";
 import { DashboardLinks } from "./_components/dashboard-links";
 import { FilterBar } from "./_components/filter-bar";
@@ -21,11 +21,15 @@ export const metadata: Metadata = { title: "HR dashboard" };
 // The HR management dashboard (spec 10.1): the 30-second read first —
 // headline figures, then what needs attention, then the detail. Every number
 // opens exactly the records it counts (AC 17). Behind the "dashboards"
-// switch; while it is off, HR-ops still lands on its task list as before.
+// switch; while it is off — or for someone who doesn't read it — HR-ops
+// lands on the task list as before.
 // ============================================================
 
 export default async function HrOpsHome({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!(await isHrOpsFlagOn("dashboards"))) redirect("/hr-ops/tasks");
+  // A5: HR executives, recruiters and others who don't read the HR dashboard land on their task list, as before.
+  const ctx = await getHrOpsContext();
+  if (ctx && !canSeeHrDashboard(ctx.viewer)) redirect("/hr-ops/tasks");
   const sp = await searchParams;
   const res = await getHrDashboard(sp);
   if (!res.success) {

@@ -39,6 +39,7 @@ import {
   type Ref,
   type ScorecardFacts,
   type TimeExclusion,
+  classifyExit,
 } from "../scorecard";
 import type { HrOpsRole } from "../access";
 import { loadEmployeeCalendars } from "./calendars";
@@ -500,16 +501,14 @@ async function peopleFacts(subject: ScorecardSubject, companies: string[], perio
     : [];
   const details = journeys.length ? await prisma.hrExitDetail.findMany({ where: { journeyId: { in: journeys.map((j) => j.id) } }, select: { journeyId: true, exitType: true, needsConfirmation: true, confirmedAt: true } }) : [];
   const exits: ExitFact[] = leavers.map((e) => {
-    const j = journeys.find((x) => x.employeeId === e.id);
-    const d = j ? details.find((x) => x.journeyId === j.id) : undefined;
-    // D121: an "involuntary" the HR Head recorded counts only once management confirms it.
-    const unconfirmed = d?.exitType === "INVOLUNTARY" && d.needsConfirmation && !d.confirmedAt;
+    // D92/D121/D177: one rule, shared with the attrition report.
+    const x = classifyExit(e.id, journeys, details);
     return {
-      ref: { type: "Employee", id: `${e.id}@exit`, label: `${name(e)} — left${unconfirmed ? " (involuntary, awaiting management confirmation: counted as a resignation)" : ""}` },
+      ref: { type: "Employee", id: `${e.id}@exit`, label: `${name(e)} — left${x.unconfirmedInvoluntary ? " (involuntary, awaiting management confirmation: counted as a resignation)" : ""}` },
       companyId: e.legalEntityId,
       exitAt: e.dateOfExit!,
-      voluntary: d?.exitType !== "INVOLUNTARY" || unconfirmed,
-      exitInterview: j?.exitInterview ? { type: "ExitInterview", id: j.exitInterview.id } : null,
+      voluntary: x.voluntary,
+      exitInterview: x.exitInterview,
     };
   });
   return { joinerFiles, kraClosures: kraFacts, inductions, headcountOpening, headcountClosing, exits };

@@ -1,6 +1,6 @@
 # HR-ops operations runbook
 
-Status: draft for Phase 7, written 21 Dec 2026 against branch `hr-ops/phase-5-scoring` (guards version 6), updated the same day for Phase 6 (`hr-ops/phase-6-dashboards`, guards version 8: dashboards, reports and their scheduled runs).
+Status: draft for Phase 7, written 21 Dec 2026 against branch `hr-ops/phase-5-scoring` (guards version 6), updated the same day for Phase 6 (`hr-ops/phase-6-dashboards`: dashboards, reports and their scheduled runs), and on 22 Dec 2026 for its review fixes (guards version 9).
 
 ## 0. Production facts and who decides
 
@@ -37,7 +37,7 @@ Status: draft for Phase 7, written 21 Dec 2026 against branch `hr-ops/phase-5-sc
 | `hire-reviews` | `hire_reviews` | Hire links, six review milestones, reminders, feedback asks (`server/hire-reviews.ts`) |
 | `scorecard` | `scorecard` | Last month's snapshot, from `scorecard.snapshotDay` (default the 3rd, 06:00 IST) (`server/scorecard-jobs.ts`) |
 | `integrity` | `integrity` | Five-minute and daily scans (`server/integrity-scan.ts`) |
-| `reports` | `reports` | Scheduled reports (`server/report-jobs.ts:runReportSchedules`): seeds the default schedules once if there are none; for each active schedule whose last run time is at most 24 hours ago and not yet stored, builds the report for the schedule's company, stores one `HrReportRun` (unique per schedule and period), and queues one in-app (and, if chosen, email) message per recipient — title and link only. A run that does not reconcile is stored as `FAILED`, sends nothing, and alerts admins ("HR reports: … did not match its records") |
+| `reports` | `reports` | Scheduled reports (`server/report-jobs.ts:runReportSchedules`): seeds the default schedules once if there are none; for each active schedule whose last run time is at most 24 hours ago and not yet stored, builds the report for the schedule's company (the period counted from the scheduled day; a past period as of its end), stores one `HrReportRun` (unique per schedule and period), and queues one in-app (and, if chosen, email) message per recipient — title and link only. A stored run is announced again on later ticks; the outbox key makes that a no-op once queued. A run that does not reconcile is stored as `FAILED`, sends nothing, and alerts admins once ("HR reports: … did not match its records"). A report that can't be built is not stored and is retried next tick; admins are alerted once ("… could not be built"). A run with nobody to send to alerts admins once ("… has nobody to send to") |
 | `enqueue`, `drain` | any | Queue the step messages, then send what is due from the outbox |
 
 - If any step fails, the tick throws `HR-ops tick: <step>: <error>; …`. The fast route then reports `results.hrOps = "error: …"` and answers HTTP 500.
@@ -58,7 +58,7 @@ Status: draft for Phase 7, written 21 Dec 2026 against branch `hr-ops/phase-5-sc
 
 ### 1.4 Database guards (install themselves)
 - `src/lib/hr-ops/db-guards.ts` holds the Postgres triggers (append-only history, times stamped by the database, decided-once rules, no delete or truncate).
-- `GUARDS_VERSION` is 8 for Phase 6 (Phase 1 = 2, Phase 2 = 3, Phase 3 = 4, Phase 4 = 5, Phase 5 first build = 6, Phase 5 after its review fixes = 7). The installed version is stored in `HrOpsSetting` key `db.guardsVersion`.
+- `GUARDS_VERSION` is 9 for Phase 6 after its review fixes (Phase 1 = 2, Phase 2 = 3, Phase 3 = 4, Phase 4 = 5, Phase 5 first build = 6, Phase 5 after its review fixes = 7, Phase 6 first build = 8). The installed version is stored in `HrOpsSetting` key `db.guardsVersion`.
 - Ways they get installed:
   - `prisma/bootstrap.ts` always reinstalls them;
   - `ensureHrOpsGuards()` installs them once per server process, before HR-ops work, when the stored version is older. It holds Postgres advisory lock `726100001`, so the 4 pm2 workers can't collide, and has a 30-second timeout.
@@ -122,7 +122,7 @@ Switches are rows in `HrOpsFlag`; a missing row means off. They are changed on `
 | Outbox | `/hr-ops/settings` → "Messages (last 7 days)"; SQL below | No `FAILED`; nothing `QUEUED` more than 15 min past due | Any `FAILED`; a backlog |
 | Admin alerts | `reportSystemFailure` ("HR-ops messages") | None | Any |
 | Guard refusals | `HrOpsAuditEvent` `action = 'GUARD_REFUSED'`; `/hr-ops/integrity` | A few, explained | A burst, or a refusal of a normal action (section 6) |
-| Guard version | `HrOpsSetting` `db.guardsVersion` | Equals `GUARDS_VERSION` of the deployed code (6 now) | Lower after a deploy |
+| Guard version | `HrOpsSetting` `db.guardsVersion` | Equals `GUARDS_VERSION` of the deployed code (9 with Phase 6) | Lower after a deploy |
 
 Read-only queries (production, with the owner's approval):
 
@@ -263,8 +263,11 @@ If it is a real defect:
 
 ### 6.4 A scheduled report did not reconcile, or did not run
 - **Failed.** An admin alert "HR reports: <report> did not match its records" means the run was stored as `FAILED` with its errors (`HrReportRun.reconcileErrors`) and nothing was sent. Open the report on `/hr-ops/reports/<key>` for the same period: if it reconciles now (a record changed during the run), management can "Save run" to keep a good copy. If it still fails, keep the run as evidence and report it as a defect; the figures on screen should not be relied on until fixed.
+- **Could not be built.** An admin alert "HR reports: <report> could not be built" means the build threw (the error is in the alert and the pm2 log). Nothing was stored, and every tick retries it until it is 24 hours late; the alert is sent once per schedule and period (`HrOpsAuditEvent` action `RUN_ALERT`). If the retries stop failing, the run appears in the history with no further action.
+- **Nobody to send to.** "HR reports: <report> has nobody to send to": the run is stored, but no active user holds the schedule's roles and none is named. Add a recipient on `/hr-ops/reports`; the next period is sent normally.
 - **Missing.** A run more than 24 hours late is skipped, never backfilled (D162). Check the tick ran (section 3) and the schedule is on; management can save a run by hand.
-- **Sent to the wrong people.** Recipients are the live holders of the schedule's roles for its company plus named users. Fix the grants or the schedule; the message held only a title and a link, and the link shows each reader only what they may see.
+- **Messages missing for a stored run.** Each tick within the 24 hours queues any missing message of a stored `OK` run again (D173). After that, a manual "Save run" keeps a copy, but messages are not sent for it.
+- **Sent to the wrong people.** Recipients are the live holders of the schedule's roles (for an all-company schedule, in any company; for a company's schedule, that company or all companies), plus named users. Only roles that can open the report can be chosen (D186). Fix the grants or the schedule; the message held only a title and a link, and the link shows each reader only what they may see.
 
 ## 7. After every deploy that touches HR-ops
 1. Health 200, the sign-in page and its assets load.

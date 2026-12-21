@@ -6,14 +6,12 @@
 // are not plain ids are dropped.
 // ============================================================
 
-import { customRange, dayRange, monthRange, parseRange, weekRange, PRIORITIES, type DashboardFilter, type DateRange, type RangeKind, type TaskPriority } from "./dashboards";
+import { customRange, dayRange, monthRange, parseFilterDims, parseRange, weekRange, type DashboardFilter, type DateRange, type RangeKind } from "./dashboards";
 import { istDayKey } from "./calendar";
 
 export type RawQuery = Record<string, string | string[] | undefined>;
 export type FilterDims = Omit<DashboardFilter, "asOf" | "range">;
 
-const ID_RE = /^[\w.-]{1,64}$/;
-const LOCATION_RE = /^[\w .,'-]{1,64}$/;
 
 function asParams(q: RawQuery | URLSearchParams): URLSearchParams {
   if (q instanceof URLSearchParams) return q;
@@ -65,22 +63,7 @@ export function parseFilterQuery(q: RawQuery | URLSearchParams, now: Date, defau
     range = rangeOf(p.get("range"));
     if (p.get("range") && !range) rangeFallback = true;
   }
-  const list = (k: string, re: RegExp) => {
-    const xs = Array.from(new Set(p.getAll(k).map((x) => x.trim()).filter((x) => x && re.test(x)))).slice(0, 50);
-    return xs.length ? xs : undefined;
-  };
-  const priorities = p.getAll("priority").filter((x): x is TaskPriority => (PRIORITIES as readonly string[]).includes(x));
-  return {
-    range: range ?? currentRange(defaultKind, now),
-    rangeFallback,
-    dims: {
-      companyIds: list("company", ID_RE),
-      departmentIds: list("department", ID_RE),
-      locations: list("location", LOCATION_RE),
-      people: list("person", ID_RE),
-      priorities: priorities.length ? priorities : undefined,
-    },
-  };
+  return { range: range ?? currentRange(defaultKind, now), rangeFallback, dims: parseFilterDims(p) };
 }
 
 /** The query string for a range and filters (the inverse of parseFilterQuery). */

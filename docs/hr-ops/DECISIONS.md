@@ -748,3 +748,77 @@ The default period is the current month. The filter (period, company, department
 
 ### D172. /hr-ops opens the dashboard when it is on
 With `dashboards` on, `/hr-ops` is the HR dashboard. With it off, `/hr-ops` still opens the task list, as in Phases 1–5.
+
+## Phase 6 review fixes (22 Dec 2026)
+
+Two independent reviews of commit 15e8c44b. Each entry names its finding (R = scheduler and data, A = access and screens).
+
+### D173. A report that can't be built is retried; a stored run is always announced (R1, R2)
+- `FAILED` now means only "did not reconcile with its records". A report that throws while being built is not stored, so the next five-minute tick tries again (until it is 24 hours late, D162). Admins are told once per schedule and period that it "could not be built" (an `HrOpsAuditEvent` `RUN_ALERT` row marks the alert sent).
+- When a tick finds the run already stored and `OK`, it calls `announce` again with the stored recipients. The same happens after a P2002 step-aside. The outbox key makes this a no-op when the messages are already queued, so a process stopped between storing and announcing loses nothing.
+
+### D174. A run reports the period of its scheduled day (R3)
+A weekly or monthly run that moves past a weekly off or holiday still reports the period counted from its scheduled ("nominal") day, not the day it ran. `nextScheduledRuns` / `lastScheduledRun` return both; `rangeForRun(key, runAt, nominalDay)` counts from the nominal day. Before this fix, a monthly run on the 28th moved from Sunday 28 Feb 2027 to 1 Mar reported February, so January was never reported. A Saturday weekly run moved by a 16 Jan 2027 holiday lost week 1 in the same way.
+
+### D175. An all-company schedule reaches holders in any company (R6)
+- A schedule with no company reaches holders of its roles in every company. A company's schedule reaches that company's holders and all-company holders.
+- Department- or location-scoped holders are included. The message is only a link, and the report shows each reader only what their grant covers.
+- A run with no recipients is stored, and admins are alerted once.
+
+### D176. A past period is built as of its end (R7)
+`reportAsOf(range, now)` is now for a current period and the period's last moment for a past one. It is used for scheduled runs and for a report opened for a past period. So "due today" and "recruitment activity today" in a daily run that ran after midnight describe its own day.
+
+### D177. One exit rule for KPI 11 and the attrition report (R5, spec 10.5)
+`classifyExit` in `scorecard.ts` reads the latest offboarding journey's exit detail. An exit is voluntary unless recorded `INVOLUNTARY` (D92). An `INVOLUNTARY` that the HR Head recorded counts only once management confirms it (D121). Both the scorecard and the dashboards' people facts call it.
+
+### D178. Requisition facts carry their owner's employee (A1)
+- Facts known only by a User id get the owner's Employee id from the employee record linked to that user: requisitions, recruitment events, interviews, applications, delay flags and costs (`fillOwnerEmployees`).
+- The individual view's drill links carry both ids.
+- As a result, the person filter, the individual tile and its drill-down count the same records.
+
+### D179. One reading of the filter in the address (R8)
+- `parseFilterDims` in `dashboards.ts` is the only reader of company, department, location, person and priority. Both `parseFilterQuery` (dashboards) and `parseDrillQuery` (drill-down) use it.
+- Locations may hold spaces, commas, full stops, apostrophes and hyphens.
+- The filter bar has a Location selector, listing the locations on the records the viewer can see.
+
+### D180. Counts only means counts only (A6)
+A viewer who may see a figure but not open its records (a department head and candidates, D151) gets placeholders in place of the refs, groups and samples (`countsOnly`, `recruitmentForViewer`). The same applies to the by-source table. Names and ids never leave the server. The same rule applies to the HR dashboard and the individual view.
+
+### D181. Views are logged by record, by kind (A3, spec 2.1)
+`logRefViews` writes one view-log row per record type, so a drill-down that lists several kinds no longer logs everything under the first record's type. It covers:
+- the by-source candidates on the recruitment dashboard;
+- the grievance, conflict and scorecard refs in the HR home's attention items;
+- the confidential rows of an opened report's tables, in addition to the key and period.
+
+### D182. A drill-down opens under either switch (A2)
+The reports link their figures to `/hr-ops/metrics`, so the drill-down and its CSV work when `dashboards` or `reports` is on. On that page:
+- links to switched-off pages are hidden;
+- cost records link to the costs page only while `reports` is on.
+
+### D183. Thresholds: management may set them before switch-on (A10, as D130)
+- `getDashboardSettings`: while `dashboards` is off, only management (`canAdministerHrOps`) reads the thresholds. When it is on, the HR Head and auditors read them too.
+- `saveDashboardSettings` needs the switch or an administrator. Only administrators save, so in practice management saves at any time, as D130 does for scorecard settings.
+
+### D184. No button without an action behind it (A4)
+- **Removed:** "Escalate" (nothing escalated in place) and Reassign on a grievance (no reassign action exists). Comment and Reassign remain only on task items, whose page has both.
+- **Approve or decline** goes where the decision is made:
+  - checklists → `/hr-ops/checklists`;
+  - recruitment approvals, requisitions and conflicts → `/hr-ops/recruitment/approvals`;
+  - exit and filing confirmations → `/hr-ops/records`.
+- Any other item offers Open.
+- In-place escalation and grievance reassignment are a spec gap (PROGRESS).
+
+### D185. A recruitment cost has a real date (A8)
+`incurredOn` must be a real calendar day (`isDayKey`), not earlier than 1 Jan 2020 (`COST_EARLIEST_DAY`), and not later than today (IST).
+
+### D186. A schedule sends a report only to roles that can open it (A9)
+- `saveSchedule` refuses recipient roles outside the report's audience and names them (`checkRecipientRoles`).
+- The editor offers only the audience's roles. A role already saved outside it is still listed, marked, so it can be removed.
+- Every default schedule is within its audience (unit test).
+
+### D187. A reversal moves nothing (R10)
+The recruitment-cost guard also requires a reversal to keep the original's `incurredOn`, `requisitionId` and `kind`, compared null-safely. Report keys are checked against the eleven own keys (`z.enum(REPORT_KEYS)`, `isReportKey` via `Object.hasOwn`), so `constructor` or `__proto__` is refused rather than looked up (A7). Guards version 9.
+
+### D188. /hr-ops is never a dead end (A5, amends D172)
+- With `dashboards` on, `/hr-ops` opens the HR dashboard only for those who read it (`canSeeHrDashboard`): HR read roles, or managers for their team. Everyone else, such as HR executives and recruiters, lands on `/hr-ops/tasks` as before.
+- "My HR view" (`/hr-ops/me`) is in the employee "My HR" menu, which needs no permission. `/hr-ops` is not `hr:read`-gated: the middleware lets internal users in, and the page checks HR-ops grants. So staff without `hr:read` can now reach their own view.

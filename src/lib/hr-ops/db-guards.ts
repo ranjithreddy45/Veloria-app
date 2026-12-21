@@ -40,7 +40,7 @@ import type { PrismaClient } from "@prisma/client";
 
 export const GUARD_PREFIX = "HROPS_GUARD";
 /** Bump when HR_OPS_GUARD_SQL changes, so running processes reinstall once. */
-export const GUARDS_VERSION = 8;
+export const GUARDS_VERSION = 9;
 const VERSION_KEY = "db.guardsVersion";
 const LOCK_KEY = 726_100_001; // pg advisory lock id for installing the guards
 
@@ -749,6 +749,8 @@ ${confirmationSql("recordedById")}
      SELECT * INTO orig FROM "HrRecruitmentCost" WHERE "id" = NEW."reversesId";
      IF NOT FOUND OR orig."reversesId" IS NOT NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: a reversal reverses an original cost'; END IF;
      IF NEW."amount" <> -orig."amount" OR NEW."legalEntityId" <> orig."legalEntityId" THEN RAISE EXCEPTION '${GUARD_PREFIX}: a reversal is the opposite amount in the same company'; END IF;
+     -- R10 (D187): and it moves nothing — same day, same position, same kind.
+     IF NEW."incurredOn" IS DISTINCT FROM orig."incurredOn" OR NEW."requisitionId" IS DISTINCT FROM orig."requisitionId" OR NEW."kind" IS DISTINCT FROM orig."kind" THEN RAISE EXCEPTION '${GUARD_PREFIX}: a reversal has the same date, requisition and kind as the cost it reverses'; END IF;
      IF EXISTS (SELECT 1 FROM "HrRecruitmentCost" WHERE "reversesId" = NEW."reversesId") THEN RAISE EXCEPTION '${GUARD_PREFIX}: a cost is reversed once'; END IF;
      RETURN NEW;
    END $f$ LANGUAGE plpgsql`,

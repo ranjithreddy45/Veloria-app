@@ -5,7 +5,7 @@ import type { FilterOptions } from "@/actions/hr-ops-dashboard.actions";
 
 // ============================================================
 // The dashboard filters (spec 10.1): period presets, a custom range, and
-// company, department, person and priority. A plain GET form: the address
+// company, department, location, person and priority. A plain GET form: the address
 // holds the filter (ids only), so every view can be bookmarked, saved and
 // opened from a link, and the drill-downs carry the same filter.
 // ============================================================
@@ -60,6 +60,15 @@ export function FilterBar({ path, filter, options, showPriority = true }: { path
             {options.departments.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
           </select>
         </label>
+        {(options.locations.length > 0 || (filter.locations?.length ?? 0) > 0) && (
+          <label className="grid gap-1 text-meta text-muted-foreground">
+            Location
+            <select name="location" defaultValue={filter.locations?.[0] ?? ""} className={sel}>
+              <option value="">All locations</option>
+              {Array.from(new Set([...options.locations, ...(filter.locations ?? [])])).map((l) => <option key={l} value={l}>{l}</option>)}
+            </select>
+          </label>
+        )}
         {options.people.length > 0 && (
           <label className="grid gap-1 text-meta text-muted-foreground">
             Person
