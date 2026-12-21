@@ -96,6 +96,7 @@ export const APP_ROUTES: readonly string[] = [
   "/hr-ops/eod",
   "/hr-ops/eod/[id]",
   "/hr-ops/integrity",
+  "/hr-ops/open",
   "/hr-ops/records",
   "/hr-ops/recruitment",
   "/hr-ops/recruitment/[id]",

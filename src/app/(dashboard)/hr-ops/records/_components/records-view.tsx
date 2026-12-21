@@ -11,16 +11,21 @@ import { StatusPill } from "@/components/shared/status-pill";
 import {
   addStatutoryFiling,
   closeGrievance,
+  confirmHrRecord,
   decideProbation,
+  getFilingProof,
   markFilingFiled,
   recordGrievance,
   recordPayrollCorrection,
   recordStatutoryNotice,
   setExitType,
   setProbationEnd,
+  type Confirmation,
   type RecordsPage,
 } from "@/actions/hr-ops-records.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
+import { openEvidence, readEvidenceFile } from "@/lib/hr-ops/open-evidence";
+import { statutoryDueDayKey, type FilingKind } from "@/lib/hr-ops/statutory";
 
 type R = { success: true } | { success: false; error: string };
 
@@ -45,7 +50,24 @@ const Select = ({ value, onChange, options, label }: { value: string; onChange: 
   </select>
 );
 
-const readFile = (file: File) => new Promise<string>((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] ?? ""); fr.onerror = rej; fr.readAsDataURL(file); });
+/** D121: an entry waiting for management, and the button for those who may confirm it. */
+function Confirm({ c, kind, id }: { c: Confirmation; kind: "FILING" | "EXIT" | "GRIEVANCE"; id: string }) {
+  const { busy, run } = useRun();
+  if (!c.needed) return null;
+  if (c.confirmedAt) return <StatusPill label={`Confirmed by management ${fmtIst(c.confirmedAt)}`} hue="emerald" size="xs" />;
+  return (
+    <>
+      <StatusPill label="Awaiting management confirmation (not counted yet)" hue="amber" size="xs" />
+      {c.canConfirm && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => confirmHrRecord({ kind, id }), "Confirmed.")}>Confirm</Button>}
+    </>
+  );
+}
+
+async function openProof(id: string) {
+  const r = await getFilingProof(id);
+  if (!r.success) { toast.error(r.error); return; }
+  openEvidence(r.data.data, r.data.fileName, r.data.mimeType);
+}
 
 function Filings({ p }: { p: RecordsPage }) {
   const { busy, run } = useRun();
@@ -53,6 +75,8 @@ function Filings({ p }: { p: RecordsPage }) {
   const [f, setF] = React.useState({ legalEntityId: cos[0]?.id ?? "", kind: "PF", periodKey: "", dueDate: "" });
   const [n, setN] = React.useState({ legalEntityId: cos[0]?.id ?? "", kind: "NOTICE", receivedOn: "", detail: "" });
   const name = (id: string) => p.companies.find((c) => c.id === id)?.name ?? id;
+  const canRecord = (id: string) => cos.some((c) => c.id === id);
+  const fixedDue = f.periodKey ? statutoryDueDayKey(f.kind as FilingKind, f.periodKey) : null;
   return (
     <Card id="HrStatutoryFiling">
       <CardHeader><CardTitle className="text-copy">Statutory filings and notices</CardTitle><CardDescription>A filing is marked filed only with its proof, and then locked (KPI 6).</CardDescription></CardHeader>
@@ -63,17 +87,23 @@ function Filings({ p }: { p: RecordsPage }) {
             <div key={x.id} className="flex flex-wrap items-center gap-3 p-3 text-detail">
               <span className="font-medium">{x.kind} {x.periodKey}</span>
               <span className="text-muted-foreground">{name(x.legalEntityId)} · due {x.dueDate.slice(0, 10)}</span>
-              {x.filedAt ? <StatusPill label={`Filed ${fmtIst(x.filedAt)}${x.proofName ? ` · ${x.proofName}` : ""}`} hue="emerald" size="xs" /> : (
+              <Confirm c={x.confirmation} kind="FILING" id={x.id} />
+              {x.filedAt ? (
+                <>
+                  <StatusPill label={`Filed ${fmtIst(x.filedAt)}`} hue="emerald" size="xs" />
+                  {x.proofName && <button type="button" className="text-primary hover:underline" onClick={() => openProof(x.id)}>Open proof ({x.proofName})</button>}
+                </>
+              ) : canRecord(x.legalEntityId) ? (
                 <label className="ml-auto cursor-pointer text-primary">
-                  Mark filed with proof
-                  <input type="file" className="sr-only" disabled={busy} onChange={async (e) => {
+                  Mark filed with proof (PDF or picture)
+                  <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="sr-only" disabled={busy} onChange={async (e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
-                    const data = await readFile(file);
-                    await run(() => markFilingFiled({ id: x.id, proofName: file.name, proofMime: file.type || "application/octet-stream", proofData: data }), "Marked filed.");
+                    const f = await readEvidenceFile(file);
+                    await run(() => markFilingFiled({ id: x.id, file: f }), "Marked filed.");
                   }} />
                 </label>
-              )}
+              ) : <span className="ml-auto text-meta text-muted-foreground">Not filed yet</span>}
             </div>
           ))}
         </div>
@@ -82,11 +112,15 @@ function Filings({ p }: { p: RecordsPage }) {
             <Select label="Company" value={f.legalEntityId} onChange={(v) => setF({ ...f, legalEntityId: v })} options={cos.map((c) => ({ value: c.id, label: c.name }))} />
             <Select label="Kind" value={f.kind} onChange={(v) => setF({ ...f, kind: v })} options={["PF", "ESI", "PT", "LWF", "SE"].map((k) => ({ value: k, label: k }))} />
             <Input className="w-28" placeholder="YYYY-MM" value={f.periodKey} onChange={(e) => setF({ ...f, periodKey: e.target.value })} aria-label="For month" />
-            <Input className="w-40" type="date" value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} aria-label="Due date" />
+            {["PF", "ESI", "PT"].includes(f.kind) ? (
+              <span className="text-meta text-muted-foreground">Due {fixedDue ?? "on the statutory day"} (set by law)</span>
+            ) : (
+              <Input className="w-40" type="date" value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} aria-label="Due date" />
+            )}
             <Button size="sm" disabled={busy} onClick={() => run(() => addStatutoryFiling({ ...f, kind: f.kind as "PF" }), "Filing added.")}>Add filing due</Button>
           </div>
         )}
-        <div className="space-y-2">
+        <div className="space-y-2" id="HrStatutoryNotice">
           <p className="text-meta font-medium text-muted-foreground">Notices and penalties received</p>
           {p.notices.map((x) => <p key={x.id} className="text-detail">{x.receivedAt.slice(0, 10)} · {name(x.legalEntityId)} · {x.kind === "PENALTY" ? "Penalty" : "Notice"} — {x.detail}</p>)}
           {cos.length > 0 && (
@@ -141,6 +175,7 @@ function Grievances({ p }: { p: RecordsPage }) {
           <div key={x.id} className="space-y-1 rounded-lg border p-3 text-detail">
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill label={x.type === "POSH" ? "POSH" : x.type === "DISCIPLINE" ? "Disciplinary" : "Grievance"} hue={x.type === "POSH" ? "violet" : "slate"} size="xs" />
+              <Confirm c={x.confirmation} kind="GRIEVANCE" id={x.id} />
               <span className="text-muted-foreground">raised {fmtIst(x.raisedAt)} · due {fmtIst(x.dueAt)}{x.about ? ` · about ${x.about}` : ""}</span>
               {x.closedAt ? <StatusPill label={`Closed ${fmtIst(x.closedAt)}`} hue="emerald" size="xs" /> : new Date(x.dueAt) < new Date() ? <StatusPill label="Past due" hue="rose" size="xs" /> : null}
             </div>
@@ -154,6 +189,7 @@ function Grievances({ p }: { p: RecordsPage }) {
             )}
           </div>
         ))}
+        {!p.grievances.length && <p className="text-detail text-muted-foreground">None to show.</p>}
         <div className="flex flex-wrap items-end gap-2">
           <Select label="Company" value={g.legalEntityId} onChange={(v) => setG({ ...g, legalEntityId: v })} options={cos.map((c) => ({ value: c.id, label: c.name }))} />
           <Select label="Type" value={g.type} onChange={(v) => setG({ ...g, type: v })} options={types} />
@@ -170,29 +206,40 @@ function PeopleRecords({ p }: { p: RecordsPage }) {
   const [dates, setDates] = React.useState<Record<string, string>>({});
   const [why, setWhy] = React.useState<Record<string, string>>({});
   return (
-    <Card>
+    <Card id="HrExitDetail">
       <CardHeader><CardTitle className="text-copy">Exits and probation</CardTitle><CardDescription>Resignation or not (KPI 11; a missing type counts as voluntary). Probation is a human decision, recorded once.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
           {p.exits.map((x) => (
             <div key={x.journeyId} className="flex flex-wrap items-center gap-2 text-detail">
               <span className="font-medium">{x.name}</span>
-              <Select label="Exit type" value={x.exitType ?? ""} onChange={(v) => v && run(() => setExitType({ journeyId: x.journeyId, exitType: v as "VOLUNTARY", note: why[x.journeyId] }), "Saved.")} options={[{ value: "", label: "Not recorded" }, { value: "VOLUNTARY", label: "Voluntary (resigned)" }, { value: "INVOLUNTARY", label: "Involuntary" }]} />
-              {x.exitType && !x.correctedAt && <Input className="w-72" placeholder="Reason, if correcting (management)" value={why[x.journeyId] ?? ""} onChange={(e) => setWhy({ ...why, [x.journeyId]: e.target.value })} aria-label="Correction reason" />}
+              {x.canRecord ? (
+                <Select label="Exit type" value={x.exitType ?? ""} onChange={(v) => v && run(() => setExitType({ journeyId: x.journeyId, exitType: v as "VOLUNTARY", note: why[x.journeyId] }), "Saved.")} options={[{ value: "", label: "Not recorded" }, { value: "VOLUNTARY", label: "Voluntary (resigned)" }, { value: "INVOLUNTARY", label: "Involuntary" }]} />
+              ) : (
+                <span className="text-muted-foreground">{x.exitType === "INVOLUNTARY" ? "Involuntary" : x.exitType === "VOLUNTARY" ? "Voluntary (resigned)" : "Not recorded"}</span>
+              )}
+              <Confirm c={x.confirmation} kind="EXIT" id={x.journeyId} />
+              {x.canRecord && x.exitType && !x.correctedAt && <Input className="w-72" placeholder="Reason, if correcting (management)" value={why[x.journeyId] ?? ""} onChange={(e) => setWhy({ ...why, [x.journeyId]: e.target.value })} aria-label="Correction reason" />}
               {x.correctedAt && <span className="text-meta text-muted-foreground">corrected {fmtIst(x.correctedAt)}</span>}
             </div>
           ))}
           {!p.exits.length && <p className="text-detail text-muted-foreground">No exits in the last year.</p>}
         </div>
-        <div className="space-y-2">
+        <div className="space-y-2" id="HrEmployeeProbation">
           {p.probations.map((x) => (
             <div key={x.employeeId} className="flex flex-wrap items-center gap-2 text-detail">
               <span className="font-medium">{x.name}</span>
               {x.outcome ? <StatusPill label={`${x.outcome.replace("_", " ").toLowerCase()} ${fmtIst(x.decidedAt)}`} hue="emerald" size="xs" /> : (
                 <>
-                  <Input className="w-40" type="date" value={dates[x.employeeId] ?? x.probationEndDate?.slice(0, 10) ?? ""} onChange={(e) => setDates({ ...dates, [x.employeeId]: e.target.value })} aria-label="Probation ends" />
-                  <Button size="sm" variant="outline" disabled={busy || !dates[x.employeeId]} onClick={() => run(() => setProbationEnd({ employeeId: x.employeeId, probationEndDate: dates[x.employeeId] }), "Saved.")}>Set end date</Button>
-                  {x.probationEndDate && (["CONFIRMED", "EXTENDED", "NOT_CONFIRMED"] as const).map((o) => (
+                  {x.canSetEnd ? (
+                    <>
+                      <Input className="w-40" type="date" value={dates[x.employeeId] ?? x.probationEndDate?.slice(0, 10) ?? ""} onChange={(e) => setDates({ ...dates, [x.employeeId]: e.target.value })} aria-label="Probation ends" />
+                      <Button size="sm" variant="outline" disabled={busy || !dates[x.employeeId]} onClick={() => run(() => setProbationEnd({ employeeId: x.employeeId, probationEndDate: dates[x.employeeId] }), "Saved.")}>Set end date</Button>
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">{x.probationEndDate ? `Ends ${x.probationEndDate.slice(0, 10)}` : "No end date yet"}</span>
+                  )}
+                  {x.canDecide && x.probationEndDate && (["CONFIRMED", "EXTENDED", "NOT_CONFIRMED"] as const).map((o) => (
                     <Button key={o} size="sm" variant="ghost" disabled={busy} onClick={() => run(() => decideProbation({ employeeId: x.employeeId, outcome: o }), "Recorded.")}>{o === "CONFIRMED" ? "Confirm" : o === "EXTENDED" ? "Extend" : "Not confirmed"}</Button>
                   ))}
                 </>
@@ -206,12 +253,14 @@ function PeopleRecords({ p }: { p: RecordsPage }) {
 }
 
 export function RecordsView({ p }: { p: RecordsPage }) {
+  // Readers (an auditor too) see every section read-only; the forms show only where the viewer records (A5).
   return (
     <div className="space-y-6">
-      {p.companies.some((c) => c.canRecord) && <Filings p={p} />}
+      {p.only && <p className="text-detail text-muted-foreground">Showing only the {p.only.length} record(s) the scorecard counted. <a className="text-primary hover:underline" href="/hr-ops/records">Show everything</a></p>}
+      <Filings p={p} />
       <Payroll p={p} />
       <Grievances p={p} />
-      {p.companies.some((c) => c.canRecord) && <PeopleRecords p={p} />}
+      <PeopleRecords p={p} />
     </div>
   );
 }

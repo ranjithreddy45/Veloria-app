@@ -9,8 +9,15 @@ import type { Ref } from "./scorecard";
 /** "<rowId>@<what>" → rowId (expectations with no row of their own, scorecard-data.ts). */
 export const rowIdOf = (id: string) => id.split("@")[0];
 
+/** Types with no page of their own under their id: /hr-ops/open finds the exact record (A5). */
+const RESOLVED = new Set(["RecStageEvent", "RecManagementClock", "RecBenchRole", "RecBenchEntry", "JourneyTask", "ExitInterview", "HrPayrollRun", "HrKraDocument", "HrTaskExclusion", "HrTaskExtension", "HrChecklistInstance", "LeaveRequest"]);
+/** Kept by hand on the records page: opened filtered to exactly that record. */
+const RECORDS = new Set(["HrStatutoryFiling", "HrStatutoryNotice", "HrPayrollCorrection", "HrGrievance"]);
+
 export function refLink(ref: Ref): string | null {
   const id = rowIdOf(ref.id);
+  if (RECORDS.has(ref.type)) return `/hr-ops/records?ids=${encodeURIComponent(id)}`;
+  if (RESOLVED.has(ref.type)) return `/hr-ops/open?type=${ref.type}&id=${encodeURIComponent(id)}`;
   switch (ref.type) {
     case "HrTask":
       return `/hr-ops/tasks/${id}`;
@@ -18,24 +25,22 @@ export function refLink(ref: Ref): string | null {
       return `/hr-ops/recruitment/${id}`;
     case "HrEodReport":
       return `/hr-ops/eod/${id}`;
-    case "HrChecklistInstance":
-      return "/hr-ops/checklists";
     case "HrHireReview":
       return `/hr-ops/reviews?review=${id}`;
     case "Employee":
       return `/people/${id}`;
     case "KraScorecard":
       return `/performance/kra/${id}`;
-    case "HrStatutoryFiling":
-    case "HrStatutoryNotice":
-    case "HrPayrollCorrection":
-    case "HrGrievance":
-      return `/hr-ops/records#${ref.type}`;
     case "HrIntegrityFlag":
       return `/hr-ops/integrity?flag=${id}`;
     default:
       return null;
   }
+}
+
+/** Several records of one kind kept on the records page, as one filtered list (A5). */
+export function recordsListLink(ids: readonly string[]): string {
+  return `/hr-ops/records?ids=${ids.map((x) => encodeURIComponent(rowIdOf(x))).join(",")}`;
 }
 
 export const REF_TYPE_LABEL: Record<string, string> = {
@@ -62,4 +67,7 @@ export const REF_TYPE_LABEL: Record<string, string> = {
   HrTaskExclusion: "Confirmed dependency",
   HrTaskExtension: "Extension",
   HrScoreDispute: "Dispute",
+  HrIntegrityFlag: "Integrity flag",
+  HrExitDetail: "Exit type",
+  HrEmployeeProbation: "Probation",
 };

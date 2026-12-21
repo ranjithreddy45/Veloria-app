@@ -29,10 +29,12 @@ export default async function IntegrityPage({ searchParams }: { searchParams: Pr
     );
   }
   const sp = await searchParams;
-  const status = sp.status === "CLOSED" ? "CLOSED" : sp.status === "ALL" ? undefined : "OPEN";
-  const r = await listIntegrityFlags({ status });
+  // ?flag=: that flag, whatever its status (A5); otherwise the tab.
+  const focus = sp.flag && !sp.status ? sp.flag : null;
+  const status = sp.status === "CLOSED" ? "CLOSED" : sp.status === "ALL" || focus ? undefined : "OPEN";
+  const r = await listIntegrityFlags(focus ? { flagId: focus } : { status });
   const tab = (key: string, label: string) => (
-    <Link href={`/hr-ops/integrity?status=${key}`} className={`rounded-lg border px-3 py-1.5 text-detail ${(status ?? "ALL") === key ? "border-primary bg-primary/5" : "hover:bg-muted/40"}`}>{label}</Link>
+    <Link href={`/hr-ops/integrity?status=${key}`} className={`rounded-lg border px-3 py-1.5 text-detail ${!focus && (status ?? "ALL") === key ? "border-primary bg-primary/5" : "hover:bg-muted/40"}`}>{label}</Link>
   );
   return (
     <div className="space-y-6">

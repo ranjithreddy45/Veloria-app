@@ -113,3 +113,7 @@ Built with the default shown; collected here for one answer session.
 | 34 | What may the reporting manager see of the new employee's own feedback? (D102) | The three ratings; the comment only management and the HR head |
 | 35 | Which month goes live (rated) after the shadow period? (D97) | None: every month is shadow until management sets it |
 | 36 | Confirm the inclusive half-point edges and that a measured part carries a two-part KPI when the other part has no data (D80, D81) | Inclusive; the measured part carries the KPI |
+| 37 | Statutory due days fixed by rule (D121): PF and ESI on the 15th, PT (Karnataka) on the 20th of the following month; LWF and S&E typed and, when the HR Head types them, confirmed by management. Right days and states? | As listed |
+| 38 | Which integrity findings may change a score (D118)? | Bulk changes: every KPI; undeclared links: KPI 4 only; the rest (duplicates, repeated extensions or reopens, closed-record edits, no progress, end-of-day mismatch) are reviewed but never scored |
+| 39 | The HR Head's own disciplinary entries, involuntary exits and typed filing dates wait for management confirmation (D121) rather than raising a flag. Agree? | Confirmation |
+| 40 | Should someone in the employee's reporting line above them (not only outside it) be refused a probation decision? (D125) | No: only the employee and those below them are refused |

@@ -289,13 +289,24 @@ export interface ReviewRow {
   dueAt: Date;
   /** Server-set when submitted. */
   submittedAt: Date | null;
+  /** The employee's exit date, if any. */
+  employeeExitAt?: Date | null;
+  /** The employee record was deleted. */
+  employeeDeleted?: boolean;
 }
 
-/** KPI 10's reviews: only days 30, 60 and 90 (spec 6.4). */
+/**
+ * KPI 10's reviews: only days 30, 60 and 90 (spec 6.4). A review that fell due
+ * on or after the employee left (or whose employee record was deleted) is not
+ * HR's to make happen: it is left out and listed "Left before day N" (D116).
+ */
 export function kpi10Facts(reviews: ReviewRow[]): DeadlineFact[] {
   return reviews
     .filter((r) => (KPI10_MILESTONES as readonly number[]).includes(r.milestoneDay))
-    .map((r) => ({ ref: r.ref, companyId: r.companyId, dueAt: r.dueAt, doneAt: r.submittedAt }));
+    .map((r) => {
+      const gone = !!r.employeeDeleted || (!!r.employeeExitAt && r.employeeExitAt <= r.dueAt);
+      return { ref: r.ref, companyId: r.companyId, dueAt: r.dueAt, doneAt: r.submittedAt, ...(gone ? { omit: { kind: "LEFT" as const, reason: `Left before day ${r.milestoneDay}` } } : {}) };
+    });
 }
 
 /** KPI 2's fact for one hire: reached day 90, still employed, and the day-90 overall rating. */

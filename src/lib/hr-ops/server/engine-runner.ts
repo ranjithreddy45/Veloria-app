@@ -29,7 +29,7 @@ import {
   type RuleTrigger,
   type RuleUnit,
 } from "../engine";
-import { backoffMinutes, decideDelivery, deliveryKey, type Channel } from "../outbox";
+import { backoffMinutes, decideDelivery, deliveryKey, deliveryModule, type Channel, type DeliveryModule } from "../outbox";
 import type { HrTaskStatus } from "../task-machine";
 import { loadEmployeeCalendars, loadUserCalendars } from "./calendars";
 import { isHrOpsFlagOn } from "./flags";
@@ -295,6 +295,9 @@ export async function drainDeliveries(now: Date, opts: { limit?: number; onlyKey
   // Recruitment (Phase 4): a delay flag once resolved, a clock once met, an approval once decided, a conflict once reviewed.
   const recStale = await recruitmentStale(due);
   const p5 = await phase5Stale(due);
+  // A message whose module has been switched off since it was queued is skipped (kept, not deleted — RUNBOOK).
+  const modules = Array.from(new Set(due.map((d) => deliveryModule(d.entityType)).filter((m): m is DeliveryModule => !!m)));
+  const moduleOn = new Map(await Promise.all(modules.map(async (m) => [m, await isHrOpsFlagOn(m)] as const)));
   const stale = (d: (typeof due)[number]): boolean => {
     if (REC_WATCHED.has(d.entityType)) return recStale.has(`${d.entityType}|${d.entityId}`);
     if (P5_WATCHED.has(d.entityType)) return d.kind !== "INFO" && p5.has(`${d.entityType}|${d.entityId}`);
@@ -328,6 +331,12 @@ export async function drainDeliveries(now: Date, opts: { limit?: number; onlyKey
       data: { claimedUntil: new Date(wallNow.getTime() + 2 * 60_000) },
     });
     if (won.count === 0) continue;
+    const mod = deliveryModule(d.entityType);
+    if (mod && moduleOn.get(mod) === false) {
+      await prisma.hrOpsDelivery.update({ where: { id: d.id }, data: { status: "SKIPPED", lastError: `The ${mod} switch is off`, claimedUntil: null } });
+      result.skipped++;
+      continue;
+    }
     if (stale(d)) {
       await prisma.hrOpsDelivery.update({ where: { id: d.id }, data: { status: "SKIPPED", lastError: "Resolved before it was sent", claimedUntil: null } });
       result.skipped++;

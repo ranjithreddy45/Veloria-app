@@ -86,6 +86,19 @@ export async function writeHrOpsAudit(a: AuditInput): Promise<void> {
   }
 }
 
+/** The audit action for a view of a confidential record (spec 2.1). Not a change: the integrity scan ignores it. */
+export const VIEW_ACTION = "VIEWED";
+
+/**
+ * Spec 2.1 ("log every view and export of confidential records"; A6, S-2): one
+ * audit row per view, naming the records by id only — never their text.
+ * Never throws (a logging failure must not hide the page).
+ */
+export async function logConfidentialView(actorId: string, entityType: string, ids: readonly string[], what?: string): Promise<void> {
+  if (!ids.length) return;
+  await writeHrOpsAudit({ entityType, entityId: ids.length === 1 ? ids[0] : `${ids.length} records`, action: VIEW_ACTION, newValue: { ids: [...ids].slice(0, 500), ...(what ? { what } : {}) }, actorId });
+}
+
 /**
  * Turn a thrown error into a person-facing message. A database guard refusal
  * is also logged, because "attempts to backdate or alter closed records" are

@@ -42,7 +42,7 @@ describe("db guards", () => {
     expect(sql).toMatch(/this clock was closed with its requisition/);
   });
   it("phase 5 (version 6): guards every new table; snapshots append-only; decisions once, never by the person concerned", () => {
-    expect(GUARDS_VERSION).toBe(6);
+    expect(GUARDS_VERSION).toBe(7);
     const sql = HR_OPS_GUARD_SQL.join("\n");
     for (const t of P5_GUARDED_TABLES) {
       expect(sql).toContain(`ON "${t}" FOR EACH ROW`);

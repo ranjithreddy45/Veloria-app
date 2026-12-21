@@ -8,7 +8,7 @@
 import type { DisputeInput, IntegrityInput, ScorecardFacts, DisciplineFacts } from "./scorecard";
 
 /** Every date-valued field name in the facts (scorecard.ts and the discipline facts). */
-const DATE_KEYS = new Set(["dueAt", "doneAt", "start", "end", "decidedAt", "at", "day90At", "exitAt", "lastAt", "periodEndsAt"]);
+const DATE_KEYS = new Set(["dueAt", "doneAt", "start", "end", "decidedAt", "at", "day90At", "exitAt", "lastAt", "periodEndsAt", "windowStart"]);
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 
 export interface StoredInputs {
@@ -53,3 +53,21 @@ export const readDisciplineFacts = (json: unknown): DisciplineFacts => reviveDat
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const isPeriodKey = (s: string | null | undefined): s is string => !!s && MONTH.test(s);
+
+/** The ids of every fact in a scorecard's facts (the top-level record of each fact). */
+export function factIds(facts: ScorecardFacts): Set<string> {
+  const out = new Set<string>();
+  for (const list of Object.values(facts) as ({ ref: { id: string } }[] | undefined)[]) for (const f of list ?? []) out.add(f.ref.id);
+  return out;
+}
+
+/**
+ * Does any of these record ids name a fact — the fact id itself, or the row it
+ * comes from ("<rowId>@<what>")? The same rule the engine applies to a
+ * confirmed flag (D118), so a revision is made exactly where it can change something.
+ */
+export function factsName(facts: ScorecardFacts, recordIds: readonly string[]): boolean {
+  const ids = factIds(facts);
+  const rows = new Set([...ids].map((id) => id.split("@")[0]));
+  return recordIds.some((r) => ids.has(r) || rows.has(r));
+}

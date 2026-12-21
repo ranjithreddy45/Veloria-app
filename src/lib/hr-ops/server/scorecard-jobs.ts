@@ -12,11 +12,12 @@ import { prisma } from "@/lib/prisma";
 import type { HrOpsRole } from "../access";
 import { istDayKey, istTime } from "../calendar";
 import { ensureHrOpsGuards } from "../db-guards";
-import { toScorecardIntegrity, type FlagStatus } from "../integrity";
+import { flagsAboutSubject, toScorecardIntegrity, type FlagStatus } from "../integrity";
 import {
   DEFAULT_SCORECARD,
   checkDefinition,
   disciplineIndicators,
+  flagScoresAnything,
   isShadowPeriod,
   periodLabel,
   previousMonthKey,
@@ -28,7 +29,7 @@ import {
   type ScorecardDefinition,
   type ScorecardResult,
 } from "../scorecard";
-import { readStoredInputs, toStored, type StoredInputs } from "../scorecard-io";
+import { factsName, readStoredInputs, toStored, type StoredInputs } from "../scorecard-io";
 import type { Message } from "./engine-runner";
 import { holdersFor, liveGrants } from "./recruitment";
 import { loadScorecardFacts, scorecardSubjects, type ScorecardSubject } from "./scorecard-data";
@@ -85,16 +86,25 @@ export async function createVersion(p: { definition: Omit<ScorecardDefinition, "
 // Scoring one person and month
 // ------------------------------------------------------------
 
-/** Confirmed integrity flags that may apply to these companies (spec 9: only confirmed ones count). */
-async function confirmedFlags(companies: string[]): Promise<IntegrityInput[]> {
-  const rows = await prisma.hrIntegrityFlag.findMany({ where: { status: "CONFIRMED", OR: [{ legalEntityId: null }, { legalEntityId: { in: companies } }] }, select: { id: true, status: true, recordIds: true } });
-  return toScorecardIntegrity(rows.map((r) => ({ id: r.id, status: r.status as FlagStatus, recordIds: r.recordIds })));
+/**
+ * Confirmed integrity flags about this person, in these companies (spec 9: only
+ * confirmed ones count; D118: only flags about the person scored). Ordered by id (D123).
+ */
+async function confirmedFlags(subject: { employeeId: string; userId: string | null; companies: string[] }): Promise<IntegrityInput[]> {
+  const who = [...(subject.userId ? [{ subjectUserId: subject.userId }] : []), { subjectEmployeeId: subject.employeeId }];
+  const rows = await prisma.hrIntegrityFlag.findMany({
+    where: { status: "CONFIRMED", AND: [{ OR: [{ legalEntityId: null }, { legalEntityId: { in: subject.companies } }] }, { OR: who }] },
+    select: { id: true, kind: true, status: true, recordIds: true, subjectUserId: true, subjectEmployeeId: true },
+    orderBy: { id: "asc" },
+  });
+  // Kinds that change no KPI (FLAG_KPI_SCOPE) are left out of the inputs, so confirming one makes no revision (D118).
+  return toScorecardIntegrity(flagsAboutSubject(rows, subject).filter((r) => flagScoresAnything(r.kind)).map((r) => ({ id: r.id, kind: r.kind, status: r.status as FlagStatus, recordIds: r.recordIds })));
 }
 
-/** Upheld disputes on any revision of this person's month: they carry into every later revision. */
+/** Upheld disputes on any revision of this person's month: they carry into every later revision. Each applies to its own KPI (D118); ordered by id (D123). */
 async function upheldDisputes(subjectEmployeeId: string, periodKey: string): Promise<DisputeInput[]> {
-  const rows = await prisma.hrScoreDispute.findMany({ where: { status: "UPHELD", kind: "DISPUTE", snapshot: { subjectEmployeeId, periodKey } }, select: { id: true, recordId: true, reason: true, decidedById: true } });
-  return rows.filter((r) => r.recordId).map((r) => ({ id: r.id, recordId: r.recordId!, status: "UPHELD" as const, reason: r.reason, decidedBy: r.decidedById }));
+  const rows = await prisma.hrScoreDispute.findMany({ where: { status: "UPHELD", kind: "DISPUTE", snapshot: { subjectEmployeeId, periodKey } }, select: { id: true, kpiKey: true, recordId: true, reason: true, decidedById: true }, orderBy: { id: "asc" } });
+  return rows.filter((r) => r.recordId).map((r) => ({ id: r.id, kpiKey: r.kpiKey, recordId: r.recordId!, status: "UPHELD" as const, reason: r.reason, decidedBy: r.decidedById }));
 }
 
 export interface Scored {
@@ -112,7 +122,7 @@ export async function scoreFromSources(subject: ScorecardSubject, periodKey: str
     versionFor(periodKey),
     loadFirstLivePeriod(),
     loadIndicatorConfig(),
-    extra.integrityFlags ? Promise.resolve(extra.integrityFlags) : confirmedFlags(subject.companies),
+    extra.integrityFlags ? Promise.resolve(extra.integrityFlags) : confirmedFlags(subject),
     extra.disputes ? Promise.resolve(extra.disputes) : upheldDisputes(subject.employeeId, periodKey),
   ]);
   const shadow = isShadowPeriod(periodKey, firstLive);
@@ -196,7 +206,7 @@ export async function reviseSnapshot(subjectEmployeeId: string, periodKey: strin
   const last = await latestSnapshot(subjectEmployeeId, periodKey);
   if (!last) return null;
   const stored = readStoredInputs(last.inputs);
-  const [flags, disputes] = await Promise.all([confirmedFlags(stored.companies), upheldDisputes(subjectEmployeeId, periodKey)]);
+  const [flags, disputes] = await Promise.all([confirmedFlags({ employeeId: subjectEmployeeId, userId: last.subjectUserId, companies: stored.companies }), upheldDisputes(subjectEmployeeId, periodKey)]);
   const inputs: StoredInputs = { ...stored, integrityFlags: flags, disputes };
   const def = last.version.definition as unknown as ScorecardDefinition;
   const { overall, byCompany } = scoreFromStored(inputs, periodKey, def);
@@ -216,16 +226,20 @@ export async function reviseSnapshot(subjectEmployeeId: string, periodKey: strin
   });
 }
 
-/** After a flag is confirmed: revise every latest snapshot whose stored facts name one of its records. */
-export async function reviseForFlag(flag: { id: string; recordIds: string[] }, actorId: string): Promise<string[]> {
-  if (!flag.recordIds.length) return [];
-  const snaps = await prisma.hrScorecardSnapshot.findMany({ select: { id: true, subjectEmployeeId: true, periodKey: true, revision: true, inputs: true }, orderBy: { revision: "desc" } });
+/**
+ * After a flag is confirmed: revise the latest snapshots of the person the
+ * flag is about (D118) whose stored facts name one of its records (the fact
+ * id or its row). reviseSnapshot itself makes no revision when nothing changes.
+ */
+export async function reviseForFlag(flag: { id: string; kind: string; recordIds: string[]; subjectUserId: string | null; subjectEmployeeId: string | null }, actorId: string): Promise<string[]> {
+  if (!flag.recordIds.length || (!flag.subjectUserId && !flag.subjectEmployeeId) || !flagScoresAnything(flag.kind)) return [];
+  const who = [...(flag.subjectUserId ? [{ subjectUserId: flag.subjectUserId }] : []), ...(flag.subjectEmployeeId ? [{ subjectEmployeeId: flag.subjectEmployeeId }] : [])];
+  const snaps = await prisma.hrScorecardSnapshot.findMany({ where: { OR: who }, select: { id: true, subjectEmployeeId: true, periodKey: true, revision: true, inputs: true }, orderBy: { revision: "desc" } });
   const latest = new Map<string, (typeof snaps)[number]>();
   for (const s of snaps) if (!latest.has(`${s.subjectEmployeeId}|${s.periodKey}`)) latest.set(`${s.subjectEmployeeId}|${s.periodKey}`, s);
   const made: string[] = [];
   for (const s of latest.values()) {
-    const text = JSON.stringify((s.inputs as { facts?: unknown } | null)?.facts ?? {});
-    if (!flag.recordIds.some((id) => text.includes(`"id":${JSON.stringify(id)}`))) continue;
+    if (!factsName(readStoredInputs(s.inputs).facts, flag.recordIds)) continue;
     const r = await reviseSnapshot(s.subjectEmployeeId, s.periodKey, `Integrity flag confirmed (${flag.id}).`, actorId);
     if (r) made.push(r.id);
   }

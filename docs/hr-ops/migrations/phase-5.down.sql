@@ -3,7 +3,11 @@
 -- (scorecard versions and snapshots, disputes, integrity flags, new-employee
 -- reviews and feedback, hire links, probation, exit types, statutory filings and
 -- notices, payroll corrections, grievances). Phase 5 added no column to an
--- existing table, so nothing else changes. Audit events written meanwhile stay.
+-- existing table, so nothing else changes. Audit events written meanwhile stay
+-- (including the VIEWED rows of D129). The review-fix columns (D121:
+-- needsConfirmation, confirmedById, confirmedAt on HrGrievance,
+-- HrStatutoryFiling and HrExitDetail) are on Phase 5's own tables and go with
+-- them; to undo only the review fixes instead, see the end of this file.
 BEGIN;
 DROP TRIGGER IF EXISTS hr_p5_append_only ON "HrScorecardVersion";
 DROP TRIGGER IF EXISTS hr_p5_append_only ON "HrScorecardSnapshot";
@@ -62,3 +66,15 @@ COMMIT;
 -- scorecard and integrity steps in server/tick.ts, hookEmployeeFromCandidate
 -- (and its call in recruit-hire.actions.ts), the Phase 5 stale check in
 -- engine-runner.ts, the four nav entries, and set GUARDS_VERSION back to 5.
+--
+-- Undo only the Phase 5 review fixes (D116–D135), keeping Phase 5 — run with
+-- the owner's approval, after a backup, then deploy the code from before the
+-- fixes (GUARDS_VERSION 6; the next process reinstalls the v6 guards):
+--   BEGIN;
+--   ALTER TABLE "HrGrievance"       DROP COLUMN IF EXISTS "needsConfirmation", DROP COLUMN IF EXISTS "confirmedById", DROP COLUMN IF EXISTS "confirmedAt";
+--   ALTER TABLE "HrStatutoryFiling" DROP COLUMN IF EXISTS "needsConfirmation", DROP COLUMN IF EXISTS "confirmedById", DROP COLUMN IF EXISTS "confirmedAt";
+--   ALTER TABLE "HrExitDetail"      DROP COLUMN IF EXISTS "needsConfirmation", DROP COLUMN IF EXISTS "confirmedById", DROP COLUMN IF EXISTS "confirmedAt";
+--   UPDATE "HrOpsSetting" SET value = '6'::jsonb WHERE key = 'db.guardsVersion';
+--   COMMIT;
+-- (The v7 guard functions reference these columns: deploy the v6 code in the
+-- same window so the next HR-ops action or tick replaces them.)

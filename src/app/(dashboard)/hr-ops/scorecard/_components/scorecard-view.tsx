@@ -141,6 +141,7 @@ export function ScorecardBody({ v }: { v: ScorecardView }) {
   const rating = r.rating ? RATING_LABEL[r.rating] : r.shadow ? "Shadow month — no rating" : r.status === "INSUFFICIENT_DATA" ? "Insufficient data — no rating" : "—";
   return (
     <div className="space-y-6">
+      {v.limitedTo && <p className="text-detail text-muted-foreground">Shown for the companies you hold only ({v.limitedTo.length}); the person&apos;s other companies and their operating-discipline indicators are left out.</p>}
       <Card>
         <CardContent className="flex flex-wrap items-center gap-6 py-5">
           <div>
@@ -198,6 +199,9 @@ export function ScorecardBody({ v }: { v: ScorecardView }) {
       {(r.disputesApplied.length > 0 || r.integrityApplied.length > 0) && (
         <p className="text-detail text-muted-foreground">
           {r.disputesApplied.length} upheld dispute(s) and {r.integrityApplied.length} confirmed integrity finding(s) changed this score.
+          {r.integrityApplied.length > 0 && (
+            <> Findings: {[...new Set(r.integrityApplied.map((x) => x.flagId))].map((id, k) => <React.Fragment key={id}>{k ? ", " : ""}<RefLink r={{ type: "HrIntegrityFlag", id, label: `flag ${id.slice(0, 8)}` }} /></React.Fragment>)}</>
+          )}
         </p>
       )}
 

@@ -7,7 +7,9 @@
 // Record ids: a fact that is a row is that row's id. A fact that is an
 // expectation with no row of its own (a joiner's personnel file, a KRA due,
 // a headcount entry) is "<employeeId>@<what>" with type Employee, so it stays
-// unique across KPIs and still resolves to its row (rowIdOf). POSH complaints
+// unique across KPIs and still resolves to its row (rowIdOf). A requisition
+// gives two facts, "<id>@join" (KPIs 1, 5b) and "<id>@shortlist" (KPI 3a), so
+// a dispute or flag on one never moves the other (D118). POSH complaints
 // are never loaded (spec 2.1). No salary is read: payroll runs give only
 // their id and date.
 // ============================================================
@@ -117,7 +119,8 @@ async function leaveExclusions(employeeId: string, from: Date, to: Date): Promis
   }));
 }
 
-const overlapping = (ex: TimeExclusion[], from: Date, to: Date | null) => ex.filter((e) => e.start < (to ?? new Date(8.64e15)) && (e.end ?? new Date(8.64e15)) > new Date(from.getTime() - 60 * DAY));
+/** The exclusions that overlap [from, to]. The engine also clips each one to the deadline's own window (windowStart, D117). */
+const overlapping = (ex: TimeExclusion[], from: Date, to: Date | null) => ex.filter((e) => e.start < (to ?? new Date(8.64e15)) && (e.end ?? new Date(8.64e15)) > from);
 
 /** Same rule as the required-documents checklist: a title or category that contains the name, or the other way round. */
 function docMatches(reqName: string, d: { title: string; categoryName: string | null }): boolean {
@@ -150,11 +153,11 @@ export async function loadScorecardFacts(subject: ScorecardSubject, periodKey: s
 
   const [recruitment, qoh, statutory, payroll, people, grievances, reports, discipline] = await Promise.all([
     recruitmentFacts(companies, from, to, asOf),
-    hireFacts(companies, periodKey, asOf),
-    statutoryFacts(companies, from, to),
+    hireFacts(subject, companies, periodKey, asOf),
+    statutoryFacts(subject, companies, from, to),
     payrollFacts(subject, companies, from, to),
-    peopleFacts(companies, periodKey, from, to, leave),
-    grievanceFacts(companies, from, to, leave),
+    peopleFacts(subject, companies, periodKey, from, to, leave),
+    grievanceFacts(subject, companies, from, to, leave),
     checklistDeadlines(subject.employeeId, companies, [...REPORT_ITEM_KEYS], from, to),
     disciplineFacts(subject, periodKey, from, asOf, leave),
   ]);
@@ -201,12 +204,16 @@ async function recruitmentFacts(companies: string[], from: Date, to: Date, asOf:
       reason: `${CLOCK_LABEL[s.clock.kind]} past its due time`,
       confirmedBy: null,
     }));
-    const ref: Ref = { type: "RecRequisition", id: r.id, label: r.jobOpening.postingTitle };
+    // D119: on hold now — the DB moves the deadlines only on resume, so the hold so far is taken off the clock.
+    if (r.heldAt) exclusions.push({ ref: { type: "RecRequisition", id: r.id, label: "On hold" }, kind: "ON_HOLD", start: r.heldAt, end: null, reason: "Requisition on hold", confirmedBy: null });
+    // D118: each fact has its own id, so a dispute or flag on one never moves the other.
+    const ref: Ref = { type: "RecRequisition", id: `${r.id}@join`, label: r.jobOpening.postingTitle };
+    const windowStart = r.clockStartAt;
     if (r.joinDueAt && r.joinDueAt >= from && r.joinDueAt < to) {
-      (r.band === "LAUNCH" ? launchJoins : positions).push({ ref, companyId: r.legalEntityId, dueAt: r.joinDueAt, doneAt: r.joinedAt, timeExclusions: exclusions });
+      (r.band === "LAUNCH" ? launchJoins : positions).push({ ref, companyId: r.legalEntityId, dueAt: r.joinDueAt, doneAt: r.joinedAt, timeExclusions: exclusions, windowStart });
     }
     if (r.band !== "LAUNCH" && r.shortlistDueAt && r.shortlistDueAt >= from && r.shortlistDueAt < to) {
-      firstShortlists.push({ ref: { ...ref, label: `${r.jobOpening.postingTitle} — first shortlist` }, companyId: r.legalEntityId, dueAt: r.shortlistDueAt, doneAt: r.firstShortlistAt, timeExclusions: exclusions });
+      firstShortlists.push({ ref: { type: "RecRequisition", id: `${r.id}@shortlist`, label: `${r.jobOpening.postingTitle} — first shortlist` }, companyId: r.legalEntityId, dueAt: r.shortlistDueAt, doneAt: r.firstShortlistAt, timeExclusions: exclusions, windowStart });
     }
   }
 
@@ -217,7 +224,8 @@ async function recruitmentFacts(companies: string[], from: Date, to: Date, asOf:
     ? await prisma.recStageEvent.findMany({
         where: {
           requisitionId: { in: reqIds },
-          OR: [{ kind: "INTERVIEW_HELD" }, { toStage: { in: ["OFFER_RELEASED", "OFFER_ACCEPTED", "JOINED"] } }, { exitKind: { in: ["OFFER_DECLINED", "FAILED_TO_JOIN"] } }],
+          // D120: every exit, so an offer that falls through (withdrawn, no-show, rejected) is counted.
+          OR: [{ kind: "INTERVIEW_HELD" }, { toStage: { in: ["OFFER_RELEASED", "OFFER_ACCEPTED", "JOINED"] } }, { exitKind: { not: null } }],
         },
         select: { id: true, kind: true, toStage: true, exitKind: true, applicationId: true, requisitionId: true, createdAt: true },
         orderBy: { createdAt: "asc" },
@@ -227,28 +235,7 @@ async function recruitmentFacts(companies: string[], from: Date, to: Date, asOf:
   const inWindow = (d: Date) => d >= from && d < to;
   const interviewsHeld: CountFact[] = events.filter((e) => e.kind === "INTERVIEW_HELD" && inWindow(e.createdAt)).map((e) => ({ ref: { type: "RecStageEvent", id: e.id, label: "Interview held" }, companyId: co(e), at: e.createdAt }));
   const offersReleased: CountFact[] = events.filter((e) => e.kind === "STAGE" && e.toStage === "OFFER_RELEASED" && inWindow(e.createdAt)).map((e) => ({ ref: { type: "RecStageEvent", id: e.id, label: "Offer released" }, companyId: co(e), at: e.createdAt }));
-  // One decision per application: the first (D87).
-  const offerDecisions: OutcomeFact[] = [];
-  const joinOutcomes: OutcomeFact[] = [];
-  const seenOffer = new Set<string>();
-  const seenJoin = new Set<string>();
-  const accepted = new Set<string>();
-  for (const e of events) {
-    if (!e.applicationId) continue;
-    const isAccept = e.toStage === "OFFER_ACCEPTED";
-    const isDecline = e.exitKind === "OFFER_DECLINED";
-    if ((isAccept || isDecline) && !seenOffer.has(e.applicationId)) {
-      seenOffer.add(e.applicationId);
-      if (inWindow(e.createdAt)) offerDecisions.push({ ref: { type: "RecStageEvent", id: e.id, label: isAccept ? "Offer accepted" : "Offer declined" }, companyId: co(e), decidedAt: e.createdAt, success: isAccept });
-    }
-    if (isAccept) accepted.add(e.applicationId);
-    const isJoin = e.toStage === "JOINED";
-    const isFail = e.exitKind === "FAILED_TO_JOIN";
-    if ((isJoin || isFail) && accepted.has(e.applicationId) && !seenJoin.has(e.applicationId)) {
-      seenJoin.add(e.applicationId);
-      if (inWindow(e.createdAt)) joinOutcomes.push({ ref: { type: "RecStageEvent", id: e.id, label: isJoin ? "Joined" : "Failed to join" }, companyId: co(e), decidedAt: e.createdAt, success: isJoin });
-    }
-  }
+  const { offerDecisions, joinOutcomes } = offerOutcomes(events, co, inWindow);
 
   // KPI 5a: the bench at the cut-off (the end of the month, or now mid-month).
   const cutoff = new Date(Math.min(asOf.getTime(), to.getTime()));
@@ -265,14 +252,67 @@ async function recruitmentFacts(companies: string[], from: Date, to: Date, asOf:
   return { positions, firstShortlists, interviewsHeld, offersReleased, offerDecisions, joinOutcomes, benchRoles, launchJoins };
 }
 
-/** KPI 2 (hires reaching day 90, this month and the two before) and KPI 10's reviews. */
-async function hireFacts(companies: string[], periodKey: string, asOf: Date): Promise<Pick<ScorecardFacts, "hiresDay90" | "probationReviews">> {
+/** A stage event as offerOutcomes reads it. */
+export interface OfferEvent {
+  id: string;
+  kind: string;
+  toStage: string | null;
+  exitKind: string | null;
+  applicationId: string | null;
+  requisitionId: string | null;
+  createdAt: Date;
+}
+
+const EXIT_LABEL: Record<string, string> = { OFFER_DECLINED: "Offer declined", FAILED_TO_JOIN: "Failed to join", WITHDRAWN: "Withdrew", NO_SHOW: "No-show", REJECTED: "Rejected" };
+
+/**
+ * KPI 4 (D87, D120), one decision per application, from its events in time order:
+ *  (a) once an offer is released, the first of OFFER_ACCEPTED (accepted) or any
+ *      exit (not accepted) decides it. An acceptance with no recorded release
+ *      still counts as accepted.
+ *  (b) once accepted, the first of JOINED (joined) or any exit (failed to join).
+ */
+export function offerOutcomes(events: OfferEvent[], companyOf: (e: OfferEvent) => string | null, inWindow: (d: Date) => boolean): { offerDecisions: OutcomeFact[]; joinOutcomes: OutcomeFact[] } {
+  const offerDecisions: OutcomeFact[] = [];
+  const joinOutcomes: OutcomeFact[] = [];
+  const released = new Set<string>();
+  const offerDone = new Set<string>();
+  const accepted = new Set<string>();
+  const joinDone = new Set<string>();
+  const sorted = [...events].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
+  for (const e of sorted) {
+    const app = e.applicationId;
+    if (!app) continue;
+    const isRelease = e.toStage === "OFFER_RELEASED";
+    const isAccept = e.toStage === "OFFER_ACCEPTED";
+    const isJoin = e.toStage === "JOINED";
+    const isExit = !!e.exitKind;
+    const exitLabel = isExit ? EXIT_LABEL[e.exitKind!] ?? `Exit (${e.exitKind})` : "";
+    if (isRelease) released.add(app);
+    if (!offerDone.has(app) && (isAccept || (isExit && released.has(app)))) {
+      offerDone.add(app);
+      if (inWindow(e.createdAt)) offerDecisions.push({ ref: { type: "RecStageEvent", id: e.id, label: isAccept ? "Offer accepted" : `${exitLabel} after the offer` }, companyId: companyOf(e), decidedAt: e.createdAt, success: isAccept });
+    }
+    if (isAccept) {
+      accepted.add(app);
+      continue;
+    }
+    if (accepted.has(app) && !joinDone.has(app) && (isJoin || isExit)) {
+      joinDone.add(app);
+      if (inWindow(e.createdAt)) joinOutcomes.push({ ref: { type: "RecStageEvent", id: e.id, label: isJoin ? "Joined" : `${exitLabel} after accepting` }, companyId: companyOf(e), decidedAt: e.createdAt, success: isJoin });
+    }
+  }
+  return { offerDecisions, joinOutcomes };
+}
+
+/** KPI 2 (hires reaching day 90, this month and the two before) and KPI 10's reviews. The subject's own hire is never in their scorecard (D131). */
+async function hireFacts(subject: ScorecardSubject, companies: string[], periodKey: string, asOf: Date): Promise<Pick<ScorecardFacts, "hiresDay90" | "probationReviews">> {
   const firstMonth = monthPeriod(previousMonthKey(previousMonthKey(periodKey)));
   const end = monthPeriod(periodKey).end;
   // Joined 90 days before the window (with a day either side for the IST/UTC date).
   const joinedFrom = new Date(firstMonth.start.getTime() - 92 * DAY);
   const joinedTo = new Date(end.getTime() - 88 * DAY);
-  const links = await prisma.hrHireLink.findMany({ select: { employeeId: true } });
+  const links = await prisma.hrHireLink.findMany({ where: { employeeId: { not: subject.employeeId } }, select: { employeeId: true } });
   const linked = links.map((l) => l.employeeId);
   const emps = linked.length
     ? await prisma.employee.findMany({
@@ -297,21 +337,33 @@ async function hireFacts(companies: string[], periodKey: string, asOf: Date): Pr
 
   // KPI 10: the day 30/60/90 reviews due in the lookback (documented by the end of their month).
   const reviewRows = await prisma.hrHireReview.findMany({
-    where: { legalEntityId: { in: companies }, milestoneDay: { in: [30, 60, 90] }, dueAt: { gte: new Date(end.getTime() - (LOOKBACK_DAYS + 31) * DAY), lt: end } },
+    where: { legalEntityId: { in: companies }, employeeId: { not: subject.employeeId }, milestoneDay: { in: [30, 60, 90] }, dueAt: { gte: new Date(end.getTime() - (LOOKBACK_DAYS + 31) * DAY), lt: end } },
     select: { id: true, employeeId: true, legalEntityId: true, milestoneDay: true, dueAt: true, submittedAt: true },
   });
+  // D116: a review that fell due on or after the employee left (or was deleted) is left out.
+  const reviewed = reviewRows.length ? await prisma.employee.findMany({ where: { id: { in: Array.from(new Set(reviewRows.map((r) => r.employeeId))) } }, select: { id: true, dateOfExit: true, deletedAt: true } }) : [];
+  const empOf = new Map(reviewed.map((e) => [e.id, e]));
   const probationReviews = kpi10Facts(
-    reviewRows.map((r) => ({ ref: { type: "HrHireReview", id: r.id, label: `Day-${r.milestoneDay} review` }, employeeId: r.employeeId, companyId: r.legalEntityId, milestoneDay: r.milestoneDay, dueAt: r.dueAt, submittedAt: r.submittedAt })),
+    reviewRows.map((r) => ({
+      ref: { type: "HrHireReview", id: r.id, label: `Day-${r.milestoneDay} review` },
+      employeeId: r.employeeId,
+      companyId: r.legalEntityId,
+      milestoneDay: r.milestoneDay,
+      dueAt: r.dueAt,
+      submittedAt: r.submittedAt,
+      employeeExitAt: empOf.get(r.employeeId)?.dateOfExit ?? null,
+      employeeDeleted: !empOf.get(r.employeeId) || !!empOf.get(r.employeeId)?.deletedAt,
+    })),
   );
   return { hiresDay90, probationReviews };
 }
 
 /** KPI 6: filings due (with proof) and notices received. No time is excluded (D89). */
-async function statutoryFacts(companies: string[], from: Date, to: Date): Promise<Pick<ScorecardFacts, "statutoryFilings" | "statutoryNotices">> {
+async function statutoryFacts(_subject: ScorecardSubject, companies: string[], from: Date, to: Date): Promise<Pick<ScorecardFacts, "statutoryFilings" | "statutoryNotices">> {
   const [filings, notices] = await Promise.all([
     prisma.hrStatutoryFiling.findMany({
       where: { legalEntityId: { in: companies }, dueDate: { gte: new Date(from.getTime() - DAY), lt: to } },
-      select: { id: true, legalEntityId: true, kind: true, periodKey: true, dueDate: true, filedAt: true, proofName: true },
+      select: { id: true, legalEntityId: true, kind: true, periodKey: true, dueDate: true, filedAt: true, proofName: true, needsConfirmation: true, confirmedAt: true },
     }),
     prisma.hrStatutoryNotice.findMany({ where: { legalEntityId: { in: companies }, receivedAt: { gte: from, lt: to } }, select: { id: true, legalEntityId: true, kind: true, receivedAt: true } }),
   ]);
@@ -321,6 +373,8 @@ async function statutoryFacts(companies: string[], from: Date, to: Date): Promis
     dueAt: istTime(dateKeyUtc(f.dueDate), "23:59"),
     doneAt: f.filedAt,
     hasProof: !!f.filedAt && !!f.proofName,
+    // D121: a due date the HR Head typed is not counted until management confirms it.
+    ...(f.needsConfirmation && !f.confirmedAt ? { omit: { kind: "AWAITING_CONFIRMATION" as const, reason: "Due date typed by the HR Head; awaiting management confirmation" } } : {}),
   }));
   const statutoryNotices: CountFact[] = notices.map((n) => ({ ref: { type: "HrStatutoryNotice", id: n.id, label: n.kind === "PENALTY" ? "Penalty" : "Notice" }, companyId: n.legalEntityId, at: n.receivedAt }));
   return { statutoryFilings, statutoryNotices };
@@ -358,7 +412,7 @@ async function checklistDeadlines(ownerEmployeeId: string, companies: string[], 
 }
 
 /** KPIs 8, 9, 10 (inductions) and 11: joiners, KRA, headcount and exits. */
-async function peopleFacts(companies: string[], periodKey: string, from: Date, to: Date, leave: TimeExclusion[]): Promise<Pick<ScorecardFacts, "joinerFiles" | "kraClosures" | "inductions" | "headcountOpening" | "headcountClosing" | "exits">> {
+async function peopleFacts(subject: ScorecardSubject, companies: string[], periodKey: string, from: Date, to: Date, leave: TimeExclusion[]): Promise<Pick<ScorecardFacts, "joinerFiles" | "kraClosures" | "inductions" | "headcountOpening" | "headcountClosing" | "exits">> {
   const period = monthPeriod(periodKey);
   const emps = await prisma.employee.findMany({
     where: { legalEntityId: { in: companies }, deletedAt: null, OR: [{ dateOfExit: null }, { dateOfExit: { gte: new Date(from.getTime() - 62 * DAY) } }] },
@@ -389,6 +443,7 @@ async function peopleFacts(companies: string[], periodKey: string, from: Date, t
         dueAt,
         doneAt: complete ? new Date(Math.max(...(times as number[]))) : needed.length ? null : j.dateOfJoining!,
         timeExclusions: overlapping(leave, j.dateOfJoining!, dueAt),
+        windowStart: istTime(istDayKey(j.dateOfJoining!), "00:00"),
       };
     });
   }
@@ -417,13 +472,14 @@ async function peopleFacts(companies: string[], periodKey: string, from: Date, t
         dueAt,
         doneAt: times.length ? new Date(Math.min(...times)) : null,
         timeExclusions: overlapping(leave, mp.end, dueAt),
+        windowStart: mp.end,
       });
     }
   }
 
   // KPI 10: day-1 induction tasks of onboarding journeys.
   const inductionRows = await prisma.journeyTask.findMany({
-    where: { journey: { type: "ONBOARDING", employee: { legalEntityId: { in: companies }, deletedAt: null } }, OR: [{ blocksDay1: true }, { category: { contains: "induction", mode: "insensitive" } }] },
+    where: { journey: { type: "ONBOARDING", employeeId: { not: subject.employeeId }, employee: { legalEntityId: { in: companies }, deletedAt: null } }, OR: [{ blocksDay1: true }, { category: { contains: "induction", mode: "insensitive" } }] },
     select: { id: true, title: true, completedAt: true, status: true, journey: { select: { targetDate: true, employee: { select: { id: true, legalEntityId: true, dateOfJoining: true } } } } },
   });
   const inductions: DeadlineFact[] = inductionRows
@@ -442,15 +498,17 @@ async function peopleFacts(companies: string[], periodKey: string, from: Date, t
   const journeys = leavers.length
     ? await prisma.employeeJourney.findMany({ where: { employeeId: { in: leavers.map((l) => l.id) }, type: "OFFBOARDING" }, select: { id: true, employeeId: true, createdAt: true, exitInterview: { select: { id: true } } }, orderBy: { createdAt: "desc" } })
     : [];
-  const details = journeys.length ? await prisma.hrExitDetail.findMany({ where: { journeyId: { in: journeys.map((j) => j.id) } }, select: { journeyId: true, exitType: true } }) : [];
+  const details = journeys.length ? await prisma.hrExitDetail.findMany({ where: { journeyId: { in: journeys.map((j) => j.id) } }, select: { journeyId: true, exitType: true, needsConfirmation: true, confirmedAt: true } }) : [];
   const exits: ExitFact[] = leavers.map((e) => {
     const j = journeys.find((x) => x.employeeId === e.id);
-    const t = j ? details.find((d) => d.journeyId === j.id)?.exitType : undefined;
+    const d = j ? details.find((x) => x.journeyId === j.id) : undefined;
+    // D121: an "involuntary" the HR Head recorded counts only once management confirms it.
+    const unconfirmed = d?.exitType === "INVOLUNTARY" && d.needsConfirmation && !d.confirmedAt;
     return {
-      ref: { type: "Employee", id: `${e.id}@exit`, label: `${name(e)} — left` },
+      ref: { type: "Employee", id: `${e.id}@exit`, label: `${name(e)} — left${unconfirmed ? " (involuntary, awaiting management confirmation: counted as a resignation)" : ""}` },
       companyId: e.legalEntityId,
       exitAt: e.dateOfExit!,
-      voluntary: t !== "INVOLUNTARY",
+      voluntary: d?.exitType !== "INVOLUNTARY" || unconfirmed,
       exitInterview: j?.exitInterview ? { type: "ExitInterview", id: j.exitInterview.id } : null,
     };
   });
@@ -458,16 +516,46 @@ async function peopleFacts(companies: string[], periodKey: string, from: Date, t
 }
 
 /** KPI 12: general grievances (7 working days) and disciplinary actions. POSH is never read (D93). */
-async function grievanceFacts(companies: string[], from: Date, to: Date, leave: TimeExclusion[]): Promise<Pick<ScorecardFacts, "grievances" | "disciplinaryActions">> {
+async function grievanceFacts(subject: ScorecardSubject, companies: string[], from: Date, to: Date, leave: TimeExclusion[]): Promise<Pick<ScorecardFacts, "grievances" | "disciplinaryActions">> {
   const rows = await prisma.hrGrievance.findMany({
-    where: { legalEntityId: { in: companies }, type: { in: ["GENERAL", "DISCIPLINE"] }, OR: [{ dueAt: { gte: from, lt: to } }, { raisedAt: { gte: from, lt: to } }] },
-    select: { id: true, legalEntityId: true, type: true, raisedAt: true, dueAt: true, closedAt: true, outcomeNote: true },
+    // A grievance about the HR Head is not theirs to close, so not in their scorecard (spec 2.1, A1).
+    where: { legalEntityId: { in: companies }, type: { in: ["GENERAL", "DISCIPLINE"] }, NOT: { aboutEmployeeId: subject.employeeId }, OR: [{ dueAt: { gte: from, lt: to } }, { raisedAt: { gte: from, lt: to } }] },
+    select: { id: true, legalEntityId: true, type: true, raisedAt: true, dueAt: true, closedAt: true, outcomeNote: true, needsConfirmation: true, confirmedAt: true },
   });
+  return grievanceFactsOf(rows, from, to, leave);
+}
+
+export interface GrievanceRow {
+  id: string;
+  legalEntityId: string;
+  type: string;
+  raisedAt: Date;
+  dueAt: Date;
+  closedAt: Date | null;
+  outcomeNote: string | null;
+  needsConfirmation: boolean;
+  confirmedAt: Date | null;
+}
+
+/**
+ * KPI 12's facts from grievance rows (pure). A DISCIPLINE entry the HR Head
+ * recorded counts as a general grievance on the 7-working-day clock until
+ * management confirms it is a disciplinary action (D121, review A7).
+ */
+export function grievanceFactsOf(rows: GrievanceRow[], from: Date, to: Date, leave: TimeExclusion[]): Pick<ScorecardFacts, "grievances" | "disciplinaryActions"> {
+  const asDiscipline = (g: GrievanceRow) => g.type === "DISCIPLINE" && !(g.needsConfirmation && !g.confirmedAt);
   const grievances: GrievanceFact[] = rows
-    .filter((g) => g.type === "GENERAL" && g.dueAt >= from && g.dueAt < to)
-    .map((g) => ({ ref: { type: "HrGrievance", id: g.id, label: `Grievance raised ${istDayKey(g.raisedAt)}` }, companyId: g.legalEntityId, dueAt: g.dueAt, doneAt: g.closedAt, timeExclusions: overlapping(leave, g.raisedAt, g.dueAt) }));
+    .filter((g) => (g.type === "GENERAL" || (g.type === "DISCIPLINE" && !asDiscipline(g))) && g.dueAt >= from && g.dueAt < to)
+    .map((g) => ({
+      ref: { type: "HrGrievance", id: g.id, label: g.type === "DISCIPLINE" ? `Disciplinary entry ${istDayKey(g.raisedAt)} (awaiting management confirmation: on the 7-day clock)` : `Grievance raised ${istDayKey(g.raisedAt)}` },
+      companyId: g.legalEntityId,
+      dueAt: g.dueAt,
+      doneAt: g.closedAt,
+      timeExclusions: overlapping(leave, g.raisedAt, g.dueAt),
+      windowStart: g.raisedAt,
+    }));
   const disciplinaryActions: DisciplineActionFact[] = rows
-    .filter((g) => g.type === "DISCIPLINE")
+    .filter(asDiscipline)
     .map((g) => ({ ref: { type: "HrGrievance", id: g.id, label: `Disciplinary action ${istDayKey(g.raisedAt)}` }, companyId: g.legalEntityId, at: g.raisedAt, documented: !!g.outcomeNote?.trim() }));
   return { grievances, disciplinaryActions };
 }
@@ -480,7 +568,7 @@ async function disciplineFacts(subject: ScorecardSubject, periodKey: string, fro
   const [done, open, checklist, extensions, reqs, eodRoles, eodSettings, eodGrants, cals] = await Promise.all([
     prisma.hrTask.findMany({
       where: { assigneeEmployeeId: subject.employeeId, status: "COMPLETED", completedAt: { gte: from, lt: period.end } },
-      select: { id: true, code: true, title: true, legalEntityId: true, currentDueAt: true, completedAt: true, events: { where: { toStatus: "SUBMITTED" }, select: { createdAt: true } }, exclusions: { select: { id: true, startedAt: true, endedAt: true, reason: true, confirmedById: true } } },
+      select: { id: true, code: true, title: true, legalEntityId: true, assignedAt: true, currentDueAt: true, completedAt: true, events: { where: { toStatus: "SUBMITTED" }, select: { createdAt: true } }, exclusions: { select: { id: true, startedAt: true, endedAt: true, reason: true, confirmedById: true } } },
     }),
     prisma.hrTask.findMany({ where: { assigneeEmployeeId: subject.employeeId, status: { in: OPEN_TASK } }, select: { id: true, code: true, title: true, legalEntityId: true, events: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } } } }),
     prisma.hrChecklistInstance.findMany({ where: { ownerEmployeeId: subject.employeeId, periodEndsAt: { gt: period.start, lte: period.end } }, select: { id: true, title: true, legalEntityId: true, periodEndsAt: true, status: true } }),
@@ -496,7 +584,7 @@ async function disciplineFacts(subject: ScorecardSubject, periodKey: string, fro
   const tasks: DeadlineFact[] = done.map((t) => {
     const accepted = t.events.map((e) => e.createdAt).filter((d) => !t.completedAt || d <= t.completedAt).sort((a, b) => b.getTime() - a.getTime())[0] ?? t.completedAt;
     const deps: TimeExclusion[] = t.exclusions.map((x) => ({ ref: { type: "HrTaskExclusion", id: x.id }, kind: "EXTERNAL_DEPENDENCY", start: x.startedAt, end: x.endedAt, reason: x.reason, confirmedBy: x.confirmedById }));
-    return { ref: { type: "HrTask", id: t.id, label: `${t.code} ${t.title}` }, companyId: t.legalEntityId, dueAt: t.currentDueAt, doneAt: accepted, timeExclusions: [...deps, ...overlapping(leave, t.currentDueAt, accepted)] };
+    return { ref: { type: "HrTask", id: t.id, label: `${t.code} ${t.title}` }, companyId: t.legalEntityId, dueAt: t.currentDueAt, doneAt: accepted, timeExclusions: [...deps, ...overlapping(leave, t.assignedAt, accepted)], windowStart: t.assignedAt };
   });
 
   // CRM compliance (D104): open tasks and running requisitions touched within N working days.

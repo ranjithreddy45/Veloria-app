@@ -14,7 +14,7 @@ import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
-import { RECRUIT_WORK_ROLES, canAdministerHrOps, canRaiseRequisition, canReadCandidates, canSeeOfferPay, holds, holdsAnywhere, recruitCompanies, requisitionAccess } from "@/lib/hr-ops/access";
+import { RECRUIT_WORK_ROLES, canAdministerHrOps, canRaiseRequisition, canReadCandidates, canSeeOfferPay, departmentScopedRecruitCompanies, holds, holdsAnywhere, recruitCompanies, requisitionAccess } from "@/lib/hr-ops/access";
 import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
 import {
   APPROVAL_LABEL,
@@ -58,7 +58,7 @@ import {
   type ReqStatus,
   type Urgency,
 } from "@/lib/hr-ops/recruitment";
-import { explainFailure, getHrOpsContext, isHrOpsFlagOn, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
+import { explainFailure, getHrOpsContext, isHrOpsFlagOn, logConfidentialView, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
 import { notifyNow, type Message } from "@/lib/hr-ops/server/engine-runner";
 import { fullName } from "@/lib/hr-ops/server/people";
 import { offerReleaseGaps } from "@/lib/hr-ops/server/recruit-hooks";
@@ -77,6 +77,8 @@ import {
   loadRecruitSettings,
   meetClock,
   moveStage,
+  departmentForOpening,
+  departmentResolver,
   offerContext,
   offerFrameCheck,
   recordDeclaration,
@@ -204,10 +206,13 @@ export async function getRequisitions(): Promise<Result<{ rows: RequisitionRow[]
   const ctx = s.data;
   if (!canReadRecruit(ctx)) return no("You don't have access to recruitment.");
   const companies = recruitCompanies(ctx.viewer);
+  // S-7: a Department Head's grant names a department — list their companies' requisitions, then keep only their department's (below).
+  const deptCos = companies === "all" ? [] : departmentScopedRecruitCompanies(ctx.viewer);
+  const extra = deptCos === "all" ? [{}] : deptCos.length ? [{ legalEntityId: { in: deptCos } }] : [];
   const where: Prisma.RecRequisitionWhereInput =
-    companies === "all" ? {} : { OR: [{ ownerUserId: ctx.userId }, { raisedById: ctx.userId }, ...(companies.length ? [{ legalEntityId: { in: companies } }] : [])] };
+    companies === "all" ? {} : { OR: [{ ownerUserId: ctx.userId }, { raisedById: ctx.userId }, ...(companies.length ? [{ legalEntityId: { in: companies } }] : []), ...extra] };
   const now = new Date();
-  const rows = await prisma.recRequisition.findMany({
+  const found = await prisma.recRequisition.findMany({
     where,
     orderBy: [{ status: "asc" }, { raisedAt: "desc" }],
     take: 300,
@@ -215,13 +220,15 @@ export async function getRequisitions(): Promise<Result<{ rows: RequisitionRow[]
       id: true, band: true, urgency: true, complexity: true, status: true, ownerUserId: true, raisedAt: true, approvedAt: true,
       shortlistDueAt: true, offerDueAt: true, joinDueAt: true, firstShortlistAt: true, offersAcceptedAt: true, joinedAt: true,
       legalEntity: { select: { name: true } },
-      jobOpening: { select: { postingTitle: true, numberOfPositions: true, _count: { select: { applications: true } } } },
+      jobOpening: { select: { postingTitle: true, numberOfPositions: true, department: true, _count: { select: { applications: true } } } },
       delayFlags: { where: { resolvedAt: null }, select: { kind: true } },
       clocks: { select: { kind: true, ownerUserId: true, dueAt: true, metAt: true, closedAt: true } },
       events: { where: { kind: { in: ["HELD", "RESUMED"] } }, select: { kind: true, createdAt: true } },
-      legalEntityId: true, heldAt: true, closedAt: true,
+      legalEntityId: true, heldAt: true, closedAt: true, raisedById: true,
     },
   });
+  const deptOf = await departmentResolver();
+  const rows = found.filter((r) => requisitionAccess(ctx.viewer, { ...r, departmentId: deptOf(r.jobOpening.department) }).canView);
   const [who, mgmtGrants] = await Promise.all([names(rows.map((r) => r.ownerUserId)), liveGrants(["CEO", "MANAGEMENT", "DEPARTMENT_HEAD"])]);
   const out: RequisitionRow[] = rows.map((r) => {
     const ds = deadlineStates(r, now);
@@ -246,7 +253,7 @@ export async function getRequisitions(): Promise<Result<{ rows: RequisitionRow[]
   let raise: RaiseOptions | null = null;
   if (canRaise) {
     const [openings, entities, grants, bench] = await Promise.all([
-      prisma.recJobOpening.findMany({ where: { requisition: null, status: { in: ["IN_PROGRESS", "ON_HOLD"] } }, select: { id: true, postingTitle: true, entityId: true }, orderBy: { createdAt: "desc" }, take: 200 }),
+      prisma.recJobOpening.findMany({ where: { requisition: null, status: { in: ["IN_PROGRESS", "ON_HOLD"] } }, select: { id: true, postingTitle: true, entityId: true, department: true }, orderBy: { createdAt: "desc" }, take: 200 }),
       prisma.legalEntity.findMany({ where: { isActive: true }, select: { id: true, name: true, shortCode: true }, orderBy: { order: "asc" } }),
       liveGrants(RECRUIT_WORK_ROLES),
       prisma.recBenchRole.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
@@ -255,8 +262,11 @@ export async function getRequisitions(): Promise<Result<{ rows: RequisitionRow[]
     const ownerNames = await names(grants.map((g) => g.userId));
     raise = {
       openings: openings
-        .map((o) => ({ id: o.id, title: o.postingTitle, legalEntityId: byCode.get(o.entityId)?.id ?? null, company: byCode.get(o.entityId)?.name ?? o.entityId }))
-        .filter((o) => o.legalEntityId && canRaiseRequisition(ctx.viewer, o.legalEntityId)),
+        .filter((o) => {
+          const le = byCode.get(o.entityId)?.id;
+          return !!le && canRaiseRequisition(ctx.viewer, le, deptOf(o.department));
+        })
+        .map((o) => ({ id: o.id, title: o.postingTitle, legalEntityId: byCode.get(o.entityId)?.id ?? null, company: byCode.get(o.entityId)?.name ?? o.entityId })),
       owners: Array.from(new Set(grants.filter((g) => ["HR_HEAD", "HR_EXECUTIVE", "RECRUITER"].includes(g.role)).map((g) => g.userId))).map((userId) => ({ userId, name: ownerNames.get(userId) ?? "—" })).sort((a, b) => a.name.localeCompare(b.name)),
       benchRoles: bench,
       companies: entities.map((e) => ({ id: e.id, name: e.name })),
@@ -287,12 +297,13 @@ export async function raiseRequisition(input: z.infer<typeof RaiseInput>): Promi
   const p = RaiseInput.safeParse(input);
   if (!p.success) return no(p.error.issues[0]?.message ?? "Check the form.");
   const d = p.data;
-  const opening = await prisma.recJobOpening.findUnique({ where: { id: d.jobOpeningId }, select: { id: true, entityId: true, postingTitle: true, requisition: { select: { id: true } } } });
+  const opening = await prisma.recJobOpening.findUnique({ where: { id: d.jobOpeningId }, select: { id: true, entityId: true, postingTitle: true, department: true, requisition: { select: { id: true } } } });
   if (!opening) return no("That job opening no longer exists.");
   if (opening.requisition) return no("This position already has a requisition.");
   const legalEntityId = await legalEntityForCode(opening.entityId);
   if (!legalEntityId) return no("The opening's company isn't set up — ask an admin.");
-  if (!canRaiseRequisition(ctx.viewer, legalEntityId)) return no("You can't raise requisitions for this company.");
+  // S-7: a Department Head raises for their own department (the opening's).
+  if (!canRaiseRequisition(ctx.viewer, legalEntityId, await departmentForOpening(opening.department))) return no("You can't raise requisitions for this company or department.");
   const ownerOk = (await liveGrants(["HR_HEAD", "HR_EXECUTIVE", "RECRUITER"])).some((g) => g.userId === d.ownerUserId && holdersFor([g], legalEntityId).length);
   if (!ownerOk) return no("The owner must hold a recruiting role (HR head, HR executive or recruiter) for this company.");
   let signingDate: Date | null = null;
@@ -377,9 +388,9 @@ export async function setRequisitionStep(input: { id: string; step: "JD_FINALISE
   const s = await start();
   if (!s.success) return s;
   const ctx = s.data;
-  const r = await prisma.recRequisition.findUnique({ where: { id: input.id }, select: { id: true, status: true, legalEntityId: true, ownerUserId: true, raisedById: true, jdFinalisedAt: true, publishedAt: true } });
+  const r = await prisma.recRequisition.findUnique({ where: { id: input.id }, select: { id: true, status: true, legalEntityId: true, ownerUserId: true, raisedById: true, jdFinalisedAt: true, publishedAt: true, jobOpening: { select: { department: true } } } });
   if (!r) return no("Requisition not found.");
-  if (!requisitionAccess(ctx.viewer, r).canWork) return no("Only the owner or the hiring team can update this requisition.");
+  if (!requisitionAccess(ctx.viewer, { ...r, departmentId: await departmentForOpening(r.jobOpening.department) }).canWork) return no("Only the owner or the hiring team can update this requisition.");
   if (!isActiveReq(r.status)) return no("The requisition isn't running (approve or resume it first).");
   if (input.step === "JD_FINALISED" && r.jdFinalisedAt) return no("The JD is already finalised.");
   if (input.step === "PUBLISHED" && !r.jdFinalisedAt) return no("Finalise the JD before publishing.");
@@ -508,7 +519,7 @@ export async function getRequisitionDetail(id: string) {
     },
   });
   if (!r) return no("Requisition not found.");
-  const access = requisitionAccess(ctx.viewer, r);
+  const access = requisitionAccess(ctx.viewer, { ...r, departmentId: await departmentForOpening(r.jobOpening.department) });
   if (!access.canView) return no("You don't have access to this requisition.");
   const now = new Date();
   const [apps, stageEvents, policy] = await Promise.all([
@@ -787,6 +798,8 @@ export async function getCandidateHrPanel(candidateId: string) {
   if (!c) return no("Candidate not found.");
   // Scoped to the candidate's company (M5): a grant elsewhere, or a department-only grant, doesn't open this record.
   if (!canReadFor(ctx, await candidateCompany(candidateId))) return no("You don't have access to this candidate.");
+  // S-2 / spec 2.1: the candidate's HR panel (declarations, conflicts, offers) is confidential — the view is logged, ids only.
+  await logConfidentialView(ctx.userId, "RecCandidate", [c.id], "HR panel");
   const [apps, declarations, conflicts, evaluators, interviews, cards, offers, emps] = await Promise.all([
     prisma.recApplication.findMany({ where: { candidateId }, select: { id: true, stage: true, hrStage: true, jobOpening: { select: { postingTitle: true, requisition: { select: { id: true, status: true, policyKey: true, legalEntityId: true } } } } } }),
     prisma.recDeclaration.findMany({ where: { candidateId }, orderBy: { createdAt: "desc" } }),

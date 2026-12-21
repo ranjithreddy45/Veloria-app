@@ -33,7 +33,7 @@ import {
   type SystemFields,
 } from "@/lib/hr-ops/quality-of-hire";
 import type { HireRating } from "@/lib/hr-ops/scorecard";
-import { explainFailure, getHrOpsContext, isHrOpsFlagOn, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
+import { explainFailure, getHrOpsContext, isHrOpsFlagOn, logConfidentialView, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
 import { fullName } from "@/lib/hr-ops/server/people";
 import { loadFeedbackMilestones, loadQohMinSample } from "@/lib/hr-ops/server/settings";
 
@@ -154,6 +154,8 @@ export async function getHireReview(id: string): Promise<Result<ReviewDetail>> {
   if (!r) return no("Review not found.");
   const access = hireReviewAccess(ctx.viewer, { employeeId: r.employeeId, ownerEmployeeId: r.ownerEmployeeId, legalEntityId: r.legalEntityId });
   if (!access.canView) return no("You can't see this review.");
+  // S-2 / spec 2.1: a view of a confidential review is logged (ids only).
+  await logConfidentialView(ctx.userId, "HrHireReview", [r.id]);
   const emp = await prisma.employee.findUnique({ where: { id: r.employeeId }, select: { id: true, firstName: true, lastName: true, dateOfJoining: true, dateOfExit: true } });
   if (!emp) return no("Employee not found.");
   const now = new Date();

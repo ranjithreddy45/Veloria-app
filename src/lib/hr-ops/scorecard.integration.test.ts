@@ -9,6 +9,11 @@
 // and KPIs with no data; every record behind a number exists. An upheld
 // dispute and a confirmed flag each make a new revision; the old stays.
 // Snapshots are idempotent and the Phase 5 records are append-only or locked.
+// Review D3 (D118): a dispute or a flag changes only its own KPI's fact, and a
+// flag only about the person scored; a flag kind that scores nothing makes no
+// revision. Review A1/A2/D7: a grievance about the viewer is hidden from them,
+// nobody decides their own probation, and the HR head's own entries wait for
+// management.
 //
 // The AC 12 month is the current one, scored "as of" 90 minutes ahead,
 // because management clocks always start at the database's time. Run within
@@ -49,7 +54,7 @@ const U = Date.now();
 const T = 90_000;
 const MIN = 60_000;
 const DAY = 86_400_000;
-const ids = { entity: "", code: "", md: "", hr: "", mgr: "", newbie: "", other: "", hrEmp: "", mgrEmp: "" };
+const ids = { entity: "", code: "", md: "", hr: "", mgr: "", newbie: "", other: "", hrEmp: "", mgrEmp: "", otherEmp: "" };
 const as = (userId: string) => { session.user = { id: userId, role: "HR_MANAGER", name: "Test" }; };
 
 async function opening(title: string) {
@@ -88,7 +93,7 @@ beforeAll(async () => {
   [ids.md, ids.hr, ids.mgr, ids.newbie, ids.other] = users.map((u) => u.id);
   ids.mgrEmp = (await prisma.employee.create({ data: { empCode: `SM-${U}`, firstName: "Maya", lastName: "Lead", legalEntityId: ids.entity, userId: ids.mgr } })).id;
   ids.hrEmp = (await prisma.employee.create({ data: { empCode: `SH-${U}`, firstName: "Hari", lastName: "Head", legalEntityId: ids.entity, userId: ids.hr } })).id;
-  await prisma.employee.create({ data: { empCode: `SO-${U}`, firstName: "Omar", lastName: "Other", legalEntityId: ids.entity, userId: ids.other } });
+  ids.otherEmp = (await prisma.employee.create({ data: { empCode: `SO-${U}`, firstName: "Omar", lastName: "Other", legalEntityId: ids.entity, userId: ids.other } })).id;
   await prisma.hrOpsRoleGrant.createMany({
     data: [
       { userId: ids.md, role: "CEO", legalEntityId: ids.entity },
@@ -207,7 +212,9 @@ describe("HR-ops scorecard (AC 12, real DB)", () => {
     const filing = await prisma.hrStatutoryFiling.create({ data: { legalEntityId: ids.entity, kind: "PF", periodKey: period, dueDate: new Date(`${istDayKey(t0)}T00:00:00Z`), createdById: ids.hr } });
     state.filing = filing.id;
     as(ids.hr);
-    expect(await markFilingFiled({ id: filing.id, proofName: "pf-challan.pdf", proofMime: "application/pdf", proofData: "JVBERi0xLjQKc3ludGhldGlj" })).toMatchObject({ success: true });
+    // S-4: the proof's type is checked against its bytes — a page claiming to be a PDF is refused.
+    expect(await markFilingFiled({ id: filing.id, file: { fileName: "pf-challan.pdf", mimeType: "application/pdf", data: `data:application/pdf;base64,${Buffer.from("<html>synthetic</html>").toString("base64")}` } })).toMatchObject({ success: false });
+    expect(await markFilingFiled({ id: filing.id, file: { fileName: "pf-challan.pdf", mimeType: "application/pdf", data: "data:application/pdf;base64,JVBERi0xLjQKc3ludGhldGlj" } })).toMatchObject({ success: true });
     // Once filed it is locked; marking filed without proof is refused by the DB.
     await expect(prisma.hrStatutoryFiling.update({ where: { id: filing.id }, data: { note: "edit" } })).rejects.toThrow(/locked/);
     const bare = await prisma.hrStatutoryFiling.create({ data: { legalEntityId: ids.entity, kind: "ESI", periodKey: `1999-01`, dueDate: new Date("1999-01-15T00:00:00Z"), createdById: ids.hr } });
@@ -226,8 +233,11 @@ describe("HR-ops scorecard (AC 12, real DB)", () => {
     const kpi = (k: string) => result.kpis.find((x) => x.key === k)!;
     const positions = kpi("positions_sla").parts[0];
     expect(positions).toMatchObject({ status: "MEASURED", value: 80, band: "HALF" });
-    expect(positions.excluded.some((e) => e.kind === "MANAGEMENT_DELAY" && e.item.id === delayed.id && e.by.some((b) => b.id === clock.id))).toBe(true);
-    expect(positions.groups.flatMap((g) => g.refs).map((r) => r.id)).toEqual(expect.arrayContaining([state.metReq, state.delayedReq, state.missedReq]));
+    // D118: each fact has its own id — the join deadline is "<req>@join", the first shortlist "<req>@shortlist".
+    expect(positions.excluded.some((e) => e.kind === "MANAGEMENT_DELAY" && e.item.id === `${delayed.id}@join` && e.by.some((b) => b.id === clock.id))).toBe(true);
+    expect(positions.groups.flatMap((g) => g.refs).map((r) => r.id)).toEqual(expect.arrayContaining([`${state.metReq}@join`, `${state.delayedReq}@join`, `${state.missedReq}@join`]));
+    const shortlistIds = kpi("shortlist").parts[0].groups.flatMap((g) => g.refs).map((r) => r.id);
+    expect(shortlistIds).toEqual(expect.arrayContaining([`${state.missedReq}@shortlist`]));
     const statutory = kpi("statutory");
     expect(statutory.parts[0]).toMatchObject({ kind: "PASS_FAIL", status: "MEASURED", band: "FULL" });
     expect(statutory.earned).toBe(10);
@@ -268,7 +278,9 @@ describe("HR-ops scorecard (AC 12, real DB)", () => {
   it("an upheld dispute makes a new revision (the old stays); the person scored can't decide it", async () => {
     as(ids.hr);
     expect(await raiseScoreDispute({ snapshotId: state.snap1, kind: "DISPUTE", kpiKey: "positions_sla", recordType: "RecRequisition", recordId: "not-in-this-month", reason: "This position isn't mine to fill" })).toMatchObject({ success: false });
-    const raised = await raiseScoreDispute({ snapshotId: state.snap1, kind: "DISPUTE", kpiKey: "positions_sla", recordType: "RecRequisition", recordId: state.missedReq, reason: "The department withdrew this position before its deadline" });
+    // The bare row id is not a fact of this month: a dispute names the fact (D118).
+    expect(await raiseScoreDispute({ snapshotId: state.snap1, kind: "DISPUTE", kpiKey: "positions_sla", recordType: "RecRequisition", recordId: state.missedReq, reason: "This position isn't mine to fill" })).toMatchObject({ success: false });
+    const raised = await raiseScoreDispute({ snapshotId: state.snap1, kind: "DISPUTE", kpiKey: "positions_sla", recordType: "RecRequisition", recordId: `${state.missedReq}@join`, reason: "The department withdrew this position before its deadline" });
     expect(raised.success).toBe(true);
     const disputeId = raised.success ? raised.data.id : "";
     expect(await raiseScoreDispute({ snapshotId: state.snap1, kind: "EXPLANATION", kpiKey: "statutory", reason: "Filed on the portal the day the challan opened" })).toMatchObject({ success: true });
@@ -284,18 +296,45 @@ describe("HR-ops scorecard (AC 12, real DB)", () => {
     expect(rev2).toMatchObject({ revision: 2, supersedesId: state.snap1 });
     const r2 = rev2.result as unknown as ScorecardResult;
     expect(r2.kpis.find((k) => k.key === "positions_sla")!.parts[0]).toMatchObject({ value: 100, band: "FULL" });
-    expect(r2.disputesApplied).toEqual(expect.arrayContaining([{ disputeId, recordId: state.missedReq }]));
+    expect(r2.disputesApplied).toEqual([expect.objectContaining({ disputeId, recordId: `${state.missedReq}@join`, kpiKey: "positions_sla" })]);
     // Revision 1 is untouched; the dispute is decided once.
     const r1 = (await prisma.hrScorecardSnapshot.findUniqueOrThrow({ where: { id: state.snap1 } })).result as unknown as ScorecardResult;
     expect(r1.kpis.find((k) => k.key === "positions_sla")!.parts[0].value).toBe(80);
+    // D3: the upheld positions dispute does not touch KPI 3a, which counts the same requisition's first shortlist.
+    const shortlist = (r: ScorecardResult) => r.kpis.find((k) => k.key === "shortlist")!.parts[0];
+    expect(shortlist(r2)).toMatchObject({ value: shortlist(r1).value, numerator: shortlist(r1).numerator, denominator: shortlist(r1).denominator });
+    expect(shortlist(r2).groups.flatMap((g) => g.refs).map((x) => x.id)).toEqual(shortlist(r1).groups.flatMap((g) => g.refs).map((x) => x.id));
     expect(await decideScoreDispute({ disputeId, outcome: "REJECTED", note: "Changing my mind later" })).toMatchObject({ success: false });
     await expect(prisma.hrScoreDispute.delete({ where: { id: disputeId } })).rejects.toThrow(/HROPS_GUARD/);
     expect(await recalculateAndCompare(rev2.id)).toEqual({ stored: [], sources: [] });
   }, T);
 
+  it("D3: a confirmed flag about someone else, or of a kind that scores nothing, changes nothing", async () => {
+    const before = await prisma.hrScorecardSnapshot.count({ where: { subjectEmployeeId: ids.hrEmp, periodKey: period } });
+    // A bulk change by another person that touched the HR head's requisition: not about the HR head.
+    const aboutOther = await prisma.hrIntegrityFlag.create({
+      data: { dedupeKey: `TEST-OTHER:${U}`, kind: "BULK_UPDATE", severity: "LOW", subjectUserId: ids.other, subjectEmployeeId: ids.otherEmp, legalEntityId: ids.entity, title: "Needs review: synthetic", detail: "Synthetic test flag", evidence: [], recordIds: [state.metReq] },
+    });
+    // "No progress" on a requisition is about the work, not the HR head's records: it scores no KPI (FLAG_KPI_SCOPE).
+    const noProgress = await prisma.hrIntegrityFlag.create({
+      data: { dedupeKey: `TEST-NOPROG:${U}`, kind: "RECRUITMENT_NO_PROGRESS", severity: "LOW", subjectUserId: ids.hr, subjectEmployeeId: ids.hrEmp, legalEntityId: ids.entity, title: "Needs review: synthetic", detail: "Synthetic test flag", evidence: [], recordIds: [state.metReq] },
+    });
+    as(ids.md);
+    expect(await reviewIntegrityFlag({ flagId: aboutOther.id, outcome: "CONFIRMED", note: "Synthetic: confirmed bulk change by someone else" })).toMatchObject({ success: true, data: { revisedSnapshots: 0 } });
+    expect(await reviewIntegrityFlag({ flagId: noProgress.id, outcome: "CONFIRMED", note: "Synthetic: confirmed slow requisition" })).toMatchObject({ success: true, data: { revisedSnapshots: 0 } });
+    expect(await prisma.hrScorecardSnapshot.count({ where: { subjectEmployeeId: ids.hrEmp, periodKey: period } })).toBe(before);
+    // A3: the person a flag is about sees it, by their employee record as well as their login.
+    as(ids.hr);
+    const { listIntegrityFlags } = await import("@/actions/hr-ops-integrity.actions");
+    const mine = await listIntegrityFlags({ flagId: noProgress.id });
+    expect(mine.success && mine.data.map((f) => f.id)).toEqual([noProgress.id]);
+    const notMine = await listIntegrityFlags({ flagId: aboutOther.id });
+    expect(notMine.success && notMine.data).toEqual([]);
+  }, T);
+
   it("only a confirmed integrity flag changes the score, through a new revision; the person concerned explains but never reviews", async () => {
     const flag = await prisma.hrIntegrityFlag.create({
-      data: { dedupeKey: `TEST:${U}`, kind: "RECRUITMENT_NO_PROGRESS", severity: "LOW", subjectUserId: ids.hr, subjectEmployeeId: ids.hrEmp, legalEntityId: ids.entity, title: "Needs review: synthetic", detail: "Synthetic test flag", evidence: [], recordIds: [state.metReq] },
+      data: { dedupeKey: `TEST:${U}`, kind: "BULK_UPDATE", severity: "LOW", subjectUserId: ids.hr, subjectEmployeeId: ids.hrEmp, legalEntityId: ids.entity, title: "Needs review: synthetic", detail: "Synthetic test flag", evidence: [], recordIds: [state.metReq] },
     });
     as(ids.hr);
     expect(await reviewIntegrityFlag({ flagId: flag.id, outcome: "EXPLAINED", note: "Reviewing my own flag" })).toMatchObject({ success: false });
@@ -310,7 +349,11 @@ describe("HR-ops scorecard (AC 12, real DB)", () => {
     expect(await prisma.hrScorecardSnapshot.count({ where: { subjectEmployeeId: ids.hrEmp, periodKey: period } })).toBe(before + 1);
     const rev3 = await prisma.hrScorecardSnapshot.findFirstOrThrow({ where: { subjectEmployeeId: ids.hrEmp, periodKey: period }, orderBy: { revision: "desc" } });
     const r3 = rev3.result as unknown as ScorecardResult;
-    expect(r3.integrityApplied).toEqual(expect.arrayContaining([{ flagId: flag.id, recordId: state.metReq }]));
+    // The row id matches each of that requisition's facts, in the KPIs this kind applies to (all, for a bulk change).
+    expect(r3.integrityApplied).toEqual(expect.arrayContaining([expect.objectContaining({ flagId: flag.id, recordId: `${state.metReq}@join`, kpiKey: "positions_sla" })]));
+    expect(r3.integrityApplied.every((x) => x.flagId === flag.id)).toBe(true); // the two flags above never apply
+    const flagged = r3.kpis.find((k) => k.key === "positions_sla")!.parts[0].excluded.find((e) => e.kind === "INTEGRITY_CONFIRMED");
+    expect(flagged?.by).toEqual([{ type: "HrIntegrityFlag", id: flag.id, label: expect.any(String) }]);
     expect(r3.disputesApplied.length).toBeGreaterThan(0); // the upheld dispute carries into every later revision
     expect(await reviewIntegrityFlag({ flagId: flag.id, outcome: "EXPLAINED", note: "Second review attempt" })).toMatchObject({ success: false });
     await expect(prisma.hrIntegrityFlag.delete({ where: { id: flag.id } })).rejects.toThrow(/HROPS_GUARD/);
@@ -326,5 +369,49 @@ describe("HR-ops scorecard (AC 12, real DB)", () => {
     const { recordGrievance } = await import("@/actions/hr-ops-records.actions");
     as(ids.md); // CEO: grievances yes, POSH no
     expect(await recordGrievance({ legalEntityId: ids.entity, type: "POSH", summary: "Synthetic complaint text" })).toMatchObject({ success: false });
+  }, T);
+
+  it("A1: a grievance about the viewer is neither listed for them nor closable by them; the view is logged", async () => {
+    const { closeGrievance, getRecordsPage } = await import("@/actions/hr-ops-records.actions");
+    const about = await prisma.hrGrievance.create({ data: { legalEntityId: ids.entity, type: "GENERAL", summary: "Synthetic: about the HR head", aboutEmployeeId: ids.hrEmp, dueAt: new Date(Date.now() + 7 * DAY), recordedById: ids.md } });
+    as(ids.hr);
+    const page = await getRecordsPage();
+    expect(page.success).toBe(true);
+    expect(page.success && page.data.grievances.some((g) => g.id === about.id)).toBe(false);
+    expect(await closeGrievance({ id: about.id, outcomeNote: "Closing my own grievance" })).toMatchObject({ success: false });
+    as(ids.md);
+    const seen = await getRecordsPage({ ids: [about.id] });
+    expect(seen.success && seen.data.grievances.map((g) => g.id)).toEqual([about.id]);
+    const log = await prisma.hrOpsAuditEvent.findFirst({ where: { actorId: ids.md, action: "VIEWED", entityType: "HrGrievance" }, orderBy: { createdAt: "desc" } });
+    expect(JSON.stringify(log?.newValue)).toContain(about.id);
+    expect(JSON.stringify(log?.newValue)).not.toContain("Synthetic: about"); // ids only, never the text
+  }, T);
+
+  it("A2: nobody decides their own probation, nor someone above them — in the action and in the DB", async () => {
+    const { decideProbation } = await import("@/actions/hr-ops-records.actions");
+    const prob = await prisma.hrEmployeeProbation.create({ data: { employeeId: ids.hrEmp, legalEntityId: ids.entity, probationEndDate: new Date(Date.now() - DAY), createdById: ids.md } });
+    as(ids.hr);
+    expect(await decideProbation({ employeeId: ids.hrEmp, outcome: "CONFIRMED", note: "Confirming myself" })).toMatchObject({ success: false });
+    await expect(prisma.hrEmployeeProbation.update({ where: { id: prob.id }, data: { outcome: "CONFIRMED", decidedById: ids.hr } })).rejects.toThrow(/reporting line/);
+    // Someone who reports to the employee can't either.
+    await prisma.employee.update({ where: { id: ids.otherEmp }, data: { reportingManagerId: ids.hrEmp } });
+    await expect(prisma.hrEmployeeProbation.update({ where: { id: prob.id }, data: { outcome: "CONFIRMED", decidedById: ids.other } })).rejects.toThrow(/reporting line/);
+    await prisma.hrEmployeeProbation.update({ where: { id: prob.id }, data: { outcome: "CONFIRMED", decidedById: ids.md } });
+  }, T);
+
+  it("D7: the HR head's own disciplinary entry waits for management; only someone else confirms it, once", async () => {
+    const { confirmHrRecord, recordGrievance } = await import("@/actions/hr-ops-records.actions");
+    as(ids.hr);
+    const r = await recordGrievance({ legalEntityId: ids.entity, type: "DISCIPLINE", summary: "Synthetic: late arrival pattern" });
+    expect(r.success).toBe(true);
+    const g = await prisma.hrGrievance.findFirstOrThrow({ where: { recordedById: ids.hr, type: "DISCIPLINE", summary: "Synthetic: late arrival pattern" } });
+    expect(g).toMatchObject({ needsConfirmation: true, confirmedAt: null });
+    expect(await confirmHrRecord({ kind: "GRIEVANCE", id: g.id })).toMatchObject({ success: false });
+    await expect(prisma.hrGrievance.update({ where: { id: g.id }, data: { confirmedById: ids.hr } })).rejects.toThrow(/HROPS_GUARD/);
+    await expect(prisma.hrGrievance.update({ where: { id: g.id }, data: { needsConfirmation: false } })).rejects.toThrow(/HROPS_GUARD/);
+    as(ids.md);
+    expect(await confirmHrRecord({ kind: "GRIEVANCE", id: g.id })).toMatchObject({ success: true });
+    expect((await prisma.hrGrievance.findUniqueOrThrow({ where: { id: g.id } })).confirmedAt).not.toBeNull();
+    expect(await confirmHrRecord({ kind: "GRIEVANCE", id: g.id })).toMatchObject({ success: false });
   }, T);
 });

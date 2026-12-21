@@ -7,8 +7,12 @@ import {
   SCORE_USE_POLICY,
   checkDefinition,
   disciplineIndicators,
+  FLAG_KPI_SCOPE,
   excludedMinutes,
+  factsForCompanies,
   factsForCompany,
+  flagAppliesTo,
+  flagScoresAnything,
   isShadowPeriod,
   judgeDeadline,
   kraDueDayKey,
@@ -468,15 +472,94 @@ describe("integrity findings and disputes", () => {
     }
     const res = score(facts, { integrityFlags: [{ id: "f1", status: "CONFIRMED", recordIds: ["p1"] }] });
     expect(ids(res, "positions_sla", "all", "missed")).toEqual(["p1"]);
-    expect(res.integrityApplied).toEqual([{ flagId: "f1", recordId: "p1" }]);
+    expect(res.integrityApplied).toEqual([{ flagId: "f1", recordId: "p1", kpiKey: "positions_sla" }]);
+    // The missed record says which finding put it there (A3).
+    expect(part(res, "positions_sla").excluded).toMatchObject([{ item: { id: "p1" }, kind: "INTEGRITY_CONFIRMED", stillCounted: true, by: [{ type: "HrIntegrityFlag", id: "f1" }] }]);
   });
   it("an upheld dispute takes the record out and says so; a rejected one changes nothing", () => {
     const up = score(facts, { disputes: [{ id: "d1", recordId: "p2", status: "UPHELD", reason: "Position was cancelled by the client", decidedBy: "user-md" }] });
     expect(part(up, "positions_sla").denominator).toBe(1);
     expect(part(up, "positions_sla").excluded).toMatchObject([{ item: { id: "p2" }, kind: "DISPUTE_UPHELD", confirmedBy: ["user-md"], by: [{ id: "d1" }] }]);
-    expect(up.disputesApplied).toEqual([{ disputeId: "d1", recordId: "p2" }]);
+    expect(up.disputesApplied).toEqual([{ disputeId: "d1", recordId: "p2", kpiKey: "positions_sla" }]);
     const rej = score(facts, { disputes: [{ id: "d1", recordId: "p2", status: "REJECTED", reason: "x", decidedBy: "user-md" }] });
     expect(part(rej, "positions_sla").denominator).toBe(2);
+  });
+});
+
+describe("review D3 (D118): a dispute or flag changes only its own KPI's fact, for the person scored", () => {
+  // One requisition, two facts: its join deadline (KPI 1) and its first shortlist (KPI 3a).
+  const facts: ScorecardFacts = {
+    positions: [dl("r1@join", "2026-12-10T23:59:00", "2026-12-09T10:00:00"), dl("r2@join", "2026-12-10T23:59:00", "2026-12-09T10:00:00")],
+    firstShortlists: [dl("r1@shortlist", "2026-12-03T23:59:00", "2026-12-02T10:00:00")],
+    offerDecisions: [{ ref: ref("RecOffer", "o1"), companyId: C1, decidedAt: ist("2026-12-05T10:00:00"), success: true }],
+  };
+  it("a dispute matches its KPI and record: the shared requisition's other fact is untouched", () => {
+    const up = score(facts, { disputes: [{ id: "d1", kpiKey: "positions_sla", recordId: "r1@join", status: "UPHELD", reason: "Cancelled by the client", decidedBy: "md" }] });
+    expect(part(up, "positions_sla").denominator).toBe(1);
+    expect(part(up, "shortlist", "a").denominator).toBe(1);
+    expect(ids(up, "shortlist", "a", "met")).toEqual(["r1@shortlist"]);
+    // Same record id under another KPI's key: applies nowhere.
+    const wrongKpi = score(facts, { disputes: [{ id: "d2", kpiKey: "shortlist", recordId: "r1@join", status: "UPHELD", reason: "Wrong KPI named", decidedBy: "md" }] });
+    expect(part(wrongKpi, "positions_sla").denominator).toBe(2);
+    expect(wrongKpi.disputesApplied).toEqual([]);
+    // A legacy stored dispute without a KPI still applies by record (old snapshots recalculate unchanged).
+    const legacy = score(facts, { disputes: [{ id: "d3", recordId: "r1@join", status: "UPHELD", reason: "Legacy", decidedBy: "md" }] });
+    expect(part(legacy, "positions_sla").denominator).toBe(1);
+  });
+  it("a flag applies only to the KPIs its kind is about, matching the fact id or the row id", () => {
+    const noProgress = score(facts, { integrityFlags: [{ id: "f1", kind: "RECRUITMENT_NO_PROGRESS", status: "CONFIRMED", recordIds: ["r1"] }] });
+    expect(ids(noProgress, "positions_sla", "all", "met")).toEqual(["r1@join", "r2@join"]); // filled on time stays on time
+    expect(noProgress.integrityApplied).toEqual([]);
+    const undeclared = score(facts, { integrityFlags: [{ id: "f2", kind: "UNDECLARED_LINK", status: "CONFIRMED", recordIds: ["r1", "o1"] }] });
+    expect(ids(undeclared, "positions_sla", "all", "met")).toEqual(["r1@join", "r2@join"]);
+    expect(undeclared.integrityApplied).toEqual([{ flagId: "f2", recordId: "o1", kpiKey: "offer_conversion" }]);
+    const bulk = score(facts, { integrityFlags: [{ id: "f3", kind: "BULK_UPDATE", status: "CONFIRMED", recordIds: ["r1"] }] });
+    expect(bulk.integrityApplied.map((x) => `${x.kpiKey}:${x.recordId}`).sort()).toEqual(["positions_sla:r1@join", "shortlist:r1@shortlist"]);
+  });
+  it("the scope table: kinds that score nothing, unknown and legacy kinds", () => {
+    expect(flagAppliesTo("BULK_UPDATE", "statutory")).toBe(true);
+    expect(flagAppliesTo("UNDECLARED_LINK", "offer_conversion")).toBe(true);
+    expect(flagAppliesTo("UNDECLARED_LINK", "positions_sla")).toBe(false);
+    expect(flagAppliesTo("MADE_UP_KIND", "positions_sla")).toBe(false);
+    expect(flagAppliesTo(undefined, "positions_sla")).toBe(true); // a legacy stored flag
+    for (const k of Object.keys(FLAG_KPI_SCOPE)) expect(flagScoresAnything(k)).toBe(k === "BULK_UPDATE" || k === "UNDECLARED_LINK");
+  });
+  it("D8: the order of flags and disputes doesn't change the result", () => {
+    const flags = [{ id: "f2", kind: "BULK_UPDATE", status: "CONFIRMED" as const, recordIds: ["r2"] }, { id: "f1", kind: "BULK_UPDATE", status: "CONFIRMED" as const, recordIds: ["r1"] }];
+    const a = score(facts, { integrityFlags: flags });
+    const b = score(facts, { integrityFlags: [...flags].reverse() });
+    expect(a).toEqual(b);
+    expect(a.integrityApplied.map((x) => x.flagId)[0]).toBe("f1");
+  });
+});
+
+describe("review D2 (D117): leave before a deadline's clock started doesn't extend it", () => {
+  const leave = (id: string, start: string, end: string): TimeExclusion => ({ ref: ref("LeaveRequest", id), kind: "LEAVE", start: ist(start), end: ist(end), reason: "Approved leave", confirmedBy: "mgr" });
+  it("reproduced: leave 5–10 Oct does not move a 5 Dec KRA deadline (window from 1 Dec)", () => {
+    const f: DeadlineFact = { ...dl("k1", "2026-12-05T23:59:00", "2026-12-10T10:00:00", [leave("lv1", "2026-10-05T00:00:00", "2026-10-11T00:00:00")]), windowStart: ist("2026-12-01T00:00:00") };
+    expect(judgeDeadline(f, ASOF).verdict).toBe("MISSED");
+    // Without a window (old stored facts) the old behaviour stays, so earlier snapshots recalculate unchanged.
+    expect(judgeDeadline({ ...f, windowStart: undefined }, ASOF).verdict).toBe("MET");
+  });
+  it("leave straddling the window's start counts only from the start", () => {
+    const ex = [leave("lv2", "2026-11-28T00:00:00", "2026-12-02T00:00:00")];
+    expect(excludedMinutes(ex, ist("2026-12-10T00:00:00"), ist("2026-12-01T00:00:00"))).toBe(24 * 60);
+    expect(excludedMinutes(ex, ist("2026-12-10T00:00:00"))).toBe(4 * 24 * 60);
+  });
+});
+
+describe("review D4 (D119): a requisition on hold is not scored as missed", () => {
+  it("an open hold (no end) stops the clock until as-of", () => {
+    const hold: TimeExclusion = { ref: ref("RecRequisition", "h1"), kind: "ON_HOLD", start: ist("2026-12-05T00:00:00"), end: null, reason: "On hold", confirmedBy: null };
+    const f = dl("h1@join", "2026-12-10T23:59:00", null, [hold]);
+    expect(judgeDeadline(f, ist("2026-12-20T00:00:00")).verdict).toBe("NOT_YET_DUE");
+  });
+});
+
+describe("review A4: a viewer holding some of the covered companies", () => {
+  it("keeps only their companies' facts (and company-less ones)", () => {
+    const f: ScorecardFacts = { positions: [{ ...dl("a", "2026-12-10T23:59:00", null), companyId: "co-1" }, { ...dl("b", "2026-12-10T23:59:00", null), companyId: "co-2" }, { ...dl("c", "2026-12-10T23:59:00", null), companyId: null }] };
+    expect(factsForCompanies(f, ["co-1"]).positions!.map((x) => x.ref.id)).toEqual(["a", "c"]);
   });
 });
 

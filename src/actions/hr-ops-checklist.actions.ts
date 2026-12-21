@@ -19,7 +19,7 @@ import { AUTO_RULES, checkItemDefinition, completionStatus, type ChecklistStatus
 import { istDayKey, shiftDayKey } from "@/lib/hr-ops/calendar";
 import { checkEodSettings, dayLabel, eodDueAt, eodDueOn, type EodSettings } from "@/lib/hr-ops/eod";
 import { loadEmployeeCalendars } from "@/lib/hr-ops/server/calendars";
-import { explainFailure, getHrOpsContext, isHrOpsFlagOn, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
+import { explainFailure, getHrOpsContext, isHrOpsFlagOn, logConfidentialView, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
 import { notifyNow } from "@/lib/hr-ops/server/engine-runner";
 import { fullName } from "@/lib/hr-ops/server/people";
 import { SETTING_KEYS, loadEodRoles, loadEodSettings, loadPendingLimitHours } from "@/lib/hr-ops/server/settings";
@@ -218,6 +218,7 @@ export async function getChecklistAttachment(attachmentId: string): Promise<Resu
   if (!s.success) return s;
   const att = await prisma.hrChecklistAttachment.findUnique({ where: { id: attachmentId }, select: { fileName: true, mimeType: true, data: true, instance: { select: { ownerEmployeeId: true, legalEntityId: true } } } });
   if (!att || !ownedAccess(s.data.viewer, att.instance).canView) return no("File not found, or you don't have access to it.");
+  await logConfidentialView(s.data.userId, "HrChecklistAttachment", [attachmentId], "opened");
   return ok({ fileName: att.fileName, mimeType: att.mimeType, data: await readFileValueAsDataUrl(att.data) });
 }
 

@@ -4,6 +4,8 @@
 // and every message goes through the outbox.
 // ============================================================
 
+import { prisma } from "@/lib/prisma";
+import { ensureHrOpsGuards } from "../db-guards";
 import { autoCompleteChecklists, generateChecklists, generateRecurringTasks, markMissed } from "./checklists";
 import { drainDeliveries, enqueue, evaluateAll, type Message } from "./engine-runner";
 import { evaluateEodAll } from "./eod-runner";
@@ -19,6 +21,8 @@ export async function runHrOpsTick(now = new Date()): Promise<Record<string, unk
     isHrOpsFlagOn("hire_reviews"), isHrOpsFlagOn("scorecard"), isHrOpsFlagOn("integrity"),
   ]);
   if (!tasks && !checklists && !eod && !recruitment && !hireReviews && !scorecard && !integrity) return { skipped: "HR-ops is switched off" };
+  // S-6: after a deploy that bumps GUARDS_VERSION, install the new guards before any step writes (cheap when the marker matches).
+  await ensureHrOpsGuards(prisma);
   const out: Record<string, unknown> = {};
   const errors: string[] = [];
   const messages: Message[] = [];

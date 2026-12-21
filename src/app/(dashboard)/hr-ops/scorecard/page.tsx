@@ -29,7 +29,12 @@ export default async function ScorecardPage({ searchParams }: { searchParams: Pr
           icon={<Gauge className="size-6" />}
           title="The HR scorecard is switched off"
           description={isAdmin ? "Review the points and targets, then switch it on in HR-ops settings. The first months run in shadow (no rating)." : "Management hasn't switched this on yet."}
-          action={isAdmin ? <Button asChild size="sm"><Link href="/hr-ops/settings">HR-ops settings</Link></Button> : undefined}
+          action={isAdmin ? (
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm" variant="outline"><Link href="/hr-ops/scorecard/settings">Review points and targets</Link></Button>
+              <Button asChild size="sm"><Link href="/hr-ops/settings">HR-ops settings</Link></Button>
+            </div>
+          ) : undefined}
         />
       </div>
     );
@@ -87,7 +92,7 @@ export default async function ScorecardPage({ searchParams }: { searchParams: Pr
       ) : !view.data ? (
         <div className="space-y-3">
           <EmptyState title="No snapshot for this month yet" description="The monthly job stores last month's scorecard on the snapshot day. Management can take it now." />
-          <ScorecardActions employeeId={subject.employeeId} periodKey={month} snapshotId={null} canManage={isAdmin} />
+          <ScorecardActions employeeId={subject.employeeId} periodKey={month} snapshotId={null} canManage={subject.canSnapshot} />
         </div>
       ) : (
         <ScorecardBody v={view.data} />

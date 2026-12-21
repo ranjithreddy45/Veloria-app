@@ -36,7 +36,7 @@ import type { PrismaClient } from "@prisma/client";
 
 export const GUARD_PREFIX = "HROPS_GUARD";
 /** Bump when HR_OPS_GUARD_SQL changes, so running processes reinstall once. */
-export const GUARDS_VERSION = 6;
+export const GUARDS_VERSION = 7;
 const VERSION_KEY = "db.guardsVersion";
 const LOCK_KEY = 726_100_001; // pg advisory lock id for installing the guards
 
@@ -54,6 +54,20 @@ export const P5_GUARDED_TABLES = [
 ];
 /** Append-only (insert, never update or delete; createdAt from the DB). */
 const P5_APPEND_ONLY = ["HrScorecardVersion", "HrScorecardSnapshot", "HrHireReviewAppendix", "HrStatutoryNotice", "HrPayrollCorrection", "HrNewHireFeedback", "HrHireLink"];
+
+/**
+ * D121: an entry the HR Head recorded with a value they are scored on carries
+ * needsConfirmation; management (not the recorder) confirms it once, at the
+ * database's time. Whether it needs confirmation never changes.
+ */
+const confirmationSql = (recorder: string) => `
+     IF NEW."needsConfirmation" IS DISTINCT FROM OLD."needsConfirmation" THEN RAISE EXCEPTION '${GUARD_PREFIX}: whether an entry needs confirmation never changes'; END IF;
+     IF NEW."confirmedById" IS DISTINCT FROM OLD."confirmedById" OR NEW."confirmedAt" IS DISTINCT FROM OLD."confirmedAt" THEN
+       IF OLD."confirmedAt" IS NOT NULL OR OLD."confirmedById" IS NOT NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: an entry is confirmed once'; END IF;
+       IF NOT NEW."needsConfirmation" THEN RAISE EXCEPTION '${GUARD_PREFIX}: this entry needs no confirmation'; END IF;
+       IF NEW."confirmedById" IS NULL OR NEW."confirmedById" = NEW."${recorder}" THEN RAISE EXCEPTION '${GUARD_PREFIX}: an entry is confirmed by someone other than who recorded it'; END IF;
+       NEW."confirmedAt" := ${NOW};
+     END IF;`;
 
 export const HR_OPS_GUARD_SQL: string[] = [
   `CREATE SEQUENCE IF NOT EXISTS hr_task_code_seq START 1`,
@@ -602,6 +616,16 @@ export const HR_OPS_GUARD_SQL: string[] = [
      END IF;
      IF NEW."outcome" IS NOT NULL THEN
        IF NEW."outcome" NOT IN ('CONFIRMED', 'EXTENDED', 'NOT_CONFIRMED') OR NEW."decidedById" IS NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: a probation decision names its outcome and who decided'; END IF;
+       -- D125: never the employee, nor anyone who reports to them (walk up from the decider).
+       IF EXISTS (
+         WITH RECURSIVE up AS (
+           SELECT e."id", e."reportingManagerId", 0 AS depth FROM "Employee" e WHERE e."userId" = NEW."decidedById"
+           UNION ALL
+           SELECT m."id", m."reportingManagerId", up.depth + 1 FROM "Employee" m JOIN up ON m."id" = up."reportingManagerId" WHERE up.depth < 25
+         ) SELECT 1 FROM up WHERE up."id" = NEW."employeeId"
+       ) THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a probation decision is made by someone outside the employee''s own reporting line';
+       END IF;
        NEW."decidedAt" := ${NOW};
      ELSIF NEW."decidedById" IS NOT NULL OR NEW."decidedAt" IS NOT NULL THEN
        RAISE EXCEPTION '${GUARD_PREFIX}: a probation decision needs its outcome';
@@ -613,11 +637,17 @@ export const HR_OPS_GUARD_SQL: string[] = [
    BEGIN
      IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: exit records are never deleted'; END IF;
      IF NEW."exitType" NOT IN ('VOLUNTARY', 'INVOLUNTARY') THEN RAISE EXCEPTION '${GUARD_PREFIX}: an exit is voluntary or involuntary'; END IF;
-     IF TG_OP = 'INSERT' THEN NEW."createdAt" := ${NOW}; NEW."correctedById" := NULL; NEW."correctedAt" := NULL; NEW."correctionNote" := NULL; RETURN NEW; END IF;
+     IF TG_OP = 'INSERT' THEN NEW."createdAt" := ${NOW}; NEW."correctedById" := NULL; NEW."correctedAt" := NULL; NEW."correctionNote" := NULL; NEW."confirmedById" := NULL; NEW."confirmedAt" := NULL; RETURN NEW; END IF;
      IF NEW."journeyId" IS DISTINCT FROM OLD."journeyId" OR NEW."employeeId" IS DISTINCT FROM OLD."employeeId" OR NEW."legalEntityId" IS DISTINCT FROM OLD."legalEntityId"
-        OR NEW."recordedById" IS DISTINCT FROM OLD."recordedById" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" OR OLD."correctedAt" IS NOT NULL THEN
+        OR NEW."recordedById" IS DISTINCT FROM OLD."recordedById" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
        RAISE EXCEPTION '${GUARD_PREFIX}: an exit type is corrected at most once';
      END IF;
+     IF OLD."correctedAt" IS NOT NULL AND (NEW."exitType" IS DISTINCT FROM OLD."exitType" OR NEW."correctedById" IS DISTINCT FROM OLD."correctedById"
+        OR NEW."correctionNote" IS DISTINCT FROM OLD."correctionNote" OR NEW."correctedAt" IS DISTINCT FROM OLD."correctedAt") THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: an exit type is corrected at most once';
+     END IF;
+${confirmationSql("recordedById")}
+     IF OLD."correctedAt" IS NOT NULL THEN RETURN NEW; END IF;
      IF NEW."exitType" IS DISTINCT FROM OLD."exitType" THEN
        IF NEW."correctedById" IS NULL OR coalesce(btrim(NEW."correctionNote"), '') = '' THEN RAISE EXCEPTION '${GUARD_PREFIX}: correcting an exit type needs who and why'; END IF;
        NEW."correctedAt" := ${NOW};
@@ -633,13 +663,22 @@ export const HR_OPS_GUARD_SQL: string[] = [
      IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: statutory filings are never deleted'; END IF;
      IF TG_OP = 'INSERT' THEN
        NEW."createdAt" := ${NOW}; NEW."filedAt" := NULL; NEW."filedById" := NULL; NEW."proofName" := NULL; NEW."proofMime" := NULL; NEW."proofData" := NULL;
+       NEW."confirmedById" := NULL; NEW."confirmedAt" := NULL;
        RETURN NEW;
      END IF;
      IF NEW."legalEntityId" IS DISTINCT FROM OLD."legalEntityId" OR NEW."kind" IS DISTINCT FROM OLD."kind" OR NEW."periodKey" IS DISTINCT FROM OLD."periodKey"
         OR NEW."dueDate" IS DISTINCT FROM OLD."dueDate" OR NEW."createdById" IS DISTINCT FROM OLD."createdById" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
        RAISE EXCEPTION '${GUARD_PREFIX}: a filing''s due date never changes';
      END IF;
-     IF OLD."filedAt" IS NOT NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: a filed return is locked with its proof'; END IF;
+${confirmationSql("createdById")}
+     -- Filed: locked with its proof; only a management confirmation may still be added (D121).
+     IF OLD."filedAt" IS NOT NULL THEN
+       IF NEW."filedAt" IS DISTINCT FROM OLD."filedAt" OR NEW."filedById" IS DISTINCT FROM OLD."filedById" OR NEW."proofName" IS DISTINCT FROM OLD."proofName"
+          OR NEW."proofMime" IS DISTINCT FROM OLD."proofMime" OR NEW."proofData" IS DISTINCT FROM OLD."proofData" OR NEW."note" IS DISTINCT FROM OLD."note" THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a filed return is locked with its proof';
+       END IF;
+       RETURN NEW;
+     END IF;
      IF NEW."filedAt" IS NOT NULL THEN
        IF NEW."filedById" IS NULL OR coalesce(NEW."proofData", '') = '' THEN RAISE EXCEPTION '${GUARD_PREFIX}: a filing is marked filed only with proof'; END IF;
        NEW."filedAt" := ${NOW};
@@ -655,6 +694,7 @@ export const HR_OPS_GUARD_SQL: string[] = [
      IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: grievances are never deleted'; END IF;
      IF TG_OP = 'INSERT' THEN
        NEW."createdAt" := ${NOW}; NEW."raisedAt" := ${NOW}; NEW."closedAt" := NULL; NEW."closedById" := NULL; NEW."outcomeNote" := NULL;
+       NEW."confirmedById" := NULL; NEW."confirmedAt" := NULL;
        RETURN NEW;
      END IF;
      IF NEW."legalEntityId" IS DISTINCT FROM OLD."legalEntityId" OR NEW."type" IS DISTINCT FROM OLD."type" OR NEW."raisedByEmployeeId" IS DISTINCT FROM OLD."raisedByEmployeeId"
@@ -662,7 +702,14 @@ export const HR_OPS_GUARD_SQL: string[] = [
         OR NEW."dueAt" IS DISTINCT FROM OLD."dueAt" OR NEW."recordedById" IS DISTINCT FROM OLD."recordedById" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
        RAISE EXCEPTION '${GUARD_PREFIX}: a grievance never changes what was raised';
      END IF;
-     IF OLD."closedAt" IS NOT NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: a closed grievance is locked'; END IF;
+${confirmationSql("recordedById")}
+     -- Closed: locked; only a management confirmation may still be added (D121).
+     IF OLD."closedAt" IS NOT NULL THEN
+       IF NEW."closedAt" IS DISTINCT FROM OLD."closedAt" OR NEW."closedById" IS DISTINCT FROM OLD."closedById" OR NEW."outcomeNote" IS DISTINCT FROM OLD."outcomeNote" THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a closed grievance is locked';
+       END IF;
+       RETURN NEW;
+     END IF;
      IF NEW."closedAt" IS NOT NULL THEN
        IF NEW."closedById" IS NULL OR coalesce(btrim(NEW."outcomeNote"), '') = '' THEN RAISE EXCEPTION '${GUARD_PREFIX}: closing a grievance records who closed it and the outcome'; END IF;
        NEW."closedAt" := ${NOW};

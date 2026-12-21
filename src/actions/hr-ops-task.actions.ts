@@ -19,7 +19,7 @@ import { canAssignTasks, grantCovers, holdsAnywhere, taskAccess, type HrOpsRole,
 import { HR_TASK_STATUSES, OPEN_STATUSES, allowedNextStatuses, checkTransition, isOpen, isOverdue, type HrTaskStatus } from "@/lib/hr-ops/task-machine";
 import { likelyDuplicates } from "@/lib/hr-ops/duplicates";
 import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
-import { explainFailure, getHrOpsContext, isHrOpsFlagOn, type HrOpsContext } from "@/lib/hr-ops/server/context";
+import { explainFailure, getHrOpsContext, isHrOpsFlagOn, logConfidentialView, type HrOpsContext } from "@/lib/hr-ops/server/context";
 import { notifyNow } from "@/lib/hr-ops/server/engine-runner";
 import { isExplanationPending } from "@/lib/hr-ops/server/explanations";
 
@@ -526,6 +526,7 @@ export async function getHrTaskAttachment(attachmentId: string): Promise<Result<
   if (!att) return no("File not found.");
   const found = await loadTaskFor(ctx, att.taskId);
   if (!found) return no("File not found, or you don't have access to it.");
+  await logConfidentialView(ctx.userId, "HrTaskAttachment", [attachmentId], "opened");
   return ok({ fileName: att.fileName, mimeType: att.mimeType, data: await readFileValueAsDataUrl(att.data) });
 }
 

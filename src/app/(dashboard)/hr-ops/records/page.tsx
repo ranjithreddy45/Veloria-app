@@ -10,11 +10,14 @@ export const metadata: Metadata = { title: "HR records" };
 // The records the HR scorecard reads that HR keeps by hand (spec 13):
 // statutory filings with proof, notices, payroll corrections, grievances,
 // exit types and probation. Each kind has its own permission (spec 2.1).
-export default async function RecordsPage() {
+export default async function RecordsPage({ searchParams }: { searchParams: Promise<{ ids?: string }> }) {
   if (!(await isHrOpsFlagOn("scorecard"))) {
     return <div className="space-y-6"><PageHeader title="HR records" /><EmptyState title="The HR scorecard is switched off" description="These records are kept with the scorecard." /></div>;
   }
-  const r = await getRecordsPage();
+  // ?ids=a,b: drill-down from a scorecard number shows exactly the records it counted (spec 10.5).
+  const sp = await searchParams;
+  const ids = (sp.ids ?? "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 200);
+  const r = await getRecordsPage(ids.length ? { ids } : undefined);
   if (!r.success) return <div className="space-y-6"><PageHeader title="HR records" /><EmptyState tone="warning" title="Not available" description={r.error} /></div>;
   return (
     <div className="space-y-6">

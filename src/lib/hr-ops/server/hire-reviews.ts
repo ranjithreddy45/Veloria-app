@@ -117,13 +117,14 @@ export async function hireReviewMessages(now: Date): Promise<Message[]> {
   });
   const people = await prisma.employee.findMany({
     where: { id: { in: Array.from(new Set([...open.map((r) => r.employeeId), ...open.map((r) => r.ownerEmployeeId).filter((x): x is string => !!x)])) } },
-    select: { id: true, userId: true, firstName: true, dateOfExit: true },
+    select: { id: true, userId: true, firstName: true, dateOfExit: true, deletedAt: true },
   });
   const byId = new Map(people.map((p) => [p.id, p]));
   const messages: Message[] = [];
   for (const r of open) {
     const emp = byId.get(r.employeeId);
-    if (emp?.dateOfExit && emp.dateOfExit <= now) continue;
+    // D116: a review falling on or after the leaving day (or for a removed record) isn't owed — no reminder, and KPI 10 leaves it out.
+    if (!emp || emp.deletedAt || (emp.dateOfExit && (emp.dateOfExit <= now || emp.dateOfExit <= r.dueAt))) continue;
     const ev = evaluateApproval({ dueAt: r.dueAt }, rules, { now, calendar: HR_DEFAULT_CALENDAR });
     const mgmt = holdersFor(grants, r.legalEntityId, ["CEO", "MANAGEMENT"]).map((h) => h.userId).filter((u) => u !== emp?.userId);
     const ownerUser = r.ownerEmployeeId ? byId.get(r.ownerEmployeeId)?.userId ?? null : null;

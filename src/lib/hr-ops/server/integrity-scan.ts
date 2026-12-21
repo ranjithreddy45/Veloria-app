@@ -18,6 +18,7 @@ import { HR_DEFAULT_CALENDAR, istDayKey, istTime, shiftDayKey } from "../calenda
 import { ensureHrOpsGuards } from "../db-guards";
 import type { EodSnapshot } from "../eod";
 import {
+  dropRepeatedBursts,
   newFlags,
   runIntegrityScan,
   type CandidateAction,
@@ -55,7 +56,7 @@ async function fastFacts(now: Date) {
   const [tasks, taskEvents, auditEvents, stageEvents, completions, extensions, reopenEvents, reqs] = await Promise.all([
     prisma.hrTask.findMany({ where: { assignedAt: { gte: since } }, select: { id: true, code: true, title: true, legalEntityId: true, assigneeEmployeeId: true, assignedById: true, assignedAt: true, currentDueAt: true, status: true } }),
     prisma.hrTaskEvent.findMany({ where: { createdAt: { gte: recent }, kind: { not: "COMMENT" } }, select: { id: true, taskId: true, actorId: true, source: true, createdAt: true, task: { select: { legalEntityId: true } } } }),
-    prisma.hrOpsAuditEvent.findMany({ where: { createdAt: { gte: recent }, action: { not: "GUARD_REFUSED" }, entityType: { not: "HrTask" } }, select: { id: true, entityType: true, entityId: true, actorId: true, source: true, createdAt: true } }),
+    prisma.hrOpsAuditEvent.findMany({ where: { createdAt: { gte: recent }, action: { notIn: ["GUARD_REFUSED", "VIEWED"] }, entityType: { not: "HrTask" } }, select: { id: true, entityType: true, entityId: true, actorId: true, source: true, createdAt: true } }),
     prisma.recStageEvent.findMany({ where: { createdAt: { gte: recent } }, select: { id: true, candidateId: true, applicationId: true, actorId: true, source: true, createdAt: true } }),
     prisma.hrChecklistInstance.findMany({ where: { completedAt: { gte: recent } }, select: { id: true, title: true, legalEntityId: true, completedById: true, completedAt: true, status: true } }),
     prisma.hrTaskExtension.findMany({ where: { task: { assignedAt: { gte: new Date(now.getTime() - 180 * DAY) } } }, select: { id: true, taskId: true, status: true, task: { select: { code: true, legalEntityId: true, assigneeEmployeeId: true, assignee: { select: { userId: true } } } } } }),
@@ -175,7 +176,12 @@ async function dailyFacts(dayKey: string) {
 async function insertFlags(found: IntegrityFlag[]): Promise<{ id: string; flag: IntegrityFlag }[]> {
   if (!found.length) return [];
   const existing = new Set((await prisma.hrIntegrityFlag.findMany({ where: { dedupeKey: { in: found.map((f) => f.dedupeKey) } }, select: { dedupeKey: true } })).map((f) => f.dedupeKey));
-  const fresh = newFlags(found, existing);
+  // D122: a burst already flagged under another first event is the same burst.
+  const bulkActors = Array.from(new Set(found.filter((f) => f.kind === "BULK_UPDATE" && f.subjectUserId).map((f) => f.subjectUserId!)));
+  const priorBursts = bulkActors.length
+    ? await prisma.hrIntegrityFlag.findMany({ where: { kind: "BULK_UPDATE", subjectUserId: { in: bulkActors }, raisedAt: { gte: new Date(Date.now() - 2 * 86_400_000) } }, select: { subjectUserId: true, evidence: true, recordIds: true } })
+    : [];
+  const fresh = dropRepeatedBursts(newFlags(found, existing), priorBursts.map((p) => ({ subjectUserId: p.subjectUserId, evidence: (p.evidence as unknown as Ref[]) ?? [], recordIds: p.recordIds })));
   const made: { id: string; flag: IntegrityFlag }[] = [];
   for (const f of fresh) {
     try {

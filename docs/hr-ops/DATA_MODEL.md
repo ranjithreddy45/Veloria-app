@@ -214,11 +214,11 @@ erDiagram
 | `HrNewHireFeedback` | employeeId, legalEntityId, milestoneDay (30 / 90), onboardingQuality, managementSupport, roleClarity (1–5), comment?, createdById; **unique (employeeId, milestoneDay)** — append-only |
 | `HrHireLink` | employeeId (**unique**), candidateId, applicationId?, requisitionId?, offerId?, recruiterUserId?, source?, role?, createdById? — append-only |
 | `HrEmployeeProbation` | employeeId (**unique**), legalEntityId, probationEndDate, outcome? (CONFIRMED / EXTENDED / NOT_CONFIRMED), note?, decidedById?, decidedAt (DB-set), createdById |
-| `HrExitDetail` | journeyId (**unique**), employeeId, legalEntityId, exitType (VOLUNTARY / INVOLUNTARY), recordedById, correctedById?, correctedAt (DB-set), correctionNote? |
-| `HrStatutoryFiling` | legalEntityId, kind (PF, ESI, PT, LWF, SE), periodKey, dueDate, filedAt (DB-set), filedById?, proofName?, proofMime?, proofData? (base64, up to 3 MB), note?, createdById; **unique (legalEntityId, kind, periodKey)** |
+| `HrExitDetail` | journeyId (**unique**), employeeId, legalEntityId, exitType (VOLUNTARY / INVOLUNTARY), recordedById, correctedById?, correctedAt (DB-set), correctionNote?, needsConfirmation (default false), confirmedById?, confirmedAt? (DB-set; D121) |
+| `HrStatutoryFiling` | legalEntityId, kind (PF, ESI, PT, LWF, SE), periodKey, dueDate, filedAt (DB-set), filedById?, proofName?, proofMime?, proofData? (evidence data-URL, type checked — D132), note?, createdById, needsConfirmation (default false), confirmedById?, confirmedAt? (DB-set; D121); **unique (legalEntityId, kind, periodKey)** |
 | `HrStatutoryNotice` | legalEntityId, filingId?, kind (NOTICE / PENALTY), receivedAt, detail, recordedById — append-only |
 | `HrPayrollCorrection` | legalEntityId, payrollRunId, employeeId?, reason, recordedById — no amounts; append-only |
-| `HrGrievance` | legalEntityId, type (GENERAL, DISCIPLINE, POSH), raisedByEmployeeId?, aboutEmployeeId?, summary, raisedAt (DB-set), dueAt (7 working days), closedAt?, closedById?, outcomeNote? — disciplinary actions (KPI 12) are DISCIPLINE rows; POSH rows are visible to Internal Committee grant holders only and never read by the scorecard |
+| `HrGrievance` | legalEntityId, type (GENERAL, DISCIPLINE, POSH), raisedByEmployeeId?, aboutEmployeeId?, summary, raisedAt (DB-set), dueAt (7 working days), closedAt?, closedById?, outcomeNote?, needsConfirmation (default false), confirmedById?, confirmedAt? (DB-set; D121) — disciplinary actions (KPI 12) are DISCIPLINE rows; POSH rows are visible to Internal Committee grant holders only and never read by the scorecard |
 
 Enums: `HrScoreDisputeStatus` · `HrIntegrityFlagStatus` · `HrGrievanceType`.
 
@@ -226,12 +226,13 @@ Settings (`HrOpsSetting`): `scorecard.firstLivePeriod` (null = every month is sh
 
 Expected records with no row of their own carry the id `<rowId>@<what>` (for example an employee's KRA due, `…@kra:2026-12`), typed as the row they hang on (DECISIONS D110).
 
-**Write protection** (`db-guards.ts`, guards version 6; DECISIONS D99–D112):
+**Write protection** (`db-guards.ts`, guards version 7 after the review fixes; DECISIONS D99–D112, D121, D125):
 - `HrScorecardVersion`, `HrScorecardSnapshot`, `HrHireReviewAppendix`, `HrNewHireFeedback`, `HrHireLink`, `HrStatutoryNotice`, `HrPayrollCorrection` — append-only.
 - `HrScoreDispute` — inserted OPEN (NOTED for an explanation); what was raised never changes; decided once, OPEN → UPHELD or REJECTED, with a note, by someone who is neither the raiser nor the person scored (DB time); `resultSnapshotId` set once, only when upheld.
 - `HrIntegrityFlag` — inserted OPEN with no note or review; what was found never changes; the person's note written once; reviewed once, from OPEN, by someone other than the person concerned, with an outcome note (DB time).
 - `HrHireReview` — inserted unanswered; employee, milestone, due date and form fixed; submitted once, with answers and the submitter (DB time); then locked — corrections go to the appendix.
-- `HrEmployeeProbation` — the end date may move until the decision; decided once, with the decider (DB time).
+- `HrEmployeeProbation` — the end date may move until the decision; decided once, with the decider (DB time); never by the employee or anyone below them in the reporting chain (D125).
+- `HrExitDetail`, `HrStatutoryFiling`, `HrGrievance` — `needsConfirmation` fixed at insert; confirmed once, only when needed, by someone other than the recorder (DB time; D121).
 - `HrExitDetail` — the type corrected at most once, with who and a note.
 - `HrStatutoryFiling` — inserted without proof; filed once, only with proof and the filer (DB time); then locked.
 - `HrGrievance` — raised at the DB's time; what was raised never changes; closed once, with who and an outcome.

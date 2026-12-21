@@ -55,24 +55,30 @@ export interface FlagView {
 
 const STATUS_LABEL: Record<FlagStatus, string> = { OPEN: "Needs review", ...OUTCOME_LABEL };
 
-/** Flags the viewer may see: their own, and — for management and auditors — their companies'. */
-export async function listIntegrityFlags(input?: { status?: "OPEN" | "CLOSED" }): Promise<Result<FlagView[]>> {
+/**
+ * Flags the viewer may see: their own (by login or employee record — a flag
+ * that changes their score is always visible to them, A3), and — for
+ * management and auditors — their companies'. `flagId` shows that one flag
+ * whatever its status (a link from a scorecard or a message, A5).
+ */
+export async function listIntegrityFlags(input?: { status?: "OPEN" | "CLOSED"; flagId?: string }): Promise<Result<FlagView[]>> {
   const s = await start();
   if (!s.success) return s;
   const ctx = s.data;
   const status = z.enum(["OPEN", "CLOSED"]).optional().safeParse(input?.status);
-  if (!status.success) return no("Invalid request.");
+  const flagId = z.string().min(1).max(100).optional().safeParse(input?.flagId);
+  if (!status.success || !flagId.success) return no("Invalid request.");
   const scope = companiesHolding(ctx.viewer, ["CEO", "MANAGEMENT", "AUDITOR"]);
   const where = {
-    ...(status.data === "OPEN" ? { status: "OPEN" as const } : status.data === "CLOSED" ? { status: { not: "OPEN" as const } } : {}),
-    OR: [{ subjectUserId: ctx.userId }, ...(scope === "all" ? [{}] : scope.length ? [{ legalEntityId: { in: scope } }] : [])],
+    ...(flagId.data ? { id: flagId.data } : status.data === "OPEN" ? { status: "OPEN" as const } : status.data === "CLOSED" ? { status: { not: "OPEN" as const } } : {}),
+    OR: [{ subjectUserId: ctx.userId }, ...(ctx.viewer.employeeId ? [{ subjectEmployeeId: ctx.viewer.employeeId }] : []), ...(scope === "all" ? [{}] : scope.length ? [{ legalEntityId: { in: scope } }] : [])],
   };
   const rows = await prisma.hrIntegrityFlag.findMany({ where, orderBy: { raisedAt: "desc" }, take: 300 });
   const emps = await prisma.employee.findMany({ where: { id: { in: rows.map((r) => r.subjectEmployeeId).filter((x): x is string => !!x) } }, select: { id: true, firstName: true, lastName: true } });
   return ok(
     rows
       .map((r) => {
-        const access = integrityAccess(ctx.viewer, { subjectUserId: r.subjectUserId, legalEntityId: r.legalEntityId });
+        const access = integrityAccess(ctx.viewer, { subjectUserId: r.subjectUserId, subjectEmployeeId: r.subjectEmployeeId, legalEntityId: r.legalEntityId });
         if (!access.canView) return null;
         const e = emps.find((x) => x.id === r.subjectEmployeeId);
         return {
@@ -95,9 +101,9 @@ export async function explainIntegrityFlag(input: z.input<typeof noteInput>): Pr
   const ctx = s.data;
   const p = noteInput.safeParse(input);
   if (!p.success) return no(p.error.issues[0]?.message ?? "Invalid request.");
-  const f = await prisma.hrIntegrityFlag.findUnique({ where: { id: p.data.flagId }, select: { id: true, subjectUserId: true, subjectNote: true } });
+  const f = await prisma.hrIntegrityFlag.findUnique({ where: { id: p.data.flagId }, select: { id: true, subjectUserId: true, subjectEmployeeId: true, legalEntityId: true, subjectNote: true } });
   if (!f) return no("Flag not found.");
-  if (f.subjectUserId !== ctx.userId) return no("Only the person concerned adds an explanation.");
+  if (!integrityAccess(ctx.viewer, f).isSubject) return no("Only the person concerned adds an explanation.");
   if (f.subjectNote) return no("You've already added your explanation.");
   try {
     await prisma.hrIntegrityFlag.update({ where: { id: f.id }, data: { subjectNote: p.data.note } });
@@ -118,9 +124,10 @@ export async function reviewIntegrityFlag(input: z.input<typeof reviewInput>): P
   const ctx = s.data;
   const p = reviewInput.safeParse(input);
   if (!p.success) return no(p.error.issues[0]?.message ?? "Invalid request.");
-  const f = await prisma.hrIntegrityFlag.findUnique({ where: { id: p.data.flagId }, select: { id: true, status: true, subjectUserId: true, legalEntityId: true, recordIds: true } });
+  const f = await prisma.hrIntegrityFlag.findUnique({ where: { id: p.data.flagId }, select: { id: true, kind: true, status: true, subjectUserId: true, subjectEmployeeId: true, legalEntityId: true, recordIds: true } });
   if (!f) return no("Flag not found.");
-  if (!integrityAccess(ctx.viewer, { subjectUserId: f.subjectUserId, legalEntityId: f.legalEntityId }).canReview) return no("Only management, other than the person concerned, reviews a flag.");
+  // A3: never the person concerned — by login or by employee record (an HR Head who also holds Management can't review a flag that would revise their own scorecard).
+  if (!integrityAccess(ctx.viewer, { subjectUserId: f.subjectUserId, subjectEmployeeId: f.subjectEmployeeId, legalEntityId: f.legalEntityId }).canReview) return no("Only management, other than the person concerned, reviews a flag.");
   const bad = checkReview({ status: f.status as FlagStatus, subjectUserId: f.subjectUserId }, { reviewerUserId: ctx.userId, outcome: p.data.outcome, note: p.data.note });
   if (bad) return no(bad);
   try {
@@ -129,7 +136,7 @@ export async function reviewIntegrityFlag(input: z.input<typeof reviewInput>): P
     let revised: string[] = [];
     // Only a confirmed finding may change a score — and only when the scorecard switch is on.
     if (p.data.outcome === "CONFIRMED" && (await isHrOpsFlagOn("scorecard"))) {
-      revised = await reviseForFlag({ id: f.id, recordIds: f.recordIds }, ctx.userId);
+      revised = await reviseForFlag({ id: f.id, kind: f.kind, recordIds: f.recordIds, subjectUserId: f.subjectUserId, subjectEmployeeId: f.subjectEmployeeId }, ctx.userId);
       for (const id of revised) await writeHrOpsAudit({ entityType: "HrScorecardSnapshot", entityId: id, action: "REVISED", actorId: ctx.userId, reason: `Integrity flag ${f.id} confirmed` });
     }
     if (f.subjectUserId) {

@@ -84,7 +84,9 @@ export type ExclusionKind =
   /** A dependency management confirmed (HrTaskExclusion — spec 3.2). */
   | "EXTERNAL_DEPENDENCY"
   /** The person's approved leave. */
-  | "LEAVE";
+  | "LEAVE"
+  /** A requisition on hold now (the DB moves its deadlines only on resume — D119). */
+  | "ON_HOLD";
 
 /** A stretch of time not attributable to the person, with who confirmed it. */
 export interface TimeExclusion {
@@ -107,6 +109,14 @@ export interface DeadlineFact {
   /** When it was done (server time); null = not done. */
   doneAt: Date | null;
   timeExclusions?: TimeExclusion[];
+  /**
+   * When this deadline's clock started (join day, raisedAt, KRA month end,
+   * assignedAt, clockStartAt). Excluded time before it never moves the
+   * deadline (D117). Null/undefined = no lower bound.
+   */
+  windowStart?: Date | null;
+  /** Not counted at all, and listed with the reason (e.g. the employee left before the review fell due — D116). */
+  omit?: { kind: "LEFT" | "AWAITING_CONFIRMATION"; reason: string } | null;
 }
 
 /** A yes/no outcome decided at a moment (offer accepted or declined; joined or failed to join). */
@@ -231,6 +241,16 @@ export function factsForCompany(f: ScorecardFacts, companyId: string): Scorecard
   const out: ScorecardFacts = {};
   for (const [k, v] of Object.entries(f) as [keyof ScorecardFacts, { companyId: string | null }[] | undefined][]) {
     if (v) (out as Record<string, unknown>)[k] = v.filter((x) => x.companyId === companyId || x.companyId === null);
+  }
+  return out;
+}
+
+/** Keep the facts of these companies (and those that apply to all) — a viewer who holds only some of the covered companies (A4). */
+export function factsForCompanies(f: ScorecardFacts, companyIds: readonly string[]): ScorecardFacts {
+  const keep = new Set(companyIds);
+  const out: ScorecardFacts = {};
+  for (const [k, v] of Object.entries(f) as [keyof ScorecardFacts, { companyId: string | null }[] | undefined][]) {
+    if (v) (out as Record<string, unknown>)[k] = v.filter((x) => x.companyId === null || keep.has(x.companyId));
   }
   return out;
 }
@@ -413,8 +433,8 @@ export const KPI_REGISTRY: KpiSpec[] = [
       { key: "a", label: "Offers accepted", kind: "RATIO", unit: "PCT" },
       { key: "b", label: "Accepted offers that joined", kind: "RATIO", unit: "PCT" },
     ],
-    sources: ["RecStageEvent (OFFER_ACCEPTED / exit OFFER_DECLINED)", "RecStageEvent (JOINED / exit FAILED_TO_JOIN)"],
-    fairness: "Each offer counts once, in the month it was decided; undecided offers are not counted.",
+    sources: ["RecStageEvent (OFFER_RELEASED, then OFFER_ACCEPTED or any exit)", "RecStageEvent (after OFFER_ACCEPTED: JOINED or any exit)"],
+    fairness: "Each offer counts once, in the month it was decided; undecided offers are not counted. (a) after an offer is released, any exit before acceptance counts as not accepted; (b) after acceptance, any exit before joining counts as failed to join (D120).",
   },
   {
     key: "bench_launch",
@@ -567,7 +587,7 @@ export interface RecordGroup {
 /** A record left out of a number, or time taken off its clock — always shown, with who confirmed it (spec 8.3). */
 export interface ExcludedItem {
   item: Ref;
-  kind: ExclusionKind | "NOT_YET_DUE" | "DISPUTE_UPHELD" | "AWAITING_REVIEW" | "RESTRICTED";
+  kind: ExclusionKind | "NOT_YET_DUE" | "DISPUTE_UPHELD" | "AWAITING_REVIEW" | "RESTRICTED" | "LEFT" | "AWAITING_CONFIRMATION" | "INTEGRITY_CONFIRMED";
   reason: string;
   /** The records that justify it (clock, exclusion, leave request, dispute). */
   by: Ref[];
@@ -646,9 +666,9 @@ export interface ScorecardResult {
   needsManagementReview: boolean;
   kpis: KpiResult[];
   /** Confirmed integrity findings that changed a record's outcome (spec 9: only confirmed ones may). */
-  integrityApplied: { flagId: string; recordId: string }[];
+  integrityApplied: { flagId: string; recordId: string; kpiKey?: KpiKey }[];
   /** Upheld disputes that took a record out (spec 8.3). */
-  disputesApplied: { disputeId: string; recordId: string }[];
+  disputesApplied: { disputeId: string; recordId: string; kpiKey?: KpiKey }[];
   usePolicy: string;
 }
 
@@ -660,6 +680,8 @@ export interface IntegrityInput {
   id: string;
   status: "OPEN" | "EXPLAINED" | "CORRECTED" | "CONFIRMED";
   recordIds: string[];
+  /** The flag kind decides which KPIs it may touch (FLAG_KPI_SCOPE, D118). Missing (old stored inputs) = every KPI. */
+  kind?: string;
 }
 
 export interface DisputeInput {
@@ -668,7 +690,48 @@ export interface DisputeInput {
   status: "OPEN" | "UPHELD" | "REJECTED";
   reason: string;
   decidedBy: string | null;
+  /** The KPI the dispute was raised under: it takes the record out of that KPI only (D118). Missing (old stored inputs) = every KPI. */
+  kpiKey?: string;
 }
+
+/**
+ * Which KPIs a CONFIRMED integrity flag of each kind may change (D118). A
+ * flag changes a record only where the finding says something about that
+ * record's outcome:
+ *  • BULK_UPDATE — the records changed in the burst may be faked completions: any KPI.
+ *  • UNDECLARED_LINK — the acted records are hiring steps (stage events): offer conversion only.
+ *  • the rest are conduct or process patterns (a refused edit changed nothing; a
+ *    stalled requisition, a duplicate or re-opened task, an EOD mismatch are
+ *    not falsified outcomes) and feed no KPI — they are reviewed, not scored.
+ * Unknown kinds touch nothing.
+ */
+export const FLAG_KPI_SCOPE: Record<string, readonly KpiKey[] | "ALL"> = {
+  BULK_UPDATE: "ALL",
+  UNDECLARED_LINK: ["offer_conversion"],
+  CLOSED_RECORD_EDIT_ATTEMPT: [],
+  DUPLICATE_TASK: [],
+  REPEATED_EXTENSIONS: [],
+  REPEATED_REOPEN: [],
+  RECRUITMENT_NO_PROGRESS: [],
+  EOD_MISMATCH: [],
+};
+
+/** Does a flag of this kind apply to this KPI? (missing kind = legacy stored input: yes.) */
+export function flagAppliesTo(kind: string | undefined, kpi: KpiKey): boolean {
+  if (kind === undefined) return true;
+  const scope = FLAG_KPI_SCOPE[kind];
+  return scope === "ALL" || (!!scope && scope.includes(kpi));
+}
+
+/** Can a confirmed flag of this kind change any KPI at all? (Kinds scoped to none never revise a scorecard.) */
+export function flagScoresAnything(kind: string | undefined): boolean {
+  if (kind === undefined) return true;
+  const scope = FLAG_KPI_SCOPE[kind];
+  return scope === "ALL" || (!!scope && scope.length > 0);
+}
+
+/** "<rowId>@<what>" → rowId (same rule as server/scorecard-data.ts). */
+const rowOf = (id: string) => id.split("@")[0];
 
 export interface ScoreOptions {
   asOf: Date;
@@ -684,18 +747,25 @@ export interface ScoreOptions {
 interface Ctx {
   period: Period;
   asOf: Date;
-  confirmed: Map<string, string>;
-  upheld: Map<string, DisputeInput>;
-  integrityApplied: { flagId: string; recordId: string }[];
-  disputesApplied: { disputeId: string; recordId: string }[];
+  /** The KPI being scored (null for the discipline indicators). Disputes and flags match on KPI + record (D118). */
+  kpi: KpiKey | null;
+  flags: IntegrityInput[];
+  disputes: DisputeInput[];
+  integrityApplied: { flagId: string; recordId: string; kpiKey?: KpiKey }[];
+  disputesApplied: { disputeId: string; recordId: string; kpiKey?: KpiKey }[];
 }
 
 const MIN = 60_000;
 
-/** Merge stretches of time, clip them to end at `until`, and return the total minutes (overlaps count once). */
-export function excludedMinutes(ex: Pick<TimeExclusion, "start" | "end">[], until: Date): number {
+/**
+ * Merge stretches of time, clip them to the window [`since`, `until`], and
+ * return the total minutes (overlaps count once). Time before the deadline's
+ * own clock started never counts (D117).
+ */
+export function excludedMinutes(ex: Pick<TimeExclusion, "start" | "end">[], until: Date, since?: Date | null): number {
+  const lo = since ? since.getTime() : -Infinity;
   const spans = ex
-    .map((e) => [e.start.getTime(), Math.min((e.end ?? until).getTime(), until.getTime())] as [number, number])
+    .map((e) => [Math.max(e.start.getTime(), lo), Math.min((e.end ?? until).getTime(), until.getTime())] as [number, number])
     .filter(([a, b]) => b > a)
     .sort((x, y) => x[0] - y[0]);
   let total = 0;
@@ -729,11 +799,11 @@ export interface JudgedDeadline {
  * taken off it. The deadline moves only as far as excluded time was needed.
  * Not done and still inside the moved deadline → not yet due.
  */
-export function judgeDeadline(f: Pick<DeadlineFact, "dueAt" | "doneAt" | "timeExclusions">, asOf: Date): JudgedDeadline {
+export function judgeDeadline(f: Pick<DeadlineFact, "dueAt" | "doneAt" | "timeExclusions" | "windowStart">, asOf: Date): JudgedDeadline {
   const end = f.doneAt && f.doneAt <= asOf ? f.doneAt : asOf;
   const done = !!f.doneAt && f.doneAt <= asOf;
   const late = Math.max(0, Math.floor((end.getTime() - f.dueAt.getTime()) / MIN));
-  const ex = excludedMinutes(f.timeExclusions ?? [], end);
+  const ex = excludedMinutes(f.timeExclusions ?? [], end, f.windowStart);
   const used = Math.min(ex, late);
   const attributable = late - used;
   const effectiveDueAt = new Date(f.dueAt.getTime() + used * MIN);
@@ -750,26 +820,45 @@ interface Tally {
 
 const emptyTally = (): Tally => ({ met: [], missed: [], pending: [], excluded: [] });
 
-/** Left out by an upheld dispute? Records it and returns true. */
+/**
+ * Left out by an upheld dispute? A dispute names one fact id under one KPI, so
+ * it never moves another KPI's fact that comes from the same row (D118).
+ */
 function disputed(ref: Ref, ctx: Ctx, t: Tally): boolean {
-  const d = ctx.upheld.get(ref.id);
+  const d = ctx.disputes.find((x) => x.recordId === ref.id && (x.kpiKey === undefined || x.kpiKey === ctx.kpi));
   if (!d) return false;
   t.excluded.push({ item: ref, kind: "DISPUTE_UPHELD", reason: `Dispute upheld: ${d.reason}`, by: [{ type: "HrScoreDispute", id: d.id }], confirmedBy: d.decidedBy ? [d.decidedBy] : [], minutes: null, stillCounted: false });
-  ctx.disputesApplied.push({ disputeId: d.id, recordId: ref.id });
+  ctx.disputesApplied.push({ disputeId: d.id, recordId: ref.id, ...(ctx.kpi ? { kpiKey: ctx.kpi } : {}) });
   return true;
 }
 
-/** A met record with a CONFIRMED integrity finding counts as not met. */
-function confirmFinding(ref: Ref, ctx: Ctx): boolean {
-  const flagId = ctx.confirmed.get(ref.id);
-  if (!flagId) return false;
-  ctx.integrityApplied.push({ flagId, recordId: ref.id });
-  return true;
+/**
+ * The CONFIRMED flag (if any) that turns this met record into a miss: the flag
+ * names the fact or its row, and its kind applies to this KPI (D118).
+ */
+function confirmFinding(ref: Ref, ctx: Ctx): string | null {
+  if (!ctx.kpi) return null;
+  const row = rowOf(ref.id);
+  const fl = ctx.flags.find((x) => flagAppliesTo(x.kind, ctx.kpi!) && x.recordIds.some((r) => r === ref.id || r === row));
+  if (!fl) return null;
+  ctx.integrityApplied.push({ flagId: fl.id, recordId: ref.id, kpiKey: ctx.kpi });
+  return fl.id;
 }
 
 function place(ref: Ref, met: boolean, ctx: Ctx, t: Tally) {
-  if (met && confirmFinding(ref, ctx)) t.missed.push({ ...ref, label: `${ref.label ?? ref.id} (confirmed integrity finding)` });
-  else (met ? t.met : t.missed).push(ref);
+  const flagId = met ? confirmFinding(ref, ctx) : null;
+  if (flagId) {
+    t.missed.push({ ...ref, label: `${ref.label ?? ref.id} (confirmed integrity finding)` });
+    // Linked to the flag so the person scored can open it (A3).
+    t.excluded.push({ item: ref, kind: "INTEGRITY_CONFIRMED", reason: "Counted as not met: a confirmed integrity finding", by: [{ type: "HrIntegrityFlag", id: flagId }], confirmedBy: [], minutes: null, stillCounted: true });
+  } else (met ? t.met : t.missed).push(ref);
+}
+
+/** Left out by the loader (D116, D121)? Listed when it falls in the period, never counted. */
+function omitted(f: DeadlineFact, ctx: Ctx, t: Tally): boolean {
+  if (!f.omit) return false;
+  if (inPeriod(f.dueAt, ctx.period)) t.excluded.push({ item: f.ref, kind: f.omit.kind, reason: f.omit.reason, by: [], confirmedBy: [], minutes: null, stillCounted: false });
+  return true;
 }
 
 /**
@@ -781,6 +870,7 @@ function place(ref: Ref, met: boolean, ctx: Ctx, t: Tally) {
 function tallyDeadlines(facts: DeadlineFact[], ctx: Ctx, mode: "ON_TIME" | "BY_PERIOD_END" = "ON_TIME", extra?: (f: DeadlineFact) => boolean): Tally {
   const t = emptyTally();
   for (const f of facts) {
+    if (omitted(f, ctx, t)) continue;
     if (mode === "BY_PERIOD_END") {
       if (!inPeriod(f.dueAt, ctx.period)) continue;
       if (disputed(f.ref, ctx, t)) continue;
@@ -1113,14 +1203,14 @@ export function ratingFor(score: number, def: ScorecardDefinition): Rating {
 export function scoreScorecard(facts: ScorecardFacts, periodKey: string, def: ScorecardDefinition, opts: ScoreOptions): ScorecardResult {
   const bad = checkDefinition(def);
   if (bad) throw new Error(`Scorecard definition v${def.version} is invalid: ${bad}`);
-  const confirmed = new Map<string, string>();
-  for (const fl of opts.integrityFlags ?? []) if (fl.status === "CONFIRMED") for (const r of fl.recordIds) if (!confirmed.has(r)) confirmed.set(r, fl.id);
-  const upheld = new Map<string, DisputeInput>();
-  for (const d of opts.disputes ?? []) if (d.status === "UPHELD") upheld.set(d.recordId, d);
-  const ctx: Ctx = { period: monthPeriod(periodKey), asOf: opts.asOf, confirmed, upheld, integrityApplied: [], disputesApplied: [] };
+  // Sorted by id, so the same inputs in any order give the same result (D123).
+  const flags = (opts.integrityFlags ?? []).filter((fl) => fl.status === "CONFIRMED").sort((a, b) => a.id.localeCompare(b.id));
+  const disputes = (opts.disputes ?? []).filter((d) => d.status === "UPHELD").sort((a, b) => a.id.localeCompare(b.id));
+  const ctx: Ctx = { period: monthPeriod(periodKey), asOf: opts.asOf, kpi: null, flags, disputes, integrityApplied: [], disputesApplied: [] };
 
   const kpis: KpiResult[] = KPI_REGISTRY.map((spec) => {
     const cfg = def.kpis[spec.key];
+    ctx.kpi = spec.key;
     const raws = FORMULAS[spec.key](facts, ctx, cfg);
     const parts = spec.parts.map((ps) => scorePart(ps, cfg.parts[ps.key], raws.find((r) => r.key === ps.key)!, cfg.points, def));
     const measured = parts.filter((p) => p.fraction !== null);
@@ -1285,7 +1375,7 @@ function pctIndicator(key: IndicatorKey, met: Ref[], missed: Ref[], cfg: Indicat
 
 /** The five discipline indicators for a month. Zero points; they drive exceptions, not the score. */
 export function disciplineIndicators(f: DisciplineFacts, periodKey: string, asOf: Date, cfg: Record<IndicatorKey, IndicatorConfig> = INDICATOR_DEFAULTS): IndicatorResult[] {
-  const ctx: Ctx = { period: monthPeriod(periodKey), asOf, confirmed: new Map(), upheld: new Map(), integrityApplied: [], disputesApplied: [] };
+  const ctx: Ctx = { period: monthPeriod(periodKey), asOf, kpi: null, flags: [], disputes: [], integrityApplied: [], disputesApplied: [] };
   const tasks = tallyDeadlines(f.tasks ?? [], ctx);
   const eod = tallyDeadlines(f.eod ?? [], ctx);
   const checklistIn = (f.checklist ?? []).filter((c) => c.periodEndsAt > ctx.period.start && c.periodEndsAt <= ctx.period.end && c.periodEndsAt <= asOf);

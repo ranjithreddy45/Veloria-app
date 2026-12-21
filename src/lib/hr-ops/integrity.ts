@@ -549,9 +549,43 @@ export function checkReview(flag: { status: FlagStatus; subjectUserId: string | 
   return null;
 }
 
-/** The scorecard's view of reviewed flags: it applies CONFIRMED ones only. */
-export function toScorecardIntegrity(flags: { id: string; status: FlagStatus; recordIds: string[] }[]): IntegrityInput[] {
-  return flags.map((f) => ({ id: f.id, status: f.status, recordIds: f.recordIds }));
+/** The scorecard's view of reviewed flags: it applies CONFIRMED ones only, each within its kind's KPIs (FLAG_KPI_SCOPE). Sorted by id (D123). */
+export function toScorecardIntegrity(flags: { id: string; status: FlagStatus; recordIds: string[]; kind?: string }[]): IntegrityInput[] {
+  return [...flags].sort((a, b) => a.id.localeCompare(b.id)).map((f) => ({ id: f.id, status: f.status, recordIds: f.recordIds, ...(f.kind ? { kind: f.kind } : {}) }));
+}
+
+/** Only flags about the person scored count in their scorecard (D118): matched by user or employee id. */
+export function flagsAboutSubject<T extends { subjectUserId: string | null; subjectEmployeeId: string | null }>(flags: T[], subject: { userId: string | null; employeeId: string }): T[] {
+  return flags.filter((f) => (f.subjectUserId != null && f.subjectUserId === subject.userId) || (f.subjectEmployeeId != null && f.subjectEmployeeId === subject.employeeId));
+}
+
+/**
+ * D122: the fast scan looks back a fixed window, so as a burst's oldest events
+ * drop out the "same" burst would be re-found with a new first event (a new
+ * key). A BULK_UPDATE flag that shares any change event with an existing
+ * BULK_UPDATE flag for the same person is the same burst and is dropped.
+ */
+export function dropRepeatedBursts(found: IntegrityFlag[], existing: { subjectUserId: string | null; evidence: Ref[]; recordIds: string[] }[]): IntegrityFlag[] {
+  const eventKeys = (evidence: Ref[], recordIds: string[]) => {
+    const records = new Set(recordIds);
+    return evidence.filter((r) => !records.has(r.id)).map((r) => `${r.type}:${r.id}`);
+  };
+  const seen = new Map<string, Set<string>>();
+  for (const e of existing) {
+    if (!e.subjectUserId) continue;
+    const set = seen.get(e.subjectUserId) ?? new Set<string>();
+    for (const k of eventKeys(e.evidence, e.recordIds)) set.add(k);
+    seen.set(e.subjectUserId, set);
+  }
+  return found.filter((f) => {
+    if (f.kind !== "BULK_UPDATE" || !f.subjectUserId) return true;
+    const mine = eventKeys(f.evidence, f.recordIds);
+    const set = seen.get(f.subjectUserId) ?? new Set<string>();
+    if (mine.some((k) => set.has(k))) return false;
+    for (const k of mine) set.add(k);
+    seen.set(f.subjectUserId, set);
+    return true;
+  });
 }
 
 /** Run every detector over one scan's facts. */

@@ -126,6 +126,23 @@ describe("facts for the scorecard", () => {
     const rows = REVIEW_MILESTONES.map((d) => ({ ref: ref("HrHireReview", `r${d}`), employeeId: "e1", companyId: "co", milestoneDay: d, dueAt: ist("2026-12-10T23:59:00"), submittedAt: null }));
     expect(kpi10Facts(rows).map((f) => f.ref.id)).toEqual(["r30", "r60", "r90"]);
   });
+  it("review D1 (D116): a review due on or after the leaving day, or for a deleted record, is left out as 'Left before day N'", () => {
+    const due = ist("2026-12-10T23:59:00");
+    const row = (id: string, extra: object) => ({ ref: ref("HrHireReview", id), employeeId: id, companyId: "co", milestoneDay: 60, dueAt: due, submittedAt: null, ...extra });
+    const facts = kpi10Facts([
+      row("stayed", {}),
+      row("left-before", { employeeExitAt: ist("2026-12-01T18:00:00") }),
+      row("left-on-day", { employeeExitAt: due }),
+      row("left-after", { employeeExitAt: ist("2026-12-20T18:00:00") }),
+      row("deleted", { employeeDeleted: true }),
+    ]);
+    expect(facts.filter((f) => f.omit).map((f) => f.ref.id)).toEqual(["left-before", "left-on-day", "deleted"]);
+    expect(facts[1].omit).toEqual({ kind: "LEFT", reason: "Left before day 60" });
+    const res = scoreScorecard({ probationReviews: facts, inductions: [] }, "2026-12", DEFAULT_SCORECARD, { asOf: ist("2027-01-01T06:00:00") });
+    const part = res.kpis.find((k) => k.key === "onboarding_reviews")!.parts[0];
+    expect(part.denominator).toBe(2); // "stayed" and "left-after": both still owed, both missed
+    expect(part.excluded.filter((e) => e.kind === "LEFT").map((e) => e.item.id)).toEqual(["left-before", "left-on-day", "deleted"]);
+  });
   it("KPI 2: a rating counts only once submitted; leaving before day 90 is recorded", () => {
     const joined = ist("2026-09-12T10:00:00");
     const f = day90Fact({ employee: ref("Employee", "e1"), companyId: "co", joinedAt: joined, exitAt: null, review90: { ref: ref("HrHireReview", "r90"), overall: "MEETS", submittedAt: ist("2026-12-11T10:00:00") } });

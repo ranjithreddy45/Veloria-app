@@ -12045,6 +12045,11 @@ model HrExitDetail {
   correctedAt    DateTime?
   correctionNote String?   @db.Text
   createdAt      DateTime  @default(now())
+  /// D121: INVOLUNTARY recorded by the HR Head → counts as voluntary until management confirms it.
+  needsConfirmation Boolean   @default(false)
+  confirmedById     String?
+  /// Server-set (DB guard).
+  confirmedAt       DateTime?
 
   @@index([employeeId])
 }
@@ -12066,6 +12071,11 @@ model HrStatutoryFiling {
   note          String?   @db.Text
   createdById   String
   createdAt     DateTime  @default(now())
+  /// D121: a due date the HR Head typed (no statutory rule) → counts only once management confirms it.
+  needsConfirmation Boolean   @default(false)
+  confirmedById     String?
+  /// Server-set (DB guard).
+  confirmedAt       DateTime?
 
   @@unique([legalEntityId, kind, periodKey])
   @@index([dueDate])
@@ -12117,6 +12127,11 @@ model HrGrievance {
   outcomeNote        String?         @db.Text
   recordedById       String
   createdAt          DateTime        @default(now())
+  /// D121: recorded by the HR Head with a value they are scored on → counts only once management confirms it.
+  needsConfirmation  Boolean         @default(false)
+  confirmedById      String?
+  /// Server-set (DB guard).
+  confirmedAt        DateTime?
 
   @@index([legalEntityId, type, raisedAt])
 }

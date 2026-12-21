@@ -21,6 +21,7 @@ import {
   INDICATOR_DEFAULTS,
   KPI_KEYS,
   SCORE_USE_POLICY,
+  factsForCompanies,
   isShadowPeriod,
   periodLabel,
   previousMonthKey,
@@ -30,10 +31,11 @@ import {
   type KpiKey,
   type ScorecardDefinition,
   type ScorecardResult,
+  scoreScorecard,
 } from "@/lib/hr-ops/scorecard";
-import { isPeriodKey, readStoredInputs } from "@/lib/hr-ops/scorecard-io";
+import { factIds, isPeriodKey, readStoredInputs, type StoredInputs } from "@/lib/hr-ops/scorecard-io";
 import { istDayKey } from "@/lib/hr-ops/calendar";
-import { explainFailure, getHrOpsContext, isHrOpsFlagOn, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
+import { explainFailure, getHrOpsContext, isHrOpsFlagOn, logConfidentialView, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
 import { notifyNow, type Message } from "@/lib/hr-ops/server/engine-runner";
 import { holdersFor, liveGrants } from "@/lib/hr-ops/server/recruitment";
 import { scorecardSubject, scorecardSubjects, type ScorecardSubject } from "@/lib/hr-ops/server/scorecard-data";
@@ -57,8 +59,22 @@ const refresh = () => {
   revalidatePath("/hr-ops/scorecard/settings");
 };
 
-const accessFor = (ctx: HrOpsContext, s: Pick<ScorecardSubject, "employeeId" | "userId" | "legalEntityId">) =>
-  scorecardAccess(ctx.viewer, { subjectEmployeeId: s.employeeId, subjectUserId: s.userId, legalEntityId: s.legalEntityId });
+/** A4: covered companies come from the subject (live) or the snapshot's stored inputs. */
+const accessFor = (ctx: HrOpsContext, s: Pick<ScorecardSubject, "employeeId" | "userId" | "legalEntityId"> & { companies?: string[] }) =>
+  scorecardAccess(ctx.viewer, { subjectEmployeeId: s.employeeId, subjectUserId: s.userId, legalEntityId: s.legalEntityId, companies: s.companies });
+
+/**
+ * A4: a viewer who holds only some of the covered companies sees the scorecard
+ * of those companies only — scored from the same inputs restricted to them —
+ * and their companies' breakdown. Indicators (the person's own operating
+ * discipline across companies) are not shown to them.
+ */
+function limitToViewer(a: ScorecardAccess, inputs: StoredInputs, periodKey: string, def: ScorecardDefinition, result: ScorecardResult, byCompany: ScorecardResult[], indicators: IndicatorResult[]) {
+  if (a.companies === "all") return { result, byCompany, indicators, limitedTo: null as string[] | null, facts: inputs.facts };
+  const facts = factsForCompanies(inputs.facts, a.companies);
+  const limited = scoreScorecard(facts, periodKey, def, { asOf: new Date(inputs.asOf), shadow: inputs.shadow, integrityFlags: inputs.integrityFlags, disputes: inputs.disputes, companyId: a.companies.length === 1 ? a.companies[0] : null });
+  return { result: limited, byCompany: byCompany.filter((r) => r.companyId && (a.companies as string[]).includes(r.companyId)), indicators: [] as IndicatorResult[], limitedTo: a.companies, facts };
+}
 
 /** Hide what a shadow month's rating would be from anyone who may not see it (spec 8.3). */
 function forViewer(r: ScorecardResult, a: ScorecardAccess): ScorecardResult {
@@ -69,7 +85,8 @@ function forViewer(r: ScorecardResult, a: ScorecardAccess): ScorecardResult {
 // Who and which months
 // ------------------------------------------------------------
 export interface ScorecardIndex {
-  subjects: { employeeId: string; name: string; isMe: boolean }[];
+  /** canSnapshot: management for this person's scorecard (A8: the button shows exactly when the server allows it). */
+  subjects: { employeeId: string; name: string; isMe: boolean; canSnapshot: boolean }[];
   months: { periodKey: string; label: string; stored: boolean; shadow: boolean }[];
   currentPeriod: string;
   usePolicy: string;
@@ -90,7 +107,7 @@ export async function getScorecardIndex(employeeId?: string): Promise<Result<Sco
   const months = [currentPeriod];
   while (months.length < 13) months.push(previousMonthKey(months[months.length - 1]));
   return ok({
-    subjects: visible.map((x) => ({ employeeId: x.employeeId, name: x.name, isMe: x.userId === ctx.userId })).sort((a, b) => Number(b.isMe) - Number(a.isMe)),
+    subjects: visible.map((x) => ({ employeeId: x.employeeId, name: x.name, isMe: x.userId === ctx.userId, canSnapshot: accessFor(ctx, x).isManagement })).sort((a, b) => Number(b.isMe) - Number(a.isMe)),
     months: Array.from(new Set([...months, ...keys])).sort().reverse().map((k) => ({ periodKey: k, label: periodLabel(k), stored: keys.has(k), shadow: isShadowPeriod(k, firstLive) })),
     currentPeriod,
     usePolicy: SCORE_USE_POLICY,
@@ -129,6 +146,8 @@ export interface ScorecardView {
   disputes: DisputeView[];
   access: ScorecardAccess;
   usePolicy: string;
+  /** A4: only these companies are shown (null = everything the scorecard covers). */
+  limitedTo: string[] | null;
 }
 
 const viewInput = z.object({ employeeId: z.string().min(1), periodKey: z.string().refine(isPeriodKey, "Pick a month."), snapshotId: z.string().optional() });
@@ -147,15 +166,23 @@ export async function getScorecard(input: z.input<typeof viewInput>): Promise<Re
   const snap = p.data.snapshotId
     ? await prisma.hrScorecardSnapshot.findFirst({ where: { id: p.data.snapshotId, subjectEmployeeId: subject.employeeId, periodKey: p.data.periodKey }, include: { version: true } })
     : await latestSnapshot(subject.employeeId, p.data.periodKey);
-  const base = { subject: { employeeId: subject.employeeId, name: subject.name, companies: subject.companies }, periodKey: p.data.periodKey, label: periodLabel(p.data.periodKey), access, usePolicy: SCORE_USE_POLICY };
+  const visibleCompanies = access.companies === "all" ? subject.companies : access.companies;
+  const base = { subject: { employeeId: subject.employeeId, name: subject.name, companies: visibleCompanies }, periodKey: p.data.periodKey, label: periodLabel(p.data.periodKey), access, usePolicy: SCORE_USE_POLICY };
 
   if (!snap) {
     const current = istDayKey(new Date()).slice(0, 7);
     if (p.data.periodKey !== current) return ok(null); // a past month without a snapshot: none taken yet
     const live = await scoreFromSources(subject, p.data.periodKey, new Date());
-    return ok({ ...base, mode: "LIVE", snapshot: null, result: forViewer(live.overall, access), byCompany: live.byCompany.map((r) => forViewer(r, access)), indicators: live.indicators, disputes: [] });
+    const v = limitToViewer(access, live.inputs, p.data.periodKey, live.version.definition, live.overall, live.byCompany, live.indicators);
+    // S-2 / spec 2.1: a view of a scorecard is logged (ids only).
+    await logConfidentialView(ctx.userId, "HrScorecard", [`${subject.employeeId}@${p.data.periodKey}`], "live");
+    return ok({ ...base, mode: "LIVE", snapshot: null, result: forViewer(v.result, access), byCompany: v.byCompany.map((r) => forViewer(r, access)), indicators: v.indicators, disputes: [], limitedTo: v.limitedTo });
   }
 
+  const stored = readStoredInputs(snap.inputs);
+  const v = limitToViewer(access, stored, snap.periodKey, snap.version.definition as unknown as ScorecardDefinition, snap.result as unknown as ScorecardResult, (snap.breakdown as unknown as ScorecardResult[]) ?? [], (snap.indicators as unknown as IndicatorResult[]) ?? []);
+  const shownIds = factIds(v.facts);
+  await logConfidentialView(ctx.userId, "HrScorecardSnapshot", [snap.id]);
   const [revisions, disputes] = await Promise.all([
     prisma.hrScorecardSnapshot.findMany({ where: { subjectEmployeeId: subject.employeeId, periodKey: p.data.periodKey }, select: { id: true, revision: true, revisionReason: true, createdAt: true }, orderBy: { revision: "asc" } }),
     prisma.hrScoreDispute.findMany({ where: { snapshot: { subjectEmployeeId: subject.employeeId, periodKey: p.data.periodKey } }, orderBy: { raisedAt: "asc" } }),
@@ -164,10 +191,11 @@ export async function getScorecard(input: z.input<typeof viewInput>): Promise<Re
     ...base,
     mode: "STORED",
     snapshot: { id: snap.id, revision: snap.revision, revisions: revisions.map((r) => ({ id: r.id, revision: r.revision, reason: r.revisionReason, createdAt: r.createdAt.toISOString() })), createdAt: snap.createdAt.toISOString(), versionNumber: snap.version.version },
-    result: forViewer(snap.result as unknown as ScorecardResult, access),
-    byCompany: ((snap.breakdown as unknown as ScorecardResult[]) ?? []).map((r) => forViewer(r, access)),
-    indicators: (snap.indicators as unknown as IndicatorResult[]) ?? [],
-    disputes: disputes.map((d) => ({
+    result: forViewer(v.result, access),
+    byCompany: v.byCompany.map((r) => forViewer(r, access)),
+    indicators: v.indicators,
+    limitedTo: v.limitedTo,
+    disputes: disputes.filter((d) => v.limitedTo === null || !d.recordId || shownIds.has(d.recordId)).map((d) => ({
       id: d.id, kind: d.kind as "DISPUTE" | "EXPLANATION", kpiKey: d.kpiKey, recordType: d.recordType, recordId: d.recordId, reason: d.reason, status: d.status,
       raisedAt: d.raisedAt.toISOString(), raisedByMe: d.raisedById === ctx.userId, decidedAt: d.decidedAt?.toISOString() ?? null, decisionNote: d.decisionNote, resultSnapshotId: d.resultSnapshotId,
     })),
@@ -199,10 +227,9 @@ export async function raiseScoreDispute(input: z.input<typeof disputeInput>): Pr
   if (!access.isSubject) return no("Only the person scored can dispute or explain their scorecard.");
   if (p.data.kind === "DISPUTE") {
     if (!p.data.recordId) return no("Pick the record you dispute.");
-    // The record must be one this month's numbers counted.
-    const facts = JSON.stringify(readStoredInputs(snap.inputs).facts);
-    if (!facts.includes(`"id":${JSON.stringify(p.data.recordId)}`)) return no("That record isn't part of this month's scorecard.");
-    const open = await prisma.hrScoreDispute.findFirst({ where: { recordId: p.data.recordId, status: { in: ["OPEN", "UPHELD"] }, snapshot: { subjectEmployeeId: snap.subjectEmployeeId, periodKey: snap.periodKey } }, select: { id: true } });
+    // The record must be one this month's numbers counted (its own fact id — D118).
+    if (!factIds(readStoredInputs(snap.inputs).facts).has(p.data.recordId)) return no("That record isn't part of this month's scorecard.");
+    const open = await prisma.hrScoreDispute.findFirst({ where: { recordId: p.data.recordId, kpiKey: p.data.kpiKey, status: { in: ["OPEN", "UPHELD"] }, snapshot: { subjectEmployeeId: snap.subjectEmployeeId, periodKey: snap.periodKey } }, select: { id: true } });
     if (open) return no("This record already has a dispute open or upheld.");
   }
   try {
@@ -234,9 +261,9 @@ export async function decideScoreDispute(input: z.input<typeof decideInput>): Pr
   const ctx = s.data;
   const p = decideInput.safeParse(input);
   if (!p.success) return no(p.error.issues[0]?.message ?? "Invalid request.");
-  const d = await prisma.hrScoreDispute.findUnique({ where: { id: p.data.disputeId }, include: { snapshot: { select: { subjectEmployeeId: true, subjectUserId: true, legalEntityId: true, periodKey: true } } } });
+  const d = await prisma.hrScoreDispute.findUnique({ where: { id: p.data.disputeId }, include: { snapshot: { select: { subjectEmployeeId: true, subjectUserId: true, legalEntityId: true, periodKey: true, inputs: true } } } });
   if (!d) return no("Dispute not found.");
-  const access = accessFor(ctx, { employeeId: d.snapshot.subjectEmployeeId, userId: d.snapshot.subjectUserId ?? "", legalEntityId: d.snapshot.legalEntityId });
+  const access = accessFor(ctx, { employeeId: d.snapshot.subjectEmployeeId, userId: d.snapshot.subjectUserId ?? "", legalEntityId: d.snapshot.legalEntityId, companies: readStoredInputs(d.snapshot.inputs).companies });
   if (!access.isManagement || d.raisedById === ctx.userId) return no("Only management, other than the person scored, decides a dispute.");
   if (d.kind !== "DISPUTE" || d.status !== "OPEN") return no("This dispute was already decided.");
   try {
@@ -269,10 +296,12 @@ export async function recalculateScorecard(snapshotId: string): Promise<Result<{
   if (!s.success) return s;
   const ctx = s.data;
   if (!z.string().min(1).safeParse(snapshotId).success) return no("Invalid request.");
-  const snap = await prisma.hrScorecardSnapshot.findUnique({ where: { id: snapshotId }, select: { subjectEmployeeId: true, subjectUserId: true, legalEntityId: true } });
+  const snap = await prisma.hrScorecardSnapshot.findUnique({ where: { id: snapshotId }, select: { subjectEmployeeId: true, subjectUserId: true, legalEntityId: true, inputs: true } });
   if (!snap) return no("Scorecard not found.");
-  const access = accessFor(ctx, { employeeId: snap.subjectEmployeeId, userId: snap.subjectUserId ?? "", legalEntityId: snap.legalEntityId });
+  const access = accessFor(ctx, { employeeId: snap.subjectEmployeeId, userId: snap.subjectUserId ?? "", legalEntityId: snap.legalEntityId, companies: readStoredInputs(snap.inputs).companies });
   if (!access.canView) return no("You can't see this scorecard.");
+  // The comparison lists every company's differences: only for viewers who see them all (A4).
+  if (access.companies !== "all") return no("Recalculating compares every company this scorecard covers; ask management for the companies you don't hold.");
   const r = await recalculateAndCompare(snapshotId);
   if (!r) return no("Scorecard not found.");
   await writeHrOpsAudit({ entityType: "HrScorecardSnapshot", entityId: snapshotId, action: "RECALCULATED", newValue: { storedDifferences: r.stored.length, sourceDifferences: r.sources.length }, actorId: ctx.userId });
@@ -315,8 +344,20 @@ export interface ScorecardSettings {
   usePolicy: string;
 }
 
+/**
+ * Settings are readable (and saved) by management while the scorecard switch
+ * is still off, so they can be reviewed before it is switched on (A8). The
+ * scorecard itself stays behind the switch.
+ */
+async function startSettings(): Promise<Result<HrOpsContext>> {
+  const ctx = await getHrOpsContext();
+  if (!ctx) return no("Not signed in.");
+  await ensureHrOpsGuards(prisma);
+  return ok(ctx);
+}
+
 export async function getScorecardSettings(): Promise<Result<ScorecardSettings>> {
-  const s = await start();
+  const s = await startSettings();
   if (!s.success) return s;
   if (!canAdministerHrOps(s.data.viewer)) return no("Only management can see the scorecard settings.");
   const [versions, firstLivePeriod, snapshotDay, indicators, integrity, qohMinSample] = await Promise.all([listVersions(), loadFirstLivePeriod(), loadSnapshotDay(), loadIndicatorConfig(), loadIntegritySettings(), loadQohMinSample()]);
@@ -337,7 +378,7 @@ const versionInput = z.object({
 
 /** A new scorecard version (points and targets). Applies from a month onwards; earlier snapshots keep theirs. */
 export async function saveScorecardVersion(input: z.input<typeof versionInput>): Promise<Result<{ version: number }>> {
-  const s = await start();
+  const s = await startSettings();
   if (!s.success) return s;
   const ctx = s.data;
   if (!canAdministerHrOps(ctx.viewer)) return no("Only management can change the scorecard.");
@@ -365,7 +406,7 @@ const settingsInput = z.object({
 
 /** Shadow/live, snapshot day, indicator attention levels, integrity thresholds, quality-of-hire sample. Each change audited, its setting row versioned. */
 export async function saveScorecardSettings(input: z.input<typeof settingsInput>): Promise<Result<true>> {
-  const s = await start();
+  const s = await startSettings();
   if (!s.success) return s;
   const ctx = s.data;
   if (!canAdministerHrOps(ctx.viewer)) return no("Only management can change the scorecard settings.");
