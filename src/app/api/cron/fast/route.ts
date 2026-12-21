@@ -17,7 +17,8 @@ import { retryDueNewLeadWhatsApps } from "@/lib/crm/new-lead-whatsapp";
 import { backfillLeadAreas } from "@/lib/crm/area-backfill";
 import { drainMetaLeadJobs } from "@/lib/meta/queue";
 import { maybeRunMetaBackfill } from "@/lib/meta/schedule";
-import { claimCronLease, releaseCronLease } from "@/lib/cron/lease";
+import { claimCronLease, releaseCronLease, withCronLease } from "@/lib/cron/lease";
+import { sendDailySalesReport } from "@/lib/crm/daily-sales-report.server";
 
 export const maxDuration = 120;
 
@@ -156,6 +157,15 @@ async function runFast() {
     results.missedFollowUps = await sendMissedFollowUpAlerts();
   } catch (e) {
     results.missedFollowUps = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
+    // The 7 PM sales report by email + WhatsApp (src/lib/crm/daily-sales-report.server.ts).
+    // Waits until 7 PM India time; each person gets it once a day.
+    results.dailySalesReport = await withCronLease("job:daily-sales-report", 4 * 60 * 1000, () => sendDailySalesReport()).then((r) =>
+      r.ran ? r.value : { skipped: "Another run is in progress" },
+    );
+  } catch (e) {
+    results.dailySalesReport = `error: ${e instanceof Error ? e.message : "unknown"}`;
   }
   // Managers' WhatsApp for new website / Google leads: one retry, and any send
   // a restart cut short. Never throws.
