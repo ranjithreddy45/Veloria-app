@@ -49,7 +49,7 @@ export async function listReports() {
   if (!s.success) return s;
   const ctx = s.data;
   const mine = reportsFor(ctx.viewer).map((r) => ({ key: r.key, title: r.title, purpose: r.purpose, period: r.period }));
-  return ok({ reports: mine, canManage: canAdministerHrOps(ctx.viewer), canSeeRuns: canAdministerHrOps(ctx.viewer) || holdsAnywhere(ctx.viewer, ["AUDITOR"]), canSeeCosts: holdsAnywhere(ctx.viewer, COST_ROLES) });
+  return ok({ reports: mine, canManage: canAdministerHrOps(ctx.viewer), canSeeRuns: canAdministerHrOps(ctx.viewer) || holdsAnywhere(ctx.viewer, ["AUDITOR", "CEO", "MANAGEMENT"]), canSeeCosts: holdsAnywhere(ctx.viewer, COST_ROLES) });
 }
 
 async function buildFor(ctx: HrOpsContext, key: ReportKey, rangeText: string | undefined): Promise<Result<ReportModel>> {
@@ -117,20 +117,28 @@ export interface ScheduleView extends ScheduleRow {
   next: string[];
   /** The roles that can open the report: the only roles a schedule may send it to (A9). */
   audience: HrOpsRole[];
+  /** Management of the schedule's company (or all-company management) may change it. */
+  canEdit: boolean;
 }
 
 export async function getSchedules(): Promise<Result<ScheduleView[]>> {
   const s = await start();
   if (!s.success) return s;
-  if (!canAdministerHrOps(s.data.viewer) && !holdsAnywhere(s.data.viewer, ["AUDITOR"])) return no("Only management and auditors see report schedules.");
-  if (canAdministerHrOps(s.data.viewer)) await seedReportSchedules(s.data.userId);
-  const rows = await prisma.hrReportSchedule.findMany({ orderBy: { createdAt: "asc" } });
+  const v = s.data.viewer;
+  const admin = canAdministerHrOps(v);
+  const auditor = holdsAnywhere(v, ["AUDITOR"]);
+  if (!admin && !auditor && !holdsAnywhere(v, ["CEO", "MANAGEMENT"])) return no("Only management and auditors see report schedules.");
+  if (admin) await seedReportSchedules(s.data.userId);
+  const companyMgmt = (id: string | null) => id != null && holds(v, ["CEO", "MANAGEMENT"], { legalEntityId: id });
+  const all = await prisma.hrReportSchedule.findMany({ orderBy: { createdAt: "asc" } });
+  // Company-scoped management sees all-company schedules (read-only) and its own companies' schedules.
+  const rows = admin || auditor ? all : all.filter((r) => r.legalEntityId == null || companyMgmt(r.legalEntityId));
   const now = new Date();
   const out: ScheduleView[] = [];
   for (const r of rows) {
     if (!isReportKey(r.reportKey)) continue;
     const def = REPORT_BY_KEY[r.reportKey];
-    out.push({ ...r, title: def.title, audience: def.audience, next: r.active ? (await upcomingRuns(r, now)).map((d) => d.toISOString()) : [] });
+    out.push({ ...r, title: def.title, audience: def.audience, canEdit: admin || companyMgmt(r.legalEntityId), next: r.active ? (await upcomingRuns(r, now)).map((d) => d.toISOString()) : [] });
   }
   return ok(out);
 }
@@ -152,7 +160,6 @@ export async function saveSchedule(input: z.input<typeof scheduleInput>): Promis
   const s = await start();
   if (!s.success) return s;
   const ctx = s.data;
-  if (!canAdministerHrOps(ctx.viewer)) return no("Only management changes report schedules.");
   const p = scheduleInput.safeParse(input);
   if (!p.success) return no("Invalid schedule.");
   const d = { ...p.data, weekday: p.data.frequency === "WEEKLY" ? p.data.weekday : null, monthDay: p.data.frequency === "MONTHLY" ? p.data.monthDay : null };
@@ -160,6 +167,9 @@ export async function saveSchedule(input: z.input<typeof scheduleInput>): Promis
   if (bad) return no(bad);
   const before = await prisma.hrReportSchedule.findUnique({ where: { id: d.id } });
   if (!before || !isReportKey(before.reportKey)) return no("Not found.");
+  // Management of the schedule's own company may change it; an all-company schedule needs all-company management.
+  const mayChange = canAdministerHrOps(ctx.viewer) || (before.legalEntityId != null && holds(ctx.viewer, ["CEO", "MANAGEMENT"], { legalEntityId: before.legalEntityId }));
+  if (!mayChange) return no("Only management changes report schedules.");
   const roleProblem = checkRecipientRoles(before.reportKey, d.recipientRoles);
   if (roleProblem) return no(roleProblem);
   if (d.recipientUserIds.length) {

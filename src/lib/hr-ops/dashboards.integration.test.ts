@@ -261,6 +261,11 @@ describe("HR-ops reports: every figure reconciles to its records (AC 13, real DB
           const ev = await prisma.recStageEvent.findMany({ where: { kind: "ADDED", candidateId: { in: cands }, createdAt: { gte: r.range.from, lt: r.range.to } }, select: { candidateId: true } });
           return new Set(ev.map((e) => e.candidateId)).size;
         },
+        rec_offers_released: async (r) => {
+          const cands = (await prisma.recCandidate.findMany({ where: { entityId: ids.code }, select: { id: true } })).map((c) => c.id);
+          const ev = await prisma.recStageEvent.findMany({ where: { kind: "STAGE", toStage: "OFFER_RELEASED", candidateId: { in: cands }, createdAt: { gte: r.range.from, lt: r.range.to } }, select: { applicationId: true, candidateId: true } });
+          return new Set(ev.map((e) => e.applicationId ?? e.candidateId)).size;
+        },
         rec_open_positions: async () => prisma.recRequisition.count({ where: { legalEntityId: ids.entity, approvedAt: { not: null }, status: { in: [...ACTIVE_REQ, "ON_HOLD"] } } }),
         people_headcount_end: async (r) =>
           prisma.employee.count({ where: { legalEntityId: ids.entity, deletedAt: null, AND: [{ OR: [{ dateOfJoining: null }, { dateOfJoining: { lte: r.range.to } }] }, { OR: [{ dateOfExit: null }, { dateOfExit: { gt: r.range.to } }] }] } }),

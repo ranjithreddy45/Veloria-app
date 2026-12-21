@@ -8,8 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { StatusPill } from "@/components/shared/status-pill";
 import { getSchedules, listReportRuns, listReports } from "@/actions/hr-ops-reports.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
-import { canAdministerHrOps } from "@/lib/hr-ops/access";
-import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { ScheduleEditor } from "./_components/schedule-editor";
 
 export const metadata: Metadata = { title: "HR reports" };
@@ -34,8 +33,6 @@ export default async function HrReportsPage() {
   const res = await listReports();
   if (!res.success) return <div className="space-y-6"><PageHeader title="HR reports" /><EmptyState tone="warning" title="Not available" description={res.error} /></div>;
   const { reports, canSeeRuns, canSeeCosts } = res.data;
-  const ctx = await getHrOpsContext();
-  const canEdit = !!ctx && canAdministerHrOps(ctx.viewer);
   const [schedules, runs] = canSeeRuns ? await Promise.all([getSchedules(), listReportRuns()]) : [null, null];
   return (
     <div className="space-y-6">
@@ -68,7 +65,7 @@ export default async function HrReportsPage() {
           </CardHeader>
           <CardContent className="space-y-2">
             {schedules.data.map((s) => (
-              <ScheduleEditor key={s.id} canEdit={canEdit} s={{ id: s.id, title: s.title, frequency: s.frequency, time: s.time, weekday: s.weekday, monthDay: s.monthDay, workingDaysOnly: s.workingDaysOnly, recipientRoles: s.recipientRoles, recipientUserIds: s.recipientUserIds, channels: s.channels, active: s.active, next: s.next, audience: s.audience }} />
+              <ScheduleEditor key={s.id} canEdit={s.canEdit} s={{ id: s.id, title: s.title, frequency: s.frequency, time: s.time, weekday: s.weekday, monthDay: s.monthDay, workingDaysOnly: s.workingDaysOnly, recipientRoles: s.recipientRoles, recipientUserIds: s.recipientUserIds, channels: s.channels, active: s.active, next: s.next, audience: s.audience }} />
             ))}
           </CardContent>
         </Card>
