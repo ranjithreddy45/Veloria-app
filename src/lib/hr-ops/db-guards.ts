@@ -12,6 +12,12 @@
 //  • HrTaskExtension — decided once; never deleted.
 //  • HrTaskAttachment — evidence is never altered or deleted.
 //  • HrTaskExclusion — never deleted; only its end time can be set, once.
+//  • Phase 3: checklist items, end-of-day reports (see below).
+//  • Phase 4 (recruitment): stage history, requisition history, declarations
+//    and scorecards append-only; a requisition's raise/approval/deadlines,
+//    clocks, delay flags, conflicts, approvals, evaluator assignments and
+//    bench entries stamped by the DB and changed only in the allowed ways;
+//    an application's recorded stage changes only with its history row.
 //
 // `prisma db push` cannot create triggers, so this runs idempotently: from
 // prisma/bootstrap.ts and, because production deploys do not run bootstrap,
@@ -25,12 +31,17 @@ import type { PrismaClient } from "@prisma/client";
 
 export const GUARD_PREFIX = "HROPS_GUARD";
 /** Bump when HR_OPS_GUARD_SQL changes, so running processes reinstall once. */
-export const GUARDS_VERSION = 4;
+export const GUARDS_VERSION = 5;
 const VERSION_KEY = "db.guardsVersion";
 const LOCK_KEY = 726_100_001; // pg advisory lock id for installing the guards
 
 // Prisma DateTime columns are `timestamp(3)` holding UTC.
 const NOW = `(now() AT TIME ZONE 'UTC')`;
+
+/** Tables that refuse TRUNCATE (every guarded HR-ops table). */
+export const HR_OPS_GUARDED_TABLES = ["HrTaskEvent", "HrOpsAuditEvent", "HrTask", "HrTaskExtension", "HrTaskAttachment", "HrTaskExclusion", "HrDelayExplanation", "HrChecklistInstance", "HrChecklistAttachment", "HrMissedDayReason", "HrEodReport", "HrEodAppendix"];
+/** Phase 4's new tables (the ATS's own RecApplication only gets the stage guard, not a truncate guard). */
+export const REC_GUARDED_TABLES = ["RecStageEvent", "RecRequisitionEvent", "RecDeclaration", "RecScorecard", "RecRequisition", "RecManagementClock", "RecDelayFlag", "RecConflict", "RecApproval", "RecEvaluatorAssignment", "RecBenchEntry"];
 
 export const HR_OPS_GUARD_SQL: string[] = [
   `CREATE SEQUENCE IF NOT EXISTS hr_task_code_seq START 1`,
@@ -219,6 +230,231 @@ export const HR_OPS_GUARD_SQL: string[] = [
      RAISE EXCEPTION '${GUARD_PREFIX}: a submitted end-of-day report is locked — add a correction instead';
    END $f$ LANGUAGE plpgsql`,
 
+  // Phase 4: a requisition is raised once, approved once by someone other than the raiser (the
+  // DB stamps the time); band and deadlines are frozen at approval and move only by the time spent
+  // on hold, which the DB measures itself; milestones and steps are set once; a filled or cancelled
+  // requisition is frozen; nothing is deleted.
+  `CREATE OR REPLACE FUNCTION rec_requisition_guard() RETURNS trigger AS $f$
+   DECLARE shift interval;
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: requisitions are never deleted — cancel with a reason instead'; END IF;
+     IF TG_OP = 'INSERT' THEN
+       NEW."raisedAt" := ${NOW}; NEW."createdAt" := ${NOW}; NEW."status" := 'RAISED';
+       NEW."approvedAt" := NULL; NEW."decidedById" := NULL; NEW."clockStartAt" := NULL; NEW."policyKey" := NULL;
+       NEW."shortlistDueAt" := NULL; NEW."offerDueAt" := NULL; NEW."joinDueAt" := NULL;
+       NEW."firstShortlistAt" := NULL; NEW."offersAcceptedAt" := NULL; NEW."joinedAt" := NULL;
+       NEW."jdFinalisedAt" := NULL; NEW."publishedAt" := NULL; NEW."heldAt" := NULL; NEW."heldMinutes" := 0; NEW."closedAt" := NULL;
+       RETURN NEW;
+     END IF;
+     IF OLD."status" IN ('FILLED', 'CANCELLED') THEN RAISE EXCEPTION '${GUARD_PREFIX}: a filled or cancelled requisition cannot be changed'; END IF;
+     IF NEW."jobOpeningId" IS DISTINCT FROM OLD."jobOpeningId" OR NEW."legalEntityId" IS DISTINCT FROM OLD."legalEntityId"
+        OR NEW."raisedAt" IS DISTINCT FROM OLD."raisedAt" OR NEW."raisedById" IS DISTINCT FROM OLD."raisedById" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a requisition''s position, company and raiser never change';
+     END IF;
+     -- Approval: once, from RAISED, by someone other than the raiser, with its deadlines.
+     IF OLD."approvedAt" IS NULL AND NEW."approvedAt" IS NOT NULL THEN
+       IF OLD."status" <> 'RAISED' OR NEW."status" <> 'APPROVED' THEN RAISE EXCEPTION '${GUARD_PREFIX}: a requisition is approved once, while it waits for approval'; END IF;
+       IF NEW."decidedById" IS NULL OR NEW."decidedById" = OLD."raisedById" THEN RAISE EXCEPTION '${GUARD_PREFIX}: a requisition is approved by someone other than the person who raised it'; END IF;
+       IF NEW."clockStartAt" IS NULL OR NEW."shortlistDueAt" IS NULL OR NEW."offerDueAt" IS NULL OR NEW."joinDueAt" IS NULL OR NEW."policyKey" IS NULL THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: approval sets the hiring deadlines';
+       END IF;
+       NEW."approvedAt" := ${NOW};
+     ELSIF NEW."approvedAt" IS DISTINCT FROM OLD."approvedAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: the approval time never changes';
+     ELSIF OLD."status" = 'RAISED' AND NEW."status" NOT IN ('RAISED', 'CANCELLED') THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a requisition starts only once management approves it';
+     END IF;
+     IF OLD."status" = 'RAISED' AND NEW."status" = 'CANCELLED' AND NEW."decidedById" IS NOT NULL AND NEW."decidedById" = OLD."raisedById" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a requisition is declined by someone other than the person who raised it';
+     END IF;
+     -- Hold: the DB stamps when it began and, on leaving it, adds the time held and moves every deadline by exactly that.
+     IF NEW."status" = 'ON_HOLD' AND OLD."status" <> 'ON_HOLD' THEN
+       IF OLD."approvedAt" IS NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: only an approved requisition can be put on hold'; END IF;
+       IF coalesce(btrim(NEW."holdReason"), '') = '' THEN RAISE EXCEPTION '${GUARD_PREFIX}: putting a requisition on hold needs a reason'; END IF;
+       NEW."heldAt" := ${NOW};
+     ELSIF OLD."status" = 'ON_HOLD' AND NEW."status" <> 'ON_HOLD' THEN
+       shift := date_trunc('minute', ${NOW} - OLD."heldAt");
+       NEW."heldMinutes" := OLD."heldMinutes" + (extract(epoch FROM shift) / 60)::int;
+       NEW."shortlistDueAt" := OLD."shortlistDueAt" + shift;
+       NEW."offerDueAt" := OLD."offerDueAt" + shift;
+       NEW."joinDueAt" := OLD."joinDueAt" + shift;
+       NEW."heldAt" := NULL;
+     ELSIF NEW."heldAt" IS DISTINCT FROM OLD."heldAt" OR NEW."heldMinutes" IS DISTINCT FROM OLD."heldMinutes" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: time on hold is measured by the database';
+     END IF;
+     IF OLD."approvedAt" IS NOT NULL THEN
+       IF NEW."band" IS DISTINCT FROM OLD."band" OR NEW."urgency" IS DISTINCT FROM OLD."urgency" OR NEW."complexity" IS DISTINCT FROM OLD."complexity"
+          OR NEW."policyKey" IS DISTINCT FROM OLD."policyKey" OR NEW."shortlistDays" IS DISTINCT FROM OLD."shortlistDays"
+          OR NEW."offerDays" IS DISTINCT FROM OLD."offerDays" OR NEW."joinDays" IS DISTINCT FROM OLD."joinDays"
+          OR NEW."clockStartAt" IS DISTINCT FROM OLD."clockStartAt" OR NEW."signingDate" IS DISTINCT FROM OLD."signingDate" OR NEW."decidedById" IS DISTINCT FROM OLD."decidedById" THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: band and deadlines are fixed when the requisition is approved';
+       END IF;
+       IF NOT (OLD."status" = 'ON_HOLD' AND NEW."status" <> 'ON_HOLD') AND (NEW."shortlistDueAt" IS DISTINCT FROM OLD."shortlistDueAt"
+          OR NEW."offerDueAt" IS DISTINCT FROM OLD."offerDueAt" OR NEW."joinDueAt" IS DISTINCT FROM OLD."joinDueAt") THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: hiring deadlines move only by the time the requisition was on hold';
+       END IF;
+     END IF;
+     -- Milestones (from the stage history) and position steps are set once.
+     IF (OLD."firstShortlistAt" IS NOT NULL AND NEW."firstShortlistAt" IS DISTINCT FROM OLD."firstShortlistAt")
+        OR (OLD."offersAcceptedAt" IS NOT NULL AND NEW."offersAcceptedAt" IS DISTINCT FROM OLD."offersAcceptedAt")
+        OR (OLD."joinedAt" IS NOT NULL AND NEW."joinedAt" IS DISTINCT FROM OLD."joinedAt") THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a hiring milestone is recorded once';
+     END IF;
+     IF OLD."jdFinalisedAt" IS NULL AND NEW."jdFinalisedAt" IS NOT NULL THEN NEW."jdFinalisedAt" := ${NOW};
+     ELSIF NEW."jdFinalisedAt" IS DISTINCT FROM OLD."jdFinalisedAt" THEN RAISE EXCEPTION '${GUARD_PREFIX}: the JD-finalised time is recorded once'; END IF;
+     IF OLD."publishedAt" IS NULL AND NEW."publishedAt" IS NOT NULL THEN NEW."publishedAt" := ${NOW};
+     ELSIF NEW."publishedAt" IS DISTINCT FROM OLD."publishedAt" THEN RAISE EXCEPTION '${GUARD_PREFIX}: the published time is recorded once'; END IF;
+     IF NEW."status" = 'FILLED' AND NEW."joinedAt" IS NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: a requisition is filled only when its positions have joined'; END IF;
+     IF NEW."status" = 'CANCELLED' AND coalesce(btrim(NEW."closeReason"), '') = '' THEN RAISE EXCEPTION '${GUARD_PREFIX}: cancelling a requisition needs a reason'; END IF;
+     IF NEW."status" IN ('FILLED', 'CANCELLED') THEN NEW."closedAt" := ${NOW};
+     ELSIF NEW."closedAt" IS DISTINCT FROM OLD."closedAt" THEN RAISE EXCEPTION '${GUARD_PREFIX}: the closing time is set by the database'; END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  // Management clocks: start and due never change; met once, at the DB's time.
+  `CREATE OR REPLACE FUNCTION rec_clock_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: management clocks are never deleted'; END IF;
+     IF TG_OP = 'INSERT' THEN NEW."createdAt" := ${NOW}; NEW."metAt" := NULL; RETURN NEW; END IF;
+     IF NEW."requisitionId" IS DISTINCT FROM OLD."requisitionId" OR NEW."kind" IS DISTINCT FROM OLD."kind" OR NEW."subjectId" IS DISTINCT FROM OLD."subjectId"
+        OR NEW."ownerUserId" IS DISTINCT FROM OLD."ownerUserId" OR NEW."startedAt" IS DISTINCT FROM OLD."startedAt" OR NEW."dueAt" IS DISTINCT FROM OLD."dueAt"
+        OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a management clock''s start and due time never change';
+     END IF;
+     IF OLD."metAt" IS NULL AND NEW."metAt" IS NOT NULL THEN NEW."metAt" := ${NOW};
+     ELSIF NEW."metAt" IS DISTINCT FROM OLD."metAt" THEN RAISE EXCEPTION '${GUARD_PREFIX}: a management clock is closed once'; END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  // Delay flags: raised by the DB's clock; resolved once; the owner's reason written once.
+  `CREATE OR REPLACE FUNCTION rec_delay_flag_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: delay flags are never deleted'; END IF;
+     IF TG_OP = 'INSERT' THEN
+       NEW."raisedAt" := ${NOW}; NEW."resolvedAt" := NULL; NEW."reason" := NULL; NEW."reasonById" := NULL; NEW."reasonAt" := NULL;
+       RETURN NEW;
+     END IF;
+     IF NEW."requisitionId" IS DISTINCT FROM OLD."requisitionId" OR NEW."kind" IS DISTINCT FROM OLD."kind" OR NEW."occurrence" IS DISTINCT FROM OLD."occurrence"
+        OR NEW."dueAt" IS DISTINCT FROM OLD."dueAt" OR NEW."raisedAt" IS DISTINCT FROM OLD."raisedAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a delay flag never changes what it found';
+     END IF;
+     IF OLD."resolvedAt" IS NULL AND NEW."resolvedAt" IS NOT NULL THEN NEW."resolvedAt" := ${NOW};
+     ELSIF NEW."resolvedAt" IS DISTINCT FROM OLD."resolvedAt" THEN RAISE EXCEPTION '${GUARD_PREFIX}: a delay flag is resolved once'; END IF;
+     IF OLD."reason" IS NULL AND NEW."reason" IS NOT NULL THEN
+       IF NEW."reasonById" IS NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: a delay reason names who gave it'; END IF;
+       NEW."reasonAt" := ${NOW};
+     ELSIF NEW."reason" IS DISTINCT FROM OLD."reason" OR NEW."reasonById" IS DISTINCT FROM OLD."reasonById" OR NEW."reasonAt" IS DISTINCT FROM OLD."reasonAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a delay reason is written once';
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  // Conflicts: a declared or referral conflict is confirmed from the start and never lifted; a hard
+  // match is reviewed once, by someone other than the person matched.
+  `CREATE OR REPLACE FUNCTION rec_conflict_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: conflicts of interest are never deleted'; END IF;
+     IF TG_OP = 'INSERT' THEN
+       NEW."createdAt" := ${NOW}; NEW."reviewedAt" := NULL; NEW."reviewedById" := NULL; NEW."reviewNote" := NULL;
+       NEW."status" := CASE WHEN NEW."source" = 'HARD_MATCH' THEN 'OPEN'::"RecConflictStatus" ELSE 'CONFIRMED'::"RecConflictStatus" END;
+       RETURN NEW;
+     END IF;
+     IF NEW."candidateId" IS DISTINCT FROM OLD."candidateId" OR NEW."dedupeKey" IS DISTINCT FROM OLD."dedupeKey" OR NEW."userId" IS DISTINCT FROM OLD."userId"
+        OR NEW."employeeId" IS DISTINCT FROM OLD."employeeId" OR NEW."source" IS DISTINCT FROM OLD."source" OR NEW."detail" IS DISTINCT FROM OLD."detail"
+        OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a conflict of interest never changes what it records';
+     END IF;
+     IF NEW."status" IS DISTINCT FROM OLD."status" OR NEW."reviewedById" IS DISTINCT FROM OLD."reviewedById" OR NEW."reviewNote" IS DISTINCT FROM OLD."reviewNote" THEN
+       IF OLD."status" <> 'OPEN' OR NEW."status" NOT IN ('CONFIRMED', 'DISMISSED') THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: only a possible link not yet reviewed can be confirmed or dismissed, once';
+       END IF;
+       IF NEW."reviewedById" IS NULL OR NEW."reviewedById" IS NOT DISTINCT FROM OLD."userId" THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a possible link is reviewed by someone other than the person matched';
+       END IF;
+       NEW."reviewedAt" := ${NOW};
+     ELSIF NEW."reviewedAt" IS DISTINCT FROM OLD."reviewedAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: the review time is set by the database';
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  // Approvals: requested at the DB's time, decided once, never by the person who asked.
+  `CREATE OR REPLACE FUNCTION rec_approval_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: approvals are never deleted'; END IF;
+     IF TG_OP = 'INSERT' THEN
+       NEW."requestedAt" := ${NOW}; NEW."status" := 'PENDING'; NEW."decidedById" := NULL; NEW."decidedAt" := NULL; NEW."decisionNote" := NULL;
+       RETURN NEW;
+     END IF;
+     IF OLD."status" <> 'PENDING' THEN RAISE EXCEPTION '${GUARD_PREFIX}: a decided approval cannot be changed'; END IF;
+     IF NEW."subjectKey" IS DISTINCT FROM OLD."subjectKey" OR NEW."kind" IS DISTINCT FROM OLD."kind" OR NEW."candidateId" IS DISTINCT FROM OLD."candidateId"
+        OR NEW."applicationId" IS DISTINCT FROM OLD."applicationId" OR NEW."offerId" IS DISTINCT FROM OLD."offerId" OR NEW."requisitionId" IS DISTINCT FROM OLD."requisitionId"
+        OR NEW."detail"::text IS DISTINCT FROM OLD."detail"::text OR NEW."reason" IS DISTINCT FROM OLD."reason" OR NEW."requestedById" IS DISTINCT FROM OLD."requestedById"
+        OR NEW."requestedAt" IS DISTINCT FROM OLD."requestedAt" OR NEW."dueAt" IS DISTINCT FROM OLD."dueAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: an approval request cannot be edited';
+     END IF;
+     IF NEW."status" <> 'PENDING' THEN
+       IF NEW."decidedById" IS NULL OR NEW."decidedById" = OLD."requestedById" THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: an approval is decided by someone other than the person who asked';
+       END IF;
+       NEW."decidedAt" := ${NOW};
+     ELSIF NEW."decidedById" IS NOT NULL OR NEW."decidedAt" IS NOT NULL THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: an approval is decided with its decision';
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  // Independent evaluators: assigned at the DB's time; only revoked, once.
+  `CREATE OR REPLACE FUNCTION rec_evaluator_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: evaluator assignments are never deleted'; END IF;
+     IF TG_OP = 'INSERT' THEN NEW."createdAt" := ${NOW}; NEW."revokedAt" := NULL; RETURN NEW; END IF;
+     IF NEW."candidateId" IS DISTINCT FROM OLD."candidateId" OR NEW."userId" IS DISTINCT FROM OLD."userId" OR NEW."reason" IS DISTINCT FROM OLD."reason"
+        OR NEW."assignedById" IS DISTINCT FROM OLD."assignedById" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" OR OLD."revokedAt" IS NOT NULL THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: an evaluator assignment can only be revoked, once';
+     END IF;
+     IF NEW."revokedAt" IS NOT NULL THEN NEW."revokedAt" := ${NOW}; END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  // Bench entries: pre-screened at the DB's time; only removed (with a reason), once.
+  `CREATE OR REPLACE FUNCTION rec_bench_entry_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: bench entries are never deleted — remove them with a reason'; END IF;
+     IF TG_OP = 'INSERT' THEN
+       NEW."prescreenedAt" := ${NOW}; NEW."active" := true; NEW."removedAt" := NULL; NEW."removedById" := NULL; NEW."removedReason" := NULL;
+       RETURN NEW;
+     END IF;
+     IF NEW."roleId" IS DISTINCT FROM OLD."roleId" OR NEW."candidateId" IS DISTINCT FROM OLD."candidateId" OR NEW."prescreenedById" IS DISTINCT FROM OLD."prescreenedById"
+        OR NEW."prescreenedAt" IS DISTINCT FROM OLD."prescreenedAt" OR NEW."note" IS DISTINCT FROM OLD."note" OR OLD."active" = false THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a bench entry can only be removed, once';
+     END IF;
+     IF NEW."active" = false THEN
+       IF NEW."removedById" IS NULL OR coalesce(btrim(NEW."removedReason"), '') = '' THEN RAISE EXCEPTION '${GUARD_PREFIX}: removing someone from the bench needs who and why'; END IF;
+       NEW."removedAt" := ${NOW};
+     ELSIF NEW."removedAt" IS NOT NULL OR NEW."removedById" IS NOT NULL OR NEW."removedReason" IS NOT NULL THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a bench entry is removed by setting it inactive';
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  // The ATS's application row: its recorded spec stage changes only in the same transaction as the
+  // history row that records the move (now() is the transaction's start, so the two match exactly).
+  `CREATE OR REPLACE FUNCTION rec_application_stage_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'INSERT' THEN
+       IF NEW."hrStage" IS NOT NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: an application''s first recorded stage is written with its history'; END IF;
+       RETURN NEW;
+     END IF;
+     IF NEW."hrStage" IS DISTINCT FROM OLD."hrStage" THEN
+       IF NEW."hrStage" IS NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: a recorded stage cannot be cleared'; END IF;
+       IF NOT EXISTS (SELECT 1 FROM "RecStageEvent" e WHERE e."applicationId" = NEW."id" AND e."toStage" = NEW."hrStage" AND e."createdAt" = CAST(${NOW} AS timestamp(3))) THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a stage changes only together with its history entry';
+       END IF;
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
   // Triggers (CREATE OR REPLACE TRIGGER needs Postgres 14+; production runs 17, CI 16).
   `CREATE OR REPLACE TRIGGER hr_task_event_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrTaskEvent" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
   `CREATE OR REPLACE TRIGGER hr_audit_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrOpsAuditEvent" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
@@ -233,7 +469,19 @@ export const HR_OPS_GUARD_SQL: string[] = [
   `CREATE OR REPLACE TRIGGER hr_missed_day_reason_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrMissedDayReason" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
   `CREATE OR REPLACE TRIGGER hr_eod_report_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrEodReport" FOR EACH ROW EXECUTE FUNCTION hr_eod_report_guard()`,
   `CREATE OR REPLACE TRIGGER hr_eod_appendix_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrEodAppendix" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
-  ...["HrTaskEvent", "HrOpsAuditEvent", "HrTask", "HrTaskExtension", "HrTaskAttachment", "HrTaskExclusion", "HrDelayExplanation", "HrChecklistInstance", "HrChecklistAttachment", "HrMissedDayReason", "HrEodReport", "HrEodAppendix"].map(
+  // Phase 4: recruitment.
+  ...["RecStageEvent", "RecRequisitionEvent", "RecDeclaration", "RecScorecard"].map(
+    (t) => `CREATE OR REPLACE TRIGGER rec_append_only BEFORE INSERT OR UPDATE OR DELETE ON "${t}" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
+  ),
+  `CREATE OR REPLACE TRIGGER rec_requisition_guard BEFORE INSERT OR UPDATE OR DELETE ON "RecRequisition" FOR EACH ROW EXECUTE FUNCTION rec_requisition_guard()`,
+  `CREATE OR REPLACE TRIGGER rec_clock_guard BEFORE INSERT OR UPDATE OR DELETE ON "RecManagementClock" FOR EACH ROW EXECUTE FUNCTION rec_clock_guard()`,
+  `CREATE OR REPLACE TRIGGER rec_delay_flag_guard BEFORE INSERT OR UPDATE OR DELETE ON "RecDelayFlag" FOR EACH ROW EXECUTE FUNCTION rec_delay_flag_guard()`,
+  `CREATE OR REPLACE TRIGGER rec_conflict_guard BEFORE INSERT OR UPDATE OR DELETE ON "RecConflict" FOR EACH ROW EXECUTE FUNCTION rec_conflict_guard()`,
+  `CREATE OR REPLACE TRIGGER rec_approval_guard BEFORE INSERT OR UPDATE OR DELETE ON "RecApproval" FOR EACH ROW EXECUTE FUNCTION rec_approval_guard()`,
+  `CREATE OR REPLACE TRIGGER rec_evaluator_guard BEFORE INSERT OR UPDATE OR DELETE ON "RecEvaluatorAssignment" FOR EACH ROW EXECUTE FUNCTION rec_evaluator_guard()`,
+  `CREATE OR REPLACE TRIGGER rec_bench_entry_guard BEFORE INSERT OR UPDATE OR DELETE ON "RecBenchEntry" FOR EACH ROW EXECUTE FUNCTION rec_bench_entry_guard()`,
+  `CREATE OR REPLACE TRIGGER rec_application_stage_guard BEFORE INSERT OR UPDATE ON "RecApplication" FOR EACH ROW EXECUTE FUNCTION rec_application_stage_guard()`,
+  ...[...HR_OPS_GUARDED_TABLES, ...REC_GUARDED_TABLES].map(
     (t) => `CREATE OR REPLACE TRIGGER hr_ops_no_truncate BEFORE TRUNCATE ON "${t}" FOR EACH STATEMENT EXECUTE FUNCTION hr_ops_no_truncate()`,
   ),
 ];

@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
 import { recordConsent } from "@/lib/privacy/consent";
 import { CONSENT_TEXT_CAREERS } from "@/lib/privacy/consent-text";
+import { hookApplicationCreated, hookCandidateCreated } from "@/lib/hr-ops/server/recruit-hooks";
 
 // ============================================================
 // Public recruitment actions — power the PUBLIC /careers site.
@@ -180,6 +181,8 @@ export async function applyToRole(
       select: { id: true },
     });
     candidateId = candidate.id;
+    // HR-ops Phase 4 (switch on): look for undeclared links to employees. No-op when off.
+    await hookCandidateCreated(candidateId);
   }
 
   // Consent ledger (DPDP) — attached to the candidate (new or reused). A later
@@ -200,6 +203,7 @@ export async function applyToRole(
       data: { candidateId, jobOpeningId, stage: "SCREENING" },
       select: { id: true },
     });
+    await hookApplicationCreated(application.id, null, "PUBLIC");
     return { success: true, data: { applicationId: application.id } };
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {

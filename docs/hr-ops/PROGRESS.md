@@ -8,7 +8,7 @@ Resume from this file. Spec: [SPEC.md](SPEC.md) · plan: [ROADMAP.md](ROADMAP.md
 | 1 Foundations and tasks | **Done** 21 Dec 2026 — CI green on the HR-ops tests (AC 1, 7, 8, 14) | `hr-ops/phase-1-foundations` |
 | 2 Follow-up engine | **Done** 21 Dec 2026 — reviewed, fixes applied; CI green on the HR-ops tests (PR #120) | `hr-ops/phase-2-follow-up` |
 | 3 Checklists and daily report | **Built** 21 Dec 2026 — draft PR stacked on PR #120; not merged, not deployed; awaiting CI | `hr-ops/phase-3-checklists` |
-| 4 Recruitment | Not started | — |
+| 4 Recruitment | **Built** 21 Dec 2026 — not committed by the builder, not merged, not deployed; awaiting review and CI | `hr-ops/phase-4-recruitment` |
 | 5 Quality and scoring | Not started | — |
 | 6 Dashboards and reports | Not started | — |
 | 7 Release readiness | Not started | — |
@@ -66,11 +66,26 @@ Branch `hr-ops/phase-3-checklists` (stacked on Phase 2), draft PR stacked on PR 
   - Data and jobs (D40, D41, D43, D44): every report asked for an explanation (the "submit the report" item counted as open); automatic items got on-time credit at midnight; a missed automatic item could never close; today's data closed past days late; a template edit changed items already made; escalations dropped after a weekend plus a holiday; switching the report on chased days before it; escalations lost when the manager's login was inactive; the report item's deadline ignored the setting; the unique key on `HrTask` (moved to a new table); three database-guard gaps.
   - Actions and screens: a recurring task could be assigned to a person in a company the assigner doesn't cover; large phone screenshots were refused (the shrunk picture's type didn't match the declared type — also fixed on the task page); today's items could fall off the list behind old missed ones; "Missing" shown before the deadline; missed days dropped from "explain" once closed late; opening a proof file also downloaded it; two screen texts.
 
+## Phase 4 — built (21 Dec 2026), pending review and CI
+
+Branch `hr-ops/phase-4-recruitment` (stacked on Phase 3). Not merged, not deployed; not to be merged without the owner. Decisions D48–D67; owner questions 20–26.
+
+- **Schema** (additive, DATA_MODEL "Phase 4"): 13 new tables (band policy, requisition and its history, stage history, management clocks, delay flags, declarations, conflicts, independent evaluators, scorecards, approvals, bench roles and entries) and four nullable columns on the ATS (`RecCandidate.referralName`, `referredByEmployeeId`, `RecApplication.hrStage`, `RecOffer.selectionReason`). No unique key on an existing table. Switch `recruitment`, off by default.
+- **Rules** (`src/lib/hr-ops/recruitment.ts`, pure): the 16-step pipeline and its mapping to the ATS stages, moves/exits/skips, band policies and deadlines, milestones, delay and inactivity states, management clocks and lost time, approver resolution (open item 1), blind-scorecard visibility, offer prerequisites, hard-match normalisation.
+- **Jobs** (`server/recruitment.ts`, in the five-minute tick): delay flags for shortlist/offer/join deadlines and inactivity, owner message plus the Phase 2 escalation ladder; management-clock reminders and escalation; approval reminders, "blocked" notices and escalation; hard-match scan and conflict-review messages. All through the Phase 2 outbox.
+- **Database guards** (version 5, D67): stage and requisition history, declarations and scorecards append-only; an application's spec stage changes only with its history row; requisition approval, deadlines, hold time and milestones protected; conflicts, approvals, clocks, flags, evaluators and bench entries change only in their allowed ways; nothing deleted or truncated.
+- **Enforcement in the ATS** (`server/recruit-hooks.ts`, no-ops with the switch off): `recruit.actions.ts`, `recruit-candidate.actions.ts`, `recruit-public.actions.ts`, `recruit-bgv.actions.ts`, `recruit-hire.actions.ts` — conflict refusal and declarations on every evaluate/approve/negotiate/decide action, offer prerequisites on Send, stage history from ATS actions, hidden scores, requisition-owned job status.
+- **Server actions**: `hr-ops-recruitment.actions.ts` (requisitions, steps, hold/cancel, owner, delay explanations; approvals and conflicts queue; declarations, hiring record, stage moves, skip requests, selection reason, offer approvals, scorecards, evaluators; band policies and settings; bench).
+- **Screens**: `/hr-ops/recruitment` (list), `/hr-ops/recruitment/[id]` (detail, deadlines, clocks, flags, history), `/hr-ops/recruitment/approvals` (requisitions, approvals, possible conflicts), `/hr-ops/recruitment/settings` (band table, inactivity, clocks), `/hr-ops/recruitment/bench`; an HR panel on `/recruitment/candidates/[id]` (hiring record, declarations, conflicts, evaluators, stage moves, scorecards, offer checklist); a count in `/hr-ops/approvals`; menu entry "Recruitment accountability". The end-of-day report shows "candidates contacted" (D66).
+- **Tests**: unit `src/lib/hr-ops/recruitment.test.ts` (33) and `db-guards.test.ts` (version 5) pass; full unit suite 4451 passed, 1 failed (the pre-existing `stranded-leads`). Integration `src/lib/hr-ops/recruitment.integration.test.ts` (5 tests; CI only, `_test` database): approval and deadlines; **AC 9** — breached deadlines and inactivity flagged and messaged up the ladder, a second run creates no flag and no delivery twice, activity closes inactivity; stage history append-only and the `hrStage` guard; **AC 10** — declarations required, a conflicted recruiter refused on moves, scorecards and the ATS interview action, a declared conflict can't be dismissed; a conflicted MD refused, another Management holder approves (after declaring), the requester can't approve, and with every approver conflicted the approval stays blocked.
+- **Rollback**: `docs/hr-ops/migrations/phase-4.down.sql` (drops the Phase 4 triggers, functions, tables, types and four columns; skips queued recruitment messages; removes the switch and settings; guards version back to 4).
+- Acceptance criteria for Phase 4: AC 9, 10 — implemented and covered by the integration test; **verified only once CI runs it**.
+
 ## Next
 
-1. Read CI on the Phase 3 draft PR; fix anything the integration test reveals.
-2. Owner questions in ROADMAP — new: 18 (which checklist items to switch on at go-live) and 19 (due days for statutory filings and payroll inputs). None block Phase 4.
-3. Phase 4 (recruitment, spec 6.1–6.3, AC 9 and 10) on a new branch from `hr-ops/phase-3-checklists`. It also adds "candidates contacted" to the end-of-day report (D45).
+1. Independent review of Phase 4, then commit, push and open a draft PR stacked on the Phase 3 PR; read CI.
+2. Owner questions in ROADMAP — new: 20–26. None block Phase 5.
+3. Phase 5 (quality of hire, scoring, integrity, spec 6.4, 8, 9; AC 11, 12) on a new branch from `hr-ops/phase-4-recruitment`. It uses the management-clock lost time stored in Phase 4 (D51).
 
 ## How to run the tests
 

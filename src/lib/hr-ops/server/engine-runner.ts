@@ -292,7 +292,10 @@ export async function drainDeliveries(now: Date, opts: { limit?: number; onlyKey
   ]);
   const taskStatus = new Map(taskNow.map((t) => [t.id, t.status as string]));
   const extStatus = new Map(extNow.map((x) => [x.id, x.status as string]));
+  // Recruitment (Phase 4): a delay flag once resolved, a clock once met, an approval once decided, a conflict once reviewed.
+  const recStale = await recruitmentStale(due);
   const stale = (d: (typeof due)[number]): boolean => {
+    if (REC_WATCHED.has(d.entityType)) return recStale.has(`${d.entityType}|${d.entityId}`);
     if (d.entityType === "HrTaskExtension") return extStatus.get(d.entityId) !== "PENDING";
     if (d.entityType === "HrEodDue") return eodIn.has(d.entityId);
     if (d.entityType !== "HrTask") return false;
@@ -388,6 +391,34 @@ export async function drainDeliveries(now: Date, opts: { limit?: number; onlyKey
     }
   }
   return result;
+}
+
+/**
+ * Recruitment subjects that can stop being live. One-off notices (owner
+ * changed, approval decided, evaluator assigned) aren't watched: they always send.
+ */
+const REC_WATCHED = new Set(["RecDelayFlag", "RecManagementClock", "RecApproval", "RecConflict", "RecRequisition"]);
+
+/** Recruitment messages whose subject is no longer live: "entityType|entityId". */
+async function recruitmentStale(due: { entityType: string; entityId: string }[]): Promise<Set<string>> {
+  const ids = (t: string) => due.filter((d) => d.entityType === t).map((d) => d.entityId);
+  const [flags, clocks, approvals, conflicts, reqs] = [ids("RecDelayFlag"), ids("RecManagementClock"), ids("RecApproval"), ids("RecConflict"), ids("RecRequisition")];
+  if (!flags.length && !clocks.length && !approvals.length && !conflicts.length && !reqs.length) return new Set();
+  const [f, c, a, x, r] = await Promise.all([
+    flags.length ? prisma.recDelayFlag.findMany({ where: { id: { in: flags } }, select: { id: true, resolvedAt: true, requisition: { select: { status: true } } } }) : [],
+    clocks.length ? prisma.recManagementClock.findMany({ where: { id: { in: clocks } }, select: { id: true, metAt: true } }) : [],
+    approvals.length ? prisma.recApproval.findMany({ where: { id: { in: approvals } }, select: { id: true, status: true } }) : [],
+    conflicts.length ? prisma.recConflict.findMany({ where: { id: { in: conflicts } }, select: { id: true, status: true } }) : [],
+    reqs.length ? prisma.recRequisition.findMany({ where: { id: { in: reqs } }, select: { id: true, status: true } }) : [],
+  ]);
+  const live = new Set<string>([
+    ...f.filter((y) => !y.resolvedAt && ["APPROVED", "JD_FINALISED", "PUBLISHED", "SOURCING"].includes(y.requisition.status)).map((y) => `RecDelayFlag|${y.id}`),
+    ...c.filter((y) => !y.metAt).map((y) => `RecManagementClock|${y.id}`),
+    ...a.filter((y) => y.status === "PENDING").map((y) => `RecApproval|${y.id}`),
+    ...x.filter((y) => y.status === "OPEN").map((y) => `RecConflict|${y.id}`),
+    ...r.filter((y) => y.status === "RAISED").map((y) => `RecRequisition|${y.id}`),
+  ]);
+  return new Set(due.filter((d) => REC_WATCHED.has(d.entityType) && !live.has(`${d.entityType}|${d.entityId}`)).map((d) => `${d.entityType}|${d.entityId}`));
 }
 
 function escapeHtml(s: string): string {

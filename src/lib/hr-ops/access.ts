@@ -181,3 +181,46 @@ export function reportsOf(employees: { id: string; reportingManagerId: string | 
   }
   return out;
 }
+
+// ------------------------------------------------------------
+// Recruitment (Phase 4)
+// ------------------------------------------------------------
+/** Roles that run hiring for a company: move candidates, own requisitions. */
+export const RECRUIT_WORK_ROLES: HrOpsRole[] = ["CEO", "MANAGEMENT", "HR_HEAD", "HR_EXECUTIVE", "RECRUITER"];
+const RECRUIT_READ_ROLES: HrOpsRole[] = [...RECRUIT_WORK_ROLES, "AUDITOR", "VERIFIER", "DEPARTMENT_HEAD"];
+
+export interface RequisitionRef {
+  legalEntityId: string;
+  ownerUserId: string;
+  raisedById: string;
+}
+
+export interface RequisitionAccess {
+  canView: boolean;
+  /** Owner or a hiring role for the company: steps, candidates, delay reasons. */
+  canWork: boolean;
+  /** Approve or decline, hold, resume, cancel. */
+  isManagement: boolean;
+  isOwner: boolean;
+}
+
+export function requisitionAccess(v: Viewer, r: RequisitionRef): RequisitionAccess {
+  const scope = { legalEntityId: r.legalEntityId };
+  const isOwner = v.userId === r.ownerUserId;
+  const isManagement = holds(v, MANAGEMENT_ROLES, scope);
+  const canWork = isOwner || holds(v, RECRUIT_WORK_ROLES, scope);
+  return { canView: canWork || v.userId === r.raisedById || holds(v, RECRUIT_READ_ROLES, scope), canWork, isManagement, isOwner };
+}
+
+/** May raise a requisition for this company (hiring roles and department heads). */
+export function canRaiseRequisition(v: Viewer, legalEntityId: string): boolean {
+  return holds(v, [...RECRUIT_WORK_ROLES, "DEPARTMENT_HEAD"], { legalEntityId });
+}
+
+/** Companies whose requisitions this viewer may list ("all" for an unscoped read role). */
+export function recruitCompanies(v: Viewer): "all" | string[] {
+  const g = v.grants.filter((x) => RECRUIT_READ_ROLES.includes(x.role) && x.departmentId == null && x.location == null);
+  if (g.some((x) => x.legalEntityId == null)) return "all";
+  return Array.from(new Set(g.map((x) => x.legalEntityId!)));
+}
+

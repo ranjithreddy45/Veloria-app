@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusPill } from "@/components/shared/status-pill";
 import { getApprovalCentre, getMyHrOpsPrefs } from "@/actions/hr-ops-followup.actions";
+import { getRecruitmentQueueCount } from "@/actions/hr-ops-recruitment.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
 import { EmailSwitch } from "./_components/email-switch";
 
@@ -21,7 +22,7 @@ const waited = (iso: string) => {
 // deadline requests and verifications, oldest first, with how long each has
 // waited and when it is due. Each item escalates like a task if it waits too long.
 export default async function HrApprovalsPage() {
-  const [res, prefs] = await Promise.all([getApprovalCentre(), getMyHrOpsPrefs()]);
+  const [res, prefs, recruitment] = await Promise.all([getApprovalCentre(), getMyHrOpsPrefs(), getRecruitmentQueueCount()]);
   const back = (
     <Button asChild variant="outline" size="sm" className="gap-1.5">
       <Link href="/hr-ops/tasks"><ArrowLeft className="size-4" /> HR tasks</Link>
@@ -54,6 +55,12 @@ export default async function HrApprovalsPage() {
         <p className="text-body">
           You also have {res.data.elsewhere.leaveApprovals} leave request{res.data.elsewhere.leaveApprovals === 1 ? "" : "s"} to decide —{" "}
           <Link className="underline" href="/me/team-requests">Team requests</Link>.
+        </p>
+      )}
+      {recruitment > 0 && (
+        <p className="text-body">
+          Recruitment: {recruitment} item{recruitment === 1 ? "" : "s"} waiting for you (requisitions, offer approvals, possible conflicts) —{" "}
+          <Link className="underline" href="/hr-ops/recruitment/approvals">Recruitment approvals</Link>.
         </p>
       )}
       {prefs.success && (

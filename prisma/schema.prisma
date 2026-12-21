@@ -5921,6 +5921,8 @@ model LegalEntity {
   hrChecklistTemplates HrChecklistTemplate[]
   hrChecklistInstances HrChecklistInstance[]
   hrTaskRecurrences    HrTaskRecurrence[]
+  recRequisitions      RecRequisition[]
+  recBenchRoles        RecBenchRole[]
 
   @@index([isActive])
 }
@@ -7364,6 +7366,8 @@ model RecJobOpening {
   updatedAt           DateTime     @updatedAt
 
   applications RecApplication[]
+  /// HR-ops Phase 4: the position's requisition (deadlines, approval, owner), when one is raised.
+  requisition  RecRequisition?
 
   @@index([status])
   @@index([department])
@@ -7383,6 +7387,10 @@ model RecCandidate {
   ownerId     String? // User id
   resumeUrl   String?           @db.Text
   notes       String?           @db.Text
+  /// HR-ops Phase 4 (nullable): who referred the candidate, when the source is a referral.
+  referralName         String?
+  /// HR-ops Phase 4 (nullable): the referring employee, when they work here (their login is then conflicted).
+  referredByEmployeeId String?
   createdById String?
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
@@ -7400,6 +7408,9 @@ model RecApplication {
   jobOpeningId String
   jobOpening   RecJobOpening @relation(fields: [jobOpeningId], references: [id], onDelete: Cascade)
   stage        RecAppStage   @default(SCREENING)
+  /// HR-ops Phase 4 (nullable): the spec 6.1 stage (src/lib/hr-ops/recruitment.ts SPEC_STAGES). Changed only
+  /// together with a RecStageEvent row (DB guard). Null = never moved since the recruitment switch went on.
+  hrStage      String?
   rating       Int           @default(0)
   createdById  String?
   createdAt    DateTime      @default(now())
@@ -7611,6 +7622,8 @@ model RecOffer {
   joiningDate  DateTime?
   status       RecOfferStatus @default(DRAFT)
   notes        String?        @db.Text
+  /// HR-ops Phase 4 (nullable): the documented selection reason, required before the offer is released.
+  selectionReason String?     @db.Text
   createdById  String?
   createdAt    DateTime       @default(now())
 
@@ -11387,4 +11400,407 @@ model HrEodAppendix {
   createdAt DateTime    @default(now())
 
   @@index([reportId])
+}
+
+// ============================================================
+// HR-ops Phase 4 — recruitment (docs/hr-ops/SPEC.md 6.1–6.3). Extends the
+// Rec* ATS: new tables, plus nullable columns on RecCandidate, RecApplication
+// and RecOffer (no unique key on any existing table). History, declarations
+// and scorecards are append-only at database level; decisions, clocks and
+// flags are stamped by the database (src/lib/hr-ops/db-guards.ts, version 5).
+// ============================================================
+
+/// Role band (spec 6.2): A frontline, B executive, C manager, D head, LAUNCH new-venue Relationship Manager.
+enum RecBand {
+  A
+  B
+  C
+  D
+  LAUNCH
+}
+
+enum RecUrgency {
+  NORMAL
+  URGENT
+}
+
+enum RecComplexity {
+  STANDARD
+  COMPLEX
+}
+
+/// The position pipeline (spec 6.1). "Candidate sourcing" starts by itself when the first candidate is added.
+enum RecRequisitionStatus {
+  RAISED
+  APPROVED
+  JD_FINALISED
+  PUBLISHED
+  SOURCING
+  ON_HOLD
+  FILLED
+  CANCELLED
+}
+
+/// Management clocks (spec 6.2): logged per requisition, excluded from HR's figures.
+enum RecClockKind {
+  REQUISITION_DECISION
+  INTERVIEW_SLOT
+  FEEDBACK
+}
+
+enum RecConflictSource {
+  /// The person declared a relationship with the candidate.
+  DECLARED
+  /// The person referred the candidate.
+  REFERRAL
+  /// The candidate's phone or email equals an employee's record (never a surname).
+  HARD_MATCH
+}
+
+enum RecConflictStatus {
+  /// A hard match not reviewed yet — blocks the matched person until management reviews it.
+  OPEN
+  /// Blocks the person from evaluating, approving, negotiating or deciding for the candidate.
+  CONFIRMED
+  /// Reviewed: no relationship. Only a hard match can be dismissed.
+  DISMISSED
+}
+
+enum RecApprovalKind {
+  SKIP_STAGE
+  OFFER_DEPT_HEAD
+  OFFER_BUDGET
+  OFFER_ABOVE_BAND
+  OFFER_LETTER
+}
+
+enum RecApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RecDelayKind {
+  SHORTLIST_DUE
+  OFFER_DUE
+  JOIN_DUE
+  INACTIVE
+}
+
+enum RecDeclarationContext {
+  /// The candidate's own declaration of any relationship with an employee (recorded by HR).
+  CANDIDATE
+  /// An HR person, interviewer or approver, before evaluating.
+  EVALUATION
+  /// Repeated at the offer stage (spec 6.3).
+  OFFER
+}
+
+enum RecRelationship {
+  NONE
+  FAMILY
+  PERSONAL
+}
+
+/// Hiring deadlines per band (spec 6.2), in calendar days, editable by band, urgency and complexity.
+model RecBandPolicy {
+  id             String         @id @default(cuid())
+  /// "band|urgency|complexity", "*" = any — the most specific active row wins.
+  key            String         @unique
+  band           RecBand
+  urgency        RecUrgency?
+  complexity     RecComplexity?
+  /// Calendar days to the first shortlist. 0 = from the bench, the same day (new venue launch).
+  shortlistDays  Int
+  offerDays      Int
+  joinDays       Int
+  /// APPROVAL — the clock starts when management approves; SIGNING — from the venue's signing date (new venue launch).
+  countFrom      String         @default("APPROVAL")
+  /// Spec stage keys this band may skip without approval.
+  optionalStages String[]       @default([])
+  active         Boolean        @default(true)
+  version        Int            @default(1)
+  updatedById    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+/// One per job opening: the position's approval, owner and deadlines (spec 6.1, 6.2).
+model RecRequisition {
+  id               String               @id @default(cuid())
+  jobOpeningId     String               @unique
+  jobOpening       RecJobOpening        @relation(fields: [jobOpeningId], references: [id], onDelete: Restrict)
+  legalEntityId    String
+  legalEntity      LegalEntity          @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  band             RecBand
+  urgency          RecUrgency           @default(NORMAL)
+  complexity       RecComplexity        @default(STANDARD)
+  /// The accountable recruiter (User id).
+  ownerUserId      String
+  status           RecRequisitionStatus @default(RAISED)
+  /// Why the position is needed.
+  reason           String               @db.Text
+  /// The top of the salary band (annual CTC). An offer above it — or any offer when it is empty — needs management approval.
+  ctcBandMax       Decimal?             @db.Decimal(18, 2)
+  /// New venue launch: the venue's signing date (the clock counts from it).
+  signingDate      DateTime?
+  /// The repeat role whose bench supplies the shortlist (new venue launch).
+  benchRoleId      String?
+  benchRole        RecBenchRole?        @relation(fields: [benchRoleId], references: [id], onDelete: Restrict)
+  raisedById       String
+  /// Server-set (DB guard).
+  raisedAt         DateTime             @default(now())
+  decidedById      String?
+  /// Server-set when management approves (DB guard); the hiring clock starts here (or at signing).
+  approvedAt       DateTime?
+  decisionNote     String?              @db.Text
+  /// The band policy row and the days it gave, frozen at approval.
+  policyKey        String?
+  shortlistDays    Int?
+  offerDays        Int?
+  joinDays         Int?
+  clockStartAt     DateTime?
+  shortlistDueAt   DateTime?
+  offerDueAt       DateTime?
+  joinDueAt        DateTime?
+  /// Milestones, set once from the stage history.
+  firstShortlistAt DateTime?
+  offersAcceptedAt DateTime?
+  joinedAt         DateTime?
+  jdFinalisedAt    DateTime?
+  publishedAt      DateTime?
+  heldAt           DateTime?
+  holdReason       String?              @db.Text
+  /// Total time on hold; every deadline moves by exactly this much (DB guard).
+  heldMinutes      Int                  @default(0)
+  closedAt         DateTime?
+  closeReason      String?              @db.Text
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  events           RecRequisitionEvent[]
+  clocks           RecManagementClock[]
+  delayFlags       RecDelayFlag[]
+
+  @@index([status])
+  @@index([ownerUserId])
+  @@index([legalEntityId])
+}
+
+/// Position history (append-only): raised, decided, JD, published, hold, resume, filled, cancelled.
+model RecRequisitionEvent {
+  id            String         @id @default(cuid())
+  requisitionId String
+  requisition   RecRequisition @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+  kind          String
+  fromStatus    String?
+  toStatus      String?
+  note          String?        @db.Text
+  actorId       String?
+  source        String         @default("UI")
+  createdAt     DateTime       @default(now())
+
+  @@index([requisitionId, createdAt])
+}
+
+/// Candidate pipeline history (append-only, spec 6.3 "complete audit history").
+model RecStageEvent {
+  id            String   @id @default(cuid())
+  candidateId   String
+  applicationId String?
+  /// Denormalised for the inactivity check and the requisition's history.
+  requisitionId String?
+  /// ADDED | STAGE | EXIT | INTERVIEW_HELD | OFFER | POOL_STAGE
+  kind          String
+  fromStage     String?
+  toStage       String?
+  /// REJECTED | WITHDRAWN | NO_SHOW | OFFER_DECLINED | FAILED_TO_JOIN
+  exitKind      String?
+  reason        String?  @db.Text
+  /// Counts as meaningful activity (spec 6.2): moved stage, added, interviewed, received an offer.
+  meaningful    Boolean  @default(false)
+  /// The approval that allowed a skip of a mandatory stage.
+  approvalId    String?
+  actorId       String?
+  source        String   @default("UI")
+  createdAt     DateTime @default(now())
+
+  @@index([requisitionId, createdAt])
+  @@index([applicationId, createdAt])
+  @@index([candidateId])
+  @@index([actorId, createdAt])
+}
+
+/// Requisition decision 24 h, interview slot 48 h, interview feedback 24 h (spec 6.2). Time past dueAt is lost to management.
+model RecManagementClock {
+  id            String         @id @default(cuid())
+  requisitionId String
+  requisition   RecRequisition @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+  kind          RecClockKind
+  /// The requisition (decision), the shortlisted application (slot) or the interview (feedback).
+  subjectId     String
+  /// Who owes it (User id); null = management covering the company.
+  ownerUserId   String?
+  startedAt     DateTime
+  dueAt         DateTime
+  /// Server-set (DB guard), once.
+  metAt         DateTime?
+  createdAt     DateTime       @default(now())
+
+  @@unique([kind, subjectId])
+  @@index([requisitionId])
+  @@index([metAt])
+}
+
+/// A delay the system found (AC 9): a missed deadline or no meaningful activity. One row per occurrence.
+model RecDelayFlag {
+  id            String         @id @default(cuid())
+  requisitionId String
+  requisition   RecRequisition @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+  kind          RecDelayKind
+  /// The deadline (ISO) or, for inactivity, the last meaningful activity (ISO).
+  occurrence    String
+  /// The deadline, or the moment inactivity began.
+  dueAt         DateTime
+  /// Server-set (DB guard).
+  raisedAt      DateTime       @default(now())
+  resolvedAt    DateTime?
+  /// The owner's reason for the delay (written once).
+  reason        String?        @db.Text
+  reasonById    String?
+  reasonAt      DateTime?
+
+  @@unique([requisitionId, kind, occurrence])
+  @@index([resolvedAt])
+}
+
+/// Relationship declarations (append-only; the latest per person and context counts).
+model RecDeclaration {
+  id                String                @id @default(cuid())
+  candidateId       String
+  context           RecDeclarationContext
+  /// Who declared (for CANDIDATE: the HR person recording the candidate's answer).
+  declarerUserId    String
+  relationship      RecRelationship
+  /// CANDIDATE: the employee the candidate is related to.
+  relatedEmployeeId String?
+  detail            String?               @db.Text
+  createdAt         DateTime              @default(now())
+
+  @@index([candidateId, declarerUserId])
+}
+
+/// A person who may not evaluate, approve, negotiate or decide for a candidate (spec 6.3). Never deleted.
+model RecConflict {
+  id           String            @id @default(cuid())
+  candidateId  String
+  /// candidate|source|person|field — one row per finding.
+  dedupeKey    String            @unique
+  /// The conflicted login (null when the matched employee has none).
+  userId       String?
+  employeeId   String?
+  source       RecConflictSource
+  /// What matched or was declared — never the value itself.
+  detail       String
+  status       RecConflictStatus
+  reviewedById String?
+  reviewedAt   DateTime?
+  reviewNote   String?           @db.Text
+  createdAt    DateTime          @default(now())
+
+  @@index([candidateId])
+  @@index([userId])
+  @@index([status])
+}
+
+/// The independent evaluator management assigns when someone involved is conflicted.
+model RecEvaluatorAssignment {
+  id           String    @id @default(cuid())
+  candidateId  String
+  userId       String
+  reason       String    @db.Text
+  assignedById String
+  createdAt    DateTime  @default(now())
+  revokedAt    DateTime?
+
+  @@index([candidateId])
+}
+
+/// Structured interview scorecard (append-only). Others' scores stay hidden until the interviewer submits their own.
+model RecScorecard {
+  id                String   @id @default(cuid())
+  interviewId       String
+  candidateId       String
+  applicationId     String?
+  interviewerUserId String
+  /// { criterion: 1–5 }
+  ratings           Json
+  overall           Int
+  /// STRONG_YES | YES | NO | STRONG_NO
+  recommendation    String
+  notes             String?  @db.Text
+  /// Server-set (DB guard) — the submission time.
+  createdAt         DateTime @default(now())
+
+  @@unique([interviewId, interviewerUserId])
+  @@index([candidateId])
+}
+
+/// Skips of mandatory stages and the offer prerequisites (spec 6.1, 6.3). Decided once; never by the requester (DB guard).
+model RecApproval {
+  id            String            @id @default(cuid())
+  /// SKIP|application|history-length or OFFER_x|offer — stops a duplicate request.
+  subjectKey    String            @unique
+  kind          RecApprovalKind
+  candidateId   String
+  applicationId String?
+  offerId       String?
+  requisitionId String?
+  /// SKIP_STAGE: { from, to, skipped[] }.
+  detail        Json?
+  reason        String            @db.Text
+  status        RecApprovalStatus @default(PENDING)
+  requestedById String
+  requestedAt   DateTime          @default(now())
+  dueAt         DateTime
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?           @db.Text
+
+  @@index([status])
+  @@index([offerId])
+  @@index([candidateId])
+}
+
+/// A repeat role that keeps a bench of pre-screened candidates (spec 5.2: 3 per repeat role).
+model RecBenchRole {
+  id            String           @id @default(cuid())
+  key           String           @unique
+  name          String
+  legalEntityId String?
+  legalEntity   LegalEntity?     @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  target        Int              @default(3)
+  active        Boolean          @default(true)
+  createdById   String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  entries       RecBenchEntry[]
+  requisitions  RecRequisition[]
+}
+
+model RecBenchEntry {
+  id              String       @id @default(cuid())
+  roleId          String
+  role            RecBenchRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  candidateId     String
+  prescreenedById String
+  /// Server-set (DB guard).
+  prescreenedAt   DateTime     @default(now())
+  note            String?      @db.Text
+  active          Boolean      @default(true)
+  removedAt       DateTime?
+  removedById     String?
+  removedReason   String?      @db.Text
+
+  @@index([roleId, active])
+  @@index([candidateId])
 }

@@ -127,32 +127,61 @@ Settings (`HrOpsSetting`): `eod.times` (remindAt 18:30, dueAt 19:00, summaryAt 1
 
 ## Phase 4: recruitment (extends `Rec*`)
 
+Built 21 Dec 2026 (branch `hr-ops/phase-4-recruitment`). Down SQL: [migrations/phase-4.down.sql](migrations/phase-4.down.sql). The ATS tables keep working as before; Phase 4 adds new tables and four nullable columns, and no unique key on an existing table.
+
 ```mermaid
 erDiagram
-  RecJobOpening ||--|| RecRequisition : position
-  RecBandPolicy ||--o{ RecRequisition : deadlines
+  RecJobOpening ||--o| RecRequisition : "position (1:1)"
+  LegalEntity ||--o{ RecRequisition : company
+  RecBandPolicy ||--o{ RecRequisition : "deadlines (copied at approval)"
+  RecRequisition ||--o{ RecRequisitionEvent : "history (append-only)"
   RecRequisition ||--o{ RecManagementClock : clocks
+  RecRequisition ||--o{ RecDelayFlag : delays
   RecApplication ||--o{ RecStageEvent : "history (append-only)"
-  RecApplication ||--o| RecExitReason : exits
-  RecCandidate ||--o{ RecRelationshipDeclaration : declarations
+  RecCandidate ||--o{ RecDeclaration : "declarations (append-only)"
   RecCandidate ||--o{ RecConflict : conflicts
-  RecInterview ||--o{ RecScorecard : scores
-  RecOffer ||--o{ RecOfferApproval : approvals
-  RecCandidate ||--o{ RecBenchCandidate : bench
+  RecCandidate ||--o{ RecEvaluatorAssignment : "independent evaluator"
+  RecInterview ||--o{ RecScorecard : "scores (blind, append-only)"
+  RecOffer ||--o{ RecApproval : prerequisites
+  RecApplication ||--o{ RecApproval : "skip a stage"
+  RecBenchRole ||--o{ RecBenchEntry : bench
+  RecBenchRole ||--o{ RecRequisition : "launch shortlist"
 ```
 
-| Change | Key fields |
+`RecCandidate`, `RecApplication`, `RecInterview` and `RecOffer` ids are plain strings in the new tables (the ATS uses relationless keys); only `RecRequisition → RecJobOpening`, `→ LegalEntity`, `→ RecBenchRole`, the requisition's events/clocks/flags and the bench entries have foreign keys (all `Restrict`).
+
+| Table | Key fields |
 |---|---|
-| `RecBandPolicy` | band, urgency?, complexity?, shortlistDays, offerDays, joinDays, optionalStages String[], legalEntityId? — the spec 6.2 table as editable rows; skipping a mandatory stage creates an approval |
-| `RecRequisition` (new, 1:1 with `RecJobOpening`) | band (A/B/C/D/LAUNCH), urgency, ownerUserId, raisedAt, approvedAt, approvedById, jdFinalisedAt, publishedAt, shortlistDueAt, offerDueAt, joinDueAt, holdReason? |
-| `RecStageEvent` | applicationId, fromStage, toStage, meaningful (bool), actorId, createdAt — append-only |
-| `RecExitReason` | applicationId, kind (REJECTED/WITHDRAWN/NO_SHOW/OFFER_DECLINED/FAILED_TO_JOIN), reason |
-| `RecRelationshipDeclaration` | candidateId, declarerUserId, stage (EVALUATION/OFFER), relationship (NONE/…), detail |
-| `RecConflict` | candidateId, userId, source (DECLARED/HARD_MATCH), status (OPEN/CLEARED), independentEvaluatorId?, approverId? |
-| `RecScorecard` | interviewId, interviewerId, ratings Json, submittedAt — others' scores hidden until submitted |
-| `RecOfferApproval` | offerId, kind (DEPT_HEAD/BUDGET/ABOVE_BAND/LETTER), approverId, decision, decidedAt, dueAt |
-| `RecBenchCandidate` | roleKey, candidateId, prescreenedAt, active |
-| `RecManagementClock` | requisitionId, kind (REQUISITION_DECISION/INTERVIEW_SLOT/FEEDBACK), startedAt, dueAt, metAt? — time lost excluded from HR's score |
+| `RecBandPolicy` | key (**unique**, `band|urgency|complexity`, `*` = any), band, urgency?, complexity?, shortlistDays, offerDays, joinDays (calendar days), countFrom (APPROVAL / SIGNING), optionalStages String[], active, version, updatedById? — seeded from spec 6.2; the most specific active row wins |
+| `RecRequisition` | jobOpeningId (**unique**), legalEntityId, band, urgency, complexity, ownerUserId, status, reason, ctcBandMax? (band top for offers), signingDate? (launch), benchRoleId?, raisedById, raisedAt (DB-set), decidedById?, approvedAt (DB-set), decisionNote?; copied at approval: policyKey, shortlistDays/offerDays/joinDays, clockStartAt, shortlistDueAt/offerDueAt/joinDueAt; milestones (set once, from the stage history): firstShortlistAt, offersAcceptedAt, joinedAt; position steps (DB-set once): jdFinalisedAt, publishedAt; heldAt (DB-set), holdReason, heldMinutes (DB-measured), closedAt (DB-set), closeReason |
+| `RecRequisitionEvent` | requisitionId, kind (RAISED, APPROVED, DECLINED, JD_FINALISED, PUBLISHED, HELD, RESUMED, CANCELLED, OWNER, STATUS), fromStatus?, toStatus?, note?, actorId? (null = system), source, createdAt (DB-set) — append-only |
+| `RecStageEvent` | candidateId, applicationId?, requisitionId?, kind (ADDED, STAGE, EXIT, INTERVIEW_HELD, OFFER, POOL_STAGE), fromStage?, toStage?, exitKind?, reason?, meaningful (spec 6.2), approvalId? (an approved skip), actorId? (null = system or careers page), source (UI, LEGACY, PUBLIC, SYSTEM), createdAt (DB-set) — append-only |
+| `RecManagementClock` | requisitionId, kind (REQUISITION_DECISION, INTERVIEW_SLOT, FEEDBACK), subjectId (requisition, application or interview; **unique (kind, subjectId)**), ownerUserId? (null = management), startedAt, dueAt (calendar hours), metAt? (DB-set once) — time past dueAt is management's (Phase 5 subtracts it) |
+| `RecDelayFlag` | requisitionId, kind (SHORTLIST_DUE, OFFER_DUE, JOIN_DUE, INACTIVE), occurrence (the deadline, or the last activity, as ISO), dueAt; **unique (requisitionId, kind, occurrence)**; raisedAt (DB-set), resolvedAt? (DB-set once), reason?, reasonById?, reasonAt (DB-set) — the owner's explanation, written once |
+| `RecDeclaration` | candidateId, context (CANDIDATE = the candidate's own, recorded by HR; EVALUATION; OFFER), declarerUserId, relationship (NONE, FAMILY, PERSONAL), relatedEmployeeId?, detail?, createdAt (DB-set) — append-only |
+| `RecConflict` | candidateId, dedupeKey (**unique**), userId? (the blocked login), employeeId?, source (DECLARED, REFERRAL, HARD_MATCH), detail, status (OPEN, CONFIRMED, DISMISSED), reviewedById?, reviewedAt (DB-set), reviewNote? |
+| `RecEvaluatorAssignment` | candidateId, userId, reason, assignedById, createdAt (DB-set), revokedAt? (DB-set once) |
+| `RecScorecard` | interviewId, candidateId, applicationId?, interviewerUserId; **unique (interviewId, interviewerUserId)**; ratings Json (criterion → 1–5), overall 1–5, recommendation, notes?, createdAt (DB-set) — append-only |
+| `RecApproval` | subjectKey (**unique**; kind + subject + attempt), kind (SKIP_STAGE, OFFER_DEPT_HEAD, OFFER_BUDGET, OFFER_ABOVE_BAND, OFFER_LETTER), candidateId, applicationId?, offerId?, requisitionId?, detail Json?, reason, status (PENDING, APPROVED, REJECTED), requestedById, requestedAt (DB-set), dueAt, decidedById?, decidedAt (DB-set), decisionNote? |
+| `RecBenchRole` | key (**unique**), name, legalEntityId? (null = every company), target (default 3), active, createdById? |
+| `RecBenchEntry` | roleId, candidateId, prescreenedById, prescreenedAt (DB-set), note?, active, removedAt (DB-set), removedById?, removedReason? |
+| `RecCandidate` (ATS, two new columns) | referralName? (mandatory when the source is a referral), referredByEmployeeId? (a referral by an employee conflicts that employee) |
+| `RecApplication` (ATS, one new column) | hrStage? — the spec 6.1 stage (`SPEC_STAGES` / `EXIT_STAGES` in `src/lib/hr-ops/recruitment.ts`); null on applications made while the switch was off (read from the ATS stage) |
+| `RecOffer` (ATS, one new column) | selectionReason? — the documented selection reason, required before release |
+
+Enums: `RecBand` A/B/C/D/LAUNCH · `RecUrgency` NORMAL/URGENT · `RecComplexity` STANDARD/COMPLEX · `RecRequisitionStatus` RAISED, APPROVED, JD_FINALISED, PUBLISHED, SOURCING, ON_HOLD, FILLED, CANCELLED · `RecClockKind` · `RecConflictSource` · `RecConflictStatus` · `RecApprovalKind` · `RecApprovalStatus` · `RecDelayKind` · `RecDeclarationContext` · `RecRelationship`.
+
+Settings (`HrOpsSetting`): `recruitment.inactivityDays` (3 working days), `recruitment.clockHours` (REQUISITION_DECISION 24, INTERVIEW_SLOT 48, FEEDBACK 24). Switch (`HrOpsFlag`): `recruitment`. The end-of-day snapshot (`EodSnapshot.recruitment`) gains an optional `candidatesContacted`.
+
+**Write protection** (`db-guards.ts`, guards version 5; DECISIONS D48–D64):
+- `RecStageEvent`, `RecRequisitionEvent`, `RecDeclaration`, `RecScorecard` — append-only (createdAt set by the DB).
+- `RecRequisition` — never deleted; insert forced to RAISED with no approval, deadlines or milestones; company, position and raiser never change; approved once, from RAISED, by someone other than the raiser, with its deadlines (approval time from the DB); band, policy and deadlines frozen after approval, moving only by the time on hold, which the DB measures (`heldAt` → `heldMinutes`); milestones and position steps set once; FILLED only with `joinedAt`, CANCELLED only with a reason; a filled or cancelled requisition is frozen.
+- `RecApplication` (ATS) — `hrStage` changes only together with a `RecStageEvent` to that stage written in the same transaction; inserted only without it; never cleared. Nothing else on the row is touched, so the ATS behaves as before.
+- `RecManagementClock` — start and due never change; met once (DB time). `RecDelayFlag` — what it found never changes; resolved once; reason written once with its author (DB time).
+- `RecConflict` — DECLARED and REFERRAL stored CONFIRMED, HARD_MATCH stored OPEN; only an OPEN one is reviewed, once, by someone other than the matched person (DB time); otherwise frozen.
+- `RecApproval` — inserted PENDING (DB time); the request never edited; decided once, never by the requester (DB time).
+- `RecEvaluatorAssignment` — only revoked, once. `RecBenchEntry` — only removed, once, with who and why.
+- No delete on any of them; all eleven new tables reject TRUNCATE.
 
 ## Phase 5: quality of hire, scoring, integrity
 
