@@ -48,6 +48,7 @@ export const APP_ROUTES: readonly string[] = [
   "/campaigns/[campaignId]/edit",
   "/campaigns/new",
   "/chat",
+  "/collections",
   "/commissions",
   "/competitors",
   "/concierge",

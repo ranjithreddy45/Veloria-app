@@ -9,7 +9,13 @@
 // customer's first payment comes in (owner, 21 Dec 2026); "Achieved" is the
 // value of those bookings. A lead marked Won with no payment is not closed. Only counts, staff names and venue names: no client
 // name, phone or email is ever in this report.
+//
+// Collections (owner, 21 Dec 2026): the email also says how much came in, how
+// much is still to collect, what is overdue and who it sits with. Company-wide
+// totals and one row per salesperson only; no customer appears.
 // ============================================================
+
+import { ON_TIME_DAYS } from "@/lib/finance/collections";
 
 export const REPORT_HOUR_IST = 19;
 /** Sends that failed are retried by the 5-minute lane until this hour. */
@@ -128,6 +134,35 @@ export interface ReportTarget {
   daysLeft: number;
 }
 
+/** One salesperson's money still to collect. No customer is named. */
+export interface ReportCollectionsPerson {
+  /** Null = the invoice has no salesperson (its lead has no owner). */
+  name: string | null;
+  outstanding: number;
+  overdue: number;
+  /** Payment steps past their due day and not paid. */
+  overdueSteps: number;
+  dueNext30: number;
+  /** Paid by the due day, of the steps due in the last ON_TIME_DAYS days. Null = none fell due. */
+  onTimePct: number | null;
+}
+
+/** Collections, company-wide. Counts and amounts only. */
+export interface ReportCollections {
+  /** Cash recorded today and this India month, by the date paid. */
+  collectedToday: number;
+  collectedMonth: number;
+  outstanding: number;
+  overdue: number;
+  overdueSteps: number;
+  /** Overdue money on events that are already over. */
+  overdueAfterEvent: number;
+  dueNext7: number;
+  onTime: { pct: number | null; onTime: number; total: number };
+  ageing: { label: string; amount: number; count: number }[];
+  people: ReportCollectionsPerson[];
+}
+
 export interface DailySalesReport {
   /** "Mon 21 Dec" */
   day: string;
@@ -141,6 +176,8 @@ export interface DailySalesReport {
   people: ReportPerson[];
   teams: ReportTeam[];
   venues: ReportVenue[];
+  /** Absent when it could not be loaded: the report still goes out. */
+  collections?: ReportCollections;
 }
 
 /** ₹14.1 L / ₹1.2 Cr / ₹45,000. */
@@ -184,6 +221,38 @@ export function targetLine(t: ReportTarget | null): string {
   if (!t) return "No target set for this month";
   const pace = t.pct >= t.expectedPct ? "on track" : `behind (should be at ${t.expectedPct}%)`;
   return `${amount(t.unit, t.achieved)} of ${amount(t.unit, t.target)} (${t.pct}%), ${pace}. ${amount(t.unit, t.toGo)} to go, ${amount(t.unit, Math.ceil(t.perDay))} a day for ${t.daysLeft} day${t.daysLeft === 1 ? "" : "s"}`;
+}
+
+const NO_SALESPERSON = "No salesperson";
+
+/** "Collected today ₹X · this month ₹Y · Still to collect ₹Z · Overdue ₹A (…) · Due this week ₹C · Paid on time P%". */
+export function collectionsLine(c: ReportCollections): string {
+  const overdue =
+    c.overdueSteps > 0
+      ? `Overdue ${rupees(c.overdue)} (${c.overdueSteps} payment${c.overdueSteps === 1 ? "" : "s"}${c.overdueAfterEvent > 0 ? `, ${rupees(c.overdueAfterEvent)} after the event` : ""})`
+      : "Nothing overdue";
+  return [
+    `Collected today ${rupees(c.collectedToday)}`,
+    `this month ${rupees(c.collectedMonth)}`,
+    `Still to collect ${rupees(c.outstanding)}`,
+    overdue,
+    `Due this week ${rupees(c.dueNext7)}`,
+    c.onTime.pct === null ? "Paid on time: nothing fell due in the last 90 days" : `Paid on time ${c.onTime.pct}%`,
+  ].join(" · ");
+}
+
+/** "Overdue by age: 1–7 days ₹…, 8–30 days ₹…, …". Null = nothing overdue. */
+export function ageingLine(c: ReportCollections): string | null {
+  if (c.overdueSteps <= 0) return null;
+  return `Overdue by age: ${c.ageing.map((a) => `${a.label} ${rupees(a.amount)}`).join(", ")}`;
+}
+
+/** One line per salesperson with overdue money, most overdue first. */
+export function collectionsAttention(c: ReportCollections): string[] {
+  return [...c.people]
+    .filter((p) => p.overdue > 0)
+    .sort((a, b) => b.overdue - a.overdue)
+    .map((p) => `${p.name === null ? NO_SALESPERSON : firstName(p.name)}: ${rupees(p.overdue)} overdue on ${p.overdueSteps} payment${p.overdueSteps === 1 ? "" : "s"}`);
 }
 
 /** The positional values of the WhatsApp template, {{1}}..{{7}}, in order. */
@@ -315,6 +384,8 @@ ${todayTable}
 ${list(attention, "#fef2f2", "#fecaca", "Needs attention")}
 `;
 
+  const collections = r.collections ? collectionsHtml(r.collections, list) : "";
+
   const teams = table(
     ["Team", "New leads today", `Leads in ${r.month}`, `Closed in ${r.month}`, "Closed value"],
     r.teams.map((t) => [esc(t.label), String(t.newLeadsToday), String(t.leadsMonth), String(t.advancesMonth), esc(rupees(t.valueMonth))]),
@@ -329,7 +400,7 @@ ${list(attention, "#fef2f2", "#fecaca", "Needs attention")}
 <h1 style="font-size:20px;margin:0 0 4px">Sales report · ${esc(r.day)}</h1>
 <p style="font-size:13px;color:#475569;margin:0">Today: ${esc(todayLine(r.today))}.</p>
 ${team}
-${people}${h2("Each team")}
+${people}${collections}${h2("Each team")}
 ${teams}
 <p style="font-size:12px;color:#64748b;margin:6px 0 0">Leads = came in this month. Closed = first payment came in this month, whenever the lead came in. "Unsorted" = the lead has no team set.</p>
 ${h2("Each venue")}
@@ -338,4 +409,33 @@ ${venues}
 <p style="margin:24px 0 0"><a href="${esc(appUrl)}/dashboard" style="background:#006742;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-size:14px">Open the CRM</a></p>
 <p style="font-size:11px;color:#94a3b8;margin-top:16px">Sent automatically by the CRM every day at 7 PM.</p>
 </div>`;
+}
+
+function onTimeCell(pct: number | null): string {
+  if (pct === null) return "–";
+  const color = pct >= 80 ? "#047857" : pct >= 50 ? "#b45309" : "#b91c1c";
+  return `<span style="color:${color};font-weight:600">${pct}%</span>`;
+}
+
+function collectionsHtml(
+  c: ReportCollections,
+  list: (items: string[], bg: string, border: string, title: string) => string,
+): string {
+  const rows = c.people.map((p) => [
+    p.name === null ? `<span style="color:#64748b">${NO_SALESPERSON}</span>` : esc(p.name),
+    esc(rupees(p.outstanding)),
+    p.overdue > 0
+      ? `<span style="color:#b91c1c;font-weight:600">${esc(rupees(p.overdue))}</span> <span style="color:#64748b">(${p.overdueSteps})</span>`
+      : "₹0",
+    esc(rupees(p.dueNext30)),
+    onTimeCell(p.onTimePct),
+  ]);
+  const ageing = ageingLine(c);
+  return `${h2("Collections")}
+<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 16px;margin:12px 0;font-size:13px;color:#1e293b">${esc(collectionsLine(c))}</div>
+${table(["Salesperson", "Still to collect", "Overdue (payments)", "Due in 30 days", "Paid on time"], rows)}
+${ageing ? `<p style="font-size:13px;color:#334155;margin:8px 0 0">${esc(ageing)}</p>` : ""}
+${list(collectionsAttention(c), "#fef2f2", "#fecaca", "Overdue payments to chase")}
+<p style="font-size:12px;color:#64748b;margin:6px 0 0">Collected = payments recorded, by the date paid. Still to collect = what customers still owe on invoices sent. Overdue = a part of the payment plan whose due day has passed and is not paid. Paid on time = of the parts due in the last ${ON_TIME_DAYS} days, how many were paid by their due day. The salesperson is the owner of the booking's lead.</p>
+`;
 }

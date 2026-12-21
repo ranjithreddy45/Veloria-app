@@ -16,6 +16,7 @@ const { db, tx, ordersCreate, authMock, notifyCustomerOfPayment } = vi.hoisted((
   db: {
     invoice: { findUnique: vi.fn() },
     payment: { create: vi.fn(), findUnique: vi.fn() },
+    finPeriod: { findUnique: vi.fn() },
     $transaction: vi.fn(),
   },
   tx: {
@@ -275,5 +276,88 @@ describe("recordPayment and verifyPaymentProof", () => {
     expect(res.success).toBe(false);
     expect(db.$transaction).not.toHaveBeenCalled();
     expect(notifyCustomerOfPayment).not.toHaveBeenCalled();
+  });
+});
+
+// ---- "Date paid" on a manual payment (owner, 21 Dec 2026) ------------------
+
+describe("recordPayment Date paid", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const istKey = (d: Date) => new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const owed = { id: "inv-1", totalAmount: 10000, paidAmount: 0, balanceDue: 10000, status: "SENT", dueDate: null, issueDate: new Date("2026-01-01T00:00:00Z") };
+
+  beforeEach(() => {
+    // Drop "once" values a refused entry left unread, so tests can't leak into each other.
+    for (const m of [db.invoice.findUnique, db.finPeriod.findUnique, tx.payment.create, tx.invoice.update]) m.mockReset();
+    authMock.mockResolvedValue({ user: { id: "staff-1", role: "ACCOUNTANT" } });
+    db.$transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
+    db.invoice.findUnique.mockResolvedValueOnce(owed).mockResolvedValueOnce(null);
+    tx.payment.create.mockResolvedValueOnce({ id: "pay-manual" });
+    tx.invoice.update.mockResolvedValueOnce({ totalAmount: 10000, paidAmount: 5000 }).mockResolvedValueOnce({});
+  });
+
+  it("an earlier day is saved as noon India time on that day", async () => {
+    const key = istKey(new Date(Date.now() - 3 * DAY));
+    db.finPeriod.findUnique.mockResolvedValueOnce({ status: "OPEN" });
+
+    const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: key });
+
+    expect(res.success).toBe(true);
+    const paidAt = tx.payment.create.mock.calls[0][0].data.paidAt as Date;
+    expect(paidAt.toISOString()).toBe(`${key}T06:30:00.000Z`);
+  });
+
+  it("no date (or today) keeps the moment it was recorded", async () => {
+    const before = Date.now();
+    const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH" });
+
+    expect(res.success).toBe(true);
+    const paidAt = tx.payment.create.mock.calls[0][0].data.paidAt as Date;
+    expect(paidAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(db.finPeriod.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("refuses a future date before touching the invoice", async () => {
+    const key = istKey(new Date(Date.now() + 2 * DAY));
+    const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: key });
+
+    expect(res).toEqual({ success: false, error: "Date paid can't be in the future." });
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("refuses a day in a month Finance has closed", async () => {
+    // 2 Jan 2027: 30 Dec is still allowed by the 3-day grace, but December is closed.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-02T04:30:00Z"));
+    try {
+      db.finPeriod.findUnique.mockResolvedValueOnce({ status: "CLOSED" });
+      const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: "2026-12-30" });
+      expect(res.success).toBe(false);
+      expect(!res.success && res.error).toMatch(/are closed/);
+      expect(db.$transaction).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses a day before the invoice date", async () => {
+    db.invoice.findUnique.mockReset();
+    db.invoice.findUnique.mockResolvedValueOnce({ ...owed, issueDate: new Date() });
+    const key = istKey(new Date(Date.now() - 3 * DAY));
+    const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: key });
+    expect(res.success).toBe(false);
+    expect(!res.success && res.error).toMatch(/before the invoice date/);
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("refuses a day before this month once the first days have passed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-21T04:30:00Z"));
+    try {
+      const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: "2026-11-20" });
+      expect(res).toEqual({ success: false, error: "Date paid can't be earlier than 1 Dec 2026. For older payments, ask Finance." });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

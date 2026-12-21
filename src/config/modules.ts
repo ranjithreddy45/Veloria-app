@@ -204,7 +204,7 @@ const MODULE_DEFS = {
   // payroll and assets) is Finance, so a sub-page always matches its parent.
   finance: { label: "Finance", section: "Finance", prefixes: ["/finance"], icon: Scale, hue: "emerald", navHref: "/finance" },
   invoices: { label: "Invoices", section: "Finance", prefixes: ["/invoices"], icon: FileText, hue: "gold", navHref: "/invoices" },
-  payments: { label: "Payments", section: "Finance", prefixes: ["/payments"], icon: CreditCard, hue: "cyan", navHref: "/payments" },
+  payments: { label: "Payments", section: "Finance", prefixes: ["/payments", "/collections"], icon: CreditCard, hue: "cyan", navHref: "/payments" },
   payouts: {
     label: "Payables & assets",
     section: "Finance",
