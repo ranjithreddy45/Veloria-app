@@ -92,7 +92,9 @@ export function isOverdue(task: { status: HrTaskStatus; currentDueAt: Date }, no
 export function checkTransition(t: TransitionInput): TransitionResult {
   const { from, to, actor } = t;
   if (from === to) return fail("The task is already in that status.");
-  if (actor.isAssignee && t.explanationPending && to !== "CANCELLED") {
+  // Overdue with an explanation due: the assignee changes nothing until it is
+  // given — not even by cancelling a task they assigned themselves. Management may still cancel.
+  if (actor.isAssignee && t.explanationPending && !(to === "CANCELLED" && actor.isManagement)) {
     return fail("Submit the delay explanation first — the task is overdue.");
   }
 

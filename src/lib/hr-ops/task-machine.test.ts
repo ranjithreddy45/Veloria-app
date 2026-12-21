@@ -70,6 +70,10 @@ describe("spec 3.2 transitions", () => {
 
   it("a pending delay explanation blocks the assignee's status changes (spec 4.2)", () => {
     expect(go("IN_PROGRESS", "SUBMITTED", assignee, undefined, { explanationPending: true })).toMatchObject({ ok: false });
+    // Not even by cancelling a task they assigned themselves...
+    expect(go("IN_PROGRESS", "CANCELLED", { ...assignee, isAssigner: true }, "never mind", { explanationPending: true })).toMatchObject({ ok: false });
+    // ...but management still can.
+    expect(go("IN_PROGRESS", "CANCELLED", { ...assignee, isAssigner: true, isManagement: true }, "duplicate task", { explanationPending: true }).ok).toBe(true);
   });
 
   it("lists only the buttons that will work", () => {

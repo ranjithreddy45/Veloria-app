@@ -13,7 +13,6 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { notifyAwait } from "@/lib/notify";
 import { storeIncomingFile, readFileValueAsDataUrl } from "@/lib/storage/data-url";
 import { checkEvidence } from "@/lib/hr-ops/evidence";
 import { canAssignTasks, grantCovers, holdsAnywhere, taskAccess, type HrOpsRole, type Scope, type Viewer } from "@/lib/hr-ops/access";
@@ -21,6 +20,8 @@ import { HR_TASK_STATUSES, OPEN_STATUSES, allowedNextStatuses, checkTransition, 
 import { likelyDuplicates } from "@/lib/hr-ops/duplicates";
 import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
 import { explainFailure, getHrOpsContext, isHrOpsFlagOn, type HrOpsContext } from "@/lib/hr-ops/server/context";
+import { notifyNow } from "@/lib/hr-ops/server/engine-runner";
+import { isExplanationPending } from "@/lib/hr-ops/server/explanations";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -68,13 +69,17 @@ async function employeeUserId(employeeId: string): Promise<string | null> {
   return e?.userId ?? null;
 }
 
-/** In-app notification, title + link only. Sensitive detail never goes in the message. */
-async function tell(userIds: (string | null | undefined)[], title: string, taskId: string, type: "TASK_ASSIGNED" | "SYSTEM" = "SYSTEM") {
+/**
+ * Tell people about an event on a task — through the HR-ops outbox, so every
+ * message is a stored, keyed record (spec 2.4): the in-app entry lands at
+ * once, email follows the delivery rules. Title + link only.
+ */
+async function tell(userIds: (string | null | undefined)[], title: string, taskId: string, event = "event") {
   const ids = Array.from(new Set(userIds.filter((x): x is string => !!x)));
-  await Promise.all(
-    ids.map((userId) =>
-      notifyAwait({ userId, type, title, message: "Open the task to see the details.", actionUrl: `/hr-ops/tasks/${taskId}`, metadata: { hrTaskId: taskId } }),
-    ),
+  if (!ids.length) return;
+  const occurrence = new Date().toISOString();
+  await notifyNow(
+    ids.map((userId) => ({ userId, kind: event === "assigned" ? "ASSIGNMENT" : "EVENT", ruleKey: event, occurrence, entityType: "HrTask", entityId: taskId, title, link: `/hr-ops/tasks/${taskId}`, priority: "NORMAL" as const })),
   );
 }
 
@@ -205,11 +210,14 @@ export async function getHrTask(id: string) {
     ...t.events.map((e) => e.actorId),
     ...t.extensions.flatMap((x) => [x.requestedById, x.decidedById]),
     ...t.attachments.map((a) => a.uploadedById),
+    ...(await prisma.hrDelayExplanation.findMany({ where: { taskId: t.id }, select: { submittedById: true } })).map((x) => x.submittedById),
     t.verifiedById,
   ].filter((x): x is string => !!x)));
   const names = new Map((await prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } })).map((u) => [u.id, u.name ?? "—"]));
   const a = found.access;
   const pendingExtension = t.extensions.find((x) => x.status === "PENDING") ?? null;
+  const explanationDue = a.actor.isAssignee ? await isExplanationPending(t.id) : false;
+  const explanations = await prisma.hrDelayExplanation.findMany({ where: { taskId: t.id }, orderBy: { createdAt: "asc" } });
   return ok({
     id: t.id, code: t.code, title: t.title, description: t.description, status: t.status as HrTaskStatus, priority: t.priority,
     category: t.category.name, autoVerify: t.category.autoVerify, company: t.legalEntity.name, location: t.location,
@@ -227,7 +235,8 @@ export async function getHrTask(id: string) {
     extensions: t.extensions.map((x) => ({ id: x.id, requestedDueAt: x.requestedDueAt.toISOString(), reason: x.reason, status: x.status, requestedBy: names.get(x.requestedById) ?? "—", decidedBy: x.decidedById ? names.get(x.decidedById) ?? "—" : null, decidedAt: x.decidedAt?.toISOString() ?? null, decisionNote: x.decisionNote, dueAt: x.dueAt.toISOString(), at: x.createdAt.toISOString() })),
     // What this viewer may do — the server re-checks every one of these.
     can: {
-      next: a.isAuditorOnly ? [] : allowedNextStatuses(t.status as HrTaskStatus, a.actor, { evidenceRequired: t.evidenceRequired, evidenceCount: t.attachments.length }),
+      next: a.isAuditorOnly ? [] : allowedNextStatuses(t.status as HrTaskStatus, a.actor, { evidenceRequired: t.evidenceRequired, evidenceCount: t.attachments.length, explanationPending: explanationDue }),
+      explain: explanationDue,
       update: a.actor.isAssignee && isOpen(t.status as HrTaskStatus),
       addEvidence: a.actor.isAssignee && isOpen(t.status as HrTaskStatus),
       requestExtension: a.actor.isAssignee && isOpen(t.status as HrTaskStatus) && t.status !== "SUBMITTED" && !pendingExtension,
@@ -237,6 +246,12 @@ export async function getHrTask(id: string) {
       readOnly: a.isAuditorOnly,
     },
     pendingExtensionId: pendingExtension?.id ?? null,
+    explanations: explanations.map((x) => ({
+      id: x.id, dueAtExplained: x.dueAtExplained.toISOString(), whyNotCompleted: x.whyNotCompleted, completedSoFar: x.completedSoFar,
+      whatIsPreventing: x.whatIsPreventing, responsibleOther: x.responsibleOther, actionsTaken: x.actionsTaken,
+      proposedCompletion: x.proposedCompletion?.toISOString() ?? null, managementNeeded: x.managementNeeded,
+      by: names.get(x.submittedById) ?? "—", at: x.createdAt.toISOString(),
+    })),
   });
 }
 
@@ -339,7 +354,7 @@ export async function createHrTask(input: CreateHrTaskInput): Promise<Result<{ i
       await tx.hrTaskEvent.create({ data: { taskId: task.id, kind: "CREATED", toStatus: "ASSIGNED", actorId: ctx.userId, note: d.confirmDuplicate ? "Created after a likely-duplicate warning" : null } });
       return task;
     });
-    await tell([assignee.userId], `New task assigned: ${created.code}`, created.id, "TASK_ASSIGNED");
+    await tell([assignee.userId], `New task assigned: ${created.code}`, created.id, "assigned");
     revalidate(created.id);
     return ok({ id: created.id, code: created.code, assigneeNotified: !!assignee.userId });
   } catch (e) {
@@ -365,7 +380,9 @@ export async function changeHrTaskStatus(id: string, input: { to: string; note?:
   const evidenceCount = await prisma.hrTaskAttachment.count({ where: { taskId: id } });
   const note = input.note?.trim() || null;
   if (note && note.length > 2000) return no("Keep the note under 2,000 characters.");
-  const check = checkTransition({ from, to, actor: access.actor, note, evidenceRequired: t.evidenceRequired, evidenceCount });
+  // An overdue task whose delay explanation is due: no other status change by the assignee until it is given (spec 4.2).
+  const explanationDue = access.actor.isAssignee ? await isExplanationPending(id) : false;
+  const check = checkTransition({ from, to, actor: access.actor, note, evidenceRequired: t.evidenceRequired, evidenceCount, explanationPending: explanationDue });
   if (!check.ok) return no(check.error);
 
   const now = new Date(); // replaced by the database clock in the guard trigger
@@ -530,6 +547,8 @@ export async function requestHrTaskExtension(id: string, input: { newDueAt: stri
   const { t, access } = found;
   if (!access.actor.isAssignee) return no("Only the person doing the task can ask for more time.");
   if (!isOpen(t.status as HrTaskStatus) || t.status === "SUBMITTED") return no("This task can't be extended now.");
+  // An overdue task's delay must be explained first; the explanation form asks for the new date (spec 4.2).
+  if (await isExplanationPending(id)) return no("Explain the delay first — the explanation form also asks when it will be done.");
   const reason = input.reason?.trim() ?? "";
   if (reason.length < 10) return no("Explain why more time is needed (at least a sentence).");
   const newDue = new Date(input.newDueAt);
@@ -624,7 +643,7 @@ export async function reassignHrTask(id: string, input: { assigneeEmployeeId: st
   } catch (e) {
     return no(await explainFailure(e, { actorId: ctx.userId, entityType: "HrTask", entityId: id }));
   }
-  await tell([next.userId], `Task reassigned to you: ${t.code}`, id, "TASK_ASSIGNED");
+  await tell([next.userId], `Task reassigned to you: ${t.code}`, id, "assigned");
   await tell([prev?.userId], `Task reassigned to someone else: ${t.code}`, id);
   revalidate(id);
   return ok({ id });

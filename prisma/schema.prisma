@@ -11059,3 +11059,90 @@ model HrTaskExclusion {
 
   @@index([taskId])
 }
+
+// ============================================================
+// HR-ops Phase 2 — follow-up engine (spec §4, §2.4). New tables only.
+// ============================================================
+
+/// Reminder and escalation rules (spec 4.1), editable by management. Each
+/// change bumps `version` and is audited; changes apply from then on.
+model HrOpsReminderRule {
+  key           String   @id
+  label         String
+  /// UNACKNOWLEDGED | BEFORE_DUE | DUE | OVERDUE_EXPLAIN | ESCALATE_MANAGER | ESCALATE_MANAGEMENT | ESCALATE_CEO | DAILY_SUMMARY | APPROVAL_DUE | APPROVAL_ESCALATE
+  trigger       String
+  /// How many `unit`s: MINUTES | HOURS | WORKING_DAYS (working days are always working time).
+  amount        Int
+  unit          String   @default("MINUTES")
+  /// For MINUTES/HOURS: count working time only (else clock time).
+  workingTime   Boolean  @default(true)
+  active        Boolean  @default(true)
+  version       Int      @default(1)
+  updatedById   String?
+  updatedAt     DateTime @updatedAt
+}
+
+/// Every HR-ops message, stored with its status (spec 2.4). The dedupe key
+/// (record + rule + occurrence + recipient + channel) makes a repeated job a no-op.
+model HrOpsDelivery {
+  id             String    @id @default(cuid())
+  dedupeKey      String    @unique
+  userId         String
+  /// IN_APP | EMAIL | WHATSAPP | PUSH
+  channel        String
+  /// CRITICAL | HIGH | NORMAL | LOW (LOW goes into the daily digest)
+  priority       String    @default("NORMAL")
+  /// REMINDER | OVERDUE | EXPLANATION | ESCALATION | DIGEST | APPROVAL | ASSIGNMENT | LEAVE_REASSIGN
+  kind           String
+  entityType     String
+  entityId       String
+  title          String
+  link           String
+  /// QUEUED | HELD | SENT | DELIVERED | FAILED | SANDBOXED | SKIPPED
+  status         String    @default("QUEUED")
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  claimedUntil   DateTime?
+  lastError      String?   @db.Text
+  sentAt         DateTime?
+  notificationId String?
+  adminFlaggedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+}
+
+/// A person's channel choices for HR-ops messages. Escalations ignore them (spec 2.4).
+model HrNotificationPref {
+  id        String   @id @default(cuid())
+  userId    String
+  channel   String
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, channel])
+}
+
+/// The seven-question delay explanation (spec 4.2). Append-only (DB guard).
+/// `dueAtExplained` is the deadline it explains: a new deadline needs a new explanation.
+model HrDelayExplanation {
+  id                  String    @id @default(cuid())
+  taskId              String
+  dueAtExplained      DateTime
+  whyNotCompleted     String    @db.Text
+  completedSoFar      String    @db.Text
+  whatIsPreventing    String    @db.Text
+  responsibleOther    String?   @db.Text
+  actionsTaken        String    @db.Text
+  proposedCompletion  DateTime?
+  managementNeeded    Boolean   @default(false)
+  submittedById       String
+  createdAt           DateTime  @default(now())
+
+  /// One explanation per deadline: a double submit can't leave two permanent rows.
+  @@unique([taskId, dueAtExplained])
+  @@index([taskId, createdAt])
+}

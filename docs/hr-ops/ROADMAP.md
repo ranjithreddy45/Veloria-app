@@ -27,7 +27,7 @@ Reuse: `PageHeader`, `DataTable`, `KanbanBoard` + dnd-kit board, `ViewTabs`, mon
 - Leave pause and High/Critical reassignment prompt; completed/cancelled/submitted tasks stop reminders (AC 15).
 - Approval centre (read model) with waiting time and escalation of its own items.
 - Notification preferences per channel; escalations cannot be switched off.
-- Carried over from Phase 1: HR tasks in `/my-work` (D2, D27); calendar loader feeding `Holiday` and approved leave into `calendar.ts`; assigning people to work calendars; the "No verifier assigned" attention state (D11); saved filters (`SavedView` entityType `HR_TASK`); editing a task's dependency person/department.
+- Carried over from Phase 1 — done in Phase 2: HR tasks in `/my-work`; calendar loader (holidays + approved leave); calendar membership. Moved again: the "No verifier assigned" state in the attention view (Phase 6 — today management gets a message), saved filters (`SavedView` entityType `HR_TASK`) and editing a task's dependency person/department (Phase 6, with the dashboards' filters).
 - WhatsApp templates list with draft wording for the owner (not sent).
 
 ## Phase 3: checklists and daily report (spec 5, 7) — AC 5, 6
@@ -89,3 +89,5 @@ Built with the default shown; collected here for one answer session.
 | 13 | Confirm the separate HR-ops role-grant table and delivery outbox (DECISIONS D5, D13) | Built as recorded, reversible exceptions |
 | 14 | May HR-ops read production to count duplicate employee *rows* (AUDIT §1)? | Not read |
 | 15 | Run the app as a database role that does not own the tables, so nobody with the app's credentials can disable the HR-ops guards (DECISIONS D30) | App keeps the owner role; guards stop the app, not the owner |
+| 16 | Escalation when one person holds several levels: one message per step (day 1 as manager, day 3 as CEO) or one message per task ever (DECISIONS D31) | One per step |
+| 17 | Set `HR_OPS_OUTBOUND_LIVE=1` on production and turn on "Send HR-ops emails" when ready (D35) | Email logged, not sent |

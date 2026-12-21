@@ -117,3 +117,25 @@ A CRM Super Admin may administer HR-ops only while nobody holds an unscoped CEO/
 - A completed task can be changed only by reopening it; its verifier, verification and submission are frozen at database level.
 - The task list is scoped in the query (not filtered after a capped fetch), and says so if more than 2,000 tasks match.
 - **Known limit:** the database owner can `DISABLE TRIGGER`. Today the app connects as the table owner, so the guards stop the app and its users, not someone with the database password. The real fix is a separate database role for the app that does not own the tables — **owner question 15**.
+
+### D31. Escalation: one message per person per step (21 Dec 2026)
+Every level reached is resolved to people (reporting manager — or management when there is no manager with a login —, management, CEO), duplicates are removed, and each person gets ONE message at the highest level they hold. A person is messaged again only when their highest reached level rises. In the spec's own case — the HR person's reporting manager is also the CEO — that person hears at day 1 (as manager) and at day 3 (critical, as CEO), never twice at once and never twice for the same level; a task first seen late gives them one message at the top level. The "occurrence" is the current deadline, so an approved extension starts the ladder again; on reassignment the new manager is escalated to and a pending explanation stays with the task. **Owner to confirm** (question 16); the stricter alternative — one escalation message per person per task, ever — is a one-line change.
+
+### D32. How the 4.1 rules are read (21 Dec 2026)
+- Rules store an explicit unit — minutes, hours or working days — so a threshold has no hidden cliff. A working day is the person's own working day (9 hours for HR's 10:00–19:00).
+- "Send in the last working window before the deadline": a pre-deadline reminder that falls outside working hours goes out at the last working minute before that point (e.g. Saturday 18:59 for a Monday-morning deadline). If two reminders land in the same window, only the nearer one is sent.
+- Any day touched by approved leave counts as leave (half days included): reminders pause, the safe side.
+- Rule changes apply from the next tick, including to tasks already overdue (a lowered threshold can fire at once). Labels describe the rule, not its number; the current value is shown beside it.
+- Escalation thresholds must rise (manager ≤ management ≤ CEO); the editor refuses otherwise.
+
+### D33. In-app vs outbound channels (21 Dec 2026)
+The in-app entry is the stored record: it lands at once, makes no sound and has no push, so it is never held or capped. Quiet hours (outside the person's working hours) and the daily cap (default 20) apply to email — and to WhatsApp and push when they are added — with critical escalations exempt. A person may switch email off; escalations still reach them by every channel.
+
+### D34. Existing issue resolved: fast-lane test (21 Dec 2026)
+`src/app/api/cron/fast/route.test.ts` had failed on `main` because its lease mock lacked `withCronLease` (used by the daily sales report). Adding it fixes the test; the AC 18 baseline is now one pre-existing failure (`stranded-leads`).
+
+### D35. Email is live only by explicit choice (21 Dec 2026)
+`next start` always sets `NODE_ENV=production`, so a staging copy would count as production. HR-ops email is sent only when NODE_ENV is production AND the server variable `HR_OPS_OUTBOUND_LIVE=1` AND the HR-ops "outbound" switch is on. Otherwise every email is logged as SANDBOXED.
+
+### D36. Phase 2 review fixes (21 Dec 2026)
+Claims use the real clock; a message is checked against its task/approval just before sending and dropped if resolved; in-app entries go through `notify.ts` (`writeInAppNotification`: Venue-owner guard, no push); one bad task can't stop the tick; one explanation per deadline (unique); no extension request while an explanation is due (the form asks for the date); an assignee can't cancel their own overdue task to skip the explanation; the daily summary covers everything a person holds or was escalated on and is made once their working day begins; My Work shows "Explain the delay". Administration (rules, calendars) needs an unscoped Management/CEO grant (D29), so a company-scoped manager cannot change other companies' settings.
