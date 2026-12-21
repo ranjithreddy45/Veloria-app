@@ -427,6 +427,20 @@ export const sidebarNavigation: NavItem[] = [
       { title: "Background Checks", href: "/recruitment/bgv", icon: "ShieldCheck", permissions: ["recruit:read"] },
     ],
   },
+  // HR accountability (docs/hr-ops). The menu shows to hr:read holders (HR,
+  // admins); what each person may see and do is decided by HR-ops role grants
+  // on the server. Assignees without hr:read reach their tasks from the
+  // notification link. Behind the "tasks" switch (HR-ops settings).
+  {
+    title: "HR accountability",
+    href: "/hr-ops/tasks",
+    icon: "ClipboardList",
+    permissions: ["hr:read"],
+    children: [
+      { title: "HR tasks", href: "/hr-ops/tasks", icon: "ClipboardList", permissions: ["hr:read"] },
+      { title: "HR-ops settings", href: "/hr-ops/settings", icon: "Settings", permissions: ["hr:read"] },
+    ],
+  },
   // Employee self-service — visible to EVERY signed-in employee (empty
   // permissions = always shown), independent of the HR-admin nav below.
   // These MUST live under /me, not /people: ROUTE_PERMISSIONS gates the whole

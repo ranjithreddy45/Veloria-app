@@ -1,0 +1,28 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Button } from "@/components/ui/button";
+import { getHrOpsAdmin } from "@/actions/hr-ops-admin.actions";
+import { HrOpsSettings } from "./_components/hr-ops-settings";
+
+export const metadata: Metadata = { title: "HR-ops settings" };
+
+// Who holds which HR-ops role, which modules are on, task categories and work
+// calendars. Management only (an unscoped CEO/Management grant), or a CRM
+// Super Admin to make the first grants. Every change is audited.
+export default async function HrOpsSettingsPage() {
+  const res = await getHrOpsAdmin();
+  const back = (
+    <Button asChild variant="outline" size="sm" className="gap-1.5">
+      <Link href="/hr-ops/tasks"><ArrowLeft className="size-4" /> HR tasks</Link>
+    </Button>
+  );
+  return (
+    <div className="space-y-6">
+      <PageHeader title="HR-ops settings" description="Roles, module switches, task categories and working calendars. Every change is recorded." actions={back} />
+      {res.success ? <HrOpsSettings data={res.data} /> : <EmptyState tone="warning" title="Not available" description={res.error} />}
+    </div>
+  );
+}

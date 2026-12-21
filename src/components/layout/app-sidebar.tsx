@@ -292,6 +292,7 @@ const SECTIONS: Record<string, string> = {
   // made the "Sales & CRM" band header render a SECOND time further down.
   "/support": "Delivery & Ops",
   "/recruitment": "People",
+  "/hr-ops/tasks": "People",
   "/people": "People",
   "/people/attendance": "People",
   "/people/performance": "People",
