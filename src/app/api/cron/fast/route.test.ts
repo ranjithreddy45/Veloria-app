@@ -42,7 +42,7 @@ vi.mock("@/lib/integrations/callvibe/push", () => ({ processDueCallVibePushJobs:
 vi.mock("@/lib/crm/new-lead-alert", () => ({ processDueLeadAlerts: jobs.processDueLeadAlerts }));
 vi.mock("@/lib/crm/new-lead-whatsapp", () => ({ retryDueNewLeadWhatsApps: vi.fn(async () => ({ retried: 0, sent: 0 })) }));
 vi.mock("@/lib/crm/area-backfill", () => ({ backfillLeadAreas: vi.fn(async () => ({ scanned: 0, filled: 0 })) }));
-vi.mock("@/lib/hr-ops/server/engine-runner", () => ({ runHrOpsTick: vi.fn(async () => ({ skipped: "test" })) }));
+vi.mock("@/lib/hr-ops/server/tick", () => ({ runHrOpsTick: vi.fn(async () => ({ skipped: "test" })) }));
 vi.mock("next/server", () => ({
   NextResponse: {
     json: (body: unknown, init?: { status?: number }) => ({ status: init?.status ?? 200, body }),

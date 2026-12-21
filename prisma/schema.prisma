@@ -5918,6 +5918,9 @@ model LegalEntity {
   hrOpsTasks      HrTask[]
   hrWorkCalendars HrWorkCalendar[]
   hrOpsRoleGrants HrOpsRoleGrant[]
+  hrChecklistTemplates HrChecklistTemplate[]
+  hrChecklistInstances HrChecklistInstance[]
+  hrTaskRecurrences    HrTaskRecurrence[]
 
   @@index([isActive])
 }
@@ -6110,6 +6113,9 @@ model Employee {
   swapTargets       ShiftSwapRequest[]        @relation("SwapTarget")
   // HR-ops (docs/hr-ops): virtual back-relations — no column on Employee (DECISIONS D23).
   hrOpsTasks           HrTask[]              @relation("HrTaskAssignee")
+  hrChecklistItems     HrChecklistInstance[] @relation("HrChecklistOwner")
+  hrEodReports         HrEodReport[]         @relation("HrEodEmployee")
+  hrTaskRecurrences    HrTaskRecurrence[]    @relation("HrRecurrenceAssignee")
   hrWorkCalendarMember HrWorkCalendarMember?
 
   @@index([legalEntityId])
@@ -10936,6 +10942,7 @@ model HrTaskCategory {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
   tasks            HrTask[]
+  recurrences      HrTaskRecurrence[]
 }
 
 model HrTask {
@@ -10981,10 +10988,17 @@ model HrTask {
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
 
+  /// Set when generated from a recurring task (Phase 3). One task per period is held by HrTaskRecurrenceRun.
+  recurrenceId          String?
+  recurrence            HrTaskRecurrence?    @relation(fields: [recurrenceId], references: [id], onDelete: Restrict)
+  recurrenceRun         HrTaskRecurrenceRun?
+
   events      HrTaskEvent[]
   attachments HrTaskAttachment[]
   extensions  HrTaskExtension[]
   exclusions  HrTaskExclusion[]
+
+  @@index([recurrenceId])
 
   @@index([assigneeEmployeeId, status])
   @@index([legalEntityId, status])
@@ -11145,4 +11159,232 @@ model HrDelayExplanation {
   /// One explanation per deadline: a double submit can't leave two permanent rows.
   @@unique([taskId, dueAtExplained])
   @@index([taskId, createdAt])
+}
+
+// ============================================================
+// HR-ops Phase 3 — recurring checklists, recurring tasks and the end-of-day
+// report (docs/hr-ops/SPEC.md §5, §3.4, §7). New tables only; guards in
+// src/lib/hr-ops/db-guards.ts. Down SQL: docs/hr-ops/migrations/phase-3.down.sql.
+// ============================================================
+
+enum HrChecklistFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+/// How completion is proven (spec 5.1: every item has a verification mechanism).
+enum HrChecklistVerification {
+  /// The system's own data proves it (autoRuleKey); it can't be ticked by hand.
+  AUTO
+  /// The owner attaches proof — a note or a file — that anyone reviewing can check.
+  EVIDENCE
+  /// A verifier (never the owner) confirms it.
+  VERIFIER
+}
+
+enum HrChecklistStatus {
+  OPEN
+  /// Done by its deadline.
+  DONE
+  /// Done by its deadline, proven by the system's data.
+  AUTO_DONE
+  /// Done after its deadline — never counts as on time.
+  LATE_DONE
+  /// Not done when its period ended. Stays visible; can still be closed late.
+  MISSED
+}
+
+/// A named group of checklist items with one owner role (spec 5.1), e.g. "HR daily".
+model HrChecklistTemplate {
+  id            String                    @id @default(cuid())
+  /// Seed key, so the spec 5.2 templates are seeded once. Null for templates made in the UI.
+  key           String?                   @unique
+  name          String
+  /// Who owns the items: every holder of this HR-ops role gets them.
+  ownerRole     HrOpsRole
+  /// Only this company; null = every company the owner covers.
+  legalEntityId String?
+  legalEntity   LegalEntity?              @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  active        Boolean                   @default(true)
+  version       Int                       @default(1)
+  createdById   String?
+  updatedById   String?
+  createdAt     DateTime                  @default(now())
+  updatedAt     DateTime                  @updatedAt
+  items         HrChecklistTemplateItem[]
+}
+
+model HrChecklistTemplateItem {
+  id                 String                  @id @default(cuid())
+  key                String?                 @unique
+  templateId         String
+  template           HrChecklistTemplate     @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  title              String
+  frequency          HrChecklistFrequency
+  completionCriteria String                  @db.Text
+  verification       HrChecklistVerification
+  /// For AUTO: which data rule proves it (src/lib/hr-ops/checklist.ts AUTO_RULES).
+  autoRuleKey        String?
+  /// NONE | NOTE | FILE — what the owner must attach when completing.
+  evidenceRule       String                  @default("NONE")
+  /// WEEKLY: 1 = Monday … 7 = Sunday; MONTHLY: day 1–28. Null = the last working day of the period.
+  dueDay             Int?
+  /// "HH:MM" IST. Null = the end of the owner's working day.
+  dueTime            String?
+  sortOrder          Int                     @default(0)
+  active             Boolean                 @default(true)
+  version            Int                     @default(1)
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  instances          HrChecklistInstance[]
+
+  @@index([templateId])
+}
+
+/// One item for one owner, company and period. Generation is idempotent on the unique key (AC 5).
+model HrChecklistInstance {
+  id                 String                  @id @default(cuid())
+  itemId             String
+  item               HrChecklistTemplateItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  /// The item version it was generated from; later edits apply to later periods only.
+  itemVersion        Int
+  title              String
+  frequency          HrChecklistFrequency
+  /// Copied from the item when generated, so a later template edit never changes an item already made.
+  verification       HrChecklistVerification @default(EVIDENCE)
+  evidenceRule       String                  @default("NONE")
+  completionCriteria String                  @default("") @db.Text
+  autoRuleKey        String?
+  ownerEmployeeId    String
+  owner              Employee                @relation("HrChecklistOwner", fields: [ownerEmployeeId], references: [id], onDelete: Restrict)
+  legalEntityId      String
+  legalEntity        LegalEntity             @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  /// "2026-12-21" (daily), "2026-W52" (weekly), "2026-12" (monthly).
+  periodKey          String
+  dueAt              DateTime
+  periodEndsAt       DateTime
+  status             HrChecklistStatus       @default(OPEN)
+  /// Server-set (DB guard); cleared only when a verifier rejects the completion.
+  completedAt        DateTime?
+  /// Null when the system completed it.
+  completedById      String?
+  /// What the system saw (AUTO), or why it is still open.
+  autoDetail         String?
+  note               String?                 @db.Text
+  verificationStatus HrVerificationStatus    @default(NOT_SUBMITTED)
+  verifiedById       String?
+  verifiedAt         DateTime?
+  verifierComment    String?                 @db.Text
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  attachments        HrChecklistAttachment[]
+
+  @@unique([itemId, ownerEmployeeId, legalEntityId, periodKey])
+  @@index([ownerEmployeeId, status])
+  @@index([legalEntityId, periodKey])
+  @@index([status, periodEndsAt])
+  @@index([dueAt])
+}
+
+model HrChecklistAttachment {
+  id           String              @id @default(cuid())
+  instanceId   String
+  instance     HrChecklistInstance @relation(fields: [instanceId], references: [id], onDelete: Restrict)
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  data         String              @db.Text
+  uploadedById String
+  createdAt    DateTime            @default(now())
+
+  @@index([instanceId])
+}
+
+/// One short reason per owner per day for that day's missed daily items (spec 5.1). Append-only.
+model HrMissedDayReason {
+  id              String   @id @default(cuid())
+  ownerEmployeeId String
+  dayKey          String
+  reason          String   @db.Text
+  createdById     String
+  createdAt       DateTime @default(now())
+
+  @@unique([ownerEmployeeId, dayKey])
+}
+
+/// A task that repeats (spec 3.4): one HrTask per period, made by the same generator as checklists.
+model HrTaskRecurrence {
+  id                 String               @id @default(cuid())
+  title              String
+  description        String?              @db.Text
+  categoryId         String
+  category           HrTaskCategory       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  legalEntityId      String
+  legalEntity        LegalEntity          @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  assigneeEmployeeId String
+  assignee           Employee             @relation("HrRecurrenceAssignee", fields: [assigneeEmployeeId], references: [id], onDelete: Restrict)
+  priority           HrTaskPriority       @default(MEDIUM)
+  frequency          HrChecklistFrequency
+  dueDay             Int?
+  dueTime            String?
+  evidenceRequired   Boolean              @default(false)
+  active             Boolean              @default(true)
+  version            Int                  @default(1)
+  /// The assigner of every generated task.
+  createdById        String
+  updatedById        String?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  tasks              HrTask[]
+  runs               HrTaskRecurrenceRun[]
+
+  @@index([active])
+}
+
+/// One row per recurring task per period: the key that stops a repeated or overlapping run making a second task.
+model HrTaskRecurrenceRun {
+  id           String           @id @default(cuid())
+  recurrenceId String
+  recurrence   HrTaskRecurrence @relation(fields: [recurrenceId], references: [id], onDelete: Restrict)
+  periodKey    String
+  taskId       String           @unique
+  task         HrTask           @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  createdAt    DateTime         @default(now())
+
+  @@unique([recurrenceId, periodKey])
+}
+
+/// The end-of-day report (spec 7). Written once on submit — the DB refuses any change; corrections are HrEodAppendix rows.
+model HrEodReport {
+  id            String          @id @default(cuid())
+  employeeId    String
+  employee      Employee        @relation("HrEodEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  legalEntityId String
+  dayKey        String
+  dueAt         DateTime
+  /// What the system filled in from the CRM at submit time.
+  generated     Json
+  explanation   String?         @db.Text
+  supportNeeded String?         @db.Text
+  otherWork     String?         @db.Text
+  submittedById String
+  /// Server-set (DB guard).
+  submittedAt   DateTime        @default(now())
+  createdAt     DateTime        @default(now())
+  appendices    HrEodAppendix[]
+
+  @@unique([employeeId, dayKey])
+  @@index([dayKey])
+}
+
+model HrEodAppendix {
+  id        String      @id @default(cuid())
+  reportId  String
+  report    HrEodReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  note      String      @db.Text
+  actorId   String
+  createdAt DateTime    @default(now())
+
+  @@index([reportId])
 }

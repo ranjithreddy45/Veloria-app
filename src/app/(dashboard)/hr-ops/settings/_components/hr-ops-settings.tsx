@@ -43,14 +43,14 @@ export function HrOpsSettings({ data }: { data: Data }) {
     return true;
   }
 
-  const needsDefaults = data.categories.length === 0 || data.calendars.length === 0;
+  const needsDefaults = data.categories.length === 0 || data.calendars.length === 0 || data.checklistTemplates === 0;
 
   return (
     <div className="grid gap-5 xl:grid-cols-2">
       {needsDefaults && (
         <Card className="xl:col-span-2">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-5">
-            <p className="text-body">Start with the default task categories, the HR calendar (10:00–19:00, Sunday off) and the sales team calendar (Tuesday off).</p>
+            <p className="text-body">Start with the defaults: task categories, the HR calendar (10:00–19:00, Sunday off), the sales team calendar (Tuesday off) and the spec&apos;s daily, weekly, monthly and scorecard checklists (owned by the HR Head; edit them before switching checklists on).</p>
             <Button className="gap-1.5" disabled={!!busy} onClick={() => run("defaults", () => ensureHrOpsDefaults(), (d) => (d.created.length ? `Added ${d.created.length} defaults.` : "Defaults were already in place."))}>
               {busy === "defaults" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Add defaults
             </Button>

@@ -280,6 +280,11 @@ export async function drainDeliveries(now: Date, opts: { limit?: number; onlyKey
   // What each message is about, as it stands NOW: a message held overnight must
   // not go out after the task was resolved or the approval decided (AC 15).
   const taskIds = due.filter((d) => d.entityType === "HrTask").map((d) => d.entityId);
+  // End-of-day report reminders: "employeeId:dayKey" — dropped once the report is in.
+  const eodDue = due.filter((d) => d.entityType === "HrEodDue").map((d) => d.entityId.split(":"));
+  const eodIn = eodDue.length
+    ? new Set((await prisma.hrEodReport.findMany({ where: { OR: eodDue.map(([employeeId, dayKey]) => ({ employeeId, dayKey })) }, select: { employeeId: true, dayKey: true } })).map((r) => `${r.employeeId}:${r.dayKey}`))
+    : new Set<string>();
   const extIds = due.filter((d) => d.entityType === "HrTaskExtension").map((d) => d.entityId);
   const [taskNow, extNow] = await Promise.all([
     taskIds.length ? prisma.hrTask.findMany({ where: { id: { in: taskIds } }, select: { id: true, status: true } }) : [],
@@ -289,6 +294,7 @@ export async function drainDeliveries(now: Date, opts: { limit?: number; onlyKey
   const extStatus = new Map(extNow.map((x) => [x.id, x.status as string]));
   const stale = (d: (typeof due)[number]): boolean => {
     if (d.entityType === "HrTaskExtension") return extStatus.get(d.entityId) !== "PENDING";
+    if (d.entityType === "HrEodDue") return eodIn.has(d.entityId);
     if (d.entityType !== "HrTask") return false;
     const st = taskStatus.get(d.entityId);
     if (d.kind === "APPROVAL") return st !== "SUBMITTED";
@@ -399,12 +405,4 @@ export async function notifyNow(messages: Message[], now = new Date()): Promise<
     // The cron drain retries anything left queued.
     console.error("[HR_OPS] notifyNow", e);
   }
-}
-
-/** One cron tick. Skipped while HR tasks are switched off. */
-export async function runHrOpsTick(now = new Date()): Promise<Record<string, unknown>> {
-  if (!(await isHrOpsFlagOn("tasks"))) return { skipped: "HR tasks are switched off" };
-  const evaluated = await evaluateAll(now);
-  const drained = await drainDeliveries(now);
-  return { ...evaluated, ...drained };
 }

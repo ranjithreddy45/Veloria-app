@@ -139,3 +139,62 @@ The in-app entry is the stored record: it lands at once, makes no sound and has 
 
 ### D36. Phase 2 review fixes (21 Dec 2026)
 Claims use the real clock; a message is checked against its task/approval just before sending and dropped if resolved; in-app entries go through `notify.ts` (`writeInAppNotification`: Venue-owner guard, no push); one bad task can't stop the tick; one explanation per deadline (unique); no extension request while an explanation is due (the form asks for the date); an assignee can't cancel their own overdue task to skip the explanation; the daily summary covers everything a person holds or was escalated on and is made once their working day begins; My Work shows "Explain the delay". Administration (rules, calendars) needs an unscoped Management/CEO grant (D29), so a company-scoped manager cannot change other companies' settings.
+
+### D37. Who owns checklist items (21 Dec 2026)
+A checklist has one owner role (spec 5.1). Every person who holds that HR-ops role **and has an employee record** gets the items; a login with no employee record owns nothing. The company comes from the grant: a company-scoped grant gives that company, an unscoped grant gives the person's own company. A checklist set to one company goes only to holders who cover that company (an unscoped holder covers every company). Someone holding the role for two companies gets one set of items per company — the unique key is item + owner + company + period (AC 5). The seeded checklists are owned by the HR Head role.
+
+### D38. When items are generated (21 Dec 2026)
+- Daily items are made only on the owner's working days: none on the weekly off, a holiday or approved leave (their own calendar, D8).
+- Weekly and monthly items are made from the first day of the week or month, so the owner sees them all period.
+- **Nothing is ever created already late.** If the job first sees a period after its deadline has passed (the switch was just turned on, or the owner was on leave on the due day), that period is skipped rather than created as missed.
+- The job runs in the same five-minute HR-ops tick as the follow-up engine (`server/tick.ts`); every write is keyed, so a second run creates nothing.
+- Editing an item raises its version; the change applies to periods made from then on. Each item already made keeps the title, frequency and deadline it was made with.
+
+### D39. Due day and due time (21 Dec 2026)
+A weekly item may name a weekday (Monday to Sunday) and a monthly item a day from 1 to 28; with no day, it is due on the last working day of the period. A named day that falls on the owner's day off, a holiday or leave moves to the nearest **earlier** working day in the same period, or, if there is none before it, the next working day after (e.g. a Monday 10:00 deadline on a Monday holiday moves to Tuesday). If the owner has no working day at all in the period, nothing is due. The due time defaults to the end of the owner's working day (19:00 for HR); an item can set its own time (e.g. the hiring tracker at 10:00, the end-of-day item at 19:00).
+
+### D40. Automatic items (21 Dec 2026)
+Four items complete themselves the first time the data proves them (spec 5.1), and show "Done (automatic)" with a line saying what the system saw:
+- **Review leave applications:** no leave application in the company has been waiting longer than the limit.
+- **Follow up attendance discrepancies:** no attendance correction request in the company has been waiting longer than the limit.
+- **Review overdue responsibilities:** none of the owner's overdue HR tasks is still waiting for a delay explanation.
+- **Submit the end-of-day report:** the owner's report for that day is in (checked again straight after submitting, not only at the next tick). Its deadline is the end-of-day report deadline setting, not a time fixed in the template.
+
+The waiting limit is a setting (`checklist.pendingLimitHours`, default 24 hours). The first three are "nothing waiting right now" checks: true at midnight proves nothing about the day, so they are **judged only in the last hour before the item's deadline** (or after it, which counts as late) — otherwise HR would get on-time credit at 00:05 without doing anything. An automatic item cannot be ticked by hand — the screen and the server refuse — and the database accepts "done (automatic)" only for an automatic item and only without a person's name on it.
+
+A missed automatic item can be closed late only by the report rule, which is tied to that day's own report: writing a missed report late (allowed for 7 days) closes that day's item as done late. The other three rules look at today's data, which says nothing about a past day, so those items stay Missed.
+
+### D41. Missed items and late completion (21 Dec 2026)
+An item not done when its period ends becomes **Missed** (spec 5.1). It stays on the owner's list and in the team view, counts in the figures, and can still be closed — but only as **Done late**, never on time. The database enforces this, not the app: it stamps the completion time from its own clock, turns any completion after the deadline (or of a missed item) into "done late", refuses to mark an item missed before its period is over, and refuses any change to an item's owner, company, period, rules or deadline, any edit of a completed item, and any delete (D9). Each item keeps a copy of its rules (how it is proven, what proof, what "done" means, its data rule) from the moment it was made, so a later template edit changes only items made after it. A completion is undone only when a verifier rejects one that was waiting for verification.
+
+### D42. Verification and missed-day reasons (21 Dec 2026)
+- Each item proves completion one of three ways: **automatic** (D40), **proof** (the owner adds a note or a file, as the item asks), or **verifier** (a Verifier or Management for that company confirms it, never the owner; seeded for payroll preparation and payroll inputs).
+- A verifier who rejects a completion must say why. The rejection reopens the item — or puts it back to Missed if the period is over — and tells the owner. A verified item can no longer be changed.
+- Missed daily items are explained together: **one short reason per person per day** (5 to 500 characters) covers all of that day's missed or late daily items, written once and never edited — not the seven-question form, which stays for assigned tasks (spec 5.1).
+- Who sees an item: the owner, their managers, and HR-ops roles that read everything for that company.
+
+### D43. Recurring tasks share the checklist generator (21 Dec 2026)
+Recurring tasks (spec 3.4, deferred from Phase 1 by D25) use the same period and deadline rules as checklists (D38, D39), on the assignee's calendar, and create ordinary HR tasks — one per period — that then follow the normal task life, reminders and escalation. The person who set up the recurrence is the assigner of every task, and the assignee is told in-app as for any new task. Anyone who may assign tasks in that company can set one up; the assignee must be an active employee with a login. They follow the "tasks" switch alone. The assigner must cover both the chosen company and the assignee's own company, as for a one-off task. A second run never makes a second task for the same period: each generated task gets a row in a new table, `HrTaskRecurrenceRun`, unique on (recurrence, period), written in the same transaction as the task — a parallel run fails there and its task is rolled back. (A first draft put that unique key on `HrTask` itself; the review moved it to the new table, because the safety rules forbid a unique key on an existing table.) `HrTask` only gains a nullable `recurrenceId` link.
+
+### D44. End-of-day report: who writes it and when (21 Dec 2026)
+- **Writers** are the holders of the roles in the `eod.roles` setting (default HR Head and HR Executive) who have an employee record. No report is due on their weekly off, a holiday or approved leave.
+- **Times** (setting `eod.times`, all editable by management): reminder 18:30, deadline 19:00, then a "your report is not in" message; escalation **60 working minutes after the deadline** — for HR's 10:00–19:00 day that is 11:00 the next working morning. The escalation goes to the writer's reporting manager, or, if there is no manager with a login, to management covering the writer's company.
+- **Management summary** at 19:30: one message per recipient per day ("3 of 4 in"), counting only the writers that recipient covers.
+- Reminders are dropped if the report arrives before they are sent.
+- Reports are chased for the last 7 days (the late-writing window), so an escalation that lands after a weekend and a holiday is still sent — but never for a day before the report was switched on, or before the person became a writer.
+- A reporting manager whose login is inactive, or who has left, counts as no manager: the escalation goes to management.
+
+### D45. End-of-day report: content, lock and late writing (21 Dec 2026)
+- The CRM fills the report on the server at the moment of submitting (never taken from the browser): tasks completed, due today, overdue with their latest reason; the day's checklist (done, open, missed); recruitment activity; employee issues resolved (completed tasks in the employee-relations category); attendance corrections decided; approvals waiting on the writer; and the next working day's priorities.
+- Recruitment counts use the recruitment module as it is today: candidates added, interviews completed and offers sent by the writer. **"Candidates contacted" waits for Phase 4**, which adds the stage history it needs.
+- The writer adds only three things: explanations, support needed from management, and other work the system cannot see. An explanation is **required** whenever a task is overdue, a checklist item is missed, or an open item is already past its deadline. Items not yet due (a 19:00 item at 18:40) don't count, and the "submit the end-of-day report" item counts as done by the submission itself.
+- On submit the report is **locked by the database**. Corrections are added underneath, by the writer or management, and never change the original (spec 7).
+- A missed report can still be written late, for up to 7 days back; it shows as late.
+
+### D46. No per-item checklist reminders (21 Dec 2026)
+Checklist items do not send their own reminders. With 50 seeded items per owner, 15 of them every day, one message per item would break the daily message cap (D33) and bury the messages that matter. The owner's list, the "HR checklist today" card in My Work and the end-of-day report (which must explain anything open or missed) do that job. The only checklist messages are "to verify" (to verifiers) and "not accepted" (to the owner).
+
+### D47. Seeds, switches and the go-live choice (21 Dec 2026)
+- "Seed defaults" in HR-ops settings adds the spec 5.2 checklists once, owned by the HR Head role: daily (15 items), weekly (13), monthly (14) and the eight scorecard items — all active — plus the two suggested additions, switched off. It never overwrites a checklist or item that already exists. The spec gives no day for two scorecard items; they default to the 15th (statutory filings) and the 25th (payroll inputs cut-off). **Owner to confirm** (question 19).
+- Checklists and recurring tasks sit behind the `checklists` switch, the end-of-day report behind `eod`; both are off by default. Checklist templates and end-of-day settings are changed by management only (D29).
+- At go-live the spec suggests starting with five or six daily items (spec 13). Every seeded checklist is active, so management may want to switch most items off before turning `checklists` on. **Owner choice** (question 18).

@@ -18,7 +18,7 @@ import { backfillLeadAreas } from "@/lib/crm/area-backfill";
 import { drainMetaLeadJobs } from "@/lib/meta/queue";
 import { maybeRunMetaBackfill } from "@/lib/meta/schedule";
 import { claimCronLease, releaseCronLease, withCronLease } from "@/lib/cron/lease";
-import { runHrOpsTick } from "@/lib/hr-ops/server/engine-runner";
+import { runHrOpsTick } from "@/lib/hr-ops/server/tick";
 import { sendDailySalesReport } from "@/lib/crm/daily-sales-report.server";
 
 export const maxDuration = 120;

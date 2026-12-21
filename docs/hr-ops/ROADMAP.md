@@ -38,6 +38,7 @@ Reuse: `PageHeader`, `DataTable`, `KanbanBoard` + dnd-kit board, `ViewTabs`, mon
 - Missed items stay visible; one short reason per missed day.
 - Recurring HR tasks reuse the generator.
 - End-of-day report: generated from CRM activity, HR adds explanations only, reminder 18:30, due 19:00, none on weekly off/holiday/leave, locked on submit, corrections appended; management daily summary.
+- Status (21 Dec 2026): built on `hr-ops/phase-3-checklists`, draft PR stacked on PR #120 — see PROGRESS. Decisions D37–D47. Built as planned, with these differences: verification methods are automatic / proof (note or file) / verifier (D42); four automatic items — leave applications, attendance corrections, overdue tasks explained, end-of-day report submitted (D40); recurring tasks follow the tasks switch and are kept to one per period by their own table, not a unique key on `HrTask` (D43); no per-item checklist reminders (D46). Moved to Phase 4: "candidates contacted" in the end-of-day report (needs the stage history).
 
 ## Phase 4: recruitment (spec 6.1–6.3) — AC 9, 10
 
@@ -91,3 +92,5 @@ Built with the default shown; collected here for one answer session.
 | 15 | Run the app as a database role that does not own the tables, so nobody with the app's credentials can disable the HR-ops guards (DECISIONS D30) | App keeps the owner role; guards stop the app, not the owner |
 | 16 | Escalation when one person holds several levels: one message per step (day 1 as manager, day 3 as CEO) or one message per task ever (DECISIONS D31) | One per step |
 | 17 | Set `HR_OPS_OUTBOUND_LIVE=1` on production and turn on "Send HR-ops emails" when ready (D35) | Email logged, not sent |
+| 18 | Which checklist items to switch on at go-live — the spec suggests five or six daily items first (spec 13, DECISIONS D47) | Every seeded item active except the two suggestions; management switches items off in the template screen before turning checklists on |
+| 19 | Due days the spec leaves open: statutory filings with proof, and payroll inputs cut-off (DECISIONS D47) | Statutory by the 15th, payroll inputs by the 25th (moved to the nearest earlier working day) |

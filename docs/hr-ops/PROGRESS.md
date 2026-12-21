@@ -6,8 +6,8 @@ Resume from this file. Spec: [SPEC.md](SPEC.md) · plan: [ROADMAP.md](ROADMAP.md
 |---|---|---|
 | 0 Audit | **Done** 21 Dec 2026 — reviewed, fixes applied, committed | `hr-ops/phase-0-audit` |
 | 1 Foundations and tasks | **Done** 21 Dec 2026 — CI green on the HR-ops tests (AC 1, 7, 8, 14) | `hr-ops/phase-1-foundations` |
-| 2 Follow-up engine | **Done** 21 Dec 2026 — reviewed, fixes applied; awaiting CI | `hr-ops/phase-2-follow-up` |
-| 3 Checklists and daily report | Not started | — |
+| 2 Follow-up engine | **Done** 21 Dec 2026 — reviewed, fixes applied; CI green on the HR-ops tests (PR #120) | `hr-ops/phase-2-follow-up` |
+| 3 Checklists and daily report | **Built** 21 Dec 2026 — draft PR stacked on PR #120; not merged, not deployed; awaiting CI | `hr-ops/phase-3-checklists` |
 | 4 Recruitment | Not started | — |
 | 5 Quality and scoring | Not started | — |
 | 6 Dashboards and reports | Not started | — |
@@ -36,7 +36,7 @@ Acceptance criteria for Phase 1: AC 1, 7, 8, 14 — implemented and covered by t
 
 Deferred to Phase 2 (ROADMAP): `/my-work` listing, calendar loader (holidays + approved leave), calendar membership, "No verifier assigned" state, saved filters, editing a task's dependency person/department.
 
-## Phase 2 — done (21 Dec 2026), pending CI
+## Phase 2 — done (21 Dec 2026)
 
 Branch `hr-ops/phase-2-follow-up` (stacked on Phase 1), draft PR. Not to be merged without the owner.
 
@@ -47,12 +47,30 @@ Branch `hr-ops/phase-2-follow-up` (stacked on Phase 1), draft PR. Not to be merg
 - **Tests**: unit 4393 passed, 1 pre-existing failure (`stranded-leads`; the fast-lane test was fixed, D34). Integration (CI): `src/lib/hr-ops/engine-runner.integration.test.ts` — AC 2, 3, 4 (incl. manager = CEO across days 1–3), 15 (incl. a held message dropped), 16.
 - **Independent review**: PASS WITH FIXES; all 14 required fixes applied (D31–D36).
 - `docs/hr-ops/WHATSAPP_TEMPLATES.md`: draft templates for the owner (WhatsApp stays off — open item 3). Down SQL: `migrations/phase-2.down.sql`.
+- **CI (PR #120):** every HR-ops test passes, unit and integration. The checks that still fail predate the HR-ops work: the `stranded-leads` unit test, and the `acq-pipeline`, `invoice-cancel`, `portal-guest` and `sales-quotation` integration tests.
+
+## Phase 3 — built and reviewed (21 Dec 2026), pending CI
+
+Branch `hr-ops/phase-3-checklists` (stacked on Phase 2), draft PR stacked on PR #120. Not merged, not deployed; not to be merged without the owner.
+
+- **Schema** (additive): checklist templates, items, instances, attachments, missed-day reasons, recurring tasks, end-of-day reports and their corrections; one new nullable column on `HrTask` (`recurrenceId`), no unique key on an existing table. See DATA_MODEL.
+- **Rules** (pure, unit-tested): `checklist.ts` — periods, deadlines on the owner's calendar (D39), when to generate (D38), on time vs late, the four automatic rules (D40), item validation and the spec 5.2 seeds; `eod.ts` — report timing, escalation, summary window, settings checks, when an explanation is required.
+- **Jobs** (`server/tick.ts`, the five-minute HR-ops tick; each part runs only while its switch is on and one failing part doesn't stop the others): generate checklist items, auto-complete, mark missed, generate recurring tasks (`server/checklists.ts`); end-of-day reminders, escalation and management summary (`server/eod-runner.ts`). All messages go through the Phase 2 outbox.
+- **Database guards** (guards version 4, D41, D45): checklist completion time and on-time/late decided by the database; missed only after the period; a submitted report locked; missed-day reasons and report corrections append-only; nothing deleted or truncated.
+- **Server actions**: `hr-ops-checklist.actions.ts` (my checklist, complete with proof, verify/reject, one reason per missed day, team view, templates and items, end-of-day settings, recurring tasks, the My Work summary) and `hr-ops-eod.actions.ts` (my report with the system-filled preview, submit and lock, append a correction, the day view for managers and management).
+- **Screens**: `/hr-ops/checklists` (my list, missed days to explain, team view), `/hr-ops/checklists/templates` (checklists, items, recurring tasks, end-of-day settings), `/hr-ops/eod` (write today's report or a late one; the day view), `/hr-ops/eod/[id]` (a submitted report with its corrections), and an "HR checklist today / End-of-day report" card in `/my-work`. Two menu entries under "HR accountability". Both modules off by default (switches `checklists` and `eod`); "Seed defaults" in HR-ops settings adds the spec 5.2 checklists.
+- **Tests**: unit `src/lib/hr-ops/checklist.test.ts` (periods, deadlines, generation, late, automatic rules, seeds, end-of-day timing), plus additions to `access.test.ts` and `db-guards.test.ts` — all pass locally. Integration `src/lib/hr-ops/checklists.integration.test.ts` — AC 5 (generation, a second run creates nothing, daily items only on working days), AC 6 (an incomplete item stays visible as Missed and closes only as late), the database guards, automatic completion, report lock and corrections, recurring tasks once per period, end-of-day reminder → missing → manager → management summary. It runs only in CI, against a database whose name ends in `_test` (no local Postgres).
+- **Rollback**: `docs/hr-ops/migrations/phase-3.down.sql` (drops the Phase 3 triggers, tables, types, the `HrTask.recurrenceId` column, the two switches and three settings, skips queued end-of-day messages, and sets the guards version back to 3).
+- Acceptance criteria for Phase 3: AC 5, 6 — implemented and covered by the integration test; **verified only once CI runs it**.
+- **Independent review** (two reviewers, one on the data and jobs, one on actions, access and screens): no way found to see or change another person's records; 15 defects found, all fixed:
+  - Data and jobs (D40, D41, D43, D44): every report asked for an explanation (the "submit the report" item counted as open); automatic items got on-time credit at midnight; a missed automatic item could never close; today's data closed past days late; a template edit changed items already made; escalations dropped after a weekend plus a holiday; switching the report on chased days before it; escalations lost when the manager's login was inactive; the report item's deadline ignored the setting; the unique key on `HrTask` (moved to a new table); three database-guard gaps.
+  - Actions and screens: a recurring task could be assigned to a person in a company the assigner doesn't cover; large phone screenshots were refused (the shrunk picture's type didn't match the declared type — also fixed on the task page); today's items could fall off the list behind old missed ones; "Missing" shown before the deadline; missed days dropped from "explain" once closed late; opening a proof file also downloaded it; two screen texts.
 
 ## Next
 
-1. Read CI on the draft PR; fix anything the integration tests reveal.
-2. Owner questions in ROADMAP (none block Phase 2).
-3. Phase 3 (checklists and the end-of-day report) on a new branch from `hr-ops/phase-2-follow-up`.
+1. Read CI on the Phase 3 draft PR; fix anything the integration test reveals.
+2. Owner questions in ROADMAP — new: 18 (which checklist items to switch on at go-live) and 19 (due days for statutory filings and payroll inputs). None block Phase 4.
+3. Phase 4 (recruitment, spec 6.1–6.3, AC 9 and 10) on a new branch from `hr-ops/phase-3-checklists`. It also adds "candidates contacted" to the end-of-day report (D45).
 
 ## How to run the tests
 

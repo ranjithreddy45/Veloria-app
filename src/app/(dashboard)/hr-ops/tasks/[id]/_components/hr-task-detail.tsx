@@ -24,7 +24,7 @@ import {
   reassignHrTask,
   requestHrTaskExtension,
 } from "@/actions/hr-ops-task.actions";
-import { readImageAsDataUrl } from "@/lib/images/downscale-image";
+import { openEvidence, readEvidenceFile } from "@/lib/hr-ops/open-evidence";
 import { submitDelayExplanation } from "@/actions/hr-ops-followup.actions";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { HrTaskStatus } from "@/lib/hr-ops/task-machine";
@@ -43,25 +43,7 @@ type Task = Extract<Awaited<ReturnType<typeof getHrTask>>, { success: true }>["d
 
 const istLocal = (iso: string) => new Date(new Date(iso).getTime() + 330 * 60_000).toISOString().slice(0, 16);
 
-const SAFE_TO_OPEN = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-
-/**
- * Open a stored evidence file. The type comes from the server's record (checked
- * against the file's bytes on upload), never from the data-URL itself, and
- * anything outside the safe list is downloaded rather than opened.
- */
-function openDataUrl(dataUrl: string, fileName: string, storedMime: string) {
-  const b64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
-  const mime = SAFE_TO_OPEN.includes(storedMime) ? storedMime : "application/octet-stream";
-  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
-  const w = mime === "application/octet-stream" ? null : window.open(url, "_blank", "noopener");
-  if (!w) {
-    const a = document.createElement("a");
-    a.href = url; a.download = fileName; a.click();
-  }
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
+const openDataUrl = openEvidence;
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -103,7 +85,7 @@ export function HrTaskDetail({ task }: { task: Task }) {
     if (!list?.length) return;
     setBusy("evidence");
     try {
-      const files = await Promise.all(Array.from(list).map(async (f) => ({ fileName: f.name, mimeType: f.type, data: await readImageAsDataUrl(f) })));
+      const files = await Promise.all(Array.from(list).map(readEvidenceFile));
       setBusy(null);
       await run("evidence", () => addHrTaskEvidence(task.id, files), `Attached ${files.length} file${files.length === 1 ? "" : "s"}.`);
     } finally {
