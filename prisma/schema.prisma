@@ -450,6 +450,9 @@ model User {
   projectSignOffs            ProjectSignOff[]           @relation("SignOffApprover")
   // HR / People module — the Employee master record links back to this identity.
   hrEmployee                 Employee?                  @relation("EmployeeUser")
+  // HR-ops (docs/hr-ops): role grants and tasks this user assigned. Virtual back-relations — no column on User.
+  hrOpsRoleGrants            HrOpsRoleGrant[]           @relation("HrOpsGrantUser")
+  hrOpsTasksAssigned         HrTask[]                   @relation("HrTaskAssignedBy")
   // Velos motivation system
   velosLedger                VelosLedger[]
   kudosGiven                 Kudos[]                    @relation("KudosFrom")
@@ -5911,6 +5914,10 @@ model LegalEntity {
   employees      Employee[]
 
   statutoryConfig HrStatutoryConfig?
+  // HR-ops (docs/hr-ops): virtual back-relations.
+  hrOpsTasks      HrTask[]
+  hrWorkCalendars HrWorkCalendar[]
+  hrOpsRoleGrants HrOpsRoleGrant[]
 
   @@index([isActive])
 }
@@ -6101,6 +6108,9 @@ model Employee {
   shiftAssignments  ShiftAssignment[]
   swapRequests      ShiftSwapRequest[]        @relation("SwapRequester")
   swapTargets       ShiftSwapRequest[]        @relation("SwapTarget")
+  // HR-ops (docs/hr-ops): virtual back-relations — no column on Employee (DECISIONS D23).
+  hrOpsTasks           HrTask[]              @relation("HrTaskAssignee")
+  hrWorkCalendarMember HrWorkCalendarMember?
 
   @@index([legalEntityId])
   @@index([businessVerticalId])
@@ -10760,4 +10770,291 @@ model LeadPlanVendor {
 
   @@unique([planId, vendorPackageId])
   @@index([leadId])
+}
+
+// ============================================================
+// HR-ops: accountability, tasks, follow-up (docs/hr-ops/SPEC.md).
+// Phase 1 — foundations and tasks. All tables are new and additive; the
+// event tables are append-only at database level and completion times are
+// set by the database (src/lib/hr-ops/db-guards.ts). DATA_MODEL.md has the plan.
+// ============================================================
+
+enum HrOpsRole {
+  CEO
+  MANAGEMENT
+  HR_HEAD
+  HR_EXECUTIVE
+  RECRUITER
+  DEPARTMENT_HEAD
+  AUDITOR
+  VERIFIER
+  POSH_COMMITTEE
+}
+
+enum HrOpsSource {
+  UI
+  API
+  SYSTEM
+}
+
+/// The spec's nine statuses (3.2). "Overdue" is computed, never stored.
+enum HrTaskStatus {
+  ASSIGNED
+  ACKNOWLEDGED
+  IN_PROGRESS
+  AWAITING_INFO
+  BLOCKED
+  SUBMITTED
+  COMPLETED
+  REOPENED
+  CANCELLED
+}
+
+enum HrTaskPriority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum HrVerificationStatus {
+  NOT_SUBMITTED
+  PENDING
+  VERIFIED
+  REJECTED
+  AUTO_VERIFIED
+}
+
+enum HrExtensionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Runtime module switches — every one off until management turns it on.
+model HrOpsFlag {
+  key         String   @id
+  enabled     Boolean  @default(false)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+/// Every configurable threshold (EOD times, caps, retries, due times …).
+model HrOpsSetting {
+  key         String   @id
+  value       Json
+  version     Int      @default(1)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+/// Retention per record type. keepMonths null = keep everything; nothing is
+/// deleted until the owner approves a period (spec 2.1, open item 5).
+model HrRetentionPolicy {
+  recordType   String    @id
+  keepMonths   Int?
+  approvedById String?
+  approvedAt   DateTime?
+  updatedAt    DateTime  @updatedAt
+}
+
+/// One person may hold several HR-ops roles, each optionally scoped to a
+/// company / department / location. Resolved on the server per request.
+model HrOpsRoleGrant {
+  id            String       @id @default(cuid())
+  userId        String
+  user          User         @relation("HrOpsGrantUser", fields: [userId], references: [id], onDelete: Cascade)
+  role          HrOpsRole
+  legalEntityId String?
+  legalEntity   LegalEntity? @relation(fields: [legalEntityId], references: [id])
+  departmentId  String?
+  location      String?
+  grantedById   String?
+  createdAt     DateTime     @default(now())
+  revokedAt     DateTime?
+
+  @@index([userId, role])
+  @@index([role])
+}
+
+/// Working hours and weekly offs per company, optionally per team.
+model HrWorkCalendar {
+  id            String                 @id @default(cuid())
+  legalEntityId String?
+  legalEntity   LegalEntity?           @relation(fields: [legalEntityId], references: [id])
+  teamKey       String?
+  name          String
+  workStart     String                 @default("10:00") // IST, HH:MM
+  workEnd       String                 @default("19:00")
+  weeklyOffs    Int[]                  @default([0]) // 0 = Sunday … 6 = Saturday
+  isDefault     Boolean                @default(false)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  members       HrWorkCalendarMember[]
+
+  @@index([legalEntityId, teamKey])
+}
+
+model HrWorkCalendarMember {
+  id         String         @id @default(cuid())
+  calendarId String
+  calendar   HrWorkCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  employeeId String         @unique
+  employee   Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+/// Append-only audit: who changed what, old and new, when, from where.
+/// Also records views and exports of confidential records. UPDATE and
+/// DELETE are rejected by a database trigger; createdAt is set by the DB.
+model HrOpsAuditEvent {
+  id           String      @id @default(cuid())
+  entityType   String
+  entityId     String
+  action       String
+  field        String?
+  oldValue     String?     @db.Text
+  newValue     String?     @db.Text
+  actorId      String?
+  source       HrOpsSource @default(UI)
+  reason       String?     @db.Text
+  approvedById String?
+  createdAt    DateTime    @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+}
+
+model HrTaskCategory {
+  id               String   @id @default(cuid())
+  key              String   @unique
+  name             String
+  /// Management-controlled: tasks in this category verify themselves on submit.
+  autoVerify       Boolean  @default(false)
+  evidenceRequired Boolean  @default(false)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  tasks            HrTask[]
+}
+
+model HrTask {
+  id                    String               @id @default(cuid())
+  /// Human-readable id, e.g. HR-000123 (database sequence).
+  code                  String               @unique
+  title                 String
+  description           String?              @db.Text
+  categoryId            String
+  category              HrTaskCategory       @relation(fields: [categoryId], references: [id])
+  legalEntityId         String
+  legalEntity           LegalEntity          @relation(fields: [legalEntityId], references: [id])
+  departmentId          String?
+  location              String?
+  assignedById          String
+  assignedBy            User                 @relation("HrTaskAssignedBy", fields: [assignedById], references: [id])
+  assigneeEmployeeId    String
+  assignee              Employee             @relation("HrTaskAssignee", fields: [assigneeEmployeeId], references: [id])
+  assignedAt            DateTime             @default(now())
+  priority              HrTaskPriority       @default(MEDIUM)
+  /// Never changes after creation (DB guard). The current due date changes only by an approved extension.
+  originalDueAt         DateTime
+  currentDueAt          DateTime
+  extensionCount        Int                  @default(0)
+  estimatedMinutes      Int?
+  status                HrTaskStatus         @default(ASSIGNED)
+  latestUpdate          String?              @db.Text
+  evidenceRequired      Boolean              @default(false)
+  dependsOnText         String?
+  dependsOnEmployeeId   String?
+  dependsOnDepartmentId String?
+  delayReason           String?              @db.Text
+  /// Server-set times (DB guard): set from now() when first written, never altered.
+  acknowledgedAt        DateTime?
+  submittedAt           DateTime?
+  completedAt           DateTime?
+  verificationStatus    HrVerificationStatus @default(NOT_SUBMITTED)
+  verifiedById          String?
+  verifiedAt            DateTime?
+  managementComment     String?              @db.Text
+  cancelledReason       String?              @db.Text
+  cancelledAt           DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  events      HrTaskEvent[]
+  attachments HrTaskAttachment[]
+  extensions  HrTaskExtension[]
+  exclusions  HrTaskExclusion[]
+
+  @@index([assigneeEmployeeId, status])
+  @@index([legalEntityId, status])
+  @@index([currentDueAt])
+  @@index([status])
+}
+
+/// Full task history. Append-only (DB trigger).
+model HrTaskEvent {
+  id         String      @id @default(cuid())
+  taskId     String
+  task       HrTask      @relation(fields: [taskId], references: [id])
+  kind       String // CREATED | STATUS | UPDATE | EVIDENCE | EXTENSION_REQUESTED | EXTENSION_DECIDED | REASSIGNED | COMMENT | EXCLUSION | CORRECTION
+  fromStatus String?
+  toStatus   String?
+  field      String?
+  oldValue   String?     @db.Text
+  newValue   String?     @db.Text
+  note       String?     @db.Text
+  actorId    String?
+  source     HrOpsSource @default(UI)
+  createdAt  DateTime    @default(now())
+
+  @@index([taskId, createdAt])
+}
+
+model HrTaskAttachment {
+  id           String   @id @default(cuid())
+  taskId       String
+  task         HrTask   @relation(fields: [taskId], references: [id])
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  /// Storage value from storeIncomingFile (object-storage ref or data-URL).
+  data         String   @db.Text
+  uploadedById String
+  createdAt    DateTime @default(now())
+
+  @@index([taskId])
+}
+
+/// A new deadline is a request; the task's current due date changes only on approval.
+model HrTaskExtension {
+  id             String            @id @default(cuid())
+  taskId         String
+  task           HrTask            @relation(fields: [taskId], references: [id])
+  requestedById  String
+  requestedDueAt DateTime
+  reason         String            @db.Text
+  status         HrExtensionStatus @default(PENDING)
+  decidedById    String?
+  decidedAt      DateTime?
+  decisionNote   String?           @db.Text
+  /// When the decision is due (approval clock, default 24 h).
+  dueAt          DateTime
+  createdAt      DateTime          @default(now())
+
+  @@index([taskId])
+  @@index([status, dueAt])
+}
+
+/// Confirmed external-dependency periods, excluded from the task clock (spec 3.2, 8.3).
+model HrTaskExclusion {
+  id            String    @id @default(cuid())
+  taskId        String
+  task          HrTask    @relation(fields: [taskId], references: [id])
+  startedAt     DateTime
+  endedAt       DateTime?
+  reason        String    @db.Text
+  confirmedById String
+  createdAt     DateTime  @default(now())
+
+  @@index([taskId])
 }
