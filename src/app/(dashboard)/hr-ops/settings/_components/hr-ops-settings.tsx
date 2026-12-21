@@ -1,0 +1,192 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Loader2, Plus, Sparkles, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  ensureHrOpsDefaults,
+  getHrOpsAdmin,
+  grantHrOpsRole,
+  revokeHrOpsRole,
+  saveHrTaskCategory,
+  saveWorkCalendar,
+  setHrOpsFlag,
+} from "@/actions/hr-ops-admin.actions";
+import { HR_OPS_ROLES, HR_OPS_ROLE_LABEL, type HrOpsRole } from "@/lib/hr-ops/access";
+import { WEEKDAY_SHORT } from "@/lib/hr-ops/labels";
+
+type Data = Extract<Awaited<ReturnType<typeof getHrOpsAdmin>>, { success: true }>["data"];
+const ALL = "__all__";
+
+export function HrOpsSettings({ data }: { data: Data }) {
+  const router = useRouter();
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const [grant, setGrant] = React.useState({ userId: "", role: "VERIFIER" as HrOpsRole, legalEntityId: ALL });
+  const [newCat, setNewCat] = React.useState("");
+  const [cal, setCal] = React.useState({ name: "", teamKey: "", workStart: "10:00", workEnd: "19:00", weeklyOffs: [0] as number[] });
+
+  async function run<T>(key: string, fn: () => Promise<{ success: true; data: T } | { success: false; error: string }>, done: string | ((d: T) => string)) {
+    setBusy(key);
+    const r = await fn();
+    setBusy(null);
+    if (!r.success) { toast.error(r.error); return false; }
+    toast.success(typeof done === "function" ? done(r.data) : done);
+    router.refresh();
+    return true;
+  }
+
+  const needsDefaults = data.categories.length === 0 || data.calendars.length === 0;
+
+  return (
+    <div className="grid gap-5 xl:grid-cols-2">
+      {needsDefaults && (
+        <Card className="xl:col-span-2">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-5">
+            <p className="text-body">Start with the default task categories, the HR calendar (10:00–19:00, Sunday off) and the sales team calendar (Tuesday off).</p>
+            <Button className="gap-1.5" disabled={!!busy} onClick={() => run("defaults", () => ensureHrOpsDefaults(), (d) => (d.created.length ? `Added ${d.created.length} defaults.` : "Defaults were already in place."))}>
+              {busy === "defaults" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Add defaults
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-copy">Modules</CardTitle>
+          <CardDescription>Everything starts switched off. Turn a module on when people are ready to use it.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {data.flags.map((f) => (
+            <div key={f.key} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
+              <Label htmlFor={`flag-${f.key}`} className="text-body">{f.label}</Label>
+              <Switch id={`flag-${f.key}`} checked={f.enabled} disabled={!!busy} onCheckedChange={(v) => run(`flag-${f.key}`, () => setHrOpsFlag(f.key, v), v ? "Switched on." : "Switched off.")} />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-copy">Roles</CardTitle>
+          <CardDescription>One person can hold several roles. A role can be limited to one company. The Verifier checks submitted work and is never the person who did it.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+            <Select value={grant.userId} onValueChange={(v) => setGrant((g) => ({ ...g, userId: v }))}>
+              <SelectTrigger aria-label="Person"><SelectValue placeholder="Person…" /></SelectTrigger>
+              <SelectContent>{data.users.map((u) => <SelectItem key={u.id} value={u.id}>{u.label}</SelectItem>)}</SelectContent>
+            </Select>
+            <Select value={grant.role} onValueChange={(v) => setGrant((g) => ({ ...g, role: v as HrOpsRole }))}>
+              <SelectTrigger aria-label="Role"><SelectValue /></SelectTrigger>
+              <SelectContent>{HR_OPS_ROLES.map((r) => <SelectItem key={r} value={r}>{HR_OPS_ROLE_LABEL[r]}</SelectItem>)}</SelectContent>
+            </Select>
+            <Select value={grant.legalEntityId} onValueChange={(v) => setGrant((g) => ({ ...g, legalEntityId: v }))}>
+              <SelectTrigger aria-label="Company"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All companies</SelectItem>
+                {data.entities.map((e) => <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Button disabled={!!busy || !grant.userId} className="gap-1.5" onClick={() => run("grant", () => grantHrOpsRole({ userId: grant.userId, role: grant.role, legalEntityId: grant.legalEntityId === ALL ? null : grant.legalEntityId }), "Role granted.")}>
+              {busy === "grant" ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Grant
+            </Button>
+          </div>
+          {data.grants.length === 0 ? (
+            <p className="text-detail text-muted-foreground">Nobody holds an HR-ops role yet. Until a Verifier is granted, submitted tasks wait.</p>
+          ) : (
+            <Table>
+              <TableHeader><TableRow><TableHead>Person</TableHead><TableHead>Role</TableHead><TableHead>Scope</TableHead><TableHead /></TableRow></TableHeader>
+              <TableBody>
+                {data.grants.map((g) => (
+                  <TableRow key={g.id}>
+                    <TableCell className="text-body">{g.user}</TableCell>
+                    <TableCell className="text-body">{HR_OPS_ROLE_LABEL[g.role]}</TableCell>
+                    <TableCell className="text-detail text-muted-foreground">{g.scope}</TableCell>
+                    <TableCell className="text-right">
+                      <Button size="sm" variant="ghost" aria-label={`Remove ${HR_OPS_ROLE_LABEL[g.role]} from ${g.user}`} disabled={!!busy} onClick={() => run(`revoke-${g.id}`, () => revokeHrOpsRole(g.id), "Role removed.")}>
+                        <X className="size-4" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-copy">Task categories</CardTitle>
+          <CardDescription>Auto-verify completes a submitted task without the Verifier. Use it only for low-risk work.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {data.categories.map((c) => (
+            <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2">
+              <span className={`text-body ${c.isActive ? "" : "text-muted-foreground line-through"}`}>{c.name}</span>
+              <div className="flex flex-wrap items-center gap-4 text-detail">
+                {(["autoVerify", "evidenceRequired", "isActive"] as const).map((k) => (
+                  <label key={k} className="flex items-center gap-1.5">
+                    <Switch checked={c[k]} disabled={!!busy} onCheckedChange={(v) => run(`cat-${c.id}`, () => saveHrTaskCategory({ id: c.id, name: c.name, autoVerify: c.autoVerify, evidenceRequired: c.evidenceRequired, isActive: c.isActive, [k]: v }), "Saved.")} />
+                    {k === "autoVerify" ? "Auto-verify" : k === "evidenceRequired" ? "Evidence" : "Active"}
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
+          <div className="flex gap-2 pt-1">
+            <Input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="New category" maxLength={80} aria-label="New category name" />
+            <Button variant="outline" disabled={!!busy || newCat.trim().length < 2} onClick={async () => { if (await run("cat-new", () => saveHrTaskCategory({ name: newCat, autoVerify: false, evidenceRequired: false, isActive: true }), "Category added.")) setNewCat(""); }}>Add</Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-copy">Working calendars</CardTitle>
+          <CardDescription>Reminders and escalations count working time only. Holidays come from the leave holiday list.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {data.calendars.map((c) => (
+            <div key={c.id} className="rounded-lg border px-3 py-2 text-body">
+              <div className="font-medium">{c.name}{c.isDefault ? " (default)" : ""}</div>
+              <div className="text-detail text-muted-foreground">
+                {c.workStart}–{c.workEnd} · off: {c.weeklyOffs.length ? c.weeklyOffs.map((d) => WEEKDAY_SHORT[d]).join(", ") : "none"} · {c.company} · {c.members} people
+              </div>
+            </div>
+          ))}
+          <div className="space-y-2 rounded-lg border border-dashed p-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Input value={cal.name} onChange={(e) => setCal((x) => ({ ...x, name: e.target.value }))} placeholder="Name" aria-label="Calendar name" />
+              <Input value={cal.teamKey} onChange={(e) => setCal((x) => ({ ...x, teamKey: e.target.value.toUpperCase() }))} placeholder="Team key" aria-label="Team key" />
+              <Input type="time" value={cal.workStart} onChange={(e) => setCal((x) => ({ ...x, workStart: e.target.value }))} aria-label="Starts" />
+              <Input type="time" value={cal.workEnd} onChange={(e) => setCal((x) => ({ ...x, workEnd: e.target.value }))} aria-label="Ends" />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {WEEKDAY_SHORT.map((d, i) => {
+                const on = cal.weeklyOffs.includes(i);
+                return (
+                  <button key={d} type="button" aria-pressed={on} onClick={() => setCal((x) => ({ ...x, weeklyOffs: on ? x.weeklyOffs.filter((w) => w !== i) : [...x.weeklyOffs, i] }))}
+                    className={`rounded-md border px-2 py-1 text-detail ${on ? "border-primary bg-primary/10 font-medium" : "text-muted-foreground"}`}>
+                    {d}{on ? " off" : ""}
+                  </button>
+                );
+              })}
+            </div>
+            <Button size="sm" variant="outline" disabled={!!busy || cal.name.trim().length < 2} onClick={async () => {
+              if (await run("cal", () => saveWorkCalendar({ name: cal.name, teamKey: cal.teamKey || null, workStart: cal.workStart, workEnd: cal.workEnd, weeklyOffs: cal.weeklyOffs }), "Calendar added.")) setCal({ name: "", teamKey: "", workStart: "10:00", workEnd: "19:00", weeklyOffs: [0] });
+            }}>Add calendar</Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

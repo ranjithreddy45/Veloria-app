@@ -38,6 +38,7 @@ const INTERNAL_ROUTES = [
   "/chat", // internal team chat — any logged-in staff (no per-route permission)
   "/my-work",
   "/recruitment",
+  "/hr-ops", // HR accountability — access decided per record by HR-ops role grants
   "/concierge", // team inbox for customer-app conversations
   "/contacts",
   "/leads",

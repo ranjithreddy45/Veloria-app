@@ -1,0 +1,149 @@
+// ============================================================
+// HR-ops access rules — pure. The server builds a Viewer (grants + who the
+// person manages) and every HR-ops page, action, export and link asks these
+// functions; hiding a button is never the check (spec 2.1).
+// Roles, not names: nothing here knows who anyone is.
+// ============================================================
+
+import type { Actor } from "./task-machine";
+
+export const HR_OPS_ROLES = [
+  "CEO",
+  "MANAGEMENT",
+  "HR_HEAD",
+  "HR_EXECUTIVE",
+  "RECRUITER",
+  "DEPARTMENT_HEAD",
+  "AUDITOR",
+  "VERIFIER",
+  "POSH_COMMITTEE",
+] as const;
+export type HrOpsRole = (typeof HR_OPS_ROLES)[number];
+
+export const HR_OPS_ROLE_LABEL: Record<HrOpsRole, string> = {
+  CEO: "CEO / Founder",
+  MANAGEMENT: "Management",
+  HR_HEAD: "HR Head",
+  HR_EXECUTIVE: "HR Executive",
+  RECRUITER: "Recruiter",
+  DEPARTMENT_HEAD: "Department Head",
+  AUDITOR: "Auditor (read-only)",
+  VERIFIER: "Verifier",
+  POSH_COMMITTEE: "POSH Internal Committee",
+};
+
+export interface Grant {
+  role: HrOpsRole;
+  /** null = every company. */
+  legalEntityId: string | null;
+  departmentId: string | null;
+  location: string | null;
+}
+
+export interface Viewer {
+  userId: string;
+  /** The viewer's own Employee id, if their login is linked to one. */
+  employeeId: string | null;
+  grants: Grant[];
+  /** Holds the CRM's SUPER_ADMIN role. */
+  isSuperAdmin: boolean;
+  /**
+   * True while nobody holds an unscoped CEO or Management grant. Only then may a
+   * Super Admin administer HR-ops — to make the first grants. Afterwards the
+   * Super Admin role gives no HR-ops power (an HR person who is also a Super
+   * Admin can't grant themselves Management or switch on auto-verify).
+   */
+  bootstrapOpen: boolean;
+  /** Employee ids that report to the viewer, directly or indirectly. */
+  managedEmployeeIds: ReadonlySet<string>;
+}
+
+export interface Scope {
+  legalEntityId: string;
+  departmentId?: string | null;
+  location?: string | null;
+}
+
+export function grantCovers(g: Grant, scope: Scope): boolean {
+  return (
+    (g.legalEntityId == null || g.legalEntityId === scope.legalEntityId) &&
+    (g.departmentId == null || g.departmentId === (scope.departmentId ?? null)) &&
+    (g.location == null || g.location === (scope.location ?? null))
+  );
+}
+
+/** Does the viewer hold any of these roles for this scope? Without a scope: anywhere, unscoped grants only. */
+export function holds(v: Viewer, roles: readonly HrOpsRole[], scope?: Scope): boolean {
+  return v.grants.some((g) => roles.includes(g.role) && (scope ? grantCovers(g, scope) : g.legalEntityId == null && g.departmentId == null && g.location == null));
+}
+
+/** Holds the role anywhere (any scope) — for showing a menu, never for a record check. */
+export function holdsAnywhere(v: Viewer, roles: readonly HrOpsRole[]): boolean {
+  return v.grants.some((g) => roles.includes(g.role));
+}
+
+const MANAGEMENT_ROLES: HrOpsRole[] = ["CEO", "MANAGEMENT"];
+const ASSIGNER_ROLES: HrOpsRole[] = ["CEO", "MANAGEMENT", "HR_HEAD"];
+const READ_ALL_ROLES: HrOpsRole[] = ["CEO", "MANAGEMENT", "HR_HEAD", "VERIFIER", "AUDITOR"];
+
+/** May this viewer change HR-ops flags, settings, grants, calendars and categories? */
+export function canAdministerHrOps(v: Viewer): boolean {
+  return holds(v, MANAGEMENT_ROLES) || (v.isSuperAdmin && v.bootstrapOpen);
+}
+
+/** May this viewer assign tasks in this scope? */
+export function canAssignTasks(v: Viewer, scope: Scope): boolean {
+  return holds(v, ASSIGNER_ROLES, scope);
+}
+
+export interface TaskRef extends Scope {
+  assigneeEmployeeId: string;
+  assignedById: string;
+}
+
+export interface TaskAccess {
+  canView: boolean;
+  /** Flags for the transition rules (task-machine). An auditor gets none. */
+  actor: Actor;
+  isAuditorOnly: boolean;
+  /** May comment, attach evidence, request an extension. */
+  canWork: boolean;
+}
+
+export function taskAccess(v: Viewer, t: TaskRef): TaskAccess {
+  const isAssignee = v.employeeId != null && v.employeeId === t.assigneeEmployeeId;
+  const isAssigner = v.userId === t.assignedById;
+  const isManagement = holds(v, MANAGEMENT_ROLES, t);
+  // The verifier can never be the assignee (spec 3.2) — the transition rules check it too.
+  const isVerifier = holds(v, ["VERIFIER"], t) && !isAssignee;
+  const managesAssignee = v.managedEmployeeIds.has(t.assigneeEmployeeId);
+  const readAll = holds(v, READ_ALL_ROLES, t);
+  const canView = isAssignee || isAssigner || managesAssignee || readAll;
+  const isAuditorOnly = canView && !isAssignee && !isAssigner && !isManagement && !isVerifier && !managesAssignee && holds(v, ["AUDITOR"], t) && !holds(v, ["HR_HEAD"], t);
+  return {
+    canView,
+    actor: { isAssignee, isAssigner, isManagement, isVerifier },
+    isAuditorOnly,
+    canWork: isAssignee || isAssigner || isManagement || isVerifier,
+  };
+}
+
+/** Everyone who reports to `managerId`, directly or indirectly (cycle-safe). */
+export function reportsOf(employees: { id: string; reportingManagerId: string | null }[], managerId: string): Set<string> {
+  const byManager = new Map<string, string[]>();
+  for (const e of employees) {
+    if (!e.reportingManagerId) continue;
+    const list = byManager.get(e.reportingManagerId) ?? [];
+    list.push(e.id);
+    byManager.set(e.reportingManagerId, list);
+  }
+  const out = new Set<string>();
+  const queue = [...(byManager.get(managerId) ?? [])];
+  while (queue.length) {
+    const id = queue.shift()!;
+    if (out.has(id) || id === managerId) continue;
+    out.add(id);
+    queue.push(...(byManager.get(id) ?? []));
+  }
+  return out;
+}
