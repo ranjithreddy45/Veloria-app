@@ -4,7 +4,7 @@ import { sendEmail, isEmailConfigured } from "@/lib/email";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import { canonicalPhone } from "@/lib/phone";
 import { reportSystemFailure } from "@/lib/ops-alert";
-import { advancesBetween, type Advance } from "@/lib/crm/advances.server";
+import { advancesBetween, closedLeads, type Advance } from "@/lib/crm/advances.server";
 import { monthAgainstTarget, loadSalesHead } from "@/lib/crm/sales-targets.server";
 import { venueKeysForLeads, NO_HALL, OUTSIDE_HALL } from "@/lib/crm/lead-hall.server";
 import { istDayOfMonth, istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
@@ -62,18 +62,18 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
 
   const [monthAdvances, head] = await Promise.all([advancesBetween(monthStart, monthEnd), loadSalesHead()]);
   const months = await monthAgainstTarget(null, now, monthAdvances);
-  const todayAdvances = monthAdvances.filter((a) => a.at >= dayStart && a.at < dayEnd);
+  // Closed = each lead once, in the month of its first-ever payment. An invoice
+  // raised or settled this month for a lead that first paid earlier is not a close.
+  const closes = closedLeads(monthAdvances, monthStart, monthEnd);
+  const todayCloses = closedLeads(closes, dayStart, dayEnd);
 
   const notHidden = { deletedAt: null };
-  const [leadsMonth, wonMonth, callsToday, quotesMonth, overdue] = await Promise.all([
+  const [leadsMonth, wonNoPay, callsToday, quotesMonth, overdue] = await Promise.all([
     prisma.lead.findMany({
       where: { ...notHidden, createdAt: { gte: monthStart, lt: monthEnd } },
       select: { id: true, createdAt: true, assignedToId: true, salesTeam: true, preferredVenueId: true },
     }),
-    prisma.lead.findMany({
-      where: { ...notHidden, status: "WON", wonAt: { gte: monthStart, lt: monthEnd } },
-      select: { id: true, wonAt: true, assignedToId: true, salesTeam: true },
-    }),
+    wonWithoutPayment(monthStart, monthEnd),
     prisma.callLog.findMany({
       where: { createdAt: { gte: dayStart, lt: dayEnd } },
       select: { agentId: true, durationSeconds: true },
@@ -95,13 +95,12 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
   const todayFor = (uid: string | null): ReportToday => {
     const mine = <T,>(rows: T[], owner: (r: T) => string | null | undefined) => (uid === null ? rows : rows.filter((r) => owner(r) === uid));
     const calls = mine(callsToday, (c) => c.agentId);
-    const adv = mine(todayAdvances, (a) => a.ownerId);
+    const adv = mine(todayCloses, (a) => a.ownerId);
     return {
       newLeads: mine(leadsMonth.filter((l) => isToday(l.createdAt)), (l) => l.assignedToId).length,
       calls: calls.length,
       connected: calls.filter((c) => c.durationSeconds > 0).length,
       quotes: mine(quotes.filter((q) => isToday(q.approvedAt)), (q) => q.lead?.assignedToId).length,
-      won: mine(wonMonth.filter((l) => isToday(l.wonAt)), (l) => l.assignedToId).length,
       advances: adv.length,
       advanceValue: adv.reduce((n, a) => n + a.value, 0),
     };
@@ -132,14 +131,14 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
       leadsMonth: leadsMonth.filter((l) => l.assignedToId === id).length,
       engagedMonth: work.engagedMonth.get(id) ?? 0,
       quotesMonth: quotes.filter((q) => q.lead?.assignedToId === id).length,
-      wonMonth: wonMonth.filter((l) => l.assignedToId === id).length,
-      bookedMonth: monthAdvances.filter((a) => a.ownerId === id).length,
+      bookedMonth: closes.filter((a) => a.ownerId === id).length,
+      wonNoPay: wonNoPay.filter((l) => l.assignedToId === id).length,
       cold: work.cold.get(id) ?? 0,
     }))
-    .sort((a, b) => b.pct - a.pct || b.achieved - a.achieved || b.wonMonth - a.wonMonth || a.name.localeCompare(b.name));
+    .sort((a, b) => b.pct - a.pct || b.achieved - a.achieved || b.bookedMonth - a.bookedMonth || a.name.localeCompare(b.name));
 
   // ---- Each sales team ---------------------------------------------------
-  const advLeadIds = [...new Set(monthAdvances.flatMap((a) => (a.leadId ? [a.leadId] : [])))];
+  const advLeadIds = [...new Set(closes.flatMap((a) => (a.leadId ? [a.leadId] : [])))];
   const advLeads = advLeadIds.length
     ? await prisma.lead.findMany({ where: { id: { in: advLeadIds } }, select: { id: true, salesTeam: true, preferredVenueId: true } })
     : [];
@@ -148,21 +147,20 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
   const teamOf = (v: string | null | undefined) => (v && teamKeys.includes(v) ? v : "UNSORTED");
   const teams: ReportTeam[] = teamKeys
     .map((key) => {
-      const adv = monthAdvances.filter((a) => teamOf(a.leadId ? advLead.get(a.leadId)?.salesTeam : null) === key);
+      const adv = closes.filter((a) => teamOf(a.leadId ? advLead.get(a.leadId)?.salesTeam : null) === key);
       const leads = leadsMonth.filter((l) => teamOf(l.salesTeam) === key);
       return {
         label: key === "UNSORTED" ? "Unsorted" : salesTeamLabel(key),
         newLeadsToday: leads.filter((l) => isToday(l.createdAt)).length,
         leadsMonth: leads.length,
-        wonMonth: wonMonth.filter((l) => teamOf(l.salesTeam) === key).length,
         advancesMonth: adv.length,
         valueMonth: adv.reduce((n, a) => n + a.value, 0),
       };
     })
-    .filter((t) => t.leadsMonth + t.wonMonth + t.advancesMonth > 0);
+    .filter((t) => t.leadsMonth + t.advancesMonth > 0);
 
   // ---- Each venue ---------------------------------------------------------
-  const venues = await venueRows(leadsMonth, quotes, monthAdvances, advLead, isToday);
+  const venues = await venueRows(leadsMonth, quotes, closes, advLead, isToday);
 
   const fmtDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
   const fmtMonth = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", month: "long" });
@@ -186,6 +184,36 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     teams,
     venues,
   };
+}
+
+/**
+ * Leads marked Won this month with no completed payment on any invoice raised
+ * from their quotations. They are not closed; the report lists them so they get
+ * a payment entered or their status corrected.
+ */
+async function wonWithoutPayment(monthStart: Date, monthEnd: Date): Promise<{ id: string; assignedToId: string | null }[]> {
+  const won = await prisma.lead.findMany({
+    where: { deletedAt: null, status: "WON", wonAt: { gte: monthStart, lt: monthEnd } },
+    select: { id: true, assignedToId: true },
+  });
+  if (won.length === 0) return [];
+  const quotes = await prisma.salesQuotation.findMany({
+    where: { leadId: { in: won.map((l) => l.id) } },
+    select: { id: true, leadId: true, invoiceId: true },
+  });
+  const paid = quotes.length
+    ? await prisma.invoice.findMany({
+        where: {
+          OR: [{ id: { in: quotes.flatMap((q) => q.invoiceId ?? []) } }, { salesQuotationId: { in: quotes.map((q) => q.id) } }],
+          payments: { some: { status: "COMPLETED", amount: { gt: 0 } } },
+        },
+        select: { id: true, salesQuotationId: true },
+      })
+    : [];
+  const paidLeads = new Set(
+    quotes.filter((q) => paid.some((i) => i.id === q.invoiceId || i.salesQuotationId === q.id)).map((q) => q.leadId),
+  );
+  return won.filter((l) => !paidLeads.has(l.id));
 }
 
 /**

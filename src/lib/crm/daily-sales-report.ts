@@ -5,8 +5,9 @@
 // performance, each team and each venue, by email and WhatsApp, to
 // management, the Head of Sales, the salespeople, HR and accounts.
 //
-// "Achieved" is the CRM's one rule (advances.ts): the value of the bookings
-// whose advance came in. Only counts, staff names and venue names: no client
+// "Closed" is the CRM's one rule (advances.ts): a booking closes the day the
+// customer's first payment comes in (owner, 21 Dec 2026); "Achieved" is the
+// value of those bookings. A lead marked Won with no payment is not closed. Only counts, staff names and venue names: no client
 // name, phone or email is ever in this report.
 // ============================================================
 
@@ -19,7 +20,7 @@ export interface ReportToday {
   calls: number;
   connected: number;
   quotes: number;
-  won: number;
+  /** Bookings closed today (first payment came in today) and their value. */
   advances: number;
   advanceValue: number;
 }
@@ -36,12 +37,13 @@ export interface ReportPerson extends ReportToday {
   overdue: number;
   /** Different leads they called or wrote a note on, today. */
   engagedToday: number;
-  /** This month: leads they were given, worked, quoted, won and booked. */
+  /** This month: leads they were given, worked and quoted, and bookings closed. */
   leadsMonth: number;
   engagedMonth: number;
   quotesMonth: number;
-  wonMonth: number;
   bookedMonth: number;
+  /** Leads marked Won this month with no payment recorded: not closed. */
+  wonNoPay: number;
   /** Their open leads nobody has called or written a note on in 7 days. */
   cold: number;
 }
@@ -54,9 +56,9 @@ export function rankBadge(i: number): string {
   return ["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`;
 }
 
-/** Won this month out of the leads they worked this month. Null = worked none. */
-export function closeRate(p: Pick<ReportPerson, "wonMonth" | "engagedMonth">): number | null {
-  return p.engagedMonth > 0 ? Math.round((p.wonMonth / p.engagedMonth) * 100) : null;
+/** Closed this month out of the leads they worked this month. Null = worked none. */
+export function closeRate(p: Pick<ReportPerson, "bookedMonth" | "engagedMonth">): number | null {
+  return p.engagedMonth > 0 ? Math.round((p.bookedMonth / p.engagedMonth) * 100) : null;
 }
 
 export type Pace = "ahead" | "behind" | "none";
@@ -71,7 +73,7 @@ export function pace(p: Pick<ReportPerson, "pct" | "achieved">, expectedPct: num
 export function highlights(people: readonly ReportPerson[]): string[] {
   const out: string[] = [];
   for (const p of [...people].filter((x) => x.advances > 0).sort((a, b) => b.advanceValue - a.advanceValue)) {
-    out.push(`🎉 ${firstName(p.name)} booked ${p.advances} today (${rupees(p.advanceValue)})`);
+    out.push(`🎉 ${firstName(p.name)} closed ${p.advances} today (${rupees(p.advanceValue)})`);
   }
   const top = <K extends keyof ReportPerson>(k: K) =>
     [...people].sort((a, b) => Number(b[k]) - Number(a[k]))[0];
@@ -79,8 +81,8 @@ export function highlights(people: readonly ReportPerson[]): string[] {
   if (engaged && engaged.engagedToday > 0) out.push(`⚡ ${firstName(engaged.name)} worked the most leads today (${engaged.engagedToday})`);
   const quotes = top("quotes");
   if (quotes && quotes.quotes > 0) out.push(`📝 ${firstName(quotes.name)} got the most quotes approved today (${quotes.quotes})`);
-  const won = top("wonMonth");
-  if (won && won.wonMonth > 0) out.push(`🏆 ${firstName(won.name)} has won the most leads this month (${won.wonMonth})`);
+  const closed = top("bookedMonth");
+  if (closed && closed.bookedMonth > 0) out.push(`🏆 ${firstName(closed.name)} has closed the most this month (${closed.bookedMonth})`);
   return out;
 }
 
@@ -92,6 +94,7 @@ export function needsAttention(people: readonly ReportPerson[], dayOfMonth: numb
     if (p.achieved <= 0 && dayOfMonth > 3) out.push(`${name}: no booking yet this month (${amount(p.unit, p.toGo)} to go)`);
     if (p.engagedToday === 0) out.push(`${name}: no lead called or noted today`);
     if (p.cold >= COLD_FLAG) out.push(`${name}: ${p.cold} open leads not called or noted in 7 days`);
+    if (p.wonNoPay > 0) out.push(`${name}: ${p.wonNoPay} lead${p.wonNoPay === 1 ? "" : "s"} marked Won this month with no payment recorded`);
   }
   return out;
 }
@@ -100,7 +103,7 @@ export interface ReportTeam {
   label: string;
   newLeadsToday: number;
   leadsMonth: number;
-  wonMonth: number;
+  /** Bookings closed this month and their value. */
   advancesMonth: number;
   valueMonth: number;
 }
@@ -172,8 +175,7 @@ export function todayLine(t: ReportToday): string {
     `${t.newLeads} new lead${t.newLeads === 1 ? "" : "s"}`,
     `${t.calls} call${t.calls === 1 ? "" : "s"} (${t.connected} connected)`,
     `${t.quotes} quote${t.quotes === 1 ? "" : "s"} approved`,
-    `${t.won} won`,
-    `${t.advances} advance${t.advances === 1 ? "" : "s"}${t.advances > 0 ? ` worth ${rupees(t.advanceValue)}` : ""}`,
+    `${t.advances} closed${t.advances > 0 ? ` worth ${rupees(t.advanceValue)}` : ""}`,
   ];
   return parts.join(", ");
 }
@@ -187,10 +189,10 @@ export function targetLine(t: ReportTarget | null): string {
 /** The positional values of the WhatsApp template, {{1}}..{{7}}, in order. */
 export function reportWhatsAppParams(r: DailySalesReport): Record<string, string> {
   const people = r.people.length
-    ? r.people.map((p, i) => `${rankBadge(i)} ${firstName(p.name)} ${p.pct}% (${amount(p.unit, p.achieved)}, ${p.wonMonth} won)`).join(" | ")
+    ? r.people.map((p, i) => `${rankBadge(i)} ${firstName(p.name)} ${p.pct}% (${amount(p.unit, p.achieved)}, ${p.bookedMonth} closed)`).join(" | ")
     : "No targets set";
   const teams = r.teams.length
-    ? r.teams.map((t) => `${t.label.replace(/ events$/i, "")} ${t.leadsMonth} leads, ${t.wonMonth} won, ${t.advancesMonth} booked`).join(" | ")
+    ? r.teams.map((t) => `${t.label.replace(/ events$/i, "")} ${t.leadsMonth} leads, ${t.advancesMonth} closed`).join(" | ")
     : "No leads yet";
   const venues = r.venues.filter((v) => v.advancesMonth > 0);
   const venueText = venues.length
@@ -198,7 +200,7 @@ export function reportWhatsAppParams(r: DailySalesReport): Record<string, string
         .slice(0, 4)
         .map((v) => `${shortVenue(v.name)} ${v.advancesMonth} (${rupees(v.valueMonth)})`)
         .join(" | ") + (venues.length > 4 ? ` and ${venues.length - 4} more` : "")
-    : "No advances yet this month";
+    : "Nothing closed yet this month";
   // WhatsApp caps the whole message near 1,024 characters. The template's own
   // words take about 250, so the seven values together stay within 770.
   return {
@@ -219,7 +221,7 @@ export function shortVenue(name: string): string {
 }
 
 export function reportSubject(r: DailySalesReport): string {
-  return `Sales report ${r.day}: ${r.team ? `${r.team.pct}% of ${r.month} target` : `${r.today.advances} advances today`}`;
+  return `Sales report ${r.day}: ${r.team ? `${r.team.pct}% of ${r.month} target` : `${r.today.advances} closed today`}`;
 }
 
 function esc(v: string): string {
@@ -265,7 +267,7 @@ export function reportEmailHtml(r: DailySalesReport, appUrl: string): string {
         ? '<span style="background:#ffedd5;color:#9a3412;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap">Behind pace</span>'
         : '<span style="background:#fee2e2;color:#991b1b;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap">No booking yet</span>';
   const board = table(
-    ["#", "Salesperson", "Achieved", "% of target", "To go", "Leads given", "Worked", "Quoted", "Won", "Bookings", "Win rate"],
+    ["#", "Salesperson", "Achieved", "% of target", "To go", "Leads given", "Worked", "Quoted", "Closed", "Win rate"],
     r.people.map((p, i) => {
       const rate = closeRate(p);
       return [
@@ -277,7 +279,6 @@ export function reportEmailHtml(r: DailySalesReport, appUrl: string): string {
         String(p.leadsMonth),
         String(p.engagedMonth),
         String(p.quotesMonth),
-        String(p.wonMonth),
         String(p.bookedMonth),
         rate === null ? "–" : `${rate}%`,
       ];
@@ -285,13 +286,12 @@ export function reportEmailHtml(r: DailySalesReport, appUrl: string): string {
     2,
   );
   const todayTable = table(
-    ["Salesperson", "Leads worked", "Calls (connected)", "Quotes approved", "Won", "Booked", "Going cold", "Overdue follow-ups"],
+    ["Salesperson", "Leads worked", "Calls (connected)", "Quotes approved", "Closed", "Going cold", "Overdue follow-ups"],
     r.people.map((p) => [
       esc(p.name),
       p.engagedToday > 0 ? String(p.engagedToday) : '<span style="color:#b91c1c;font-weight:600">0</span>',
       `${p.calls} <span style="color:#64748b">(${p.connected})</span>`,
       String(p.quotes),
-      String(p.won),
       p.advances > 0 ? `<b style="color:#047857">${p.advances} · ${esc(rupees(p.advanceValue))}</b>` : "0",
       p.cold >= COLD_FLAG ? `<span style="color:#b91c1c;font-weight:600">${p.cold}</span>` : String(p.cold),
       p.overdue > 0 ? `<span style="color:#b45309">${p.overdue}</span>` : "0",
@@ -308,7 +308,7 @@ export function reportEmailHtml(r: DailySalesReport, appUrl: string): string {
   const people = `${list(good, "#fefce8", "#fde68a", "Today's highlights")}
 ${h2(`${r.month} leaderboard`)}
 ${board}
-<p style="font-size:12px;color:#64748b;margin:6px 0 0">Ranked by % of target. Achieved = value of bookings whose advance came in this month; Bookings = how many. Leads given = new leads assigned this month. Worked = different leads they called or wrote a note on this month. Win rate = won ÷ worked. Pace = where an even month would be today (${expected ?? 0}%).</p>
+<p style="font-size:12px;color:#64748b;margin:6px 0 0">Ranked by % of target. Closed = bookings whose first payment came in this month (a lead marked Won with no payment is not counted); Achieved = their value. Leads given = new leads assigned this month. Worked = different leads they called or wrote a note on this month. Win rate = closed ÷ worked. Pace = where an even month would be today (${expected ?? 0}%).</p>
 ${h2("Today, person by person")}
 ${todayTable}
 <p style="font-size:12px;color:#64748b;margin:6px 0 0">Going cold = their open leads that nobody has called or noted in 7 days. Calls are counted from the phone system; a phone that is not connected shows 0.</p>
@@ -316,12 +316,12 @@ ${list(attention, "#fef2f2", "#fecaca", "Needs attention")}
 `;
 
   const teams = table(
-    ["Team", "New leads today", `Leads in ${r.month}`, `Won in ${r.month}`, "Advances", "Advance value"],
-    r.teams.map((t) => [esc(t.label), String(t.newLeadsToday), String(t.leadsMonth), String(t.wonMonth), String(t.advancesMonth), esc(rupees(t.valueMonth))]),
+    ["Team", "New leads today", `Leads in ${r.month}`, `Closed in ${r.month}`, "Closed value"],
+    r.teams.map((t) => [esc(t.label), String(t.newLeadsToday), String(t.leadsMonth), String(t.advancesMonth), esc(rupees(t.valueMonth))]),
   );
 
   const venues = table(
-    ["Venue", "New leads today", `Leads in ${r.month}`, "Quotes approved", "Advances", "Advance value"],
+    ["Venue", "New leads today", `Leads in ${r.month}`, "Quotes approved", "Closed", "Closed value"],
     r.venues.map((v) => [esc(v.name), String(v.newLeadsToday), String(v.leadsMonth), String(v.quotesMonth), String(v.advancesMonth), esc(rupees(v.valueMonth))]),
   );
 
@@ -331,7 +331,7 @@ ${list(attention, "#fef2f2", "#fecaca", "Needs attention")}
 ${team}
 ${people}${h2("Each team")}
 ${teams}
-<p style="font-size:12px;color:#64748b;margin:6px 0 0">Leads = came in this month. Won = marked Won this month, whenever the lead came in.</p>
+<p style="font-size:12px;color:#64748b;margin:6px 0 0">Leads = came in this month. Closed = first payment came in this month, whenever the lead came in. "Unsorted" = the lead has no team set.</p>
 ${h2("Each venue")}
 ${venues}
 <p style="font-size:12px;color:#64748b;margin:6px 0 0">A lead counts under its hall, or the hall on its quotation. "No hall yet" = neither is set.</p>

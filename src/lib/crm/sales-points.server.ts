@@ -1,6 +1,6 @@
 import "server-only";
 import { advancesBetween } from "@/lib/crm/advances.server";
-import { advanceReachedAt } from "@/lib/crm/advances";
+import { firstPaidAt } from "@/lib/crm/advances";
 import { istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { OWN_SHOW_AROUND } from "@/lib/crm/visit-task";
 import { prisma } from "@/lib/prisma";
@@ -68,7 +68,7 @@ export async function settleSalesPoints(now: Date = new Date()): Promise<{ award
   return { awarded, takenBack: await takeBackRefunded(now) };
 }
 
-/** An advance that was refunded or cancelled gives its points back. */
+/** A booking that was refunded or cancelled, or whose payments were all removed, gives its points back. */
 async function takeBackRefunded(now: Date): Promise<number> {
   const paid = await prisma.velosLedger.findMany({
     where: { eventType: "advance_received", entityType: "invoice", awardedAt: { gte: new Date(now.getTime() - 120 * DAY) } },
@@ -81,7 +81,7 @@ async function takeBackRefunded(now: Date): Promise<number> {
   });
   let n = 0;
   for (const i of invoices) {
-    const stands = i.status !== "CANCELLED" && i.status !== "REFUNDED" && advanceReachedAt(Number(i.totalAmount), i.payments);
+    const stands = i.status !== "CANCELLED" && i.status !== "REFUNDED" && firstPaidAt(i.payments) !== null;
     if (!stands) n += (await clawbackEntity(prisma, i.id, "Advance refunded or cancelled")).reversed;
   }
   return n;
