@@ -5,8 +5,8 @@ Resume from this file. Spec: [SPEC.md](SPEC.md) · plan: [ROADMAP.md](ROADMAP.md
 | Phase | Status | Branch |
 |---|---|---|
 | 0 Audit | **Done** 21 Dec 2026 — reviewed, fixes applied, committed | `hr-ops/phase-0-audit` |
-| 1 Foundations and tasks | **Done** 21 Dec 2026 — reviewed, fixes applied; awaiting CI on the draft PR | `hr-ops/phase-1-foundations` |
-| 2 Follow-up engine | Not started | — |
+| 1 Foundations and tasks | **Done** 21 Dec 2026 — CI green on the HR-ops tests (AC 1, 7, 8, 14) | `hr-ops/phase-1-foundations` |
+| 2 Follow-up engine | **Done** 21 Dec 2026 — reviewed, fixes applied; awaiting CI | `hr-ops/phase-2-follow-up` |
 | 3 Checklists and daily report | Not started | — |
 | 4 Recruitment | Not started | — |
 | 5 Quality and scoring | Not started | — |
@@ -36,11 +36,23 @@ Acceptance criteria for Phase 1: AC 1, 7, 8, 14 — implemented and covered by t
 
 Deferred to Phase 2 (ROADMAP): `/my-work` listing, calendar loader (holidays + approved leave), calendar membership, "No verifier assigned" state, saved filters, editing a task's dependency person/department.
 
+## Phase 2 — done (21 Dec 2026), pending CI
+
+Branch `hr-ops/phase-2-follow-up` (stacked on Phase 1), draft PR. Not to be merged without the owner.
+
+- **Engine** (`src/lib/hr-ops/engine.ts`, pure): every spec 4.1 rule — unacknowledged, 24 h / 2 h before (moved into the last working window, skipped if created after, merged when they coincide), overdue, explanation at 2 working hours, escalation at 1/2/3 working days, daily follow-up, leave pause + High/Critical reassignment prompt, approval clocks; overdue time excludes confirmed external dependencies. Rules in `HrOpsReminderRule` with explicit units, editable, versioned, audited (D32).
+- **Outbox** (`outbox.ts`, `server/engine-runner.ts`): keyed deliveries, so a double run never double-sends; in-app always, email sandboxed unless explicitly live (D35); quiet hours + daily cap for email (D33); retries with back-off, then FAILED + admin alert; messages re-checked before sending (D36). Escalation semantics D31. Runs every 5 minutes in the fast cron lane under a lease.
+- **Delay explanation** (seven questions, append-only, one per deadline): blocks the assignee's status changes until given; a new date becomes an extension request.
+- **Screens**: explanation card on the task, `/hr-ops/approvals` (approval centre + own email switch), rules/calendar membership/delivery log in settings, HR tasks in `/my-work` with "Explain the delay".
+- **Tests**: unit 4393 passed, 1 pre-existing failure (`stranded-leads`; the fast-lane test was fixed, D34). Integration (CI): `src/lib/hr-ops/engine-runner.integration.test.ts` — AC 2, 3, 4 (incl. manager = CEO across days 1–3), 15 (incl. a held message dropped), 16.
+- **Independent review**: PASS WITH FIXES; all 14 required fixes applied (D31–D36).
+- `docs/hr-ops/WHATSAPP_TEMPLATES.md`: draft templates for the owner (WhatsApp stays off — open item 3). Down SQL: `migrations/phase-2.down.sql`.
+
 ## Next
 
 1. Read CI on the draft PR; fix anything the integration tests reveal.
 2. Owner questions in ROADMAP (none block Phase 2).
-3. Phase 2 (follow-up engine) on a new branch from this one.
+3. Phase 3 (checklists and the end-of-day report) on a new branch from `hr-ops/phase-2-follow-up`.
 
 ## How to run the tests
 

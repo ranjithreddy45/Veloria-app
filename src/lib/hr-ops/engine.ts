@@ -29,29 +29,52 @@ export type RuleTrigger =
   | "APPROVAL_DUE"
   | "APPROVAL_ESCALATE";
 
+export type RuleUnit = "MINUTES" | "HOURS" | "WORKING_DAYS";
+
 export interface ReminderRule {
   key: string;
   trigger: RuleTrigger;
-  /** Minutes. With workingTime, a multiple of 1440 means that many whole working days. */
-  offsetMinutes: number;
+  /** How many `unit`s. */
+  amount: number;
+  /** WORKING_DAYS are always working time; MINUTES/HOURS follow `workingTime`. */
+  unit: RuleUnit;
   workingTime: boolean;
   active: boolean;
 }
 
 /** The spec 4.1 defaults. Management edits them; this list seeds the table. */
 export const DEFAULT_RULES: (ReminderRule & { label: string })[] = [
-  { key: "unacknowledged", label: "Not acknowledged within 2 working hours → remind the assignee", trigger: "UNACKNOWLEDGED", offsetMinutes: 120, workingTime: true, active: true },
-  { key: "due-24h", label: "24 hours before the deadline → upcoming-deadline reminder", trigger: "BEFORE_DUE", offsetMinutes: 24 * 60, workingTime: false, active: true },
-  { key: "due-2h", label: "2 hours before the deadline → priority reminder", trigger: "BEFORE_DUE", offsetMinutes: 120, workingTime: false, active: true },
-  { key: "due", label: "Deadline crossed → overdue notice", trigger: "DUE", offsetMinutes: 0, workingTime: false, active: true },
-  { key: "explain", label: "2 working hours overdue → delay explanation required", trigger: "OVERDUE_EXPLAIN", offsetMinutes: 120, workingTime: true, active: true },
-  { key: "escalate-manager", label: "1 working day overdue → escalate to the reporting manager", trigger: "ESCALATE_MANAGER", offsetMinutes: 1440, workingTime: true, active: true },
-  { key: "escalate-management", label: "2 working days overdue → escalate to management", trigger: "ESCALATE_MANAGEMENT", offsetMinutes: 2880, workingTime: true, active: true },
-  { key: "escalate-ceo", label: "3 working days overdue → critical escalation to the CEO", trigger: "ESCALATE_CEO", offsetMinutes: 4320, workingTime: true, active: true },
-  { key: "daily", label: "Until resolved → one daily follow-up in the overdue summary", trigger: "DAILY_SUMMARY", offsetMinutes: 0, workingTime: true, active: true },
-  { key: "approval-due", label: "Approval past its due time → remind the approver", trigger: "APPROVAL_DUE", offsetMinutes: 0, workingTime: false, active: true },
-  { key: "approval-escalate", label: "Approval 1 working day past due → escalate to the CEO", trigger: "APPROVAL_ESCALATE", offsetMinutes: 1440, workingTime: true, active: true },
+  { key: "unacknowledged", label: "Not acknowledged within the time below → remind the assignee", trigger: "UNACKNOWLEDGED", amount: 2, unit: "HOURS", workingTime: true, active: true },
+  { key: "due-24h", label: "Before the deadline (upcoming) → reminder", trigger: "BEFORE_DUE", amount: 24, unit: "HOURS", workingTime: false, active: true },
+  { key: "due-2h", label: "Before the deadline (priority) → reminder", trigger: "BEFORE_DUE", amount: 2, unit: "HOURS", workingTime: false, active: true },
+  { key: "due", label: "Deadline crossed → overdue notice", trigger: "DUE", amount: 0, unit: "MINUTES", workingTime: false, active: true },
+  { key: "explain", label: "Overdue by the time below → delay explanation required", trigger: "OVERDUE_EXPLAIN", amount: 2, unit: "HOURS", workingTime: true, active: true },
+  { key: "escalate-manager", label: "Overdue by → escalate to the reporting manager", trigger: "ESCALATE_MANAGER", amount: 1, unit: "WORKING_DAYS", workingTime: true, active: true },
+  { key: "escalate-management", label: "Overdue by → escalate to management", trigger: "ESCALATE_MANAGEMENT", amount: 2, unit: "WORKING_DAYS", workingTime: true, active: true },
+  { key: "escalate-ceo", label: "Overdue by → critical escalation to the CEO", trigger: "ESCALATE_CEO", amount: 3, unit: "WORKING_DAYS", workingTime: true, active: true },
+  { key: "daily", label: "Until resolved → one daily follow-up in the overdue summary", trigger: "DAILY_SUMMARY", amount: 0, unit: "MINUTES", workingTime: true, active: true },
+  { key: "approval-due", label: "Approval past its due time → remind the approver", trigger: "APPROVAL_DUE", amount: 0, unit: "MINUTES", workingTime: false, active: true },
+  { key: "approval-escalate", label: "Approval past due by → escalate to the CEO", trigger: "APPROVAL_ESCALATE", amount: 1, unit: "WORKING_DAYS", workingTime: true, active: true },
 ];
+
+/** Length of a working day on this calendar, in minutes. */
+export function dayLengthMinutes(cal: WorkCalendar): number {
+  const [sh, sm] = cal.workStart.split(":").map(Number);
+  const [eh, em] = cal.workEnd.split(":").map(Number);
+  return eh * 60 + em - (sh * 60 + sm);
+}
+
+/** A rule's threshold in minutes (working minutes when it is a working-time rule). */
+export function ruleMinutes(rule: Pick<ReminderRule, "amount" | "unit">, cal: WorkCalendar): number {
+  if (rule.unit === "WORKING_DAYS") return rule.amount * dayLengthMinutes(cal);
+  if (rule.unit === "HOURS") return rule.amount * 60;
+  return rule.amount;
+}
+
+/** Is this rule measured in working time? */
+export function isWorkingRule(rule: Pick<ReminderRule, "unit" | "workingTime">): boolean {
+  return rule.unit === "WORKING_DAYS" || rule.workingTime;
+}
 
 export const ESCALATION_LEVELS = ["MANAGER", "MANAGEMENT", "CEO"] as const;
 export type EscalationLevel = (typeof ESCALATION_LEVELS)[number];
@@ -87,14 +110,6 @@ export interface EngineContext {
   explanationGiven: boolean;
 }
 
-/** A rule offset as working minutes: whole days (multiples of 1440) become that many working days. */
-export function workingOffset(rule: Pick<ReminderRule, "offsetMinutes" | "workingTime">, cal: WorkCalendar): number {
-  if (!rule.workingTime || rule.offsetMinutes === 0 || rule.offsetMinutes % 1440 !== 0) return rule.offsetMinutes;
-  const [sh, sm] = cal.workStart.split(":").map(Number);
-  const [eh, em] = cal.workEnd.split(":").map(Number);
-  return (rule.offsetMinutes / 1440) * (eh * 60 + em - (sh * 60 + sm));
-}
-
 /** Working minutes the task has been overdue, minus confirmed external-dependency time. */
 export function overdueWorkingMinutes(task: Pick<EngineTask, "currentDueAt">, ctx: EngineContext): number {
   if (ctx.now <= task.currentDueAt) return 0;
@@ -112,7 +127,15 @@ export function explanationPending(task: Pick<EngineTask, "status" | "currentDue
   const rule = rules.find((r) => r.trigger === "OVERDUE_EXPLAIN" && r.active);
   if (!rule || ctx.explanationGiven) return false;
   if (!["ASSIGNED", "ACKNOWLEDGED", "IN_PROGRESS", "AWAITING_INFO", "BLOCKED", "REOPENED"].includes(task.status)) return false;
-  return overdueWorkingMinutes(task, ctx) >= workingOffset(rule, ctx.calendar);
+  return overdueWorkingMinutes(task, ctx) >= ruleMinutes(rule, ctx.calendar);
+}
+
+/** "in 2 hours", "within a day", "in 3 days" — never a wrong "tomorrow". */
+function dueIn(minutes: number): string {
+  if (minutes < 60) return `in ${minutes} minutes`;
+  if (minutes < 24 * 60) return `in ${Math.round(minutes / 60)} hour${minutes < 120 ? "" : "s"}`;
+  if (minutes === 24 * 60) return "within a day";
+  return `in ${Math.round(minutes / 1440)} days`;
 }
 
 const ASSIGNEE_OPEN: HrTaskStatus[] = ["ASSIGNED", "ACKNOWLEDGED", "IN_PROGRESS", "AWAITING_INFO", "BLOCKED", "REOPENED"];
@@ -151,8 +174,9 @@ export function evaluateTask(task: EngineTask, rules: ReminderRule[], ctx: Engin
     return out;
   }
 
+  const beforeDue: { off: number; intent: Intent }[] = [];
   for (const r of active) {
-    const off = workingOffset(r, ctx.calendar);
+    const off = ruleMinutes(r, ctx.calendar);
     switch (r.trigger) {
       case "UNACKNOWLEDGED":
         if (task.status === "ASSIGNED" && workingMinutesBetween(ctx.calendar, task.assignedAt, ctx.now) >= off) {
@@ -160,12 +184,12 @@ export function evaluateTask(task: EngineTask, rules: ReminderRule[], ctx: Engin
         }
         break;
       case "BEFORE_DUE": {
-        const target = new Date(due.getTime() - r.offsetMinutes * 60_000);
+        const target = new Date(due.getTime() - off * 60_000);
         const sendAt = lastWorkingMomentAtOrBefore(ctx.calendar, target);
         // Created after the reminder point → skip it (spec 4.1).
         if (!sendAt || sendAt < task.assignedAt) break;
         if (ctx.now >= sendAt && ctx.now < due) {
-          out.push({ kind: "REMINDER", ruleKey: r.key, occurrence: dueKey, audience: "ASSIGNEE", priority: r.offsetMinutes <= 180 ? "HIGH" : "NORMAL", title: `${task.code} is due ${r.offsetMinutes <= 180 ? "soon" : "tomorrow"}` });
+          beforeDue.push({ off, intent: { kind: "REMINDER", ruleKey: r.key, occurrence: dueKey, audience: "ASSIGNEE", priority: off <= 180 ? "HIGH" : "NORMAL", title: `${task.code} is due ${dueIn(off)}` } });
         }
         break;
       }
@@ -185,11 +209,15 @@ export function evaluateTask(task: EngineTask, rules: ReminderRule[], ctx: Engin
     }
   }
 
+  // Two pre-deadline reminders landing in the same window (e.g. both moved to
+  // Saturday evening before a Monday-morning deadline): send only the nearer one.
+  if (beforeDue.length) out.push(beforeDue.sort((x, y) => x.off - y.off)[0].intent);
+
   // Escalation: every level reached, as one intent; the runner resolves people
   // and sends each person one message at the highest level they hold (spec 1.3).
   const om = overdueWorkingMinutes(task, ctx);
   const reached = active
-    .filter((r) => LEVEL_OF[r.trigger] && om >= workingOffset(r, ctx.calendar))
+    .filter((r) => LEVEL_OF[r.trigger] && om >= ruleMinutes(r, ctx.calendar))
     .map((r) => LEVEL_OF[r.trigger]!)
     .sort((a, b) => ESCALATION_LEVELS.indexOf(a) - ESCALATION_LEVELS.indexOf(b));
   if (reached.length) {
@@ -244,8 +272,8 @@ export function evaluateApproval(
 ): { remind: boolean; escalate: boolean } {
   const due = rules.find((r) => r.trigger === "APPROVAL_DUE" && r.active);
   const esc = rules.find((r) => r.trigger === "APPROVAL_ESCALATE" && r.active);
-  const remind = !!due && ctx.now.getTime() >= item.dueAt.getTime() + due.offsetMinutes * 60_000;
-  const escalate = !!esc && ctx.now > item.dueAt && workingMinutesBetween(ctx.calendar, item.dueAt, ctx.now) >= workingOffset(esc, ctx.calendar);
+  const remind = !!due && ctx.now.getTime() >= item.dueAt.getTime() + ruleMinutes(due, ctx.calendar) * 60_000;
+  const escalate = !!esc && ctx.now > item.dueAt && workingMinutesBetween(ctx.calendar, item.dueAt, ctx.now) >= ruleMinutes(esc, ctx.calendar);
   return { remind, escalate };
 }
 

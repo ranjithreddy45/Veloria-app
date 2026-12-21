@@ -13,8 +13,9 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
 import { reportSystemFailure } from "@/lib/ops-alert";
+import { writeInAppNotification } from "@/lib/notify";
 import { grantCovers, type HrOpsRole } from "../access";
-import { HR_DEFAULT_CALENDAR, istDayKey, type WorkCalendar } from "../calendar";
+import { HR_DEFAULT_CALENDAR, isWithinWorkingHours, istDayKey, type WorkCalendar } from "../calendar";
 import {
   DEFAULT_RULES,
   escalationRecipients,
@@ -26,6 +27,7 @@ import {
   type Priority,
   type ReminderRule,
   type RuleTrigger,
+  type RuleUnit,
 } from "../engine";
 import { backoffMinutes, decideDelivery, deliveryKey, type Channel } from "../outbox";
 import type { HrTaskStatus } from "../task-machine";
@@ -55,17 +57,26 @@ async function numberSetting(key: string, fallback: number): Promise<number> {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-/** Seed the spec 4.1 rules if the table is empty; return the active set. */
+/** The rules, with any spec default that is missing added (never overwriting an edited one). */
 export async function loadRules(): Promise<ReminderRule[]> {
   let rows = await prisma.hrOpsReminderRule.findMany();
-  if (rows.length === 0) {
+  if (rows.length < DEFAULT_RULES.length) {
     await prisma.hrOpsReminderRule.createMany({
-      data: DEFAULT_RULES.map((r) => ({ key: r.key, label: r.label, trigger: r.trigger, offsetMinutes: r.offsetMinutes, workingTime: r.workingTime, active: r.active })),
+      data: DEFAULT_RULES.map((r) => ({ key: r.key, label: r.label, trigger: r.trigger, amount: r.amount, unit: r.unit, workingTime: r.workingTime, active: r.active })),
       skipDuplicates: true,
     });
     rows = await prisma.hrOpsReminderRule.findMany();
   }
-  return rows.map((r) => ({ key: r.key, trigger: r.trigger as RuleTrigger, offsetMinutes: r.offsetMinutes, workingTime: r.workingTime, active: r.active }));
+  return rows.map((r) => ({ key: r.key, trigger: r.trigger as RuleTrigger, amount: r.amount, unit: r.unit as RuleUnit, workingTime: r.workingTime, active: r.active }));
+}
+
+const PRIORITY_RANK: Record<string, number> = { CRITICAL: 0, HIGH: 1, NORMAL: 2, LOW: 3 };
+/** Kinds that speak to the task's current state — dropped if the task is resolved before they go out. */
+const STATE_KINDS = new Set(["REMINDER", "OVERDUE", "EXPLANATION", "ESCALATION", "LEAVE_REASSIGN"]);
+
+/** Outbound email is live only in production, with the server switch set AND the HR-ops "outbound" flag on (spec 0.3). */
+async function outboundLive(): Promise<boolean> {
+  return process.env.NODE_ENV === "production" && process.env.HR_OPS_OUTBOUND_LIVE === "1" && (await isHrOpsFlagOn("outbound"));
 }
 
 /** Channels for a message: in-app always; email too (sandboxed unless live). WhatsApp waits for an internal number (owner decision 3). */
@@ -123,10 +134,12 @@ export async function evaluateAll(now: Date): Promise<{ tasks: number; queued: n
   });
 
   const messages: Message[] = [];
-  const digest = new Map<string, Set<string>>(); // userId → task codes overdue today
   const today = istDayKey(now);
 
+  const involved = new Map<string, Set<string>>(); // userId → overdue task codes they hold or were escalated on
+  const addInvolved = (u: string | null | undefined, code: string) => { if (u) involved.set(u, (involved.get(u) ?? new Set()).add(code)); };
   for (const t of tasks) {
+   try {
     const cal = calendars.get(t.assigneeEmployeeId) ?? HR_DEFAULT_CALENDAR;
     const assigneeUser = t.assignee.userId;
     const link = `/hr-ops/tasks/${t.id}`;
@@ -160,7 +173,9 @@ export async function evaluateAll(now: Date): Promise<{ tasks: number; queued: n
     );
     for (const i of intents) {
       if (i.kind === "DAILY") {
-        if (assigneeUser) digest.set(assigneeUser, (digest.get(assigneeUser) ?? new Set()).add(t.code));
+        addInvolved(assigneeUser, t.code);
+        // Everyone this task was escalated to follows it in their summary too.
+        for (const d of priorEscalations.filter((x) => x.entityId === t.id && x.dedupeKey.includes(`|${t.currentDueAt.toISOString()}|`))) addInvolved(d.userId, t.code);
         continue;
       }
       if (i.kind === "LEAVE_REASSIGN") {
@@ -170,9 +185,11 @@ export async function evaluateAll(now: Date): Promise<{ tasks: number; queued: n
         continue;
       }
       if (i.kind === "ESCALATION") {
+        const management = await usersHolding(["MANAGEMENT"], t, grants);
         const people: Partial<Record<EscalationLevel, string[]>> = {
-          MANAGER: t.assignee.reportingManager?.userId ? [t.assignee.reportingManager.userId] : [],
-          MANAGEMENT: await usersHolding(["MANAGEMENT"], t, grants),
+          // No reporting manager with a login: management takes the first level (never nobody).
+          MANAGER: t.assignee.reportingManager?.userId ? [t.assignee.reportingManager.userId] : management,
+          MANAGEMENT: management,
           CEO: await usersHolding(["CEO"], t, grants),
         };
         // What each person has already been sent for this deadline.
@@ -183,12 +200,16 @@ export async function evaluateAll(now: Date): Promise<{ tasks: number; queued: n
         }
         for (const r of escalationRecipients(i.levels, people, { exclude: [assigneeUser], alreadyAt })) {
           messages.push({ ...base, userId: r.userId, kind: "ESCALATION", ruleKey: `escalation-${r.level.toLowerCase()}`, occurrence: i.occurrence, priority: r.level === "CEO" ? "CRITICAL" : "HIGH", title: i.title, isEscalation: true });
-          digest.set(r.userId, (digest.get(r.userId) ?? new Set()).add(t.code));
+          addInvolved(r.userId, t.code);
         }
         continue;
       }
       if (assigneeUser) messages.push({ ...base, userId: assigneeUser, kind: i.kind, ruleKey: i.ruleKey, occurrence: i.occurrence, priority: i.priority, title: i.title });
     }
+   } catch (e) {
+    // One bad task (a broken calendar, a long leave stretch) must not stop everyone's reminders.
+    console.error("[HR_OPS_ENGINE] task", t.id, e);
+   }
   }
 
   // Pending deadline requests: the decider's clock (spec 4.3).
@@ -203,9 +224,14 @@ export async function evaluateAll(now: Date): Promise<{ tasks: number; queued: n
     if (verdict.escalate) for (const u of (await usersHolding(["CEO"], x.task, grants)).filter((u) => u !== x.requestedById)) messages.push({ ...base, userId: u, kind: "APPROVAL", ruleKey: "approval-escalate", priority: "CRITICAL", title: `${x.task.code}: deadline request overdue`, isEscalation: true });
   }
 
-  // One overdue summary per person per day (spec 4.1 "until resolved").
-  for (const [userId, codes] of digest) {
-    messages.push({ userId, kind: "DIGEST", ruleKey: "daily", occurrence: today, entityType: "HrOpsDigest", entityId: userId, link: "/hr-ops/tasks", priority: "LOW", title: `Overdue HR tasks today: ${codes.size}` });
+  // One overdue summary per person per day (spec 4.1 "until resolved"), made
+  // once their working day has begun so it covers the day's escalations too.
+  if (involved.size) {
+    const userCals = await loadUserCalendars([...involved.keys()], now, new Date(now.getTime() + 86_400_000));
+    for (const [userId, codes] of involved) {
+      if (!isWithinWorkingHours(userCals.get(userId) ?? HR_DEFAULT_CALENDAR, now)) continue;
+      messages.push({ userId, kind: "DIGEST", ruleKey: "daily", occurrence: today, entityType: "HrOpsDigest", entityId: userId, link: "/hr-ops/tasks", priority: "LOW", title: `Overdue HR tasks today: ${codes.size}` });
+    }
   }
 
   const keys = await enqueue(messages);
@@ -230,19 +256,40 @@ export async function drainDeliveries(now: Date, opts: { limit?: number; onlyKey
   const send = opts.sendEmailFn ?? sendEmail;
   const maxAttempts = await numberSetting("delivery.maxAttempts", 5);
   const dailyCap = await numberSetting("delivery.dailyCap", 20);
-  const live = process.env.NODE_ENV === "production" && (await isHrOpsFlagOn("outbound"));
+  const live = await outboundLive();
 
-  const due = await prisma.hrOpsDelivery.findMany({
+  const candidates = await prisma.hrOpsDelivery.findMany({
     where: {
       status: { in: ["QUEUED", "HELD"] },
       nextAttemptAt: { lte: now },
-      OR: [{ claimedUntil: null }, { claimedUntil: { lt: now } }],
+      OR: [{ claimedUntil: null }, { claimedUntil: { lt: new Date() } }],
       ...(opts.onlyKeys ? { dedupeKey: { in: opts.onlyKeys } } : {}),
     },
-    orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
-    take: opts.limit ?? 200,
+    orderBy: { createdAt: "asc" },
+    take: 1000,
   });
+  // Most urgent first (by rank, not alphabetically).
+  const due = candidates.sort((a, b) => (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9)).slice(0, opts.limit ?? 200);
   if (!due.length) return result;
+
+  // What each message is about, as it stands NOW: a message held overnight must
+  // not go out after the task was resolved or the approval decided (AC 15).
+  const taskIds = due.filter((d) => d.entityType === "HrTask").map((d) => d.entityId);
+  const extIds = due.filter((d) => d.entityType === "HrTaskExtension").map((d) => d.entityId);
+  const [taskNow, extNow] = await Promise.all([
+    taskIds.length ? prisma.hrTask.findMany({ where: { id: { in: taskIds } }, select: { id: true, status: true } }) : [],
+    extIds.length ? prisma.hrTaskExtension.findMany({ where: { id: { in: extIds } }, select: { id: true, status: true } }) : [],
+  ]);
+  const taskStatus = new Map(taskNow.map((t) => [t.id, t.status as string]));
+  const extStatus = new Map(extNow.map((x) => [x.id, x.status as string]));
+  const stale = (d: (typeof due)[number]): boolean => {
+    if (d.entityType === "HrTaskExtension") return extStatus.get(d.entityId) !== "PENDING";
+    if (d.entityType !== "HrTask") return false;
+    const st = taskStatus.get(d.entityId);
+    if (d.kind === "APPROVAL") return st !== "SUBMITTED";
+    if (STATE_KINDS.has(d.kind)) return !st || !(OPEN as string[]).includes(st);
+    return false;
+  };
 
   const users = await prisma.user.findMany({ where: { id: { in: Array.from(new Set(due.map((d) => d.userId))) } }, select: { id: true, email: true, isActive: true } });
   const userById = new Map(users.map((u) => [u.id, u]));
@@ -258,13 +305,18 @@ export async function drainDeliveries(now: Date, opts: { limit?: number; onlyKey
   const sentToday = new Map(sentTodayRows.map((r) => [r.userId, r._count._all]));
 
   for (const d of due) {
-    // Claim it, so two drains never send the same message.
-    const claim = new Date(now.getTime() + 2 * 60_000);
+    // Claim it against the real clock (a long tick must not leave an already-expired claim), so two drains never send the same message.
+    const wallNow = new Date();
     const won = await prisma.hrOpsDelivery.updateMany({
-      where: { id: d.id, status: { in: ["QUEUED", "HELD"] }, OR: [{ claimedUntil: null }, { claimedUntil: { lt: now } }] },
-      data: { claimedUntil: claim },
+      where: { id: d.id, status: { in: ["QUEUED", "HELD"] }, OR: [{ claimedUntil: null }, { claimedUntil: { lt: wallNow } }] },
+      data: { claimedUntil: new Date(wallNow.getTime() + 2 * 60_000) },
     });
     if (won.count === 0) continue;
+    if (stale(d)) {
+      await prisma.hrOpsDelivery.update({ where: { id: d.id }, data: { status: "SKIPPED", lastError: "Resolved before it was sent", claimedUntil: null } });
+      result.skipped++;
+      continue;
+    }
 
     const user = userById.get(d.userId);
     if (!user?.isActive) {
@@ -292,11 +344,15 @@ export async function drainDeliveries(now: Date, opts: { limit?: number; onlyKey
     try {
       let notificationId: string | null = null;
       if (d.channel === "IN_APP") {
-        const n = await prisma.notification.create({
-          data: { userId: d.userId, type: d.kind === "ESCALATION" ? "TASK_ESCALATED" : "SYSTEM", title: d.title, message: "Open it to see the details.", actionUrl: d.link, metadata: { hrOpsDeliveryId: d.id } },
-          select: { id: true },
+        // Through notify.ts (its Venue-owner guard), without the push mirror: push is its own channel.
+        notificationId = await writeInAppNotification({
+          userId: d.userId,
+          type: d.kind === "ESCALATION" ? "TASK_ESCALATED" : d.kind === "ASSIGNMENT" ? "TASK_ASSIGNED" : d.kind === "OVERDUE" ? "TASK_OVERDUE" : "SYSTEM",
+          title: d.title,
+          message: "Open it to see the details.",
+          actionUrl: d.link,
+          metadata: { hrOpsDeliveryId: d.id },
         });
-        notificationId = n.id;
       } else if (d.channel === "EMAIL") {
         if (!user.email) throw new Error("No email address");
         const r = await send({ to: user.email, subject: d.title, html: `<p>${escapeHtml(d.title)}</p><p><a href="${APP_URL()}${d.link}">Open in the CRM</a></p>` });
@@ -331,7 +387,9 @@ function escapeHtml(s: string): string {
 export async function notifyNow(messages: Message[], now = new Date()): Promise<void> {
   try {
     const keys = await enqueue(messages);
-    if (keys.length) await drainDeliveries(now, { onlyKeys: keys });
+    // Only the in-app entries go out inside the person's request; email waits for the cron drain.
+    const inApp = keys.filter((k) => k.endsWith("|IN_APP"));
+    if (inApp.length) await drainDeliveries(now, { onlyKeys: inApp });
   } catch (e) {
     // The cron drain retries anything left queued.
     console.error("[HR_OPS] notifyNow", e);

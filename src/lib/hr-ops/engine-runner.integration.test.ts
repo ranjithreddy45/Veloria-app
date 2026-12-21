@@ -23,7 +23,7 @@ const IS_TEST_DB = dbName.endsWith("_test");
 const describe = vitestDescribe.skipIf(!IS_TEST_DB);
 const U = Date.now();
 const T = 60_000;
-const ids = { entity: "", hrUser: "", hrEmp: "", mgrUser: "", md: "", cat: "", unack: "", late: "" };
+const ids = { entity: "", hrUser: "", hrEmp: "", mgrUser: "", md: "", cat: "", unack: "", late: "", late2: "" };
 let cal: WorkCalendar;
 let lateDue: Date;
 
@@ -41,8 +41,8 @@ beforeAll(async () => {
   const mgrEmp = await prisma.employee.create({ data: { empCode: `EM-${U}`, firstName: "Mo", lastName: "Manager", legalEntityId: entity.id, userId: mgr.id } });
   const hrEmp = await prisma.employee.create({ data: { empCode: `EH-${U}`, firstName: "Hana", lastName: "HR", legalEntityId: entity.id, userId: hr.id, reportingManagerId: mgrEmp.id } });
   ids.hrEmp = hrEmp.id;
-  // The MD holds two escalation levels — Management and CEO — and must get one message.
-  await prisma.hrOpsRoleGrant.createMany({ data: [{ userId: md.id, role: "MANAGEMENT", legalEntityId: entity.id }, { userId: md.id, role: "CEO", legalEntityId: entity.id }] });
+  // The spec's own case (1.3): the HR person's reporting manager is also the CEO.
+  await prisma.hrOpsRoleGrant.createMany({ data: [{ userId: md.id, role: "MANAGEMENT", legalEntityId: entity.id }, { userId: mgr.id, role: "CEO", legalEntityId: entity.id }] });
   const calendar = await prisma.hrWorkCalendar.create({ data: { name: `Engine HR ${U}`, workStart: "10:00", workEnd: "19:00", weeklyOffs: [0] } });
   await prisma.hrWorkCalendarMember.create({ data: { calendarId: calendar.id, employeeId: hrEmp.id } });
   ids.cat = (await prisma.hrTaskCategory.create({ data: { key: `engine-${U}`, name: `Engine ${U}` } })).id;
@@ -70,7 +70,7 @@ describe("HR-ops follow-up engine (real DB)", () => {
     const rows = (await rowsFor(ids.unack)).filter((r) => r.dedupeKey.includes("|unacknowledged|"));
     expect(rows.map((r) => r.channel).sort()).toEqual(["EMAIL", "IN_APP"]);
     expect(rows.every((r) => r.userId === ids.hrUser)).toBe(true);
-    await drainDeliveries(now);
+    await drainDeliveries(now, { onlyKeys: rows.map((r) => r.dedupeKey) });
     const after = await prisma.hrOpsDelivery.findMany({ where: { id: { in: rows.map((r) => r.id) } } });
     expect(after.find((r) => r.channel === "IN_APP")?.status).toBe("SENT");
     // Outside production, email logs instead of sending.
@@ -91,27 +91,56 @@ describe("HR-ops follow-up engine (real DB)", () => {
     expect(await isExplanationPending(ids.late, now)).toBe(false);
   }, T);
 
-  it("AC 4: escalates through the hierarchy; the person holding two levels gets one message", async () => {
-    const now = addWorkingMinutes(cal, addWorkingDays(cal, lateDue, 3), 5);
-    await evaluateAll(now);
-    await evaluateAll(now);
-    const esc = (await rowsFor(ids.late, { kind: "ESCALATION", channel: "IN_APP" }));
-    const byUser = new Map<string, string[]>();
-    for (const r of esc) byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r.dedupeKey]);
-    expect(byUser.get(ids.mgrUser)?.length).toBe(1);
-    expect(byUser.get(ids.mgrUser)?.[0]).toContain("|escalation-manager|");
-    expect(byUser.get(ids.md)?.length).toBe(1);
-    expect(byUser.get(ids.md)?.[0]).toContain("|escalation-ceo|");
-    expect(byUser.has(ids.hrUser)).toBe(false);
-    expect(esc.find((r) => r.userId === ids.md)?.priority).toBe("CRITICAL");
+  it("AC 4: escalates manager → management → CEO; the manager who is also the CEO never gets two messages at once", async () => {
+    const esc = async (taskId: string) => {
+      const rows = await rowsFor(taskId, { kind: "ESCALATION", channel: "IN_APP" });
+      const by = new Map<string, string[]>();
+      for (const r of rows) by.set(r.userId, [...(by.get(r.userId) ?? []), r.dedupeKey.split("|")[2]]);
+      return by;
+    };
+    const day = (n: number) => addWorkingMinutes(cal, addWorkingDays(cal, lateDue, n), 5);
+    // Day 1: the reporting manager.
+    await evaluateAll(day(1));
+    await evaluateAll(day(1));
+    let by = await esc(ids.late);
+    expect(by.get(ids.mgrUser)).toEqual(["escalation-manager"]);
+    expect(by.has(ids.md)).toBe(false);
+    // Day 2: management; the manager hears nothing new.
+    await evaluateAll(day(2));
+    by = await esc(ids.late);
+    expect(by.get(ids.md)).toEqual(["escalation-management"]);
+    expect(by.get(ids.mgrUser)).toEqual(["escalation-manager"]);
+    // A second late task that the engine sees for the first time at day 3.
+    const t0 = await prisma.hrTask.findUniqueOrThrow({ where: { id: ids.late }, select: { categoryId: true, legalEntityId: true, assignedById: true, assigneeEmployeeId: true } });
+    ids.late2 = (await prisma.hrTask.create({ data: { ...t0, code: `HR-EM${U}`, title: "Late, first seen at day 3", originalDueAt: lateDue, currentDueAt: lateDue, status: "IN_PROGRESS" } })).id;
+    // Day 3: the CEO — the same person as the manager — gets the critical message, once.
+    await evaluateAll(day(3));
+    await evaluateAll(day(3));
+    by = await esc(ids.late);
+    expect(by.get(ids.mgrUser)?.sort()).toEqual(["escalation-ceo", "escalation-manager"]);
+    expect(by.get(ids.md)).toEqual(["escalation-management"]);
+    expect(by.has(ids.hrUser)).toBe(false);
+    // A task first seen at day 3: the manager-who-is-CEO gets ONE message, at the highest level.
+    const fresh = await esc(ids.late2);
+    expect(fresh.get(ids.mgrUser)).toEqual(["escalation-ceo"]);
+    expect(fresh.get(ids.md)).toEqual(["escalation-management"]);
+    const ceoRow = (await rowsFor(ids.late2, { kind: "ESCALATION", channel: "IN_APP", userId: ids.mgrUser }))[0];
+    expect(ceoRow.priority).toBe("CRITICAL");
   }, T);
 
-  it("AC 15: a completed task generates no more reminders", async () => {
+  it("AC 15: a completed task generates no more reminders — and a held one is dropped", async () => {
+    // A reminder held overnight for this task…
+    const heldKey = `HrTask|${ids.late}|held-test|${U}|${ids.hrUser}|EMAIL`;
+    const later = addWorkingDays(cal, lateDue, 5);
+    await prisma.hrOpsDelivery.create({ data: { dedupeKey: heldKey, userId: ids.hrUser, channel: "EMAIL", priority: "HIGH", kind: "OVERDUE", entityType: "HrTask", entityId: ids.late, title: "held", link: "/x", status: "HELD", nextAttemptAt: new Date(later.getTime() - 60_000) } });
     await prisma.hrTask.update({ where: { id: ids.late }, data: { status: "SUBMITTED", submittedAt: new Date() } });
     await prisma.hrTask.update({ where: { id: ids.late }, data: { status: "COMPLETED", completedAt: new Date(), verifiedAt: new Date(), verificationStatus: "VERIFIED" } });
     const before = (await rowsFor(ids.late)).length;
     await evaluateAll(addWorkingDays(cal, lateDue, 6));
     expect((await rowsFor(ids.late)).length).toBe(before);
+    // …is not sent once the task is done.
+    await drainDeliveries(later, { onlyKeys: [heldKey] });
+    expect((await prisma.hrOpsDelivery.findUniqueOrThrow({ where: { dedupeKey: heldKey } })).status).toBe("SKIPPED");
   }, T);
 
   it("AC 16: a failed message is retried with back-off, then flagged to admins", async () => {
@@ -119,7 +148,9 @@ describe("HR-ops follow-up engine (real DB)", () => {
     await prisma.hrOpsFlag.upsert({ where: { key: "outbound" }, create: { key: "outbound", enabled: true }, update: { enabled: true } });
     const env = process.env as Record<string, string | undefined>;
     const prevEnv = env.NODE_ENV;
+    const prevLive = env.HR_OPS_OUTBOUND_LIVE;
     env.NODE_ENV = "production";
+    env.HR_OPS_OUTBOUND_LIVE = "1";
     try {
       const key = `test|fail|${U}`;
       await prisma.hrOpsDelivery.create({ data: { dedupeKey: key, userId: ids.hrUser, channel: "EMAIL", priority: "CRITICAL", kind: "REMINDER", entityType: "HrTask", entityId: ids.unack, title: "Test", link: "/hr-ops/tasks", nextAttemptAt: new Date(Date.now() - 1000) } });
@@ -139,6 +170,7 @@ describe("HR-ops follow-up engine (real DB)", () => {
       expect(row.adminFlaggedAt).not.toBeNull();
     } finally {
       env.NODE_ENV = prevEnv;
+      env.HR_OPS_OUTBOUND_LIVE = prevLive;
       await prisma.hrOpsFlag.update({ where: { key: "outbound" }, data: { enabled: false } });
       await prisma.hrOpsSetting.update({ where: { key: "delivery.maxAttempts" }, data: { value: 5 } });
     }

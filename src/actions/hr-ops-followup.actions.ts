@@ -16,6 +16,10 @@ import { isOverdue, OPEN_STATUSES, type HrTaskStatus } from "@/lib/hr-ops/task-m
 import { explainFailure, getHrOpsContext, isHrOpsFlagOn, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
 import { loadRules, notifyNow } from "@/lib/hr-ops/server/engine-runner";
 import { requestHrTaskExtension } from "./hr-ops-task.actions";
+import { Prisma } from "@prisma/client";
+import { dayLengthMinutes, ruleMinutes, type RuleUnit } from "@/lib/hr-ops/engine";
+import { HR_DEFAULT_CALENDAR } from "@/lib/hr-ops/calendar";
+import { isExplanationPending } from "@/lib/hr-ops/server/explanations";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -80,6 +84,7 @@ export async function submitDelayExplanation(taskId: string, input: z.input<type
       prisma.hrTaskEvent.create({ data: { taskId, kind: "UPDATE", field: "delayReason", note: `Delay explained: ${d.whyNotCompleted}`, actorId: ctx.userId } }),
     ]);
   } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return no("You've already explained the delay for this deadline.");
     return no(await explainFailure(e, { actorId: ctx.userId, entityType: "HrTask", entityId: taskId }));
   }
   // A new date is a request, never a deadline change (spec 4.2).
@@ -151,7 +156,13 @@ export async function listMyOpenHrTasks() {
     select: { id: true, code: true, title: true, status: true, priority: true, currentDueAt: true },
   });
   const now = new Date();
-  return rows.map((r) => ({ ...r, currentDueAt: r.currentDueAt.toISOString(), overdue: isOverdue({ status: r.status as HrTaskStatus, currentDueAt: r.currentDueAt }, now) }));
+  return Promise.all(
+    rows.map(async (r) => {
+      const overdue = isOverdue({ status: r.status as HrTaskStatus, currentDueAt: r.currentDueAt }, now);
+      // The persistent prompt (spec 4.2) follows the person into My Work, not just the task page.
+      return { ...r, currentDueAt: r.currentDueAt.toISOString(), overdue, explanationDue: overdue ? await isExplanationPending(r.id, now) : false };
+    }),
+  );
 }
 
 export async function getMyHrOpsPrefs(): Promise<Result<{ email: boolean }>> {
@@ -162,9 +173,10 @@ export async function getMyHrOpsPrefs(): Promise<Result<{ email: boolean }>> {
 }
 
 /** Switch HR-ops email on or off for yourself. In-app entries and escalations always arrive (spec 2.4). */
-export async function setMyHrOpsEmail(enabled: boolean): Promise<Result<{ email: boolean }>> {
+export async function setMyHrOpsEmail(enabled: unknown): Promise<Result<{ email: boolean }>> {
   const ctx = await getHrOpsContext();
   if (!ctx) return no("Not signed in.");
+  if (typeof enabled !== "boolean") return no("Choose on or off.");
   await prisma.hrNotificationPref.upsert({
     where: { userId_channel: { userId: ctx.userId, channel: "EMAIL" } },
     create: { userId: ctx.userId, channel: "EMAIL", enabled },
@@ -190,7 +202,7 @@ export async function getHrOpsRules() {
   ]);
   const failed = await prisma.hrOpsDelivery.findMany({ where: { status: "FAILED" }, orderBy: { updatedAt: "desc" }, take: 20, select: { id: true, channel: true, kind: true, title: true, lastError: true, attempts: true, updatedAt: true } });
   return ok({
-    rules: rules.map((r) => ({ key: r.key, label: r.label, trigger: r.trigger, offsetMinutes: r.offsetMinutes, workingTime: r.workingTime, active: r.active, version: r.version })),
+    rules: rules.map((r) => ({ key: r.key, label: r.label, trigger: r.trigger, amount: r.amount, unit: r.unit, workingTime: r.workingTime, active: r.active, version: r.version })),
     employees: employees.map((e) => ({ id: e.id, label: `${e.firstName} ${e.lastName}`.trim() + ` · ${e.empCode}`, calendarId: e.hrWorkCalendarMember?.calendarId ?? null })),
     calendars,
     deliveries7d: Object.fromEntries(deliveries.map((d) => [d.status, d._count._all])),
@@ -198,9 +210,14 @@ export async function getHrOpsRules() {
   });
 }
 
-const RuleSchema = z.object({ key: z.string().min(1), offsetMinutes: z.number().int().min(0).max(60 * 24 * 30), active: z.boolean() });
+const RuleSchema = z.object({
+  key: z.string().min(1),
+  amount: z.number().int().min(0).max(1000),
+  unit: z.enum(["MINUTES", "HOURS", "WORKING_DAYS"]),
+  active: z.boolean(),
+});
 
-/** Rule changes apply from then on and are audited (spec 4.1). */
+/** Rule changes apply from then on and are audited (spec 4.1). Escalation steps must rise: manager ≤ management ≤ CEO. */
 export async function saveHrOpsRule(input: z.input<typeof RuleSchema>): Promise<Result<{ version: number }>> {
   const a = await admin();
   if (!a.success) return a;
@@ -208,8 +225,21 @@ export async function saveHrOpsRule(input: z.input<typeof RuleSchema>): Promise<
   if (!p.success) return no(p.error.issues[0]?.message ?? "Check the values.");
   const before = await prisma.hrOpsReminderRule.findUnique({ where: { key: p.data.key } });
   if (!before) return no("Rule not found.");
-  const r = await prisma.hrOpsReminderRule.update({ where: { key: p.data.key }, data: { offsetMinutes: p.data.offsetMinutes, active: p.data.active, version: { increment: 1 }, updatedById: a.data.userId } });
-  await writeHrOpsAudit({ entityType: "HrOpsReminderRule", entityId: r.key, action: "RULE_CHANGED", oldValue: { offsetMinutes: before.offsetMinutes, active: before.active, version: before.version }, newValue: { offsetMinutes: r.offsetMinutes, active: r.active, version: r.version }, actorId: a.data.userId });
+  const next = { amount: p.data.amount, unit: p.data.unit as RuleUnit };
+  if (ruleMinutes(next, HR_DEFAULT_CALENDAR) > 30 * dayLengthMinutes(HR_DEFAULT_CALENDAR)) return no("A rule can wait at most 30 working days.");
+  if (["UNACKNOWLEDGED", "OVERDUE_EXPLAIN"].includes(before.trigger) && ruleMinutes(next, HR_DEFAULT_CALENDAR) < 1) return no("This rule needs a time above zero.");
+  if (before.trigger.startsWith("ESCALATE_")) {
+    const all = await prisma.hrOpsReminderRule.findMany({ where: { trigger: { in: ["ESCALATE_MANAGER", "ESCALATE_MANAGEMENT", "ESCALATE_CEO"] } } });
+    const minutes = (t: string) => {
+      const r = t === before.trigger ? next : all.find((x) => x.trigger === t);
+      return r ? ruleMinutes({ amount: r.amount, unit: r.unit as RuleUnit }, HR_DEFAULT_CALENDAR) : null;
+    };
+    const [m, g, c] = [minutes("ESCALATE_MANAGER"), minutes("ESCALATE_MANAGEMENT"), minutes("ESCALATE_CEO")];
+    if ((m != null && g != null && m > g) || (g != null && c != null && g > c)) return no("Escalation must rise: manager first, then management, then the CEO.");
+    if (ruleMinutes(next, HR_DEFAULT_CALENDAR) < 1) return no("An escalation needs a time above zero.");
+  }
+  const r = await prisma.hrOpsReminderRule.update({ where: { key: p.data.key }, data: { amount: next.amount, unit: next.unit, active: p.data.active, version: { increment: 1 }, updatedById: a.data.userId } });
+  await writeHrOpsAudit({ entityType: "HrOpsReminderRule", entityId: r.key, action: "RULE_CHANGED", oldValue: { amount: before.amount, unit: before.unit, active: before.active, version: before.version }, newValue: { amount: r.amount, unit: r.unit, active: r.active, version: r.version }, actorId: a.data.userId });
   revalidatePath("/hr-ops/settings");
   return ok({ version: r.version });
 }

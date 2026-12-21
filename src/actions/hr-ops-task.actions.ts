@@ -547,6 +547,8 @@ export async function requestHrTaskExtension(id: string, input: { newDueAt: stri
   const { t, access } = found;
   if (!access.actor.isAssignee) return no("Only the person doing the task can ask for more time.");
   if (!isOpen(t.status as HrTaskStatus) || t.status === "SUBMITTED") return no("This task can't be extended now.");
+  // An overdue task's delay must be explained first; the explanation form asks for the new date (spec 4.2).
+  if (await isExplanationPending(id)) return no("Explain the delay first — the explanation form also asks when it will be done.");
   const reason = input.reason?.trim() ?? "";
   if (reason.length < 10) return no("Explain why more time is needed (at least a sentence).");
   const newDue = new Date(input.newDueAt);

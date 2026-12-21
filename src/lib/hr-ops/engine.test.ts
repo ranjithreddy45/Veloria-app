@@ -7,7 +7,7 @@ import {
   evaluateTask,
   explanationPending,
   overdueWorkingMinutes,
-  workingOffset,
+  ruleMinutes,
   type EngineTask,
   type Intent,
 } from "./engine";
@@ -47,10 +47,20 @@ describe("pre-deadline reminders (spec 4.1)", () => {
     expect(kinds(run(t, "2026-12-22T16:00:00"))).toContain("REMINDER:due-2h");
   });
   it("a reminder falling outside working hours goes out in the last working window before it", () => {
-    // Due Monday 10:30 → 24 h before is Sunday 10:30 → sent Saturday before 19:00.
-    const t = task({ assignedAt: ist("2026-12-18T10:00:00"), currentDueAt: ist("2026-12-21T10:30:00") });
-    expect(kinds(run(t, "2026-12-19T18:59:00"))).toContain("REMINDER:due-24h");
-    expect(kinds(run(t, "2026-12-19T18:00:00"))).not.toContain("REMINDER:due-24h");
+    // Due Tuesday 10:30 → 24 h before is Monday 10:30 (in hours) → sent then.
+    const t1 = task({ assignedAt: ist("2026-12-18T10:00:00"), currentDueAt: ist("2026-12-22T10:30:00") });
+    expect(kinds(run(t1, "2026-12-21T10:30:00"))).toContain("REMINDER:due-24h");
+    // Due Wednesday 15:00 after a Tuesday holiday → 24 h before falls on the holiday → sent Monday before 19:00.
+    const t2 = task({ assignedAt: ist("2026-12-18T10:00:00"), currentDueAt: ist("2026-12-23T15:00:00") });
+    const cal = { ...HR, holidays: ["2026-12-22"] };
+    expect(kinds(run(t2, "2026-12-21T18:59:00", { calendar: cal }))).toContain("REMINDER:due-24h");
+    expect(kinds(run(t2, "2026-12-21T18:00:00", { calendar: cal }))).not.toContain("REMINDER:due-24h");
+  });
+  it("two reminders landing in the same window become one (the nearer)", () => {
+    // Due Monday 10:00: 24 h before → Sunday → Saturday 18:59; 2 h before → Monday 08:00 → Saturday 18:59 too.
+    const t = task({ assignedAt: ist("2026-12-18T10:00:00"), currentDueAt: ist("2026-12-21T10:00:00") });
+    const reminders = run(t, "2026-12-19T18:59:00").filter((x) => x.kind === "REMINDER");
+    expect(reminders.map((x) => x.ruleKey)).toEqual(["due-2h"]);
   });
   it("is skipped when the task was created after the reminder point", () => {
     const t = task({ assignedAt: ist("2026-12-22T09:00:00"), currentDueAt: ist("2026-12-22T18:00:00") });
@@ -86,9 +96,11 @@ describe("escalation (spec 4.1, AC 4)", () => {
     const ceo = run(t, "2026-12-24T19:00:00").find((x) => x.kind === "ESCALATION");
     expect(ceo).toMatchObject({ levels: ["MANAGER", "MANAGEMENT", "CEO"], priority: "CRITICAL" });
   });
-  it("whole days in a rule mean working days of the person's calendar", () => {
-    expect(workingOffset({ offsetMinutes: 1440, workingTime: true }, HR)).toBe(540);
-    expect(workingOffset({ offsetMinutes: 120, workingTime: true }, HR)).toBe(120);
+  it("rule thresholds carry their unit; a working day is the person's working day", () => {
+    expect(ruleMinutes({ amount: 1, unit: "WORKING_DAYS" }, HR)).toBe(540);
+    expect(ruleMinutes({ amount: 1, unit: "WORKING_DAYS" }, { workStart: "10:30", workEnd: "19:30", weeklyOffs: [2] })).toBe(540);
+    expect(ruleMinutes({ amount: 2, unit: "HOURS" }, HR)).toBe(120);
+    expect(ruleMinutes({ amount: 90, unit: "MINUTES" }, HR)).toBe(90);
   });
   it("one person holding several levels gets one message, at the highest level", () => {
     const people = { MANAGER: ["u-md"], MANAGEMENT: ["u-md", "u-coo"], CEO: ["u-md"] };

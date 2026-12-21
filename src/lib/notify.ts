@@ -68,6 +68,18 @@ function writeNotification(params: NotifyParams) {
  * Fire-and-forget notification. Writes directly to DB (no revalidatePath).
  * Errors are swallowed and logged so this never breaks the main flow.
  */
+/**
+ * Write the in-app entry only — same Venue-owner guard, NO push mirror — and
+ * return its id, throwing on failure so a caller with its own retry (the HR-ops
+ * outbox) can retry it. Returns null when the recipient may not get
+ * notifications at all. Push is a separate channel there, under quiet hours.
+ */
+export async function writeInAppNotification(params: NotifyParams): Promise<string | null> {
+  if (!(await deliverable(params.userId))) return null;
+  const row = await writeNotification(params);
+  return row.id;
+}
+
 export function notify(params: NotifyParams): void {
   void notifyAwait(params);
 }

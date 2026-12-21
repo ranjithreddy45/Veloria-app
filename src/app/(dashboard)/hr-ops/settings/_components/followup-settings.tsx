@@ -13,21 +13,21 @@ import { getHrOpsRules, saveHrOpsRule, setEmployeeCalendar } from "@/actions/hr-
 type Data = Extract<Awaited<ReturnType<typeof getHrOpsRules>>, { success: true }>["data"];
 const DEFAULT = "__default__";
 
-/** A rule's offset in the unit people think in. Whole days in working-time rules are working days. */
-function describe(offset: number, working: boolean): string {
-  if (working && offset > 0 && offset % 1440 === 0) return `${offset / 1440} working day${offset === 1440 ? "" : "s"}`;
-  if (offset % 60 === 0) return `${offset / 60} ${working ? "working " : ""}hour${offset === 60 ? "" : "s"}`;
-  return `${offset} ${working ? "working " : ""}minutes`;
+const UNIT_LABEL: Record<string, string> = { MINUTES: "minutes", HOURS: "hours", WORKING_DAYS: "working days" };
+
+function describe(amount: number, unit: string, working: boolean): string {
+  if (unit === "WORKING_DAYS") return `${amount} working day${amount === 1 ? "" : "s"}`;
+  return `${amount} ${working ? "working " : ""}${UNIT_LABEL[unit] ?? unit}`;
 }
 
 export function FollowupSettings({ data }: { data: Data }) {
   const router = useRouter();
-  const [edits, setEdits] = React.useState<Record<string, string>>({});
+  const [edits, setEdits] = React.useState<Record<string, { amount: string; unit: string }>>({});
   const [busy, setBusy] = React.useState<string | null>(null);
 
-  async function saveRule(key: string, offsetMinutes: number, active: boolean) {
+  async function saveRule(key: string, amount: number, unit: string, active: boolean) {
     setBusy(key);
-    const r = await saveHrOpsRule({ key, offsetMinutes, active });
+    const r = await saveHrOpsRule({ key, amount, unit: unit as "MINUTES" | "HOURS" | "WORKING_DAYS", active });
     setBusy(null);
     if (!r.success) { toast.error(r.error); return; }
     toast.success(`Saved (version ${r.data.version}). Applies from now on.`);
@@ -40,23 +40,31 @@ export function FollowupSettings({ data }: { data: Data }) {
       <Card className="xl:col-span-2">
         <CardHeader>
           <CardTitle className="text-copy">Reminders and escalations</CardTitle>
-          <CardDescription>Offsets are in minutes; in working-time rules a multiple of 1440 means whole working days. Every change is recorded and applies from then on.</CardDescription>
+          <CardDescription>Working days and working hours count only the person&apos;s working time. Every change is recorded and applies from then on.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
           {data.rules.map((r) => {
-            const value = edits[r.key] ?? String(r.offsetMinutes);
-            const n = Number(value);
+            const e = edits[r.key] ?? { amount: String(r.amount), unit: r.unit };
+            const n = Number(e.amount);
+            const changed = e.amount !== String(r.amount) || e.unit !== r.unit;
+            const editable = r.trigger !== "DUE" && r.trigger !== "DAILY_SUMMARY" && r.trigger !== "APPROVAL_DUE";
             return (
               <div key={r.key} className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2">
-                <Switch checked={r.active} disabled={!!busy} aria-label={`${r.label} on or off`} onCheckedChange={(v) => saveRule(r.key, r.offsetMinutes, v)} />
+                <Switch checked={r.active} disabled={!!busy} aria-label={`${r.label} on or off`} onCheckedChange={(v) => saveRule(r.key, r.amount, r.unit, v)} />
                 <div className="min-w-[240px] flex-1 text-body">
                   {r.label}
-                  <div className="text-meta text-muted-foreground">Now: {describe(r.offsetMinutes, r.workingTime)} · version {r.version}</div>
+                  <div className="text-meta text-muted-foreground">{editable ? `Now: ${describe(r.amount, r.unit, r.workingTime)} · ` : ""}version {r.version}</div>
                 </div>
-                {r.trigger !== "DUE" && r.trigger !== "DAILY_SUMMARY" && r.trigger !== "APPROVAL_DUE" && (
+                {editable && (
                   <div className="flex items-center gap-2">
-                    <Input className="w-24" inputMode="numeric" aria-label={`${r.label} offset in minutes`} value={value} onChange={(e) => setEdits((x) => ({ ...x, [r.key]: e.target.value }))} />
-                    <Button size="sm" variant="outline" disabled={!!busy || value === String(r.offsetMinutes) || !Number.isInteger(n) || n < 0} onClick={() => saveRule(r.key, n, r.active)}>Save</Button>
+                    <Input className="w-20" inputMode="numeric" aria-label={`${r.label}: amount`} value={e.amount} onChange={(ev) => setEdits((x) => ({ ...x, [r.key]: { ...e, amount: ev.target.value } }))} />
+                    <Select value={e.unit} onValueChange={(v) => setEdits((x) => ({ ...x, [r.key]: { ...e, unit: v } }))}>
+                      <SelectTrigger size="sm" className="w-[140px]" aria-label={`${r.label}: unit`}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {(r.trigger === "BEFORE_DUE" ? ["MINUTES", "HOURS"] : ["MINUTES", "HOURS", "WORKING_DAYS"]).map((u) => <SelectItem key={u} value={u}>{UNIT_LABEL[u]}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <Button size="sm" variant="outline" disabled={!!busy || !changed || !Number.isInteger(n) || n < 0} onClick={() => saveRule(r.key, n, e.unit, r.active)}>Save</Button>
                   </div>
                 )}
               </div>

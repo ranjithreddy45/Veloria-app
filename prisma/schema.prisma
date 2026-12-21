@@ -11071,8 +11071,10 @@ model HrOpsReminderRule {
   label         String
   /// UNACKNOWLEDGED | BEFORE_DUE | DUE | OVERDUE_EXPLAIN | ESCALATE_MANAGER | ESCALATE_MANAGEMENT | ESCALATE_CEO | DAILY_SUMMARY | APPROVAL_DUE | APPROVAL_ESCALATE
   trigger       String
-  /// Minutes, in working time when `workingTime` (else clock time).
-  offsetMinutes Int
+  /// How many `unit`s: MINUTES | HOURS | WORKING_DAYS (working days are always working time).
+  amount        Int
+  unit          String   @default("MINUTES")
+  /// For MINUTES/HOURS: count working time only (else clock time).
   workingTime   Boolean  @default(true)
   active        Boolean  @default(true)
   version       Int      @default(1)
@@ -11140,5 +11142,7 @@ model HrDelayExplanation {
   submittedById       String
   createdAt           DateTime  @default(now())
 
+  /// One explanation per deadline: a double submit can't leave two permanent rows.
+  @@unique([taskId, dueAtExplained])
   @@index([taskId, createdAt])
 }
