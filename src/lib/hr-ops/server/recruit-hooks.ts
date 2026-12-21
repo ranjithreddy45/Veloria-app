@@ -14,6 +14,8 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { ensureHrOpsGuards } from "../db-guards";
 import { currentStage, isAboveBand, isExitStage, offerPrerequisites, scorecardVisibility, targetForLegacyPick, type LegacyAppStage, type OfferApprovalKind } from "../recruitment";
+import { isHrOpsFlagOn } from "./flags";
+import { recordHireLink, scheduleHireReviews } from "./hire-reviews";
 import { applicationFor, autoAdvance, conflictedSet, fairHiringCheck, hireCheck, meetClock, moveStage, offerContext, offerFrameCheck, recordActivity, recordAdded, recordReferralConflict, recruitmentOn, scanHardMatches, startClock } from "./recruitment";
 
 const safe = async <T,>(label: string, fn: () => Promise<T>, fallback: T): Promise<T> => {
@@ -232,6 +234,22 @@ export async function hookHired(candidateId: string, actorId: string): Promise<v
       if (from === "OFFER_ACCEPTED") await moveStage({ applicationId: app.id, to: "JOINING_CONFIRMED", actorId, source: "LEGACY" });
       await moveStage({ applicationId: app.id, to: "JOINED", actorId, source: "LEGACY" });
     }
+  }, undefined);
+}
+
+/**
+ * Phase 5: an employee record was created from a candidate. With any of the
+ * recruitment, reviews or scorecard switches on, record which recruitment
+ * brought them in (HrHireLink, D106); with reviews on, schedule the six
+ * review milestones at once (AC 11). Never fails the hire.
+ */
+export async function hookEmployeeFromCandidate(employeeId: string, candidateId: string, actorId: string): Promise<void> {
+  const [rec, reviews, score] = await Promise.all([recruitmentOn(), isHrOpsFlagOn("hire_reviews"), isHrOpsFlagOn("scorecard")]);
+  if (!rec && !reviews && !score) return;
+  await safe("hire-link", async () => {
+    await ensureHrOpsGuards(prisma);
+    await recordHireLink({ employeeId, candidateId, actorId });
+    if (reviews) await scheduleHireReviews(new Date(), [employeeId]);
   }, undefined);
 }
 

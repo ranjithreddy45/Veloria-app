@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HR_DEFAULT_CALENDAR } from "./calendar";
 import { DEFAULT_RULES } from "./engine";
+import { excludedMinutes } from "./scorecard";
 import {
   DEFAULT_BAND_POLICIES,
   FOLLOWING_STAGES,
@@ -24,6 +25,7 @@ import {
   hardMatches,
   holdIntervals,
   hrAttributableLateMinutes,
+  managementLostSpans,
   inactivityState,
   isAboveBand,
   isConflicted,
@@ -270,6 +272,37 @@ describe("management clocks — calendar hours, excluded from HR", () => {
     expect(hrAttributableLateMinutes(d, [slot], { clockStartAt: ist("2099-01-07T21:00:00"), holds: [] }, new Date())).toBe(12 * 60); // only 12 h after the start
     expect(hrAttributableLateMinutes(d, [slot], { clockStartAt: null, holds: [{ from: ist("2099-01-07T09:00:00"), to: ist("2099-01-07T15:00:00") }] }, new Date())).toBe(6 * 60);
     expect(hrAttributableLateMinutes(d, [{ ...slot, management: false }], { clockStartAt: null, holds: [] }, new Date())).toBe(24 * 60);
+  });
+  it("Phase 5: managementLostSpans takes off exactly what hrAttributableLateMinutes does (D69 fixtures)", () => {
+    const late = (d: { dueAt: Date; metAt: Date | null }, now: Date) => Math.max(0, Math.floor(((d.metAt ?? now).getTime() - d.dueAt.getTime()) / 60_000));
+    const check = (d: { dueAt: Date; metAt: Date | null }, clocks: Parameters<typeof hrAttributableLateMinutes>[1], p: Parameters<typeof hrAttributableLateMinutes>[2], now: Date) => {
+      const spans = managementLostSpans(clocks, p, now).map((s) => ({ start: s.from, end: s.to }));
+      const end = d.metAt ?? now;
+      const l = late(d, now);
+      expect(l - Math.min(l, excludedMinutes(spans, end))).toBe(hrAttributableLateMinutes(d, clocks, p, now));
+    };
+    const now = ist("2099-02-01T00:00:00");
+    const d = { dueAt: ist("2099-01-10T23:59:00"), metAt: ist("2099-01-12T23:59:00") };
+    const overlapping = [
+      { kind: "INTERVIEW_SLOT" as const, management: true, dueAt: ist("2099-01-06T10:00:00"), metAt: ist("2099-01-07T10:00:00") },
+      { kind: "FEEDBACK" as const, management: true, dueAt: ist("2099-01-06T22:00:00"), metAt: ist("2099-01-07T16:00:00") },
+    ];
+    check(d, overlapping, { clockStartAt: ist("2099-01-01T00:00:00"), holds: [] }, now);
+    check(d, [{ kind: "FEEDBACK", management: true, dueAt: ist("2099-01-01T00:00:00"), metAt: ist("2099-01-20T00:00:00") }], { clockStartAt: ist("2099-01-01T00:00:00"), holds: [] }, now);
+    check({ dueAt: d.dueAt, metAt: ist("2099-01-10T10:00:00") }, overlapping, { clockStartAt: null, holds: [] }, now);
+    const decision = { kind: "REQUISITION_DECISION" as const, management: true, dueAt: ist("2099-01-06T09:00:00"), metAt: ist("2099-01-08T09:00:00") };
+    check({ dueAt: ist("2099-01-15T23:59:00"), metAt: ist("2099-01-16T23:59:00") }, [decision], { clockStartAt: ist("2099-01-08T09:00:00"), holds: [] }, now);
+    const slot = { kind: "INTERVIEW_SLOT" as const, management: true, dueAt: ist("2099-01-07T09:00:00"), metAt: ist("2099-01-08T09:00:00") };
+    const d2 = { dueAt: ist("2099-01-15T23:59:00"), metAt: ist("2099-01-16T23:59:00") };
+    check(d2, [slot], { clockStartAt: ist("2099-01-07T21:00:00"), holds: [] }, now);
+    check(d2, [slot], { clockStartAt: null, holds: [{ from: ist("2099-01-07T09:00:00"), to: ist("2099-01-07T15:00:00") }] }, now);
+    check(d2, [{ ...slot, management: false }], { clockStartAt: null, holds: [] }, now);
+    // Still running (no metAt): both measure to "now"; an open hold, a closed clock.
+    check({ dueAt: ist("2099-01-20T23:59:00"), metAt: null }, [{ ...slot, metAt: null, closedAt: ist("2099-01-25T00:00:00") }], { clockStartAt: null, holds: [{ from: ist("2099-01-24T00:00:00"), to: null }] }, now);
+    // The hold splits one clock into two spans, each naming the same clock.
+    const split = managementLostSpans([slot], { clockStartAt: null, holds: [{ from: ist("2099-01-07T12:00:00"), to: ist("2099-01-07T15:00:00") }] }, now);
+    expect(split.map((s) => s.clock)).toEqual([slot, slot]);
+    expect(managementLostSpans([decision], { clockStartAt: null, holds: [] }, now)).toEqual([]);
   });
   it("M6: a clock is management time only when its owner is management and not the requisition's owner", () => {
     const mgmt = new Set(["md", "dh"]);

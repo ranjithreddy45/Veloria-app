@@ -245,3 +245,100 @@ export function canSeeOfferPay(v: Viewer, legalEntityId: string | null, p: { crm
   if (p.crmPayroll || p.involved) return true;
   return legalEntityId ? holds(v, ["CEO", "MANAGEMENT", "HR_HEAD"], { legalEntityId }) : holds(v, ["CEO", "MANAGEMENT", "HR_HEAD"]);
 }
+
+// ------------------------------------------------------------
+// Quality of hire, scorecard, integrity (Phase 5)
+// ------------------------------------------------------------
+const P5_MGMT: HrOpsRole[] = ["CEO", "MANAGEMENT"];
+
+export interface ScorecardRef {
+  subjectEmployeeId: string;
+  subjectUserId: string | null;
+  legalEntityId: string;
+}
+
+export interface ScorecardAccess {
+  canView: boolean;
+  isSubject: boolean;
+  /** Decides disputes, recalculates, sees the shadow rating — never on their own scorecard. */
+  isManagement: boolean;
+  /** Sees what a shadow month's rating would be (spec 8.3: visible to management). */
+  canSeeShadowRating: boolean;
+}
+
+/** The person scored, their managers, Management/CEO for the company, and auditors (read only). */
+export function scorecardAccess(v: Viewer, r: ScorecardRef): ScorecardAccess {
+  const scope = { legalEntityId: r.legalEntityId };
+  const isSubject = (v.employeeId != null && v.employeeId === r.subjectEmployeeId) || (r.subjectUserId != null && v.userId === r.subjectUserId);
+  const isManagement = !isSubject && holds(v, P5_MGMT, scope);
+  const auditor = holds(v, ["AUDITOR"], scope);
+  return {
+    canView: isSubject || isManagement || auditor || v.managedEmployeeIds.has(r.subjectEmployeeId),
+    isSubject,
+    isManagement,
+    canSeeShadowRating: isManagement || (auditor && !isSubject),
+  };
+}
+
+export interface IntegrityAccess {
+  canView: boolean;
+  isSubject: boolean;
+  /** Management or CEO, and never the person concerned (spec 9, D101). */
+  canReview: boolean;
+}
+
+export function integrityAccess(v: Viewer, f: { subjectUserId: string | null; legalEntityId: string | null }): IntegrityAccess {
+  const isSubject = f.subjectUserId != null && f.subjectUserId === v.userId;
+  const inScope = (roles: HrOpsRole[]) => (f.legalEntityId ? holds(v, roles, { legalEntityId: f.legalEntityId }) : holds(v, roles));
+  const canReview = !isSubject && inScope(P5_MGMT);
+  return { canView: isSubject || canReview || inScope(["AUDITOR"]), isSubject, canReview };
+}
+
+/** Spec 2.1: grievances need their own permission. POSH complaints need the committee (canSeePosh) on top. */
+export function canSeeGrievances(v: Viewer, legalEntityId: string): boolean {
+  return holds(v, ["CEO", "MANAGEMENT", "HR_HEAD"], { legalEntityId });
+}
+
+/** POSH complaints: the Internal Committee only (spec 2.1, D20) — not management, not HR. */
+export function canSeePosh(v: Viewer, legalEntityId: string): boolean {
+  return holds(v, ["POSH_COMMITTEE"], { legalEntityId });
+}
+
+/** Records the scorecard reads that HR keeps: statutory filings and notices, payroll corrections, exit types, probation. */
+export function canRecordHrFacts(v: Viewer, legalEntityId: string): boolean {
+  return holds(v, ["CEO", "MANAGEMENT", "HR_HEAD", "HR_EXECUTIVE"], { legalEntityId });
+}
+
+/** Companies where the viewer holds one of these roles ("all" for an unscoped grant). */
+export function companiesHolding(v: Viewer, roles: readonly HrOpsRole[]): "all" | string[] {
+  const g = v.grants.filter((x) => roles.includes(x.role) && x.departmentId == null && x.location == null);
+  if (g.some((x) => x.legalEntityId == null)) return "all";
+  return Array.from(new Set(g.map((x) => x.legalEntityId!)));
+}
+
+export interface HireReviewRef {
+  employeeId: string;
+  ownerEmployeeId: string | null;
+  legalEntityId: string;
+}
+
+export interface HireReviewAccess {
+  canView: boolean;
+  /** The reporting manager (or management when there is none); never the new employee. */
+  canSubmit: boolean;
+  /** The new employee's own comment (owner question 34): management and the HR head only. */
+  canSeeFeedbackComment: boolean;
+}
+
+export function hireReviewAccess(v: Viewer, r: HireReviewRef): HireReviewAccess {
+  const scope = { legalEntityId: r.legalEntityId };
+  const isEmployee = v.employeeId != null && v.employeeId === r.employeeId;
+  const mgmt = holds(v, P5_MGMT, scope);
+  const canSubmit = !isEmployee && (r.ownerEmployeeId ? v.employeeId === r.ownerEmployeeId : mgmt);
+  const hrRead = holds(v, ["CEO", "MANAGEMENT", "HR_HEAD", "AUDITOR"], scope);
+  return {
+    canView: !isEmployee && (canSubmit || hrRead || v.managedEmployeeIds.has(r.employeeId)),
+    canSubmit,
+    canSeeFeedbackComment: !isEmployee && holds(v, ["CEO", "MANAGEMENT", "HR_HEAD"], scope),
+  };
+}

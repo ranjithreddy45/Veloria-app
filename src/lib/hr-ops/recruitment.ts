@@ -533,6 +533,26 @@ export function hrAttributableLateMinutes(
   return Math.max(0, late - lost);
 }
 
+/**
+ * The spans `hrAttributableLateMinutes` takes off a deadline, one per piece of
+ * each management clock (D69): management clocks only, never the requisition
+ * decision, from the later of the clock's due time and the hiring clock's
+ * start, to when it was met or closed (or now), minus time on hold. Not
+ * clipped to the deadline's end and not merged: the scorecard does both
+ * (`excludedMinutes`), so each span can name its clock (spec 8.3, Phase 5).
+ */
+export function managementLostSpans<C extends ClockRow & { management: boolean }>(
+  clocks: C[],
+  p: { clockStartAt: Date | null; holds: Interval[] },
+  now: Date,
+): { clock: C; from: Date; to: Date }[] {
+  const floor = p.clockStartAt?.getTime() ?? -Infinity;
+  const cut = holdSpans(p.holds, now);
+  return clocks
+    .filter((c) => c.management && c.kind !== "REQUISITION_DECISION")
+    .flatMap((c) => subtractSpans([[Math.max(c.dueAt.getTime(), floor), clockEnd(c, now).getTime()]], cut).map(([a, b]) => ({ clock: c, from: new Date(a), to: new Date(b) })));
+}
+
 // ------------------------------------------------------------
 // Fair hiring (spec 6.3)
 // ------------------------------------------------------------

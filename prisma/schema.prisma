@@ -11806,3 +11806,317 @@ model RecBenchEntry {
   @@index([roleId, active])
   @@index([candidateId])
 }
+
+// ============================================================
+// HR-ops Phase 5 — quality of hire, the HR scorecard and integrity checks
+// (docs/hr-ops/SPEC.md 6.4, 8, 9). New tables only: no column on and no
+// relation to an existing table (ids are plain strings). Snapshots, versions,
+// feedback, hire links, notices, corrections and appendices are append-only;
+// reviews, disputes, flags, filings, grievances, probation and exit types are
+// stamped by the database and decided once (src/lib/hr-ops/db-guards.ts,
+// version 6). The undo is docs/hr-ops/migrations/phase-5.down.sql.
+// ============================================================
+
+enum HrScoreDisputeStatus {
+  /// Waiting for management.
+  OPEN
+  /// The record is taken out of the score (a new snapshot revision).
+  UPHELD
+  REJECTED
+  /// An explanation: context only, never changes the score.
+  NOTED
+}
+
+enum HrIntegrityFlagStatus {
+  OPEN
+  EXPLAINED
+  CORRECTED
+  /// Only a confirmed flag may change a score (spec 9).
+  CONFIRMED
+}
+
+enum HrGrievanceType {
+  GENERAL
+  DISCIPLINE
+  /// Visible only to the POSH Internal Committee; never counted, named or loaded elsewhere.
+  POSH
+}
+
+/// The scorecard's weights, targets and limits (a ScorecardDefinition). A new version for every change; never edited.
+model HrScorecardVersion {
+  id            String                @id @default(cuid())
+  version       Int                   @unique
+  definition    Json
+  /// First month ("YYYY-MM") this version scores.
+  effectiveFrom String
+  note          String                @db.Text
+  createdById   String
+  createdAt     DateTime              @default(now())
+  snapshots     HrScorecardSnapshot[]
+}
+
+/// One person's scorecard for one month, with the exact inputs it was scored from (AC 12). Append-only: a recalculation is a new revision.
+model HrScorecardSnapshot {
+  id                String              @id @default(cuid())
+  versionId         String
+  version           HrScorecardVersion  @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  subjectEmployeeId String
+  subjectUserId     String?
+  legalEntityId     String
+  periodKey         String
+  revision          Int                 @default(1)
+  supersedesId      String?
+  revisionReason    String?             @db.Text
+  asOf              DateTime
+  /// { facts, integrityFlags, disputes, shadow, companies } — everything the engine was given.
+  inputs            Json
+  /// ScorecardResult (all companies covered).
+  result            Json
+  /// ScorecardResult per company.
+  breakdown         Json
+  indicators        Json
+  status            String
+  score             Float?
+  rating            String?
+  shadow            Boolean
+  measuredPoints    Float
+  earnedPoints      Float
+  createdById       String?
+  createdAt         DateTime            @default(now())
+  disputes          HrScoreDispute[]
+
+  @@unique([subjectEmployeeId, periodKey, revision])
+  @@index([periodKey])
+  @@index([legalEntityId, periodKey])
+}
+
+/// The person scored disputes a record (decided by management, spec 8.3) or explains a number (context only).
+model HrScoreDispute {
+  id               String               @id @default(cuid())
+  snapshotId       String
+  snapshot         HrScorecardSnapshot  @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  /// DISPUTE | EXPLANATION
+  kind             String               @default("DISPUTE")
+  kpiKey           String
+  recordType       String?
+  /// Null for an explanation of the KPI as a whole.
+  recordId         String?
+  reason           String               @db.Text
+  status           HrScoreDisputeStatus @default(OPEN)
+  raisedById       String
+  raisedAt         DateTime             @default(now())
+  decidedById      String?
+  decidedAt        DateTime?
+  decisionNote     String?              @db.Text
+  /// The snapshot revision made when it was upheld.
+  resultSnapshotId String?
+
+  @@index([snapshotId])
+  @@index([status])
+}
+
+/// Something an integrity check found (spec 9). Neutral wording; reviewed once, never by the person concerned.
+model HrIntegrityFlag {
+  id                String                @id @default(cuid())
+  dedupeKey         String                @unique
+  kind              String
+  /// LOW | MEDIUM | HIGH
+  severity          String
+  subjectUserId     String?
+  subjectEmployeeId String?
+  legalEntityId     String?
+  title             String
+  detail            String                @db.Text
+  /// Ref[] — the records that show what was seen.
+  evidence          Json
+  /// Records whose counted outcome a confirmed review may change.
+  recordIds         String[]              @default([])
+  status            HrIntegrityFlagStatus @default(OPEN)
+  raisedAt          DateTime              @default(now())
+  /// The person concerned may add one explanation.
+  subjectNote       String?               @db.Text
+  subjectNoteAt     DateTime?
+  reviewedById      String?
+  reviewedAt        DateTime?
+  outcomeNote       String?               @db.Text
+
+  @@index([status, raisedAt])
+  @@index([subjectUserId])
+  @@index([legalEntityId])
+}
+
+/// A new employee's review at day 7, 15, 30, 60, 90 or 180 (spec 6.4, AC 11). Answers frozen once submitted.
+model HrHireReview {
+  id               String                 @id @default(cuid())
+  employeeId       String
+  legalEntityId    String
+  milestoneDay     Int
+  dueAt            DateTime
+  /// The reporting manager; null = management covering the company.
+  ownerEmployeeId  String?
+  /// SHORT | FULL
+  form             String
+  answers          Json?
+  /// Attendance and retention filled by the system at submit (never typed).
+  system           Json?
+  overall          String?
+  probationOutcome String?
+  submittedById    String?
+  /// Server-set (DB guard).
+  submittedAt      DateTime?
+  createdAt        DateTime               @default(now())
+  appendices       HrHireReviewAppendix[]
+
+  @@unique([employeeId, milestoneDay])
+  @@index([ownerEmployeeId, submittedAt])
+  @@index([dueAt])
+}
+
+model HrHireReviewAppendix {
+  id        String       @id @default(cuid())
+  reviewId  String
+  review    HrHireReview @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+  note      String       @db.Text
+  actorId   String
+  createdAt DateTime     @default(now())
+
+  @@index([reviewId])
+}
+
+/// The new employee's own view at day 30 and 90 (spec 6.4). Written once.
+model HrNewHireFeedback {
+  id                String   @id @default(cuid())
+  employeeId        String
+  legalEntityId     String
+  milestoneDay      Int
+  onboardingQuality Int
+  managementSupport Int
+  roleClarity       Int
+  comment           String?  @db.Text
+  createdById       String
+  createdAt         DateTime @default(now())
+
+  @@unique([employeeId, milestoneDay])
+}
+
+/// Which recruitment brought an employee in (for quality of hire). Written by the hire hook; never changed.
+model HrHireLink {
+  id              String   @id @default(cuid())
+  employeeId      String   @unique
+  candidateId     String
+  applicationId   String?
+  requisitionId   String?
+  offerId         String?
+  recruiterUserId String?
+  source          String?
+  role            String?
+  createdById     String?
+  createdAt       DateTime @default(now())
+
+  @@index([candidateId])
+  @@index([recruiterUserId])
+}
+
+/// The minimum probation record (spec 13): its end date and the decision, made once.
+model HrEmployeeProbation {
+  id               String    @id @default(cuid())
+  employeeId       String    @unique
+  legalEntityId    String
+  probationEndDate DateTime
+  /// CONFIRMED | EXTENDED | NOT_CONFIRMED
+  outcome          String?
+  note             String?   @db.Text
+  decidedById      String?
+  decidedAt        DateTime?
+  createdById      String
+  createdAt        DateTime  @default(now())
+}
+
+/// Resignation or not, for an exit journey (KPI 11). Corrected at most once, by management, with a note.
+model HrExitDetail {
+  id             String    @id @default(cuid())
+  journeyId      String    @unique
+  employeeId     String
+  legalEntityId  String
+  /// VOLUNTARY | INVOLUNTARY
+  exitType       String
+  recordedById   String
+  correctedById  String?
+  correctedAt    DateTime?
+  correctionNote String?   @db.Text
+  createdAt      DateTime  @default(now())
+
+  @@index([employeeId])
+}
+
+/// A statutory filing due (PF, ESI, Professional Tax, Labour Welfare Fund, Shops & Establishments). Filed once, with proof.
+model HrStatutoryFiling {
+  id            String    @id @default(cuid())
+  legalEntityId String
+  /// PF | ESI | PT | LWF | SE
+  kind          String
+  periodKey     String
+  dueDate       DateTime
+  /// Server-set (DB guard) when marked filed.
+  filedAt       DateTime?
+  filedById     String?
+  proofName     String?
+  proofMime     String?
+  proofData     String?   @db.Text
+  note          String?   @db.Text
+  createdById   String
+  createdAt     DateTime  @default(now())
+
+  @@unique([legalEntityId, kind, periodKey])
+  @@index([dueDate])
+}
+
+/// A statutory notice or penalty received (KPI 6). Append-only.
+model HrStatutoryNotice {
+  id            String   @id @default(cuid())
+  legalEntityId String
+  filingId      String?
+  /// NOTICE | PENALTY
+  kind          String
+  receivedAt    DateTime
+  detail        String   @db.Text
+  recordedById  String
+  createdAt     DateTime @default(now())
+
+  @@index([legalEntityId, receivedAt])
+}
+
+/// A correction made after a payroll run (KPI 7b). One row each; append-only. No amounts.
+model HrPayrollCorrection {
+  id            String   @id @default(cuid())
+  legalEntityId String
+  payrollRunId  String
+  employeeId    String?
+  reason        String   @db.Text
+  recordedById  String
+  createdAt     DateTime @default(now())
+
+  @@index([legalEntityId, createdAt])
+  @@index([payrollRunId])
+}
+
+/// The minimum grievance record (spec 13). Closed once, with an outcome; its type never changes.
+model HrGrievance {
+  id                 String          @id @default(cuid())
+  legalEntityId      String
+  type               HrGrievanceType
+  raisedByEmployeeId String?
+  aboutEmployeeId    String?
+  summary            String          @db.Text
+  /// Server-set (DB guard).
+  raisedAt           DateTime        @default(now())
+  /// 7 working days from raising (spec 8.1 KPI 12).
+  dueAt              DateTime
+  closedAt           DateTime?
+  closedById         String?
+  outcomeNote        String?         @db.Text
+  recordedById       String
+  createdAt          DateTime        @default(now())
+
+  @@index([legalEntityId, type, raisedAt])
+}

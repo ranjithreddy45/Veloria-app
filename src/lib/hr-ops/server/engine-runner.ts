@@ -294,8 +294,10 @@ export async function drainDeliveries(now: Date, opts: { limit?: number; onlyKey
   const extStatus = new Map(extNow.map((x) => [x.id, x.status as string]));
   // Recruitment (Phase 4): a delay flag once resolved, a clock once met, an approval once decided, a conflict once reviewed.
   const recStale = await recruitmentStale(due);
+  const p5 = await phase5Stale(due);
   const stale = (d: (typeof due)[number]): boolean => {
     if (REC_WATCHED.has(d.entityType)) return recStale.has(`${d.entityType}|${d.entityId}`);
+    if (P5_WATCHED.has(d.entityType)) return d.kind !== "INFO" && p5.has(`${d.entityType}|${d.entityId}`);
     if (d.entityType === "HrTaskExtension") return extStatus.get(d.entityId) !== "PENDING";
     if (d.entityType === "HrEodDue") return eodIn.has(d.entityId);
     if (d.entityType !== "HrTask") return false;
@@ -420,6 +422,26 @@ async function recruitmentStale(due: { entityType: string; entityId: string }[])
     ...r.filter((y) => y.status === "RAISED").map((y) => `RecRequisition|${y.id}`),
   ]);
   return new Set(due.filter((d) => REC_WATCHED.has(d.entityType) && !live.has(`${d.entityType}|${d.entityId}`)).map((d) => `${d.entityType}|${d.entityId}`));
+}
+
+// Phase 5: a review once submitted, a flag once reviewed, a dispute once decided — their reminders stop.
+const P5_WATCHED = new Set(["HrHireReview", "HrIntegrityFlag", "HrScoreDispute"]);
+
+async function phase5Stale(due: { entityType: string; entityId: string }[]): Promise<Set<string>> {
+  const ids = (t: string) => due.filter((d) => d.entityType === t).map((d) => d.entityId);
+  const [reviews, flags, disputes] = [ids("HrHireReview"), ids("HrIntegrityFlag"), ids("HrScoreDispute")];
+  if (!reviews.length && !flags.length && !disputes.length) return new Set();
+  const [r, f, d] = await Promise.all([
+    reviews.length ? prisma.hrHireReview.findMany({ where: { id: { in: reviews } }, select: { id: true, submittedAt: true } }) : [],
+    flags.length ? prisma.hrIntegrityFlag.findMany({ where: { id: { in: flags } }, select: { id: true, status: true } }) : [],
+    disputes.length ? prisma.hrScoreDispute.findMany({ where: { id: { in: disputes } }, select: { id: true, status: true } }) : [],
+  ]);
+  const live = new Set<string>([
+    ...r.filter((y) => !y.submittedAt).map((y) => `HrHireReview|${y.id}`),
+    ...f.filter((y) => y.status === "OPEN").map((y) => `HrIntegrityFlag|${y.id}`),
+    ...d.filter((y) => y.status === "OPEN").map((y) => `HrScoreDispute|${y.id}`),
+  ]);
+  return new Set(due.filter((x) => P5_WATCHED.has(x.entityType) && !live.has(`${x.entityType}|${x.entityId}`)).map((x) => `${x.entityType}|${x.entityId}`));
 }
 
 function escapeHtml(s: string): string {

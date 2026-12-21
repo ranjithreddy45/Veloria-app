@@ -9,7 +9,7 @@ Resume from this file. Spec: [SPEC.md](SPEC.md) · plan: [ROADMAP.md](ROADMAP.md
 | 2 Follow-up engine | **Done** 21 Dec 2026 — reviewed, fixes applied; CI green on the HR-ops tests (PR #120) | `hr-ops/phase-2-follow-up` |
 | 3 Checklists and daily report | **Built** 21 Dec 2026 — draft PR stacked on PR #120; not merged, not deployed; awaiting CI | `hr-ops/phase-3-checklists` |
 | 4 Recruitment | **Built** 21 Dec 2026 — not committed by the builder, not merged, not deployed; awaiting review and CI | `hr-ops/phase-4-recruitment` |
-| 5 Quality and scoring | Not started | — |
+| 5 Quality and scoring | **Built** 21 Dec 2026 — not committed by the builder, not merged, not deployed; awaiting review and CI | `hr-ops/phase-5-scoring` |
 | 6 Dashboards and reports | Not started | — |
 | 7 Release readiness | Not started | — |
 
@@ -66,6 +66,20 @@ Branch `hr-ops/phase-3-checklists` (stacked on Phase 2), draft PR stacked on PR 
   - Data and jobs (D40, D41, D43, D44): every report asked for an explanation (the "submit the report" item counted as open); automatic items got on-time credit at midnight; a missed automatic item could never close; today's data closed past days late; a template edit changed items already made; escalations dropped after a weekend plus a holiday; switching the report on chased days before it; escalations lost when the manager's login was inactive; the report item's deadline ignored the setting; the unique key on `HrTask` (moved to a new table); three database-guard gaps.
   - Actions and screens: a recurring task could be assigned to a person in a company the assigner doesn't cover; large phone screenshots were refused (the shrunk picture's type didn't match the declared type — also fixed on the task page); today's items could fall off the list behind old missed ones; "Missing" shown before the deadline; missed days dropped from "explain" once closed late; opening a proof file also downloaded it; two screen texts.
 
+## Phase 5 — built (21 Dec 2026), pending review and CI
+
+Branch `hr-ops/phase-5-scoring` (stacked on Phase 4). Not merged, not deployed; not to be merged without the owner. Decisions D80–D115; owner questions 31–36. Scores inform decisions only: nothing in Phase 5 changes pay, starts discipline or decides probation (spec 0.3, 8.4).
+
+- **Schema** (additive, DATA_MODEL "Phase 5"): 14 new tables — scorecard versions and snapshots, disputes, integrity flags, new-employee reviews, their corrections, the new employee's feedback, hire links, probation, exit type, statutory filings and notices, payroll corrections, grievances — and 3 enums. Nothing added to an existing table. Switches `hire_reviews`, `scorecard`, `integrity`, off by default.
+- **Rules** (pure): `scorecard.ts` (13 KPIs, half points, pass/fail, two-part KPIs, exclusions, missing-data spreading, insufficient data under 60 points, shadow, ratings, `compareResults`), `quality-of-hire.ts` (milestones, forms, system fields, analysis with minimum sample), `integrity.ts` (seven detectors, neutral wording), `scorecard-io.ts` (what a snapshot stores). `managementLostSpans()` added to `recruitment.ts`, tested to agree with `hrAttributableLateMinutes`.
+- **Loaders and jobs** (`server/`): `scorecard-data.ts` gathers each KPI's facts from the real tables with record ids (requisitions and management clocks, offers, stage history, hire links and reviews, filings and notices, checklist items, payroll runs and corrections, KRA, employees and exits, grievances — never POSH); `scorecard-jobs.ts` (versions, snapshots, revisions, recalculate-and-compare, the monthly snapshot on the 3rd); `hire-reviews.ts` (hire link, six milestones, reminders, feedback asks); `integrity-scan.ts` (five-minute and daily scans). All in `tick.ts`; messages through the outbox, title and link only. The hire link and reviews are written when an employee is created from a candidate (`recruit-hire.actions.ts`), and backfilled each sweep.
+- **Database guards** (version 6): snapshots, versions, review corrections, feedback, hire links, notices and payroll corrections append-only; disputes and flags decided once and never by the person concerned; reviews locked when submitted; filings filed once with proof; grievances closed once; nothing deleted or truncated.
+- **Server actions**: `hr-ops-scorecard.actions.ts` (scorecard with drill-down, live current month, disputes and explanations, decisions, recalculate, snapshot on demand, versioned settings), `hr-ops-integrity.actions.ts` (list, explain, review, scan now), `hr-ops-reviews.actions.ts` (reviews, corrections, feedback, quality of hire), `hr-ops-records.actions.ts` (filings, notices, payroll corrections, grievances, exit type, probation).
+- **Screens**: `/hr-ops/scorecard` (every number opens its records; exclusions with who confirmed them; disputes; shadow vs live; recalculate and compare), `/hr-ops/scorecard/settings`, `/hr-ops/integrity`, `/hr-ops/reviews`, `/hr-ops/reviews/quality`, `/hr-ops/records`; four menu entries.
+- **Tests**: unit `scorecard.test.ts` (64), `quality-of-hire.test.ts` (17), `integrity.test.ts` (24), `scorecard-io.test.ts` (6), `recruitment.test.ts` (47), `db-guards.test.ts` (version 6) pass; full unit suite 4686 passed, 1 failed (the pre-existing `stranded-leads`). Integration `src/lib/hr-ops/scorecard.integration.test.ts` (8 tests; CI only, `_test` database): **AC 11** — a hire from a candidate gets its link and all six reviews (forms, owner, due dates), a second run creates nothing, an overdue review reminds its owner, attendance and retention are filled by the system, outsiders and the new employee are refused, a submitted review is locked and corrected beside it; **AC 12** — a seeded month (80% positions = half points, a management delay taken off, a pass/fail filing with proof, a KPI with no data) is stored once, recalculated from stored inputs and from the source records with no difference, and every record id in it exists; an upheld dispute and a confirmed flag each add a revision and leave the old one; the person scored can't decide either; snapshots, versions, disputes, flags, filings and grievances refuse edits and deletes.
+- **Rollback**: `docs/hr-ops/migrations/phase-5.down.sql` (drops the Phase 5 triggers, functions, tables and types; skips queued Phase 5 messages; removes the switches and settings; guards version back to 5).
+- Acceptance criteria for Phase 5: AC 11, 12 — implemented and covered by the integration test; **verified only once CI runs it**.
+
 ## Phase 4 — built and review-fixed (21 Dec 2026), pending CI
 
 Branch `hr-ops/phase-4-recruitment` (stacked on Phase 3). Not merged, not deployed; not to be merged without the owner. Decisions D48–D67, review fixes D68–D79; owner questions 20–30.
@@ -109,9 +123,9 @@ Two independent reviews of commit 7b2e431d; every finding fixed in the working t
 
 ## Next
 
-1. Commit the review fixes, push and open a draft PR stacked on the Phase 3 PR; read CI (the integration tests run only there).
-2. Owner questions in ROADMAP — new: 20–30. None block Phase 5.
-3. Phase 5 (quality of hire, scoring, integrity, spec 6.4, 8, 9; AC 11, 12) on a new branch from `hr-ops/phase-4-recruitment`. It uses the management-clock lost time stored in Phase 4 (D51).
+1. Review Phase 5 independently, commit, push and open a draft PR stacked on the Phase 4 PR (#123); read CI (the integration tests run only there).
+2. Owner questions in ROADMAP — new: 31–36. None block Phase 6.
+3. Phase 6 (dashboards and reports, spec 10, 11; AC 13, 17) on a new branch from `hr-ops/phase-5-scoring`. It can read the Phase 5 snapshots and the record-id facts the scorecard loaders return.
 
 ## How to run the tests
 

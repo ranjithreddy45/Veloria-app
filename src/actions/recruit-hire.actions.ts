@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
 import { createEmployee } from "@/actions/hr-employee.actions";
 import { startOnboarding } from "@/actions/hr-journey.actions";
-import { gateHire, hookHired } from "@/lib/hr-ops/server/recruit-hooks";
+import { gateHire, hookEmployeeFromCandidate, hookHired } from "@/lib/hr-ops/server/recruit-hooks";
 
 // ============================================================
 // Recruitment → HR handoff.
@@ -205,6 +205,8 @@ export async function createEmployeeFromCandidate(
   await startOnboarding(employeeId, joiningDate).catch(() => undefined);
   // HR-ops Phase 4 (switch on): the candidate joined — recorded in the stage history; fills the requisition.
   await hookHired(candidateId, u!.id);
+  // HR-ops Phase 5 (switches on): which recruitment brought them in, and their six review milestones.
+  await hookEmployeeFromCandidate(employeeId, candidateId, u!.id);
 
   revalidatePath(`/recruitment/candidates/${candidateId}`);
   revalidatePath("/people");

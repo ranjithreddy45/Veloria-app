@@ -361,3 +361,139 @@ These items are hidden from that person's queue, and the server refuses them.
 - **Hold and Cancel** — the requisition page shows them to any manager, the raiser included, as the server allows. Approve and decline stay hidden from the raiser.
 - **First offer** — the offer-stage declaration appears once the person has declared for evaluation or an application is at Shortlisted or later, so the first offer can be made (it used to appear only after an offer existed).
 
+
+## Phase 5: quality of hire, scorecard, integrity (21 Dec 2026)
+
+Spec sections 6.4, 8 and 9. D80–D106 are the gaps in the spec and the defaults built; D107–D115 are how stage 2 wired them. Owner questions 31–36 (ROADMAP) ask about the ones that are a judgement call.
+
+### D80. Half points are inclusive
+"Half points within 10 percentage points of target" includes the edge: 75% on an 85% target is half. Lower-is-better limits are inclusive too (at most 5 interviews per offer, at most 6% attrition, exactly 1 payroll correction). Comparisons use the counts, not rounded percentages. Owner question 36.
+
+### D81. A two-part KPI with one part unmeasured
+The measured part carries the whole KPI's points. Points spread to other KPIs only when a whole KPI has no data (spec 8.3). Owner question 36.
+
+### D82. KPIs 10, 12 and 13 have no labelled parts
+KPIs 10 and 12 are one ratio over all their items together. KPI 13 is pass/fail across every report. The half-and-half split applies only to labelled parts (a)/(b).
+
+### D83. Which month a record counts in
+- A deadline counts in the month it falls in after excluded time is added; the deadline moves only as far as that time was needed. Each record counts once.
+- Outcomes (offers decided, joins) count in the month decided.
+- Mid-month, records not yet due are "pending", never missed.
+
+### D84. Which time is taken off the clock
+- Management clock spans, by D69 (`managementLostSpans` in recruitment.ts, tested to agree with `hrAttributableLateMinutes`).
+- Confirmed external dependencies (`HrTaskExclusion`).
+- Approved leave, for HR-owned working deadlines only — not calendar-day hiring deadlines or statutory dates.
+
+Overlaps count once. Every exclusion is listed with its record and who confirmed it.
+
+### D85. KPI 2 (quality of hire)
+Leaving before day 90 is a miss. Still employed with no day-90 review yet is left out and listed (KPI 10 counts the missing review). Fewer than 3 hires reaching day 90 in the month → this month plus the two before.
+
+### D86. KPI 3b with no offers
+Not measured (interviews per offer is undefined); part (a) carries KPI 3.
+
+### D87. KPI 4
+4a: offers decided in the month, accepted vs declined, the first decision per application; undecided offers wait. 4b: acceptances resolved in the month, joined vs failed to join.
+
+### D88. KPI 1 counts requisitions
+One per requisition, met when its positions joined (`joinedAt`, D57). Owner question 31: count heads instead?
+
+### D89. KPI 6 (statutory)
+A notice or penalty received in the month fails the KPI. A filing counts as filed only with proof (the database refuses otherwise). No time is excluded. Measured when a filing fell due or a notice arrived.
+
+### D90. KPI 7b (payroll corrections)
+Measured only in a month with a payroll run. Corrections are rows (`HrPayrollCorrection`, no amounts) so each one opens.
+
+### D91. KPI 9 (KRA closure)
+Employees active for the whole KRA month in the companies covered. Done = a submitted `KraScorecard` (sales roles) or an `HrKraDocument` for that month, whichever came first. Due the 5th at 19:00 IST. Owner question 32: does an uploaded document count as "scored"?
+
+### D92. KPI 11 (attrition)
+Resignations ÷ the average of opening and closing headcount × 100. An exit with no recorded type counts as voluntary until HR records it, so leaving it blank never helps. Exit interviews are required for resignations only.
+
+### D93. KPI 12 (grievances)
+POSH complaints are never loaded, counted or mentioned, not even as a count. 7 working days. A disciplinary action is "documented" when its outcome note exists.
+
+### D94. KPI 13 (reports)
+From the checklist items `s-hiring-tracker` and `s-monthly-report`. Done late, missed, or open past due fails. A week with no item due has nothing to count.
+
+### D95. Whose scorecard
+Each HR Head grant holder with an employee record, over the companies their grant covers, with a per-company breakdown. HR Executives are not scored. Owner question 33.
+
+### D96. Rounding
+The score has one decimal; the rating is taken from the rounded score (what you see is what is rated).
+
+### D97. Shadow months
+Every month is shadow (calculated, shown, no rating; management sees what the rating would be) until management sets `scorecard.firstLivePeriod`. That makes the shadow period at least one month and never ends it automatically. Owner question 35.
+
+### D98. Minimum sample
+1 record per part by default, set per part in the scorecard version. KPI 2 keeps its own 3-hire rule.
+
+### D99. Integrity and disputes in the score
+Only CONFIRMED flags change anything: a met record named in one counts as not met. An UPHELD dispute takes the record out. Either makes a new snapshot revision; the old one stays.
+
+### D100. Integrity detectors
+- Bulk updates: only finished bursts, keyed by their first event; system jobs ignored.
+- Extensions: approved ones; a new flag at each further one (HIGH from 3).
+- Reopens: moves to REOPENED.
+- Stalled recruitment: running requisitions only, keyed by the last activity.
+- End-of-day mismatches and refused changes: scanned the next day, grouped per report or per person per day. A refused change to a time the server stamps is HIGH; a single ordinary refusal is LOW.
+- Undeclared links: an undismissed hard match where the person declared no relationship or acted without declaring (HIGH if they acted).
+
+### D101. Who sees a flag
+Management and the CEO review. The person concerned sees flags about them and adds one explanation, but never reviews their own (server and database). Auditors read only. Wording is neutral; a unit test rejects judgement words.
+
+### D102. Review milestones
+Days 7, 15, 30, 60, 90, 180 after joining, due 23:59 IST (as D50). No reporting manager → management. Milestones already past when reviews were first switched on are skipped (`reviews.startedAt`). Nothing is scheduled after an exit. The new employee's own feedback at days 30 and 90. Probation choices (confirm, extend, do not confirm) only from day 90.
+
+### D103. KPI 10 "documented"
+A review due in the month counts if submitted by the end of that month. The review is the manager's to write and HR's to make happen.
+
+### D104. "CRM compliance" (spec 8.2)
+The share of the person's open HR tasks and running requisitions touched within 3 working days.
+
+### D105. The KRA engine is not reused
+`src/lib/kra/scoring.ts` has a payout; the HR scorecard must not (spec 0.3, D14).
+
+### D106. Hire → employee link
+`HrHireLink` (one per employee, append-only), written when an employee is created from a candidate and backfilled each sweep from the ATS's existing "recruitment candidate <id>" note. Email or name matching is never used for KPIs.
+
+### D107. One snapshot row per person, month and revision
+The per-company results are stored in the row's `breakdown`, not as rows of their own. A snapshot keeps its exact inputs (`inputs`: the facts, the confirmed flags and upheld disputes applied, the shadow flag, the companies and the `asOf` moment), its result, the breakdown and the discipline indicators. Unique on (person, month, revision); append-only.
+
+### D108. The monthly job, the live month and the AC 12 check
+- On the snapshot day (default 3rd, 06:00 IST, `scorecard.snapshotDay`) the tick stores last month's revision 1 for each person. A second run creates nothing (unique key).
+- The running month is scored live on the page and never stored.
+- "Recalculate and compare" scores the snapshot again two ways: from its stored inputs (must always match) and from the source records reloaded as of the same moment (matches unless a record changed since). Both are shown.
+- A revision is built from the latest revision's stored facts with the disputes and confirmed flags as they are now; the scorecard version stays the one it was scored with.
+
+### D109. KPI 7a reads the checklist
+Payroll inputs are the checklist item `s-payroll-inputs` (spec 13 makes payroll items checklist tasks). No separate submission table.
+
+### D110. Record ids for expected records
+A fact with no row of its own (a joiner's file, a KRA due, a headcount entry, a missing report) has the id `<rowId>@<what>`, typed as the row it hangs on (usually Employee). It stays unique across KPIs, so a dispute names exactly one record, and still opens its row.
+
+### D111. Disputes and explanations
+Only the person scored raises them, against a snapshot. A dispute names one record the month counted; an explanation names a KPI and is kept beside the score (`NOTED`, no decision). Management other than the person decides a dispute once, with a note (server and database). An upheld dispute carries into every later revision of that month.
+
+### D112. The records HR keeps by hand
+- Statutory filings: due date fixed; marked filed once, with proof; then locked. Notices and penalties: append-only.
+- Payroll corrections: the payroll permission (`hr:payroll`), or the HR head or management.
+- Grievances: CEO, management and the HR head. POSH: the Internal Committee only; listed to nobody else and never read by the scorecard. Raised at the database's time, due 7 working days later on the default HR calendar; what was raised never changes; closed once with an outcome. The audit trail records the type, never the text.
+- Exit type: recorded once; management may correct it once, with a note.
+- Probation: end date, then one decision recorded by management or the HR head. The scorecard never makes it.
+
+### D113. Messages
+Through the outbox, title and link only — never a score or rating.
+- Scorecard ready: the person and management.
+- Reviews: the owner when due (management when none), escalated per the approval rules; the new employee asked for feedback at days 30 and 90.
+- Integrity: HIGH flags to management at once, the rest in the daily digest; the person concerned told a record needs review.
+- Disputes: management when raised, the person when decided.
+
+Reminders stop once a review is submitted, a flag reviewed or a dispute decided.
+
+### D114. Settings are versioned and audited
+Points, targets, half limits, samples and rating bands are a new `HrScorecardVersion` from a chosen month; versions are never edited. The first live month, snapshot day, indicator levels, integrity thresholds and the quality-of-hire sample are setting rows whose version increments on each change, each change audited with a reason.
+
+### D115. Switches
+`hire_reviews`, `scorecard` and `integrity`, off by default. The hire link is written when any of recruitment, reviews or scorecard is on; reviews are scheduled only with `hire_reviews`. A confirmed flag revises scorecards only while `scorecard` is on.

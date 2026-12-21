@@ -185,32 +185,57 @@ Settings (`HrOpsSetting`): `recruitment.inactivityDays` (3 working days), `recru
 
 ## Phase 5: quality of hire, scoring, integrity
 
+Built 21 Dec 2026 (branch `hr-ops/phase-5-scoring`). Down SQL: [migrations/phase-5.down.sql](migrations/phase-5.down.sql). Fourteen new tables and three enums; no column or unique key added to an existing table. Employee, company, candidate, requisition and payroll-run ids are plain strings (no foreign keys into existing tables); only the scorecard and review children have foreign keys to their parents (`Restrict`).
+
 ```mermaid
 erDiagram
-  Employee ||--o{ HrHireReview : "milestones 7..180"
-  Employee ||--o{ HrNewHireFeedback : gives
-  Employee ||--o| HrEmployeeProbation : probation
-  EmployeeJourney ||--o| HrExitDetail : "exit type"
-  HrScorecardVersion ||--o{ HrScorecardResult : "scored with"
-  HrScorecardResult ||--o{ HrScoreDispute : disputes
-  LegalEntity ||--o{ HrStatutoryFiling : files
-  LegalEntity ||--o{ HrPayrollInputSubmission : submits
-  Employee ||--o{ HrGrievance : raises
+  HrScorecardVersion ||--o{ HrScorecardSnapshot : "scored with"
+  HrScorecardSnapshot ||--o{ HrScoreDispute : "disputes and explanations"
+  HrHireReview ||--o{ HrHireReviewAppendix : "corrections (append-only)"
+  Employee ||..o{ HrHireReview : "milestones 7..180"
+  Employee ||..o| HrHireLink : "hired from"
+  Employee ||..o{ HrNewHireFeedback : gives
+  Employee ||..o| HrEmployeeProbation : probation
+  EmployeeJourney ||..o| HrExitDetail : "exit type"
+  LegalEntity ||..o{ HrStatutoryFiling : files
+  LegalEntity ||..o{ HrStatutoryNotice : receives
+  PayrollRun ||..o{ HrPayrollCorrection : "corrected after"
+  LegalEntity ||..o{ HrGrievance : records
 ```
 
 | Table | Key fields |
 |---|---|
-| `HrHireReview` | employeeId, milestoneDay (7/15/30/60/90/180), dueAt, ownerEmployeeId (reporting manager), ratings Json, outcome?, submittedAt; unique (employeeId, milestoneDay) |
-| `HrNewHireFeedback` | employeeId, milestoneDay, onboardingQuality, managementSupport, roleClarity |
-| `HrScorecardVersion` | version, definition Json (13 KPIs, points, targets, formulas, gap defaults), effectiveFrom, createdById |
-| `HrScorecardResult` | versionId, employeeId, period, legalEntityId?, kpis Json (value, points, records behind it, exclusions), total, rating, measuredPoints, shadow (bool) |
-| `HrScoreDispute` | resultId, kpiKey, recordRef, reason, status, outcome |
-| `HrIntegrityFlag` | kind, evidence Json, subjectEmployeeId?, status (OPEN/EXPLAINED/CORRECTED/CONFIRMED), reviewerId, outcomeNote |
-| `HrStatutoryFiling` (minimum) | legalEntityId, kind (PF/ESI/PT/LWF/SE), period, dueDate, filedAt?, proof (storage ref), noticeReceived? |
-| `HrPayrollInputSubmission` (minimum) | legalEntityId, period, cutoffAt, submittedAt, correctionsAfterRun Int |
-| `HrGrievance` (minimum) | legalEntityId, raisedByEmployeeId, aboutEmployeeId?, type (GENERAL/DISCIPLINE/POSH), status, raisedAt, closedAt?, restricted (POSH → committee only). Disciplinary actions (KPI 12) are `type = DISCIPLINE` rows with a documented outcome |
-| `HrEmployeeProbation` (side table, not a column on `Employee`) | employeeId (unique), probationEndDate, confirmedAt?, outcome? — drives probation review and confirmation (DECISIONS D23) |
-| `HrExitDetail` (side table, not a column on `EmployeeJourney`) | journeyId (unique), exitType VOLUNTARY / INVOLUNTARY — for attrition |
+| `HrScorecardVersion` | version (**unique**), definition Json (13 KPIs: points, targets, half limits, parts, samples, rating bands, minimum measurable points), effectiveFrom (`YYYY-MM`), note, createdById — append-only; v1 = the spec defaults, created on first use by `SYSTEM` |
+| `HrScorecardSnapshot` | versionId, subjectEmployeeId, subjectUserId?, legalEntityId (the first company covered), periodKey, revision, supersedesId?, revisionReason?, asOf, inputs Json (the facts with record ids, confirmed flags and upheld disputes applied, companies, shadow), result Json (the full `ScorecardResult`), breakdown Json (per company), indicators Json (discipline indicators, no points), status, score?, rating?, shadow, measuredPoints, earnedPoints, createdById? (null = the monthly job); **unique (subjectEmployeeId, periodKey, revision)** — append-only |
+| `HrScoreDispute` | snapshotId, kind (DISPUTE / EXPLANATION), kpiKey, recordType?, recordId?, reason, status (OPEN, UPHELD, REJECTED; NOTED for explanations), raisedById, raisedAt, decidedById?, decidedAt (DB-set), decisionNote?, resultSnapshotId? (the revision an upheld dispute made) |
+| `HrIntegrityFlag` | dedupeKey (**unique**), kind, severity (HIGH / LOW), subjectUserId?, subjectEmployeeId?, legalEntityId?, title, detail, evidence Json, recordIds String[], status (OPEN, EXPLAINED, CORRECTED, CONFIRMED), raisedAt, subjectNote? + subjectNoteAt (the person's one explanation), reviewedById?, reviewedAt (DB-set), outcomeNote? |
+| `HrHireReview` | employeeId, legalEntityId, milestoneDay (7/15/30/60/90/180), dueAt, ownerEmployeeId? (reporting manager; null = management), form (SHORT / FULL), answers Json?, system Json? (attendance and retention, filled by the server), overall?, probationOutcome?, submittedById?, submittedAt (DB-set); **unique (employeeId, milestoneDay)** |
+| `HrHireReviewAppendix` | reviewId, note, actorId, createdAt — corrections to a submitted review; append-only |
+| `HrNewHireFeedback` | employeeId, legalEntityId, milestoneDay (30 / 90), onboardingQuality, managementSupport, roleClarity (1–5), comment?, createdById; **unique (employeeId, milestoneDay)** — append-only |
+| `HrHireLink` | employeeId (**unique**), candidateId, applicationId?, requisitionId?, offerId?, recruiterUserId?, source?, role?, createdById? — append-only |
+| `HrEmployeeProbation` | employeeId (**unique**), legalEntityId, probationEndDate, outcome? (CONFIRMED / EXTENDED / NOT_CONFIRMED), note?, decidedById?, decidedAt (DB-set), createdById |
+| `HrExitDetail` | journeyId (**unique**), employeeId, legalEntityId, exitType (VOLUNTARY / INVOLUNTARY), recordedById, correctedById?, correctedAt (DB-set), correctionNote? |
+| `HrStatutoryFiling` | legalEntityId, kind (PF, ESI, PT, LWF, SE), periodKey, dueDate, filedAt (DB-set), filedById?, proofName?, proofMime?, proofData? (base64, up to 3 MB), note?, createdById; **unique (legalEntityId, kind, periodKey)** |
+| `HrStatutoryNotice` | legalEntityId, filingId?, kind (NOTICE / PENALTY), receivedAt, detail, recordedById — append-only |
+| `HrPayrollCorrection` | legalEntityId, payrollRunId, employeeId?, reason, recordedById — no amounts; append-only |
+| `HrGrievance` | legalEntityId, type (GENERAL, DISCIPLINE, POSH), raisedByEmployeeId?, aboutEmployeeId?, summary, raisedAt (DB-set), dueAt (7 working days), closedAt?, closedById?, outcomeNote? — disciplinary actions (KPI 12) are DISCIPLINE rows; POSH rows are visible to Internal Committee grant holders only and never read by the scorecard |
+
+Enums: `HrScoreDisputeStatus` · `HrIntegrityFlagStatus` · `HrGrievanceType`.
+
+Settings (`HrOpsSetting`): `scorecard.firstLivePeriod` (null = every month is shadow), `scorecard.snapshotDay` (3), `scorecard.indicators`, `integrity.thresholds`, `qoh.minSample` (3), `qoh.feedbackMilestones` ([30, 90]), `reviews.startedAt` (set once, when reviews are first scheduled), `integrity.dailyScannedDay` (the daily scan's marker). Switches (`HrOpsFlag`): `hire_reviews`, `scorecard`, `integrity`.
+
+Expected records with no row of their own carry the id `<rowId>@<what>` (for example an employee's KRA due, `…@kra:2026-12`), typed as the row they hang on (DECISIONS D110).
+
+**Write protection** (`db-guards.ts`, guards version 6; DECISIONS D99–D112):
+- `HrScorecardVersion`, `HrScorecardSnapshot`, `HrHireReviewAppendix`, `HrNewHireFeedback`, `HrHireLink`, `HrStatutoryNotice`, `HrPayrollCorrection` — append-only.
+- `HrScoreDispute` — inserted OPEN (NOTED for an explanation); what was raised never changes; decided once, OPEN → UPHELD or REJECTED, with a note, by someone who is neither the raiser nor the person scored (DB time); `resultSnapshotId` set once, only when upheld.
+- `HrIntegrityFlag` — inserted OPEN with no note or review; what was found never changes; the person's note written once; reviewed once, from OPEN, by someone other than the person concerned, with an outcome note (DB time).
+- `HrHireReview` — inserted unanswered; employee, milestone, due date and form fixed; submitted once, with answers and the submitter (DB time); then locked — corrections go to the appendix.
+- `HrEmployeeProbation` — the end date may move until the decision; decided once, with the decider (DB time).
+- `HrExitDetail` — the type corrected at most once, with who and a note.
+- `HrStatutoryFiling` — inserted without proof; filed once, only with proof and the filer (DB time); then locked.
+- `HrGrievance` — raised at the DB's time; what was raised never changes; closed once, with who and an outcome.
+- No delete on any of them; all fourteen tables reject TRUNCATE.
 
 ## Phase 6: dashboards and reports
 
