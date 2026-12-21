@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import {
   CalendarDays,
   CalendarPlus,
+  Trophy,
   Loader2,
   SlidersHorizontal,
   Users,
@@ -151,6 +152,8 @@ export function LeadsFilterBar({
   const occasion = sp.get("occasion") ?? ANY_OCCASION;
   const createdFrom = sp.get("createdFrom") ?? "";
   const createdTo = sp.get("createdTo") ?? "";
+  const wonFrom = sp.get("wonFrom") ?? "";
+  const wonTo = sp.get("wonTo") ?? "";
 
   const activeCount = PANEL_KEYS.filter((k) => !!sp.get(k)).length + (coldFirst ? 1 : 0);
   // "Clear filters" also clears the search and the quick filter, and any
@@ -373,6 +376,16 @@ export function LeadsFilterBar({
         to={createdTo}
         onFrom={(v) => push({ createdFrom: v || null })}
         onTo={(v) => push({ createdTo: v || null })}
+      />
+
+      {/* Won period: the day the lead was won, whenever it came in */}
+      <DateRangeField
+        icon={<Trophy className="size-4 shrink-0 text-muted-foreground" />}
+        label="Won"
+        from={wonFrom}
+        to={wonTo}
+        onFrom={(v) => push({ wonFrom: v || null })}
+        onTo={(v) => push({ wonTo: v || null })}
       />
     </>
   );

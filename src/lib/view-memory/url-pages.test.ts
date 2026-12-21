@@ -22,11 +22,11 @@ describe("address-bar filter pages", () => {
   it("has Leads, with the keys its filter bar clears", () => {
     const leads = urlFilterPage("/leads");
     expect(leads).toBeDefined();
-    for (const key of ["status", "venue", "area", "quality", "eventFrom", "eventTo", "createdFrom", "createdTo", "channel", "occasion", "sort", "due"]) {
+    for (const key of ["status", "venue", "area", "quality", "eventFrom", "eventTo", "createdFrom", "createdTo", "wonFrom", "wonTo", "channel", "occasion", "sort", "due"]) {
       expect(allFilterKeys(leads!), key).toContain(key);
     }
     // "Created today" must not silently become "created yesterday".
-    expect(leads!.dayKeys).toEqual(["createdFrom", "createdTo"]);
+    expect(leads!.dayKeys).toEqual(["createdFrom", "createdTo", "wonFrom", "wonTo"]);
   });
 
   it("does not treat a record page or an unlisted page as a list", () => {

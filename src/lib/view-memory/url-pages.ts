@@ -36,7 +36,7 @@ export const URL_FILTER_PAGES: readonly UrlFilterPage[] = [
       "scope", "team", "status", "venue", "area", "quality", "channel", "occasion", "sort", "due", "eventFrom", "eventTo",
       "q", "show", "source", "owner", "campaign", "click", "rows", "layout", "by",
     ],
-    dayKeys: ["createdFrom", "createdTo"],
+    dayKeys: ["createdFrom", "createdTo", "wonFrom", "wonTo"],
   },
   { path: "/contacts", keys: ["status", "venue", "source", "repeat"], dayKeys: ["from", "to"] },
   { path: "/calendar", keys: ["view"], dayKeys: ["month", "year"] },
