@@ -1,14 +1,14 @@
 # HR accountability module: completion report (DRAFT)
 
-> **Draft.** Finish it after Phase 6 (dashboards and reports) and its review, and after the Phase 5 PR's CI run. Then copy it to `docs/hr-ops/COMPLETION_REPORT.md` (spec §15).
+> **Draft.** Finish it after Phase 6's independent review, and after the Phase 5 and Phase 6 PRs' CI runs. Then copy it to `docs/hr-ops/COMPLETION_REPORT.md` (spec §15).
 >
-> Sections marked **[to complete]** depend on that work. Written 21 Dec 2026 against `hr-ops/phase-5-scoring` @ `9e9549a1` (pre-review).
+> Sections marked **[to complete]** depend on that work. Written 21 Dec 2026 against `hr-ops/phase-5-scoring` @ `9e9549a1` (pre-review); Phase 6 sections added the same day from `hr-ops/phase-6-dashboards` (working tree).
 
 ## 0. Summary
 
-- **Phases built.** Phases 0–5 of the HR accountability module are built on stacked feature branches. Phase 6 is in design.
+- **Phases built.** Phases 0–6 of the HR accountability module are built on stacked feature branches. Phase 6 awaits its independent review.
 - **Live status.** Nothing is merged or deployed. Every module sits behind a switch that is off by default, and email stays in sandbox until the owner turns it on.
-- **Proven so far.** The database integration tests for Phases 1–4 pass in CI. Phase 5 awaits its PR.
+- **Proven so far.** The database integration tests for Phases 1–4 pass in CI. Phases 5 and 6 await CI.
 - **Before go-live:**
   - fix the grievance visibility finding (S-1);
   - answer the 36 owner questions (§10);
@@ -25,7 +25,7 @@
 | 3 | Checklists, end-of-day report, recurring tasks | `hr-ops/phase-3-checklists` | [#121](https://github.com/ranjithreddy45/Veloria-app/pull/121) | CI integration green |
 | 4 | Recruitment accountability (requisitions, band deadlines, management clocks, fair hiring) | `hr-ops/phase-4-recruitment` | [#123](https://github.com/ranjithreddy45/Veloria-app/pull/123) | Reviewed (19 fixes); CI integration green |
 | 5 | Quality of hire, HR scorecard, integrity flags, HR records | `hr-ops/phase-5-scoring` | to open | Under independent review; CI pending |
-| 6 | Dashboards and reports | — | to open | Design (PHASE6_DESIGN.md); stage-1 code in working tree |
+| 6 | Dashboards and reports | `hr-ops/phase-6-dashboards` | to open | Built; awaiting independent review and CI |
 | 7 | Release readiness | — | — | This folder (`docs/hr-ops/release/`) |
 
 ## 1. Features implemented
@@ -67,11 +67,16 @@ All behind the `HrOpsFlag` switches; a missing row means off.
 - Integrity flags (`/hr-ops/integrity`).
 - HR records for KPI facts: statutory filings and notices, payroll corrections, exits, probation, grievances and POSH (`/hr-ops/records`).
 
-**Phase 6** (switches `dashboards`, `reports`, planned): **[to complete]**.
+**Phase 6** (switches `dashboards`, `reports`; DECISIONS D136–D172)
+- One metric registry of 42 figures; every number carries the ids of the records it counted and opens exactly them (`/hr-ops/metrics`, AC 17).
+- The HR dashboard (`/hr-ops`), the recruitment dashboard (`/hr-ops/recruitment/dashboard`), Management attention (`/hr-ops/attention`: 13 rules, ranked by impact then age, each with its rule, responsible person, latest explanation and a recommendation), My HR view (`/hr-ops/me`) and team views (`/hr-ops/people/[employeeId]`). Filters for period, company, department, person and priority; saved views.
+- The eleven reports (`/hr-ops/reports`, `/hr-ops/reports/[key]`) with previous-period comparison, CSV that Excel opens, print, a run history, and schedules that deliver a title and a link; each run is checked against its records before it is sent (AC 13).
+- Recruitment costs for cost per hire (`/hr-ops/recruitment/costs`), append-only with reversals.
+- Tables `HrReportSchedule`, `HrReportRun`, `HrRecruitmentCost`, `HrSavedView`; guards version 9 (after the review fixes, D173–D188).
 
 ## 2. Features tested
 
-- **Unit tests**: 12 committed unit-test files under `src/lib/hr-ops/` (plus 2 uncommitted Phase 6 files). The full unit suite passed at Phase 4: 4467 passed, 1 pre-existing failure.
+- **Unit tests**: unit-test files under `src/lib/hr-ops/`, including Phase 6's `dashboards.test.ts`, `reports.test.ts` and `dashboard-query.test.ts`. The full unit suite on the Phase 6 working tree: 4722 passed, 1 pre-existing failure (`stranded-leads`).
 - **Integration tests** against a real Postgres database:
   - `src/lib/hr-ops/db-guards.integration.test.ts`
   - `src/actions/hr-ops-task.integration.test.ts`
@@ -79,6 +84,7 @@ All behind the `HrOpsFlag` switches; a missing row means off.
   - `src/lib/hr-ops/checklists.integration.test.ts`
   - `src/lib/hr-ops/recruitment.integration.test.ts`
   - `src/lib/hr-ops/scorecard.integration.test.ts`
+  - `src/lib/hr-ops/dashboards.integration.test.ts`
 - **E2E**: no HR-ops end-to-end tests yet. **[to complete]**
 - **Details**: ACCEPTANCE_MATRIX.md.
 
@@ -94,7 +100,7 @@ Summary of ACCEPTANCE_MATRIX.md (exact test names there):
 | 7 | Phases 1–4 proven in CI; Phase 5 tables awaiting CI | runs above + 50844014855 |
 | 9, 10 | Proven in CI | #123, run 50844014855 |
 | 11, 12 | Awaiting CI | Phase 5 PR |
-| 13, 17 | Pending Phase 6 | — |
+| 13, 17 | Built; awaiting CI | `dashboards.integration.test.ts` and unit `reports.test.ts` / `dashboards.test.ts` (Phase 6 PR) |
 | 14 | Partly proven (tasks in CI); open findings S-1, S-2, S-7 | SECURITY_REVIEW.md |
 | 18 | No new failures through Phase 4 (unit and integration); e2e comparison still to do | ACCEPTANCE_MATRIX §AC 18 |
 
@@ -116,10 +122,11 @@ Summary of ACCEPTANCE_MATRIX.md (exact test names there):
 - **S-5.** CRM permissions widen recruitment access.
 - **S-6.** The tick doesn't install new guards.
 - **S-7.** Department heads can't raise requisitions.
+- **S-8.** POSH committee members who are not management don't see POSH items in the attention panel (they follow them on the records page).
 
 **Not built**
 - No WhatsApp or push for HR-ops (Q3).
-- No exports or dashboards until Phase 6.
+- No .xlsx or server-made PDF: Excel opens the CSV, and PDF is the browser's print (D153, question 42).
 - No HR-ops e2e tests.
 
 **Navigation**
@@ -153,7 +160,7 @@ Summary of ACCEPTANCE_MATRIX.md (exact test names there):
 
 **Prerequisites in order:**
 1. Phase 5 review fixes and CI green.
-2. Phase 6 built, reviewed, CI green.
+2. Phase 6 reviewed and CI green (built).
 3. S-1 fixed (S-2 and S-7 recommended).
 4. Migration rehearsal (MIGRATION_REHEARSAL.md) passes the go/no-go.
 5. Owner answers §10, or accepts the defaults.
@@ -177,7 +184,7 @@ Summary of ACCEPTANCE_MATRIX.md (exact test names there):
 
 **Never** deploy a schema without HR-ops models while HR-ops tables still hold rows.
 
-**Phase 6:** a down script is still to be written. **[to complete]**
+**Phase 6:** `phase-6.down.sql` drops the four Phase 6 tables, their guards, the two switches and two settings, and skips queued report messages. Switching `dashboards` and `reports` off is enough to stop it without dropping anything.
 
 ## 9. Risks
 
@@ -232,12 +239,22 @@ Summary of ACCEPTANCE_MATRIX.md (exact test names there):
 | 35 | First live (rated) month | None; every month is shadow until set |
 | 36 | Inclusive half-point edges; a measured part carries a two-part KPI | Inclusive; yes |
 
-**[to complete]**: Phase 6 questions, if any.
+Questions 37–40 (Phase 5 review) are in ROADMAP. Phase 6:
+
+| # | Question | Built default |
+|---|---|---|
+| 41 | HR Head and the attention panel; other HR staff's scorecards | No to both |
+| 42 | CSV or real .xlsx | CSV (UTF-8 with BOM) |
+| 43 | Which recruitment costs, who records them | Agency, job board, referral bonus, assessment, advertising, other; Management and HR Head record |
+| 44 | Default report schedules | Five on (daily ×2, weekly ×2, monthly HR management); six monthly off |
+| 45 | Attention thresholds | As in D149 |
+| 46 | Department heads receive the manpower report | No (they can open it) |
+| 47 | Scheduled reports by email, and outside the company domain | In the app only; email per schedule, logged outside production |
 
 ## 11. Recommended improvements
 
 1. **Fix S-1.** Exclude the person concerned from grievance read and close. Add a guard and an integration test.
-2. **View and export logging (S-2).** Do this before Phase 6 exports.
+2. **View and export logging (S-2).** Done (D129); Phase 6 views, drill-downs and CSV downloads use it (D171).
 3. **Guards in the tick (S-6).** Call `ensureHrOpsGuards` at the start of `runHrOpsTick`.
 4. **Department heads by department (S-7)** for requisitions.
 5. **Filing proof.** Byte check and a gated viewer (S-4).

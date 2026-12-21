@@ -1,6 +1,6 @@
 # HR-ops operations runbook
 
-Status: draft for Phase 7, written 21 Dec 2026 against branch `hr-ops/phase-5-scoring` (guards version 6). Phase 6 (dashboards, reports) is not built; its parts are marked **Phase 6**.
+Status: draft for Phase 7, written 21 Dec 2026 against branch `hr-ops/phase-5-scoring` (guards version 6), updated the same day for Phase 6 (`hr-ops/phase-6-dashboards`: dashboards, reports and their scheduled runs), and on 22 Dec 2026 for its review fixes (guards version 9).
 
 ## 0. Production facts and who decides
 
@@ -14,7 +14,7 @@ Status: draft for Phase 7, written 21 Dec 2026 against branch `hr-ops/phase-5-sc
 ## 1. How the module runs
 
 ### 1.1 Screens and access
-- Every screen is under `/hr-ops/*` and loads data only through server actions in `src/actions/hr-ops-*.actions.ts`. There are no HR-ops API routes and no exports yet (exports: **Phase 6**).
+- Every screen is under `/hr-ops/*` and loads data only through server actions in `src/actions/hr-ops-*.actions.ts`. The only HR-ops API routes are the two CSV downloads (`/api/hr-ops/reports/<key>/csv`, `/api/hr-ops/metrics/csv`), which call the same actions as the pages.
 - Each action starts by checking sign-in and its module switch (`start()` in each actions file), then asks `src/lib/hr-ops/access.ts`. The viewer is built per request from `HrOpsRoleGrant` rows and the org chart (`src/lib/hr-ops/server/context.ts:buildContext`).
 - The menu ("HR accountability" under People, `src/config/navigation.ts`) shows to holders of the CRM permission `hr:read`. That is visibility only (DECISIONS D27). Staff without `hr:read` reach their items from notification links and My Work.
 
@@ -37,6 +37,7 @@ Status: draft for Phase 7, written 21 Dec 2026 against branch `hr-ops/phase-5-sc
 | `hire-reviews` | `hire_reviews` | Hire links, six review milestones, reminders, feedback asks (`server/hire-reviews.ts`) |
 | `scorecard` | `scorecard` | Last month's snapshot, from `scorecard.snapshotDay` (default the 3rd, 06:00 IST) (`server/scorecard-jobs.ts`) |
 | `integrity` | `integrity` | Five-minute and daily scans (`server/integrity-scan.ts`) |
+| `reports` | `reports` | Scheduled reports (`server/report-jobs.ts:runReportSchedules`): seeds the default schedules once if there are none; for each active schedule whose last run time is at most 24 hours ago and not yet stored, builds the report for the schedule's company (the period counted from the scheduled day; a past period as of its end), stores one `HrReportRun` (unique per schedule and period), and queues one in-app (and, if chosen, email) message per recipient — title and link only. A stored run is announced again on later ticks; the outbox key makes that a no-op once queued. A run that does not reconcile is stored as `FAILED`, sends nothing, and alerts admins once ("HR reports: … did not match its records"). A report that can't be built is not stored and is retried next tick; admins are alerted once ("… could not be built"). A run with nobody to send to alerts admins once ("… has nobody to send to") |
 | `enqueue`, `drain` | any | Queue the step messages, then send what is due from the outbox |
 
 - If any step fails, the tick throws `HR-ops tick: <step>: <error>; …`. The fast route then reports `results.hrOps = "error: …"` and answers HTTP 500.
@@ -57,7 +58,7 @@ Status: draft for Phase 7, written 21 Dec 2026 against branch `hr-ops/phase-5-sc
 
 ### 1.4 Database guards (install themselves)
 - `src/lib/hr-ops/db-guards.ts` holds the Postgres triggers (append-only history, times stamped by the database, decided-once rules, no delete or truncate).
-- `GUARDS_VERSION` is 7 for Phase 5 after its review fixes (Phase 1 = 2, Phase 2 = 3, Phase 3 = 4, Phase 4 = 5, Phase 5 first build = 6; Phase 6 takes the next number). The installed version is stored in `HrOpsSetting` key `db.guardsVersion`.
+- `GUARDS_VERSION` is 9 for Phase 6 after its review fixes (Phase 1 = 2, Phase 2 = 3, Phase 3 = 4, Phase 4 = 5, Phase 5 first build = 6, Phase 5 after its review fixes = 7, Phase 6 first build = 8). The installed version is stored in `HrOpsSetting` key `db.guardsVersion`.
 - Ways they get installed:
   - `prisma/bootstrap.ts` always reinstalls them;
   - `ensureHrOpsGuards()` installs them once per server process, before HR-ops work, when the stored version is older. It holds Postgres advisory lock `726100001`, so the 4 pm2 workers can't collide, and has a 30-second timeout.
@@ -80,7 +81,8 @@ Switches are rows in `HrOpsFlag`; a missing row means off. They are changed on `
 | `hire_reviews` | Reviews at days 7/15/30/60/90/180 and the new employee's feedback | — |
 | `scorecard` | The 13-KPI scorecard, disputes, and `/hr-ops/records` | `/hr-ops/scorecard/settings` |
 | `integrity` | Integrity flags | `/hr-ops/integrity` |
-| `dashboards`, `reports` | **Phase 6** (planned) | — |
+| `dashboards` | The HR dashboard at `/hr-ops` (otherwise `/hr-ops` opens the task list), the recruitment dashboard, Management attention, My HR view and team views, and the drill-down behind every number | Thresholds on `/hr-ops/attention` → "The rules and thresholds" (management) |
+| `reports` | The eleven reports, CSV and print, the run history, recruitment costs, and the scheduled runs in the tick | Schedules on `/hr-ops/reports` (management) |
 
 ### 2.1 Before the first switch (after the owner deploys)
 1. **First grant.** A CRM Super Admin may administer HR-ops only while nobody holds an unscoped CEO/Management grant (D29). They grant the owner's CEO grant, and then administer nothing more. Grants are made on `/hr-ops/settings` → Roles; nobody can grant themselves a role after the first.
@@ -101,7 +103,7 @@ Switches are rows in `HrOpsFlag`; a missing row means off. They are changed on `
 6. `hire_reviews`. Milestones already past when it is first switched on are skipped (`reviews.startedAt`).
 7. `scorecard`. Every month stays shadow until management sets `scorecard.firstLivePeriod` (question 35).
 8. `integrity`.
-9. **Phase 6:** `dashboards`, then `reports`.
+9. `dashboards`, then `reports`. Before `reports`: management opens `/hr-ops/reports` once (this seeds the eleven default schedules, five of them on, in the app only) and checks recipients and times (question 44); record recruitment costs on `/hr-ops/recruitment/costs` before relying on cost per hire.
 
 ### 2.3 Switching off
 - **Effect.** The module's screens refuse with "… is switched off" and its tick step stops.
@@ -120,7 +122,7 @@ Switches are rows in `HrOpsFlag`; a missing row means off. They are changed on `
 | Outbox | `/hr-ops/settings` → "Messages (last 7 days)"; SQL below | No `FAILED`; nothing `QUEUED` more than 15 min past due | Any `FAILED`; a backlog |
 | Admin alerts | `reportSystemFailure` ("HR-ops messages") | None | Any |
 | Guard refusals | `HrOpsAuditEvent` `action = 'GUARD_REFUSED'`; `/hr-ops/integrity` | A few, explained | A burst, or a refusal of a normal action (section 6) |
-| Guard version | `HrOpsSetting` `db.guardsVersion` | Equals `GUARDS_VERSION` of the deployed code (6 now) | Lower after a deploy |
+| Guard version | `HrOpsSetting` `db.guardsVersion` | Equals `GUARDS_VERSION` of the deployed code (9 with Phase 6) | Lower after a deploy |
 
 Read-only queries (production, with the owner's approval):
 
@@ -144,6 +146,15 @@ WHERE action = 'GUARD_REFUSED' AND "createdAt" > now() - interval '7 days' ORDER
 -- Guard version and switches
 SELECT key, value FROM "HrOpsSetting" WHERE key = 'db.guardsVersion';
 SELECT key, enabled, "updatedAt" FROM "HrOpsFlag" ORDER BY key;
+
+-- Report runs, last 7 days (FAILED = did not reconcile; nothing was sent)
+SELECT "reportKey", "rangeKey", status, cardinality("recipientUserIds") AS recipients, "createdAt"
+FROM "HrReportRun" WHERE "createdAt" > now() - interval '7 days' ORDER BY "createdAt" DESC;
+
+-- Active schedules and their last run
+SELECT s."reportKey", s.frequency, s.time, s.channels, max(r."runFor") AS last_run
+FROM "HrReportSchedule" s LEFT JOIN "HrReportRun" r ON r."scheduleId" = s.id
+WHERE s.active GROUP BY 1, 2, 3, 4 ORDER BY 1;
 
 -- Fast lane inside the frequent lane
 SELECT "createdAt", status, results->>'fast' AS fast FROM "CronRunLog"
@@ -184,7 +195,7 @@ Escalations ignore personal email preferences (spec 2.4). Only the steps above s
 
 Run the phase's down SQL first (L2), or keep the schema section.
 
-### 5.2 L2 procedure (one phase at a time, newest first: 5 → 4 → 3 → 2 → 1)
+### 5.2 L2 procedure (one phase at a time, newest first: 6 → 5 → 4 → 3 → 2 → 1)
 1. **Switches off.** Turn off the phase's switches (and every later phase's).
 2. **Backup**, with the PG17 client (plain `pg_dump` on the VPS is v10):
    ```bash
@@ -205,6 +216,7 @@ Run the phase's down SQL first (L2), or keep the schema section.
 
 | Phase | File | Drops | Also | Guards version after |
 |---|---|---|---|---|
+| 6 | `phase-6.down.sql` | 4 tables (report schedules, report runs, recruitment costs, saved views), 2 functions, 6 triggers | Queued report messages → `SKIPPED`; switches `dashboards`, `reports` and 2 settings removed. `/hr-ops` opens the task list again | 7 |
 | 5 | `phase-5.down.sql` | 14 tables (scorecard versions/snapshots, disputes, integrity flags, reviews, appendix, feedback, hire links, probation, exit type, filings, notices, payroll corrections, grievances), 3 enums, 7 functions, 28 triggers | Queued Phase 5 messages → `SKIPPED`; switches `hire_reviews`, `scorecard`, `integrity` and 8 settings removed | 5 |
 | 4 | `phase-4.down.sql` | 13 `Rec*` tables, 12 enums, 8 functions, 23 triggers incl. `rec_application_stage_guard` on the ATS's `RecApplication`; 4 nullable ATS columns (`RecCandidate.referralName`, `referredByEmployeeId`, `RecApplication.hrStage`, `RecOffer.selectionReason`) | ATS rows stay; queued `Rec%` messages → `SKIPPED`; switch `recruitment` and 2 settings removed. Remove the hooks from `recruit*.actions.ts` in the deploy | 4 |
 | 3 | `phase-3.down.sql` | 9 tables (checklists, end-of-day, recurring tasks), 3 enums, 2 functions, 10 triggers; `HrTask.recurrenceId` | Generated tasks stay (link dropped); queued EOD messages → `SKIPPED`; switches `checklists`, `eod` and 3 settings removed | 3 |
@@ -248,6 +260,14 @@ If it is a real defect:
 4. The owner deploys. The guards reinstall on their own.
 
 **Do not** `ALTER TABLE … DISABLE TRIGGER` on production. If the owner ever orders it: take a backup, do it in one transaction with the fix, re-enable it before commit, and record it in `HrOpsAuditEvent`. The app's database user owns the tables and technically can do this (owner question 15).
+
+### 6.4 A scheduled report did not reconcile, or did not run
+- **Failed.** An admin alert "HR reports: <report> did not match its records" means the run was stored as `FAILED` with its errors (`HrReportRun.reconcileErrors`) and nothing was sent. Open the report on `/hr-ops/reports/<key>` for the same period: if it reconciles now (a record changed during the run), management can "Save run" to keep a good copy. If it still fails, keep the run as evidence and report it as a defect; the figures on screen should not be relied on until fixed.
+- **Could not be built.** An admin alert "HR reports: <report> could not be built" means the build threw (the error is in the alert and the pm2 log). Nothing was stored, and every tick retries it until it is 24 hours late; the alert is sent once per schedule and period (`HrOpsAuditEvent` action `RUN_ALERT`). If the retries stop failing, the run appears in the history with no further action.
+- **Nobody to send to.** "HR reports: <report> has nobody to send to": the run is stored, but no active user holds the schedule's roles and none is named. Add a recipient on `/hr-ops/reports`; the next period is sent normally.
+- **Missing.** A run more than 24 hours late is skipped, never backfilled (D162). Check the tick ran (section 3) and the schedule is on; management can save a run by hand.
+- **Messages missing for a stored run.** Each tick within the 24 hours queues any missing message of a stored `OK` run again (D173). After that, a manual "Save run" keeps a copy, but messages are not sent for it.
+- **Sent to the wrong people.** Recipients are the live holders of the schedule's roles (for an all-company schedule, in any company; for a company's schedule, that company or all companies), plus named users. Only roles that can open the report can be chosen (D186). Fix the grants or the schedule; the message held only a title and a link, and the link shows each reader only what they may see.
 
 ## 7. After every deploy that touches HR-ops
 1. Health 200, the sign-in page and its assets load.

@@ -1420,3 +1420,41 @@ export function trendOf(current: number | null, previous: (number | null)[], fla
 export function kraDueDayKey(periodKey: string): string {
   return shiftDayKey(`${nextMonthKey(periodKey)}-01`, 4);
 }
+
+// ------------------------------------------------------------
+// Exit type (KPI 11 and the attrition report share this one rule, 10.5, D177)
+// ------------------------------------------------------------
+export interface ExitJourneyRow {
+  id: string;
+  employeeId: string;
+  createdAt: Date;
+  exitInterview: { id: string } | null;
+}
+
+export interface ExitDetailRow {
+  journeyId: string;
+  exitType: string;
+  needsConfirmation: boolean;
+  confirmedAt: Date | null;
+}
+
+/**
+ * A leaver's exit, from their latest offboarding journey and its exit detail:
+ * voluntary unless recorded INVOLUNTARY (D92: no recorded type counts as a
+ * resignation), and an "involuntary" the HR Head recorded counts only once
+ * management confirms it (D121).
+ */
+export function classifyExit(
+  employeeId: string,
+  journeys: ExitJourneyRow[],
+  details: ExitDetailRow[],
+): { voluntary: boolean; unconfirmedInvoluntary: boolean; exitInterview: Ref | null } {
+  const latest = journeys.filter((j) => j.employeeId === employeeId).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+  const d = latest ? details.find((x) => x.journeyId === latest.id) : undefined;
+  const unconfirmedInvoluntary = d?.exitType === "INVOLUNTARY" && d.needsConfirmation && !d.confirmedAt;
+  return {
+    voluntary: d?.exitType !== "INVOLUNTARY" || unconfirmedInvoluntary,
+    unconfirmedInvoluntary: !!unconfirmedInvoluntary,
+    exitInterview: latest?.exitInterview ? { type: "ExitInterview", id: latest.exitInterview.id } : null,
+  };
+}

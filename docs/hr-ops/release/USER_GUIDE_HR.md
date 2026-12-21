@@ -16,6 +16,11 @@ This guide is for the HR Head, HR Executives and Recruiters. It covers what you 
 | **Reviews** | New employee reviews |
 | **Scorecard** | The monthly HR scorecard |
 | **HR records** | Filings, notices, exits, probation, payroll corrections, complaints |
+| **HR dashboard** | The HR team's numbers for a period; every number opens its records |
+| **Recruitment dashboard** | Open positions, the hiring funnel, sources and delays |
+| **HR reports** | Daily, weekly and monthly reports, with CSV download |
+
+**My HR view** (from the dashboard) shows your own tasks, today's checklist and your own numbers. If you manage people, it shows your team too.
 
 ## Every day
 
@@ -44,6 +49,13 @@ This guide is for the HR Head, HR Executives and Recruiters. It covers what you 
 - Every offer needs a hiring request that management has approved. Offers above budget or above the pay band need extra approval.
 
 ## Every week and month
+
+**Dashboards and reports** (once management switches them on)
+- Every number can be pressed. It opens exactly the tasks, checklist items or candidates it counted, so you can check it.
+- The HR Head and management see the HR dashboard; HR Executives and Recruiters see the recruitment dashboard and the weekly recruitment report.
+- The HR Head sees cost per hire and the reports for HR; the scorecard of other HR staff and the attention list are for management.
+- Reports arrive as a notice with a link. Open it to see the report; download it as CSV for Excel, or print it.
+- Recording recruitment costs: the HR Head can record agency fees, job boards, referral bonuses and similar costs on **Recruitment costs**. Never salaries. A mistake is reversed, not edited.
 
 **Weekly and monthly checklists** appear on the first working day of the period.
 

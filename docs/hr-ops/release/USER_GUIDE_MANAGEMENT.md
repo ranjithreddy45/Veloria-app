@@ -38,11 +38,21 @@ This guide is for the CEO, Management, Department Heads and Auditors. It covers 
 | 6 | New employee reviews | Reviews and feedback |
 | 7 | Scorecard | Monthly scorecard and HR records |
 | 8 | Integrity | Flags for unusual changes |
+| 9 | Dashboards | The HR dashboard, attention list and personal views |
+| 10 | Reports | The eleven reports, downloads and scheduled delivery |
 
 - Switching a part off stops it, and nothing is deleted.
 - Before switching on recruitment, finish hiring anyone whose offer is already accepted.
 
 ## Every day
+
+**Start on the dashboard.** Once Dashboards is on, **HR accountability** opens the HR dashboard. The top row answers "what is late, what needs me" in under a minute. Press any number to see exactly the records behind it, with how it was worked out.
+- Pick the period (today, this week, last week, this month, last month, or your own dates) and narrow by company, department, person or priority. Save a view you use often.
+- **Needs attention first** shows the top three items from the attention list.
+
+**Management attention.** **Management attention** lists what needs a decision, highest impact first, then the oldest. Each item says who is responsible, how long it has been open, their latest explanation, why it matters and what to do next. The buttons open the page where you act: a task's page to reassign or comment, the approvals page to approve or decline, the checklists page for a checklist sign-off, or the record itself. There is no Escalate button yet, and a grievance's handler can't be changed from here (owner question 48).
+- Complaints show a code only. Nothing about a person is shown to that person.
+- The thresholds (for example "critical overdue after 3 working days") are under "The rules and thresholds" at the bottom of the page. You can change them; each change is recorded.
 
 **Give tasks.** On **Tasks**, press **New task**. Give a clear title, a deadline, the person, and what proof you expect.
 
@@ -62,6 +72,7 @@ The CEO is told only if it stays open longer.
 
 ## Every week
 
+- **Reports.** On Monday the weekly HR performance and weekly recruitment reports arrive as a notice with a link. The notice holds only the title; the report opens with what you are allowed to see.
 - **Recruitment.** Look for red (late) hiring requests and for "no movement for 3 days".
 - **Integrity flags.** Read the person's explanation, then choose one:
   - **Explained — nothing to change**;
@@ -72,6 +83,14 @@ The CEO is told only if it stays open longer.
 - **Hire reviews.** See reviews that are overdue. The quality of hire screen shows how new hires are doing.
 
 ## Every month
+
+**Monthly reports.** On the 3rd the monthly HR management report arrives. Six more monthly reports (recruitment quality, attrition, department manpower, HR compliance, task delays, repeated process exceptions) are ready to open on **HR reports** and can be scheduled there.
+- Each report compares with the period before and every figure opens its records.
+- **CSV** downloads it for Excel; **Print** saves it as a PDF.
+- **Save run** keeps a copy in the run history with the records it counted. Scheduled runs are kept the same way. A run whose figures did not match its records is marked and not sent; the app tells the admins.
+- **Schedules** (on the same page) set when each report goes out, to whom, and whether by email as well as in the app. Email is only sent once the owner allows real email.
+
+**Recruitment costs.** Record agency fees, job boards, referral bonuses and similar costs on **Recruitment costs** (from HR reports). Cost per hire uses them. Never enter salaries. A mistake is reversed, not edited.
 
 **Scorecard.** On the 3rd the app takes a snapshot of last month's HR scorecard. It has 13 measures. Each is worked out from the records, not typed in.
 - It is practice only until you set the **first live month** in the scorecard settings.
@@ -90,12 +109,14 @@ The CEO is told only if it stays open longer.
 ## Department Heads
 
 - You approve offers for your own department when asked. Open the link in the notice, or **My part in hiring**.
-- You see your own team's tasks and reviews as their manager.
+- You see your own team's tasks and reviews as their manager, and each person's view from **My HR view** → your team.
+- The recruitment dashboard shows your department's hiring numbers. Candidate names stay with HR.
+- You can open the department-wise manpower report.
 
 ## Auditors
 
-You can read tasks, checklists, reports, hiring, scorecards, flags, reviews and records. You cannot change anything.
+You can read tasks, checklists, reports, hiring, scorecards, flags, reviews and records, every dashboard and report, and the report run history. You see the attention list without its action buttons. You cannot change anything.
 
-## Coming later
+## Your own view
 
-Dashboards and reports (a single page of numbers, weekly and monthly reports, downloads) are being built. They are not available yet.
+**My HR view** shows your own tasks, today's checklist and your figures for the period, and your team if you manage one.

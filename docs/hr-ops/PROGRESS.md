@@ -10,7 +10,7 @@ Resume from this file. Spec: [SPEC.md](SPEC.md) · plan: [ROADMAP.md](ROADMAP.md
 | 3 Checklists and daily report | **Built** 21 Dec 2026 — draft PR stacked on PR #120; not merged, not deployed; awaiting CI | `hr-ops/phase-3-checklists` |
 | 4 Recruitment | **Built** 21 Dec 2026 — not committed by the builder, not merged, not deployed; awaiting review and CI | `hr-ops/phase-4-recruitment` |
 | 5 Quality and scoring | **Built** 21 Dec 2026 — not committed by the builder, not merged, not deployed; awaiting review and CI | `hr-ops/phase-5-scoring` |
-| 6 Dashboards and reports | Not started | — |
+| 6 Dashboards and reports | **Built and review-fixed** 22 Dec 2026 — built in 15e8c44b; review fixes in the working tree, not committed by the builder; not merged, not deployed; awaiting CI | `hr-ops/phase-6-dashboards` |
 | 7 Release readiness | Not started | — |
 
 ## Phase 0 — done
@@ -157,11 +157,52 @@ Two independent reviews of commit 7b2e431d; every finding fixed in the working t
 | L6 | DB guard gaps | Status moves restricted; approval clock-start and deadline sanity; clock start stamped by the DB (D72) |
 | L7 | Backward moves not meaningful | Any stage move counts (D52) |
 
+## Phase 6 — built and review-fixed (22 Dec 2026), pending CI
+
+Branch `hr-ops/phase-6-dashboards` (after Phase 5, PR #124). Built in 15e8c44b; the review fixes are in the working tree, not committed by the builder. Not merged, not deployed. Decisions D136–D188; owner questions 41–48.
+
+- **Schema** (additive, four new tables): `HrReportSchedule`, `HrReportRun`, `HrRecruitmentCost`, `HrSavedView` (DATA_MODEL). Guards v9: schedules never deleted, runs append-only, costs append-only with one reversal each, and a reversal keeps the original's date, requisition and kind. Down SQL: `migrations/phase-6.down.sql`.
+- **Rules** (pure, unit-tested): `dashboards.ts` (42 figures, each with its definition, formula and record ids; the attention panel's 13 rules; HR, recruitment and individual views), `reports.ts` (eleven reports, reconciliation, CSV, schedules, delivery key), `dashboard-query.ts` (filters in the address, ids only), `dashboard-format.ts`.
+- **Loaders**: `server/dashboard-data.ts` loads only the facts a page needs, scoped to the viewer's companies (or self and team), with grievances, POSH and conflicts filtered before anything is counted. `server/hire-outcomes.ts` is shared with Phase 5's quality-of-hire page.
+- **Jobs**: `server/report-jobs.ts`, called from the five-minute job while `reports` is on. A due schedule is built once for a system viewer scoped to its company, stored with its digest, and announced through the outbox (title and link only). A run that does not reconcile is stored as failed, sends nothing and alerts admins; a report that can't be built is not stored and is retried; a stored run is re-announced (idempotent). The period comes from the scheduled day, and a past period is built as of its end. No backfill beyond 24 hours.
+- **Actions**: `hr-ops-dashboard.actions.ts` (dashboards, attention, individual view, drill-down, drill CSV, saved views, thresholds) and `hr-ops-reports.actions.ts` (reports, CSV, save a run, schedules, run history, recruitment costs). Each checks its switch and the viewer's roles on the server, validates input with zod, and logs views and downloads of confidential records.
+- **Screens**: `/hr-ops` (HR dashboard when `dashboards` is on, the task list otherwise), `/hr-ops/recruitment/dashboard`, `/hr-ops/attention`, `/hr-ops/me`, `/hr-ops/people/[employeeId]`, `/hr-ops/metrics` (drill-down), `/hr-ops/reports`, `/hr-ops/reports/[key]`, `/hr-ops/recruitment/costs`; CSV at `/api/hr-ops/reports/[key]/csv` and `/api/hr-ops/metrics/csv`. Four menu entries. Existing look; no app-wide change.
+- **Tests**: unit — `dashboards.test.ts`, `reports.test.ts`, `dashboard-query.test.ts`, `phase6-review-fixes.test.ts`, the v9 guard test. Integration (CI only): `src/lib/hr-ops/dashboards.integration.test.ts` — AC 17 (ids exist, overdue equals an independent query, every drill-down returns the number's ids), AC 13 (every report reconciles; every report except `hr_compliance`, which has only scorecard KPI parts, has figures checked against independent SQL counts; a stored digest equals a recomputation), role visibility (a department head gets a non-zero candidate count, no records, and no candidate in the dashboard data), cost reversals and dates, scheduler idempotency, retry after a failed build, re-queued deliveries, out-of-audience recipients refused, and sandboxed email.
+
+### Review findings fixed (22 Dec 2026)
+
+Two independent reviews of commit 15e8c44b. Every finding is fixed in the working tree (D173–D188). Guards version 9. No schema change.
+
+| # | Finding | Fix |
+|---|---|---|
+| R1 | A run that threw was stored FAILED and never retried; the alert said "did not match" | Nothing is stored on an exception, so the next tick retries; one "could not be built" alert per schedule and period; FAILED only for reconcile errors (D173) |
+| R2 | Deliveries lost if the process stopped between storing and announcing, or after a P2002 step-aside | An existing OK run is announced again (idempotent outbox key), also after a P2002 (D173) |
+| R3 | A run moved past an off day reported the wrong period; a period was lost | The period is counted from the scheduled day (`lastScheduledRun`, `rangeForRun(…, nominalDay)`); Feb 2027 monthly and 16 Jan 2027 weekly cases tested (D174) |
+| R4 | Offer approvals without a requisition were hidden or "nobody can decide" | Company and department from the offer's opening (as `offerContext`); approvers resolved with two queries for all approvals (`approverResolver`) (D178 helpers, `approvalPlace`) |
+| R5 | Attrition contradicted KPI 11 | One `classifyExit` (latest offboarding journey, D92, D121) used by both (D177) |
+| R6 | All-company schedules reached only all-company holders | Holders in any company; a run with no recipients alerts admins (D175) |
+| R7 | A late daily run showed "today" for the wrong day | `reportAsOf`: a past period is built as of its end, scheduled and on screen (D176) |
+| R8 | No location filter; drill-down and dashboard parsed it differently | Location selector; one `parseFilterDims` for both (D179) |
+| R9 | AC 13 evidence checked itself | Independent SQL counts per report; department head asserts success, no records and a count of 1; an "added" event seeded; the scheduler test's clock kept off IST midnight |
+| R10 | A reversal could change its date, requisition or kind | Guard requires all three to match; version 9 (D187) |
+| A1 | My HR view's CRM compliance tile and its drill-down differed | Owner's employee id on requisition and other user-owned facts; drill links carry both ids (D178) |
+| A2 | Report figures were dead links with dashboards off; cost links needed reports | Drill-down and its CSV run under either switch; links to switched-off pages hidden (D182) |
+| A3 | View logging gaps | By-source candidates, home attention refs, report table rows, drill-down grouped by type (D181) |
+| A4 | Attention buttons with nothing behind them | Escalate and grievance Reassign removed; checklist approvals to `/hr-ops/checklists`; buttons only where the action exists (D184) |
+| A5 | `/hr-ops` a dead end for HR executives and recruiters; staff couldn't reach My HR view | Redirect to `/hr-ops/tasks` when the dashboard isn't theirs; "My HR view" in the employee menu (D188) |
+| A6 | Department heads received candidate names from the server | Counts only on the server (`countsOnly`, `recruitmentForViewer`), also on the HR dashboard and individual view (D180) |
+| A7 | A crafted report key (`constructor`) crashed the page | `z.enum(REPORT_KEYS)`, `isReportKey` with `Object.hasOwn`; CSV route goes through the same check (D187) |
+| A8 | Impossible cost dates accepted | Real calendar day, from 1 Jan 2020, not in the future (D185) |
+| A9 | Schedules could target roles that can't open the report | Refused in the action, limited in the editor (D186) |
+| A10 | Threshold settings ignored the dashboards switch | Management reads while off; others need the switch; only management saves (D183, as D130) |
+
+**Spec gap (10.3):** in-place "Escalate" and "Reassign" on attention items have no server action. Today an item opens the page where the existing action is: Reassign and Comment exist only on the task page; there is no way to reassign a grievance's handler. Building an escalate action (who it goes to, what it records) and grievance reassignment needs owner input — owner question 48.
+
 ## Next
 
-1. Commit the Phase 5 review fixes, push and open a draft PR stacked on the Phase 4 PR (#123); read CI (the integration tests run only there).
-2. Owner questions in ROADMAP — new: 31–40. None block Phase 6.
-3. Phase 6 (dashboards and reports, spec 10, 11; AC 13, 17) on a new branch from `hr-ops/phase-5-scoring`. It can read the Phase 5 snapshots and the record-id facts the scorecard loaders return.
+1. Commit the Phase 6 review fixes, push and open a draft PR stacked on the Phase 5 PR (#124); read CI (the integration tests run only there — the new assertions have not run against a database yet).
+2. Owner questions in ROADMAP — new: 41–48. None block Phase 7.
+3. Phase 7 (release readiness): the release documents in `docs/hr-ops/release/` now cover Phase 6; rehearse the up and down SQL of every phase on a copy with the production schema.
 
 ## How to run the tests
 

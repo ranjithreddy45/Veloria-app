@@ -1,4 +1,4 @@
-# HR-ops migration rehearsal (up and down, Phases 1–5; Phase 6 to add)
+# HR-ops migration rehearsal (up and down, Phases 1–6; Phase 6 in step 12)
 
 Spec 0.3: "Rehearse up and down on a copy with the production schema." Phase 7 must rehearse before the owner decides on deployment.
 
@@ -217,8 +217,8 @@ use_phase hr-ops/phase-5-scoring && hrops_tests $P5T
 
 This proves a phase can be reinstalled after a rollback, and that the guards reinstall on their own.
 
-### Step 12 (Phase 6, when built)
-Add Phase 6 to section 1 and repeat the up/down pair for it: `phase-6.down.sql`, guards version 7, and the `dashboards`/`reports` switches.
+### Step 12 (Phase 6, built 21 Dec 2026)
+Add Phase 6 to section 1 and repeat the up/down pair for it on `hr-ops/phase-6-dashboards`: `phase-6.down.sql`, guards version 9 up (8 before the review fixes) and 7 after the down, the four tables (`HrReportSchedule`, `HrReportRun`, `HrRecruitmentCost`, `HrSavedView`), and the `dashboards`/`reports` switches. Its test file is `src/lib/hr-ops/dashboards.integration.test.ts`.
 
 ### Step 13: clean up
 ```bash
@@ -246,24 +246,129 @@ Keep `$OUT` (structure and counts only, no rows) as evidence. Attach it to the c
 - a leftover trigger, function, type or column;
 - a test failure that does not also fail on CI for the same commit.
 
-## 5. Results (fill in)
+## 5. Results
 
-Date: ______  Rehearsed by: ______  Production structure dump: `veloria_live-schema-________.sql`  Postgres version: ______
+Date: 22 Dec 2026  Rehearsed by: Claude (agent run for the owner)  Production structure dump: **not used — stand-in, see below**  Postgres version: 17.12 (local Homebrew, 127.0.0.1:55432, database `hrops_rehearsal_test`)
+
+### 5.1 Stand-in for the production structure (read first)
+
+The owner's schema-only dump (2.1) was not available, and production was not touched. The baseline was built the way production is built: `prisma db push --skip-generate` of `origin/main`'s `prisma/schema.prisma` (c0b64a24), then `origin/main`'s own `prisma/bootstrap.ts`. That bootstrap was run from a scratch copy of `main` (`bootstrap.ts`, `seed-templates.ts` and `main`'s `src/` via `git archive`), so it is `main`'s code and not the branch's. It does not install HR-ops guards. Its two dynamic imports (`src/lib/ops/beo-content`, `src/lib/dedup/unique-guards`) are byte-identical on `main` and on every phase branch. It used the shared generated client (the Phase 6 schema). This is safe because HR-ops adds no column to any table that bootstrap writes. The handbook PDF row was not seeded, because the scratch folder has no `public/`. That does not matter for HR-ops.
+
+**This part proves the migrations against `main`'s declared schema only.** The run against the real production structure, which the owner's dump made possible later the same night, is in 5.5.
+
+Other adaptations: no branch was checked out. Each phase's schema, bootstrap, `db-guards.ts` and down file came from `git show`/`git archive` of its branch into a scratch folder. `prisma generate` was never run, and every push used `--skip-generate`. For each phase, guards were installed through the production lazy path: that phase's own `ensureHrOpsGuards()` from its scratch `db-guards.ts`. The plan was run for all six phases: up 1→6, down 6→1, re-up 1→6. This replaces the plan's steps 1–12 with Phase 6 included in line. Synthetic rows were loaded into existing tables before the first up: 1 LegalEntity, 1 Department, 4 User, 3 Employee, 2 RecJobOpening, 4 RecCandidate, 4 RecApplication and 2 RecOffer. All use fake names, phones `90000000xx`/`9000000101+` and `@example.test` emails. No HR-ops tables were touched.
+
+Raw logs, snapshots, the diff SQL and the scripts are in `/private/tmp/claude-501/s/942701901536/scratchpad/rehearsal/` (`out/` holds the evidence; `lib.sh`, `up.sh`, `downstep.sh` and `run-guards.ts` are the scripts). The snapshots hold structure, counts and md5 fingerprints only, no rows.
+
+### 5.2 Expected figures, re-taken from the branch tips
+
+Section 1 was written before the Phase 5 review fixes and before Phase 6. These are the figures at the tips that were rehearsed, taken from each branch's `HR_OPS_GUARD_SQL` and `schema.prisma` (cumulative HR-ops totals):
+
+| Phase | Tip | Guards ver | Tables | Enums | Triggers | Functions |
+|---|---|---|---|---|---|---|
+| 1 | `hr-ops/phase-1-foundations` 2eb8847a | 2 | 13 | 6 | 12 | 7 (+ `hr_task_code_seq`) |
+| 2 | `hr-ops/phase-2-follow-up` 7796ad13 | 3 | 17 | 6 | 14 | 7 |
+| 3 | `hr-ops/phase-3-checklists` b6546d1a | 4 | 26 | 9 | 24 | 9 |
+| 4 | `hr-ops/phase-4-recruitment` c092f3c4 | 5 | 39 | 21 | 47 | 17 |
+| 5 | `hr-ops/phase-5-scoring` 08cc7063 | **7** (section 1 says 6) | 53 | 24 | 75 | 24 |
+| 6 | `hr-ops/phase-6-dashboards` 4aa251ba | **9** | 57 | 24 | 81 | 26 |
+
+### 5.3 Step results
+
+Up = `db push` plus the lazy guard install. Down = `psql -f phase-N.down.sql`. Each down was followed by a residue `migrate diff` against the previous phase's schema, a `db push` of that schema (all said "already in sync") and that phase's `ensureHrOpsGuards` (all no-ops, version already right). Object counts are cumulative HR-ops objects over the baseline, as found / expected.
 
 | Step | Branch @ commit | Duration | Diff reviewed (check 1) | Tables | Enums | Triggers | Functions | Guards ver | Existing counts unchanged | ATS fingerprint unchanged | Tests | Result | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 0 Baseline (main) | | | B0: | — | — | — | — | none | n/a | n/a | n/a | | known drift: |
-| 1 Up P1 | | | | /13 | /6 | /12 | /7 | /2 | | | P1T | | |
-| 2 Up P2 | | | | /17 | /6 | /14 | /7 | /3 | | | P2T | | |
-| 3 Up P3 | | | | /26 | /9 | /24 | /9 | /4 | | | P3T | | |
-| 4 Up P4 | | | | /39 | /21 | /47 | /17 | /5 | | | P4T | | |
-| 5 Up P5 | | | | /53 | /24 | /75 | /24 | /6 | | | P5T | | |
-| 6 Down P5 | | | residue: | /39 | /21 | /47 | /17 | /5 | | | P4T | | |
-| 7 Down P4 | | | residue: | /26 | /9 | /24 | /9 | /4 | | | P3T | | |
-| 8 Down P3 | | | residue: | /17 | /6 | /14 | /7 | /3 | | | P2T | | |
-| 9 Down P2 | | | residue: | /13 | /6 | /12 | /7 | /2 | | | P1T | | |
-| 10 Down P1 | | | residue: | /0 | /0 | /0 | /0 | none | | | — | | |
-| 11 Re-up 1–5 | | | | /53 | /24 | /75 | /24 | /6 | | | P5T | | |
-| 12 Up/down P6 | | | | | | | | /7 | | | | | |
+| 0 Baseline (main) | origin/main @ c0b64a24 | push 1.70 s | B0: empty ("This is an empty migration") | — | — | — | — | none | n/a | n/a | n/a | PASS | known drift: **none**. Prisma 6.19 ignores bootstrap's partial and expression unique indexes (`Booking_active_slot_key`, `Vendor_name_lower_key`, `Vendor_phone_norm_uniq`, `Vendor_email_lower_uniq`, `HallOwner_phone_norm_uniq`, `HallOwner_email_lower_uniq`). Stand-in, see 5.1 |
+| U1 Up P1 | phase-1 @ 2eb8847a | 0.80 + 0.34 s | 13 tables, 6 types, 14 idx, 3 unique idx (all on new tables), 13 FKs (from new tables); no DROP/ALTER COLUMN | 13/13 | 6/6 | 12/12 | 7/7 | 2/2 | yes | yes | schema only; CI #118 | PASS | `HrOpsSetting` = 1 row (marker). The first guard run failed because the scratch runner could not resolve `@prisma/client`; that was a harness path problem, not the migration. It passed after a node_modules link was added |
+| U2 Up P2 | phase-2 @ 7796ad13 | 0.78 + 0.28 s | 4 tables, 4 idx, 3 unique idx (new tables); no ALTER | 17/17 | 6/6 | 14/14 | 7/7 | 3/3 | yes | yes | schema only; CI #120 | PASS | |
+| U3 Up P3 | phase-3 @ b6546d1a | 0.78 + 0.28 s | 9 tables, 3 types, 7 unique idx (new tables); `HrTask ADD COLUMN "recurrenceId"` + its FK (HR-ops' own table) | 26/26 | 9/9 | 24/24 | 9/9 | 4/4 | yes | yes | schema only; CI #121 | PASS | |
+| U4 Up P4 | phase-4 @ c092f3c4 | 0.82 + 0.29 s | 13 tables, 12 types, 8 unique idx (new tables); on existing tables only the 4 nullable `ADD COLUMN`s (`RecCandidate.referralName`, `.referredByEmployeeId`, `RecApplication.hrStage`, `RecOffer.selectionReason`); no FK or index on existing tables | 39/39 | 21/21 | 47/47 | 17/17 | 5/5 | yes | yes (ids and row contents) | schema only; CI #123 | PASS | `rec_application_stage_guard` on `RecApplication` present |
+| U5 Up P5 | phase-5 @ 08cc7063 | 0.80 + 0.30 s | 14 tables, 3 types, 9 unique idx (new tables); no ALTER on existing tables | 53/53 | 24/24 | 75/75 | 24/24 | 7/7 | yes | yes | schema only; CI #124 | PASS | |
+| U6 Up P6 | phase-6 @ 4aa251ba | 0.80 + 0.30 s | 4 tables, 2 unique idx (new tables), 1 FK (new table) | 57/57 | 24/24 | 81/81 | 26/26 | 9/9 | yes | yes | **all 7 HR-ops integration files, 58/58 passed** | PASS | Trigger and function names after every up match that branch's `HR_OPS_GUARD_SQL` exactly |
+| D6 Down P6 | phase-6 file | 0.04 s | residue: none | 53/53 | 24/24 | 75/75 | 24/24 | 7/7 | yes¹ | yes | schema only | PASS | Before the down, the tests had left rows in every HR-ops table. `dashboards`/`reports` flags deleted |
+| D5 Down P5 | phase-5 file | 0.04 s | residue: none | 39/39 | 21/21 | 47/47 | 17/17 | 5/5 | yes¹ | yes | schema only | PASS | |
+| D4 Down P4 | phase-4 file | 0.04 s | residue: none | 26/26 | 9/9 | 24/24 | 9/9 | 4/4 | yes¹ | yes; ATS rows survive, 4 columns gone | schema only | PASS | `rec_application_stage_guard` gone |
+| D3 Down P3 | phase-3 file | 0.04 s | residue: none | 17/17 | 6/6 | 14/14 | 7/7 | 3/3 | yes | yes | schema only | PASS | `HrTask.recurrenceId` gone |
+| D2 Down P2 | phase-2 file | 0.03 s | residue: none | 13/13 | 6/6 | 12/12 | 7/7 | 2/2 | yes | yes | schema only | PASS | As expected, the `outbound` flag and the `delivery.maxAttempts` setting stay until Phase 1's down |
+| D1 Down P1 | phase-1 file | 0.04 s | residue: none | 0/0 | 0/0 | 0/0 | 0/0 | none | yes | yes | — | PASS | Structure is identical to the baseline: tables, columns, indexes, enums, sequences, triggers and functions |
+| R1–R6 Re-up 1–6 | same tips | 1.01–1.08 s per phase (push + guards) | each re-up diff byte-identical to the first up's | 57/57 | 24/24 | 81/81 | 26/26 | 9/9 (2,3,4,5,7,9 on the way) | yes | yes | **58/58 passed (7 files)** | PASS | Guards reinstalled themselves at each phase. Function and trigger bodies are identical (md5) to the first Phase 6 install |
+
+¹ The only rows a down changed are in its own HR-ops settings tables, as the plan says: `HrOpsFlag` 8→6 (P6), 6→3 (P5), 3→2 (P4), and `HrOpsSetting` 3→2 (P5). No table outside the phase changed its count, and the `.ats` and synthetic-row fingerprints were identical across every down.
+
+**Additional checks.**
+- **Function bodies.** After every down, the remaining functions and triggers are byte-identical (md5 of `pg_get_functiondef`/`pg_get_triggerdef`) to what that earlier phase installs on its own. So a later phase leaves no changed function body behind, and no remaining function names a dropped table.
+- **Bootstrap reruns.** Rerunning each phase's `bootstrap.ts` after its up changed no HR-ops object or row. It only added 2 `ActivityLog` rows each time. That is `main`'s own behaviour: the manual-apply `contact_phone`/`contact_email` unique-guard checks are logged on every run. It is not HR-ops.
+- **One-shot deploy.** A one-shot `migrate diff` from `main`'s schema to Phase 6's, which is how production would get it, has 57 `CREATE TABLE`s, 24 `CREATE TYPE`s, and indexes only on new tables. On existing tables it holds only the four nullable `ADD COLUMN`s, with no DROP and no ALTER COLUMN. File: `out/oneshot-main-to-p6.diff.sql`.
+
+### 5.4 Go / no-go per criterion (section 4)
+
+| # | Criterion | Verdict | Evidence |
+|---|---|---|---|
+| 1 | Diffs | **GO** | Every up diff, and the one-shot main→P6 diff, holds only HR-ops objects plus the four nullable ATS columns. There is no drop, no column change, and no unique index on an existing table |
+| 2 | Ups | **GO** | Every `db push` completed without `--accept-data-loss`. Guards installed through `ensureHrOpsGuards` (the lazy path) at every phase |
+| 3 | Counts | **GO** | Every count matches the branch tips (5.2). Section 1 is out of date for Phase 5 (guards 7, not 6) and Phase 6 (57/24/81/26, guards 9) |
+| 4 | Existing tables | **GO** | No existing table's count changed at any up or down. The ATS id and row fingerprints never changed |
+| 5 | Tests | **GO, with a scope note** | 58/58 at full Phase 6 and again after the re-up. Intermediate points were checked by schema inspection only, because the shared client is Phase 6. Each phase's own tests are green in CI on #118, #120, #121, #123 and #124. **#125 (Phase 6) is being re-run and must be green** |
+| 6 | Downs | **GO** | All six downs committed with no residue: `migrate diff` was empty and every push said "already in sync". The earlier phases' triggers, functions and their bodies were intact |
+| 7 | Timing | **GO** | Ups 1.01–1.14 s and downs 0.03–0.04 s on the copy, against a 60 s limit. Tables are near-empty. The Phase 4 down's `DROP COLUMN` on the three ATS tables takes a brief exclusive lock |
+
+**Rehearsal verdict on the stand-in: GO.** For the production-schema run and the deployment verdict, see 5.5.
+
+### 5.5 Production schema run (22 Dec 2026)
+
+**Input.** The owner's session took a schema-only `pg_dump` of `public` from production with `--no-owner --no-privileges`. It has 384 tables, no `COPY` lines, and no HR-ops tables. It was restored with `psql`, `ON_ERROR_STOP` off, into a fresh `hrops_rehearsal_test` (local PostgreSQL 17.12, the same version as the dump). The restore took 0.96 s. Its only error was `ERROR: schema "public" already exists` (dump line 26), which is harmless because a new database already has `public`. No extension or role was needed. The dump's only psql meta-commands are `\restrict`/`\unrestrict`.
+
+**Drift between production and `main` (c0b64a24).**
+- **Prisma's view.** `prisma migrate diff --from-url <restored prod> --to-schema-datamodel <main schema.prisma>` gives an empty migration. Every modelled table, column, type, default, index and foreign key in production matches `main`.
+- **`_prisma_migrations` table.** Production has this one table that `main`'s schema does not model: Prisma's old migrate history, with 8 columns and a primary key. Prisma ignores it, and HR-ops neither touches nor depends on it.
+- **Finance ledger guard.** Production has the finance ledger guard, which the app installs lazily: function `fin_assert_entry_balanced()` and constraint trigger `fin_balance_check` on `FinJournalLine`. It is not an HR-ops table. The up and down leave it untouched, and its definition was byte-identical after the full down.
+- **Bootstrap indexes.** Production has the same bootstrap-made indexes as the stand-in: `Booking_active_slot_key`, `Vendor_name_lower_key`, `Vendor_phone_norm_uniq`, `Vendor_email_lower_uniq`, `HallOwner_phone_norm_uniq` and `HallOwner_email_lower_uniq`. The contact guards are manual-apply and absent, as in the stand-in. Apart from `_prisma_migrations_pkey`, production's index list is identical to the stand-in's.
+- **Tables HR-ops touches or depends on.** No drift was found in `User`, `Employee`, `LegalEntity`, `Department`, `RecJobOpening`, `RecCandidate`, `RecApplication`, `RecOffer`, `RecInterview`, `ActivityLog`, `Notification` or `AttendanceRecord`. Their columns and indexes match the stand-in exactly, and production has no CHECK constraints anywhere.
+
+**Synthetic rows.** These are the same rows as before (`synthetic.sql`): 1 LegalEntity, 1 Department, 4 User, 3 Employee, 2 RecJobOpening, 4 RecCandidate, 4 RecApplication and 2 RecOffer. All are fake.
+
+**One-shot up, main → Phase 6** (this worktree's `prisma/schema.prisma`, identical to `hr-ops/phase-6-dashboards` 4aa251ba).
+- **The diff applied** (`migrate diff` from the restored production copy, taken before the push). It has 57 `CREATE TABLE`, 24 `CREATE TYPE`, 74 `CREATE INDEX` and 32 `CREATE UNIQUE INDEX`, all on new tables. It has 42 `ALTER TABLE`: 39 add foreign keys from new tables, and 3 add the four nullable columns `RecCandidate.referralName`, `RecCandidate.referredByEmployeeId`, `RecApplication.hrStage` and `RecOffer.selectionReason`. `HrTask.recurrenceId` is created inside `CREATE TABLE "HrTask"`, because the table is new in production. There are **0** `DROP`, `ALTER COLUMN`, `ALTER TYPE` or `RENAME` statements, and no index, constraint or foreign key on an existing table. The statement set is identical to the stand-in's one-shot diff; only the order of two `ALTER`s differs.
+- **`db push --skip-generate`:** 1.06 s, "Your database is now in sync". There was no prompt and no `--accept-data-loss`. The snapshot comparison shows nothing removed or changed in production's existing objects.
+- **Lazy guards (`ensureHrOpsGuards`):** 0.46 s, version null → **9**. The HR-ops counts over the production baseline are 57 tables, 24 enums, 81 triggers and 26 functions. The trigger and function names are exactly those in Phase 6's `HR_OPS_GUARD_SQL`.
+- **Existing tables.** No existing table's row count changed through the push and guards. The ATS id and synthetic-row fingerprints are identical.
+- **Current `prisma/bootstrap.ts`.** It ran in 1.12 s and logged "HR-ops database guards ensured". It touched no HR-ops object or row, and the guard version stayed 9. On this empty copy it created its one-time rows (admin login, stages, templates, SOPs, handbook and so on), which production already has. A second run changed only `ActivityLog` (+2, `main`'s contact duplicate-check log). That shows it is idempotent.
+
+**Tests.** All 7 HR-ops integration files passed, **58/58**, after the first up. They passed again, **58/58**, after the re-up.
+
+**Full down, Phase 6 → Phase 1.** Each phase's own down file was used.
+
+| Down | Time | Guards after | HR-ops objects left (tables/enums/triggers/functions) | Residue (`migrate diff`, then push) | Other tables |
+|---|---|---|---|---|---|
+| P6 | 0.08 s | 7 | 53/24/75/24 | none; "already in sync" | only `HrOpsFlag` −2 (its own keys) |
+| P5 | 0.04 s | 5 | 39/21/47/17 | none | only `HrOpsFlag` −3, `HrOpsSetting` −1 |
+| P4 | 0.05 s | 4 | 26/9/24/9 | none | only `HrOpsFlag` −1; ATS rows kept, 4 columns gone |
+| P3 | 0.03 s | 3 | 17/6/14/7 | none | unchanged |
+| P2 | 0.04 s | 2 | 13/6/12/7 | none | unchanged |
+| P1 | 0.05 s | none | 0/0/0/0 | none | unchanged |
+
+After each down, the remaining HR-ops triggers, functions and enums, and their bodies (md5), are identical to that earlier phase's own install. No remaining function refers to a dropped table.
+
+**After the full down, the database is byte-identical to production's structure.** A fresh `pg_dump --schema-only --no-owner --no-privileges -n public` of it differs from `prod-schema.sql` only in the two "Dumped by … (Homebrew)" banner lines. `migrate diff` against `main` is empty.
+
+**Re-up.** The one-shot up was repeated. Its diff has the same statements as the first; the push took 3.62 s and guards 2.39 s (to version 9), slower only because the machine was busy with other work. Function and trigger bodies are identical to the first up, no existing table's count changed, and 58/58 tests passed.
+
+**Deployment verdict on the production structure: GO.** All seven section 4 criteria hold against the real production schema:
+1. **Diffs:** HR-ops objects plus the four nullable ATS columns only.
+2. **Ups:** no data-loss flag or prompt; guards installed through the lazy path.
+3. **Counts:** match the tips.
+4. **Existing tables:** unchanged.
+5. **Tests:** 58/58, twice.
+6. **Downs:** clean, leaving production's structure byte-identical.
+7. **Timing:** every step under 4 s.
+
+Conditions that remain before deploying:
+- CI is green on #125.
+- The owner gives approval below.
+- A backup is taken before release (see the backup notes).
+- All HR-ops feature flags stay off at first, as the spec says.
+
+Evidence: `/private/tmp/claude-501/s/942701901536/scratchpad/rehearsal/out-prod/`. It includes `b0.diff.sql`, `up1.diff.sql`, `restore.err`, `after-full-down.schema.sql` and `after-full-down.vs-prod.diff`, plus every snapshot and log.
 
 Decision: GO / NO-GO ______ (owner) Date ______
