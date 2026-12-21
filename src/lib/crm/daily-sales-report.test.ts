@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import {
+  reportEmailHtml,
+  reportSubject,
+  reportWhatsAppParams,
+  rupees,
+  shortVenue,
+  targetLine,
+  waText,
+  type DailySalesReport,
+} from "./daily-sales-report";
+
+const report: DailySalesReport = {
+  day: "Mon 21 Dec",
+  month: "December",
+  head: "Nickson Walter Fernandes",
+  team: { unit: "value", target: 8_000_000, achieved: 1_410_000, pct: 18, expectedPct: 65, toGo: 6_590_000, perDay: 599_091, daysLeft: 11 },
+  today: { newLeads: 12, calls: 104, connected: 54, quotes: 3, won: 2, advances: 1, advanceValue: 240_000 },
+  people: [
+    { name: "Nayana", unit: "value", target: 1_500_000, achieved: 579_325, pct: 39, toGo: 920_675, overdue: 4, newLeads: 3, calls: 30, connected: 12, quotes: 1, won: 0, advances: 0, advanceValue: 0 },
+    { name: "Rishav Nahata", unit: "value", target: 2_000_000, achieved: 0, pct: 0, toGo: 2_000_000, overdue: 0, newLeads: 2, calls: 10, connected: 5, quotes: 0, won: 0, advances: 0, advanceValue: 0 },
+  ],
+  teams: [{ label: "Wedding", newLeadsToday: 2, leadsMonth: 40, wonMonth: 9, advancesMonth: 3, valueMonth: 900_000 }],
+  venues: [
+    { name: "Veloria Grand — KR Puram", newLeadsToday: 1, leadsMonth: 20, quotesMonth: 5, advancesMonth: 2, valueMonth: 450_000 },
+    { name: "No hall yet", newLeadsToday: 4, leadsMonth: 200, quotesMonth: 0, advancesMonth: 0, valueMonth: 0 },
+  ],
+};
+
+describe("daily sales report", () => {
+  it("writes rupees the Indian way", () => {
+    expect(rupees(1_410_000)).toBe("₹14.1 L");
+    expect(rupees(8_000_000)).toBe("₹80 L");
+    expect(rupees(12_500_000)).toBe("₹1.3 Cr");
+    expect(rupees(45_000)).toBe("₹45,000");
+  });
+
+  it("says how far behind an even month the team is", () => {
+    expect(targetLine(report.team)).toContain("₹14.1 L of ₹80 L (18%), behind (should be at 65%)");
+    expect(targetLine(null)).toBe("No target set for this month");
+  });
+
+  it("fills seven WhatsApp values with no line breaks", () => {
+    const p = reportWhatsAppParams(report);
+    expect(Object.keys(p)).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+    for (const v of Object.values(p)) {
+      expect(v).not.toMatch(/[\n\t]| {4}/);
+      expect(v.length).toBeGreaterThan(0);
+    }
+    expect(p["4"]).toBe("Nayana ₹5.8 L of ₹15 L (39%) | Rishav ₹0 of ₹20 L (0%)");
+    expect(p["6"]).toBe("KR Puram 2 (₹4.5 L)");
+    expect(p["7"]).toBe("Nickson Walter Fernandes");
+  });
+
+  it("flattens and shortens WhatsApp text", () => {
+    expect(waText("a\nb\t c    d")).toBe("a b c d");
+    expect(waText("x".repeat(20), 10)).toHaveLength(10);
+    expect(waText("  ")).toBe("-");
+  });
+
+  it("shortens our own venue names only", () => {
+    expect(shortVenue("Veloria Grand - Electronic City")).toBe("Electronic City");
+    expect(shortVenue("RD BELLANDUR")).toBe("RD BELLANDUR");
+  });
+
+  it("builds an email with every section and escapes names", () => {
+    const html = reportEmailHtml({ ...report, people: [{ ...report.people[0], name: "<b>X</b>" }] }, "https://app.example.com");
+    expect(html).toContain("Each salesperson");
+    expect(html).toContain("Each team");
+    expect(html).toContain("Each venue");
+    expect(html).toContain("&lt;b&gt;X&lt;/b&gt;");
+    expect(html).not.toContain("<b>X</b>");
+    expect(reportSubject(report)).toBe("Sales report Mon 21 Dec: 18% of December target");
+  });
+});
