@@ -81,6 +81,21 @@ function istInstant(dayKey: string, minuteOfDay: number): Date {
   return new Date(dayOrdinal(dayKey) + minuteOfDay * 60_000 - IST_MS);
 }
 
+/** The instant at "HH:MM" IST on a day key. */
+export function istTime(dayKey: string, hhmm: string): Date {
+  return istInstant(dayKey, minutesOf(hhmm));
+}
+
+/** The day key `n` calendar days after (or before, if negative) `dayKey`. */
+export function shiftDayKey(dayKey: string, n: number): string {
+  return keyOfOrdinal(dayOrdinal(dayKey) + n * DAY_MS);
+}
+
+/** 0 = Sunday … 6 = Saturday. */
+export function weekdayOf(dayKey: string): number {
+  return weekday(dayKey);
+}
+
 function weekday(dayKey: string): number {
   return new Date(dayOrdinal(dayKey)).getUTCDay();
 }

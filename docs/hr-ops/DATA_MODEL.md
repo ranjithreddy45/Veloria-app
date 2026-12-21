@@ -57,7 +57,7 @@ erDiagram
 
 Statuses (`HrTaskStatus`, the spec's 9): ASSIGNED, ACKNOWLEDGED, IN_PROGRESS, AWAITING_INFO, BLOCKED, SUBMITTED, COMPLETED, REOPENED, CANCELLED. **Overdue is computed** (open, not submitted, now > currentDueAt), never stored.
 
-**Write protection (AC 7).** Event tables (`HrTaskEvent`, `HrOpsAuditEvent`, …) reject UPDATE and DELETE. On the mutable rows a second trigger rejects any change to a completion time once it is set — `HrTask.completedAt`, `HrChecklistInstance.completedAt`, `HrEodReport.submittedAt` — and rejects DELETE of those rows; it also sets them from `now()` when they are first written. A rejected attempt is logged (it feeds the spec 9 "attempt to backdate or alter closed records" flag).
+**Write protection (AC 7).** Event tables (`HrTaskEvent`, `HrOpsAuditEvent`, …) reject UPDATE and DELETE. On the mutable rows a second trigger rejects any change to a completion time once it is set — `HrTask.completedAt`, `HrChecklistInstance.completedAt`, `HrEodReport.submittedAt` — and rejects DELETE of those rows; it also sets them from `now()` when they are first written. (One exception, Phase 3: a verifier's rejection clears a checklist item's completion so it can be done again — see Phase 3 below.) A rejected attempt is logged (it feeds the spec 9 "attempt to backdate or alter closed records" flag).
 
 ## Phase 2: follow-up engine
 
@@ -82,12 +82,20 @@ erDiagram
 
 ## Phase 3: checklists and end-of-day report
 
+Built 21 Dec 2026 (branch `hr-ops/phase-3-checklists`). Down SQL: [migrations/phase-3.down.sql](migrations/phase-3.down.sql).
+
 ```mermaid
 erDiagram
   HrChecklistTemplate ||--o{ HrChecklistTemplateItem : has
   HrChecklistTemplateItem ||--o{ HrChecklistInstance : generates
   Employee ||--o{ HrChecklistInstance : owns
+  LegalEntity ||--o{ HrChecklistInstance : "for company"
+  HrChecklistInstance ||--o{ HrChecklistAttachment : proof
   Employee ||--o{ HrMissedDayReason : explains
+  HrTaskRecurrence ||--o{ HrTask : generates
+  HrTaskRecurrence ||--o{ HrTaskRecurrenceRun : "one per period"
+  HrTaskRecurrenceRun ||--|| HrTask : "the task"
+  Employee ||--o{ HrTaskRecurrence : "assigned to"
   Employee ||--o{ HrEodReport : submits
   HrEodReport ||--o{ HrEodAppendix : corrections
 ```
@@ -96,12 +104,26 @@ KPI 13 (weekly hiring tracker by Monday 10:00, monthly HR report by the 5th) is 
 
 | Table | Key fields |
 |---|---|
-| `HrChecklistTemplate` | name, frequency (DAILY/WEEKLY/MONTHLY), ownerRole, legalEntityId?, active, version |
-| `HrChecklistTemplateItem` | templateId, title, deadlineRule, completionCriteria, verificationMethod (AUTO/SELF/VERIFIER), autoRuleKey?, evidenceRule, active |
-| `HrChecklistInstance` | itemId, ownerEmployeeId, legalEntityId, periodKey (`2026-12-21`, `2026-W51`, `2026-12`); **unique (itemId, ownerEmployeeId, legalEntityId, periodKey)**; dueAt, status (OPEN/DONE/AUTO_DONE/MISSED/LATE_DONE), completedAt (server-set), evidence? |
-| `HrMissedDayReason` | ownerEmployeeId, dayKey (unique together), reason |
-| `HrEodReport` | employeeId, dayKey (unique together), generated Json (system-filled), explanation, supportNeeded, otherWork, submittedAt (server-set, then locked) |
-| `HrEodAppendix` | reportId, note, actorId, createdAt — corrections are appended |
+| `HrChecklistTemplate` | key? (unique; seed key, null for templates made in the UI), name, ownerRole (`HrOpsRole`), legalEntityId? (null = every company the owner covers), active, version, createdById?, updatedById? |
+| `HrChecklistTemplateItem` | key? (unique, seed key), templateId, title, frequency, completionCriteria, verification, autoRuleKey? (AUTO only; `AUTO_RULES` in `src/lib/hr-ops/checklist.ts`), evidenceRule (NONE/NOTE/FILE), dueDay? (weekly 1 = Mon … 7 = Sun; monthly 1–28; null = last working day of the period), dueTime? ("HH:MM" IST; null = end of the owner's working day), sortOrder, active, version |
+| `HrChecklistInstance` | itemId, itemVersion, title, frequency, verification, evidenceRule, completionCriteria and autoRuleKey? (all copied when generated, so a later template edit never changes an item already made), ownerEmployeeId, legalEntityId, periodKey (`2026-12-21`, `2026-W52`, `2026-12`); **unique (itemId, ownerEmployeeId, legalEntityId, periodKey)**; dueAt, periodEndsAt, status, completedAt (DB-set), completedById? (null = the system), autoDetail? (what the system saw), note?, verificationStatus (`HrVerificationStatus`), verifiedById?, verifiedAt (DB-set), verifierComment? |
+| `HrChecklistAttachment` | instanceId, fileName, mimeType, sizeBytes, data (storage ref), uploadedById, createdAt (DB-set) |
+| `HrMissedDayReason` | ownerEmployeeId, dayKey (**unique together**), reason, createdById, createdAt (DB-set) — one reason covers all of that day's missed daily items |
+| `HrTaskRecurrence` | title, description?, categoryId, legalEntityId, assigneeEmployeeId, priority, frequency, dueDay?, dueTime?, evidenceRequired, active, version, createdById (the assigner of every generated task), updatedById? |
+| `HrTaskRecurrenceRun` | recurrenceId, periodKey, taskId (unique); **unique (recurrenceId, periodKey)** — one task per recurrence per period, written in the task's own transaction |
+| `HrTask` (Phase 1 table, one new column) | recurrenceId? → `HrTaskRecurrence` (plain index, no unique key) — null on every task not made by a recurrence |
+| `HrEodReport` | employeeId, legalEntityId, dayKey (**unique together**), dueAt, generated Json (system-filled at submit, `EodSnapshot` in `src/lib/hr-ops/eod.ts`), explanation?, supportNeeded?, otherWork?, submittedById, submittedAt (DB-set) |
+| `HrEodAppendix` | reportId, note, actorId, createdAt (DB-set) — corrections are appended |
+
+Enums: `HrChecklistFrequency` DAILY/WEEKLY/MONTHLY · `HrChecklistVerification` AUTO (the data proves it; not tickable by hand) / EVIDENCE (the owner attaches a note or file) / VERIFIER (a verifier, never the owner, confirms) · `HrChecklistStatus` OPEN, DONE (on time), AUTO_DONE (on time, proven by data), LATE_DONE, MISSED.
+
+Settings (`HrOpsSetting`): `eod.times` (remindAt 18:30, dueAt 19:00, summaryAt 19:30, escalateAfterWorkingMinutes 60), `eod.roles` (default HR_HEAD, HR_EXECUTIVE), `checklist.pendingLimitHours` (24). Switches (`HrOpsFlag`): `checklists`, `eod`.
+
+**Write protection** (`db-guards.ts`, guards version 4; DECISIONS D41, D45):
+- `HrChecklistInstance` — on insert the DB forces status OPEN and no completion; owner, company, period, deadline, item and the copied rules never change; dueAt within the period; completion time is the DB's clock and a completion after the deadline (or of a MISSED item) is stored as LATE_DONE; AUTO_DONE only for an AUTO item and only without a person; MISSED only from OPEN and only after the period ends; a completed item can't be edited; a completion is undone only by a verifier's REJECTED of one that was PENDING (and back to MISSED only once the period is over); a VERIFIED item is frozen; no delete.
+- `HrEodReport` — insert only (submittedAt and createdAt set by the DB); any update or delete is refused: the report is locked.
+- `HrMissedDayReason`, `HrEodAppendix` — append-only. `HrChecklistAttachment` — never changed or deleted.
+- All five reject TRUNCATE.
 
 ## Phase 4: recruitment (extends `Rec*`)
 

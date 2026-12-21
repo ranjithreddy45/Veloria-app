@@ -9,12 +9,16 @@ import { prisma } from "@/lib/prisma";
 export const HR_OPS_FLAGS = {
   tasks: "tasks",
   outbound: "outbound",
+  checklists: "checklists",
+  eod: "eod",
 } as const;
 export type HrOpsFlagKey = (typeof HR_OPS_FLAGS)[keyof typeof HR_OPS_FLAGS];
 
 export const HR_OPS_FLAG_LABEL: Record<HrOpsFlagKey, string> = {
   tasks: "HR tasks (assign, track, verify), with reminders and escalations",
   outbound: "Send HR-ops emails (production only; in-app messages are always on)",
+  checklists: "Recurring checklists (daily, weekly, monthly) and recurring tasks",
+  eod: "End-of-day report, with its reminders and management's daily summary",
 };
 
 export async function isHrOpsFlagOn(key: HrOpsFlagKey): Promise<boolean> {

@@ -128,6 +128,40 @@ export function taskAccess(v: Viewer, t: TaskRef): TaskAccess {
   };
 }
 
+/** A record owned by one employee in one company: a checklist item or an end-of-day report. */
+export interface OwnedRef {
+  ownerEmployeeId: string;
+  legalEntityId: string;
+}
+
+export interface OwnedAccess {
+  canView: boolean;
+  isOwner: boolean;
+  /** May confirm or reject a completion — never the owner (spec 3.2). */
+  canVerify: boolean;
+  isManagement: boolean;
+}
+
+/** Checklist items and end-of-day reports: the owner, their managers, and the read-all roles for the company. */
+export function ownedAccess(v: Viewer, r: OwnedRef): OwnedAccess {
+  const scope = { legalEntityId: r.legalEntityId };
+  const isOwner = v.employeeId != null && v.employeeId === r.ownerEmployeeId;
+  const isManagement = holds(v, MANAGEMENT_ROLES, scope);
+  return {
+    canView: isOwner || v.managedEmployeeIds.has(r.ownerEmployeeId) || holds(v, READ_ALL_ROLES, scope),
+    isOwner,
+    canVerify: !isOwner && holds(v, ["VERIFIER", ...MANAGEMENT_ROLES], scope),
+    isManagement,
+  };
+}
+
+/** Companies whose owned records this viewer may read in full ("all" for an unscoped read role). */
+export function readableCompanies(v: Viewer): "all" | string[] {
+  const g = v.grants.filter((x) => READ_ALL_ROLES.includes(x.role) && x.departmentId == null && x.location == null);
+  if (g.some((x) => x.legalEntityId == null)) return "all";
+  return Array.from(new Set(g.map((x) => x.legalEntityId!)));
+}
+
 /** Everyone who reports to `managerId`, directly or indirectly (cycle-safe). */
 export function reportsOf(employees: { id: string; reportingManagerId: string | null }[], managerId: string): Set<string> {
   const byManager = new Map<string, string[]>();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAdministerHrOps, canAssignTasks, reportsOf, taskAccess, type Grant, type Viewer } from "./access";
+import { canAdministerHrOps, canAssignTasks, ownedAccess, readableCompanies, reportsOf, taskAccess, type Grant, type Viewer } from "./access";
 import { likelyDuplicates, titleSimilarity } from "./duplicates";
 
 const VG = "entity-veloria";
@@ -73,5 +73,28 @@ describe("duplicate warning", () => {
     expect(likelyDuplicates({ assigneeEmployeeId: "e-x", title: "Collect Diwali bonus sheet", startAt: new Date("2026-12-10"), dueAt: new Date("2026-12-15") }, existing)).toHaveLength(0);
     expect(likelyDuplicates({ assigneeEmployeeId: "e-hr", title: "Book interview room", startAt: new Date("2026-12-10"), dueAt: new Date("2026-12-15") }, existing)).toHaveLength(0);
     expect(likelyDuplicates({ assigneeEmployeeId: "e-hr", title: "Collect Diwali bonus sheet", startAt: new Date("2026-12-21"), dueAt: new Date("2026-12-22") }, existing)).toHaveLength(0);
+  });
+});
+
+describe("checklist items and end-of-day reports (AC 14)", () => {
+  const item = { ownerEmployeeId: "e-hr", legalEntityId: VG };
+  it("the owner sees their own but never verifies it", () => {
+    expect(ownedAccess(viewer({ employeeId: "e-hr", grants: [g("VERIFIER")] }), item)).toMatchObject({ canView: true, isOwner: true, canVerify: false });
+  });
+  it("an unrelated employee, or a role for another company, sees nothing", () => {
+    expect(ownedAccess(viewer({ employeeId: "e-other" }), item).canView).toBe(false);
+    expect(ownedAccess(viewer({ grants: [g("HR_HEAD", NESTIVE)] }), item).canView).toBe(false);
+    expect(ownedAccess(viewer({ grants: [g("RECRUITER")] }), item).canView).toBe(false);
+  });
+  it("the owner's manager and the company's read roles see it; verifiers and management can verify", () => {
+    expect(ownedAccess(viewer({ managedEmployeeIds: new Set(["e-hr"]) }), item)).toMatchObject({ canView: true, canVerify: false });
+    expect(ownedAccess(viewer({ grants: [g("AUDITOR", VG)] }), item)).toMatchObject({ canView: true, canVerify: false });
+    expect(ownedAccess(viewer({ grants: [g("VERIFIER", VG)] }), item)).toMatchObject({ canView: true, canVerify: true });
+    expect(ownedAccess(viewer({ grants: [g("MANAGEMENT")] }), item)).toMatchObject({ canView: true, canVerify: true, isManagement: true });
+  });
+  it("readable companies", () => {
+    expect(readableCompanies(viewer({ grants: [g("HR_HEAD", VG), g("AUDITOR", NESTIVE)] }))).toEqual([VG, NESTIVE]);
+    expect(readableCompanies(viewer({ grants: [g("CEO")] }))).toBe("all");
+    expect(readableCompanies(viewer({ grants: [g("RECRUITER")] }))).toEqual([]);
   });
 });

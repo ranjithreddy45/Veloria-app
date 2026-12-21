@@ -13,7 +13,7 @@ describe("db guards", () => {
   });
   it("protects every event table and never drops data", () => {
     const sql = HR_OPS_GUARD_SQL.join("\n");
-    for (const t of ["HrTaskEvent", "HrOpsAuditEvent", "HrTask", "HrTaskExtension", "HrTaskAttachment", "HrTaskExclusion", "HrDelayExplanation"]) {
+    for (const t of ["HrTaskEvent", "HrOpsAuditEvent", "HrTask", "HrTaskExtension", "HrTaskAttachment", "HrTaskExclusion", "HrDelayExplanation", "HrChecklistInstance", "HrChecklistAttachment", "HrMissedDayReason", "HrEodReport", "HrEodAppendix"]) {
       expect(sql).toContain(`ON "${t}" FOR EACH ROW`);
       expect(sql).toContain(`BEFORE TRUNCATE ON "${t}"`);
     }

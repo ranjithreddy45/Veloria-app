@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { INTERNAL_ROLES } from "@/lib/roles";
 import { HR_OPS_ROLES, canAdministerHrOps, type HrOpsRole } from "@/lib/hr-ops/access";
 import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
+import { seedChecklistDefaults } from "@/lib/hr-ops/server/checklist-seed";
 import { HR_OPS_FLAGS, HR_OPS_FLAG_LABEL, getHrOpsContext, writeHrOpsAudit, type HrOpsContext, type HrOpsFlagKey } from "@/lib/hr-ops/server/context";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -35,7 +36,7 @@ const refresh = () => {
 export async function getHrOpsAdmin() {
   const a = await admin();
   if (!a.success) return a;
-  const [flags, grants, categories, calendars, users, entities, departments] = await Promise.all([
+  const [flags, grants, categories, calendars, users, entities, departments, checklistTemplates] = await Promise.all([
     prisma.hrOpsFlag.findMany(),
     prisma.hrOpsRoleGrant.findMany({
       where: { revokedAt: null },
@@ -47,9 +48,11 @@ export async function getHrOpsAdmin() {
     prisma.user.findMany({ where: { isActive: true, role: { in: [...INTERNAL_ROLES] } }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
     prisma.legalEntity.findMany({ where: { isActive: true }, orderBy: [{ order: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     prisma.department.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.hrChecklistTemplate.count(),
   ]);
   const deptName = new Map(departments.map((d) => [d.id, d.name]));
   return ok({
+    checklistTemplates,
     flags: (Object.values(HR_OPS_FLAGS) as HrOpsFlagKey[]).map((key) => ({ key, label: HR_OPS_FLAG_LABEL[key], enabled: flags.find((f) => f.key === key)?.enabled === true })),
     grants: grants.map((g) => ({
       id: g.id, role: g.role as HrOpsRole, userId: g.userId, user: g.user.name ?? g.user.email,
@@ -181,7 +184,8 @@ export async function saveWorkCalendar(input: z.input<typeof CalendarSchema>): P
 }
 
 /**
- * Seed what the module needs to start, idempotently: task categories, HR's
+ * Seed what the module needs to start, idempotently: task categories, the
+ * spec 5.2 checklist templates, HR's
  * calendar (10:00–19:00, Sunday off — owner decision 16.1) and the sales
  * team's calendar (Tuesday off — spec 1.1), and the default approval clock.
  * Never overwrites anything already there.
@@ -218,6 +222,7 @@ export async function ensureHrOpsDefaults(): Promise<Result<{ created: string[] 
     await prisma.hrOpsSetting.create({ data: { key: "approval.dueHours", value: 24, updatedById: a.data.userId } });
     created.push("setting: approvals due within 24 hours");
   }
+  created.push(...(await seedChecklistDefaults(a.data.userId)));
   if (created.length) await writeHrOpsAudit({ entityType: "HrOps", entityId: "defaults", action: "DEFAULTS_SEEDED", newValue: created, actorId: a.data.userId });
   refresh();
   return ok({ created });

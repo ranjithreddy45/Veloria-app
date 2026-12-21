@@ -25,7 +25,7 @@ import type { PrismaClient } from "@prisma/client";
 
 export const GUARD_PREFIX = "HROPS_GUARD";
 /** Bump when HR_OPS_GUARD_SQL changes, so running processes reinstall once. */
-export const GUARDS_VERSION = 3;
+export const GUARDS_VERSION = 4;
 const VERSION_KEY = "db.guardsVersion";
 const LOCK_KEY = 726_100_001; // pg advisory lock id for installing the guards
 
@@ -150,6 +150,75 @@ export const HR_OPS_GUARD_SQL: string[] = [
      RETURN NEW;
    END $f$ LANGUAGE plpgsql`,
 
+  // Phase 3: a checklist item's identity and deadline never change; its completion
+  // time is the DB's clock; the DB decides on time vs late (a MISSED item can
+  // only ever close late, spec 5.1); a completion is undone only by a verifier's
+  // rejection; an item is marked missed only once its period is over.
+  `CREATE OR REPLACE FUNCTION hr_checklist_instance_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: checklist items are never deleted'; END IF;
+     IF TG_OP = 'INSERT' THEN
+       IF NEW."dueAt" > NEW."periodEndsAt" THEN RAISE EXCEPTION '${GUARD_PREFIX}: a checklist item is due within its period'; END IF;
+       NEW."createdAt" := ${NOW}; NEW."status" := 'OPEN'; NEW."completedAt" := NULL; NEW."completedById" := NULL;
+       NEW."verificationStatus" := 'NOT_SUBMITTED'; NEW."verifiedAt" := NULL; NEW."verifiedById" := NULL;
+       RETURN NEW;
+     END IF;
+     IF NEW."itemId" IS DISTINCT FROM OLD."itemId" OR NEW."itemVersion" IS DISTINCT FROM OLD."itemVersion"
+        OR NEW."title" IS DISTINCT FROM OLD."title" OR NEW."frequency" IS DISTINCT FROM OLD."frequency"
+        OR NEW."verification" IS DISTINCT FROM OLD."verification" OR NEW."evidenceRule" IS DISTINCT FROM OLD."evidenceRule"
+        OR NEW."completionCriteria" IS DISTINCT FROM OLD."completionCriteria" OR NEW."autoRuleKey" IS DISTINCT FROM OLD."autoRuleKey"
+        OR NEW."ownerEmployeeId" IS DISTINCT FROM OLD."ownerEmployeeId" OR NEW."legalEntityId" IS DISTINCT FROM OLD."legalEntityId"
+        OR NEW."periodKey" IS DISTINCT FROM OLD."periodKey" OR NEW."dueAt" IS DISTINCT FROM OLD."dueAt"
+        OR NEW."periodEndsAt" IS DISTINCT FROM OLD."periodEndsAt" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a checklist item''s owner, company, period, rules and deadline never change';
+     END IF;
+     IF OLD."verificationStatus" = 'VERIFIED' AND (NEW."verificationStatus" IS DISTINCT FROM OLD."verificationStatus" OR NEW."completedAt" IS DISTINCT FROM OLD."completedAt") THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a verified checklist item cannot be changed';
+     END IF;
+     IF OLD."completedAt" IS NULL AND NEW."completedAt" IS NOT NULL THEN
+       NEW."completedAt" := ${NOW};
+       IF NEW."status" NOT IN ('DONE', 'AUTO_DONE', 'LATE_DONE') THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a completion needs a done status';
+       END IF;
+       IF (NEW."status" = 'AUTO_DONE') <> (NEW."completedById" IS NULL) THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: only the system completes an item automatically, and only automatically without a person';
+       END IF;
+       IF (NEW."status" = 'AUTO_DONE') <> (NEW."verification" = 'AUTO') THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: only an automatic item completes automatically, and an automatic item only that way';
+       END IF;
+       IF OLD."status" = 'MISSED' OR NEW."completedAt" > NEW."dueAt" THEN NEW."status" := 'LATE_DONE'; END IF;
+     ELSIF OLD."completedAt" IS NOT NULL AND NEW."completedAt" IS NULL THEN
+       IF OLD."verificationStatus" <> 'PENDING' OR NEW."verificationStatus" <> 'REJECTED' OR NEW."status" NOT IN ('OPEN', 'MISSED') THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a completion is undone only when a verifier rejects one waiting for verification';
+       END IF;
+       IF NEW."status" = 'MISSED' AND NEW."periodEndsAt" > ${NOW} THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: an item is missed only after its period ends';
+       END IF;
+     ELSIF NEW."completedAt" IS DISTINCT FROM OLD."completedAt" THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: completedAt cannot be changed once set';
+     ELSIF NEW."status" IS DISTINCT FROM OLD."status" THEN
+       IF NOT (OLD."status" = 'OPEN' AND NEW."status" = 'MISSED') THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a checklist item changes status only by being completed, missed or rejected';
+       END IF;
+       IF NEW."periodEndsAt" > ${NOW} THEN RAISE EXCEPTION '${GUARD_PREFIX}: an item is missed only after its period ends'; END IF;
+     END IF;
+     IF OLD."completedAt" IS NOT NULL AND NEW."completedAt" IS NOT NULL AND (
+          NEW."note" IS DISTINCT FROM OLD."note" OR NEW."completedById" IS DISTINCT FROM OLD."completedById" OR NEW."autoDetail" IS DISTINCT FROM OLD."autoDetail") THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a completed checklist item cannot be edited';
+     END IF;
+     IF NEW."verificationStatus" IS DISTINCT FROM OLD."verificationStatus" AND NEW."verificationStatus" IN ('VERIFIED', 'REJECTED') THEN
+       NEW."verifiedAt" := ${NOW};
+     END IF;
+     RETURN NEW;
+   END $f$ LANGUAGE plpgsql`,
+
+  // The end-of-day report is written once, on submit, and locked (spec 7).
+  `CREATE OR REPLACE FUNCTION hr_eod_report_guard() RETURNS trigger AS $f$
+   BEGIN
+     IF TG_OP = 'INSERT' THEN NEW."createdAt" := ${NOW}; NEW."submittedAt" := ${NOW}; RETURN NEW; END IF;
+     RAISE EXCEPTION '${GUARD_PREFIX}: a submitted end-of-day report is locked — add a correction instead';
+   END $f$ LANGUAGE plpgsql`,
+
   // Triggers (CREATE OR REPLACE TRIGGER needs Postgres 14+; production runs 17, CI 16).
   `CREATE OR REPLACE TRIGGER hr_task_event_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrTaskEvent" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
   `CREATE OR REPLACE TRIGGER hr_audit_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrOpsAuditEvent" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
@@ -159,7 +228,12 @@ export const HR_OPS_GUARD_SQL: string[] = [
   `CREATE OR REPLACE TRIGGER hr_task_exclusion_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrTaskExclusion" FOR EACH ROW EXECUTE FUNCTION hr_task_exclusion_guard()`,
   // Phase 2: delay explanations are a record of what was said — never edited or deleted.
   `CREATE OR REPLACE TRIGGER hr_delay_explanation_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrDelayExplanation" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
-  ...["HrTaskEvent", "HrOpsAuditEvent", "HrTask", "HrTaskExtension", "HrTaskAttachment", "HrTaskExclusion", "HrDelayExplanation"].map(
+  `CREATE OR REPLACE TRIGGER hr_checklist_instance_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrChecklistInstance" FOR EACH ROW EXECUTE FUNCTION hr_checklist_instance_guard()`,
+  `CREATE OR REPLACE TRIGGER hr_checklist_attachment_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrChecklistAttachment" FOR EACH ROW EXECUTE FUNCTION hr_ops_immutable_row()`,
+  `CREATE OR REPLACE TRIGGER hr_missed_day_reason_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrMissedDayReason" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
+  `CREATE OR REPLACE TRIGGER hr_eod_report_guard BEFORE INSERT OR UPDATE OR DELETE ON "HrEodReport" FOR EACH ROW EXECUTE FUNCTION hr_eod_report_guard()`,
+  `CREATE OR REPLACE TRIGGER hr_eod_appendix_append_only BEFORE INSERT OR UPDATE OR DELETE ON "HrEodAppendix" FOR EACH ROW EXECUTE FUNCTION hr_ops_append_only()`,
+  ...["HrTaskEvent", "HrOpsAuditEvent", "HrTask", "HrTaskExtension", "HrTaskAttachment", "HrTaskExclusion", "HrDelayExplanation", "HrChecklistInstance", "HrChecklistAttachment", "HrMissedDayReason", "HrEodReport", "HrEodAppendix"].map(
     (t) => `CREATE OR REPLACE TRIGGER hr_ops_no_truncate BEFORE TRUNCATE ON "${t}" FOR EACH STATEMENT EXECUTE FUNCTION hr_ops_no_truncate()`,
   ),
 ];
