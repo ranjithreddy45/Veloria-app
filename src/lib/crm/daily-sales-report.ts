@@ -164,16 +164,17 @@ function esc(v: string): string {
   return v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-const TH = 'style="text-align:left;padding:6px 8px;border-bottom:2px solid #006742;font-size:12px;color:#334155;white-space:nowrap"';
-const THR = 'style="text-align:right;padding:6px 8px;border-bottom:2px solid #006742;font-size:12px;color:#334155;white-space:nowrap"';
-const TD = 'style="padding:6px 8px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#0f172a"';
-const TDR = 'style="padding:6px 8px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#0f172a;text-align:right;white-space:nowrap"';
+// Headers may wrap onto two lines so every column fits the email's width.
+const TH = 'style="text-align:left;vertical-align:bottom;padding:6px 6px;border-bottom:2px solid #006742;font-size:12px;color:#334155"';
+const THR = 'style="text-align:right;vertical-align:bottom;padding:6px 6px;border-bottom:2px solid #006742;font-size:12px;color:#334155"';
+const TD = 'style="padding:6px 6px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#0f172a"';
+const TDR = 'style="padding:6px 6px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#0f172a;text-align:right;white-space:nowrap"';
 
 function table(head: string[], rows: string[][], rightFrom = 1): string {
   if (rows.length === 0) return '<p style="font-size:13px;color:#64748b">Nothing yet.</p>';
   const th = head.map((h, i) => `<th ${i >= rightFrom ? THR : TH}>${esc(h)}</th>`).join("");
   const body = rows.map((r) => `<tr>${r.map((c, i) => `<td ${i >= rightFrom ? TDR : TD}>${c}</td>`).join("")}</tr>`).join("");
-  return `<div style="overflow-x:auto"><table cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:100%;min-width:480px">${`<tr>${th}</tr>`}${body}</table></div>`;
+  return `<div style="overflow-x:auto"><table cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:100%;min-width:360px">${`<tr>${th}</tr>`}${body}</table></div>`;
 }
 
 function h2(text: string): string {
@@ -196,7 +197,7 @@ export function reportEmailHtml(r: DailySalesReport, appUrl: string): string {
     : `<p style="font-size:13px;color:#64748b">No team target is set for ${esc(r.month)}.</p>`;
 
   const people = table(
-    ["Salesperson", `${r.month} achieved`, "Target", "%", "To go", "New leads today", "Calls today", "Quotes today", "Advances today", "Follow-ups overdue"],
+    ["Salesperson", "Achieved", "Target", "%", "To go", "Leads today", "Calls today", "Quotes today", "Advances today", "Overdue follow-ups"],
     r.people.map((p) => [
       esc(p.name),
       esc(amount(p.unit, p.achieved)),
