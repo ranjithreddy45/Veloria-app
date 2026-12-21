@@ -128,23 +128,25 @@ export function reportWhatsAppParams(r: DailySalesReport): Record<string, string
     ? r.people.map((p) => `${firstName(p.name)} ${amount(p.unit, p.achieved)} of ${amount(p.unit, p.target)} (${p.pct}%)`).join(" | ")
     : "No targets set";
   const teams = r.teams.length
-    ? r.teams.map((t) => `${t.label}: ${t.leadsMonth} leads, ${t.wonMonth} won, ${t.advancesMonth} advance${t.advancesMonth === 1 ? "" : "s"}`).join(" | ")
+    ? r.teams.map((t) => `${t.label.replace(/ events$/i, "")} ${t.leadsMonth} leads, ${t.wonMonth} won, ${t.advancesMonth} booked`).join(" | ")
     : "No leads yet";
   const venues = r.venues.filter((v) => v.advancesMonth > 0);
   const venueText = venues.length
     ? venues
-        .slice(0, 5)
+        .slice(0, 4)
         .map((v) => `${shortVenue(v.name)} ${v.advancesMonth} (${rupees(v.valueMonth)})`)
-        .join(" | ") + (venues.length > 5 ? ` and ${venues.length - 5} more` : "")
+        .join(" | ") + (venues.length > 4 ? ` and ${venues.length - 4} more` : "")
     : "No advances yet this month";
+  // WhatsApp caps the whole message near 1,024 characters. The template's own
+  // words take about 250, so the seven values together stay within 770.
   return {
-    "1": waText(r.day, 40),
-    "2": waText(targetLine(r.team), 220),
-    "3": waText(todayLine(r.today), 220),
-    "4": waText(people, 400),
-    "5": waText(teams, 300),
-    "6": waText(venueText, 300),
-    "7": waText(r.head ?? "the Head of Sales", 60),
+    "1": waText(r.day, 20),
+    "2": waText(targetLine(r.team), 130),
+    "3": waText(todayLine(r.today), 120),
+    "4": waText(people, 200),
+    "5": waText(teams, 150),
+    "6": waText(venueText, 120),
+    "7": waText(r.head ?? "the Head of Sales", 30),
   };
 }
 

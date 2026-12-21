@@ -50,6 +50,13 @@ describe("daily sales report", () => {
     expect(p["4"]).toBe("Nayana ₹5.8 L of ₹15 L (39%) | Rishav ₹0 of ₹20 L (0%)");
     expect(p["6"]).toBe("KR Puram 2 (₹4.5 L)");
     expect(p["7"]).toBe("Nickson Walter Fernandes");
+    expect(p["5"]).toBe("Wedding 40 leads, 9 won, 3 booked");
+  });
+
+  it("keeps the seven values short enough for one WhatsApp message", () => {
+    const long = { ...report, people: Array.from({ length: 12 }, (_, i) => ({ ...report.people[0], name: `Person${i} Surname` })) };
+    const total = Object.values(reportWhatsAppParams(long)).reduce((n, v) => n + Array.from(v).length, 0);
+    expect(total).toBeLessThanOrEqual(770);
   });
 
   it("flattens and shortens WhatsApp text", () => {
