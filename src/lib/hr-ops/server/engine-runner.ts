@@ -32,7 +32,7 @@ import {
 import { backoffMinutes, decideDelivery, deliveryKey, type Channel } from "../outbox";
 import type { HrTaskStatus } from "../task-machine";
 import { loadEmployeeCalendars, loadUserCalendars } from "./calendars";
-import { isHrOpsFlagOn } from "./context";
+import { isHrOpsFlagOn } from "./flags";
 
 const APP_URL = () => (process.env.NEXT_PUBLIC_APP_URL || "https://app.theveloriagrand.com").replace(/\/$/, "");
 const OPEN: HrTaskStatus[] = ["ASSIGNED", "ACKNOWLEDGED", "IN_PROGRESS", "AWAITING_INFO", "BLOCKED", "REOPENED"];
@@ -82,8 +82,12 @@ async function outboundLive(): Promise<boolean> {
 /** Channels for a message: in-app always; email too (sandboxed unless live). WhatsApp waits for an internal number (owner decision 3). */
 const CHANNELS: Channel[] = ["IN_APP", "EMAIL"];
 
-/** Queue messages (duplicates by key are ignored). Returns the keys queued. */
-export async function enqueue(messages: Message[]): Promise<string[]> {
+/**
+ * Queue messages (duplicates by key are ignored). Returns the keys queued.
+ * `at` is the evaluation time: a message is due from then, so the drain that
+ * follows in the same tick (or notifyNow) can send it at once.
+ */
+export async function enqueue(messages: Message[], at: Date = new Date()): Promise<string[]> {
   const rows = messages.flatMap((m) =>
     CHANNELS.map((channel) => ({
       dedupeKey: deliveryKey({ entityType: m.entityType, entityId: m.entityId, ruleKey: m.ruleKey, occurrence: m.occurrence, userId: m.userId, channel }),
@@ -95,6 +99,7 @@ export async function enqueue(messages: Message[]): Promise<string[]> {
       entityId: m.entityId,
       title: m.title.slice(0, 200),
       link: m.link,
+      nextAttemptAt: at,
     })),
   );
   if (rows.length) await prisma.hrOpsDelivery.createMany({ data: rows, skipDuplicates: true });
@@ -234,7 +239,7 @@ export async function evaluateAll(now: Date): Promise<{ tasks: number; queued: n
     }
   }
 
-  const keys = await enqueue(messages);
+  const keys = await enqueue(messages, now);
   return { tasks: tasks.length, queued: keys.length };
 }
 
@@ -386,7 +391,7 @@ function escapeHtml(s: string): string {
 /** Queue and immediately deliver (e.g. "task assigned"): the in-app entry lands at once. */
 export async function notifyNow(messages: Message[], now = new Date()): Promise<void> {
   try {
-    const keys = await enqueue(messages);
+    const keys = await enqueue(messages, now);
     // Only the in-app entries go out inside the person's request; email waits for the cron drain.
     const inApp = keys.filter((k) => k.endsWith("|IN_APP"));
     if (inApp.length) await drainDeliveries(now, { onlyKeys: inApp });
