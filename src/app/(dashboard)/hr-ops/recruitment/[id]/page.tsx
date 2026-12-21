@@ -39,7 +39,7 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
       />
       <div className="flex flex-wrap items-center gap-3">
         <StatusPill label={r.statusLabel} hue={r.status === "FILLED" ? "emerald" : r.status === "CANCELLED" ? "neutral" : r.status === "RAISED" ? "amber" : r.status === "ON_HOLD" ? "slate" : "indigo"} />
-        <RequisitionActions id={r.id} status={r.status} canWork={r.access.canWork} isManagement={r.access.isManagement} jdFinalised={!!r.jdFinalisedAt} published={!!r.publishedAt} />
+        <RequisitionActions id={r.id} status={r.status} canWork={r.access.canWork} isManagement={r.access.isManagement} canDecide={r.access.canDecide} jdFinalised={!!r.jdFinalisedAt} published={!!r.publishedAt} />
       </div>
 
       <div className="grid gap-5 xl:grid-cols-2">
@@ -120,7 +120,7 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
                   {f.resolvedAt ? <StatusPill label="Closed" hue="slate" size="xs" /> : <StatusPill label="Open" hue="red" size="xs" />}
                 </div>
                 <div className="text-meta text-muted-foreground">{f.kind === "INACTIVE" ? "Inactive since" : "Due"} {fmtIst(f.dueAt)} · flagged {fmtIst(f.raisedAt)}{f.resolvedAt ? ` · closed ${fmtIst(f.resolvedAt)}` : ""}</div>
-                {f.reason ? <p className="mt-1 text-detail">“{f.reason}” — {f.reasonBy}</p> : r.access.canWork && <div className="mt-2"><ExplainDelayButton flagId={f.id} /></div>}
+                {f.reason ? <p className="mt-1 text-detail">“{f.reason}” — {f.reasonBy}</p> : r.access.isOwner && !f.resolvedAt && <div className="mt-2"><ExplainDelayButton flagId={f.id} /></div>}
               </div>
             ))}
           </CardContent>

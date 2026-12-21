@@ -203,7 +203,7 @@ export async function scheduleInterview(input: {
       return { success: false, error: "Application not found for this candidate." };
     }
   }
-  const refused = await gateInterviewSchedule(input.candidateId, input.interviewerId || null);
+  const refused = await gateInterviewSchedule(input.candidateId, input.interviewerId || null, u!.id);
   if (refused) return { success: false, error: refused };
 
   try {
@@ -301,7 +301,7 @@ export async function createOffer(input: {
     select: { id: true },
   });
   if (!candidate) return { success: false, error: "Candidate not found." };
-  const refused = await gateOfferCreate(input.candidateId, u!.id);
+  const refused = await gateOfferCreate(input.candidateId, input.jobOpeningId || null, u!.id);
   if (refused) return { success: false, error: refused };
 
   try {

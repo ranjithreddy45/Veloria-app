@@ -27,10 +27,12 @@ import {
   SPEC_STAGES,
   canAutoAdvance,
   candidateDeclarationGaps,
+  canHireFrom,
   checkMove,
   clockDueAt,
   currentStage,
   deadlineStates,
+  departmentHeadsFor,
   escalationReached,
   hardMatches,
   inactivityState,
@@ -42,6 +44,7 @@ import {
   milestonesFromHistory,
   normaliseEmail,
   normalisePhone,
+  offerFrameGap,
   resolveApprovers,
   stageRank,
   type AnyStage,
@@ -165,8 +168,8 @@ export async function fairHiringCheck(userId: string, candidateId: string, conte
   const declared = await prisma.recDeclaration.count({ where: { candidateId, declarerUserId: userId, context: context === "OFFER" ? "OFFER" : { in: ["EVALUATION", "OFFER"] } } });
   if (!declared) {
     return context === "OFFER"
-      ? "Declare any relationship with this candidate again for the offer stage first (HR panel on the candidate's page)."
-      : "Declare any relationship with this candidate first (HR panel on the candidate's page) — a one-click \"no relationship\" is enough.";
+      ? "Declare any relationship with this candidate again for the offer stage first (HR panel on the candidate's page, or My part in hiring)."
+      : "Declare any relationship with this candidate first (HR panel on the candidate's page, or My part in hiring) — a one-click \"no relationship\" is enough.";
   }
   return null;
 }
@@ -354,7 +357,7 @@ export async function moveStage(p: {
         data: {
           candidateId: app.candidateId, applicationId: app.id, requisitionId: req?.id ?? null,
           kind: exit ? "EXIT" : "STAGE", fromStage: from, toStage: p.to, exitKind: exit ? p.to : null,
-          reason: p.reason?.trim() || null, meaningful: isMeaningful(exit ? "EXIT" : "STAGE", check.backward),
+          reason: p.reason?.trim() || null, meaningful: isMeaningful(exit ? "EXIT" : "STAGE"),
           approvalId: p.approvalId ?? null, actorId: p.actorId, source: p.source,
         },
       });
@@ -407,13 +410,20 @@ export async function recordAdded(applicationId: string, actorId: string | null,
   }
 }
 
+/**
+ * The application an activity belongs to when the ATS didn't say: the one for
+ * the given position, else the candidate's most recently updated one — the
+ * same fallback as scheduling an interview (L5).
+ */
+export async function applicationFor(candidateId: string, jobOpeningId: string | null): Promise<string | null> {
+  const where = jobOpeningId ? { candidateId, jobOpeningId } : { candidateId };
+  return (await prisma.recApplication.findFirst({ where, orderBy: { updatedAt: "desc" }, select: { id: true } }))?.id ?? null;
+}
+
 /** Meaningful activity without a stage change: an interview held, an offer made. Never throws. */
 export async function recordActivity(p: { candidateId: string; applicationId: string | null; kind: "INTERVIEW_HELD" | "OFFER" | "POOL_STAGE"; actorId: string | null; source: MoveSource; note?: string | null; jobOpeningId?: string | null }): Promise<void> {
   try {
-    let applicationId = p.applicationId;
-    if (!applicationId && p.jobOpeningId) {
-      applicationId = (await prisma.recApplication.findFirst({ where: { candidateId: p.candidateId, jobOpeningId: p.jobOpeningId }, select: { id: true } }))?.id ?? null;
-    }
+    const applicationId = p.applicationId ?? (await applicationFor(p.candidateId, p.jobOpeningId ?? null));
     const app = applicationId ? await prisma.recApplication.findUnique({ where: { id: applicationId }, select: { jobOpening: { select: { requisition: { select: { id: true } } } } } }) : null;
     await prisma.recStageEvent.create({
       data: { candidateId: p.candidateId, applicationId, requisitionId: app?.jobOpening.requisition?.id ?? null, kind: p.kind, reason: p.note?.slice(0, 500) ?? null, meaningful: isMeaningful(p.kind), actorId: p.actorId, source: p.source },
@@ -474,13 +484,19 @@ export async function refreshMilestones(requisitionId: string): Promise<void> {
       await tx.recJobOpening.update({ where: { id: r.jobOpeningId }, data: { status: "FILLED", filledAt: m.joinedAt } });
     }
   });
-  if (filling) await prisma.recDelayFlag.updateMany({ where: { requisitionId: r.id, resolvedAt: null }, data: { resolvedAt: new Date() } });
+  if (filling) {
+    await prisma.recDelayFlag.updateMany({ where: { requisitionId: r.id, resolvedAt: null }, data: { resolvedAt: new Date() } });
+    await closeClocks(r.id);
+  }
 }
 
 // ------------------------------------------------------------
 // Management clocks
 // ------------------------------------------------------------
 export async function startClock(p: { requisitionId: string; kind: ClockKind; subjectId: string; ownerUserId: string | null; startedAt?: Date }): Promise<void> {
+  // No new clock while the requisition is on hold or closed (M7); the decision clock runs while it waits for approval.
+  const req = await prisma.recRequisition.findUnique({ where: { id: p.requisitionId }, select: { status: true } });
+  if (!req || (p.kind === "REQUISITION_DECISION" ? req.status !== "RAISED" : !isActiveReq(req.status))) return;
   const settings = await loadRecruitSettings();
   const startedAt = p.startedAt ?? new Date();
   await prisma.recManagementClock.createMany({
@@ -490,7 +506,12 @@ export async function startClock(p: { requisitionId: string; kind: ClockKind; su
 }
 
 export async function meetClock(kind: ClockKind, subjectId: string): Promise<void> {
-  await prisma.recManagementClock.updateMany({ where: { kind, subjectId, metAt: null }, data: { metAt: new Date() } });
+  await prisma.recManagementClock.updateMany({ where: { kind, subjectId, metAt: null, closedAt: null }, data: { metAt: new Date() } });
+}
+
+/** A filled or cancelled requisition stops its open clocks there, unmet (the DB stamps the time) — M7. */
+export async function closeClocks(requisitionId: string, db: Tx | typeof prisma = prisma): Promise<void> {
+  await db.recManagementClock.updateMany({ where: { requisitionId, metAt: null, closedAt: null }, data: { closedAt: new Date() } });
 }
 
 // ------------------------------------------------------------
@@ -499,24 +520,87 @@ export async function meetClock(kind: ClockKind, subjectId: string): Promise<voi
 export async function offerContext(offerId: string) {
   const o = await prisma.recOffer.findUnique({ where: { id: offerId }, select: { id: true, candidateId: true, jobOpeningId: true, ctc: true, status: true, selectionReason: true, createdById: true } });
   if (!o) return null;
-  const req = o.jobOpeningId ? await prisma.recRequisition.findUnique({ where: { jobOpeningId: o.jobOpeningId }, select: { id: true, legalEntityId: true, ctcBandMax: true } }) : null;
-  const legalEntityId = req?.legalEntityId ?? (o.jobOpeningId ? await legalEntityForCode((await prisma.recJobOpening.findUnique({ where: { id: o.jobOpeningId }, select: { entityId: true } }))?.entityId ?? "") : null);
-  const approvals = await prisma.recApproval.findMany({ where: { offerId }, select: { id: true, kind: true, status: true } });
-  return { offer: o, requisition: req, legalEntityId, approvals };
+  const opening = o.jobOpeningId ? await prisma.recJobOpening.findUnique({ where: { id: o.jobOpeningId }, select: { entityId: true, department: true } }) : null;
+  const req = o.jobOpeningId ? await prisma.recRequisition.findUnique({ where: { jobOpeningId: o.jobOpeningId }, select: { id: true, legalEntityId: true, ctcBandMax: true, status: true } }) : null;
+  const legalEntityId = req?.legalEntityId ?? (opening ? await legalEntityForCode(opening.entityId) : null);
+  // Oldest first, so the latest decision per kind wins when read into a map (L3).
+  const approvals = await prisma.recApproval.findMany({ where: { offerId }, orderBy: { requestedAt: "asc" }, select: { id: true, kind: true, status: true, requestedById: true } });
+  return { offer: o, requisition: req, legalEntityId, departmentId: await departmentForOpening(opening?.department ?? null), approvals };
+}
+
+/** The ATS opening's department is free text: match a Department by id or by name (case and spacing ignored). Null when it matches none (M2). */
+export async function departmentForOpening(text: string | null): Promise<string | null> {
+  const t = (text ?? "").trim();
+  if (!t) return null;
+  const d = await prisma.department.findFirst({ where: { OR: [{ id: t }, { name: { equals: t, mode: "insensitive" } }], isActive: true }, select: { id: true } });
+  return d?.id ?? null;
+}
+
+/** Spec 6.2/6.3: the hiring process this offer sits in — see `offerFrameGap` (S2). Null = fine. */
+export async function offerFrameCheck(candidateId: string, jobOpeningId: string | null): Promise<string | null> {
+  if (!jobOpeningId) return offerFrameGap({ hasOpening: false, stage: null, requisitionStatus: null, evaluatorGap: null });
+  const app = await prisma.recApplication.findFirst({ where: { candidateId, jobOpeningId }, select: { stage: true, hrStage: true, jobOpening: { select: { requisition: { select: { status: true } } } } } });
+  return offerFrameGap({
+    hasOpening: true,
+    stage: app ? currentStage(app.hrStage, app.stage) : null,
+    requisitionStatus: app?.jobOpening.requisition?.status ?? null,
+    evaluatorGap: app ? await evaluatorGap(candidateId) : null,
+  });
+}
+
+/**
+ * Hiring (creating the employee) with the switch on (S1, D74): an application
+ * at Offer accepted or Joining confirmed — reachable only through an accepted
+ * offer released with its prerequisites — inside a running hiring process.
+ */
+export async function hireCheck(candidateId: string): Promise<string | null> {
+  const apps = await prisma.recApplication.findMany({ where: { candidateId }, select: { jobOpeningId: true, stage: true, hrStage: true } });
+  const ready = apps.filter((a) => canHireFrom(currentStage(a.hrStage, a.stage)));
+  if (!ready.length) return "With recruitment accountability on, a candidate is hired only after an offer released with its approvals is accepted (the candidate's stage shows Offer accepted).";
+  for (const a of ready) {
+    const accepted = await prisma.recOffer.count({ where: { candidateId, jobOpeningId: a.jobOpeningId, status: "ACCEPTED" } });
+    if (accepted && !(await offerFrameCheck(candidateId, a.jobOpeningId))) return null;
+  }
+  return (await offerFrameCheck(candidateId, ready[0].jobOpeningId)) ?? "The accepted offer for this position isn't on record.";
 }
 
 /** Who may decide an approval right now (resolved at decision time, so later conflicts count). */
-export async function approversFor(kind: ApprovalKind, p: { legalEntityId: string | null; candidateId: string; requesterId: string | null }) {
+export async function approversFor(kind: ApprovalKind, p: { legalEntityId: string | null; candidateId: string; requesterId: string | null; departmentId?: string | null }) {
   const roles: HrOpsRole[] = ["CEO", "MANAGEMENT", "DEPARTMENT_HEAD", "HR_HEAD"];
   const grants = await liveGrants(roles);
-  const holders = p.legalEntityId ? holdersFor(grants, p.legalEntityId) : grants.filter((g) => g.legalEntityId == null).map((g) => ({ userId: g.userId, role: g.role }));
+  // Department heads by the position's department only (M2); everyone else by company.
+  const company = (p.legalEntityId ? holdersFor(grants, p.legalEntityId) : grants.filter((g) => g.legalEntityId == null && g.departmentId == null && g.location == null).map((g) => ({ userId: g.userId, role: g.role })))
+    .filter((h) => h.role !== "DEPARTMENT_HEAD");
+  const holders = [...company, ...departmentHeadsFor(grants, p.legalEntityId, p.departmentId ?? null)];
   return resolveApprovers(kind, { holders, conflicted: await conflictedSet(p.candidateId), requesterId: p.requesterId });
+}
+
+// ------------------------------------------------------------
+// Taking part (M1): approvers, interviewers and evaluators who aren't on the hiring team
+// ------------------------------------------------------------
+/** The person's part in this candidate's hiring: deciding a pending approval, interviewing, or evaluating independently. */
+export async function involvement(userId: string, candidateId: string): Promise<{ approver: boolean; interviewer: boolean; evaluator: boolean; any: boolean }> {
+  const [interviews, evals, pending] = await Promise.all([
+    prisma.recInterview.count({ where: { candidateId, interviewerId: userId, status: { not: "CANCELLED" } } }),
+    prisma.recEvaluatorAssignment.count({ where: { candidateId, userId, revokedAt: null } }),
+    prisma.recApproval.findMany({ where: { candidateId, status: "PENDING" }, select: { kind: true, requisitionId: true, offerId: true, requestedById: true } }),
+  ]);
+  let approver = false;
+  for (const a of pending) {
+    const oc = a.offerId ? await offerContext(a.offerId) : null;
+    const le = a.requisitionId ? (await prisma.recRequisition.findUnique({ where: { id: a.requisitionId }, select: { legalEntityId: true } }))?.legalEntityId ?? null : oc?.legalEntityId ?? null;
+    // Someone conflicted isn't an approver: the gate refuses them anyway, so the page has nothing for them to decide.
+    const res = await approversFor(a.kind, { legalEntityId: le, candidateId, requesterId: a.requestedById, departmentId: oc?.departmentId ?? null });
+    if (res.approvers.includes(userId)) { approver = true; break; }
+  }
+  return { approver, interviewer: interviews > 0, evaluator: evals > 0, any: approver || interviews > 0 || evals > 0 };
 }
 
 // ------------------------------------------------------------
 // AC 9: delays, inactivity, clocks, approvals → flags and messages
 // ------------------------------------------------------------
 const REQ_LINK = (id: string) => `/hr-ops/recruitment/${id}`;
+const MY_PART = "/hr-ops/recruitment/my-part";
 
 export async function evaluateRecruitmentAll(now: Date): Promise<{ messages: Message[]; flagsRaised: number; flagsResolved: number; hardMatches: number }> {
   await ensureHrOpsGuards(prisma);
@@ -594,30 +678,39 @@ export async function evaluateRecruitmentAll(now: Date): Promise<{ messages: Mes
     const title = `${r.jobOpening.postingTitle}: ${f.kind === "INACTIVE" ? `no hiring activity for ${settings.inactivityDays} working days` : `${DELAY_LABEL[f.kind]} deadline missed`}`;
     const base = { kind: "OVERDUE", entityType: "RecDelayFlag", entityId: f.id, occurrence: f.occurrence, link: REQ_LINK(r.id) };
     messages.push({ ...base, userId: r.ownerUserId, ruleKey: `rec-${f.kind.toLowerCase()}`, title, priority: "HIGH" });
-    const levels = escalationReached(rules, calendars.get(r.ownerUserId) ?? HR_DEFAULT_CALENDAR, f.dueAt, now);
-    if (!levels.length) continue;
-    const people: Partial<Record<EscalationLevel, string[]>> = {
-      MANAGER: managers.get(r.ownerUserId) ? [managers.get(r.ownerUserId)!] : [],
-      MANAGEMENT: holdersFor(grants, r.legalEntityId, ["MANAGEMENT"]).map((h) => h.userId),
-      CEO: holdersFor(grants, r.legalEntityId, ["CEO"]).map((h) => h.userId),
-    };
-    for (const { userId, level } of escalationRecipients(levels, people, { exclude: [r.ownerUserId] })) {
-      messages.push({ ...base, userId, kind: "ESCALATION", ruleKey: `rec-escalate-${level.toLowerCase()}`, title: `Escalation: ${title}`, priority: level === "CEO" ? "CRITICAL" : "HIGH", isEscalation: true });
+    // One bad row must not stop the rest of the recruitment step (S4).
+    try {
+      const levels = escalationReached(rules, calendars.get(r.ownerUserId) ?? HR_DEFAULT_CALENDAR, f.dueAt, now);
+      if (!levels.length) continue;
+      const people: Partial<Record<EscalationLevel, string[]>> = {
+        MANAGER: managers.get(r.ownerUserId) ? [managers.get(r.ownerUserId)!] : [],
+        MANAGEMENT: holdersFor(grants, r.legalEntityId, ["MANAGEMENT"]).map((h) => h.userId),
+        CEO: holdersFor(grants, r.legalEntityId, ["CEO"]).map((h) => h.userId),
+      };
+      for (const { userId, level } of escalationRecipients(levels, people, { exclude: [r.ownerUserId] })) {
+        messages.push({ ...base, userId, kind: "ESCALATION", ruleKey: `rec-escalate-${level.toLowerCase()}`, title: `Escalation: ${title}`, priority: level === "CEO" ? "CRITICAL" : "HIGH", isEscalation: true });
+      }
+    } catch (e) {
+      console.error("[HR_OPS_RECRUIT] escalation", f.id, e);
     }
   }
 
   // Management clocks past due: remind the owner (or management, for a requisition decision); escalate to the CEO.
+  // Open clocks only, and only while their requisition runs (the decision clock while it waits): none on hold or closed (M7).
   const clocks = await prisma.recManagementClock.findMany({
-    where: { metAt: null, dueAt: { lt: now } },
+    where: {
+      metAt: null, closedAt: null, dueAt: { lt: now },
+      OR: [{ kind: "REQUISITION_DECISION", requisition: { status: "RAISED" } }, { kind: { not: "REQUISITION_DECISION" }, requisition: { status: { in: ACTIVE_REQ } } }],
+    },
     select: { id: true, kind: true, ownerUserId: true, dueAt: true, requisition: { select: { id: true, raisedById: true, legalEntityId: true, status: true, jobOpening: { select: { postingTitle: true } } } } },
   });
   for (const c of clocks) {
     const r = c.requisition;
-    if (r.status === "FILLED" || r.status === "CANCELLED") continue;
     const ev = evaluateApproval({ dueAt: c.dueAt }, rules, { now, calendar: HR_DEFAULT_CALENDAR });
     const title = `${r.jobOpening.postingTitle}: ${CLOCK_LABEL[c.kind]} is overdue`;
     const owners = c.ownerUserId ? [c.ownerUserId] : holdersFor(grants, r.legalEntityId, ["CEO", "MANAGEMENT"]).map((h) => h.userId).filter((u) => u !== r.raisedById);
-    const base = { entityType: "RecManagementClock", entityId: c.id, occurrence: c.dueAt.toISOString(), link: REQ_LINK(r.id) };
+    // Interviewers write feedback on "My part in hiring" — they may not see the requisition page.
+    const base = { entityType: "RecManagementClock", entityId: c.id, occurrence: c.dueAt.toISOString(), link: c.kind === "FEEDBACK" ? MY_PART : REQ_LINK(r.id) };
     if (ev.remind) for (const u of new Set(owners)) messages.push({ ...base, userId: u, kind: "APPROVAL", ruleKey: "rec-clock-due", title, priority: "HIGH" });
     if (ev.escalate) {
       for (const u of new Set(holdersFor(grants, r.legalEntityId, ["CEO"]).map((h) => h.userId))) {
@@ -629,15 +722,16 @@ export async function evaluateRecruitmentAll(now: Date): Promise<{ messages: Mes
   // Pending approvals past due: remind every unconflicted approver; escalate to an unconflicted CEO.
   const approvals = await prisma.recApproval.findMany({ where: { status: "PENDING", dueAt: { lt: now } }, select: { id: true, kind: true, candidateId: true, requestedById: true, dueAt: true, requisitionId: true, offerId: true } });
   for (const a of approvals) {
+    const oc = a.offerId ? await offerContext(a.offerId) : null;
     const legalEntityId = a.requisitionId
       ? (await prisma.recRequisition.findUnique({ where: { id: a.requisitionId }, select: { legalEntityId: true } }))?.legalEntityId ?? null
-      : a.offerId ? (await offerContext(a.offerId))?.legalEntityId ?? null : null;
-    const res = await approversFor(a.kind, { legalEntityId, candidateId: a.candidateId, requesterId: a.requestedById });
+      : oc?.legalEntityId ?? null;
+    const res = await approversFor(a.kind, { legalEntityId, candidateId: a.candidateId, requesterId: a.requestedById, departmentId: oc?.departmentId ?? null });
     const ev = evaluateApproval({ dueAt: a.dueAt }, rules, { now, calendar: HR_DEFAULT_CALENDAR });
-    const base = { entityType: "RecApproval", entityId: a.id, occurrence: a.dueAt.toISOString(), link: "/hr-ops/recruitment/approvals" };
+    const base = { entityType: "RecApproval", entityId: a.id, occurrence: a.dueAt.toISOString(), link: MY_PART };
     const title = `Recruitment approval waiting: ${APPROVAL_LABEL[a.kind]}`;
     if (res.blocked) {
-      messages.push({ ...base, userId: a.requestedById, kind: "APPROVAL", ruleKey: "rec-approval-blocked", title: `Blocked — nobody unconflicted can decide: ${APPROVAL_LABEL[a.kind]}`, priority: "HIGH" });
+      messages.push({ ...base, link: "/hr-ops/recruitment/approvals", userId: a.requestedById, kind: "APPROVAL", ruleKey: "rec-approval-blocked", title: `Blocked — nobody unconflicted can decide: ${APPROVAL_LABEL[a.kind]}`, priority: "HIGH" });
       continue;
     }
     if (ev.remind) for (const u of res.approvers) messages.push({ ...base, userId: u, kind: "APPROVAL", ruleKey: "rec-approval-due", title, priority: "HIGH" });

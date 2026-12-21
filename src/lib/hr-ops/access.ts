@@ -224,3 +224,24 @@ export function recruitCompanies(v: Viewer): "all" | string[] {
   return Array.from(new Set(g.map((x) => x.legalEntityId!)));
 }
 
+
+/**
+ * May this viewer read candidate records (HR panel, bench) for this company?
+ * A company-wide grant of a hiring or read role — a department-scoped grant
+ * doesn't open other departments' candidates (D75). The CRM's own recruit:read
+ * role (single-company ATS) is checked by the caller.
+ */
+export function canReadCandidates(v: Viewer, legalEntityId: string): boolean {
+  return holds(v, RECRUIT_READ_ROLES, { legalEntityId });
+}
+
+/**
+ * Spec 2.1: salaries need their own permission. An offer's pay is shown to
+ * management and the HR head for the company, to the CRM's payroll permission,
+ * and to people taking part in that offer (who drafted it, asked for or decides
+ * its approvals) — not to every recruitment reader (D75).
+ */
+export function canSeeOfferPay(v: Viewer, legalEntityId: string | null, p: { crmPayroll: boolean; involved: boolean }): boolean {
+  if (p.crmPayroll || p.involved) return true;
+  return legalEntityId ? holds(v, ["CEO", "MANAGEMENT", "HR_HEAD"], { legalEntityId }) : holds(v, ["CEO", "MANAGEMENT", "HR_HEAD"]);
+}

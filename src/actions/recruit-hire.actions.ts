@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
 import { createEmployee } from "@/actions/hr-employee.actions";
 import { startOnboarding } from "@/actions/hr-journey.actions";
-import { gateCandidateDecision, hookHired } from "@/lib/hr-ops/server/recruit-hooks";
+import { gateHire, hookHired } from "@/lib/hr-ops/server/recruit-hooks";
 
 // ============================================================
 // Recruitment → HR handoff.
@@ -61,8 +61,9 @@ export async function createEmployeeFromCandidate(
 
   const candidate = await prisma.recCandidate.findUnique({ where: { id: candidateId } });
   if (!candidate) return { success: false, error: "Candidate not found." };
-  // HR-ops Phase 4 (switch on): hiring is a decision — a conflicted or undeclared person can't make it.
-  const refused = await gateCandidateDecision(candidateId, u!.id, "OFFER");
+  // HR-ops Phase 4 (switch on): hiring is a decision — a conflicted or undeclared person can't make it —
+  // and happens only from an accepted offer released with its approvals (the pool stage HIRED no longer counts).
+  const refused = await gateHire(candidateId, u!.id);
   if (refused) return { success: false, error: refused };
 
   // --- HIRED gate: stage HIRED, or a HIRED application, or an ACCEPTED offer.

@@ -114,6 +114,7 @@ function StageMove({ app }: { app: Panel["applications"][number] }) {
         {target && !target.needsApproval && <Button size="sm" disabled={busy} onClick={async () => { if (await run(() => moveCandidateStage({ applicationId: app.id, to, reason }), "Moved.")) { setTo(""); setReason(""); } }}>Move</Button>}
         {target?.needsApproval && <Button size="sm" variant="outline" disabled={busy || reason.trim().length < 10} onClick={async () => { if (await run(() => requestSkipApproval({ applicationId: app.id, to, reason }), "Approval requested from management.")) { setTo(""); setReason(""); } }}>Request approval</Button>}
       </div>
+      <p className="mt-1 text-meta text-muted-foreground">Offer released and accepted follow the offer itself; joining confirmed and joined follow Create employee.</p>
     </div>
   );
 }
@@ -150,7 +151,7 @@ function OfferBlock({ offer }: { offer: Panel["offers"][number] }) {
   return (
     <div className="space-y-2 rounded-lg border p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">Offer ₹{offer.ctc.toLocaleString("en-IN")}</span>
+        <span className="font-medium">{offer.ctc != null ? `Offer ₹${offer.ctc.toLocaleString("en-IN")}` : "Offer (pay visible to management, the HR head and those taking part)"}</span>
         <StatusPill label={offer.status} hue={offer.status === "ACCEPTED" ? "emerald" : offer.status === "DRAFT" ? "slate" : "sky"} size="xs" />
         {offer.aboveBand && <StatusPill label={offer.bandMax == null ? "No band top set — management approval" : "Above band — management approval"} hue="amber" size="xs" />}
       </div>
@@ -185,7 +186,7 @@ export function HrPanel({ p }: { p: Panel }) {
         <div className="grid gap-2 lg:grid-cols-2">
           {p.canWork && !p.declarations.some((d) => d.context === "CANDIDATE") && <Declare candidateId={p.candidate.id} context="CANDIDATE" label="The candidate's declaration: related to anyone here?" employees={p.employees} />}
           {!p.declaredEvaluation && <Declare candidateId={p.candidate.id} context="EVALUATION" label="Your declaration (before you evaluate)" employees={p.employees} />}
-          {p.declaredEvaluation && !p.declaredOffer && p.offers.length > 0 && <Declare candidateId={p.candidate.id} context="OFFER" label="Your declaration again, for the offer stage" employees={p.employees} />}
+          {!p.declaredOffer && (p.declaredEvaluation || p.offerStageOpen) && <Declare candidateId={p.candidate.id} context="OFFER" label="Your declaration again, for the offer stage (needed before making an offer)" employees={p.employees} />}
         </div>
 
         {(p.conflicts.length > 0 || p.evaluators.length > 0) && (

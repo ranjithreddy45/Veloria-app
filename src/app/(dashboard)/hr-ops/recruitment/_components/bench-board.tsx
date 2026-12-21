@@ -30,17 +30,17 @@ function useRun() {
   return { busy, run };
 }
 
-function NewRole({ companies }: { companies: Data["companies"] }) {
+function NewRole({ companies, canAll }: { companies: Data["companies"]; canAll: boolean }) {
   const { busy, run } = useRun();
   const [name, setName] = React.useState("");
-  const [company, setCompany] = React.useState(ALL);
+  const [company, setCompany] = React.useState(canAll ? ALL : companies[0]?.id ?? ALL);
   const [target, setTarget] = React.useState("3");
   return (
     <div className="flex flex-wrap items-end gap-2">
       <Input className="w-56" placeholder="Repeat role (e.g. Banquet captain)" value={name} onChange={(e) => setName(e.target.value)} />
       <Select value={company} onValueChange={setCompany}>
         <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
-        <SelectContent><SelectItem value={ALL}>All companies</SelectItem>{companies.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
+        <SelectContent>{canAll && <SelectItem value={ALL}>All companies</SelectItem>}{companies.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
       </Select>
       <Input className="w-20" inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value.replace(/\D/g, ""))} aria-label="Bench target" />
       <Button size="sm" disabled={busy || name.trim().length < 2} onClick={async () => { if (await run(() => saveBenchRole({ name, legalEntityId: company === ALL ? null : company, target: Number(target), active: true }), "Bench role added.")) setName(""); }}>Add role</Button>
@@ -99,7 +99,7 @@ function RoleCard({ role, candidates, canWork, canManage }: { role: Data["roles"
 export function BenchBoard({ data }: { data: Data }) {
   return (
     <div className="space-y-4">
-      {data.canManageRoles && <NewRole companies={data.companies} />}
+      {data.canManageRoles && (data.canManageAll || data.companies.length > 0) && <NewRole companies={data.companies} canAll={data.canManageAll} />}
       {!data.roles.length && <p className="rounded-xl border bg-card p-6 text-body text-muted-foreground">No bench roles yet. Add the roles you hire for again and again; a new venue launch shortlists from them.</p>}
       <div className="grid gap-4 xl:grid-cols-2">
         {data.roles.map((r) => <RoleCard key={r.id} role={r} candidates={data.candidates} canWork={data.canWork} canManage={data.canManageRoles} />)}

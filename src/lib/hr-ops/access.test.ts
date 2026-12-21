@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAdministerHrOps, canAssignTasks, ownedAccess, readableCompanies, reportsOf, taskAccess, type Grant, type Viewer } from "./access";
+import { canAdministerHrOps, canAssignTasks, canReadCandidates, canSeeOfferPay, ownedAccess, readableCompanies, reportsOf, taskAccess, type Grant, type Viewer } from "./access";
 import { likelyDuplicates, titleSimilarity } from "./duplicates";
 
 const VG = "entity-veloria";
@@ -96,5 +96,24 @@ describe("checklist items and end-of-day reports (AC 14)", () => {
     expect(readableCompanies(viewer({ grants: [g("HR_HEAD", VG), g("AUDITOR", NESTIVE)] }))).toEqual([VG, NESTIVE]);
     expect(readableCompanies(viewer({ grants: [g("CEO")] }))).toBe("all");
     expect(readableCompanies(viewer({ grants: [g("RECRUITER")] }))).toEqual([]);
+  });
+});
+
+describe("recruitment reads and pay (M5, D75)", () => {
+  const dept = (role: Grant["role"], legalEntityId: string | null): Grant => ({ role, legalEntityId, departmentId: "dep-kitchen", location: null });
+  it("reads a company's candidates only with a company-wide grant there", () => {
+    expect(canReadCandidates(viewer({ grants: [g("RECRUITER", VG)] }), VG)).toBe(true);
+    expect(canReadCandidates(viewer({ grants: [g("RECRUITER", NESTIVE)] }), VG)).toBe(false);
+    expect(canReadCandidates(viewer({ grants: [g("AUDITOR")] }), VG)).toBe(true);
+    expect(canReadCandidates(viewer({ grants: [dept("DEPARTMENT_HEAD", VG)] }), VG)).toBe(false);
+  });
+  it("shows offer pay to management/HR head for the company, payroll, or someone taking part", () => {
+    const none = { crmPayroll: false, involved: false };
+    expect(canSeeOfferPay(viewer({ grants: [g("RECRUITER", VG)] }), VG, none)).toBe(false);
+    expect(canSeeOfferPay(viewer({ grants: [g("HR_HEAD", VG)] }), VG, none)).toBe(true);
+    expect(canSeeOfferPay(viewer({ grants: [g("MANAGEMENT", NESTIVE)] }), VG, none)).toBe(false);
+    expect(canSeeOfferPay(viewer({ grants: [g("RECRUITER", VG)] }), VG, { crmPayroll: true, involved: false })).toBe(true);
+    expect(canSeeOfferPay(viewer({ grants: [] }), VG, { crmPayroll: false, involved: true })).toBe(true);
+    expect(canSeeOfferPay(viewer({ grants: [g("CEO")] }), null, none)).toBe(true);
   });
 });

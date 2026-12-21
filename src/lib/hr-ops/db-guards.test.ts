@@ -32,4 +32,14 @@ describe("db guards", () => {
     expect(sql).toMatch(/decided by someone other than the person who asked/);
     expect(sql).toMatch(/approved by someone other than the person who raised it/);
   });
+  it("phase 4 review (L6, M7, D72): status moves, approval sanity, DB-stamped clocks closed once", () => {
+    const sql = HR_OPS_GUARD_SQL.join("\n");
+    expect(sql).toMatch(/a requisition can''t move from % to %/);
+    expect(sql).toMatch(/the hiring clock starts at approval or at the signing date/);
+    expect(sql).toMatch(/the hiring deadlines must follow the clock start, in order/);
+    expect(sql).toContain(`NEW."approvedAt" := (now() AT TIME ZONE 'UTC')`);
+    expect(sql).toContain(`NEW."startedAt" := (now() AT TIME ZONE 'UTC'); NEW."dueAt" := (now() AT TIME ZONE 'UTC') + len`);
+    expect(sql).toMatch(/a management clock is closed once/);
+    expect(sql).toMatch(/this clock was closed with its requisition/);
+  });
 });

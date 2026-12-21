@@ -406,14 +406,15 @@ async function recruitmentStale(due: { entityType: string; entityId: string }[])
   if (!flags.length && !clocks.length && !approvals.length && !conflicts.length && !reqs.length) return new Set();
   const [f, c, a, x, r] = await Promise.all([
     flags.length ? prisma.recDelayFlag.findMany({ where: { id: { in: flags } }, select: { id: true, resolvedAt: true, requisition: { select: { status: true } } } }) : [],
-    clocks.length ? prisma.recManagementClock.findMany({ where: { id: { in: clocks } }, select: { id: true, metAt: true } }) : [],
+    clocks.length ? prisma.recManagementClock.findMany({ where: { id: { in: clocks } }, select: { id: true, kind: true, metAt: true, closedAt: true, requisition: { select: { status: true } } } }) : [],
     approvals.length ? prisma.recApproval.findMany({ where: { id: { in: approvals } }, select: { id: true, status: true } }) : [],
     conflicts.length ? prisma.recConflict.findMany({ where: { id: { in: conflicts } }, select: { id: true, status: true } }) : [],
     reqs.length ? prisma.recRequisition.findMany({ where: { id: { in: reqs } }, select: { id: true, status: true } }) : [],
   ]);
   const live = new Set<string>([
     ...f.filter((y) => !y.resolvedAt && ["APPROVED", "JD_FINALISED", "PUBLISHED", "SOURCING"].includes(y.requisition.status)).map((y) => `RecDelayFlag|${y.id}`),
-    ...c.filter((y) => !y.metAt).map((y) => `RecManagementClock|${y.id}`),
+    // A clock is live while open and its requisition runs (the decision clock while it waits) — none on hold or closed.
+    ...c.filter((y) => !y.metAt && !y.closedAt && (y.kind === "REQUISITION_DECISION" ? y.requisition.status === "RAISED" : ["APPROVED", "JD_FINALISED", "PUBLISHED", "SOURCING"].includes(y.requisition.status))).map((y) => `RecManagementClock|${y.id}`),
     ...a.filter((y) => y.status === "PENDING").map((y) => `RecApproval|${y.id}`),
     ...x.filter((y) => y.status === "OPEN").map((y) => `RecConflict|${y.id}`),
     ...r.filter((y) => y.status === "RAISED").map((y) => `RecRequisition|${y.id}`),

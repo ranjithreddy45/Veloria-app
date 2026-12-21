@@ -247,6 +247,16 @@ export const HR_OPS_GUARD_SQL: string[] = [
        RETURN NEW;
      END IF;
      IF OLD."status" IN ('FILLED', 'CANCELLED') THEN RAISE EXCEPTION '${GUARD_PREFIX}: a filled or cancelled requisition cannot be changed'; END IF;
+     -- Status moves (D72): raised → approved/cancelled; running → a later step, hold, filled or cancelled; hold → running or cancelled.
+     IF NEW."status" IS DISTINCT FROM OLD."status" AND NOT coalesce(
+          (OLD."status" = 'RAISED' AND NEW."status" IN ('APPROVED', 'CANCELLED'))
+          OR (OLD."status" = 'ON_HOLD' AND NEW."status" IN ('APPROVED', 'JD_FINALISED', 'PUBLISHED', 'SOURCING', 'CANCELLED'))
+          OR (OLD."status" IN ('APPROVED', 'JD_FINALISED', 'PUBLISHED', 'SOURCING') AND (NEW."status" IN ('ON_HOLD', 'FILLED', 'CANCELLED')
+              OR array_position(ARRAY['APPROVED', 'JD_FINALISED', 'PUBLISHED', 'SOURCING']::text[], NEW."status"::text)
+                 > array_position(ARRAY['APPROVED', 'JD_FINALISED', 'PUBLISHED', 'SOURCING']::text[], OLD."status"::text))),
+          false) THEN
+       RAISE EXCEPTION '${GUARD_PREFIX}: a requisition can''t move from % to %', OLD."status", NEW."status";
+     END IF;
      IF NEW."jobOpeningId" IS DISTINCT FROM OLD."jobOpeningId" OR NEW."legalEntityId" IS DISTINCT FROM OLD."legalEntityId"
         OR NEW."raisedAt" IS DISTINCT FROM OLD."raisedAt" OR NEW."raisedById" IS DISTINCT FROM OLD."raisedById" OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
        RAISE EXCEPTION '${GUARD_PREFIX}: a requisition''s position, company and raiser never change';
@@ -257,6 +267,14 @@ export const HR_OPS_GUARD_SQL: string[] = [
        IF NEW."decidedById" IS NULL OR NEW."decidedById" = OLD."raisedById" THEN RAISE EXCEPTION '${GUARD_PREFIX}: a requisition is approved by someone other than the person who raised it'; END IF;
        IF NEW."clockStartAt" IS NULL OR NEW."shortlistDueAt" IS NULL OR NEW."offerDueAt" IS NULL OR NEW."joinDueAt" IS NULL OR NEW."policyKey" IS NULL THEN
          RAISE EXCEPTION '${GUARD_PREFIX}: approval sets the hiring deadlines';
+       END IF;
+       -- The clock starts at approval or at the signing date; the deadlines follow it, in order, within a year (D72).
+       IF NEW."clockStartAt" IS DISTINCT FROM NEW."signingDate" AND abs(extract(epoch FROM (NEW."clockStartAt" - ${NOW}))) > 600 THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: the hiring clock starts at approval or at the signing date';
+       END IF;
+       IF NOT (NEW."clockStartAt" <= NEW."shortlistDueAt" AND NEW."shortlistDueAt" <= NEW."offerDueAt" AND NEW."offerDueAt" <= NEW."joinDueAt"
+               AND NEW."joinDueAt" <= NEW."clockStartAt" + interval '400 days') THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: the hiring deadlines must follow the clock start, in order';
        END IF;
        NEW."approvedAt" := ${NOW};
      ELSIF NEW."approvedAt" IS DISTINCT FROM OLD."approvedAt" THEN
@@ -311,18 +329,31 @@ export const HR_OPS_GUARD_SQL: string[] = [
      RETURN NEW;
    END $f$ LANGUAGE plpgsql`,
 
-  // Management clocks: start and due never change; met once, at the DB's time.
+  // Management clocks: started at the DB's time (the app gives only the length);
+  // start and due never change; met once or closed once (with the requisition), at the DB's time.
   `CREATE OR REPLACE FUNCTION rec_clock_guard() RETURNS trigger AS $f$
+   DECLARE len interval;
    BEGIN
      IF TG_OP = 'DELETE' THEN RAISE EXCEPTION '${GUARD_PREFIX}: management clocks are never deleted'; END IF;
-     IF TG_OP = 'INSERT' THEN NEW."createdAt" := ${NOW}; NEW."metAt" := NULL; RETURN NEW; END IF;
+     IF TG_OP = 'INSERT' THEN
+       len := NEW."dueAt" - NEW."startedAt";
+       IF len IS NULL OR len <= interval '0' OR len > interval '720 hours' THEN RAISE EXCEPTION '${GUARD_PREFIX}: a management clock runs 1 to 720 hours'; END IF;
+       NEW."createdAt" := ${NOW}; NEW."startedAt" := ${NOW}; NEW."dueAt" := ${NOW} + len; NEW."metAt" := NULL; NEW."closedAt" := NULL;
+       RETURN NEW;
+     END IF;
      IF NEW."requisitionId" IS DISTINCT FROM OLD."requisitionId" OR NEW."kind" IS DISTINCT FROM OLD."kind" OR NEW."subjectId" IS DISTINCT FROM OLD."subjectId"
         OR NEW."ownerUserId" IS DISTINCT FROM OLD."ownerUserId" OR NEW."startedAt" IS DISTINCT FROM OLD."startedAt" OR NEW."dueAt" IS DISTINCT FROM OLD."dueAt"
         OR NEW."createdAt" IS DISTINCT FROM OLD."createdAt" THEN
        RAISE EXCEPTION '${GUARD_PREFIX}: a management clock''s start and due time never change';
      END IF;
-     IF OLD."metAt" IS NULL AND NEW."metAt" IS NOT NULL THEN NEW."metAt" := ${NOW};
-     ELSIF NEW."metAt" IS DISTINCT FROM OLD."metAt" THEN RAISE EXCEPTION '${GUARD_PREFIX}: a management clock is closed once'; END IF;
+     IF OLD."metAt" IS NULL AND NEW."metAt" IS NOT NULL THEN
+       IF OLD."closedAt" IS NOT NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: this clock was closed with its requisition'; END IF;
+       NEW."metAt" := ${NOW};
+     ELSIF NEW."metAt" IS DISTINCT FROM OLD."metAt" THEN RAISE EXCEPTION '${GUARD_PREFIX}: a management clock is met once'; END IF;
+     IF OLD."closedAt" IS NULL AND NEW."closedAt" IS NOT NULL THEN
+       IF OLD."metAt" IS NOT NULL THEN RAISE EXCEPTION '${GUARD_PREFIX}: a met clock is not closed again'; END IF;
+       NEW."closedAt" := ${NOW};
+     ELSIF NEW."closedAt" IS DISTINCT FROM OLD."closedAt" THEN RAISE EXCEPTION '${GUARD_PREFIX}: a management clock is closed once'; END IF;
      RETURN NEW;
    END $f$ LANGUAGE plpgsql`,
 

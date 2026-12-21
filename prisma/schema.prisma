@@ -11644,6 +11644,8 @@ model RecManagementClock {
   dueAt         DateTime
   /// Server-set (DB guard), once.
   metAt         DateTime?
+  /// Set (DB time, once) when the requisition was filled or cancelled with the clock still open — it stops there, unmet.
+  closedAt      DateTime?
   createdAt     DateTime       @default(now())
 
   @@unique([kind, subjectId])

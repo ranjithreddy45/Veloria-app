@@ -59,11 +59,11 @@ function ActButton({ label, run, done, variant = "outline" }: { label: string; r
   );
 }
 
-export function RequisitionActions(p: { id: string; status: string; canWork: boolean; isManagement: boolean; jdFinalised: boolean; published: boolean }) {
+export function RequisitionActions(p: { id: string; status: string; canWork: boolean; isManagement: boolean; canDecide: boolean; jdFinalised: boolean; published: boolean }) {
   const running = ["APPROVED", "JD_FINALISED", "PUBLISHED", "SOURCING"].includes(p.status);
   return (
     <div className="flex flex-wrap gap-2">
-      {p.status === "RAISED" && p.isManagement && (
+      {p.status === "RAISED" && p.canDecide && (
         <>
           <ReasonButton label="Approve" variant="default" ask={{ title: "Approve the requisition", description: "The band's hiring deadlines start now (a new venue launch counts from its signing date). Add a note if you want.", minLength: 0, done: "Approved — the hiring clock has started.", run: (t) => decideRequisition({ id: p.id, decision: "APPROVE", note: t }) }} />
           <ReasonButton label="Decline" variant="destructive" ask={{ title: "Decline the requisition", description: "Give the reason — it is recorded and shown to the person who raised it.", minLength: 5, done: "Declined.", run: (t) => decideRequisition({ id: p.id, decision: "DECLINE", note: t }) }} />

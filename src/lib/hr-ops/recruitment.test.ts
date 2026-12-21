@@ -3,8 +3,11 @@ import { HR_DEFAULT_CALENDAR } from "./calendar";
 import { DEFAULT_RULES } from "./engine";
 import {
   DEFAULT_BAND_POLICIES,
+  FOLLOWING_STAGES,
   SPEC_STAGES,
+  allowedStatusMove,
   canAutoAdvance,
+  canHireFrom,
   candidateDeclarationGaps,
   checkMove,
   checkPolicy,
@@ -15,16 +18,20 @@ import {
   dayDeadline,
   deadlineStates,
   deadlinesFrom,
+  departmentHeadsFor,
   escalationReached,
   furthestStep,
   hardMatches,
+  holdIntervals,
   hrAttributableLateMinutes,
   inactivityState,
   isAboveBand,
   isConflicted,
+  isManagementClock,
   isMeaningful,
   legacyStageFor,
   milestonesFromHistory,
+  offerFrameGap,
   offerPrerequisites,
   pickPolicy,
   resolveApprovers,
@@ -177,9 +184,18 @@ describe("milestones, delays and inactivity (AC 9)", () => {
     const met = deadlineStates({ shortlistDueAt: ist("2099-01-05T23:59:00"), offerDueAt: null, joinDueAt: null, firstShortlistAt: ist("2099-01-06T09:59:00"), offersAcceptedAt: null, joinedAt: null }, now)[0];
     expect(met).toMatchObject({ breached: true, lateMinutes: 600 }); // met late stays late
   });
+  it("stops counting lateness at a requisition's close or the start of a hold (M7)", () => {
+    const r = { shortlistDueAt: ist("2099-01-05T23:59:00"), offerDueAt: null, joinDueAt: null, firstShortlistAt: null, offersAcceptedAt: null, joinedAt: null };
+    const later = ist("2099-03-01T12:00:00");
+    const closed = deadlineStates({ ...r, closedAt: ist("2099-01-06T23:59:00") }, later)[0];
+    expect(closed.lateMinutes).toBe(24 * 60);
+    const held = deadlineStates({ ...r, heldAt: ist("2099-01-07T23:59:00") }, later)[0];
+    expect(held.lateMinutes).toBe(48 * 60);
+    expect(deadlineStates({ ...r, closedAt: ist("2099-01-06T23:59:00") }, ist("2099-01-06T11:59:00"))[0].lateMinutes).toBe(12 * 60); // a close in the future doesn't add time
+  });
   it("only stage moves, additions, interviews and offers are meaningful — a note is not", () => {
     for (const k of ["ADDED", "STAGE", "EXIT", "INTERVIEW_HELD", "OFFER"]) expect(isMeaningful(k)).toBe(true);
-    expect(isMeaningful("STAGE", true)).toBe(false);
+    // A backward move is still a stage move (L7).
     for (const k of ["NOTE", "POOL_STAGE", "DECLARATION"]) expect(isMeaningful(k)).toBe(false);
   });
   it("counts inactivity in working days of the owner's calendar (Sunday off)", () => {
@@ -194,6 +210,10 @@ describe("milestones, delays and inactivity (AC 9)", () => {
     expect(escalationReached(DEFAULT_RULES, HR_DEFAULT_CALENDAR, since, ist("2099-01-06T10:00:00"))).toEqual(["MANAGER"]);
     expect(escalationReached(DEFAULT_RULES, HR_DEFAULT_CALENDAR, since, ist("2099-01-08T10:00:00"))).toEqual(["MANAGER", "MANAGEMENT", "CEO"]);
   });
+  it("a delay that began years ago has every level, without the calendar's range limit (S4)", () => {
+    expect(() => escalationReached(DEFAULT_RULES, HR_DEFAULT_CALENDAR, ist("2020-01-01T10:00:00"), ist("2099-03-02T12:00:00"))).not.toThrow();
+    expect(escalationReached(DEFAULT_RULES, HR_DEFAULT_CALENDAR, ist("2020-01-01T10:00:00"), ist("2099-03-02T12:00:00"))).toEqual(["MANAGER", "MANAGEMENT", "CEO"]);
+  });
   it("knows the step a requisition is at after a hold", () => {
     expect(furthestStep({ jdFinalisedAt: null, publishedAt: null, hasCandidates: false })).toBe("APPROVED");
     expect(furthestStep({ jdFinalisedAt: new Date(), publishedAt: new Date(), hasCandidates: false })).toBe("PUBLISHED");
@@ -205,18 +225,59 @@ describe("management clocks — calendar hours, excluded from HR", () => {
   it("dues in calendar hours and counts the time lost", () => {
     const start = ist("2099-01-03T18:00:00"); // Saturday evening
     expect(clockDueAt(start, 48)).toEqual(ist("2099-01-05T18:00:00")); // through Sunday: calendar, not working, hours
-    expect(clockLostMinutes({ dueAt: ist("2099-01-05T18:00:00"), metAt: ist("2099-01-05T20:30:00") }, new Date())).toBe(150);
-    expect(clockLostMinutes({ dueAt: ist("2099-01-05T18:00:00"), metAt: null }, ist("2099-01-05T17:00:00"))).toBe(0);
+    expect(clockLostMinutes({ kind: "FEEDBACK", dueAt: ist("2099-01-05T18:00:00"), metAt: ist("2099-01-05T20:30:00") }, new Date())).toBe(150);
+    expect(clockLostMinutes({ kind: "FEEDBACK", dueAt: ist("2099-01-05T18:00:00"), metAt: null }, ist("2099-01-05T17:00:00"))).toBe(0);
+  });
+  it("a clock closed with its requisition stops there; time on hold isn't lost (M7)", () => {
+    const due = ist("2099-01-05T18:00:00");
+    expect(clockLostMinutes({ kind: "FEEDBACK", dueAt: due, metAt: null, closedAt: ist("2099-01-05T20:00:00") }, ist("2099-02-01T00:00:00"))).toBe(120);
+    const holds = [{ from: ist("2099-01-05T19:00:00"), to: ist("2099-01-05T21:00:00") }];
+    expect(clockLostMinutes({ kind: "FEEDBACK", dueAt: due, metAt: ist("2099-01-05T22:00:00") }, new Date(), holds)).toBe(120); // 4 h past due, 2 h of it on hold
+  });
+  it("reads hold intervals from the history, including a hold still running", () => {
+    const ev = [
+      { kind: "HELD", createdAt: ist("2099-01-02T10:00:00") },
+      { kind: "RESUMED", createdAt: ist("2099-01-03T10:00:00") },
+      { kind: "STATUS", createdAt: ist("2099-01-04T10:00:00") },
+      { kind: "HELD", createdAt: ist("2099-01-05T10:00:00") },
+    ];
+    expect(holdIntervals(ev, ist("2099-01-05T10:00:00"))).toEqual([
+      { from: ist("2099-01-02T10:00:00"), to: ist("2099-01-03T10:00:00") },
+      { from: ist("2099-01-05T10:00:00"), to: null },
+    ]);
+    expect(holdIntervals([], null)).toEqual([]);
   });
   it("takes management's lost time out of HR's lateness, overlapping clocks once", () => {
     const d = { dueAt: ist("2099-01-10T23:59:00"), metAt: ist("2099-01-12T23:59:00") }; // 48 h late
     const clocks = [
-      { dueAt: ist("2099-01-06T10:00:00"), metAt: ist("2099-01-07T10:00:00") }, // 24 h lost
-      { dueAt: ist("2099-01-06T22:00:00"), metAt: ist("2099-01-07T16:00:00") }, // overlaps: +6 h
+      { kind: "INTERVIEW_SLOT" as const, management: true, dueAt: ist("2099-01-06T10:00:00"), metAt: ist("2099-01-07T10:00:00") }, // 24 h lost
+      { kind: "FEEDBACK" as const, management: true, dueAt: ist("2099-01-06T22:00:00"), metAt: ist("2099-01-07T16:00:00") }, // overlaps: +6 h
     ];
-    expect(hrAttributableLateMinutes(d, clocks, new Date())).toBe(48 * 60 - 30 * 60);
-    expect(hrAttributableLateMinutes(d, [{ dueAt: ist("2099-01-01T00:00:00"), metAt: ist("2099-01-20T00:00:00") }], new Date())).toBe(0);
-    expect(hrAttributableLateMinutes({ dueAt: d.dueAt, metAt: ist("2099-01-10T10:00:00") }, clocks, new Date())).toBe(0); // on time
+    const p = { clockStartAt: ist("2099-01-01T00:00:00"), holds: [] };
+    expect(hrAttributableLateMinutes(d, clocks, p, new Date())).toBe(48 * 60 - 30 * 60);
+    expect(hrAttributableLateMinutes(d, [{ kind: "FEEDBACK", management: true, dueAt: ist("2099-01-01T00:00:00"), metAt: ist("2099-01-20T00:00:00") }], p, new Date())).toBe(0);
+    expect(hrAttributableLateMinutes({ dueAt: d.dueAt, metAt: ist("2099-01-10T10:00:00") }, clocks, p, new Date())).toBe(0); // on time
+  });
+  it("S5: a 48 h requisition-decision delay doesn't excuse HR being a day late", () => {
+    // Band A: raised Mon 09:00, decision due Tue 09:00 but made Thu 09:00 (48 h lost); the hiring clock starts at approval.
+    const decision = { kind: "REQUISITION_DECISION" as const, management: true, dueAt: ist("2099-01-06T09:00:00"), metAt: ist("2099-01-08T09:00:00") };
+    const shortlist = { dueAt: ist("2099-01-15T23:59:00"), metAt: ist("2099-01-16T23:59:00") }; // HR 1 day late
+    expect(hrAttributableLateMinutes(shortlist, [decision], { clockStartAt: ist("2099-01-08T09:00:00"), holds: [] }, new Date())).toBe(24 * 60);
+  });
+  it("counts a clock only after the hiring clock started, without time on hold, and only management's", () => {
+    const d = { dueAt: ist("2099-01-15T23:59:00"), metAt: ist("2099-01-16T23:59:00") }; // 24 h late
+    const slot = { kind: "INTERVIEW_SLOT" as const, management: true, dueAt: ist("2099-01-07T09:00:00"), metAt: ist("2099-01-08T09:00:00") }; // 24 h
+    expect(hrAttributableLateMinutes(d, [slot], { clockStartAt: ist("2099-01-07T21:00:00"), holds: [] }, new Date())).toBe(12 * 60); // only 12 h after the start
+    expect(hrAttributableLateMinutes(d, [slot], { clockStartAt: null, holds: [{ from: ist("2099-01-07T09:00:00"), to: ist("2099-01-07T15:00:00") }] }, new Date())).toBe(6 * 60);
+    expect(hrAttributableLateMinutes(d, [{ ...slot, management: false }], { clockStartAt: null, holds: [] }, new Date())).toBe(24 * 60);
+  });
+  it("M6: a clock is management time only when its owner is management and not the requisition's owner", () => {
+    const mgmt = new Set(["md", "dh"]);
+    expect(isManagementClock({ ownerUserId: null }, { managementUserIds: mgmt, requisitionOwnerId: "hr" })).toBe(true);
+    expect(isManagementClock({ ownerUserId: "dh" }, { managementUserIds: mgmt, requisitionOwnerId: "hr" })).toBe(true);
+    expect(isManagementClock({ ownerUserId: "hr" }, { managementUserIds: mgmt, requisitionOwnerId: "hr" })).toBe(false); // HR owes it
+    expect(isManagementClock({ ownerUserId: "recruiter2" }, { managementUserIds: mgmt, requisitionOwnerId: "hr" })).toBe(false);
+    expect(isManagementClock({ ownerUserId: "dh" }, { managementUserIds: mgmt, requisitionOwnerId: "dh" })).toBe(false);
   });
 });
 
@@ -296,5 +357,60 @@ describe("fair hiring (spec 6.3, AC 10)", () => {
     expect(candidateDeclarationGaps({ source: "Referral", referralName: null, hasDeclaration: false })).toEqual(["Referral name", "Relationship declaration"]);
     expect(candidateDeclarationGaps({ source: "", referralName: null, hasDeclaration: true })).toEqual(["Source"]);
     expect(candidateDeclarationGaps({ source: "LinkedIn", referralName: null, hasDeclaration: true })).toEqual([]);
+  });
+});
+
+describe("requisition status moves (L6, D72)", () => {
+  it("allows the lifecycle and refuses jumps back", () => {
+    expect(allowedStatusMove("RAISED", "APPROVED")).toBe(true);
+    expect(allowedStatusMove("RAISED", "SOURCING")).toBe(false);
+    expect(allowedStatusMove("SOURCING", "RAISED")).toBe(false);
+    expect(allowedStatusMove("SOURCING", "APPROVED")).toBe(false);
+    expect(allowedStatusMove("APPROVED", "SOURCING")).toBe(true);
+    expect(allowedStatusMove("PUBLISHED", "ON_HOLD")).toBe(true);
+    expect(allowedStatusMove("ON_HOLD", "PUBLISHED")).toBe(true);
+    expect(allowedStatusMove("ON_HOLD", "RAISED")).toBe(false);
+    expect(allowedStatusMove("SOURCING", "FILLED")).toBe(true);
+    expect(allowedStatusMove("FILLED", "SOURCING")).toBe(false);
+    expect(allowedStatusMove("CANCELLED", "APPROVED")).toBe(false);
+  });
+});
+
+describe("department heads by department (M2, D71)", () => {
+  const g = (userId: string, departmentId: string | null, legalEntityId: string | null = null, role: "DEPARTMENT_HEAD" | "CEO" = "DEPARTMENT_HEAD") => ({ userId, role, legalEntityId, departmentId, location: null });
+  const grants = [g("salesHead", "dep-sales"), g("kitchenHead", "dep-kitchen", "co1"), g("everywhere", null), g("otherCo", "dep-kitchen", "co2"), g("md", null, null, "CEO")];
+  it("picks only heads of the position's department in that company", () => {
+    expect(departmentHeadsFor(grants, "co1", "dep-kitchen").map((h) => h.userId)).toEqual(["kitchenHead"]);
+    expect(departmentHeadsFor(grants, "co1", "dep-sales").map((h) => h.userId)).toEqual(["salesHead"]);
+  });
+  it("a head with no department heads nothing; an unknown department has no head", () => {
+    expect(departmentHeadsFor(grants, "co1", "dep-hr")).toEqual([]);
+    expect(departmentHeadsFor(grants, "co1", null)).toEqual([]);
+  });
+});
+
+describe("offers and hiring sit in a running process (S1, S2)", () => {
+  const ok = { hasOpening: true, stage: "SHORTLISTED" as const, requisitionStatus: "SOURCING", evaluatorGap: null };
+  it("accepts a shortlisted candidate on a running requisition", () => {
+    expect(offerFrameGap(ok)).toBeNull();
+    expect(offerFrameGap({ ...ok, stage: "SALARY_NEGOTIATION" })).toBeNull();
+  });
+  it("refuses no opening, no application, no or stopped requisition, early stage, exit, missing evaluator", () => {
+    expect(offerFrameGap({ ...ok, hasOpening: false })).toMatch(/position/);
+    expect(offerFrameGap({ ...ok, stage: null })).toMatch(/applied/);
+    expect(offerFrameGap({ ...ok, requisitionStatus: null })).toMatch(/no requisition/);
+    expect(offerFrameGap({ ...ok, requisitionStatus: "RAISED" })).toMatch(/approved/);
+    expect(offerFrameGap({ ...ok, requisitionStatus: "ON_HOLD" })).toMatch(/on hold/);
+    expect(offerFrameGap({ ...ok, requisitionStatus: "CANCELLED" })).toMatch(/cancelled/);
+    expect(offerFrameGap({ ...ok, stage: "INTERVIEW_COMPLETED" })).toMatch(/shortlisted/);
+    expect(offerFrameGap({ ...ok, stage: "REJECTED" })).toMatch(/left/);
+    expect(offerFrameGap({ ...ok, evaluatorGap: "Assign an independent evaluator." })).toBe("Assign an independent evaluator.");
+  });
+  it("hires only from Offer accepted or Joining confirmed, and those stages aren't picked by hand", () => {
+    expect(canHireFrom("OFFER_ACCEPTED")).toBe(true);
+    expect(canHireFrom("JOINING_CONFIRMED")).toBe(true);
+    expect(canHireFrom("SHORTLISTED")).toBe(false);
+    expect(canHireFrom(null)).toBe(false);
+    expect(FOLLOWING_STAGES).toEqual(["OFFER_RELEASED", "OFFER_ACCEPTED", "JOINING_CONFIRMED", "JOINED"]);
   });
 });

@@ -14,7 +14,7 @@ import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
-import { RECRUIT_WORK_ROLES, canAdministerHrOps, canRaiseRequisition, holds, holdsAnywhere, recruitCompanies, requisitionAccess } from "@/lib/hr-ops/access";
+import { RECRUIT_WORK_ROLES, canAdministerHrOps, canRaiseRequisition, canReadCandidates, canSeeOfferPay, holds, holdsAnywhere, recruitCompanies, requisitionAccess } from "@/lib/hr-ops/access";
 import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
 import {
   APPROVAL_LABEL,
@@ -23,6 +23,7 @@ import {
   CLOCK_LABEL,
   DELAY_LABEL,
   EXIT_STAGES,
+  FOLLOWING_STAGES,
   RECOMMENDATIONS,
   RECOMMENDATION_LABEL,
   REQ_STATUS_LABEL,
@@ -38,10 +39,12 @@ import {
   deadlinesFrom,
   deadlineStates,
   furthestStep,
+  holdIntervals,
   hrAttributableLateMinutes,
   isActiveReq,
   isAnyStage,
   isConflicted,
+  isManagementClock,
   isReferral,
   pickPolicy,
   policyKey,
@@ -62,9 +65,11 @@ import { offerReleaseGaps } from "@/lib/hr-ops/server/recruit-hooks";
 import {
   REC_SETTING_KEYS,
   approversFor,
+  closeClocks,
   conflictsFor,
   conflictedSet,
   fairHiringCheck,
+  involvement,
   legalEntityForCode,
   liveGrants,
   holdersFor,
@@ -73,6 +78,7 @@ import {
   meetClock,
   moveStage,
   offerContext,
+  offerFrameCheck,
   recordDeclaration,
   recordReferralConflict,
   scanHardMatches,
@@ -115,8 +121,18 @@ function canWorkFor(ctx: HrOpsContext, legalEntityId: string | null): boolean {
   if (ctx.role && hasPermission(ctx.role, "recruit:write")) return true;
   return legalEntityId ? holds(ctx.viewer, RECRUIT_WORK_ROLES, { legalEntityId }) : holdsAnywhere(ctx.viewer, RECRUIT_WORK_ROLES);
 }
+/** Menus and lists only — whether recruitment screens are shown at all. Never a record check (use canReadFor). */
 function canReadRecruit(ctx: HrOpsContext): boolean {
   return (!!ctx.role && hasPermission(ctx.role, "recruit:read")) || holdsAnywhere(ctx.viewer, [...RECRUIT_WORK_ROLES, "AUDITOR", "VERIFIER", "DEPARTMENT_HEAD"]);
+}
+/** May read this company's candidate records: the ATS's own read permission (the ATS is company-wide), or a company-wide recruitment grant there (M5). */
+function canReadFor(ctx: HrOpsContext, legalEntityId: string | null): boolean {
+  if (ctx.role && hasPermission(ctx.role, "recruit:read")) return true;
+  return legalEntityId ? canReadCandidates(ctx.viewer, legalEntityId) : holds(ctx.viewer, [...RECRUIT_WORK_ROLES, "AUDITOR", "VERIFIER", "DEPARTMENT_HEAD"]);
+}
+/** People whose clocks count as management time for a company: CEO, Management and Department Head grant holders there (D70). */
+function managementUsersFor(grants: { userId: string; role: string; legalEntityId: string | null }[], legalEntityId: string): Set<string> {
+  return new Set(grants.filter((g) => ["CEO", "MANAGEMENT", "DEPARTMENT_HEAD"].includes(g.role) && (g.legalEntityId == null || g.legalEntityId === legalEntityId)).map((g) => g.userId));
 }
 
 async function approvalDueAt(from: Date): Promise<Date> {
@@ -143,6 +159,9 @@ async function candidateCompany(candidateId: string): Promise<string | null> {
   const c = await prisma.recCandidate.findUnique({ where: { id: candidateId }, select: { entityId: true } });
   return legalEntityForCode(app?.jobOpening.entityId ?? c?.entityId ?? "BILLION");
 }
+
+/** Where approvers, interviewers and evaluators outside the hiring team do their part (M1). */
+const MY_PART_LINK = "/hr-ops/recruitment/my-part";
 
 const minutesLabel = (m: number) => (m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`);
 
@@ -198,15 +217,19 @@ export async function getRequisitions(): Promise<Result<{ rows: RequisitionRow[]
       legalEntity: { select: { name: true } },
       jobOpening: { select: { postingTitle: true, numberOfPositions: true, _count: { select: { applications: true } } } },
       delayFlags: { where: { resolvedAt: null }, select: { kind: true } },
-      clocks: { select: { dueAt: true, metAt: true } },
+      clocks: { select: { kind: true, ownerUserId: true, dueAt: true, metAt: true, closedAt: true } },
+      events: { where: { kind: { in: ["HELD", "RESUMED"] } }, select: { kind: true, createdAt: true } },
+      legalEntityId: true, heldAt: true, closedAt: true,
     },
   });
-  const who = await names(rows.map((r) => r.ownerUserId));
+  const [who, mgmtGrants] = await Promise.all([names(rows.map((r) => r.ownerUserId)), liveGrants(["CEO", "MANAGEMENT", "DEPARTMENT_HEAD"])]);
   const out: RequisitionRow[] = rows.map((r) => {
     const ds = deadlineStates(r, now);
     const pending = ds.filter((d) => !d.metAt);
     const nx = pending[0];
-    const lost = r.clocks.reduce((a, c) => a + clockLostMinutes(c, now), 0);
+    const mgmtUsers = managementUsersFor(mgmtGrants, r.legalEntityId);
+    const holdsOf = holdIntervals(r.events, r.heldAt);
+    const lost = r.clocks.filter((c) => isManagementClock(c, { managementUserIds: mgmtUsers, requisitionOwnerId: r.ownerUserId })).reduce((a, c) => a + clockLostMinutes(c, now, holdsOf), 0);
     return {
       id: r.id, title: r.jobOpening.postingTitle, company: r.legalEntity.name, band: r.band, bandLabel: BAND_LABEL[r.band], urgency: r.urgency, complexity: r.complexity,
       status: r.status, statusLabel: REQ_STATUS_LABEL[r.status], ownerName: who.get(r.ownerUserId) ?? "—", positions: r.jobOpening.numberOfPositions,
@@ -341,6 +364,7 @@ export async function decideRequisition(input: { id: string; decision: "APPROVE"
       await notifyNow([{ userId: r.ownerUserId, kind: "ASSIGNED", ruleKey: "rec-approved", occurrence: "approved", entityType: "RecRequisitionOwner", entityId: r.id, title: `Requisition approved — the hiring clock has started: ${r.jobOpening.postingTitle}`, link: `/hr-ops/recruitment/${r.id}`, priority: "NORMAL" }]);
     }
     await meetClock("REQUISITION_DECISION", r.id);
+    if (input.decision === "DECLINE") await closeClocks(r.id);
     await writeHrOpsAudit({ entityType: "RecRequisition", entityId: r.id, action: input.decision, actorId: ctx.userId, reason: note });
     refresh(r.id);
     return ok({ id: r.id });
@@ -408,7 +432,11 @@ export async function changeRequisitionState(input: { id: string; action: "HOLD"
       // The ATS opening follows (D55).
       await tx.recJobOpening.update({ where: { id: r.jobOpeningId }, data: { status: input.action === "HOLD" ? "ON_HOLD" : input.action === "RESUME" ? "IN_PROGRESS" : "CANCELLED" } });
     });
-    if (input.action === "CANCEL") await meetClock("REQUISITION_DECISION", r.id);
+    // A cancelled requisition stops every open clock there (M7).
+    if (input.action === "CANCEL") {
+      await meetClock("REQUISITION_DECISION", r.id);
+      await closeClocks(r.id);
+    }
     await writeHrOpsAudit({ entityType: "RecRequisition", entityId: r.id, action: input.action, oldValue: r.status, newValue: next, actorId: ctx.userId, reason: reason || null });
     refresh(r.id);
     return ok({ id: r.id });
@@ -448,7 +476,8 @@ export async function explainDelay(input: { flagId: string; reason: string }): P
   if (reason.length < 10) return no("Explain the delay in a sentence (at least 10 characters).");
   const f = await prisma.recDelayFlag.findUnique({ where: { id: input.flagId }, select: { id: true, reason: true, requisition: { select: { id: true, legalEntityId: true, ownerUserId: true, raisedById: true } } } });
   if (!f) return no("Delay not found.");
-  if (!requisitionAccess(ctx.viewer, f.requisition).canWork) return no("Only the owner or the hiring team explains a delay.");
+  // D53: the owner explains — one chance, so nobody else can use it up (L2).
+  if (f.requisition.ownerUserId !== ctx.userId) return no("Only the requisition's owner explains its delays.");
   if (f.reason) return no("This delay is already explained.");
   try {
     await prisma.recDelayFlag.update({ where: { id: f.id }, data: { reason, reasonById: ctx.userId } });
@@ -499,12 +528,19 @@ export async function getRequisitionDetail(id: string) {
     ...conflicts.map((c) => c.userId), ...approvals.flatMap((a) => [a.requestedById, a.decidedById]), ...evaluators.map((e) => e.userId),
   ]);
   const candName = new Map(apps.map((a) => [a.candidateId, `${a.candidate.firstName} ${a.candidate.lastName}`.trim()]));
-  const clocks = r.clocks.map((c) => ({ id: c.id, kind: c.kind as ClockKind, label: CLOCK_LABEL[c.kind], ownerName: c.ownerUserId ? who.get(c.ownerUserId) ?? "—" : "Management", startedAt: c.startedAt.toISOString(), dueAt: c.dueAt.toISOString(), metAt: c.metAt?.toISOString() ?? null, lostMinutes: clockLostMinutes(c, now) }));
-  const mgmtLost = clocks.reduce((a, c) => a + c.lostMinutes, 0);
+  // Management time (D69, D70): only clocks owned by management, after the hiring clock started, without time on hold.
+  const mgmtUsers = managementUsersFor(await liveGrants(["CEO", "MANAGEMENT", "DEPARTMENT_HEAD"]), r.legalEntityId);
+  const holdsOf = holdIntervals(r.events, r.heldAt);
+  const clockRows = r.clocks.map((c) => ({ ...c, management: isManagementClock(c, { managementUserIds: mgmtUsers, requisitionOwnerId: r.ownerUserId }) }));
+  const clocks = clockRows.map((c) => ({
+    id: c.id, kind: c.kind as ClockKind, label: CLOCK_LABEL[c.kind], ownerName: c.ownerUserId ? who.get(c.ownerUserId) ?? "—" : "Management", startedAt: c.startedAt.toISOString(), dueAt: c.dueAt.toISOString(),
+    metAt: c.metAt?.toISOString() ?? null, closedAt: c.closedAt?.toISOString() ?? null, management: c.management, lostMinutes: clockLostMinutes(c, now, holdsOf),
+  }));
+  const mgmtLost = clocks.filter((c) => c.management).reduce((a, c) => a + c.lostMinutes, 0);
   const deadlines = deadlineStates(r, now).map((d) => ({
     kind: d.kind, label: DELAY_LABEL[d.kind], dueAt: d.dueAt.toISOString(), metAt: d.metAt?.toISOString() ?? null, breached: d.breached, daysLeft: d.daysLeft,
     lateLabel: d.lateMinutes ? minutesLabel(d.lateMinutes) : null,
-    hrLateLabel: d.lateMinutes ? minutesLabel(hrAttributableLateMinutes(d, r.clocks, now)) : null,
+    hrLateLabel: d.lateMinutes ? minutesLabel(hrAttributableLateMinutes({ dueAt: d.dueAt, metAt: d.metAt ?? new Date(d.dueAt.getTime() + d.lateMinutes * 60_000) }, clockRows, { clockStartAt: r.clockStartAt, holds: holdsOf }, now)) : null,
   }));
   const byStage = new Map<string, { applicationId: string; candidateId: string; name: string }[]>();
   for (const a of apps) {
@@ -530,7 +566,8 @@ export async function getRequisitionDetail(id: string) {
     clockStartAt: r.clockStartAt?.toISOString() ?? null, heldMinutes: r.heldMinutes, holdReason: r.holdReason, closeReason: r.closeReason,
     jdFinalisedAt: r.jdFinalisedAt?.toISOString() ?? null, publishedAt: r.publishedAt?.toISOString() ?? null,
     optionalStages: (policy?.optionalStages ?? []).map((st) => (isAnyStage(st) ? STAGE_LABEL[st] : st)),
-    access: { canWork: access.canWork, isManagement: access.isManagement && r.raisedById !== ctx.userId, isOwner: access.isOwner },
+    // Approve/decline is never the raiser's; hold, resume and cancel are any manager's (L4).
+    access: { canWork: access.canWork, isManagement: access.isManagement, canDecide: access.isManagement && r.raisedById !== ctx.userId, isOwner: access.isOwner },
     deadlines, clocks, mgmtLostLabel: mgmtLost ? minutesLabel(mgmtLost) : "—",
     pipeline: SPEC_STAGES.map((st) => ({ stage: st, label: STAGE_LABEL[st], candidates: byStage.get(st) ?? [] })),
     exits: EXIT_STAGES.map((st) => ({ stage: st, label: STAGE_LABEL[st], candidates: byStage.get(st) ?? [] })).filter((x) => x.candidates.length),
@@ -545,10 +582,11 @@ export async function getRequisitionDetail(id: string) {
 // ------------------------------------------------------------
 // Approvals and conflicts queue
 // ------------------------------------------------------------
-async function legalEntityOfApproval(a: { requisitionId: string | null; offerId: string | null; candidateId: string }): Promise<string | null> {
-  if (a.requisitionId) return (await prisma.recRequisition.findUnique({ where: { id: a.requisitionId }, select: { legalEntityId: true } }))?.legalEntityId ?? null;
-  if (a.offerId) return (await offerContext(a.offerId))?.legalEntityId ?? null;
-  return candidateCompany(a.candidateId);
+async function scopeOfApproval(a: { requisitionId: string | null; offerId: string | null; candidateId: string }): Promise<{ legalEntityId: string | null; departmentId: string | null }> {
+  const oc = a.offerId ? await offerContext(a.offerId) : null;
+  if (a.requisitionId) return { legalEntityId: (await prisma.recRequisition.findUnique({ where: { id: a.requisitionId }, select: { legalEntityId: true } }))?.legalEntityId ?? null, departmentId: oc?.departmentId ?? null };
+  if (oc) return { legalEntityId: oc.legalEntityId, departmentId: oc.departmentId };
+  return { legalEntityId: await candidateCompany(a.candidateId), departmentId: null };
 }
 
 export interface QueueData {
@@ -569,8 +607,9 @@ async function buildQueue(ctx: HrOpsContext): Promise<QueueData> {
   const requisitions = raised.filter((r) => isMgmtFor(ctx, r.legalEntityId));
   const approvalRows: QueueData["approvals"] = [];
   for (const a of pending) {
-    const le = await legalEntityOfApproval(a);
-    const res = await approversFor(a.kind, { legalEntityId: le, candidateId: a.candidateId, requesterId: a.requestedById });
+    const sc = await scopeOfApproval(a);
+    const le = sc.legalEntityId;
+    const res = await approversFor(a.kind, { legalEntityId: le, candidateId: a.candidateId, requesterId: a.requestedById, departmentId: sc.departmentId });
     const canDecide = res.approvers.includes(ctx.userId);
     if (!canDecide && !(isMgmtAnywhere && isMgmtFor(ctx, le)) && a.requestedById !== ctx.userId) continue;
     const d = (a.detail ?? {}) as { from?: string; to?: string; ctc?: number };
@@ -581,8 +620,11 @@ async function buildQueue(ctx: HrOpsContext): Promise<QueueData> {
       canDecide, blocked: res.blocked ? res.why : null, approverNames: res.approvers,
     });
   }
+  // A manager conflicted on a candidate takes no part in reviewing or assigning for them (M3).
+  const conflictedOn = new Set((await prisma.recConflict.findMany({ where: { userId: ctx.userId, status: { not: "DISMISSED" } }, select: { candidateId: true } })).map((c) => c.candidateId));
   const conflicts = [] as QueueData["conflicts"];
   for (const c of openConflicts) {
+    if (conflictedOn.has(c.candidateId)) continue;
     const le = await candidateCompany(c.candidateId);
     if (!isMgmtFor(ctx, le)) continue;
     conflicts.push({ id: c.id, candidateId: c.candidateId, candidate: "", person: c.userId ?? "", detail: c.detail, createdAt: c.createdAt.toISOString(), canReview: c.userId !== ctx.userId });
@@ -594,7 +636,11 @@ async function buildQueue(ctx: HrOpsContext): Promise<QueueData> {
     const ids = Array.from(new Set(live.map((c) => c.candidateId)));
     const withEval = new Set((ids.length ? await prisma.recEvaluatorAssignment.findMany({ where: { candidateId: { in: ids }, revokedAt: null }, select: { candidateId: true } }) : []).map((e) => e.candidateId));
     const active = new Set((ids.length ? await prisma.recApplication.findMany({ where: { candidateId: { in: ids }, NOT: { hrStage: { in: [...EXIT_STAGES] } } }, select: { candidateId: true } }) : []).map((a) => a.candidateId));
-    needEvaluator = ids.filter((id) => !withEval.has(id) && active.has(id)).map((candidateId) => ({ candidateId, candidate: "", people: live.filter((c) => c.candidateId === candidateId && c.userId).map((c) => c.userId!) }));
+    const need = ids.filter((id) => !withEval.has(id) && active.has(id) && !conflictedOn.has(id));
+    // Only candidates of companies this person manages (M5).
+    const mine: string[] = [];
+    for (const id of need) if (isMgmtFor(ctx, await candidateCompany(id))) mine.push(id);
+    needEvaluator = mine.map((candidateId) => ({ candidateId, candidate: "", people: live.filter((c) => c.candidateId === candidateId && c.userId).map((c) => c.userId!) }));
   }
   const candIds = [...approvalRows.map((a) => a.candidateId), ...conflicts.map((c) => c.candidateId), ...needEvaluator.map((n) => n.candidateId)];
   const cands = candIds.length ? await prisma.recCandidate.findMany({ where: { id: { in: candIds } }, select: { id: true, firstName: true, lastName: true } }) : [];
@@ -636,8 +682,8 @@ export async function decideRecApproval(input: { id: string; decision: "APPROVE"
   const a = await prisma.recApproval.findUnique({ where: { id: input.id } });
   if (!a) return no("Approval not found.");
   if (a.status !== "PENDING") return no("This has already been decided.");
-  const le = await legalEntityOfApproval(a);
-  const res = await approversFor(a.kind, { legalEntityId: le, candidateId: a.candidateId, requesterId: a.requestedById });
+  const sc = await scopeOfApproval(a);
+  const res = await approversFor(a.kind, { legalEntityId: sc.legalEntityId, candidateId: a.candidateId, requesterId: a.requestedById, departmentId: sc.departmentId });
   if (!res.approvers.includes(ctx.userId)) {
     return no(isConflicted(await conflictsFor(a.candidateId), ctx.userId) ? "You have a declared or possible relationship with this candidate, so you can't approve for them." : res.blocked ? res.why! : "You aren't an approver for this.");
   }
@@ -675,6 +721,7 @@ export async function reviewConflict(input: { id: string; decision: "CONFIRM" | 
   if (c.source !== "HARD_MATCH" || c.status !== "OPEN") return no("Only a possible link not yet reviewed can be confirmed or dismissed.");
   if (!isMgmtFor(ctx, await candidateCompany(c.candidateId))) return no("Only management reviews possible conflicts.");
   if (c.userId === ctx.userId) return no("Someone other than the person matched reviews this.");
+  if (isConflicted(await conflictsFor(c.candidateId), ctx.userId)) return no("You have a declared or possible relationship with this candidate, so another manager reviews this.");
   const note = input.note.trim();
   if (note.length < 5) return no("Say how you checked (at least 5 characters).");
   try {
@@ -693,6 +740,7 @@ export async function assignEvaluator(input: { candidateId: string; userId: stri
   const ctx = s.data;
   const le = await candidateCompany(input.candidateId);
   if (!isMgmtFor(ctx, le)) return no("Only management assigns an independent evaluator.");
+  if (isConflicted(await conflictsFor(input.candidateId), ctx.userId)) return no("You have a declared or possible relationship with this candidate, so another manager picks the evaluator.");
   const reason = input.reason.trim();
   if (reason.length < 5) return no("Give the reason for the assignment.");
   if ((await conflictedSet(input.candidateId)).has(input.userId)) return no("That person is conflicted with this candidate — pick someone independent.");
@@ -701,7 +749,7 @@ export async function assignEvaluator(input: { candidateId: string; userId: stri
   try {
     const e = await prisma.recEvaluatorAssignment.create({ data: { candidateId: input.candidateId, userId: input.userId, reason, assignedById: ctx.userId }, select: { id: true } });
     await writeHrOpsAudit({ entityType: "RecEvaluatorAssignment", entityId: e.id, action: "ASSIGN", newValue: input.userId, actorId: ctx.userId, reason });
-    await notifyNow([{ userId: input.userId, kind: "ASSIGNED", ruleKey: "rec-evaluator", occurrence: "assigned", entityType: "RecEvaluatorAssignment", entityId: e.id, title: "You've been assigned as the independent evaluator for a candidate", link: `/recruitment/candidates/${input.candidateId}`, priority: "NORMAL" }]);
+    await notifyNow([{ userId: input.userId, kind: "ASSIGNED", ruleKey: "rec-evaluator", occurrence: "assigned", entityType: "RecEvaluatorAssignment", entityId: e.id, title: "You've been assigned as the independent evaluator for a candidate", link: MY_PART_LINK, priority: "NORMAL" }]);
     refresh(null, input.candidateId);
     return ok(e);
   } catch (e) {
@@ -716,6 +764,7 @@ export async function revokeEvaluator(id: string): Promise<Result<{ id: string }
   const e = await prisma.recEvaluatorAssignment.findUnique({ where: { id }, select: { id: true, candidateId: true, revokedAt: true } });
   if (!e || e.revokedAt) return no("Not found.");
   if (!isMgmtFor(ctx, await candidateCompany(e.candidateId))) return no("Only management changes evaluators.");
+  if (isConflicted(await conflictsFor(e.candidateId), ctx.userId)) return no("You have a declared or possible relationship with this candidate, so another manager changes the evaluator.");
   try {
     await prisma.recEvaluatorAssignment.update({ where: { id }, data: { revokedAt: new Date() } });
     await writeHrOpsAudit({ entityType: "RecEvaluatorAssignment", entityId: id, action: "REVOKE", actorId: ctx.userId });
@@ -734,9 +783,10 @@ export async function getCandidateHrPanel(candidateId: string) {
   if (!ctx) return no("Not signed in.");
   if (!(await isHrOpsFlagOn("recruitment"))) return ok({ on: false as const });
   await ensureHrOpsGuards(prisma);
-  if (!canReadRecruit(ctx)) return no("You don't have access to recruitment.");
   const c = await prisma.recCandidate.findUnique({ where: { id: candidateId }, select: { id: true, firstName: true, lastName: true, source: true, referralName: true, referredByEmployeeId: true } });
   if (!c) return no("Candidate not found.");
+  // Scoped to the candidate's company (M5): a grant elsewhere, or a department-only grant, doesn't open this record.
+  if (!canReadFor(ctx, await candidateCompany(candidateId))) return no("You don't have access to this candidate.");
   const [apps, declarations, conflicts, evaluators, interviews, cards, offers, emps] = await Promise.all([
     prisma.recApplication.findMany({ where: { candidateId }, select: { id: true, stage: true, hrStage: true, jobOpening: { select: { postingTitle: true, requisition: { select: { id: true, status: true, policyKey: true, legalEntityId: true } } } } } }),
     prisma.recDeclaration.findMany({ where: { candidateId }, orderBy: { createdAt: "desc" } }),
@@ -744,7 +794,7 @@ export async function getCandidateHrPanel(candidateId: string) {
     prisma.recEvaluatorAssignment.findMany({ where: { candidateId, revokedAt: null } }),
     prisma.recInterview.findMany({ where: { candidateId }, orderBy: { scheduledAt: "asc" }, select: { id: true, round: true, scheduledAt: true, interviewerId: true, status: true } }),
     prisma.recScorecard.findMany({ where: { candidateId }, orderBy: { createdAt: "asc" } }),
-    prisma.recOffer.findMany({ where: { candidateId }, orderBy: { createdAt: "desc" }, select: { id: true, ctc: true, status: true, selectionReason: true, jobOpeningId: true } }),
+    prisma.recOffer.findMany({ where: { candidateId }, orderBy: { createdAt: "desc" }, select: { id: true, ctc: true, status: true, selectionReason: true, jobOpeningId: true, createdById: true } }),
     prisma.employee.findMany({ where: { deletedAt: null, status: { not: "EXITED" } }, select: { id: true, firstName: true, lastName: true }, orderBy: { firstName: "asc" }, take: 1000 }),
   ]);
   const legalEntityId = apps.find((a) => a.jobOpening.requisition)?.jobOpening.requisition?.legalEntityId ?? (await candidateCompany(candidateId));
@@ -754,13 +804,17 @@ export async function getCandidateHrPanel(candidateId: string) {
   const empName = new Map(emps.map((e) => [e.id, fullName(e)]));
   const policies = await prisma.recBandPolicy.findMany({ where: { key: { in: apps.map((a) => a.jobOpening.requisition?.policyKey).filter(Boolean) as string[] } }, select: { key: true, optionalStages: true } });
   const offerRows = [];
+  const crmPayroll = !!ctx.role && hasPermission(ctx.role, "hr:payroll");
   for (const o of offers) {
     const gaps = await offerReleaseGaps(o.id);
     const ctxO = await offerContext(o.id);
-    const approvals = await prisma.recApproval.findMany({ where: { offerId: o.id }, orderBy: { requestedAt: "asc" }, select: { id: true, kind: true, status: true, decidedById: true, decisionNote: true } });
+    const approvals = await prisma.recApproval.findMany({ where: { offerId: o.id }, orderBy: { requestedAt: "asc" }, select: { id: true, kind: true, status: true, decidedById: true, requestedById: true, decisionNote: true } });
+    // Pay needs its own permission (spec 2.1, M5): management/HR head for the company, payroll, or someone taking part in this offer.
+    const involved = o.createdById === ctx.userId || approvals.some((a) => a.requestedById === ctx.userId || a.decidedById === ctx.userId);
+    const pay = canSeeOfferPay(ctx.viewer, ctxO?.legalEntityId ?? null, { crmPayroll, involved });
     offerRows.push({
-      id: o.id, ctc: Number(o.ctc), status: o.status, selectionReason: o.selectionReason, aboveBand: gaps?.aboveBand ?? true, missing: gaps?.missing ?? [],
-      bandMax: ctxO?.requisition?.ctcBandMax != null ? Number(ctxO.requisition.ctcBandMax) : null,
+      id: o.id, ctc: pay ? Number(o.ctc) : null, status: o.status, selectionReason: o.selectionReason, aboveBand: gaps?.aboveBand ?? true, missing: gaps?.missing ?? [],
+      bandMax: pay && ctxO?.requisition?.ctcBandMax != null ? Number(ctxO.requisition.ctcBandMax) : null,
       approvals: approvals.map((a) => ({ id: a.id, kind: a.kind, label: APPROVAL_LABEL[a.kind], status: a.status, decisionNote: a.decisionNote })),
     });
   }
@@ -775,6 +829,8 @@ export async function getCandidateHrPanel(candidateId: string) {
     iAmConflicted: isConflicted(conflictRows, ctx.userId),
     declaredEvaluation: mine.some((d) => d.context === "EVALUATION" || d.context === "OFFER"),
     declaredOffer: mine.some((d) => d.context === "OFFER"),
+    // The offer-stage declaration is asked for once the person has declared for evaluation or the candidate is shortlisted — before the first offer, which needs it (S3).
+    offerStageOpen: apps.some((a) => { const st = currentStage(a.hrStage, a.stage); return !EXIT_STAGES.includes(st as (typeof EXIT_STAGES)[number]) && SPEC_STAGES.indexOf(st as (typeof SPEC_STAGES)[number]) >= SPEC_STAGES.indexOf("SHORTLISTED"); }) || offers.length > 0,
     declarations: declarations.map((d) => ({ id: d.id, context: d.context, by: who.get(d.declarerUserId) ?? "—", relationship: d.relationship, related: d.relatedEmployeeId ? empName.get(d.relatedEmployeeId) ?? "—" : null, detail: d.detail, at: d.createdAt.toISOString() })),
     conflicts: conflicts.map((x) => ({ id: x.id, person: x.userId ? who.get(x.userId) ?? "—" : x.employeeId ? empName.get(x.employeeId) ?? "An employee" : "—", source: x.source, status: x.status, detail: x.detail })),
     evaluators: evaluators.map((e) => ({ id: e.id, name: who.get(e.userId) ?? "—", reason: e.reason })),
@@ -782,7 +838,8 @@ export async function getCandidateHrPanel(candidateId: string) {
       const st = currentStage(a.hrStage, a.stage);
       const req = a.jobOpening.requisition;
       const optional = req ? policies.find((p) => p.key === req.policyKey)?.optionalStages ?? [] : [...SPEC_STAGES];
-      const targets = [...SPEC_STAGES, ...EXIT_STAGES].filter((t) => t !== st).map((t) => {
+      // Offer released/accepted follow the offer; joining confirmed/joined follow the hire — not offered as moves (L4, D58).
+      const targets = [...SPEC_STAGES, ...EXIT_STAGES].filter((t) => t !== st && !(FOLLOWING_STAGES as readonly string[]).includes(t)).map((t) => {
         const m = checkMove({ from: st, to: t, optionalStages: optional, reason: "xxxxxxxxxx" });
         return { stage: t, label: STAGE_LABEL[t], allowed: m.ok, needsApproval: m.needsApproval, needsReason: m.backward || EXIT_STAGES.includes(t as (typeof EXIT_STAGES)[number]) };
       }).filter((t) => t.allowed || t.needsApproval);
@@ -814,7 +871,8 @@ export async function declareRelationship(input: z.infer<typeof DeclareInput>): 
   const d = p.data;
   const cand = await prisma.recCandidate.findUnique({ where: { id: d.candidateId }, select: { id: true } });
   if (!cand) return no("Candidate not found.");
-  if (!canReadRecruit(ctx)) return no("You don't have access to recruitment.");
+  // Readers of the company's candidates, and anyone taking part (an approver, interviewer or evaluator) — M1.
+  if (!canReadFor(ctx, await candidateCompany(d.candidateId)) && !(await involvement(ctx.userId, d.candidateId)).any) return no("You don't have access to this candidate.");
   if (d.context === "CANDIDATE") {
     if (!canWorkFor(ctx, await candidateCompany(d.candidateId))) return no("Only the hiring team records the candidate's declaration.");
     if (d.relationship !== "NONE" && !d.relatedEmployeeId) return no("Name the employee the candidate is related to.");
@@ -885,7 +943,7 @@ async function nextSubjectKey(prefix: string): Promise<string> {
 }
 
 async function notifyApprovers(approvalId: string, kind: ApprovalKind, approvers: string[], candidateName: string) {
-  await notifyNow(approvers.map((userId): Message => ({ userId, kind: "APPROVAL", ruleKey: "rec-approval-new", occurrence: "new", entityType: "RecApproval", entityId: approvalId, title: `${APPROVAL_LABEL[kind]} needed for ${candidateName}`, link: "/hr-ops/recruitment/approvals", priority: "HIGH" })));
+  await notifyNow(approvers.map((userId): Message => ({ userId, kind: "APPROVAL", ruleKey: "rec-approval-new", occurrence: "new", entityType: "RecApproval", entityId: approvalId, title: `${APPROVAL_LABEL[kind]} needed for ${candidateName}`, link: MY_PART_LINK, priority: "HIGH" })));
 }
 
 export async function requestSkipApproval(input: { applicationId: string; to: string; reason: string }): Promise<Result<{ id: string }>> {
@@ -958,7 +1016,7 @@ export async function requestOfferApprovals(offerId: string): Promise<Result<{ r
   if (!canWorkFor(ctx, o.legalEntityId)) return no("Only the hiring team asks for offer approvals.");
   if (o.offer.status !== "DRAFT") return no("The offer is already out.");
   if ((o.offer.selectionReason ?? "").trim().length < 10) return no("Document the selection reason first.");
-  const gate = await fairHiringCheck(ctx.userId, o.offer.candidateId, "OFFER");
+  const gate = (await fairHiringCheck(ctx.userId, o.offer.candidateId, "OFFER")) ?? (await offerFrameCheck(o.offer.candidateId, o.offer.jobOpeningId));
   if (gate) return no(gate);
   const gaps = await offerReleaseGaps(offerId);
   const kinds: OfferApprovalKind[] = ["OFFER_DEPT_HEAD", "OFFER_BUDGET", "OFFER_LETTER", ...(gaps?.aboveBand ? (["OFFER_ABOVE_BAND"] as const) : [])];
@@ -969,7 +1027,7 @@ export async function requestOfferApprovals(offerId: string): Promise<Result<{ r
   try {
     for (const kind of kinds) {
       if (have.has(kind)) continue;
-      const res = await approversFor(kind, { legalEntityId: o.legalEntityId, candidateId: o.offer.candidateId, requesterId: ctx.userId });
+      const res = await approversFor(kind, { legalEntityId: o.legalEntityId, candidateId: o.offer.candidateId, requesterId: ctx.userId, departmentId: o.departmentId });
       const a = await prisma.recApproval.create({
         data: {
           subjectKey: await nextSubjectKey(`${kind}|${offerId}`), kind, candidateId: o.offer.candidateId, offerId, requisitionId: o.requisition?.id ?? null,
@@ -1104,8 +1162,11 @@ export async function getBench() {
   if (!s.success) return s;
   const ctx = s.data;
   if (!canReadRecruit(ctx)) return no("You don't have access to recruitment.");
+  // Only bench roles of companies this person reads (a role for every company is shown to company-wide readers) — M5.
+  const companies = ctx.role && hasPermission(ctx.role, "recruit:read") ? "all" : recruitCompanies(ctx.viewer);
+  const roleWhere: Prisma.RecBenchRoleWhereInput = companies === "all" ? {} : { legalEntityId: { in: companies } };
   const [roles, candidates, entities] = await Promise.all([
-    prisma.recBenchRole.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }], include: { legalEntity: { select: { name: true } }, entries: { where: { active: true }, orderBy: { prescreenedAt: "desc" } } } }),
+    prisma.recBenchRole.findMany({ where: roleWhere, orderBy: [{ active: "desc" }, { name: "asc" }], include: { legalEntity: { select: { name: true } }, entries: { where: { active: true }, orderBy: { prescreenedAt: "desc" } } } }),
     prisma.recCandidate.findMany({ where: { stage: { notIn: ["HIRED", "REJECTED"] } }, select: { id: true, firstName: true, lastName: true }, orderBy: { updatedAt: "desc" }, take: 300 }),
     prisma.legalEntity.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { order: "asc" } }),
   ]);
@@ -1116,12 +1177,15 @@ export async function getBench() {
   return ok({
     canWork: canWorkFor(ctx, null),
     canManageRoles: holdsAnywhere(ctx.viewer, ["CEO", "MANAGEMENT", "HR_HEAD"]),
+    // A role for every company needs an unscoped grant (M5).
+    canManageAll: holds(ctx.viewer, ["CEO", "MANAGEMENT", "HR_HEAD"]),
     roles: roles.map((r) => ({
       id: r.id, name: r.name, company: r.legalEntity?.name ?? "All companies", target: r.target, active: r.active, ready: r.entries.length >= r.target,
       entries: r.entries.map((e) => ({ id: e.id, candidateId: e.candidateId, candidate: cn.get(e.candidateId) ?? "—", by: who.get(e.prescreenedById) ?? "—", at: e.prescreenedAt.toISOString(), note: e.note })),
     })),
     candidates: candidates.map((c) => ({ id: c.id, name: cn.get(c.id)! })),
-    companies: entities,
+    // Companies offered for a new role: only those this person may set roles for.
+    companies: entities.filter((e) => holds(ctx.viewer, ["CEO", "MANAGEMENT", "HR_HEAD"], { legalEntityId: e.id })),
   });
 }
 
@@ -1129,7 +1193,11 @@ export async function saveBenchRole(input: { id?: string; name: string; legalEnt
   const s = await start();
   if (!s.success) return s;
   const ctx = s.data;
-  if (!holdsAnywhere(ctx.viewer, ["CEO", "MANAGEMENT", "HR_HEAD"])) return no("Only management or the HR head sets bench roles.");
+  // The role's company decides (M5): an existing role's own company, else the one chosen; "every company" needs an unscoped grant.
+  const company = input.id ? (await prisma.recBenchRole.findUnique({ where: { id: input.id }, select: { legalEntityId: true } }))?.legalEntityId ?? null : input.legalEntityId || null;
+  if (input.id && !(await prisma.recBenchRole.count({ where: { id: input.id } }))) return no("Bench role not found.");
+  const mayManage = company ? holds(ctx.viewer, ["CEO", "MANAGEMENT", "HR_HEAD"], { legalEntityId: company }) : holds(ctx.viewer, ["CEO", "MANAGEMENT", "HR_HEAD"]);
+  if (!mayManage) return no("Only management or the HR head for that company sets its bench roles.");
   const name = input.name.trim();
   if (name.length < 2) return no("Name the role.");
   if (!Number.isInteger(input.target) || input.target < 1 || input.target > 50) return no("The bench target is 1 to 50.");
@@ -1151,9 +1219,9 @@ export async function addToBench(input: { roleId: string; candidateId: string; n
   const s = await start();
   if (!s.success) return s;
   const ctx = s.data;
-  if (!canWorkFor(ctx, null)) return no("Only the hiring team adds to the bench.");
-  const role = await prisma.recBenchRole.findUnique({ where: { id: input.roleId }, select: { id: true, active: true } });
+  const role = await prisma.recBenchRole.findUnique({ where: { id: input.roleId }, select: { id: true, active: true, legalEntityId: true } });
   if (!role?.active) return no("Pick an active bench role.");
+  if (!canWorkFor(ctx, role.legalEntityId)) return no("Only the hiring team for that company adds to its bench.");
   const gate = await fairHiringCheck(ctx.userId, input.candidateId, "EVALUATION");
   if (gate) return no(gate);
   const dup = await prisma.recBenchEntry.count({ where: { roleId: role.id, candidateId: input.candidateId, active: true } });
@@ -1172,7 +1240,9 @@ export async function removeFromBench(input: { entryId: string; reason: string }
   const s = await start();
   if (!s.success) return s;
   const ctx = s.data;
-  if (!canWorkFor(ctx, null)) return no("Only the hiring team changes the bench.");
+  const entry = await prisma.recBenchEntry.findUnique({ where: { id: input.entryId }, select: { role: { select: { legalEntityId: true } } } });
+  if (!entry) return no("Not on the bench.");
+  if (!canWorkFor(ctx, entry.role.legalEntityId)) return no("Only the hiring team for that company changes its bench.");
   const reason = input.reason.trim();
   if (reason.length < 5) return no("Give the reason (at least 5 characters).");
   try {
@@ -1183,5 +1253,95 @@ export async function removeFromBench(input: { entryId: string; reason: string }
     return ok({ id: input.entryId });
   } catch (e) {
     return no(await explainFailure(e, { actorId: ctx.userId, entityType: "RecBenchEntry", entityId: input.entryId }));
+  }
+}
+
+// ------------------------------------------------------------
+// My part in hiring (M1): approvers, interviewers and independent evaluators —
+// department heads and managers included, who may have no access to the ATS —
+// declare, submit their scorecard and decide here.
+// ------------------------------------------------------------
+export interface MyPartCandidate {
+  id: string;
+  name: string;
+  declaredEvaluation: boolean;
+  declaredOffer: boolean;
+  conflicted: boolean;
+}
+export interface MyPartData {
+  candidates: MyPartCandidate[];
+  approvals: { id: string; kind: string; label: string; candidateId: string; needs: "EVALUATION" | "OFFER"; reason: string; detail: string | null; requestedBy: string; dueAt: string }[];
+  interviews: { id: string; candidateId: string; round: string; scheduledAt: string; feedbackDueAt: string | null }[];
+  evaluations: { id: string; candidateId: string; reason: string }[];
+  criteria: string[];
+}
+
+async function buildMyPart(ctx: HrOpsContext): Promise<MyPartData> {
+  const now = new Date();
+  const [pending, interviews, evals] = await Promise.all([
+    prisma.recApproval.findMany({ where: { status: "PENDING", requestedById: { not: ctx.userId } }, orderBy: { requestedAt: "asc" }, take: 200 }),
+    prisma.recInterview.findMany({ where: { interviewerId: ctx.userId, status: { not: "CANCELLED" }, scheduledAt: { lte: now } }, orderBy: { scheduledAt: "asc" }, take: 100, select: { id: true, candidateId: true, round: true, scheduledAt: true } }),
+    prisma.recEvaluatorAssignment.findMany({ where: { userId: ctx.userId, revokedAt: null }, select: { id: true, candidateId: true, reason: true } }),
+  ]);
+  const crmPayroll = !!ctx.role && hasPermission(ctx.role, "hr:payroll");
+  const approvals: MyPartData["approvals"] = [];
+  for (const a of pending) {
+    const sc = await scopeOfApproval(a);
+    const res = await approversFor(a.kind, { legalEntityId: sc.legalEntityId, candidateId: a.candidateId, requesterId: a.requestedById, departmentId: sc.departmentId });
+    if (!res.approvers.includes(ctx.userId)) continue;
+    const d = (a.detail ?? {}) as { from?: string; to?: string; ctc?: number; bandMax?: number | null };
+    // An approver of this offer is taking part in it, so may see its pay (spec 2.1).
+    const pay = canSeeOfferPay(ctx.viewer, sc.legalEntityId, { crmPayroll, involved: true });
+    approvals.push({
+      id: a.id, kind: a.kind, label: APPROVAL_LABEL[a.kind], candidateId: a.candidateId, needs: a.kind === "SKIP_STAGE" ? "EVALUATION" : "OFFER", reason: a.reason,
+      detail: a.kind === "SKIP_STAGE" && d.from && d.to && isAnyStage(d.from) && isAnyStage(d.to) ? `${STAGE_LABEL[d.from]} → ${STAGE_LABEL[d.to]}` : pay && d.ctc ? `CTC ₹${d.ctc.toLocaleString("en-IN")}${d.bandMax ? ` (band top ₹${d.bandMax.toLocaleString("en-IN")})` : " (no band top set)"}` : null,
+      requestedBy: a.requestedById, dueAt: a.dueAt.toISOString(),
+    });
+  }
+  const cards = interviews.length ? await prisma.recScorecard.findMany({ where: { interviewId: { in: interviews.map((i) => i.id) }, interviewerUserId: ctx.userId }, select: { interviewId: true } }) : [];
+  const done = new Set(cards.map((c) => c.interviewId));
+  const owed = interviews.filter((i) => !done.has(i.id));
+  const clocks = owed.length ? await prisma.recManagementClock.findMany({ where: { kind: "FEEDBACK", subjectId: { in: owed.map((i) => i.id) } }, select: { subjectId: true, dueAt: true } }) : [];
+  const ids = Array.from(new Set([...approvals.map((a) => a.candidateId), ...owed.map((i) => i.candidateId), ...evals.map((e) => e.candidateId)]));
+  const [cands, decl, conf] = ids.length
+    ? await Promise.all([
+        prisma.recCandidate.findMany({ where: { id: { in: ids } }, select: { id: true, firstName: true, lastName: true } }),
+        prisma.recDeclaration.findMany({ where: { candidateId: { in: ids }, declarerUserId: ctx.userId }, select: { candidateId: true, context: true } }),
+        prisma.recConflict.findMany({ where: { candidateId: { in: ids }, userId: ctx.userId, status: { not: "DISMISSED" } }, select: { candidateId: true } }),
+      ])
+    : [[], [], []];
+  const who = await names(approvals.map((a) => a.requestedBy));
+  return {
+    candidates: cands.map((c) => ({
+      id: c.id, name: `${c.firstName} ${c.lastName}`.trim(),
+      declaredEvaluation: decl.some((d) => d.candidateId === c.id && (d.context === "EVALUATION" || d.context === "OFFER")),
+      declaredOffer: decl.some((d) => d.candidateId === c.id && d.context === "OFFER"),
+      conflicted: conf.some((x) => x.candidateId === c.id),
+    })),
+    approvals: approvals.map((a) => ({ ...a, requestedBy: who.get(a.requestedBy) ?? "—" })),
+    interviews: owed.map((i) => ({ id: i.id, candidateId: i.candidateId, round: i.round, scheduledAt: i.scheduledAt.toISOString(), feedbackDueAt: clocks.find((c) => c.subjectId === i.id)?.dueAt.toISOString() ?? null })),
+    evaluations: evals,
+    criteria: [...SCORE_CRITERIA],
+  };
+}
+
+export async function getMyRecruitmentPart(): Promise<Result<MyPartData>> {
+  const s = await start();
+  if (!s.success) return s;
+  return ok(await buildMyPart(s.data));
+}
+
+/** For My Work: approvals, scorecards and evaluations waiting on this person (0 when the switch is off). */
+export async function getMyRecruitmentPartCount(): Promise<number> {
+  const ctx = await getHrOpsContext();
+  if (!ctx || !(await isHrOpsFlagOn("recruitment"))) return 0;
+  try {
+    const d = await buildMyPart(ctx);
+    // An evaluator assignment stays until revoked; it is "waiting" only until the evaluator has declared.
+    const undeclared = d.evaluations.filter((e) => !d.candidates.find((c) => c.id === e.candidateId)?.declaredEvaluation).length;
+    return d.approvals.length + d.interviews.length + undeclared;
+  } catch (e) {
+    console.error("[HR_OPS_RECRUIT] my part count", e);
+    return 0;
   }
 }

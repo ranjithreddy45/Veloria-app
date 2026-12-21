@@ -14,7 +14,7 @@ import { assignEvaluator, decideRecApproval, decideRequisition, reviewConflict, 
 import { fmtIst } from "@/lib/hr-ops/labels";
 
 /** Note box + two decision buttons; the note is required for the negative one. */
-function Decide({ yes, noLabel, run, noNeedsNote = true, yesNeedsNote = false }: { yes: string; noLabel: string; run: (ok: boolean, note: string) => Promise<{ success: boolean; error?: string }>; noNeedsNote?: boolean; yesNeedsNote?: boolean }) {
+export function Decide({ yes, noLabel, run, noNeedsNote = true, yesNeedsNote = false }: { yes: string; noLabel: string; run: (ok: boolean, note: string) => Promise<{ success: boolean; error?: string }>; noNeedsNote?: boolean; yesNeedsNote?: boolean }) {
   const router = useRouter();
   const [note, setNote] = React.useState("");
   const [busy, setBusy] = React.useState(false);

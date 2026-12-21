@@ -99,6 +99,7 @@ export const APP_ROUTES: readonly string[] = [
   "/hr-ops/recruitment/[id]",
   "/hr-ops/recruitment/approvals",
   "/hr-ops/recruitment/bench",
+  "/hr-ops/recruitment/my-part",
   "/hr-ops/recruitment/settings",
   "/hr-ops/settings",
   "/hr-ops/tasks",

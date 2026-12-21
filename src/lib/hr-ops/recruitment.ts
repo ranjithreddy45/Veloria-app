@@ -291,6 +291,21 @@ export const REQ_STATUS_LABEL: Record<ReqStatus, string> = {
 export const ACTIVE_REQ: ReqStatus[] = ["APPROVED", "JD_FINALISED", "PUBLISHED", "SOURCING"];
 export const isActiveReq = (s: string) => (ACTIVE_REQ as string[]).includes(s);
 
+/**
+ * The status moves a requisition may make (the database enforces the same,
+ * D72): raised → approved or cancelled; while running only forward through the
+ * position steps, or to on hold, filled or cancelled; from hold back to a
+ * running step or cancelled; filled and cancelled are final.
+ */
+export function allowedStatusMove(from: ReqStatus, to: ReqStatus): boolean {
+  if (from === to) return true;
+  if (from === "FILLED" || from === "CANCELLED") return false;
+  if (from === "RAISED") return to === "APPROVED" || to === "CANCELLED";
+  if (from === "ON_HOLD") return isActiveReq(to) || to === "CANCELLED";
+  if (to === "ON_HOLD" || to === "FILLED" || to === "CANCELLED") return true;
+  return isActiveReq(to) && ACTIVE_REQ.indexOf(to) > ACTIVE_REQ.indexOf(from);
+}
+
 /** The furthest position step reached — the status a requisition is in while active (or goes back to after a hold). */
 export function furthestStep(p: { jdFinalisedAt: Date | null; publishedAt: Date | null; hasCandidates: boolean }): ReqStatus {
   if (p.hasCandidates) return "SOURCING";
@@ -348,9 +363,15 @@ export interface DeadlineState {
 }
 
 export function deadlineStates(
-  r: { shortlistDueAt: Date | null; offerDueAt: Date | null; joinDueAt: Date | null; firstShortlistAt: Date | null; offersAcceptedAt: Date | null; joinedAt: Date | null },
-  now: Date,
+  r: {
+    shortlistDueAt: Date | null; offerDueAt: Date | null; joinDueAt: Date | null; firstShortlistAt: Date | null; offersAcceptedAt: Date | null; joinedAt: Date | null;
+    /** A filled or cancelled requisition stops counting at its close; one on hold at the start of the hold (its deadlines move on resume). */
+    closedAt?: Date | null; heldAt?: Date | null;
+  },
+  nowIn: Date,
 ): DeadlineState[] {
+  const stop = r.closedAt ?? r.heldAt ?? null;
+  const now = stop && stop < nowIn ? stop : nowIn;
   const rows: [DeadlineKind, Date | null, Date | null][] = [
     ["SHORTLIST_DUE", r.shortlistDueAt, r.firstShortlistAt],
     ["OFFER_DUE", r.offerDueAt, r.offersAcceptedAt],
@@ -366,10 +387,10 @@ export function deadlineStates(
     });
 }
 
-/** Spec 6.2: meaningful = a candidate moved stage, was added, was interviewed or received an offer. A note is not. */
+/** Spec 6.2: meaningful = a candidate moved stage (any direction), was added, was interviewed or received an offer. A note is not. */
 export const MEANINGFUL_KINDS = ["ADDED", "STAGE", "EXIT", "INTERVIEW_HELD", "OFFER"] as const;
-export function isMeaningful(kind: string, backward = false): boolean {
-  return (MEANINGFUL_KINDS as readonly string[]).includes(kind) && !(kind === "STAGE" && backward);
+export function isMeaningful(kind: string): boolean {
+  return (MEANINGFUL_KINDS as readonly string[]).includes(kind);
 }
 
 /** No meaningful activity for N working days of the owner's calendar since `lastActivityAt`. */
@@ -378,10 +399,19 @@ export function inactivityState(p: { lastActivityAt: Date; cal: WorkCalendar; no
   return { inactive: p.now >= since, since };
 }
 
+/**
+ * How far back the working-minute count looks. Escalation thresholds are a
+ * few working days; a year holds far more than any of them, so a delay older
+ * than this has passed every level. Counting from 2020 would otherwise scan
+ * thousands of days and hit the calendar's range limit (D68).
+ */
+export const ESCALATION_SCAN_DAYS = 366;
+
 /** Escalation levels reached for a delay that began at `since` (Phase 2's rules: 1/2/3 working days → manager/management/CEO). */
 export function escalationReached(rules: ReminderRule[], cal: WorkCalendar, since: Date, now: Date): EscalationLevel[] {
   if (now <= since) return [];
-  const minutes = workingMinutesBetween(cal, since, now);
+  const floor = new Date(now.getTime() - ESCALATION_SCAN_DAYS * 86_400_000);
+  const minutes = workingMinutesBetween(cal, since > floor ? since : floor, now);
   const levelOf: Record<string, EscalationLevel> = { ESCALATE_MANAGER: "MANAGER", ESCALATE_MANAGEMENT: "MANAGEMENT", ESCALATE_CEO: "CEO" };
   return rules
     .filter((r) => r.active && levelOf[r.trigger] && minutes >= ruleMinutes(r, cal))
@@ -404,34 +434,103 @@ export function clockDueAt(startedAt: Date, hours: number): Date {
   return new Date(startedAt.getTime() + hours * 3_600_000);
 }
 
-/** Minutes past the clock's due time — lost to management, not to HR. */
-export function clockLostMinutes(c: { dueAt: Date; metAt: Date | null }, now: Date): number {
-  return Math.max(0, Math.floor(((c.metAt ?? now).getTime() - c.dueAt.getTime()) / 60_000));
+export interface Interval {
+  from: Date;
+  /** null = still open (to "now"). */
+  to: Date | null;
+}
+
+/** Time on hold, from the requisition's history: each HELD up to the next RESUMED (or still on hold). */
+export function holdIntervals(events: { kind: string; createdAt: Date }[], heldAt: Date | null): Interval[] {
+  const out: Interval[] = [];
+  let open: Date | null = null;
+  for (const e of [...events].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
+    if (e.kind === "HELD" && !open) open = e.createdAt;
+    else if (e.kind === "RESUMED" && open) {
+      out.push({ from: open, to: e.createdAt });
+      open = null;
+    }
+  }
+  if (open || heldAt) out.push({ from: open ?? heldAt!, to: null });
+  return out;
+}
+
+type Span = [number, number];
+
+function mergeSpans(spans: Span[]): Span[] {
+  const sorted = spans.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+  const out: Span[] = [];
+  for (const [a, b] of sorted) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
+/** The parts of `spans` outside every interval in `cut`. */
+function subtractSpans(spans: Span[], cut: Span[]): Span[] {
+  let out = mergeSpans(spans);
+  for (const [ca, cb] of mergeSpans(cut)) {
+    out = out.flatMap(([a, b]): Span[] => (cb <= a || ca >= b ? [[a, b]] : ([[a, Math.min(b, ca)], [Math.max(a, cb), b]] as Span[]).filter(([x, y]) => y > x)));
+  }
+  return out;
+}
+
+const spanMinutes = (spans: Span[]) => Math.floor(spans.reduce((t, [a, b]) => t + (b - a), 0) / 60_000);
+const holdSpans = (holds: Interval[], now: Date): Span[] => holds.map((h) => [h.from.getTime(), (h.to ?? now).getTime()]);
+
+export interface ClockRow {
+  kind: ClockKind;
+  dueAt: Date;
+  metAt: Date | null;
+  /** Set when the requisition was filled or cancelled with the clock still open. */
+  closedAt?: Date | null;
+}
+
+/** When a clock stopped: met, closed with its requisition, or still running. */
+export const clockEnd = (c: ClockRow, now: Date): Date => c.metAt ?? c.closedAt ?? now;
+
+/** Minutes past the clock's due time, to when it was met or closed, leaving out time on hold. */
+export function clockLostMinutes(c: ClockRow, now: Date, holds: Interval[] = []): number {
+  return spanMinutes(subtractSpans([[c.dueAt.getTime(), clockEnd(c, now).getTime()]], holdSpans(holds, now)));
 }
 
 /**
- * HR's share of a missed deadline: the lateness minus the management time
- * lost before the milestone was met (overlapping clocks counted once).
+ * Spec 6.2: only management's clocks are excluded from HR's figures. A clock
+ * counts as management time when nobody owns it (a requisition decision), or
+ * when its owner holds CEO, Management or Department Head and isn't the
+ * requisition's owner — an interviewer or hiring manager who is HR itself
+ * doesn't excuse HR (D70).
  */
-export function hrAttributableLateMinutes(d: { dueAt: Date; metAt: Date | null }, clocks: { dueAt: Date; metAt: Date | null }[], now: Date): number {
+export function isManagementClock(c: { ownerUserId: string | null }, p: { managementUserIds: ReadonlySet<string>; requisitionOwnerId: string }): boolean {
+  if (!c.ownerUserId) return true;
+  return c.ownerUserId !== p.requisitionOwnerId && p.managementUserIds.has(c.ownerUserId);
+}
+
+/**
+ * HR's share of a missed deadline: the lateness minus the management time lost
+ * while the hiring clock ran (D69).
+ *  • The requisition-decision clock is left out: it runs before the hiring clock starts.
+ *  • Each clock counts only after the hiring clock started (`clockStartAt`).
+ *  • Time on hold is left out: the deadlines already moved by it.
+ *  • Only clocks marked as management time count (`isManagementClock`); overlapping ones count once.
+ */
+export function hrAttributableLateMinutes(
+  d: { dueAt: Date; metAt: Date | null },
+  clocks: (ClockRow & { management: boolean })[],
+  p: { clockStartAt: Date | null; holds: Interval[] },
+  now: Date,
+): number {
   const end = (d.metAt ?? now).getTime();
   const late = Math.max(0, Math.floor((end - d.dueAt.getTime()) / 60_000));
   if (!late) return 0;
-  const spans = clocks
-    .map((c) => [c.dueAt.getTime(), Math.min((c.metAt ?? now).getTime(), end)] as const)
-    .filter(([a, b]) => b > a)
-    .sort((x, y) => x[0] - y[0]);
-  let lost = 0;
-  let cur: [number, number] | null = null;
-  for (const [a, b] of spans) {
-    if (cur && a <= cur[1]) cur[1] = Math.max(cur[1], b);
-    else {
-      if (cur) lost += cur[1] - cur[0];
-      cur = [a, b];
-    }
-  }
-  if (cur) lost += cur[1] - cur[0];
-  return Math.max(0, late - Math.floor(lost / 60_000));
+  const floor = p.clockStartAt?.getTime() ?? -Infinity;
+  const spans: Span[] = clocks
+    .filter((c) => c.management && c.kind !== "REQUISITION_DECISION")
+    .map((c) => [Math.max(c.dueAt.getTime(), floor), Math.min(clockEnd(c, now).getTime(), end)]);
+  const lost = spanMinutes(subtractSpans(spans, holdSpans(p.holds, now)));
+  return Math.max(0, late - lost);
 }
 
 // ------------------------------------------------------------
@@ -501,6 +600,47 @@ export function resolveApprovers(kind: ApprovalKind, p: { holders: { userId: str
     why: anyHolder ? "Every person who could approve this is conflicted with the candidate — it stays blocked until someone unconflicted holds the role." : "Nobody holds the role that approves this (other than the person asking).",
   };
 }
+
+/**
+ * Department heads for an offer: DEPARTMENT_HEAD grants for that department
+ * (in that company or every company). A grant without a department doesn't
+ * make someone head of every department (D71). Unknown department → nobody,
+ * so the approval falls back to management.
+ */
+export function departmentHeadsFor(
+  grants: { userId: string; role: HrOpsRole; legalEntityId: string | null; departmentId: string | null; location: string | null }[],
+  legalEntityId: string | null,
+  departmentId: string | null,
+): { userId: string; role: HrOpsRole }[] {
+  if (!departmentId) return [];
+  return grants
+    .filter((g) => g.role === "DEPARTMENT_HEAD" && g.departmentId === departmentId && g.location == null && (g.legalEntityId == null || g.legalEntityId === legalEntityId))
+    .map((g) => ({ userId: g.userId, role: g.role }));
+}
+
+/**
+ * Spec 6.2/6.3: an offer is made, released or accepted, and a candidate hired,
+ * only inside a running hiring process: an application of this candidate to
+ * the offer's position, a running (approved, not held, not closed) requisition
+ * for it, the candidate at Shortlisted or later and not exited, and an
+ * independent evaluator in place when anyone is conflicted (D73). Null = fine.
+ */
+export function offerFrameGap(p: { hasOpening: boolean; stage: AnyStage | null; requisitionStatus: string | null; evaluatorGap: string | null }): string | null {
+  if (!p.hasOpening) return "An offer must be for a position the candidate applied to — pick the job opening.";
+  if (!p.stage) return "The candidate hasn't applied to this position — add the application first.";
+  if (!p.requisitionStatus) return "This position has no requisition — raise one and have management approve it before making an offer.";
+  if (!isActiveReq(p.requisitionStatus)) return p.requisitionStatus === "RAISED" ? "The requisition isn't approved yet." : `The requisition is ${p.requisitionStatus.toLowerCase().replace("_", " ")} — no offers while it isn't running.`;
+  if (isExitStage(p.stage)) return "The candidate has left this process.";
+  if (stageRank(p.stage) < stageRank("SHORTLISTED")) return "The candidate must be shortlisted before an offer.";
+  return p.evaluatorGap;
+}
+
+/** The candidate may be hired (employee created) only from Offer accepted or Joining confirmed — reached only through an accepted offer (D58, D74). */
+export const HIRE_FROM: readonly SpecStage[] = ["OFFER_ACCEPTED", "JOINING_CONFIRMED"];
+export const canHireFrom = (stage: AnyStage | null) => !!stage && (HIRE_FROM as readonly string[]).includes(stage);
+
+/** Stages a person never picks directly: they follow the offer (released, accepted) or the hire (joining confirmed, joined) — D58. */
+export const FOLLOWING_STAGES: readonly SpecStage[] = ["OFFER_RELEASED", "OFFER_ACCEPTED", "JOINING_CONFIRMED", "JOINED"];
 
 /** Blind scorecards: an interviewer who still owes a scorecard for this candidate sees only their own. */
 export function scorecardVisibility(p: {

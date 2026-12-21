@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { getCandidateDetail } from "@/actions/recruit-candidate.actions";
 import { getCandidateResume } from "@/actions/recruit.actions";
 import { getCandidateHrPanel } from "@/actions/hr-ops-recruitment.actions";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 
 import { CandidateProfile } from "./_components/candidate-profile";
 import { CandidateActivity } from "./_components/candidate-activity";
@@ -73,6 +74,7 @@ export default async function CandidateDetailPage({
           offers={detail.offers}
           jobOptions={detail.jobOptions}
           canWrite={canWrite}
+          blindScores={hr.success ? hr.data.on : await isHrOpsFlagOn("recruitment")}
         />
       </div>
       {hr.success && hr.data.on && <HrPanel p={hr.data} />}
