@@ -93,6 +93,8 @@ import { HandoverStep } from "./_components/handover-step";
 import { NextStepBar } from "./_components/next-step-bar";
 import { RequirementField } from "./_components/requirement-field";
 import { CallerTypeCard } from "./_components/caller-type-card";
+import { WaitingCustomerCard } from "./_components/waiting-customer-card";
+import { openWaitFor } from "@/lib/front-desk/waiting.server";
 import { NotCustomerNotice } from "./_components/not-customer-notice";
 import { getNotCustomer } from "@/actions/caller-type.actions";
 import { callerUnknown } from "@/lib/crm/caller-type";
@@ -264,6 +266,9 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
           .catch(() => ({ send: false as const, reason: "the welcome could not be checked" }))
       : null;
 
+  // They asked the WhatsApp AI agent for a person and nobody has answered yet.
+  const waiting = await openWaitFor(lead.id, lead.contactId).catch(() => null);
+
   // Calculate score breakdown
   const scoreBreakdown = calculateLeadScoreWithBreakdown({
     estimatedValue: lead.estimatedValue ? Number(lead.estimatedValue) : null,
@@ -422,6 +427,10 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
             ? `This is ${lead.assignedTo.name}'s lead. You can read it; only they or a manager can change it.`
             : "Nobody owns this lead yet. You can read it; a manager can assign it to you."}
         </p>
+      )}
+
+      {waiting && (
+        <WaitingCustomerCard leadId={lead.id} since={formatFollowUp(waiting.since)} reason={waiting.reason} canAnswer={canUpdate} />
       )}
 
       {/* A call nobody has identified yet: ask before anything is sent. */}

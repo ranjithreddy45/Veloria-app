@@ -21,6 +21,8 @@ import { claimCronLease, releaseCronLease, withCronLease } from "@/lib/cron/leas
 import { runHrOpsTick } from "@/lib/hr-ops/server/tick";
 import { sendDailySalesReport } from "@/lib/crm/daily-sales-report.server";
 import { runFixList } from "@/lib/fix-list/run.server";
+import { sweepWaitingCustomers } from "@/lib/front-desk/waiting.server";
+import { sendMissedCallReplies } from "@/lib/front-desk/missed-call-reply.server";
 
 export const maxDuration = 120;
 
@@ -159,6 +161,21 @@ async function runFast() {
     results.missedFollowUps = await sendMissedFollowUpAlerts();
   } catch (e) {
     results.missedFollowUps = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
+    // A customer who asked the WhatsApp AI agent for a person: close the ones
+    // answered, tell the Head of Sales about the ones nobody answered in 10
+    // working minutes. Off until CUSTOMER_WAITING_MODE=on.
+    results.customerWaiting = await sweepWaitingCustomers();
+  } catch (e) {
+    results.customerWaiting = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
+    // "Sorry we missed your call" to customers we already know (the call push
+    // sends it first; this is the backstop). Off until MISSED_CALL_REPLY_MODE is set.
+    results.missedCallReplies = await sendMissedCallReplies();
+  } catch (e) {
+    results.missedCallReplies = `error: ${e instanceof Error ? e.message : "unknown"}`;
   }
   try {
     // The 7 PM sales report by email + WhatsApp (src/lib/crm/daily-sales-report.server.ts).
