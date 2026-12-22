@@ -29,7 +29,7 @@ Shared contract: `src/lib/fix-list/types.ts`. Table: `FixListItem` (prisma/schem
 |---|---|---|
 | invoice_paid_not_covered | invoice status PAID but recorded payments < total (₹1 tolerance) | the salesperson on the lead/booking, else the FINANCE user |
 | lead_paid_not_won | lead (not deleted) with ≥1 recorded payment/advance, status not Won | lead owner |
-| lead_won_no_payment | Won ≥7 days, no payment. `since` = won date + 7 days | lead owner |
+| lead_won_no_payment | Won ≥7 days, no payment, won on or after 1 Oct 2026 IST (owner, 22 Dec). `since` = won date + 7 days | lead owner |
 | overdue_no_followup | overdue installment with no payment date/note/activity for 3 days (Collections definitions). `since` = when the 3 days ran out | salesperson |
 | leads_owned_by_leaver | open, not-deleted lead whose owner user is inactive | Head of Sales |
 | attendance_away_unapproved | away-from-office punch not approved/rejected within 1 day | the person who must decide it |
