@@ -59,7 +59,7 @@ export default async function MoneyRecordsPage({ params, searchParams }: { param
       <BackToGlance month={d.month} />
       <PageHeader eyebrow={`Finance · ${monthTitle(d.month)}`} title={TITLE[view]} description={describe(view, d)} />
       {d.trial && ["paid", "matched", "on-time", "profit", "close"].includes(view) && <Badge variant="warning">Trial month: numbers shown, not used for ratings</Badge>}
-      {view === "paid" && <Paid d={d} canRecord={actor.isFinance || actor.isMd} />}
+      {view === "paid" && <Paid d={d} canRecord={actor.isFinance} />}
       {view === "matched" && <Matched d={d} />}
       {view === "on-time" && <OnTime d={d} />}
       {view === "profit" && <Profit d={d} canClose={actor.isFinance} />}
@@ -83,7 +83,7 @@ function describe(view: View, d: MoneyData): string {
     case "paid":
       return `Events held this month that were fully paid 3 days before. Booked less than 3 days before: due at booking. Corporate credit approved by the MD: due on the credit date. An event allowed to run unpaid still counts as late. ${line("paid3d")}`;
     case "matched":
-      return `Receipts matched to a bank or gateway entry by the end of the next working day (Sunday off). Razorpay receipts are their own gateway entry. ${line("matched")}`;
+      return `Receipts matched to a bank or gateway entry by the end of the next working day (Sunday off). Razorpay receipts with a gateway payment id are their own gateway entry. A match recorded in the Daily close counts from the day it was recorded. ${line("matched")}`;
     case "on-time":
       return `Payments made by their due date. A vendor bill with no due date recorded is due ${VENDOR_BILL_DUE_DAYS} days after approval. Time spent waiting on Event Operations or the MD is not counted against Finance. ${line("onTime")}`;
     case "profit":
@@ -95,7 +95,7 @@ function describe(view: View, d: MoneyData): string {
     case "events":
       return "Billed (before GST) minus vendor, food, staff and other direct cost. A vendor cost of 0 on a hall-only booking is correct. Owner's share and overheads are shown apart.";
     case "known-payments":
-      return "Taxes, rent, salaries, utilities and owner payouts going out. They feed the cash forecast and the paid-on-time number. Paid is recorded the day it is marked; it cannot be back-dated.";
+      return "Taxes, rent, salaries, utilities and owner payouts going out. They feed the cash forecast and the paid-on-time number. Paid is recorded the day it is marked; it cannot be back-dated. A vendor bill's due date is set on the bill.";
     case "settings":
       return "Only the MD edits these. Points per number are fixed by the spec: 30, 20, 20, 15 and 15.";
   }
@@ -144,7 +144,7 @@ function Paid({ d, canRecord }: { d: MoneyData; canRecord: boolean }) {
         <Card>
           <CardContent className="space-y-3 p-5">
             <h2 className="text-body font-semibold">Corporate purchase order with credit</h2>
-            <p className="text-meta text-muted-foreground">Finance records the PO and the credit date; it counts once the MD approves it. Recorded by the MD, it is approved at once.</p>
+            <p className="text-meta text-muted-foreground">Finance records the PO and the credit date. It counts once the MD approves it, for the chasing and for this number.</p>
             <CreditForm events={d.owing.map((r) => ({ invoiceId: r.invoiceId, name: `${r.name} · ${day(r.eventKey)}` }))} />
           </CardContent>
         </Card>
@@ -309,7 +309,7 @@ function ForecastView({ d }: { d: MoneyData }) {
     <div className="space-y-6">
       <Card>
         <CardContent className="grid gap-2 p-5 text-body sm:grid-cols-2">
-          <p>Bank today: <b>{money(f.bank)}</b>{d.bank ? ` (statement of ${day(d.bank.asOf.slice(0, 10))})` : " — import a bank statement"}</p>
+          <p>Bank today: <b>{money(f.bank)}</b>{d.bank ? ` (statement of ${day(d.bank.asOf.slice(0, 10))})` : " — import a bank statement"}{d.bank && !d.bank.certain ? ". The last lines of that day do not add up: check the balance against the statement." : ""}</p>
           <p>Coming in by {day(f.endKey)}: <b>{money(f.comingIn)}</b></p>
           <p>Going out by {day(f.endKey)}: <b>{money(f.goingOut)}</b></p>
           <p>Left on {day(f.endKey)}: <b>{money(f.left)}</b></p>
@@ -392,7 +392,7 @@ function Events({ d, venue, canClose }: { d: MoneyData; venue: string | null; ca
 }
 
 async function KnownPayments({ canEdit, canPay }: { canEdit: boolean; canPay: boolean }) {
-  const rows = await prisma.finDuePayment.findMany({ where: { cancelledAt: null, billId: null }, orderBy: [{ paidAt: { sort: "desc", nulls: "first" } }, { dueDate: "asc" }], take: 300 });
+  const rows = await prisma.finDuePayment.findMany({ where: { cancelledAt: null }, orderBy: [{ paidAt: { sort: "desc", nulls: "first" } }, { dueDate: "asc" }], take: 300 });
   const unpaid = rows.filter((r) => !r.paidAt);
   const paid = rows.filter((r) => r.paidAt).slice(0, 50);
   const table = (list: typeof rows, pay: boolean) => (

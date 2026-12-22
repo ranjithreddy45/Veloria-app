@@ -18,6 +18,9 @@ import { estimateStaffCost, hoursBetween } from "@/lib/finance/event-profitabili
 import { invoiceVenueIds, venueScopeFor } from "@/lib/crm-venue/scope";
 import { istDayKey, shiftDayKey } from "@/lib/hr-ops/calendar";
 import { latestBankBalance } from "./payments";
+import { approvedCreditDays } from "./credit";
+import { billDueDay } from "@/lib/finance-ops/bill-due";
+import { gatewayMatched } from "@/lib/finance-ops/matching";
 import { openRuns } from "./views";
 import type { FinActor } from "./actor";
 import { nextRunDay } from "@/lib/finance-ops/checks";
@@ -65,7 +68,7 @@ export const FINOPS_SETTING = {
 /** Owner decision 1 (confirmed 22 Dec 2026): ₹5L. */
 export const DEFAULT_WARNING_LEVEL = 500_000;
 /** A vendor bill with no recorded due date is due this many days after approval (owner to confirm). */
-export const VENDOR_BILL_DUE_DAYS = 7;
+export { VENDOR_BILL_DUE_DAYS } from "@/lib/finance-ops/bill-due";
 
 export interface MoneySettings {
   targets: Targets;
@@ -341,20 +344,8 @@ export async function loadEventCosts(db: Db, events: readonly FinEvent[]): Promi
 // Facts for numbers 1–5
 // ------------------------------------------------------------
 
-/** Approved corporate credit dates by invoice (test 9). */
-async function creditByInvoice(db: Db, invoiceIds: string[]): Promise<Map<string, string>> {
-  if (!invoiceIds.length) return new Map();
-  const rows = await db.finCorporateCredit.findMany({
-    where: { invoiceId: { in: invoiceIds }, approvedAt: { not: null }, revokedAt: null },
-    select: { invoiceId: true, creditDate: true },
-  });
-  const m = new Map<string, string>();
-  for (const r of rows) {
-    const k = dateKey(r.creditDate);
-    if (!m.has(r.invoiceId) || k > m.get(r.invoiceId)!) m.set(r.invoiceId, k);
-  }
-  return m;
-}
+/** Approved corporate credit dates by invoice (test 9); the same record the chasing reads. */
+const creditByInvoice = (db: Db, invoiceIds: string[]) => approvedCreditDays(db, invoiceIds);
 
 export function paidFacts(events: readonly FinEvent[], credits: Map<string, string>): (EventPaidFacts & { name: string; invoiceId: string; venueName: string; due: number })[] {
   return events
@@ -377,11 +368,12 @@ export function paidFacts(events: readonly FinEvent[], credits: Map<string, stri
 }
 
 /**
- * When each receipt was matched to a bank or gateway entry. Today's state: a
- * Razorpay receipt is its own gateway entry; any other receipt is matched when
- * a bank line points at its ledger posting (FinBankTxn.matchedEntryId →
- * FinJournalEntry RECEIVABLE/paymentId). The bank line has no match time, so
- * its import time is used (auto-match runs on import). Step 3 may enrich this.
+ * When each receipt was matched to a bank or gateway entry. The match step 3
+ * records (FinReceiptMatch.matchedAt) comes first. Without one: a Razorpay
+ * receipt is its own gateway entry, matched on its day; any other receipt is
+ * matched when a bank line points at its ledger posting (FinBankTxn.
+ * matchedEntryId → FinJournalEntry RECEIVABLE/paymentId), at the bank line's
+ * import time (the bank module records no match time; auto-match runs on import).
  */
 export async function receiptFacts(db: Db, month: string): Promise<(ReceiptFacts & { amount: number; method: string; invoiceId: string })[]> {
   const { first, last } = monthBounds(month);
@@ -389,9 +381,12 @@ export async function receiptFacts(db: Db, month: string): Promise<(ReceiptFacts
   const to = new Date(Date.parse(`${shiftDayKey(last, 1)}T00:00:00+05:30`));
   const pays = await db.payment.findMany({
     where: { status: "COMPLETED", OR: [{ paidAt: { gte: from, lt: to } }, { paidAt: null, createdAt: { gte: from, lt: to } }] },
-    select: { id: true, amount: true, method: true, paidAt: true, createdAt: true, invoiceId: true },
+    select: { id: true, amount: true, method: true, transactionId: true, paidAt: true, createdAt: true, invoiceId: true },
   });
   if (!pays.length) return [];
+  // A gateway entry is matched on the receipt's own day, whenever step 3 wrote it down.
+  const recorded = await db.finReceiptMatch.findMany({ where: { paymentId: { in: pays.map((p) => p.id) }, how: { not: "GATEWAY" } }, select: { paymentId: true, matchedAt: true } });
+  const recordedKey = new Map(recorded.map((r) => [r.paymentId, istDayKey(r.matchedAt)]));
   const entries = await db.finJournalEntry.findMany({
     where: { sourceModule: "RECEIVABLE", sourceRefId: { in: pays.map((p) => p.id) }, status: "POSTED" },
     select: { id: true, sourceRefId: true },
@@ -412,7 +407,8 @@ export async function receiptFacts(db: Db, month: string): Promise<(ReceiptFacts
     return {
       id: p.id,
       receiptKey,
-      matchedKey: p.method === "RAZORPAY" ? receiptKey : (matched.get(p.id) ?? null),
+      // Same gateway rule as the Daily close (step 3).
+      matchedKey: gatewayMatched(p) ? receiptKey : (recordedKey.get(p.id) ?? matched.get(p.id) ?? null),
       amount: num(p.amount),
       method: p.method,
       invoiceId: p.invoiceId,
@@ -437,7 +433,7 @@ export async function dueFacts(db: Db, now: Date): Promise<(DueFacts & { href: s
     // Every approved bill: there are few, and an old unpaid one still has to be paid.
     db.vendorBill.findMany({
       where: { status: "APPROVED" },
-      select: { id: true, billNumber: true, amount: true, nettedAdvanceAmount: true, approvedAt: true, createdAt: true, eventName: true },
+      select: { id: true, billNumber: true, amount: true, nettedAdvanceAmount: true, dueDate: true, approvedAt: true, createdAt: true, eventName: true },
     }),
   ]);
   const payoutIds = dues.flatMap((d) => (d.payoutId ? [d.payoutId] : []));
@@ -453,18 +449,16 @@ export async function dueFacts(db: Db, now: Date): Promise<(DueFacts & { href: s
   const runs = runIds.length ? await db.finPaymentRun.findMany({ where: { id: { in: runIds } }, select: { id: true, submittedAt: true, createdAt: true, status: true } }) : [];
   const runById = new Map(runs.map((r) => [r.id, r]));
   const payoutById = new Map(payouts.map((p) => [p.id, p]));
-  const dueForBill = new Map(dues.filter((d) => d.billId).map((d) => [d.billId!, d]));
 
   const out: (DueFacts & { href: string; outstanding: number })[] = [];
   for (const d of dues) {
-    if (d.billId) continue; // sets a bill's due date; counted with the bill
     const p = d.payoutId ? payoutById.get(d.payoutId) : undefined;
     const paidKey = d.paidAt ? istDayKey(d.paidAt) : p && p.status === "PAID" ? payoutPaidKey(p) : null;
     out.push({ id: d.id, kind: d.kind, label: d.label, amount: num(d.amount), dueKey: dateKey(d.dueDate), paidKey, href: "/finance/money/known-payments", outstanding: paidKey ? 0 : num(d.amount) });
   }
   for (const b of bills) {
-    const set = dueForBill.get(b.id);
-    const dueKey = set ? dateKey(set.dueDate) : shiftDayKey(istDayKey(b.approvedAt ?? b.createdAt), VENDOR_BILL_DUE_DAYS);
+    // The bill's own due date, else 7 days after approval (F19).
+    const dueKey = billDueDay({ dueDate: b.dueDate, approvedAt: b.approvedAt ?? b.createdAt })!;
     const need = num(b.amount) - num(b.nettedAdvanceAmount);
     const mine = payouts.filter((p) => p.billId === b.id);
     const paid = mine.filter((p) => p.status === "PAID").sort((a, c) => (payoutPaidKey(a) ?? "").localeCompare(payoutPaidKey(c) ?? ""));
@@ -549,8 +543,12 @@ export async function forecastLines(db: Db, now: Date, events: readonly FinEvent
   const runById = new Map(runs.map((r) => [r.id, r]));
   const payouts = await db.payout.findMany({
     where: { OR: [{ status: "APPROVED" }, { status: "PENDING", runId: { in: runs.filter((r) => r.status !== "DECIDED").map((r) => r.id) } }] },
-    select: { id: true, status: true, amount: true, approvedAmount: true, runId: true, billId: true, type: true, description: true, vendor: { select: { name: true } } },
+    select: { id: true, status: true, amount: true, approvedAmount: true, runId: true, billId: true, type: true, isAdvance: true, description: true, vendor: { select: { name: true } } },
   });
+  // Each payout once, bill or not: vendor advances (paid outside a run, F20),
+  // owner payouts and commission are payouts like any other. A bill's own line
+  // below is only what no payout covers, and an advance netted into a bill is
+  // already off the bill (nettedAdvanceAmount), so nothing is counted twice.
   const counted = new Map<string, number>(); // bill id → amount already in a payout
   for (const p of payouts) {
     const r = p.runId ? runById.get(p.runId) : undefined;
@@ -560,7 +558,7 @@ export async function forecastLines(db: Db, now: Date, events: readonly FinEvent
       id: `payout:${p.id}`,
       key: r ? dateKey(r.runDate) : todayKey,
       amount,
-      label: `${p.vendor?.name ?? p.description ?? (p.type === "OWNER_PAYOUT" ? "Owner payout" : "Payment")}${p.status === "PENDING" ? " (waiting for the MD)" : ""}`,
+      label: `${p.vendor?.name ?? p.description ?? (p.type === "OWNER_PAYOUT" ? "Owner payout" : "Payment")}${p.isAdvance ? " · advance" : ""}${p.status === "PENDING" ? " (waiting for the MD)" : ""}`,
       href: p.status === "PENDING" ? "/finance/approve-payments" : "/finance/payment-runs",
       kind: p.type,
     });
@@ -658,7 +656,7 @@ export async function loadMoney(now: Date, opts: { month?: string; db?: Db } = {
     needs.push({
       id: "runs",
       title: `${ready.length} ${ready.length === 1 ? "payment" : "payments"} ready, ${short(ready.reduce((n, r) => n + r.amount, 0))}`,
-      detail: `Every check passed.${heldRows.length ? ` ${heldRows.length} more ${heldRows.length === 1 ? "is" : "are"} held by the system.` : ""}`,
+      detail: `${advanceNote(ready.filter((r) => r.outsideRunOnly).length, ready.length)}${heldRows.length ? ` ${heldRows.length} more ${heldRows.length === 1 ? "is" : "are"} held by the system.` : ""}`,
       href: "/finance/approve-payments",
       button: "Review payments",
     });
@@ -686,7 +684,7 @@ export async function loadMoney(now: Date, opts: { month?: string; db?: Db } = {
     trialMonth,
     settings,
     headline: head,
-    bank: bank ? { amount: bank.amount, asOf: bank.asOf.toISOString() } : null,
+    bank: bank ? { amount: bank.amount, asOf: bank.asOf.toISOString(), certain: bank.certain } : null,
     forecast,
     score,
     records: { paid: paid.rows, matched: matched.rows, onTime: onTime.rows, profit7d: profit7d.rows, closed: { ...close, outcome: closed } },
@@ -758,6 +756,13 @@ export async function loadMoneyDue(
 // ------------------------------------------------------------
 // small text helpers
 // ------------------------------------------------------------
+
+/** F20: an advance has no bill or confirmed work, so "every check passed" would not be true of it. */
+function advanceNote(advances: number, all: number): string {
+  if (!advances) return "Every check passed.";
+  if (advances === all) return `${all === 1 ? "An advance" : "Advances"}: no bill or confirmed work yet.`;
+  return `${advances === 1 ? "1 is an advance" : `${advances} are advances`}: no bill or confirmed work yet. The rest passed every check.`;
+}
 
 function short(n: number): string {
   const r = Math.round(n);

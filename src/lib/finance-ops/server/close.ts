@@ -8,7 +8,8 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { istDayKey } from "@/lib/hr-ops/calendar";
+import { istDayKey, shiftDayKey } from "@/lib/hr-ops/calendar";
+import { dayLabel } from "@/lib/finance-ops/chase";
 import { matchReceipts, gatewayMatched, refsIn, type BankLineFact, type ReceiptFact } from "@/lib/finance-ops/matching";
 import { chaseSince } from "./receivables";
 
@@ -105,17 +106,24 @@ export async function linkReceipt(paymentId: string, bankTxnId: string | null, h
 class Taken extends Error {}
 
 /**
+ * A bank line imported after chasing started can be for a receipt made a few
+ * days before it (a statement covers earlier days). Those receipts are used to
+ * match, never counted or chased.
+ */
+const MATCH_LOOKBACK_DAYS = 7;
+
+/**
  * Match what is certain, now: gateway receipts to the gateway, then reference,
  * then a unique amount and date. Returns how many were matched.
  */
 export async function autoMatchReceipts(now: Date): Promise<{ matched: number }> {
   const since = await chaseSince(now);
-  const [receipts, lines, done] = await Promise.all([loadReceipts(since), loadOpenBankLines(), prisma.finReceiptMatch.findMany({ select: { paymentId: true } })]);
+  const [receipts, lines, done] = await Promise.all([loadReceipts(shiftDayKey(since, -MATCH_LOOKBACK_DAYS)), loadOpenBankLines(), prisma.finReceiptMatch.findMany({ select: { paymentId: true } })]);
   const matchedIds = new Set(done.map((d) => d.paymentId));
   const open = receipts.filter((r) => !matchedIds.has(r.id));
   let matched = 0;
   for (const r of open) {
-    if (r.gateway && (await linkReceipt(r.id, null, "GATEWAY", null))) matched++;
+    if (r.gateway && r.day >= since && (await linkReceipt(r.id, null, "GATEWAY", null))) matched++;
   }
   const outcome = matchReceipts(open.filter((r) => !r.gateway), lines);
   for (const m of outcome.auto) if (await linkReceipt(m.paymentId, m.bankTxnId, m.how, null)) matched++;
@@ -155,8 +163,8 @@ export interface CloseView {
 export async function closeView(now: Date): Promise<CloseView> {
   const day = istDayKey(now);
   const since = await chaseSince(now);
-  const [receipts, lines, matches, closed, explanations, accounts, lastTxn] = await Promise.all([
-    loadReceipts(since),
+  const [receipts, allLines, matches, closed, explanations, accounts, lastTxn] = await Promise.all([
+    loadReceipts(shiftDayKey(since, -MATCH_LOOKBACK_DAYS)),
     loadOpenBankLines(),
     prisma.finReceiptMatch.findMany({ select: { paymentId: true } }),
     prisma.finDailyClose.findUnique({ where: { dayKey: day } }),
@@ -165,11 +173,15 @@ export async function closeView(now: Date): Promise<CloseView> {
     prisma.finBankTxn.findFirst({ orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
   ]);
   const matchedIds = new Set(matches.map((m) => m.paymentId));
-  const inScope = receipts.filter((r) => r.day <= day);
+  // Only what came in since chasing started needs an answer (as in the chasing):
+  // older unmatched lines are the bank module's history, not today's close.
+  const lines = allLines.filter((l) => istDayKey(l.importedAt) >= since);
+  const inScope = receipts.filter((r) => r.day >= since && r.day <= day);
   const cash = inScope.filter((r) => r.method === "CASH");
   const deposited = await depositedCash(cash.map((c) => c.id), prisma);
-  const nonCashOpen = inScope.filter((r) => r.method !== "CASH" && !r.gateway && !matchedIds.has(r.id));
-  const outcome = matchReceipts(nonCashOpen, lines);
+  const openForMatch = receipts.filter((r) => r.day <= day && r.method !== "CASH" && !r.gateway && !matchedIds.has(r.id));
+  const nonCashOpen = openForMatch.filter((r) => r.day >= since);
+  const outcome = matchReceipts(openForMatch, lines);
   const sugByPay = new Map(outcome.suggestions.map((s) => [s.paymentId, s]));
   const sugByLine = new Map(outcome.suggestions.map((s) => [s.bankTxnId, s]));
   const rById = new Map(receipts.map((r) => [r.id, r]));
@@ -188,13 +200,13 @@ export async function closeView(now: Date): Promise<CloseView> {
     const r = s ? rById.get(s.paymentId) : undefined;
     rows.push({
       kind: "BANK_NO_RECEIPT", refId: l.id, title: "In the bank, no receipt",
-      detail: `${l.description}${l.reference ? ` · ref ${l.reference}` : ""} · ${l.day}${r ? `. Looks like ${r.label}` : ""}`,
+      detail: `${l.description}${l.reference ? ` · ref ${l.reference}` : ""} · ${dayLabel(l.day)}${r ? `. Looks like ${r.label}` : ""}`,
       amount: l.credit, suggestion: s && r ? { ...s, label: r.label } : null, askUserId: r?.ownerUserId ?? null, answered: answered("BANK_NO_RECEIPT", l.id),
     });
   }
   for (const c of cash.filter((c) => !deposited.has(c.id))) {
     rows.push({
-      kind: "CASH_NOT_BANKED", refId: c.id, title: "Cash not in the bank", detail: `${c.label}, received ${c.day === day ? "today" : c.day}`,
+      kind: "CASH_NOT_BANKED", refId: c.id, title: "Cash not in the bank", detail: `${c.label}, received ${c.day === day ? "today" : dayLabel(c.day)}`,
       amount: c.amount, suggestion: null, askUserId: c.ownerUserId, answered: answered("CASH_NOT_BANKED", c.id),
     });
   }
@@ -204,8 +216,8 @@ export async function closeView(now: Date): Promise<CloseView> {
     const l = s ? lById.get(s.bankTxnId) : undefined;
     if (s && rows.some((x) => x.suggestion?.paymentId === r.id)) continue; // shown on its bank line
     rows.push({
-      kind: "RECEIPT_NO_MONEY", refId: r.id, title: "Receipt, but no money", detail: `${r.label}, made ${r.day}${l ? `. The bank has ${rupee(l.credit)} on ${l.day}` : ""}`,
-      amount: r.amount, suggestion: s && l ? { ...s, label: `${l.description} · ${l.day}` } : null, askUserId: r.ownerUserId, answered: answered("RECEIPT_NO_MONEY", r.id),
+      kind: "RECEIPT_NO_MONEY", refId: r.id, title: "Receipt, but no money", detail: `${r.label}, made ${dayLabel(r.day)}${l ? `. The bank has ${rupee(l.credit)} on ${dayLabel(l.day)}` : ""}`,
+      amount: r.amount, suggestion: s && l ? { ...s, label: `${l.description} · ${dayLabel(l.day)}` } : null, askUserId: r.ownerUserId, answered: answered("RECEIPT_NO_MONEY", r.id),
     });
   }
   const matchedCount = inScope.filter((r) => matchedIds.has(r.id) || (r.method === "CASH" && deposited.has(r.id))).length;

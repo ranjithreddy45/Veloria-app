@@ -22,6 +22,7 @@ import { accrueVendorBillWithinTx, netVendorAdvancesWithinTx, vendorBillNumberCa
 import { billApprovalRefusal, quoteBillBookingEnded } from "@/lib/finance/vendor-payables-plan";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { writeHrOpsAudit } from "@/lib/hr-ops/server/context";
+import { billDueDay } from "@/lib/finance-ops/bill-due";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string; code?: string };
 
@@ -62,6 +63,8 @@ function serializeBill(
     paid, nettedAdvance, outstanding, accrued: !!b.accrualJournalEntryId, notes: b.notes, approvedAt: b.approvedAt, createdAt: b.createdAt,
     // finance-ops step 3: the day the vendor must be paid (YYYY-MM-DD), or null.
     dueDate: b.dueDate ? b.dueDate.toISOString().slice(0, 10) : null,
+    // Without its own date an approved bill is due 7 days after approval (F19).
+    defaultDueDate: b.dueDate ? null : billDueDay({ dueDate: null, approvedAt: b.approvedAt }),
   };
 }
 

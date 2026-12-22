@@ -193,8 +193,14 @@ describe("customer reminder over WhatsApp (owner-approved template, 22 Dec)", ()
     expect(Object.keys(p)).toEqual(["amount", "dueDate", "eventDate", "link"]);
     // sendWhatsApp maps Object.values(params) to {{1}}..{{4}}
     expect(Object.values(p)).toEqual(["₹50,000", "Fri, 5 Mar", "Sat, 20 Mar", "https://app.example.test/pay/inv1"]);
-    expect(REMINDER_TEMPLATE_BODY).toBe("Veloria Grand: a payment of {{1}} is due by {{2}} for your event on {{3}}. Pay here: {{4}}");
-    expect(reminderText(p)).toBe("Veloria Grand: a payment of ₹50,000 is due by Fri, 5 Mar for your event on Sat, 20 Mar. Pay here: https://app.example.test/pay/inv1");
+    expect(REMINDER_TEMPLATE_BODY).toBe("Veloria Grand: a payment of {{1}} is due by {{2}} for your event on {{3}}. Pay here: {{4}}\nThank you.");
+    expect(reminderText(p)).toBe("Veloria Grand: a payment of ₹50,000 is due by Fri, 5 Mar for your event on Sat, 20 Mar. Pay here: https://app.example.test/pay/inv1\nThank you.");
+  });
+  it("WhatsApp accepts the body: it neither starts nor ends with a variable, and nothing touches the link", () => {
+    expect(REMINDER_TEMPLATE_BODY.startsWith("{{")).toBe(false);
+    expect(REMINDER_TEMPLATE_BODY.trimEnd().endsWith("}}")).toBe(false);
+    // The link is followed by a line break, so no character can be read as part of the URL.
+    expect(REMINDER_TEMPLATE_BODY).toContain("{{4}}\n");
   });
   it("the logged text is exactly what the template sends", () => {
     const r = customerReminder(event(), ist("2027-03-05 10:00"), "https://app.example.test")!;

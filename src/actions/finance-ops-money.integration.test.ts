@@ -13,7 +13,9 @@ vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: () =
 import { prisma } from "@/lib/prisma";
 import { installFinanceOpsGuards } from "@/lib/finance-ops/db-guards";
 import { finActorFor } from "@/lib/finance-ops/server/actor";
-import { canSeeMoney, forecastLines, dueFacts, loadFinEvents, loadMoney, loadMoneyDue } from "@/lib/finance-ops/server/money";
+import { canSeeMoney, forecastLines, dueFacts, loadFinEvents, loadMoney, loadMoneyDue, receiptFacts } from "@/lib/finance-ops/server/money";
+import { loadEventDues } from "@/lib/finance-ops/server/receivables";
+import { todayView } from "@/lib/finance-ops/server/today";
 import { cashForecast } from "@/lib/finance-ops/forecast";
 import { latestBankBalance } from "@/lib/finance-ops/server/payments";
 import {
@@ -23,10 +25,13 @@ import {
   getMoneyAtAGlance,
   getMoneyDue,
   recordCorporateCredit,
+  revokeCorporateCredit,
   setMoneyTargets,
   setWarningLevel,
 } from "./finance-ops-money.actions";
-import { approvePayments } from "./finance-ops.actions";
+import { addToRun, approvePayments } from "./finance-ops.actions";
+import { markPayoutPaid, getPayoutStats } from "./payout.actions";
+import { getCashForecast } from "./finance-cashflow.actions";
 import { getBankAccounts } from "./finance-bank.actions";
 import { getBookings } from "./booking.actions";
 import { recordPayment } from "./payment.actions";
@@ -52,7 +57,7 @@ const day = (d: number) => `${MONTH}-${String(d).padStart(2, "0")}`;
 const noonIst = (k: string) => new Date(`${k}T06:30:00Z`);
 const NOW = noonIst(day(10));
 
-const ids = { md: "", fin: "", sales: "", crm: "", contact: "", venueA: "", venueB: "" };
+const ids = { md: "", fin: "", sales: "", crm: "", admin: "", contact: "", venueA: "", venueB: "", vendor: "" };
 const as = (id: string, role: string) => {
   session.user = { id, role, name: `user-${id.slice(-4)}` };
 };
@@ -105,6 +110,11 @@ beforeAll(async () => {
   ids.venueA = a.id;
   ids.venueB = b.id;
   await prisma.venueCrmAssignment.create({ data: { venueId: a.id, userId: crm.id } });
+  // An Admin login with no MD or Finance grant (F19).
+  ids.admin = (await prisma.user.create({ data: { email: `finops4-admin-${U}@test.local`, name: "Fin-ops4 admin", role: "ADMIN" } })).id;
+  // A vendor with an approved bank account, made before the switch goes on (step-2 pattern).
+  ids.vendor = (await prisma.vendor.create({ data: { name: `Synthetic Florist ${U}`, category: "DECORATION", phone: `93333${String(U).slice(-5)}` } })).id;
+  await prisma.finVendorBankAccount.create({ data: { vendorId: ids.vendor, holderName: "Synthetic Holder", accountNo: "123456789012", ifsc: "SBIN0001234", status: "ACTIVE", createdById: fin.id, approvedById: md.id, approvedAt: new Date() } });
   await prisma.hrOpsFlag.upsert({ where: { key: "finance_ops" }, create: { key: "finance_ops", enabled: true }, update: { enabled: true } });
 }, T);
 
@@ -137,12 +147,12 @@ describe("finance-ops step 4: test 11, the forecast matches its records", () => 
       // Going out: salaries ₹9L, rent ₹2L, GST ₹4L and an approved vendor bill of ₹6L due on the 22nd.
       as(ids.fin, "FINANCE");
       const vendor = await prisma.vendor.create({ data: { name: `Synthetic Caterer ${U}`, category: "CATERING" } });
-      const bill = await prisma.vendorBill.create({ data: { billNumber: `VB-M4-${U}`, vendorId: vendor.id, amount: 600_000, status: "APPROVED", approvedAt: new Date(), createdById: ids.fin } });
+      // The bill carries its own due date (F18); it is the only source (F19).
+      const bill = await prisma.vendorBill.create({ data: { billNumber: `VB-M4-${U}`, vendorId: vendor.id, amount: 600_000, status: "APPROVED", approvedAt: new Date(), dueDate: new Date(`${day(22)}T00:00:00Z`), createdById: ids.fin } });
       const added = await Promise.all([
         addDuePayment({ kind: "SALARY", label: "Salaries", amount: 900_000, dueDate: day(25) }),
         addDuePayment({ kind: "RENT", label: "Rent", amount: 200_000, dueDate: day(15) }),
         addDuePayment({ kind: "TAX", label: "GST", amount: 400_000, dueDate: day(18) }),
-        addDuePayment({ kind: "VENDOR_BILL", label: "Caterer bill", amount: 600_000, dueDate: day(22), billId: bill.id }),
       ]);
       expect(added.every((r) => r.success)).toBe(true);
       const dueIds = added.map((r) => (r.success ? r.data.id : ""));
@@ -214,6 +224,48 @@ describe("finance-ops step 4: test 9, corporate credit", () => {
     },
     T,
   );
+
+  it(
+    "one record for the chasing and number 1: pending and removed credit count nowhere",
+    async () => {
+      const inv = await invoice({ steps: [{ amount: 250_000, due: day(3) }], venueQuote: { venueId: ids.venueA, eventDate: day(6) } });
+      const chaseCredit = async () => (await loadEventDues({ invoiceIds: [inv.id] }))[0]?.credit?.creditDay ?? null;
+      const numberOne = async () => (await loadMoney(NOW)).records.paid.find((r) => r.invoiceId === inv.id)?.creditKey ?? null;
+      const creditDay = `${Y + 1}-02-10`;
+
+      // The MD cannot record credit (maker and approver differ, F16).
+      as(ids.md, "SUPER_ADMIN");
+      expect(await recordCorporateCredit({ invoiceId: inv.id, poNumber: "PO-SYN-2", creditDate: creditDay })).toEqual({ success: false, error: "Only Finance records a purchase order." });
+
+      as(ids.fin, "FINANCE");
+      const rec = await recordCorporateCredit({ invoiceId: inv.id, poNumber: "PO-SYN-2", creditDate: creditDay });
+      expect(rec.success).toBe(true);
+      const id = rec.success ? rec.data.id : "";
+      // Pending: on Finance today for the MD, and nowhere else.
+      expect((await todayView(NOW)).creditWaiting.some((c) => c.id === id && c.invoiceId === inv.id)).toBe(true);
+      expect(await chaseCredit()).toBeNull();
+      expect(await numberOne()).toBeNull();
+      // Finance corrects a pending entry in place; still one record.
+      expect((await recordCorporateCredit({ invoiceId: inv.id, poNumber: "PO-SYN-2A", creditDate: creditDay })).success).toBe(true);
+      expect(await prisma.finCorporateCredit.count({ where: { invoiceId: inv.id, revokedAt: null } })).toBe(1);
+
+      // One approval (from Finance today, by invoice) changes both.
+      as(ids.md, "SUPER_ADMIN");
+      expect((await approveCorporateCredit({ invoiceId: inv.id })).success).toBe(true);
+      expect(await chaseCredit()).toBe(creditDay);
+      expect(await numberOne()).toBe(creditDay);
+      expect((await todayView(NOW)).creditWaiting.some((c) => c.invoiceId === inv.id)).toBe(false);
+      as(ids.fin, "FINANCE");
+      expect((await recordCorporateCredit({ invoiceId: inv.id, poNumber: "PO-SYN-3", creditDate: creditDay })).success).toBe(false);
+
+      // Removed: counts nowhere again.
+      as(ids.md, "SUPER_ADMIN");
+      expect((await revokeCorporateCredit({ id, reason: "Synthetic: PO withdrawn" })).success).toBe(true);
+      expect(await chaseCredit()).toBeNull();
+      expect(await numberOne()).toBeNull();
+    },
+    T,
+  );
 });
 
 describe("finance-ops step 4: closing an event and the MD's settings", () => {
@@ -236,6 +288,108 @@ describe("finance-ops step 4: closing an event and the MD's settings", () => {
       as(ids.md, "SUPER_ADMIN");
       expect(await setWarningLevel({ amount: 500_000 })).toEqual({ success: true, data: { amount: 500_000 } });
       expect((await setMoneyTargets({ paid3d: 100, matched: 100, onTime: 95, profit7d: 90, closeDay: 5 })).success).toBe(true);
+    },
+    T,
+  );
+});
+
+describe("finance-ops: bill due dates, advances and matching (steps 3 and 4 joined)", () => {
+  it(
+    "a bill's due date is its own; without one it is due 7 days after approval; payments due take no bill",
+    async () => {
+      as(ids.fin, "FINANCE");
+      expect((await addDuePayment({ kind: "VENDOR_BILL", label: "Synthetic bill", amount: 1000, dueDate: day(20) })).success).toBe(false);
+      const approvedAt = noonIst(day(4));
+      const [dated, undated] = await Promise.all([
+        prisma.vendorBill.create({ data: { billNumber: `VB-D-${U}`, vendorId: ids.vendor, amount: 30_000, status: "APPROVED", approvedAt, dueDate: new Date(`${day(20)}T00:00:00Z`), createdById: ids.fin } }),
+        prisma.vendorBill.create({ data: { billNumber: `VB-N-${U}`, vendorId: ids.vendor, amount: 40_000, status: "APPROVED", approvedAt, createdById: ids.fin } }),
+      ]);
+      const dues = await dueFacts(prisma, NOW);
+      expect(dues.find((d) => d.id === dated.id)?.dueKey).toBe(day(20));
+      expect(dues.find((d) => d.id === undated.id)?.dueKey).toBe(day(11));
+      const lines = await forecastLines(prisma, NOW, [], dues);
+      expect(lines.outs.filter((l) => l.id === `bill:${undated.id}`).map((l) => [l.key, l.amount])).toEqual([[day(11), 40_000]]);
+    },
+    T,
+  );
+
+  it(
+    "an advance (outside a run, F20) is in the forecast exactly once, and not again once netted into its bill",
+    async () => {
+      as(ids.fin, "FINANCE");
+      const adv = await prisma.payout.create({ data: { type: "VENDOR_PAYMENT", isAdvance: true, amount: 25_000, vendorId: ids.vendor, createdById: ids.fin, description: "Synthetic advance" } });
+      const owner = await prisma.payout.create({ data: { type: "OWNER_PAYOUT", amount: 70_000, createdById: ids.fin, description: "Synthetic owner share" } });
+      const count = async (id: string) => {
+        const l = await forecastLines(prisma, NOW, [], await dueFacts(prisma, NOW));
+        return l.outs.filter((x) => x.id === `payout:${id}`).length;
+      };
+      expect(await count(adv.id)).toBe(0); // not sent to the MD yet: not a known payment
+      const sent = await addToRun({ payoutIds: [adv.id], outsideRunReason: "Synthetic: decorator needs a booking advance" });
+      expect(sent.success).toBe(true);
+      const runId = sent.success ? sent.data.runId : "";
+      expect(await count(adv.id)).toBe(1); // waiting for the MD
+      as(ids.md, "SUPER_ADMIN");
+      expect((await approvePayments({ runId, payoutIds: [adv.id] })).success).toBe(true);
+      expect(await count(adv.id)).toBe(1); // approved, not paid
+
+      as(ids.fin, "FINANCE");
+      const sentOwner = await addToRun({ payoutIds: [owner.id], outsideRunReason: "Synthetic: owner statement is due today" });
+      expect(sentOwner.success).toBe(true);
+      expect(await count(owner.id)).toBe(1);
+
+      expect((await markPayoutPaid(adv.id)).success).toBe(true);
+      expect(await count(adv.id)).toBe(0); // paid: out of the bank already
+
+      // The bill arrives and the paid advance is netted into it: only the rest is owed.
+      const bill = await prisma.vendorBill.create({ data: { billNumber: `VB-A-${U}`, vendorId: ids.vendor, amount: 60_000, nettedAdvanceAmount: 25_000, status: "APPROVED", approvedAt: noonIst(day(8)), createdById: ids.fin } });
+      await prisma.payout.update({ where: { id: adv.id }, data: { nettedAmount: 25_000, nettedBillId: bill.id } });
+      const l = await forecastLines(prisma, NOW, [], await dueFacts(prisma, NOW));
+      expect(l.outs.filter((x) => x.id === `bill:${bill.id}` || x.id === `payout:${adv.id}`).map((x) => x.amount)).toEqual([35_000]);
+    },
+    T,
+  );
+
+  it(
+    "number 2 uses the match time recorded in the Daily close, not the bank line's import time",
+    async () => {
+      const inv = await invoice({ steps: [{ amount: 90_000, due: day(20) }] });
+      const mk = (tag: string) => prisma.payment.create({ data: { invoiceId: inv.id, amount: 10_000, status: "COMPLETED", method: "BANK_TRANSFER", paidAt: noonIst(day(5)), transactionId: `M4-${tag}-${U}` } });
+      const [late, onTime, none] = await Promise.all([mk("late"), mk("ontime"), mk("none")]);
+      await prisma.finReceiptMatch.createMany({
+        data: [
+          { paymentId: late.id, how: "CONFIRMED", matchedById: ids.fin, matchedAt: noonIst(day(9)) },
+          { paymentId: onTime.id, how: "REFERENCE", matchedAt: noonIst(day(6)) },
+        ],
+      });
+      const facts = await receiptFacts(prisma, MONTH);
+      const key = (id: string) => facts.find((f) => f.id === id)?.matchedKey;
+      expect([key(late.id), key(onTime.id), key(none.id)]).toEqual([day(9), day(6), null]);
+    },
+    T,
+  );
+});
+
+describe("finance-ops: F19, bank balance, forecast and payment totals with the switch on", () => {
+  it(
+    "an Admin login without the MD or Finance grant is refused by the server, not only the page",
+    async () => {
+      as(ids.admin, "ADMIN");
+      const f = await getCashForecast();
+      expect([f.hasData, f.rows.length, f.cashNow]).toEqual([false, 0, 0]);
+      expect(await getPayoutStats()).toMatchObject({ success: false, error: expect.stringMatching(/Only the MD and Finance/) });
+      expect(await getBankAccounts()).toEqual([]);
+      as(ids.fin, "FINANCE");
+      expect((await getCashForecast()).rows.length).toBeGreaterThan(0);
+      expect((await getPayoutStats()).success).toBe(true);
+      // Switch off: nothing changes for existing pages.
+      await prisma.hrOpsFlag.update({ where: { key: "finance_ops" }, data: { enabled: false } });
+      try {
+        as(ids.admin, "ADMIN");
+        expect((await getCashForecast()).rows.length).toBeGreaterThan(0);
+        expect((await getPayoutStats()).success).toBe(true);
+      } finally {
+        await prisma.hrOpsFlag.update({ where: { key: "finance_ops" }, data: { enabled: true } });
+      }
     },
     T,
   );

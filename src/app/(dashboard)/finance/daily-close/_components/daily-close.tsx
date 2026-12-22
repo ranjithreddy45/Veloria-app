@@ -50,7 +50,11 @@ export function DailyClose({ data, canClose, people }: { data: CloseView; canClo
       <Card>
         <CardContent className="space-y-1 p-4">
           <p className="text-title font-semibold tabular-nums">
-            {data.receipts === 0 ? "No receipts to match yet" : `${data.matched} of ${data.receipts} receipts matched to the bank`}
+            {data.receipts > 0
+              ? `${data.matched} of ${data.receipts} receipts matched to the bank`
+              : data.rows.length > 0
+                ? "No new receipts. Bank lines to explain"
+                : "No receipts to match yet"}
           </p>
           {data.rows.length === 0 ? (
             <p className="py-2 text-body text-muted-foreground">Nothing needs explaining. Close the day when you are ready.</p>

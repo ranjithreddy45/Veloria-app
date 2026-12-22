@@ -10,6 +10,7 @@ import {
   parseBankCsv, dedupeKey, suggestMatches, applyRules, ruleTokenFor,
   type BankRow, type MatchCandidate, type ReconRule,
 } from "@/lib/finance/reconcile";
+import { moneyRefused } from "@/lib/finance-ops/server/actor";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -27,7 +28,7 @@ const canAdmin = (r?: string) => r === "SUPER_ADMIN" || r === "ADMIN";
 // ------------------------------------------------------------
 export async function getBankAccounts() {
   const u = await requireUser();
-  if (!canFinance(u?.role)) return [];
+  if (!canFinance(u?.role) || (await moneyRefused())) return [];
   return prisma.finBankAccount.findMany({
     where: { isActive: true },
     include: { glAccount: { select: { code: true, name: true } }, _count: { select: { txns: true } } },
@@ -88,7 +89,7 @@ export async function importBankCsv(bankAccountId: string, csvText: string): Pro
 
 export async function getBankTxns(bankAccountId: string) {
   const u = await requireUser();
-  if (!canFinance(u?.role)) return [];
+  if (!canFinance(u?.role) || (await moneyRefused())) return [];
   const txns = await prisma.finBankTxn.findMany({
     where: { bankAccountId }, orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 300,
   });
@@ -225,7 +226,7 @@ export async function getCategorySuggestions(bankAccountId: string): Promise<Rec
 
 export async function getReconSummary(bankAccountId: string): Promise<{ unmatched: number; matched: number; reconciled: number; ignored: number; statementBalance: number; glBalance: number }> {
   const u = await requireUser();
-  if (!canFinance(u?.role)) return { unmatched: 0, matched: 0, reconciled: 0, ignored: 0, statementBalance: 0, glBalance: 0 };
+  if (!canFinance(u?.role) || (await moneyRefused())) return { unmatched: 0, matched: 0, reconciled: 0, ignored: 0, statementBalance: 0, glBalance: 0 };
   const acct = await prisma.finBankAccount.findUnique({ where: { id: bankAccountId } });
   if (!acct) return { unmatched: 0, matched: 0, reconciled: 0, ignored: 0, statementBalance: 0, glBalance: 0 };
 

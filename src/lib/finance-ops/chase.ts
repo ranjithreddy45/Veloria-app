@@ -270,11 +270,15 @@ export function customerReminder(e: EventDueFacts, now: Date, appUrl: string): C
 }
 
 /**
- * The approved WhatsApp template body (owner, 22 Dec). The values are
- * positional: sendWhatsApp turns Object.values(params) into {{1}}..{{4}}, so
- * the order of the keys below IS the order in the template. Do not reorder.
+ * The WhatsApp template body as submitted (owner, 23 Dec): name
+ * vg_payment_due_reminder, Utility, English (en). The values are positional:
+ * sendWhatsApp turns Object.values(params) into {{1}}..{{4}}, so the order of
+ * the keys below IS the order in the template. Do not reorder.
+ * WhatsApp rejects a body that ends with a variable, so "Thank you." follows
+ * the link on its own line; no full stop touches the link.
  */
-export const REMINDER_TEMPLATE_BODY = "Veloria Grand: a payment of {{1}} is due by {{2}} for your event on {{3}}. Pay here: {{4}}";
+export const REMINDER_TEMPLATE_BODY = "Veloria Grand: a payment of {{1}} is due by {{2}} for your event on {{3}}. Pay here: {{4}}\nThank you.";
+export const REMINDER_TEMPLATE_NAME = "vg_payment_due_reminder";
 
 export interface ReminderTemplateParams {
   amount: string; // {{1}}

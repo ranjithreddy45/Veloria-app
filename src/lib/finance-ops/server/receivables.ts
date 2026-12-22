@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { COLLECTIBLE_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
 import { istDayKey, type WorkCalendar } from "@/lib/hr-ops/calendar";
 import { FINANCE_CALENDAR, type EventDueFacts } from "@/lib/finance-ops/chase";
+import { approvedCreditDays } from "./credit";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 const num = (d: Prisma.Decimal | number | null | undefined) => (d == null ? 0 : Number(d));
@@ -52,11 +53,11 @@ export async function loadEventDues(opts: { includePaid?: boolean; invoiceIds?: 
   const leadIds = [...new Set(quotes.map((q) => q.leadId).filter((x): x is string => !!x))];
   const [leads, credits] = await Promise.all([
     leadIds.length ? db.lead.findMany({ where: { id: { in: leadIds } }, select: { id: true, eventDate: true, eventType: true, assignedToId: true, salesTeam: true } }) : [],
-    db.finCreditTerm.findMany({ where: { invoiceId: { in: invoices.map((i) => i.id) }, approvedAt: { not: null } }, select: { invoiceId: true, creditDate: true } }),
+    approvedCreditDays(db, invoices.map((i) => i.id)),
   ]);
   const quoteById = new Map(quotes.map((q) => [q.id, q]));
   const leadById = new Map(leads.map((l) => [l.id, l]));
-  const creditBy = new Map(credits.map((c) => [c.invoiceId, dateOnly(c.creditDate)]));
+  const creditBy = credits;
 
   return invoices.map((inv) => {
     const q = inv.salesQuotationId ? quoteById.get(inv.salesQuotationId) : undefined;

@@ -33,7 +33,6 @@ import {
   chaseUnmatchedReceipt,
   customerReminder,
   dayLabel,
-  dbDay,
   duplicateBills,
   effectiveMdAt,
   FINANCE_DIGEST_AT,
@@ -43,6 +42,7 @@ import {
   type ChaseIntent,
 } from "@/lib/finance-ops/chase";
 import { rupees, runTitle } from "@/lib/finance-ops/checks";
+import { billDueDay, VENDOR_BILL_DUE_DAYS } from "@/lib/finance-ops/bill-due";
 import { loadPaymentRows } from "./payments";
 import { autoMatchReceipts, loadOpenBankLines, loadReceipts } from "./close";
 import { remindersLiveTemplate, sendQueuedReminders } from "./reminders";
@@ -100,16 +100,29 @@ export async function evaluateSlips(now: Date, cal: WorkCalendar): Promise<{ int
   const pending = await loadPaymentRows(prisma, { status: "PENDING", type: "VENDOR_PAYMENT", runId: null }, null);
   for (const p of pending) {
     if (p.check.proof.length === 0) continue;
-    const created = await prisma.payout.findUnique({ where: { id: p.id }, select: { createdAt: true, bill: { select: { dueDate: true } } } });
-    const dueDay = created?.bill?.dueDate ? dbDay(created.bill.dueDate) : null;
+    const created = await prisma.payout.findUnique({ where: { id: p.id }, select: { createdAt: true, bill: { select: { dueDate: true, approvedAt: true } } } });
+    const dueDay = created?.bill ? billDueDay(created.bill) : null;
     intents.push(chaseBillProof({ payoutId: p.id, amount: p.amount, createdAt: created?.createdAt ?? now, payee: p.payee, missing: p.check.proof[0], dueDay }, cal));
   }
 
   // Vendor bills due within 3 days and not yet in a payment run (spec §5).
+  // The bill's due date, else 7 days after approval (F19). Bills without a date
+  // are chased from when chasing started, so switching on does not bring back
+  // every old approved bill at once.
+  const horizon = shiftDayKey(istDayKey(now), 3);
   const dueBills = await prisma.vendorBill.findMany({
-    where: { status: { in: ["DRAFT", "APPROVED"] }, dueDate: { not: null, lte: new Date(`${shiftDayKey(istDayKey(now), 3)}T00:00:00Z`) } },
+    where: {
+      OR: [
+        { status: { in: ["DRAFT", "APPROVED"] }, dueDate: { not: null, lte: new Date(`${horizon}T00:00:00Z`) } },
+        {
+          status: "APPROVED",
+          dueDate: null,
+          approvedAt: { gte: new Date(`${since}T00:00:00+05:30`), lt: new Date(`${shiftDayKey(horizon, -VENDOR_BILL_DUE_DAYS + 1)}T00:00:00+05:30`) },
+        },
+      ],
+    },
     select: {
-      id: true, billNumber: true, vendorId: true, amount: true, nettedAdvanceAmount: true, dueDate: true, status: true, createdAt: true,
+      id: true, billNumber: true, vendorId: true, amount: true, nettedAdvanceAmount: true, dueDate: true, approvedAt: true, status: true, createdAt: true,
       payouts: { select: { amount: true, status: true, runId: true } },
     },
   });
@@ -120,7 +133,7 @@ export async function evaluateSlips(now: Date, cal: WorkCalendar): Promise<{ int
       const paid = b.payouts.filter((x) => x.status === "PAID").reduce((t, x) => t + Number(x.amount), 0);
       const inRun = b.payouts.filter((x) => x.runId && (x.status === "PENDING" || x.status === "APPROVED")).reduce((t, x) => t + Number(x.amount), 0);
       const owed = Number(b.amount) - paid - Number(b.nettedAdvanceAmount) - inRun;
-      const i = chaseBillDue({ billId: b.id, billNumber: b.billNumber, owed, dueDay: dbDay(b.dueDate!), payee: vName.get(b.vendorId) ?? "Vendor", draft: b.status === "DRAFT", createdAt: b.createdAt }, now, cal);
+      const i = chaseBillDue({ billId: b.id, billNumber: b.billNumber, owed, dueDay: billDueDay(b)!, payee: vName.get(b.vendorId) ?? "Vendor", draft: b.status === "DRAFT", createdAt: b.createdAt }, now, cal);
       if (i) intents.push(i);
     }
   }

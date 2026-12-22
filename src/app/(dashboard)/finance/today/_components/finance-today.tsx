@@ -14,9 +14,11 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { addCreditTerm, approveCreditTerm, askAboutItem, giveDate, mdDecide, recordCall, resolveItem } from "@/actions/finance-ops-daily.actions";
+import { approveCorporateCredit, recordCorporateCredit } from "@/actions/finance-ops-money.actions";
+import { askAboutItem, giveDate, mdDecide, recordCall, resolveItem } from "@/actions/finance-ops-daily.actions";
 import { shortRupees } from "@/lib/finance-ops/checks";
 import type { ItemView, TodayView } from "@/lib/finance-ops/server/today";
+import { dayLabel } from "@/lib/finance-ops/chase";
 
 type Mode = "call" | "ask" | "date" | "resolve" | "payby" | "allow" | "credit";
 type Open = { mode: Mode; item: ItemView } | null;
@@ -97,7 +99,7 @@ export function FinanceToday({ data, isMd, isFinance, meId }: { data: TodayView;
             <CardContent className="flex items-center justify-between gap-3 p-4">
               <span>
                 <span className="block text-body font-medium">
-                  {data.unexplained} {data.unexplained === 1 ? "receipt" : "receipts"} not matched
+                  {data.unexplained} left to explain: receipts and bank lines not matched
                 </span>
                 <span className="block text-meta text-muted-foreground">Finish in today&apos;s daily close</span>
               </span>
@@ -221,12 +223,12 @@ function CreditRow({ c, canApprove }: { c: TodayView["creditWaiting"][number]; c
     <div className="flex items-center justify-between gap-3 py-3">
       <span className="min-w-0">
         <span className="block text-body font-medium">{c.invoiceNumber}: PO {c.poNumber}</span>
-        <span className="block text-meta text-muted-foreground">Due on {c.creditDate} instead of before the event. Entered by {c.addedBy}</span>
+        <span className="block text-meta text-muted-foreground">Due on {dayLabel(c.creditDate)} instead of before the event. Entered by {c.addedBy}</span>
       </span>
       {canApprove ? (
         <Button size="sm" disabled={busy} onClick={async () => {
           setBusy(true);
-          const r = await approveCreditTerm({ invoiceId: c.invoiceId });
+          const r = await approveCorporateCredit({ id: c.id });
           setBusy(false);
           if (!r.success) return toast.error(r.error);
           toast.success("Credit approved");
@@ -277,7 +279,7 @@ function ActionDialog({ open, onClose, people }: { open: Open; onClose: () => vo
       : open.mode === "resolve" ? await resolveItem({ itemId: id, note })
       : open.mode === "payby" ? await mdDecide({ itemId: id, decision: "PAY_BY", day, note })
       : open.mode === "allow" ? await mdDecide({ itemId: id, decision: "ALLOWED", note })
-      : await addCreditTerm({ invoiceId: open.item.entityId, poNumber: po, creditDate: day });
+      : await recordCorporateCredit({ invoiceId: open.item.entityId, poNumber: po, creditDate: day });
     setBusy(false);
     if (!r.success) {
       toast.error(r.error);

@@ -72,7 +72,9 @@ function Run({ run, bank }: { run: RunView; bank: Data["bank"] }) {
 
       <Card>
         <CardContent className="space-y-1 p-4">
-          <p className="text-meta font-semibold uppercase tracking-wide text-muted-foreground">Ready, every check passed</p>
+          <p className="text-meta font-semibold uppercase tracking-wide text-muted-foreground">
+            {ready.length > 0 && ready.every((r) => r.outsideRunOnly) ? "Advance: no bill yet, the other checks passed" : "Ready, every check passed"}
+          </p>
           {ready.length === 0 && <p className="text-body text-muted-foreground py-2">Nothing in this run has passed every check.</p>}
           {ready.map((r) => (
             <label key={r.id} className="flex cursor-pointer items-center gap-3 rounded-md px-1 py-2 hover:bg-muted/50">

@@ -43,7 +43,7 @@ export interface TodayView {
   unexplained: number;
   closedToday: boolean;
   dueNext: { invoiceId: string; label: string; dueDay: string; dueLabel: string; amount: number }[];
-  creditWaiting: { invoiceId: string; invoiceNumber: string; poNumber: string; creditDate: string; addedBy: string; addedById: string }[];
+  creditWaiting: { id: string; invoiceId: string; invoiceNumber: string; poNumber: string; creditDate: string; addedBy: string; addedById: string }[];
   people: { id: string; name: string; role: string }[];
 }
 
@@ -54,7 +54,7 @@ export async function todayView(now: Date): Promise<TodayView> {
     loadEventDues({ includePaid: true }),
     prisma.finChaseItem.findMany({ where: { status: "OPEN" }, take: 500 }),
     closeView(now),
-    prisma.finCreditTerm.findMany({ where: { approvedAt: null }, orderBy: { addedAt: "asc" }, take: 50 }),
+    prisma.finCorporateCredit.findMany({ where: { approvedAt: null, revokedAt: null }, orderBy: { createdAt: "asc" }, take: 50 }),
     prisma.user.findMany({ where: { isActive: true, role: { notIn: ["CLIENT", "VENUE_OWNER", "VENDOR"] } }, orderBy: { name: "asc" }, select: { id: true, name: true, role: true }, take: 500 }),
   ]);
   const week = dues.filter((d) => d.eventDay && d.eventDay >= day && d.eventDay <= weekEnd);
@@ -66,7 +66,7 @@ export async function todayView(now: Date): Promise<TodayView> {
   };
 
   const nameOf = new Map(people.map((p) => [p.id, p.name ?? "Someone"]));
-  const missing = [...new Set(items.map((i) => i.waitingForUserId).concat(credits.map((c) => c.addedById)).filter((x): x is string => !!x && !nameOf.has(x)))];
+  const missing = [...new Set(items.map((i) => i.waitingForUserId).concat(credits.map((c) => c.createdById)).filter((x): x is string => !!x && !nameOf.has(x)))];
   if (missing.length) for (const u of await prisma.user.findMany({ where: { id: { in: missing } }, select: { id: true, name: true } })) nameOf.set(u.id, u.name ?? "Someone");
 
   const ordered = actNowOrder(items.map((i) => ({ ...i, eventDay: i.eventDay })), now);
@@ -93,7 +93,14 @@ export async function todayView(now: Date): Promise<TodayView> {
 
   const dueNext = dues
     .filter((d) => d.status !== "PAID")
-    .flatMap((d) => d.pendingInstallments.filter((p) => p.dueDay >= day).map((p) => ({ invoiceId: d.invoiceId, label: d.label, dueDay: p.dueDay, dueLabel: p.dueDay === day ? "due today" : `due ${dayLabel(p.dueDay)}`, amount: p.amount })))
+    .flatMap((d) =>
+      // Approved corporate credit: the whole balance is due on the credit date.
+      d.credit
+        ? d.credit.creditDay >= day && d.balance > 0
+          ? [{ invoiceId: d.invoiceId, label: d.label, dueDay: d.credit.creditDay, dueLabel: d.credit.creditDay === day ? "due today, on credit" : `due ${dayLabel(d.credit.creditDay)}, on credit`, amount: d.balance }]
+          : []
+        : d.pendingInstallments.filter((p) => p.dueDay >= day).map((p) => ({ invoiceId: d.invoiceId, label: d.label, dueDay: p.dueDay, dueLabel: p.dueDay === day ? "due today" : `due ${dayLabel(p.dueDay)}`, amount: p.amount })),
+    )
     .sort((a, b) => (a.dueDay < b.dueDay ? -1 : a.dueDay > b.dueDay ? 1 : b.amount - a.amount))
     .slice(0, 6);
 
@@ -110,7 +117,7 @@ export async function todayView(now: Date): Promise<TodayView> {
     unexplained: close.left,
     closedToday: !!close.closed,
     dueNext,
-    creditWaiting: credits.map((c) => ({ invoiceId: c.invoiceId, invoiceNumber: noBy.get(c.invoiceId) ?? "Invoice", poNumber: c.poNumber, creditDate: c.creditDate.toISOString().slice(0, 10), addedBy: nameOf.get(c.addedById) ?? "Finance", addedById: c.addedById })),
+    creditWaiting: credits.map((c) => ({ id: c.id, invoiceId: c.invoiceId, invoiceNumber: noBy.get(c.invoiceId) ?? "Invoice", poNumber: c.poNumber, creditDate: c.creditDate.toISOString().slice(0, 10), addedBy: nameOf.get(c.createdById) ?? "Finance", addedById: c.createdById })),
     people: people.map((p) => ({ id: p.id, name: p.name ?? "Someone", role: p.role })),
   };
 }

@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { fyForDate, periodForDate } from "@/lib/finance/ledger";
 import { FIN_ACCOUNT_CODES } from "@/lib/finance/coa-seed";
+import { moneyRefused } from "@/lib/finance-ops/server/actor";
 
 // ---- shapes returned to the page (all money already Number, dates ISO) ----
 
@@ -43,7 +44,8 @@ export interface CommandCenterData {
   authorized: boolean;
   fy: string;
   period: number; // 1–12, Apr=1
-  cashPosition: number;
+  /** Null when hidden: with finance_ops on, only the MD and Finance see it (F19). */
+  cashPosition: number | null;
   mtd: CockpitTotals;
   fyTotals: CockpitTotals;
   approvals: ApprovalRow[];
@@ -85,8 +87,9 @@ export async function getCommandCenter(): Promise<CommandCenterData> {
   const bankId = accounts.find((a) => a.code === FIN_ACCOUNT_CODES.bank)?.id ?? null;
 
   // ---- Cash position: net of debits−credits on the bank account (1020), posted ----
-  let cashPosition = 0;
-  if (bankId) {
+  let cashPosition: number | null = 0;
+  if (await moneyRefused()) cashPosition = null;
+  else if (bankId) {
     const bankAgg = await prisma.finJournalLine.aggregate({
       _sum: { debit: true, credit: true },
       where: { accountId: bankId, entry: { status: "POSTED" } },

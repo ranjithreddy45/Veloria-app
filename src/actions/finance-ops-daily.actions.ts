@@ -296,40 +296,6 @@ export async function closeDay(): Promise<Result<{ day: string }>> {
   });
 }
 
-// ------------------------------------------------------------
-// Corporate credit (spec §4): due on the credit date once the MD approves it
-// ------------------------------------------------------------
-
-export async function addCreditTerm(input: { invoiceId: string; poNumber: string; creditDate: string }): Promise<Result<null>> {
-  return as(async (actor) => {
-    if (!actor.isFinance) return no("Only Finance records a purchase order.");
-    const invoiceId = text(input?.invoiceId, 64);
-    const poNumber = text(input?.poNumber, 60);
-    const day = text(input?.creditDate, 10);
-    if (poNumber.length < 2) return no("Enter the purchase order number.");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < istDayKey(new Date())) return no("Pick the credit date (today or later).");
-    const inv = await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { id: true } });
-    if (!inv) return no("Invoice not found.");
-    const existing = await prisma.finCreditTerm.findUnique({ where: { invoiceId } });
-    if (existing?.approvedAt) return no("Credit for this invoice is already approved by the MD.");
-    if (existing) await prisma.finCreditTerm.update({ where: { invoiceId }, data: { poNumber, creditDate: new Date(`${day}T00:00:00Z`), addedById: actor.userId, addedAt: new Date() } });
-    else await prisma.finCreditTerm.create({ data: { invoiceId, poNumber, creditDate: new Date(`${day}T00:00:00Z`), addedById: actor.userId } });
-    await writeHrOpsAudit({ entityType: "FinCreditTerm", entityId: invoiceId, action: "CREDIT_PROPOSED", newValue: `${poNumber} until ${day}`, actorId: actor.userId });
-    refresh();
-    return ok(null);
-  });
-}
-
-export async function approveCreditTerm(input: { invoiceId: string }): Promise<Result<null>> {
-  return as(async (actor) => {
-    if (!actor.isMd) return no("Only the MD approves credit.");
-    const invoiceId = text(input?.invoiceId, 64);
-    const t = await prisma.finCreditTerm.findUnique({ where: { invoiceId } });
-    if (!t || t.approvedAt) return no("Nothing waiting for approval.");
-    if (t.addedById === actor.userId) return no("You entered this purchase order, so Finance must enter it for you to approve.");
-    await prisma.finCreditTerm.update({ where: { invoiceId }, data: { approvedById: actor.userId, approvedAt: new Date() } });
-    await writeHrOpsAudit({ entityType: "FinCreditTerm", entityId: invoiceId, action: "CREDIT_APPROVED", actorId: actor.userId });
-    refresh();
-    return ok(null);
-  });
-}
+// Corporate credit lives with the five numbers: recordCorporateCredit and
+// approveCorporateCredit in finance-ops-money.actions.ts (one record for the
+// chasing and number 1).

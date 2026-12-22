@@ -22,6 +22,7 @@ const ok = <T,>(data: T): Result<T> => ({ success: true, data });
 const no = (error: string): Result<never> => ({ success: false, error });
 
 function refresh() {
+  revalidatePath("/finance/today");
   revalidatePath("/finance/money");
   revalidatePath("/finance/money/[view]", "page");
 }
@@ -98,12 +99,13 @@ export async function setWarningLevel(input: { amount: number }): Promise<Result
 }
 
 // ------------------------------------------------------------
-// Known payments going out (tax, rent, salaries, utilities, owner payouts, bill due dates)
+// Known payments going out (tax, rent, salaries, utilities, owner payouts).
+// A vendor bill's due date is set on the bill itself (VendorBill.dueDate, F19).
 // ------------------------------------------------------------
 
-const DUE_KINDS = ["TAX", "RENT", "SALARY", "UTILITY", "OWNER_PAYOUT", "VENDOR_BILL", "OTHER"] as const;
+const DUE_KINDS = ["TAX", "RENT", "SALARY", "UTILITY", "OWNER_PAYOUT", "OTHER"] as const;
 
-export async function addDuePayment(input: { kind: string; label: string; amount: number; dueDate: string; billId?: string; venueId?: string }): Promise<Result<{ id: string }>> {
+export async function addDuePayment(input: { kind: string; label: string; amount: number; dueDate: string; venueId?: string }): Promise<Result<{ id: string }>> {
   return as(async (actor) => {
     if (!actor.isFinance && !actor.isMd) return no("Only Finance and the MD record payments due.");
     const kind = (DUE_KINDS as readonly string[]).includes(input?.kind) ? input.kind : null;
@@ -113,18 +115,11 @@ export async function addDuePayment(input: { kind: string; label: string; amount
     const amount = Math.round(Number(input?.amount) * 100) / 100;
     if (!(amount > 0)) return no("Enter the amount.");
     if (!YMD.test(String(input?.dueDate))) return no("Enter the due date.");
-    let billId: string | null = null;
-    if (kind === "VENDOR_BILL") {
-      billId = text(input?.billId, 40) || null;
-      if (!billId || !(await prisma.vendorBill.findUnique({ where: { id: billId }, select: { id: true } }))) return no("Pick the vendor bill this due date is for.");
-      const existing = await prisma.finDuePayment.findFirst({ where: { billId, cancelledAt: null }, select: { id: true } });
-      if (existing) return no("This bill already has a due date. Cancel it first to change it.");
-    }
     const row = await prisma.finDuePayment.create({
-      data: { kind, label, amount, dueDate: new Date(`${input.dueDate}T00:00:00Z`), billId, venueId: text(input?.venueId, 40) || null, createdById: actor.userId },
+      data: { kind, label, amount, dueDate: new Date(`${input.dueDate}T00:00:00Z`), venueId: text(input?.venueId, 40) || null, createdById: actor.userId },
       select: { id: true },
     });
-    await audit(actor, "FinDuePayment", row.id, "CREATED", { kind, label, amount, dueDate: input.dueDate, billId });
+    await audit(actor, "FinDuePayment", row.id, "CREATED", { kind, label, amount, dueDate: input.dueDate });
     refresh();
     return ok(row);
   });
@@ -137,7 +132,6 @@ export async function markDuePaid(input: { id: string }): Promise<Result<{ paidK
     const d = await prisma.finDuePayment.findUnique({ where: { id: text(input?.id, 40) } });
     if (!d || d.cancelledAt) return no("Payment not found.");
     if (d.paidAt) return no("Already marked paid.");
-    if (d.billId) return no("A vendor bill is paid through a payment run.");
     const now = new Date();
     const r = await prisma.finDuePayment.updateMany({ where: { id: d.id, paidAt: null }, data: { paidAt: now, paidById: actor.userId } });
     if (r.count !== 1) return no("Already marked paid.");
@@ -166,35 +160,44 @@ export async function cancelDuePayment(input: { id: string; reason: string }): P
 
 export async function recordCorporateCredit(input: { invoiceId: string; poNumber: string; creditDate: string; note?: string }): Promise<Result<{ id: string; approved: boolean }>> {
   return as(async (actor) => {
-    if (!actor.isFinance && !actor.isMd) return no("Only Finance and the MD record corporate credit.");
+    // Maker and approver differ (F16): Finance records, the MD approves.
+    if (!actor.isFinance) return no("Only Finance records a purchase order.");
     const invoiceId = text(input?.invoiceId, 40);
     const inv = invoiceId ? await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { id: true } }) : null;
     if (!inv) return no("Invoice not found.");
     const poNumber = text(input?.poNumber, 60);
     if (poNumber.length < 2) return no("Enter the purchase order number.");
-    if (!YMD.test(String(input?.creditDate))) return no("Enter the credit date.");
-    const existing = await prisma.finCorporateCredit.findFirst({ where: { invoiceId, revokedAt: null }, select: { id: true } });
-    if (existing) return no("This invoice already has corporate credit. The MD can remove it first.");
-    // The MD decides credit (spec §3). When the MD records it, it is approved at once.
-    const now = new Date();
-    const row = await prisma.finCorporateCredit.create({
-      data: { invoiceId, poNumber, creditDate: new Date(`${input.creditDate}T00:00:00Z`), note: text(input?.note, 300) || null, createdById: actor.userId, ...(actor.isMd ? { approvedById: actor.userId, approvedAt: now } : {}) },
-      select: { id: true },
-    });
-    await audit(actor, "FinCorporateCredit", row.id, actor.isMd ? "RECORDED_APPROVED" : "RECORDED", { invoiceId, poNumber, creditDate: input.creditDate });
+    const day = String(input?.creditDate ?? "");
+    if (!YMD.test(day) || day < istDayKey(new Date())) return no("Pick the credit date (today or later).");
+    const note = text(input?.note, 300) || null;
+    const data = { poNumber, creditDate: new Date(`${day}T00:00:00Z`), note, createdById: actor.userId, createdAt: new Date() };
+    const active = await prisma.finCorporateCredit.findFirst({ where: { invoiceId, revokedAt: null }, select: { id: true, approvedAt: true } });
+    if (active?.approvedAt) return no("Credit for this invoice is already approved by the MD. The MD can remove it first.");
+    // A credit still waiting for the MD is corrected in place; it counts nowhere until approved.
+    const row = active
+      ? await prisma.finCorporateCredit.update({ where: { id: active.id }, data, select: { id: true } })
+      : await prisma.finCorporateCredit.create({ data: { invoiceId, ...data }, select: { id: true } });
+    await audit(actor, "FinCorporateCredit", row.id, active ? "CORRECTED" : "RECORDED", { invoiceId, poNumber, creditDate: day });
     refresh();
-    return ok({ id: row.id, approved: actor.isMd });
+    return ok({ id: row.id, approved: false });
   });
 }
 
-export async function approveCorporateCredit(input: { id: string }): Promise<Result<{ id: string }>> {
+/** The MD approves a credit Finance recorded. Pass its id, or the invoice id (Finance today). */
+export async function approveCorporateCredit(input: { id?: string; invoiceId?: string }): Promise<Result<{ id: string }>> {
   return as(async (actor) => {
     if (!actor.isMd) return no("Only the MD approves corporate credit.");
-    const r = await prisma.finCorporateCredit.updateMany({ where: { id: text(input?.id, 40), approvedAt: null, revokedAt: null }, data: { approvedById: actor.userId, approvedAt: new Date() } });
+    const id = text(input?.id, 40);
+    const invoiceId = text(input?.invoiceId, 40);
+    if (!id && !invoiceId) return no("Nothing waiting for approval.");
+    const c = await prisma.finCorporateCredit.findFirst({ where: { ...(id ? { id } : { invoiceId }), approvedAt: null, revokedAt: null }, select: { id: true, createdById: true } });
+    if (!c) return no("Nothing to approve: it was approved or removed already.");
+    if (c.createdById === actor.userId) return no("You entered this purchase order, so Finance must enter it for you to approve.");
+    const r = await prisma.finCorporateCredit.updateMany({ where: { id: c.id, approvedAt: null, revokedAt: null }, data: { approvedById: actor.userId, approvedAt: new Date() } });
     if (r.count !== 1) return no("Nothing to approve: it was approved or removed already.");
-    await audit(actor, "FinCorporateCredit", input.id, "APPROVED");
+    await audit(actor, "FinCorporateCredit", c.id, "APPROVED");
     refresh();
-    return ok({ id: input.id });
+    return ok({ id: c.id });
   });
 }
 

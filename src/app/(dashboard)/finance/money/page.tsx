@@ -181,7 +181,25 @@ export default async function MoneyAtAGlancePage({ searchParams }: { searchParam
             {d.property.rows.length === 0 ? (
               <p className="p-5 text-body text-muted-foreground">No events held yet in {monthTitle(d.month)}.</p>
             ) : (
-              <Table className="min-w-[720px]">
+              <>
+              {/* Phone: one block per property, money due and profit first. */}
+              <ul className="divide-y sm:hidden">
+                {d.property.rows.map((p) => (
+                  <li key={p.venueId ?? "none"} className="space-y-1 px-5 py-3">
+                    <Link href={`/finance/money/events?month=${d.month}${p.venueId ? `&venue=${p.venueId}` : ""}`} className="block font-semibold underline-offset-4 hover:underline">
+                      {p.venueName} <span className="font-normal text-muted-foreground">· {p.events} {p.events === 1 ? "event" : "events"}</span>
+                    </Link>
+                    <p className="text-body">
+                      Profit {money(p.profit)}{p.margin == null ? "" : ` (${Math.round(p.margin)}%)`} <span className="text-muted-foreground">on {money(p.billed)} billed</span>
+                    </p>
+                    <p className="text-body">{p.due >= 1 ? <span className="font-semibold text-destructive">{money(p.due)} unpaid</span> : <span className="text-muted-foreground">Nothing due</span>}</p>
+                  </li>
+                ))}
+                <li className="px-5 py-3 text-body font-bold">
+                  Total: profit {money(d.property.total.profit)} on {money(d.property.total.billed)} billed{d.property.total.due >= 1 ? `, ${money(d.property.total.due)} unpaid` : ""}
+                </li>
+              </ul>
+              <Table className="hidden min-w-[720px] sm:table">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-5">Property</TableHead>
@@ -222,6 +240,7 @@ export default async function MoneyAtAGlancePage({ searchParams }: { searchParam
                   </TableRow>
                 </TableFooter>
               </Table>
+              </>
             )}
           </CardContent>
         </Card>

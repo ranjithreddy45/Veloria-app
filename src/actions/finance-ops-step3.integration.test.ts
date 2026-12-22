@@ -25,7 +25,7 @@ import { prisma } from "@/lib/prisma";
 import { installFinanceOpsGuards, isFinGuardError } from "@/lib/finance-ops/db-guards";
 import { runFinanceOpsTick } from "@/lib/finance-ops/server/chase-runner";
 import { drainDeliveries } from "@/lib/hr-ops/server/engine-runner";
-import { closeView } from "@/lib/finance-ops/server/close";
+import { autoMatchReceipts, closeView } from "@/lib/finance-ops/server/close";
 import { latestBankBalance } from "@/lib/finance-ops/server/payments";
 import { istDayKey, shiftDayKey, weekdayOf } from "@/lib/hr-ops/calendar";
 import { SINCE_KEY } from "@/lib/finance-ops/server/receivables";
@@ -286,6 +286,36 @@ describe("finance-ops: test 7, importing the same bank statement twice creates n
       // The database refuses a duplicate line however it is sent.
       const again = await prisma.finBankTxn.create({ data: { bankAccountId: ids.bank, date: line.date, description: line.description, credit: line.credit, dedupeHash: line.dedupeHash } }).then(() => null, (e: unknown) => e);
       expect((again as { code?: string } | null)?.code).toBe("P2002");
+    },
+    T,
+  );
+
+  it(
+    "the first statement after switching on matches receipts made before chasing started",
+    async () => {
+      // A receipt made today, and chasing that starts 3 days later: the first
+      // statement imported then covers today, so its line must find the receipt.
+      const inv = await eventInvoice(shiftDayKey(today, 105));
+      const receipt = await prisma.payment.create({ data: { invoiceId: inv.id, amount: 31313, method: "UPI", status: "COMPLETED", paidAt: new Date() } });
+      const later = shiftDayKey(today, 3);
+      const before = await prisma.hrOpsSetting.findUnique({ where: { key: SINCE_KEY } });
+      await prisma.hrOpsSetting.upsert({ where: { key: SINCE_KEY }, create: { key: SINCE_KEY, value: later }, update: { value: later } });
+      try {
+        const line = await prisma.finBankTxn.create({
+          data: { bankAccountId: ids.bank, date: new Date(`${today}T00:00:00Z`), description: `UPI CREDIT SYNTHETIC EARLY ${U}`, credit: 31313, dedupeHash: `early-${U}`, createdAt: ist(later, "09:00") },
+        });
+        // The Daily close matches before it shows (S17).
+        await autoMatchReceipts(ist(later, "12:00"));
+        expect(await prisma.finReceiptMatch.findUnique({ where: { paymentId: receipt.id } })).toMatchObject({ bankTxnId: line.id, how: "AMOUNT_DATE" });
+        const v = await closeView(ist(later, "12:00"));
+        expect(v.rows.some((r) => r.refId === line.id)).toBe(false);
+        // The older receipt is used to match, never asked about or counted.
+        expect(v.rows.some((r) => r.refId === receipt.id)).toBe(false);
+        expect(v.receipts).toBe(0);
+      } finally {
+        if (before) await prisma.hrOpsSetting.update({ where: { key: SINCE_KEY }, data: { value: before.value as string } });
+        else await prisma.hrOpsSetting.delete({ where: { key: SINCE_KEY } });
+      }
     },
     T,
   );

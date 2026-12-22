@@ -20,6 +20,7 @@ import {
   submitRun,
 } from "@/actions/finance-ops.actions";
 import { rupees } from "@/lib/finance-ops/checks";
+import { dayLabel } from "@/lib/finance-ops/chase";
 import type { BankAccountView, RowView, RunView, WorkView } from "@/lib/finance-ops/server/views";
 
 type Data = { runs: RunView[]; pending: RowView[]; bankAccounts: BankAccountView[]; work: WorkView[]; vendors: { id: string; name: string }[] };
@@ -112,14 +113,15 @@ function Runs({ runs, canEdit }: { runs: RunView[]; canEdit: boolean }) {
         {runs.map((run) => (
           <div key={run.id} className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-body font-semibold">{run.title} · {run.runDate} <span className="text-meta font-normal text-muted-foreground">({run.status === "OPEN" ? "being prepared" : "with the MD"})</span></p>
+              <p className="text-body font-semibold">{run.title} · {dayLabel(run.runDate)} <span className="text-meta font-normal text-muted-foreground">({run.status === "OPEN" ? "being prepared" : "with the MD"})</span></p>
               {canEdit && run.status === "OPEN" && (
                 <Button size="sm" disabled={busy} onClick={() => go(() => submitRun({ runId: run.id }), "Sent to the MD")}>Send to MD</Button>
               )}
             </div>
+            {run.reason && <p className="text-meta text-muted-foreground">Why: {run.reason}</p>}
             {run.rows.map((r) => (
               <div key={r.id} className="flex items-center gap-2 text-body">
-                <span className="min-w-0 flex-1 truncate">{r.payee} <span className={`text-meta ${r.ready || r.status === "APPROVED" ? "text-muted-foreground" : "text-destructive"}`}>· {r.status === "APPROVED" ? "Approved" : r.why}</span></span>
+                <span className="min-w-0 flex-1 break-words">{r.payee} <span className={`text-meta ${r.ready || r.status === "APPROVED" ? "text-muted-foreground" : "text-destructive"}`}>· {r.status === "APPROVED" ? "Approved" : r.why}</span></span>
                 <span className="tabular-nums">{rupees(r.amount)}</span>
                 {canEdit && r.status === "PENDING" && (
                   <Button size="sm" variant="ghost" disabled={busy} onClick={() => go(() => removeFromRun({ payoutId: r.id }), "Taken out of the run")}>Remove</Button>

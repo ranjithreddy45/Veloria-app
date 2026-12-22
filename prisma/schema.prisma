@@ -12530,19 +12530,6 @@ model FinDailyClose {
   explained  Int      @default(0)
 }
 
-/// A corporate customer's purchase order with credit approved by the MD: the
-/// invoice is due on the credit date, not 3 days before the event (spec §4).
-model FinCreditTerm {
-  id           String    @id @default(cuid())
-  invoiceId    String    @unique
-  poNumber     String
-  creditDate   DateTime  @db.Date
-  addedById    String
-  addedAt      DateTime  @default(now())
-  approvedById String?
-  approvedAt   DateTime?
-}
-
 // ---- finance-ops step 4 ----
 // Forecast, event profit, the five numbers (docs/finance-ops/SPEC.md §4, §7;
 // docs/finance-ops/STEP4.md). Additive tables with plain id references. The
@@ -12568,16 +12555,16 @@ model FinCorporateCredit {
 }
 
 /// A known payment going out that is not a payout yet: tax, rent, salaries,
-/// utilities, an owner payout, or the due date of a vendor bill. Feeds the cash
+/// utilities or an owner payout. (A vendor bill's due date is VendorBill.dueDate,
+/// or 7 days after approval when it has none: F19.) Feeds the cash
 /// forecast and number 3 (paid on time). Marking it paid records the day; it is
 /// never back-dated.
 model FinDuePayment {
   id           String    @id @default(cuid())
-  kind         String // TAX | RENT | SALARY | UTILITY | OWNER_PAYOUT | VENDOR_BILL | OTHER
+  kind         String // TAX | RENT | SALARY | UTILITY | OWNER_PAYOUT | OTHER
   label        String
   amount       Decimal   @db.Decimal(12, 2)
   dueDate      DateTime  @db.Date // IST day
-  billId       String? // VendorBill.id when this sets a bill's due date
   payoutId     String? // Payout.id that pays it, when paid through a run
   venueId      String? // owner payouts: the property
   createdById  String
@@ -12588,7 +12575,6 @@ model FinDuePayment {
   cancelReason String?
 
   @@index([dueDate])
-  @@index([billId])
 }
 
 /// Finance closes an event with its final cost (number 4). Never changed; the

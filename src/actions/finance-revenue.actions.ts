@@ -3,6 +3,7 @@
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { moneyRefused } from "@/lib/finance-ops/server/actor";
 
 // ============================================================
 // Finance · Revenue Automation — READ-only, GL-neutral.
@@ -83,7 +84,7 @@ export type PayoutStatement = {
 // vendor's individual payouts. Read-only; PAID = settled, everything else
 // (PENDING/APPROVED) is treated as still owing.
 export async function getPayoutStatements(): Promise<PayoutStatement[]> {
-  if (!canRead(await role())) return [];
+  if (!canRead(await role()) || (await moneyRefused())) return [];
 
   const payouts = await prisma.payout.findMany({
     where: { vendorId: { not: null } },

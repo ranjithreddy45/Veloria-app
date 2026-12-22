@@ -39,7 +39,7 @@ Tests 5 to 8 pass (`src/actions/finance-ops-step3.integration.test.ts`, 8 tests)
   - **MD, at once:** an unpaid event 2 days away, cash not deposited on time, and a vendor's bank details changed. The fourth, a forecast below the warning level, comes in step 4.
 - **MD decision.** When an event is unpaid 2 days out, the MD picks "Set a pay-by date" or "Allow unpaid". An allowed event still counts as not paid on time (step 4).
 - **Customer reminders, 15, 7 and 3 days before the event.** Each has the amount and the payment link (`/pay/<invoice>`), with one row per invoice and stage (`FinCustomerReminder`). They stop once the invoice is paid, and are not sent before an approved credit date. They go by WhatsApp through the existing `sendWhatsApp()`, but **this ships log-only** (S2): nothing is sent until the template is approved and switched on.
-- **Corporate credit (`FinCreditTerm`).** Finance enters the purchase order and credit date from an item's menu, and the MD approves it on Today. Until the credit date, nothing is chased or reminded.
+- **Corporate credit (`FinCorporateCredit`, the step-4 table; joined with step 4 on 23 Dec).** Finance enters the purchase order and credit date from an item's menu, and the MD approves it on Today or on Money at a glance. The MD cannot approve a purchase order they entered. Only an approved credit that has not been removed counts: until the credit date nothing is chased or reminded, and number 1 uses the credit date. A pending or removed credit counts nowhere. One record drives both.
 
 ### Bank matching (spec §7)
 
@@ -81,13 +81,14 @@ Tests 5 to 8 pass (`src/actions/finance-ops-step3.integration.test.ts`, 8 tests)
 
 ## Schema (additive, reversible)
 
-Six new tables in one block headed `// ---- finance-ops step 3 ----`:
+Five new tables in one block headed `// ---- finance-ops step 3 ----`:
 - `FinChaseItem`
 - `FinCustomerReminder`
 - `FinReceiptMatch`
 - `FinReceiptExplanation`
 - `FinDailyClose`
-- `FinCreditTerm`
+
+Corporate credit uses step 4's `FinCorporateCredit` (the step-3 `FinCreditTerm` table was dropped when the steps were joined, before either reached production).
 
 One nullable column on an existing table: `VendorBill.dueDate` (`@db.Date`, the IST calendar day the vendor must be paid). Existing bills stay null. No other existing table or column changed, and no `@unique` was added to an existing table.
 
@@ -136,13 +137,16 @@ No step-2 lock behaviour changed.
 - **S4. Reminder amount.** At 15 and 7 days it is whatever is still unpaid of the part payment (everything due by 15 days before). At 3 days it is the whole balance. Without instalments it uses the shared 30/50/20 terms (F11, owner confirmed 22 Dec).
 - **S5. "Less than 75% paid 15 days before" means the 15-day instalment is unpaid** (F11).
 - **S6. Vendor bills have a due date** (owner decided 22 Dec), on `VendorBill.dueDate`.
-  - **Bill without order or proof:** reaches the MD at 10:00, 2 days before the bill is due, or on the working day before that when it falls on a Sunday. It goes at once if that moment has passed. A bill with no due date keeps the 3-working-day rule.
+  - **A bill with no due date is due 7 days after approval** (owner confirmed, F19). `VendorBill.dueDate` is the only place a bill's due date is kept; the forecast, the chasing and the Vendor Bills page all read it through `billDueDay()` (`src/lib/finance-ops/bill-due.ts`). The page shows the default date with "7 days after approval".
+  - **Bill without order or proof:** reaches the MD at 10:00, 2 days before the bill is due, or on the working day before that when it falls on a Sunday. It goes at once if that moment has passed. A draft bill with no due date keeps the 3-working-day rule.
+  - **Undated bills and "due within 3 days":** only bills approved since chasing started are chased on the 7-day default, so switching on does not raise an item for every old approved bill.
   - **Vendor bill due within 3 days:** a new item when what is still owed (less netted advances and anything already in a pending or approved run) is above zero. Finance sees it from 10:00, 3 days before. It reaches the MD at 10:00 the day before, through the 11:00 summary. It stays, marked late, until it is paid, put in a run or cancelled.
   - **Days are calendar days:** stored as `@db.Date` and read as the YYYY-MM-DD day.
 - **S7. Not built in step 3:**
   - "Owner payout or tax due within 3 days": owner payouts and tax carry no due date (F9). Vendor bills are covered (S6).
   - "Extras recorded but not billed" and "Event not closed 7 days after": these need event closing, built in step 4.
 - **S8. Matching certainty** is as described above. A bank line may sit from a day before to 3 days after the receipt. Two or more possible matches, or 2–3 days apart, become a suggestion.
+  - **The first statement after switching on** covers days before chasing started. Matching looks at receipts from 7 days before that day, so those lines match their receipts instead of showing as "In the bank, no receipt". The older receipts are used only to match; they are never chased or counted. Bank lines imported before chasing started are left to the bank module.
 - **S9. Cash is deposited, not matched** (owner confirmed 22 Dec: the deposit slip in the Daily close is enough). Finance records the deposit slip in the Daily close. The bank's cash-deposit line is then answered "Not a new customer payment: cash deposit".
 - **S10. A receipt made today needs no explanation until the next working day** (the bank lags). Cash received today does.
 - **S11. Timing of the MD message for an unmatched receipt.** It goes at 18:30 the working day after the close it should have been explained in. This follows the screen's wording ("still unmatched tomorrow at 18:30 goes to the MD") rather than 19:00.
@@ -167,7 +171,11 @@ All confirmed on 22 Dec.
    - Name: `vg_payment_due_reminder`
    - Category: **Utility**
    - Language: **English (en)**
-   - Body: `Veloria Grand: a payment of {{1}} is due by {{2}} for your event on {{3}}. Pay here: {{4}}`
+   - Body, on two lines (WhatsApp rejects a body that ends with a variable, so "Thank you." follows the link on its own line, with no full stop after the link):
+     ```
+     Veloria Grand: a payment of {{1}} is due by {{2}} for your event on {{3}}. Pay here: {{4}}
+     Thank you.
+     ```
    - Sample values: `₹80,000`, `Fri, 5 Mar`, `Sat, 20 Mar`, `https://app.theveloriagrand.com/pay/abc123`
 2. **Bills carry a due date** (S6). Built.
 3. **Cash:** the deposit slip in the Daily close is enough (S9). No change.
@@ -181,11 +189,11 @@ All confirmed on 22 Dec.
 - `FinReceiptMatch`, `FinReceiptExplanation` and `FinDailyClose` are append-only in the app (no edit or delete actions) but have no database trigger yet.
 - **Still off:** customer reminders send nothing until the template is approved, its name is saved, and production outbound is live.
 - **Owner payouts and tax** have no due date, so "owner payout or tax due within 3 days" is not built.
-- **Due dates on bills raised automatically from a quotation** start empty. Finance sets them on the Vendor Bills page.
+- **Due dates on bills raised automatically from a quotation** start empty, so they are due 7 days after approval unless Finance sets a date on the Vendor Bills page.
 - **"Bill due soon" and runs.** The item counts money already in a run as handled. A payment taken out of a run before it is paid brings the item back on the next tick.
 - The cash limit is checked by the app only. Two cash receipts recorded at the same moment could pass together.
 - The existing bank import treats two identical lines in one file (same day, description, amount and reference) as one. This was already the case before step 3.
 - The bank balance for screen 3 is the running balance on the latest line (step 2's `latestBankBalance`). Lines from one file share a date and an insert time, so with several lines on the last day the pick among them is not guaranteed to be the last line of the file. Step 4 should read it per account, by file order.
-- Integration suites that count CEO or Management holders fail on a test database left with grants from earlier runs; on a fresh `_test` database all 30 files pass (several HR-ops suites leave active grants, so a second run on the same database fails). The step-3 suite revokes its own grants afterwards.
+- Integration suites that count CEO or Management holders fail on a test database left with grants from earlier runs; on a fresh `_test` database all 31 files pass (320 tests, 23 Dec, steps 2–4 joined) (several HR-ops suites leave active grants, so a second run on the same database fails). The step-3 suite revokes its own grants afterwards.
 - Property leads seeing money due on their own events, the five numbers, "My numbers" and the forecast warning are step 4.
 - The two pages were type-checked and covered by tests, not looked at in a browser.

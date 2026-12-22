@@ -18,7 +18,7 @@ How each number is counted:
    - An event the MD let run unpaid still counts as late, because only the day the money came in matters.
 2. **Receipts matched next day.** Counts receipts recorded this month, matched by the end of the next working day. Finance's calendar is used: Sunday off.
    - Today's matching state is read like this: a Razorpay receipt is its own gateway entry. Any other receipt counts as matched when a `FinBankTxn` (MATCHED or RECONCILED) points at its RECEIVABLE ledger posting.
-   - The match time is the bank line's import time, because the table has no match time. Step 3 can supply a better one through `receiptFacts` in `server/money.ts`.
+   - The match time is step 3's recorded match time (`FinReceiptMatch.matchedAt`, from the Daily close or the automatic match) when there is one. Otherwise it is the bank line's import time, for receipts matched in the bank module before step 3. Both are read in `receiptFacts` in `server/money.ts`.
 3. **Bills, owners and taxes paid on time.** Counts payments due this month: recorded payments due, plus approved vendor bills.
    - A bill still waiting on Event Operations' confirmation is "waiting", not late.
    - If the work was confirmed after the due date, Finance is judged against the next Monday or Thursday run after the confirmation.
@@ -33,13 +33,16 @@ Every number opens its records at `/finance/money/{paid|matched|on-time|profit|c
 
 **Cash forecast (spec §7, test 11).** The arithmetic is in `cashForecast` in `src/lib/finance-ops/forecast.ts` (pure, tested). The records are loaded by `forecastLines`.
 - **Bank balance:** the latest imported statement (`latestBankBalance`). With none imported, it says "not known" (F10).
+  - Several lines can share the last date. The day's last line is the one whose balance no other line starts from (each line's opening balance is its balance − credit + debit), so the result does not depend on the file listing newest or oldest first (`lastLineOfDay`, `src/lib/finance-ops/bank-balance.ts`, tested). When the balances do not chain, it takes the last line imported and the forecast page says the balance may be off.
+  - Only the account of the newest line is read; balances of several accounts are not added up.
 - **Coming in:** unpaid instalments (30/50/20 `PAYMENT_TERMS`, through the collections `paymentSteps`) that are due between today and month end, on events that have already paid something.
   - Bookings without an advance are left out.
   - Money already overdue is left out.
 - **Going out:**
   - approved unpaid payouts, on their run day;
   - payouts waiting for the MD in an open run;
-  - the unpaid rest of approved vendor bills, on their due date;
+  - each payout once, whether or not it has a bill: advances, owner payouts and commission included (F20). An advance already paid and netted into a bill is off that bill's unpaid rest, so it is not counted twice;
+  - the unpaid rest of approved vendor bills, on their due date (`VendorBill.dueDate`, else 7 days after approval: `billDueDay`, the same rule the chasing uses);
   - recorded payments due (tax, rent, salaries, utilities, owner payouts).
   - Outgoing payments that are already overdue are counted today.
 - The screen shows the lowest day and a warning below the MD's level (default ₹5L).
@@ -80,7 +83,10 @@ Every number opens its records at `/finance/money/{paid|matched|on-time|profit|c
 **Access (spec §7, test 12).**
 - `canSeeMoney` = the MD (unscoped CEO grant) or Finance (FINANCE grant or the CRM Finance role). Every money page and action checks it on the server. Admin and Auditor roles without these grants do not see the bank balance or the forecast once the switch is on.
 - Property leads (the venue-scoped Customer Relationship Manager role) see only events at their allocated venues on `/collections/events`, with no bank balance, forecast or payments. Sales users are refused.
-- Only the MD edits targets and the warning level, and only the MD approves corporate credit. Credit that Finance records waits for the MD; credit the MD records is approved at once.
+- Only the MD edits targets and the warning level.
+- **Corporate credit, one record (`FinCorporateCredit`)**, shared with step 3's chasing. Finance records the purchase order and credit date. The MD approves it, never one they entered. A pending purchase order can be corrected in place; an approved one must be removed by the MD first. Only approved, not removed credit counts, and one approval changes both the chasing and number 1.
+- **Server refusal (F19).** With the switch on, these refuse everyone but the MD and Finance (`moneyRefused()` in `server/actor.ts`): `getCashForecast`; the bank account, line and reconciliation reads; the command centre's cash position (shown as "MD and Finance only"); `getCashflow`; payout lists, detail and totals; the vendor payment report; payout statements; vendor payments; and the monthly transactions (also behind `/api/finance/monthly`).
+  - Still role-based, not narrowed: bank imports and matching actions, category suggestions, receipt reports (money in), event profitability, a vendor's own payouts in the vendor portal, and the vendor bill lists.
 
 ## Schema (additive)
 
@@ -95,8 +101,8 @@ Down: [migrations/step-4.down.sql](migrations/step-4.down.sql). It was rehearsed
 
 ## Tests
 
-- **Unit:** `src/lib/finance-ops/five-numbers.test.ts` (14 tests, including test 10 and the test 9 rule) and `forecast.test.ts` (11 tests).
-- **Integration:** `src/actions/finance-ops-money.integration.test.ts` (6 tests):
+- **Unit:** `src/lib/finance-ops/five-numbers.test.ts` (14 tests, including test 10 and the test 9 rule), `forecast.test.ts` (11 tests), `bill-due.test.ts` (3) and `bank-balance.test.ts` (4).
+- **Integration:** `src/actions/finance-ops-money.integration.test.ts` (11 tests). Since joining with step 3 it also covers: one credit record for the chasing and number 1 (pending and removed credit count nowhere); bill due dates from the bill only; each advance counted once, before and after netting; number 2 from the recorded match time; and F19, Admin refused with the switch on and allowed with it off. Earlier tests:
   - test 11: ₹11.6L + ₹18.4L − ₹21.0L = ₹9.0L, with the advance, no-advance and overdue rules;
   - test 9, through the actions and the MD's approval;
   - closing an event and the MD-only settings;
@@ -108,28 +114,28 @@ Down: [migrations/step-4.down.sql](migrations/step-4.down.sql). It was rehearsed
 
 | # | Decision | Default |
 |---|---|---|
-| S4-1 | Vendor bill due date when none is recorded | 7 days after approval (`VENDOR_BILL_DUE_DAYS`). Finance can set one per bill as a "payment due". |
+| S4-1 | Vendor bill due date when none is recorded | 7 days after approval (`VENDOR_BILL_DUE_DAYS`, owner confirmed, F19). The date is set on the bill (`VendorBill.dueDate`); "payments due" no longer take bills. |
 | S4-2 | Food vs vendor cost | By the bill's category or description (food, catering, kitchen, menu, meal). |
 | S4-3 | Billed amount for profit | Issued invoices, before GST. |
 | S4-4 | Forecast horizon | Today to the end of this month, as on the screen. |
-| S4-5 | Receipt match time | The bank line's import time (no match timestamp exists yet). Razorpay counts as matched on receipt. |
+| S4-5 | Receipt match time | Step 3's recorded match time, else the bank line's import time. Razorpay counts as matched on receipt. |
 | S4-6 | "Property lead" | The venue-scoped Customer Relationship Manager role and its venue allocation. |
 | S4-7 | Trial month | The first month the screen is opened while the switch is on. |
 | S4-8 | Number 5 while the month is still open | Left out until 2 days after the target day, then 0. |
-| S4-9 | Who may give corporate credit | Finance records it; it counts only after the MD approves. |
+| S4-9 | Who may give corporate credit | Finance records it; it counts only after the MD approves, and the MD never approves their own. |
 | S4-10 | Overdue outgoing payments in the forecast | Counted today. |
 
 ## Owner decisions to confirm
 
-1. Vendor bill payment terms (S4-1): 7 days after approval, or per vendor?
-2. Should Admin and Auditor keep seeing `/finance/cash-flow` once the switch is on? Spec §7 says the MD and Finance only, and that is how it is built.
-3. Is the Customer Relationship Manager the "property lead"? Property Managers have no venue allocation today.
-4. Owner payout dates: recorded by hand as payments due (statement by the 5th, payout by the 10th, unless the agreement says otherwise). Nothing reads agreements yet.
+1. Should Admin and Auditor keep seeing `/finance/cash-flow` once the switch is on? Spec §7 says the MD and Finance only, and that is how it is built.
+2. Is the Customer Relationship Manager the "property lead"? Property Managers have no venue allocation today.
+3. Owner payout dates: recorded by hand as payments due (statement by the 5th, payout by the 10th, unless the agreement says otherwise). Nothing reads agreements yet.
 
 ## Known gaps
 
 - Taxes, rent and salaries are tracked as payments due for the forecast and number 3, but they still do not go through payment runs (F9).
-- Number 2's match time is approximate until step 3 adds bank matching with a timestamp. `receiptFacts` is the one place to change.
+- Number 2 uses the bank line's import time for receipts matched in the bank module before step 3 was switched on.
+- One active credit per invoice is enforced by the actions, not by a database constraint.
 - Unpaid events 2 days out show on the MD's list with "Open invoice". The "pay by a date or allow" decision belongs to step 3's chasing.
 - The menu links ("Money at a glance", "Payments due" under Payables & Assets; "Money due on events" under Billing) are permission-based. Users who are not allowed see a plain "not for your role" page.
-- Merge note for step 3: event loading lives in `loadFinEvents` (`src/lib/finance-ops/server/money.ts`). If step 3 builds its own event list, merge them into one.
+- Two event lists remain: `loadFinEvents` (`server/money.ts`, the five numbers and forecast) and step 3's `loadEventDues` (`server/receivables.ts`, the chasing). Both read credit through `approvedCreditDays` (`server/credit.ts`) and bill due dates through `billDueDay`, so they agree on those; merging the lists is left for later.

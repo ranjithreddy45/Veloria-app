@@ -7,6 +7,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { paymentChecks, type CheckResult, type PaymentFacts, type PayoutType } from "@/lib/finance-ops/checks";
+import { lastLineOfDay } from "@/lib/finance-ops/bank-balance";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -119,18 +120,29 @@ export async function loadPaymentRows(db: Db, where: Prisma.PayoutWhereInput, pr
 /**
  * The bank balance from the latest imported statement (DECISIONS F10): the
  * newest bank line's running balance, else the newest statement's closing
- * balance. Null when nothing has been imported.
+ * balance. Null when nothing has been imported. Lines of one day can share a
+ * date and be listed either way round, so the line that closed the day is
+ * found from the running balances (lastLineOfDay), not the import order.
  */
-export async function latestBankBalance(db: Db = prisma): Promise<{ amount: number; asOf: Date } | null> {
+export async function latestBankBalance(db: Db = prisma): Promise<{ amount: number; asOf: Date; certain: boolean } | null> {
   const [txn, stmt] = await Promise.all([
-    db.finBankTxn.findFirst({ where: { runningBalance: { not: null } }, orderBy: [{ date: "desc" }, { createdAt: "desc" }], select: { runningBalance: true, date: true } }),
+    db.finBankTxn.findFirst({ where: { runningBalance: { not: null } }, orderBy: [{ date: "desc" }, { createdAt: "desc" }], select: { bankAccountId: true, date: true } }),
     db.finBankStatement.findFirst({
       where: { deletedAt: null, closingBalance: { not: null } },
       orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }, { createdAt: "desc" }],
       select: { closingBalance: true, periodYear: true, periodMonth: true },
     }),
   ]);
-  if (txn?.runningBalance != null) return { amount: num(txn.runningBalance), asOf: txn.date };
-  if (stmt?.closingBalance != null) return { amount: num(stmt.closingBalance), asOf: new Date(Date.UTC(stmt.periodYear, stmt.periodMonth, 0)) };
+  if (txn) {
+    const sameDay = await db.finBankTxn.findMany({
+      where: { bankAccountId: txn.bankAccountId, date: txn.date, runningBalance: { not: null } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { id: true, runningBalance: true, credit: true, debit: true },
+      take: 500,
+    });
+    const last = lastLineOfDay(sameDay.map((l, order) => ({ id: l.id, runningBalance: num(l.runningBalance), credit: num(l.credit), debit: num(l.debit), order })));
+    if (last) return { amount: last.line.runningBalance, asOf: txn.date, certain: last.certain };
+  }
+  if (stmt?.closingBalance != null) return { amount: num(stmt.closingBalance), asOf: new Date(Date.UTC(stmt.periodYear, stmt.periodMonth, 0)), certain: true };
   return null;
 }

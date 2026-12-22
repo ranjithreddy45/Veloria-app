@@ -63,3 +63,16 @@ export async function finGate(): Promise<Gate> {
   await ensureFinanceOpsGuards(prisma);
   return { ok: true, actor };
 }
+
+/**
+ * F19: with the switch on, the bank balance, the forecast and payment totals
+ * are for the MD and Finance only (Admin and Auditor logins included). True
+ * when this caller must be refused. Switch off: nothing changes.
+ */
+export async function moneyRefused(): Promise<boolean> {
+  if (!(await financeOpsOn())) return false;
+  const a = await getFinActor();
+  return !(a && (a.isMd || a.isFinance));
+}
+
+export const MONEY_REFUSED = "Only the MD and Finance can see the bank balance, the forecast and payments.";

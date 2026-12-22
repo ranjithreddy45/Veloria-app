@@ -22,6 +22,7 @@ import { postPayoutPaidWithAlerts } from "@/lib/finance/vendor-payables";
 import { checkPaymentDetails, quoteBillBookingEnded } from "@/lib/finance/vendor-payables-plan";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
 import { readFileValueAsDataUrl, storeIncomingFile } from "@/lib/storage/data-url";
+import { MONEY_REFUSED, moneyRefused } from "@/lib/finance-ops/server/actor";
 
 // ============================================================
 // Generate Reference Number
@@ -51,6 +52,7 @@ export async function getPayouts(params?: {
     if (!hasPermission(session.user.role as string, "payouts:read")) {
       return { success: false as const, error: "Not authorized to view payouts" };
     }
+    if (await moneyRefused()) return { success: false as const, error: MONEY_REFUSED };
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const where: any = {};
@@ -105,6 +107,7 @@ export async function getPayoutById(id: string) {
     if (!hasPermission(session.user.role as string, "payouts:read")) {
       return { success: false as const, error: "Not authorized to view payouts" };
     }
+    if (await moneyRefused()) return { success: false as const, error: MONEY_REFUSED };
 
     const payout = await prisma.payout.findUnique({
       where: { id },
@@ -664,6 +667,7 @@ export async function getPayoutStats() {
     if (!hasPermission(session.user.role as string, "payouts:read")) {
       return { success: false as const, error: "Not authorized to view payout stats" };
     }
+    if (await moneyRefused()) return { success: false as const, error: MONEY_REFUSED };
 
     const [pendingResult, approvedResult, paidResult] = await Promise.all([
       prisma.payout.aggregate({

@@ -49,6 +49,7 @@ import {
 } from "@/lib/finance/vendor-payables-plan";
 
 import { isVenueScopedRole } from "@/lib/roles";
+import { MONEY_REFUSED, moneyRefused } from "@/lib/finance-ops/server/actor";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string; code?: string };
 
@@ -154,6 +155,7 @@ const groupStatus = (amount: number, paid: number) => vendorPaymentSummary({ amo
 export async function getVendorPayments(filters: VendorPaymentFilters = {}): Promise<Result<VendorPaymentsData>> {
   const u = await gate("payouts:read");
   if (!u) return { success: false, error: "You don't have access to vendor payments." };
+  if (await moneyRefused()) return { success: false, error: MONEY_REFUSED };
 
   try {
     const where: Prisma.VendorBillWhereInput = { status: { not: "CANCELLED" } };
