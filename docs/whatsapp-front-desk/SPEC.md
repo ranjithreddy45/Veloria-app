@@ -43,24 +43,31 @@ outside 9 AM to 9 PM, or they were sent one in the last 24 hours.
 CallVibe reports a missed call about 8 minutes after it happens (median, 14 days
 to 22 Dec 2026), so "within a minute" is not possible.
 
-## Message drafts (need the owner's yes, then Meta's approval)
+## Messages (wording approved by the owner 23 Dec 2026)
 
-`customer_waiting`, Utility, English:
+`customer_waiting`, Utility, English. The Head of Sales gets the same message;
+"... has not replied yet." is added to {{3}}.
 
-> Hi {{1}}, a customer is waiting for a person on WhatsApp.
+> Hi {{1}}, *{{2}}* is waiting for a reply on WhatsApp.
 >
-> Customer: {{2}}
-> Asked for: {{3}}
-> Waiting since: {{4}}
+> *They want:* {{3}}
+> *Waiting since:* {{4}}
 >
-> Open the lead: {{5}}
+> 1. Call them, or reply in AiSensy Live Chat.
+> 2. Then open the lead and tap "I have replied": {{5}}
 >
-> Please reply or call now, then tap "I have replied" on the lead.
+> They are waiting right now, so please do not leave it for later.
 
-`missed_call_reply`, Utility, English, quick-reply button "Call me back":
+`missed_call_reply`, Utility, English, quick-reply buttons "Call me back" and
+"Share event details":
 
-> Hi {{1}}, sorry we missed your call to Veloria Grand. Our events team will call you back shortly.
+> Hi {{1}}, this is Veloria Grand. Sorry, we missed your call today. Our events team will call you back.
 >
-> If you would like to save time, reply here with your event date and number of guests.
+> To save you time, you can reply here with:
+> • Your event date
+> • Number of guests
+> • The area you prefer
+>
+> We will have the details ready when we call. If you already have a booking with us, just type your question here.
 
 The missed-call text is also in `missedCallText()`; change both together.
