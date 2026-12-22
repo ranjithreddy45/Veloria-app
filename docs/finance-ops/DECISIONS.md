@@ -125,5 +125,17 @@ The actions refuse with a clear message. The triggers (`src/lib/finance-ops/db-g
 ### F20. Vendor advances (owner, 23 Dec 2026)
 An advance has no bill or confirmed work yet, so it never goes into a normal run. Finance sends it outside a run with a written reason and the MD approves it. The MD's screen labels it "Advance: no bill or confirmed work yet" and does not tick it in advance. The other locks still apply: maker and approver differ, the vendor's bank account is approved, a changed amount cancels the approval. The database checks all of this too. When the bill arrives, the existing netting takes the advance off what is owed.
 
+### F21. Review of steps 3 and 4 (23 Dec 2026)
+- Reminders are written and sent only from 10:00 to 19:00 IST. Turning sending on never releases a backlog: only events reaching a stage after that moment are messaged, one per event and stage.
+- Every off-to-on of the switch restarts the chasing from that day.
+- Cancelled bookings are not chased, reminded or counted as to collect.
+- Cancelling or refunding a matched receipt frees its bank line. A line matched on the bank page counts as matched in the Daily close.
+- Approved corporate credit moves the unpaid steps to the credit date everywhere.
+- Event vendor cost is the larger of the agreed rate, and bills plus un-netted advances, per vendor. Commission is the larger of entries and payouts.
+- The bank figure is the last statement plus receipts and minus payments dated after it.
+- With the switch on, bank import and matching, payment proofs, statement files and what a vendor was paid are for the MD and Finance only. The ledger reports are not gated yet: the owner decides whether the Auditor keeps them.
+- With the switch off the finance pages are not in the menu, and bank import, cancel and refund behave exactly as before.
+
 ### Open
+- Does the Auditor login keep the trial balance, balance sheet and investor pack while the switch is on?
 - Where the books are kept (owner not sure). Nothing waits on it.

@@ -2,16 +2,18 @@
 
 Spec: [SPEC.md](SPEC.md) · decisions: [DECISIONS.md](DECISIONS.md) · audit: [AUDIT.md](AUDIT.md) · data: [DATA_MODEL.md](DATA_MODEL.md)
 
-## Status (22 Dec 2026)
+## Status (23 Dec 2026)
 
-Branch `finance-ops/step1-2`. Not merged, not deployed. The `finance_ops` switch is off by default, and while it is off nothing behaves differently.
+All four steps are built, joined and reviewed. PRs: #138 (steps 1-2), #142 (step 3), #143 (step 4 and every review fix). The `finance_ops` switch is off by default, and while it is off nothing behaves differently.
 
 | Step | State |
 |---|---|
-| 1. Audit | Done: [AUDIT.md](AUDIT.md). The owner was given the list of won leads with a future event that have no invoice or no value; names are not committed. |
-| 2. Three locks, payment runs, screen 3 | Built and reviewed; review fixes in (DECISIONS F14–F16). Tests 1–4, the receipt lock and the review fixes pass on a local `_test` database (19 tests in `src/actions/finance-ops.integration.test.ts`). |
-| 3. Reminders, bank matching, screens 1–2 | Not started. |
-| 4. Forecast, event profit, five numbers, screen 4 | Not started. |
+| 1. Audit | Done: [AUDIT.md](AUDIT.md). The team was asked about won leads with a future event and no invoice; names are not committed. |
+| 2. Three locks, payment runs, screen 3 | Built and reviewed (F14-F16), advances outside a run (F20). |
+| 3. Reminders, bank matching, screens 1-2 | Built and reviewed: [STEP3.md](STEP3.md). |
+| 4. Forecast, event profit, five numbers, screen 4 | Built and reviewed: [STEP4.md](STEP4.md). |
+
+The up and down SQL (step-2, step-3, step-4 down files) was rehearsed on a copy of the production schema on 23 Dec: 11 new tables, 10 nullable columns, 2 enum values; nothing removed. The enum values stay after the down.
 
 ## What step 2 added
 
@@ -25,20 +27,24 @@ Branch `finance-ops/step1-2`. Not merged, not deployed. The `finance_ops` switch
 
 ## Before switching it on (owner)
 
-1. Approve the PR, then a deploy (backup first). The schema change is additive: 8 nullable `Payout` columns, 3 new tables, 2 new enum values.
-2. Rehearse the up and down SQL on a copy of the production database (done locally on a copy of the branch schema; the down file is [migrations/step-2.down.sql](migrations/step-2.down.sql)).
+1. Deploy with the switch off (backup first).
+2. Give every vendor a phone number on file: the bank account call must go to it.
 3. In HR-ops settings: give the owner the CEO grant (already held), and grant FINANCE and EVENT_OPERATIONS to the right people.
 4. Add each active vendor's bank account (Finance adds it, records the call, the MD approves it). Until a vendor has an approved account, its payments show as held.
-5. Turn on "Finance controls". Turning it on installs the database guards first.
+5. Turn on "Finance controls". Turning it on installs the database guards first and starts the chasing from that day.
+6. Customer WhatsApp reminders are separate: they start only when the template `vg_payment_due_reminder` is approved, its name is saved in `finops.reminderTemplate` and the owner says start.
 
 ## Owner decisions
 
-Answered 22 Dec 2026: schedule stays 30/50/20; cash after closing may take the previous working day; cash warning ₹5L; when the MD is away the run waits and the MD is reminded daily until it is decided. Step 3: WhatsApp payment reminders approved (off until the template is approved), vendor bills get a due date, a deposit slip is enough proof for cash (F18). Still open: where the books are kept (owner not sure; the Tally export stays). Vendor advances are paid outside a run with a reason and the MD's approval (F20).
+Answered 22 Dec 2026: schedule stays 30/50/20; cash after closing may take the previous working day; cash warning ₹5L; when the MD is away the run waits and the MD is reminded daily until it is decided. Step 3: WhatsApp payment reminders approved (off until the template is approved), vendor bills get a due date, a deposit slip is enough proof for cash (F18). Still open: where the books are kept (owner not sure; the Tally export stays), and whether the Auditor login keeps the ledger reports, which show the bank balance (F21). Vendor advances are paid outside a run with a reason and the MD's approval (F20).
 
 ## Known gaps
 
-- Taxes, utilities and rent in runs: step 4 (F9). Today only vendor, owner and commission payouts go through runs.
+- Taxes, utilities and rent are recorded as known payments (step 4); only vendor, owner and commission payouts go through runs.
+- An owner payment recorded as due and its payout count twice in the forecast until Finance links them on Payments due.
+- Razorpay receipts are added to the bank figure in full, though the gateway pays out later and less its fees.
+- The bank balance is one account only.
 - The bank balance on screen 3 comes from the latest imported statement. None has been imported yet, so the screen says so (F10).
 - Event Operations users need the `payouts:read` permission to see the menu link; otherwise share `/finance/payment-runs` directly.
 - Older bug found in review (a bad Razorpay signature could mark a completed payment FAILED without a login): fixed separately in PR #140, live 22 Dec 2026.
-- 13 integration test files could not load locally because `nodemailer` is not installed in this worktree; CI runs them.
+- Preparing a payout still shows any login with `payouts:read` what is left to pay on a bill.
