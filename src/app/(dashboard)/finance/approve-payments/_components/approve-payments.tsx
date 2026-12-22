@@ -11,7 +11,7 @@ import { approvePayments } from "@/actions/finance-ops.actions";
 import { shortRupees } from "@/lib/finance-ops/checks";
 import type { RunView } from "@/lib/finance-ops/server/views";
 
-type Data = { runs: RunView[]; bank: { amount: number; asOf: string } | null };
+type Data = { runs: RunView[]; bank: { amount: number; asOf: string; adjusted?: boolean } | null };
 
 export function ApprovePayments({ data }: { data: Data }) {
   if (data.runs.length === 0) {
@@ -63,7 +63,7 @@ function Run({ run, bank }: { run: RunView; bank: Data["bank"] }) {
         <h2 className="text-title font-semibold">{run.title}</h2>
         <p className="text-muted-foreground text-meta">
           {bank
-            ? `Bank after paying all: ${shortRupees(bank.amount - allReady)} (statement of ${new Date(bank.asOf).toLocaleDateString("en-IN", { day: "numeric", month: "short" })})`
+            ? `Bank after paying all: ${shortRupees(bank.amount - allReady)} (statement of ${new Date(bank.asOf).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}${bank.adjusted ? ", with money in and out since" : ""})`
             : "Bank balance unknown: no bank statement has been imported yet."}
           {" · "}Prepared by {run.preparedBy}
           {run.reason ? ` · Outside a run: ${run.reason}` : ""}

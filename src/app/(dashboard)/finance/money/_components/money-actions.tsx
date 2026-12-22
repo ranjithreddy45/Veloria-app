@@ -12,6 +12,7 @@ import {
   approveCorporateCredit,
   cancelDuePayment,
   closeEvent,
+  linkDuePayout,
   markDuePaid,
   recordCorporateCredit,
   setMoneyTargets,
@@ -65,6 +66,37 @@ export function MarkPaidButton({ id }: { id: string }) {
   return (
     <Button size="sm" disabled={busy} onClick={() => run(() => markDuePaid({ id }), "Marked paid today.")}>
       <Spin on={busy} /> Mark paid today
+    </Button>
+  );
+}
+
+/** Review fix 9: link an owner payout recorded as due to the payout that pays it. */
+export function LinkPayoutForm({ id, options }: { id: string; options: { id: string; label: string }[] }) {
+  const { busy, run } = useRun();
+  const [pick, setPick] = React.useState("");
+  if (!options.length) return <span className="text-meta text-muted-foreground">No owner payout to link yet</span>;
+  return (
+    <span className="inline-flex items-center gap-2">
+      <select aria-label="Owner payout that pays this" className="h-8 max-w-[220px] rounded-md border bg-background px-2 text-meta" value={pick} onChange={(e) => setPick(e.target.value)}>
+        <option value="">Paid by payout…</option>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <Button size="sm" variant="outline" disabled={busy || !pick} onClick={() => run(() => linkDuePayout({ id, payoutId: pick }), "Linked: counted once, as the payout.")}>
+        <Spin on={busy} /> Link
+      </Button>
+    </span>
+  );
+}
+
+export function UnlinkPayoutButton({ id }: { id: string }) {
+  const { busy, run } = useRun();
+  return (
+    <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => linkDuePayout({ id, payoutId: null }), "Link removed.")}>
+      Unlink
     </Button>
   );
 }

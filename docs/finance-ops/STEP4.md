@@ -88,6 +88,14 @@ Every number opens its records at `/finance/money/{paid|matched|on-time|profit|c
 - **Server refusal (F19).** With the switch on, these refuse everyone but the MD and Finance (`moneyRefused()` in `server/actor.ts`): `getCashForecast`; the bank account, line and reconciliation reads; the command centre's cash position (shown as "MD and Finance only"); `getCashflow`; payout lists, detail and totals; the vendor payment report; payout statements; vendor payments; and the monthly transactions (also behind `/api/finance/monthly`).
   - Still role-based, not narrowed: bank imports and matching actions, category suggestions, receipt reports (money in), event profitability, a vendor's own payouts in the vendor portal, and the vendor bill lists.
 
+**Review fixes (23 Dec, tests in `src/actions/finance-ops-fixes-money.integration.test.ts`).**
+- Number 2: cash is matched on the day Finance recorded it deposited in the Daily close; without that it is not matched.
+- Approved corporate credit moves every unpaid step of that invoice to the credit date in `loadFinEvents`, so totals, overdue, the headline and the forecast all use it, not only number 1.
+- Event cost, per event and vendor: the larger of the agreed rate, and the vendor's bills plus advances not yet netted into a bill. Commission: the larger of the commission entries and the commission payouts. These are the figures frozen at close.
+- Owner payouts recorded as due: Finance links each to the payout that pays it ("Payments due" page, `linkDuePayout`). A linked one is counted once, as the payout, and is paid when the payout is paid. An unlinked one is still counted beside its payout; the page says so.
+- A vendor's un-netted advances (approved, waiting for the MD or paid) reduce that vendor's bill lines in the forecast, earliest due first, each advance once, never below zero.
+- Bank today = the statement balance + receipts dated after the statement (cash only once recorded deposited) − payouts paid after it (not in cash) and known payments marked paid after it. The screens say which statement date and what was added or taken off (`bankToday`, `server/bank-today.ts`; also used for "Bank after paying all").
+
 ## Schema (additive)
 
 One block in `prisma/schema.prisma` headed `// ---- finance-ops step 4 ----`. There are three new tables with plain id references:

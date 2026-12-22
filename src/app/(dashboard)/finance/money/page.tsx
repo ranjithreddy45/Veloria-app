@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
 import { canSeeMoney, loadMoney } from "@/lib/finance-ops/server/money";
 import { ApproveCreditButton } from "./_components/money-actions";
-import { asOf, day, money, MoneyOff, monthTitle, NotForYou, NowCell, PointsCell, targetText, VIEW_OF } from "./_components/money-bits";
+import { asOf, bankSource, day, money, MoneyOff, monthTitle, NotForYou, NowCell, PointsCell, targetText, VIEW_OF } from "./_components/money-bits";
 
 export const metadata = { title: "Money at a glance · Veloria Grand" };
 export const dynamic = "force-dynamic";
@@ -72,6 +72,7 @@ export default async function MoneyAtAGlancePage({ searchParams }: { searchParam
         <section className="flex min-w-[300px] flex-1 flex-col gap-4 rounded-[18px] bg-primary p-6 text-primary-foreground">
           <h2 className="text-body font-semibold opacity-90">Cash in the bank today</h2>
           <div className="text-display font-bold tabular-nums">{money(f.bank)}</div>
+          {d.bank && <p className="-mt-3 text-meta opacity-90">{bankSource(d.bank)}</p>}
           <div className="flex flex-col text-body">
             <Row label={`Coming in by ${end}`} value={money(f.comingIn)} />
             <Row label={`Going out by ${end}`} value={money(f.goingOut)} />

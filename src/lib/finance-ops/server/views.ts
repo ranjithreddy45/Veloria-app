@@ -4,7 +4,8 @@
 
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { loadPaymentRows, latestBankBalance, type PaymentRow } from "./payments";
+import { loadPaymentRows, type PaymentRow } from "./payments";
+import { bankToday } from "./bank-today";
 import { maskAccount, runTitle } from "@/lib/finance-ops/checks";
 
 export interface RowView {
@@ -79,8 +80,9 @@ export async function openRuns(): Promise<RunView[]> {
 }
 
 export async function approveScreen() {
-  const [runs, bank] = await Promise.all([openRuns(), latestBankBalance()]);
-  return { runs, bank: bank ? { amount: bank.amount, asOf: bank.asOf.toISOString() } : null };
+  // Today's figure: the statement plus money received and paid since its date (review fix 11).
+  const [runs, bank] = await Promise.all([openRuns(), bankToday(prisma, new Date())]);
+  return { runs, bank: bank ? { amount: bank.amount, asOf: bank.asOf.toISOString(), adjusted: bank.receivedSince !== 0 || bank.paidSince !== 0 } : null };
 }
 
 export interface BankAccountView {
