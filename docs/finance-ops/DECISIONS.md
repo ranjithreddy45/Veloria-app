@@ -122,5 +122,8 @@ The actions refuse with a clear message. The triggers (`src/lib/finance-ops/db-g
 - With the switch on, only the MD and Finance open the cash-flow page and the forecast behind it; Admin and Auditor logins cannot.
 - "Property lead" (spec §7) means the Customer Relationship Manager role: they see money due on their own events only.
 
+### F20. Vendor advances (owner, 23 Dec 2026)
+An advance has no bill or confirmed work yet, so it never goes into a normal run. Finance sends it outside a run with a written reason and the MD approves it. The MD's screen labels it "Advance: no bill or confirmed work yet" and does not tick it in advance. The other locks still apply: maker and approver differ, the vendor's bank account is approved, a changed amount cancels the approval. The database checks all of this too. When the bill arrives, the existing netting takes the advance off what is owed.
+
 ### Open
-- Advances: while the switch is on, a vendor advance cannot enter a run (no bill or work yet), so it cannot be paid. **Owner to decide** how advances are paid (for example: outside a run with a reason and the MD's approval).
+- Where the books are kept (owner not sure). Nothing waits on it.

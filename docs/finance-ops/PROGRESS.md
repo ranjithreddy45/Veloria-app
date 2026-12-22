@@ -33,7 +33,7 @@ Branch `finance-ops/step1-2`. Not merged, not deployed. The `finance_ops` switch
 
 ## Owner decisions
 
-Answered 22 Dec 2026: schedule stays 30/50/20; cash after closing may take the previous working day; cash warning ₹5L; when the MD is away the run waits and the MD is reminded daily until it is decided. Step 3: WhatsApp payment reminders approved (off until the template is approved), vendor bills get a due date, a deposit slip is enough proof for cash (F18). Still open: where the books are kept (owner not sure; the Tally export stays), and how vendor advances are paid while the switch is on (DECISIONS, Open).
+Answered 22 Dec 2026: schedule stays 30/50/20; cash after closing may take the previous working day; cash warning ₹5L; when the MD is away the run waits and the MD is reminded daily until it is decided. Step 3: WhatsApp payment reminders approved (off until the template is approved), vendor bills get a due date, a deposit slip is enough proof for cash (F18). Still open: where the books are kept (owner not sure; the Tally export stays). Vendor advances are paid outside a run with a reason and the MD's approval (F20).
 
 ## Known gaps
 

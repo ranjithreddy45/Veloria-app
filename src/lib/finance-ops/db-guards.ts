@@ -34,7 +34,7 @@ import type { PrismaClient } from "@prisma/client";
 
 export const FIN_GUARD_PREFIX = "FINOPS_GUARD";
 /** Bump when FIN_OPS_GUARD_SQL changes, so running processes reinstall once. */
-export const FIN_GUARDS_VERSION = 2; // 2: review fixes + cash previous working day
+export const FIN_GUARDS_VERSION = 3; // 2: review fixes + cash previous working day; 3: vendor advances outside a run
 const VERSION_KEY = "finops.guardsVersion";
 const LOCK_KEY = 726_200_001; // pg advisory lock id for installing these guards
 
@@ -100,7 +100,8 @@ export const FIN_OPS_GUARD_SQL: string[] = [
          OR NEW."vendorId" IS DISTINCT FROM OLD."vendorId"
          OR NEW."bankAccountId" IS DISTINCT FROM OLD."bankAccountId"
          OR NEW.type IS DISTINCT FROM OLD.type
-         OR NEW."billId" IS DISTINCT FROM OLD."billId") THEN
+         OR NEW."billId" IS DISTINCT FROM OLD."billId"
+         OR NEW."isAdvance" IS DISTINCT FROM OLD."isAdvance") THEN
        NEW.status := 'PENDING';
        NEW."approvedById" := NULL;
        NEW."approvedAt" := NULL;
@@ -132,16 +133,24 @@ export const FIN_OPS_GUARD_SQL: string[] = [
        -- (The order match is checked by the app.)
        IF NEW.type = 'VENDOR_PAYMENT' THEN
          IF NEW."isAdvance" THEN
-           RAISE EXCEPTION '${FIN_GUARD_PREFIX}: An advance has no bill or confirmed work, so it cannot go into a run.';
-         END IF;
-         IF NEW."billId" IS NULL OR NOT EXISTS (
+           -- A vendor advance has no bill or work to prove: it goes only
+           -- outside a run, with a written reason, for the MD to approve.
+           IF NEW."billId" IS NOT NULL THEN
+             RAISE EXCEPTION '${FIN_GUARD_PREFIX}: An advance cannot be linked to a bill.';
+           END IF;
+           IF NOT EXISTS (
+               SELECT 1 FROM "FinPaymentRun" r WHERE r.id = NEW."runId" AND r.kind = 'OUTSIDE_RUN'
+                 AND length(trim(coalesce(r.reason, ''))) >= 10) THEN
+             RAISE EXCEPTION '${FIN_GUARD_PREFIX}: An advance is paid outside a run, with a reason for the MD.';
+           END IF;
+         ELSIF NEW."billId" IS NULL OR NOT EXISTS (
              SELECT 1 FROM "VendorBill" b WHERE b.id = NEW."billId" AND b.status = 'APPROVED'
                AND b."vendorId" = NEW."vendorId"
                AND NEW.amount + coalesce((SELECT sum(o.amount) FROM "Payout" o WHERE o."billId" = b.id AND o.id <> NEW.id AND o.status IN ('APPROVED', 'PAID')), 0)
                    <= b.amount - coalesce(b."nettedAdvanceAmount", 0) + 0.5) THEN
            RAISE EXCEPTION '${FIN_GUARD_PREFIX}: A vendor payment needs an approved bill from the same vendor that covers it.';
          END IF;
-         IF NOT EXISTS (
+         IF NOT NEW."isAdvance" AND NOT EXISTS (
              SELECT 1 FROM "FinWorkConfirmation" w JOIN "VendorBill" b ON b.id = w."billId"
              WHERE w."billId" = NEW."billId"
                AND w."confirmedById" IS DISTINCT FROM NEW."createdById"

@@ -61,12 +61,14 @@ function Waiting({ rows }: { rows: RowView[] }) {
   const { busy, go } = useRun();
   const [on, setOn] = React.useState<Record<string, boolean>>({});
   const [reason, setReason] = React.useState("");
-  const picked = rows.filter((r) => on[r.id]).map((r) => r.id);
+  const pickedRows = rows.filter((r) => on[r.id]);
+  const picked = pickedRows.map((r) => r.id);
+  const hasAdvance = pickedRows.some((r) => r.outsideRunOnly);
   return (
     <Card>
       <CardHeader>
         <CardTitle>Payments waiting for a run</CardTitle>
-        <CardDescription>Tick payments to put them in the next Monday or Thursday run. A vendor payment goes in only with an approved order, an approved bill and Event Operations&apos; confirmation that the work was done.</CardDescription>
+        <CardDescription>Tick payments to put them in the next Monday or Thursday run. A vendor payment goes in only with an approved order, an approved bill and Event Operations&apos; confirmation that the work was done. A vendor advance has no bill yet, so it goes outside a run with a reason.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {rows.length === 0 && <p className="text-body text-muted-foreground">Nothing waiting.</p>}
@@ -75,17 +77,17 @@ function Waiting({ rows }: { rows: RowView[] }) {
             <Checkbox className="mt-1" disabled={!r.canEnterRun} checked={!!on[r.id]} onCheckedChange={(v) => setOn((s) => ({ ...s, [r.id]: v === true }))} />
             <span className="min-w-0 flex-1">
               <span className="block text-body font-medium">{r.payee} <span className="tabular-nums">{rupees(r.amount)}</span></span>
-              <span className={`block text-meta ${r.ready ? "text-muted-foreground" : "text-destructive"}`}>{r.ready ? "Every check passed" : r.reasons.join(" · ")}</span>
+              <span className={`block text-meta ${r.ready ? "text-muted-foreground" : "text-destructive"}`}>{!r.ready ? r.reasons.join(" · ") : r.outsideRunOnly ? "Advance: send it outside a run and say why" : "Every check passed"}</span>
             </span>
           </label>
         ))}
         {rows.length > 0 && (
           <div className="space-y-2 border-t pt-3">
-            <Button disabled={busy || picked.length === 0} onClick={() => go(() => addToRun({ payoutIds: picked }), "Added to the run").then((ok) => ok && setOn({}))}>
+            <Button disabled={busy || picked.length === 0 || hasAdvance} onClick={() => go(() => addToRun({ payoutIds: picked }), "Added to the run").then((ok) => ok && setOn({}))}>
               Add {picked.length || ""} to the next run
             </Button>
             <div className="flex gap-2">
-              <Input placeholder="Can't wait? Say why (statutory due date, emergency)" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <Input placeholder="Can't wait, or an advance? Say why" value={reason} onChange={(e) => setReason(e.target.value)} />
               <Button variant="outline" disabled={busy || picked.length === 0 || reason.trim().length < 10} onClick={() => go(() => addToRun({ payoutIds: picked, outsideRunReason: reason }), "Sent to the MD outside a run").then((ok) => ok && (setOn({}), setReason("")))}>
                 Outside a run
               </Button>

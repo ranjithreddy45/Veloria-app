@@ -21,7 +21,7 @@ const ready = (over: Partial<PaymentFacts> = {}): PaymentFacts => ({
 describe("paymentChecks (lock 2: no proof, no payment)", () => {
   it("passes when order, bill, work and bank all agree", () => {
     const r = paymentChecks(ready(), "fin");
-    expect(r).toEqual({ ready: true, canEnterRun: true, proof: [], reasons: [], summary: "Order, bill, work confirmed" });
+    expect(r).toEqual({ ready: true, canEnterRun: true, outsideRunOnly: false, proof: [], reasons: [], summary: "Order, bill, work confirmed" });
   });
 
   it("holds a payment with no bill, no order or no confirmed work", () => {
@@ -55,9 +55,11 @@ describe("paymentChecks (lock 2: no proof, no payment)", () => {
     ]);
   });
 
-  it("holds advances (no bill or work yet)", () => {
-    const r = paymentChecks(ready({ isAdvance: true, bill: null }), "fin");
-    expect(r.reasons).toEqual(["An advance has no bill or confirmed work yet"]);
+  it("an advance is ready without a bill, but only outside a run (F20)", () => {
+    const r = paymentChecks(ready({ isAdvance: true, bill: null, order: null, work: null }), "fin");
+    expect(r).toMatchObject({ ready: true, canEnterRun: true, outsideRunOnly: true, summary: "Advance: no bill or confirmed work yet" });
+    expect(paymentChecks(ready(), "fin").outsideRunOnly).toBe(false);
+    expect(paymentChecks(ready({ isAdvance: true }), "fin").proof).toEqual(["An advance can't be linked to a bill"]);
   });
 
   it("holds when the bank account changed, or there is none", () => {
