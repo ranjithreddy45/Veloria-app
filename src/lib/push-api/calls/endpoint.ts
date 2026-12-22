@@ -1,6 +1,7 @@
 import { createPushEndpoint } from "../pipeline";
 import { parsePushCall, type PushCall } from "./schema";
 import { CALLVIBE_PUSH_SOURCE, recordPushCall } from "./record";
+import { sendMissedCallReplies } from "@/lib/front-desk/missed-call-reply.server";
 
 // ============================================================
 // POST /api/v1/push/call-activity — a call that happened with a lead, handed
@@ -33,6 +34,12 @@ export const pushCallActivityEndpoint = createPushEndpoint<PushCall>({
       dedupWindowHours: ctx.config.dedupWindowHours,
       maxNewLeadsPerDay: ctx.config.maxNewLeadsPerDay,
     });
+    // A missed call from a customer we know: reply now rather than up to five
+    // minutes later. Detached and guarded, so it can never fail or slow the
+    // recording; the 5-minute lane is the backstop. Off unless switched on.
+    if (!result.duplicate && call.direction === "inbound" && call.status !== "completed") {
+      void sendMissedCallReplies().catch((e) => console.error("[MISSED_CALL_REPLY] failed", e));
+    }
     const created = result.leadCreated;
     return {
       status: created ? 201 : 200,
