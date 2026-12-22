@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
+import { monthWorkingDays } from "@/lib/hr/work-week";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -106,17 +107,17 @@ export async function generateAttendanceSheet(input: {
       holidayAll.add(day);
     }
   }
+  // One week off a week, on any day (lib/hr/work-week): no weekday is a
+  // weekend, only holidays are off for everyone.
   function isWorkingDay(dayNum: number, entityId: string | null): boolean {
-    const dow = new Date(Date.UTC(year, month - 1, dayNum)).getUTCDay(); // 0=Sun … 6=Sat
-    if (dow === 0 || dow === 6) return false; // weekend
     if (holidayAll.has(dayNum)) return false;
     if (entityId && holidayByEntity.get(entityId)?.has(dayNum)) return false;
     return true;
   }
   function workingDaysFor(entityId: string | null): number {
-    let n = 0;
-    for (let d = 1; d <= totalDays; d++) if (isWorkingDay(d, entityId)) n++;
-    return n;
+    let holidaysInMonth = 0;
+    for (let d = 1; d <= totalDays; d++) if (!isWorkingDay(d, entityId)) holidaysInMonth++;
+    return monthWorkingDays(year, month, holidaysInMonth);
   }
 
   const empIds = employees.map((e) => e.id);
@@ -126,20 +127,16 @@ export async function generateAttendanceSheet(input: {
     where: { employeeId: { in: empIds }, date: { gte: monthStart, lt: monthEnd } },
     select: { employeeId: true, status: true, date: true },
   });
-  // Presence on working days, and presence on weekends/holidays, kept apart.
+  // Every day worked counts, a holiday included. The weekly offs are already
+  // out of the working-day base (one per week, whichever day), so a marked
+  // week off takes nothing further off it; a person who takes more days off
+  // than that simply has fewer present days, and the gap is loss of pay.
   const presentByEmp = new Map<string, number>();
-  const offDayPresentByEmp = new Map<string, number>();
-  // A week off granted on a working day (rotating off, approved through
-  // regularization) is a day off, not loss of pay: it leaves that employee's
-  // working-day base. It is a SWAP for weekend work, so weekend/holiday
-  // presence first pays for the week offs and only the surplus counts extra;
-  // otherwise working Saturday + a Tuesday off would be credited twice.
+  // Marked week offs, only so leave is never credited on one as well.
   const weekOffDaysByEmp = new Map<string, Set<number>>();
-  const entityOf = new Map(employees.map((e) => [e.id, e.legalEntityId]));
   for (const r of records) {
     const day = r.date.getUTCDate();
-    const working = isWorkingDay(day, entityOf.get(r.employeeId) ?? null);
-    if (r.status === "WEEKEND" && working) {
+    if (r.status === "WEEKEND") {
       const set = weekOffDaysByEmp.get(r.employeeId) ?? new Set<number>();
       set.add(day);
       weekOffDaysByEmp.set(r.employeeId, set);
@@ -147,10 +144,7 @@ export async function generateAttendanceSheet(input: {
     let v = 0;
     if (r.status === "PRESENT" || r.status === "WFH") v = 1;
     else if (r.status === "HALF_DAY") v = 0.5;
-    if (v > 0) {
-      const m = working ? presentByEmp : offDayPresentByEmp;
-      m.set(r.employeeId, (m.get(r.employeeId) ?? 0) + v);
-    }
+    if (v > 0) presentByEmp.set(r.employeeId, (presentByEmp.get(r.employeeId) ?? 0) + v);
   }
 
   // --- Approved PAID leave overlapping the month → leave days (prorated). ---
@@ -174,7 +168,7 @@ export async function generateAttendanceSheet(input: {
       // in the leave span?
       if (dUTC < req.startDate || dUTC > req.endDate) continue;
       if (!isWorkingDay(d, entityId)) continue;
-      // A week-off day is already out of the base; crediting leave on it too would pay it twice.
+      // A week-off day is already paid as the weekly off; crediting leave on it too would pay it twice.
       if (weekOffDaysByEmp.get(req.employeeId)?.has(d)) continue;
       let contrib = 1;
       if (sameUTCDate(dUTC, req.startDate) && req.startPart !== "FULL") contrib = 0.5;
@@ -205,9 +199,8 @@ export async function generateAttendanceSheet(input: {
         continue;
       }
 
-      const weekOffs = weekOffDaysByEmp.get(emp.id)?.size ?? 0;
-      const workingDays = Math.max(0, workingDaysFor(emp.legalEntityId) - weekOffs);
-      const presentDays = round2((presentByEmp.get(emp.id) ?? 0) + Math.max(0, (offDayPresentByEmp.get(emp.id) ?? 0) - weekOffs));
+      const workingDays = workingDaysFor(emp.legalEntityId);
+      const presentDays = round2(presentByEmp.get(emp.id) ?? 0);
       const leaveDays = round2(leaveByEmp.get(emp.id) ?? 0);
       const lopDays = round2(Math.max(0, workingDays - presentDays - leaveDays));
       const name = `${emp.firstName} ${emp.lastName}`.trim();

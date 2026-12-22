@@ -76,14 +76,12 @@ export function LeaveCalendar({
         {cells.map((d, i) => {
           if (d === null) return <div key={i} className="min-h-24 border-b border-r bg-muted/20" />;
           const iso = ymd(new Date(Date.UTC(year, month, d)));
-          const dow = new Date(Date.UTC(year, month, d)).getUTCDay();
-          const isWeekend = dow === 0 || dow === 6;
           const holiday = holidayByDay.get(iso);
           const onLeave = leavesOn(iso);
           return (
-            <div key={i} className={cn("min-h-24 border-b border-r p-1.5", isWeekend && "bg-muted/30", holiday && "bg-warning/10")}>
+            <div key={i} className={cn("min-h-24 border-b border-r p-1.5", holiday && "bg-warning/10")}>
               <div className="flex items-center justify-between">
-                <span className={cn("text-detail font-medium", isWeekend && "text-muted-foreground")}>{d}</span>
+                <span className="text-detail font-medium">{d}</span>
               </div>
               {holiday && <div className="mt-0.5 truncate text-meta font-medium text-warning" title={holiday}>{holiday}</div>}
               <div className="mt-1 space-y-0.5">

@@ -283,7 +283,7 @@ export function AttendanceSheetView({
       {/* Table */}
       {!hasRows ? (
         <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
-          No attendance sheet for this month yet. Click <strong>Generate</strong> to build it from attendance, approved leave, weekends and holidays.
+          No attendance sheet for this month yet. Click <strong>Generate</strong> to build it from attendance, approved leave and holidays (everyone gets one week off a week, on any day).
         </div>
       ) : (
         <div className="overflow-x-auto surface-glass rounded-[22px]">

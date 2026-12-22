@@ -13,6 +13,8 @@ import {
 } from "@/lib/hr/geo";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
 import { FULL_DAY_MINUTES, HALF_DAY_MINUTES } from "@/lib/hr/constants";
+import { WEEK_OFF_PLAN_AHEAD_DAYS } from "@/lib/hr/work-week";
+import { weekOffLimitError } from "@/lib/hr/server/week-off-limit";
 import {
   REGULARIZATION_LEAVE_CODES, parseRegularizationOption, istWallToUtc, resolveOvernight,
   applyAttendanceRegularization,
@@ -879,10 +881,8 @@ const REGN_LEAVE_ERRORS = {
   INSUFFICIENT: "INSUFFICIENT_BALANCE",
 } as const;
 
-/** Mon–Fri and not a holiday — the same rule the Leave module charges on. */
+/** Not a holiday — the same rule the Leave module charges on (every weekday is a working day: lib/hr/work-week). */
 async function isLeaveChargeableDay(date: Date, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<boolean> {
-  const dow = date.getUTCDay();
-  if (dow === 0 || dow === 6) return false;
   const next = new Date(date.getTime() + 24 * 60 * 60_000);
   const hol = await db.holiday.findFirst({ where: { date: { gte: date, lt: next } }, select: { id: true } });
   return !hol;
@@ -925,10 +925,17 @@ export async function requestRegularization(input: {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date ?? "")) return { success: false, error: "Invalid date." };
   const date = new Date(input.date + "T00:00:00.000Z");
   if (isNaN(date.getTime())) return { success: false, error: "Invalid date." };
-  if (date > istTodayUtcMidnight()) return { success: false, error: "You can only regularize today or an earlier day." };
-
   const option = parseRegularizationOption(input.requestedStatus);
   if (!option) return { success: false, error: "Pick what to mark the day as." };
+  // A week off is planned ahead, so the team can see who is off when; anything
+  // else fixes a day that has already happened.
+  const today = istTodayUtcMidnight();
+  if (option.kind === "WEEK_OFF") {
+    if (date.getTime() > today.getTime() + WEEK_OFF_PLAN_AHEAD_DAYS * 86_400_000)
+      return { success: false, error: `A week off can be booked up to ${WEEK_OFF_PLAN_AHEAD_DAYS} days ahead.` };
+  } else if (date > today) {
+    return { success: false, error: "You can only regularize today or an earlier day." };
+  }
 
   // --- Duplicate guards -------------------------------------------------
   const [rec, openRegn, leaveOnDay] = await Promise.all([
@@ -951,6 +958,10 @@ export async function requestRegularization(input: {
   }
   if (option.kind === "ATTENDANCE" && rec?.status === "ON_LEAVE") {
     return { success: false, error: "This day is marked as leave. Cancel that first, then regularize the punches." };
+  }
+  if (option.kind === "WEEK_OFF") {
+    const full = await weekOffLimitError(prisma, emp.id, date, true);
+    if (full) return { success: false, error: full };
   }
 
   // --- Times (attendance options only) ---------------------------------
@@ -1014,7 +1025,7 @@ export async function requestRegularization(input: {
   const type = await prisma.leaveType.findFirst({ where: { code: option.leaveCode, isActive: true } });
   if (!type) return { success: false, error: "That leave type isn't set up yet. Ask HR to add it under Leave settings." };
   if (!(await isLeaveChargeableDay(date)))
-    return { success: false, error: "That day is a weekend or holiday, so no leave is needed. Choose Week Off if you want it marked off." };
+    return { success: false, error: "That day is a holiday, so no leave is needed." };
 
   const year = date.getUTCFullYear();
   try {
@@ -1171,6 +1182,12 @@ export async function decideRegularization(id: string, decision: "APPROVED" | "R
       if (clash) throw new Error("LEAVE_CLASH");
       // The day may have become a holiday since the request.
       if (isLeave && !(await isLeaveChargeableDay(reg.date, tx))) throw new Error("NOT_CHARGEABLE");
+      // Same-day week-off limit, against the days already granted (Serializable,
+      // so two approvals for the last place can't both succeed).
+      if (reg.requestedStatus === "WEEKEND") {
+        const full = await weekOffLimitError(tx, reg.employeeId, reg.date, false);
+        if (full) throw new Error(`WEEK_OFF_FULL:${full}`);
+      }
 
       let after: { checkInAt: Date | null; checkOutAt: Date | null; status: Prisma.AttendanceRecordCreateInput["status"]; workedMinutes: number };
       if (reg.requestedStatus === "ON_LEAVE" || reg.requestedStatus === "WEEKEND") {
@@ -1239,7 +1256,8 @@ export async function decideRegularization(id: string, decision: "APPROVED" | "R
     const msg = e instanceof Error ? e.message : "";
     if (msg === "ALREADY_DECIDED") return { success: false, error: "This request was already decided." };
     if (msg === "LEAVE_CLASH") return { success: false, error: "This day already has a leave request. Reject this one, or cancel that leave first." };
-    if (msg === "NOT_CHARGEABLE") return { success: false, error: "This day is now a weekend or holiday, so no leave should be charged. Reject this request; the employee can ask for Week Off instead." };
+    if (msg === "NOT_CHARGEABLE") return { success: false, error: "This day is now a holiday, so no leave should be charged. Reject this request." };
+    if (msg.startsWith("WEEK_OFF_FULL:")) return { success: false, error: `${msg.slice("WEEK_OFF_FULL:".length)} Reject this request, or move someone else's week off first.` };
     return { success: false, error: "Could not record the decision. Please try again." };
   }
   revalidateRegn();
@@ -1430,6 +1448,10 @@ export async function markAttendanceManually(input: {
   if (!emp) return { success: false, error: "Employee not found." };
 
   const status = input.status as ManualStatus;
+  if (status === "WEEKEND") {
+    const full = await weekOffLimitError(prisma, emp.id, date, false);
+    if (full) return { success: false, error: full };
+  }
   const workedMinutes =
     status === "PRESENT" || status === "WFH" ? FULL_DAY_MINUTES
       : status === "HALF_DAY" ? HALF_DAY_MINUTES

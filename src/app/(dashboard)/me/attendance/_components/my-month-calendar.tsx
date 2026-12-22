@@ -59,7 +59,7 @@ const STATUS_META: Record<AttendanceStatus, { label: string; cell: string }> = {
   ON_LEAVE: { label: "On leave",  cell: "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300" },
   ABSENT:   { label: "Absent",    cell: "bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300" },
   HOLIDAY:  { label: "Holiday",   cell: "bg-violet-100 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300" },
-  WEEKEND:  { label: "Weekend",   cell: "bg-muted text-muted-foreground" },
+  WEEKEND:  { label: "Week off",  cell: "bg-muted text-muted-foreground" },
 };
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
