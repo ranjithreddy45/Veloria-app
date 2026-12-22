@@ -87,6 +87,8 @@ export function parseLeadQueueParams(raw: RawParams): LeadQueueParams {
       createdTo: one(raw, "createdTo"),
       wonFrom: one(raw, "wonFrom"),
       wonTo: one(raw, "wonTo"),
+      soldFrom: one(raw, "soldFrom"),
+      soldTo: one(raw, "soldTo"),
       enquirySource: one(raw, "channel"),
       occasion: one(raw, "occasion"),
       due: one(raw, "due"),
@@ -108,5 +110,5 @@ export function parseLeadQueueParams(raw: RawParams): LeadQueueParams {
 /** The address keys that narrow the list (what "Clear filters" clears). */
 export const QUEUE_FILTER_KEYS = [
   "q", "show", "status", "source", "owner", "campaign", "click", "venue", "area", "quality",
-  "eventFrom", "eventTo", "createdFrom", "createdTo", "wonFrom", "wonTo", "channel", "occasion", "due",
+  "eventFrom", "eventTo", "createdFrom", "createdTo", "wonFrom", "wonTo", "soldFrom", "soldTo", "channel", "occasion", "due",
 ] as const;

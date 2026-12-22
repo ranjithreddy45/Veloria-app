@@ -139,7 +139,17 @@ export default async function DashboardPage() {
     : Promise.resolve([null, null] as const);
   const [[board, game], collections] = await Promise.all([targetsLoad, collectionsLoad]);
 
-  return <FullDashboardView data={fullData} quickActions={quickActions} canOpenLeads={canOpenLeads} targets={
+  // Every number opens its list (owner, 22 Dec 2026), only where this person
+  // may open that list: each target's route permission, override-aware.
+  const canOpen = {
+    leads: canOpenLeads,
+    payments: sessionAllows(session, "payments:read"),
+    collections: sessionAllows(session, "invoices:read"),
+    bookings: sessionAllows(session, "bookings:read"),
+    performance: sessionAllows(session, "performance:read"),
+  };
+
+  return <FullDashboardView data={fullData} quickActions={quickActions} canOpen={canOpen} collections={collections} targets={
     <React.Fragment key="targets">
       {board && <TargetBoard board={board} />}
       {game && <SalesGame game={game} />}

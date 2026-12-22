@@ -38,7 +38,12 @@ function Race({ game }: { game: Game }) {
 
       <ol className="mt-3 space-y-1">
         {game.racers.map((r) => (
-          <li key={r.id} className={cn("flex items-center gap-3 rounded-xl px-2 py-2", r.id === game.viewerId && "bg-primary/6")}>
+          <li key={r.id}>
+          {/* The bookings behind this person's figure: advance received this month. */}
+          <Link
+            href={`/leads?scope=all&show=advance&owner=${encodeURIComponent(r.id)}`}
+            className={cn("flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-muted/50", r.id === game.viewerId && "bg-primary/6")}
+          >
             <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full text-detail font-bold tabular-nums", (r.place && MEDAL[r.place]) || "bg-muted text-muted-foreground")}>
               <span className="sr-only">Place </span>
               {r.place ?? "–"}
@@ -59,12 +64,14 @@ function Race({ game }: { game: Game }) {
                 <span>{r.points.toLocaleString("en-IN")} points</span>
               </div>
             </div>
+          </Link>
           </li>
         ))}
       </ol>
 
       <p className="mt-3 border-t border-border pt-3 text-detail text-muted-foreground">
-        Ranked by share of each person&apos;s own target. Whole team: <span className="font-semibold text-foreground">{formatINR(Math.round(game.team.achieved))}</span> of {formatINR(game.team.target)}.
+        Ranked by share of each person&apos;s own target. Whole team:{" "}
+        <Link href="/leads?scope=all&show=advance" className="font-semibold text-foreground hover:underline">{formatINR(Math.round(game.team.achieved))}</Link> of {formatINR(game.team.target)}.
         A booking counts once its advance is received.
       </p>
     </section>

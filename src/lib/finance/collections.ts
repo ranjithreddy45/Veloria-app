@@ -247,3 +247,82 @@ export function overdueSteps(steps: readonly PaymentStep[]): PaymentStep[] {
 export function upcomingSteps(steps: readonly PaymentStep[]): PaymentStep[] {
   return steps.filter((s) => s.unpaid > 0 && s.daysOverdue <= 0).sort((a, b) => b.daysOverdue - a.daysOverdue || b.unpaid - a.unpaid);
 }
+
+// ------------------------------------------------------------
+// Drill-downs: what each number on the panel opens (owner, 22 Dec 2026:
+// "everything has to be clickable and connect to the right information").
+// Each helper picks exactly the steps its number was summed from.
+// ------------------------------------------------------------
+
+/** One week bar (0 = this week … TIMELINE_WEEKS = "Later"), or "due in the next N days". */
+export type ComingWindow = { week: number } | { days: number };
+
+/** Is this unpaid, not-yet-overdue step inside the window? Same buckets as summarizeCollections. */
+export function inComingWindow(s: PaymentStep, w: ComingWindow): boolean {
+  if (!(s.unpaid > 0) || s.daysOverdue > 0) return false;
+  const until = -s.daysOverdue;
+  if ("days" in w) return until < w.days;
+  return Math.min(Math.floor(until / 7), TIMELINE_WEEKS) === w.week;
+}
+
+/** Is this overdue step in the ageing band with this key ("1-7", "8-30", ...)? */
+export function inAgeBand(s: PaymentStep, key: string): boolean {
+  const b = AGE_BANDS.find((x) => x.key === key);
+  return !!b && isOverdue(s) && s.daysOverdue >= b.from && s.daysOverdue <= b.to;
+}
+
+export type OnTimeResult = "on-time" | "late" | "unpaid";
+
+/** The steps behind "Paid on time": due in the last ON_TIME_DAYS days, latest due first, with how each went. */
+export function onTimeSteps<T extends PaymentStep>(steps: readonly T[], todayKey: string): (T & { result: OnTimeResult })[] {
+  const out: (T & { result: OnTimeResult })[] = [];
+  for (const s of steps) {
+    const age = daysBetweenKeys(s.dueKey, todayKey);
+    if (age < 1 || age > ON_TIME_DAYS) continue;
+    if (s.unpaid > 0) out.push({ ...s, result: "unpaid" });
+    else if (!s.paidKey) continue;
+    else out.push({ ...s, result: s.paidKey <= s.dueKey ? "on-time" : "late" });
+  }
+  return out.sort((a, b) => (a.dueKey < b.dueKey ? 1 : a.dueKey > b.dueKey ? -1 : 0));
+}
+
+export interface OwedBooking {
+  invoiceId: string;
+  invoiceNumber: string;
+  customer: string | null;
+  ownerId: string | null;
+  venueId: string | null;
+  unpaid: number;
+  overdue: number;
+  /** The next unpaid step's due day (the oldest, if some are overdue). */
+  nextDueKey: string;
+  eventKey: string | null;
+  eventOver: boolean;
+}
+
+/** The bookings behind "Still to collect": one row per invoice with money owed, most owed first. */
+export function owedBookings(steps: readonly PaymentStep[]): OwedBooking[] {
+  const by = new Map<string, OwedBooking>();
+  for (const s of steps) {
+    if (!(s.unpaid > 0)) continue;
+    const row = by.get(s.invoiceId) ?? {
+      invoiceId: s.invoiceId,
+      invoiceNumber: s.invoiceNumber,
+      customer: s.customer,
+      ownerId: s.ownerId,
+      venueId: s.venueId,
+      unpaid: 0,
+      overdue: 0,
+      nextDueKey: s.dueKey,
+      eventKey: s.eventKey,
+      eventOver: s.eventOver,
+    };
+    row.unpaid += s.unpaid;
+    if (isOverdue(s)) row.overdue += s.unpaid;
+    if (s.dueKey < row.nextDueKey) row.nextDueKey = s.dueKey;
+    by.set(s.invoiceId, row);
+  }
+  return [...by.values()]
+    .map((r) => ({ ...r, unpaid: round(r.unpaid), overdue: round(r.overdue) }))
+    .sort((a, b) => b.unpaid - a.unpaid || (a.nextDueKey < b.nextDueKey ? -1 : 1));
+}

@@ -94,6 +94,10 @@ interface BookingCalendarProps {
    * panel names each on the slot it used to block.
    */
   initialLapsedHolds?: CalendarBooking[];
+  /** yyyy-mm-dd from the address (?date=): open on that day's month with the day selected. */
+  initialDay?: string | null;
+  /** A hall id from the address (?venue=): start on that hall. */
+  initialVenueId?: string | null;
 }
 
 type ViewMode = "all" | "bookings" | "leads";
@@ -133,6 +137,8 @@ export function BookingCalendar({
   initialCancelled,
   initialCancelledPaid,
   initialLapsedHolds,
+  initialDay = null,
+  initialVenueId = null,
 }: BookingCalendarProps) {
   const router = useRouter();
   // The month on screen is a period, so it is kept for the day only, saved
@@ -166,6 +172,21 @@ export function BookingCalendar({
   // The month and venue the data on screen was loaded for. It starts as what
   // the server sent: this month, every venue.
   const loadedFor = React.useRef(`${initialYear}-${initialMonth}|`);
+
+  // A day or hall in the address wins over what was remembered: the person
+  // clicked a link to see exactly that (the dashboard's events and hall grid).
+  React.useEffect(() => {
+    if (initialDay) {
+      const [y, m, d] = initialDay.split("-").map(Number);
+      setCurrentDate(new Date(y!, m! - 1, 1));
+      setSelectedDay(new Date(y!, m! - 1, d!));
+      // The link counted every hall and both bookings and won events, so a
+      // remembered hall or "Bookings only" must not narrow what it opens.
+      setVenueId(initialVenueId ?? "");
+      setView("all");
+    } else if (initialVenueId) setVenueId(initialVenueId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the address the page opened with
+  }, [initialDay, initialVenueId]);
   // The grid hides cancelled bookings on purpose; these make that visible so a
   // sparse month reads as "12 were cancelled" rather than "the calendar is broken".
   const [cancelled, setCancelled] = React.useState(initialCancelled);
