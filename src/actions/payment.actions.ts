@@ -27,6 +27,7 @@ import { postPaymentReceived } from "@/lib/finance/receivables";
 import { isCollectibleInvoice } from "@/lib/finance/issued-invoices";
 import { formatKey, parsePaidOn } from "@/lib/finance/paid-on";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
+import { receiptDateAllowed } from "@/lib/finance-ops/checks";
 import { istDateKey } from "@/lib/home/ist";
 import { fyForDate, periodForDate } from "@/lib/finance/ledger";
 import { HOLD_FACTS_SELECT, isHoldLapsed } from "@/lib/holds/lapsed-hold";
@@ -289,8 +290,8 @@ export async function recordPayment(data: {
     if (!paidOn.ok) return { success: false as const, error: paidOn.error };
     // Finance controls on (docs/finance-ops, lock 3, DECISIONS F5): a receipt is
     // dated the day it is recorded; bank matching shows when the money arrived.
-    if (paidOn.backdated && (await isHrOpsFlagOn("finance_ops"))) {
-      return { success: false as const, error: "A receipt is dated the day it is recorded and can't be back-dated. Leave the date as today." };
+    if (paidOn.backdated && !receiptDateAllowed(istDateKey(paidOn.date), String(data.method), new Date()) && (await isHrOpsFlagOn("finance_ops"))) {
+      return { success: false as const, error: "A receipt is dated the day it is recorded. Only cash counted after closing may take the previous working day." };
     }
     const paidAt = paidOn.date;
 

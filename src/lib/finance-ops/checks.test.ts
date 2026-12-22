@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { approvalRefusal, maskAccount, nextRunDay, paymentChecks, runTitle, shortRupees, type PaymentFacts } from "./checks";
+import { approvalRefusal, maskAccount, nextRunDay, paymentChecks, previousWorkingDay, receiptDateAllowed, runTitle, shortRupees, type PaymentFacts } from "./checks";
 
 const ready = (over: Partial<PaymentFacts> = {}): PaymentFacts => ({
   id: "p1",
@@ -116,5 +116,38 @@ describe("formatting", () => {
     expect(shortRupees(62000)).toBe("₹62,000");
     expect(maskAccount("1234 5678 9012")).toBe("••••9012");
     expect(maskAccount(null)).toBe("");
+  });
+});
+
+describe("review fixes", () => {
+  it("a payment to a vendor filed as an owner payout or commission cannot enter a run", () => {
+    const r = paymentChecks(ready({ type: "OWNER_PAYOUT" }), "fin");
+    expect(r.canEnterRun).toBe(false);
+    expect(r.proof[0]).toMatch(/must be a vendor payment/);
+    // and the bank hold still applies to it
+    expect(paymentChecks(ready({ type: "COMMISSION", bank: { activeId: "a", pendingChange: true } }), "fin").reasons).toContain(
+      "Bank account changed: waiting for the call to the vendor and the MD",
+    );
+  });
+  it("advances netted against the bill reduce what can be paid on it", () => {
+    const bill = { id: "b1", vendorId: "v1", amount: 100000, status: "APPROVED", createdById: "fin", netted: 40000 };
+    const r = paymentChecks(ready({ amount: 100000, bill, order: { vendorId: "v1", amount: 100000 } }), "fin");
+    expect(r.proof).toEqual(["Pays more than the bill: ₹1,00,000 against ₹60,000 after advances"]);
+    expect(paymentChecks(ready({ amount: 60000, bill, order: { vendorId: "v1", amount: 100000 } }), "fin").ready).toBe(true);
+  });
+});
+
+describe("receipt dates with Finance controls on (owner decision: cash may take the previous working day)", () => {
+  const ist = (s: string) => new Date(`${s}+05:30`);
+  it("the previous working day skips Sunday", () => {
+    expect(previousWorkingDay(ist("2026-12-22T10:00:00"))).toBe("2026-12-21"); // Tue → Mon
+    expect(previousWorkingDay(ist("2026-12-28T10:00:00"))).toBe("2026-12-26"); // Mon → Sat
+  });
+  it("today for everything; the previous working day for cash only", () => {
+    const now = ist("2026-12-28T11:00:00");
+    expect(receiptDateAllowed("2026-12-28", "BANK_TRANSFER", now)).toBe(true);
+    expect(receiptDateAllowed("2026-12-26", "CASH", now)).toBe(true);
+    expect(receiptDateAllowed("2026-12-26", "BANK_TRANSFER", now)).toBe(false);
+    expect(receiptDateAllowed("2026-12-24", "CASH", now)).toBe(false);
   });
 });

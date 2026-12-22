@@ -34,7 +34,7 @@ import type { PrismaClient } from "@prisma/client";
 
 export const FIN_GUARD_PREFIX = "FINOPS_GUARD";
 /** Bump when FIN_OPS_GUARD_SQL changes, so running processes reinstall once. */
-export const FIN_GUARDS_VERSION = 1;
+export const FIN_GUARDS_VERSION = 2; // 2: review fixes + cash previous working day
 const VERSION_KEY = "finops.guardsVersion";
 const LOCK_KEY = 726_200_001; // pg advisory lock id for installing these guards
 
@@ -52,6 +52,9 @@ export const FIN_OPS_GUARD_SQL: string[] = [
 
   // ---- Lock 1: payouts ----
   `CREATE OR REPLACE FUNCTION fin_payout_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+   DECLARE
+     becoming_approved boolean;
+     entering_run boolean;
    BEGIN
      IF NOT fin_ops_on() THEN RETURN NEW; END IF;
 
@@ -59,21 +62,45 @@ export const FIN_OPS_GUARD_SQL: string[] = [
        IF NEW.status IN ('APPROVED', 'PAID') THEN
          RAISE EXCEPTION '${FIN_GUARD_PREFIX}: A payment starts unapproved and goes through a payment run for the MD to approve.';
        END IF;
+       IF NEW."approvedById" IS NOT NULL OR NEW."approvedAmount" IS NOT NULL OR NEW."approvedAt" IS NOT NULL OR NEW."runId" IS NOT NULL THEN
+         RAISE EXCEPTION '${FIN_GUARD_PREFIX}: A new payment carries no approval and no run.';
+       END IF;
+       -- A vendor whose bank account is being changed: held from the start.
+       IF NEW."vendorId" IS NOT NULL AND EXISTS (
+           SELECT 1 FROM "FinVendorBankAccount" a WHERE a."vendorId" = NEW."vendorId" AND a.status = 'PENDING') THEN
+         NEW."holdReason" := 'BANK_CHANGED';
+         NEW."heldAt" := (now() AT TIME ZONE 'UTC');
+       END IF;
        RETURN NEW;
      END IF;
+
+     becoming_approved := NEW.status = 'APPROVED' AND OLD.status IS DISTINCT FROM 'APPROVED';
+     entering_run := NEW."runId" IS NOT NULL AND NEW."runId" IS DISTINCT FROM OLD."runId";
 
      -- A paid payout is final.
      IF OLD.status = 'PAID' AND (NEW.amount IS DISTINCT FROM OLD.amount
          OR NEW."vendorId" IS DISTINCT FROM OLD."vendorId"
-         OR NEW."bankAccountId" IS DISTINCT FROM OLD."bankAccountId") THEN
+         OR NEW."bankAccountId" IS DISTINCT FROM OLD."bankAccountId"
+         OR NEW.status IS DISTINCT FROM OLD.status) THEN
        RAISE EXCEPTION '${FIN_GUARD_PREFIX}: A paid payment cannot be changed. Record a correction instead.';
+     END IF;
+
+     -- The approval fields are written only by the approval itself.
+     IF NOT becoming_approved THEN
+       IF NEW."approvedById" IS NOT NULL AND NEW."approvedById" IS DISTINCT FROM OLD."approvedById" THEN
+         RAISE EXCEPTION '${FIN_GUARD_PREFIX}: Only the MD''s approval sets the approver.';
+       END IF;
+       NEW."approvedAmount" := OLD."approvedAmount";
+       NEW."approvedAt" := OLD."approvedAt";
      END IF;
 
      -- A change to an approved payout cancels the approval.
      IF OLD.status = 'APPROVED' AND NEW.status = 'APPROVED' AND (
          NEW.amount IS DISTINCT FROM OLD.amount
          OR NEW."vendorId" IS DISTINCT FROM OLD."vendorId"
-         OR NEW."bankAccountId" IS DISTINCT FROM OLD."bankAccountId") THEN
+         OR NEW."bankAccountId" IS DISTINCT FROM OLD."bankAccountId"
+         OR NEW.type IS DISTINCT FROM OLD.type
+         OR NEW."billId" IS DISTINCT FROM OLD."billId") THEN
        NEW.status := 'PENDING';
        NEW."approvedById" := NULL;
        NEW."approvedAt" := NULL;
@@ -82,42 +109,64 @@ export const FIN_OPS_GUARD_SQL: string[] = [
        NEW."approvalCancelReason" := CASE
          WHEN NEW.amount IS DISTINCT FROM OLD.amount THEN 'Amount changed after approval'
          WHEN NEW."bankAccountId" IS DISTINCT FROM OLD."bankAccountId" THEN 'Bank account changed after approval'
-         ELSE 'Vendor changed after approval' END;
+         WHEN NEW."vendorId" IS DISTINCT FROM OLD."vendorId" THEN 'Vendor changed after approval'
+         ELSE 'Payment details changed after approval' END;
        RETURN NEW;
      END IF;
 
-     -- Lock 2 (no proof, no payment): a vendor payment enters a run, and is
-     -- approved, only with an approved bill for the same vendor that covers it
-     -- and Event Operations' confirmation by someone other than the preparer
-     -- and the bill's author. (The order match is checked by the app.)
-     IF NEW.type = 'VENDOR_PAYMENT' AND (
-          (NEW."runId" IS NOT NULL AND NEW."runId" IS DISTINCT FROM OLD."runId")
-          OR (NEW.status = 'APPROVED' AND OLD.status IS DISTINCT FROM 'APPROVED')) THEN
-       IF NEW."isAdvance" THEN
-         RAISE EXCEPTION '${FIN_GUARD_PREFIX}: An advance has no bill or confirmed work, so it cannot go into a run.';
+     -- Leaving approval any other way (cancelled, sent back): the approval goes with it.
+     IF OLD.status = 'APPROVED' AND NEW.status NOT IN ('APPROVED', 'PAID') THEN
+       NEW."approvedById" := NULL;
+       NEW."approvedAt" := NULL;
+       NEW."approvedAmount" := NULL;
+     END IF;
+
+     IF entering_run OR becoming_approved THEN
+       -- A payment to a vendor is a vendor payment, with all its proof.
+       IF NEW."vendorId" IS NOT NULL AND NEW.type <> 'VENDOR_PAYMENT' THEN
+         RAISE EXCEPTION '${FIN_GUARD_PREFIX}: A payment to a vendor must be a vendor payment, with its order, bill and confirmed work.';
        END IF;
-       IF NEW."billId" IS NULL OR NOT EXISTS (
-           SELECT 1 FROM "VendorBill" b WHERE b.id = NEW."billId" AND b.status = 'APPROVED'
-             AND b."vendorId" = NEW."vendorId"
-             AND NEW.amount + coalesce((SELECT sum(o.amount) FROM "Payout" o WHERE o."billId" = b.id AND o.id <> NEW.id AND o.status IN ('APPROVED', 'PAID')), 0) <= b.amount + 0.5) THEN
-         RAISE EXCEPTION '${FIN_GUARD_PREFIX}: A vendor payment needs an approved bill from the same vendor that covers it.';
-       END IF;
-       IF NOT EXISTS (
-           SELECT 1 FROM "FinWorkConfirmation" w JOIN "VendorBill" b ON b.id = w."billId"
-           WHERE w."billId" = NEW."billId"
-             AND w."confirmedById" IS DISTINCT FROM NEW."createdById"
-             AND w."confirmedById" IS DISTINCT FROM b."createdById") THEN
-         RAISE EXCEPTION '${FIN_GUARD_PREFIX}: Nobody else has confirmed the work, so this payment cannot go ahead.';
+       -- Lock 2 (no proof, no payment): an approved bill for the same vendor
+       -- that covers it (after netted advances), and Event Operations'
+       -- confirmation by someone other than the preparer and the bill's author.
+       -- (The order match is checked by the app.)
+       IF NEW.type = 'VENDOR_PAYMENT' THEN
+         IF NEW."isAdvance" THEN
+           RAISE EXCEPTION '${FIN_GUARD_PREFIX}: An advance has no bill or confirmed work, so it cannot go into a run.';
+         END IF;
+         IF NEW."billId" IS NULL OR NOT EXISTS (
+             SELECT 1 FROM "VendorBill" b WHERE b.id = NEW."billId" AND b.status = 'APPROVED'
+               AND b."vendorId" = NEW."vendorId"
+               AND NEW.amount + coalesce((SELECT sum(o.amount) FROM "Payout" o WHERE o."billId" = b.id AND o.id <> NEW.id AND o.status IN ('APPROVED', 'PAID')), 0)
+                   <= b.amount - coalesce(b."nettedAdvanceAmount", 0) + 0.5) THEN
+           RAISE EXCEPTION '${FIN_GUARD_PREFIX}: A vendor payment needs an approved bill from the same vendor that covers it.';
+         END IF;
+         IF NOT EXISTS (
+             SELECT 1 FROM "FinWorkConfirmation" w JOIN "VendorBill" b ON b.id = w."billId"
+             WHERE w."billId" = NEW."billId"
+               AND w."confirmedById" IS DISTINCT FROM NEW."createdById"
+               AND w."confirmedById" IS DISTINCT FROM NEW."runAddedById"
+               AND w."confirmedById" IS DISTINCT FROM b."createdById") THEN
+           RAISE EXCEPTION '${FIN_GUARD_PREFIX}: Nobody else has confirmed the work, so this payment cannot go ahead.';
+         END IF;
        END IF;
      END IF;
 
-     -- Becoming approved: the MD only, never the maker, never while held.
-     IF NEW.status = 'APPROVED' AND OLD.status IS DISTINCT FROM 'APPROVED' THEN
+     -- Becoming approved: the MD only, never the maker or whoever put it in
+     -- the run, only inside a run, never while held.
+     IF becoming_approved THEN
+       IF OLD.status <> 'PENDING' THEN
+         RAISE EXCEPTION '${FIN_GUARD_PREFIX}: Only a payment waiting for approval can be approved.';
+       END IF;
        IF NEW."approvedById" IS NULL OR NOT ${MD_GRANT('NEW."approvedById"')} THEN
          RAISE EXCEPTION '${FIN_GUARD_PREFIX}: Only the MD approves payments.';
        END IF;
-       IF NEW."approvedById" = NEW."createdById" THEN
+       IF NEW."approvedById" = NEW."createdById" OR NEW."approvedById" = NEW."runAddedById"
+          OR NEW."approvedById" = (SELECT r."preparedById" FROM "FinPaymentRun" r WHERE r.id = NEW."runId") THEN
          RAISE EXCEPTION '${FIN_GUARD_PREFIX}: The person who prepared a payment cannot approve it.';
+       END IF;
+       IF NEW."runId" IS NULL THEN
+         RAISE EXCEPTION '${FIN_GUARD_PREFIX}: A payment is approved only inside a payment run.';
        END IF;
        IF NEW."holdReason" IS NOT NULL THEN
          RAISE EXCEPTION '${FIN_GUARD_PREFIX}: This payment is held by the system and cannot be approved.';
@@ -126,7 +175,7 @@ export const FIN_OPS_GUARD_SQL: string[] = [
        NEW."approvedAmount" := NEW.amount;
      END IF;
 
-     -- Becoming paid: only from approved, unheld, at the approved amount.
+     -- Becoming paid: only from approved, unheld, at the amount the MD approved.
      IF NEW.status = 'PAID' AND OLD.status IS DISTINCT FROM 'PAID' THEN
        IF OLD.status <> 'APPROVED' THEN
          RAISE EXCEPTION '${FIN_GUARD_PREFIX}: Only a payment the MD approved can be marked paid.';
@@ -134,7 +183,7 @@ export const FIN_OPS_GUARD_SQL: string[] = [
        IF NEW."holdReason" IS NOT NULL THEN
          RAISE EXCEPTION '${FIN_GUARD_PREFIX}: This payment is held by the system and cannot be paid.';
        END IF;
-       IF NEW."approvedAmount" IS NULL OR NEW.amount <> NEW."approvedAmount" THEN
+       IF OLD."approvedAmount" IS NULL OR NEW.amount <> OLD."approvedAmount" OR OLD."approvedById" IS NULL THEN
          RAISE EXCEPTION '${FIN_GUARD_PREFIX}: The amount differs from what the MD approved.';
        END IF;
      END IF;
@@ -163,18 +212,24 @@ export const FIN_OPS_GUARD_SQL: string[] = [
        IF NEW.status <> 'PENDING' THEN
          RAISE EXCEPTION '${FIN_GUARD_PREFIX}: A new bank account starts unapproved.';
        END IF;
+       -- The number to call is the one on file when the change was asked for.
+       NEW."phoneOnFile" := (SELECT v.phone FROM "Vendor" v WHERE v.id = NEW."vendorId");
        UPDATE "Payout" SET "holdReason" = 'BANK_CHANGED', "heldAt" = (now() AT TIME ZONE 'UTC')
         WHERE "vendorId" = NEW."vendorId" AND status IN ('PENDING', 'APPROVED');
        RETURN NEW;
      END IF;
      IF NEW."holderName" IS DISTINCT FROM OLD."holderName" OR NEW."accountNo" IS DISTINCT FROM OLD."accountNo"
         OR NEW.ifsc IS DISTINCT FROM OLD.ifsc OR NEW."upiId" IS DISTINCT FROM OLD."upiId"
-        OR NEW."vendorId" IS DISTINCT FROM OLD."vendorId" THEN
+        OR NEW."vendorId" IS DISTINCT FROM OLD."vendorId" OR NEW."phoneOnFile" IS DISTINCT FROM OLD."phoneOnFile" THEN
        RAISE EXCEPTION '${FIN_GUARD_PREFIX}: Bank details are never edited. Add the new account instead.';
      END IF;
      IF NEW.status = 'ACTIVE' AND OLD.status IS DISTINCT FROM 'ACTIVE' THEN
-       IF NEW."calledAt" IS NULL OR NEW."calledById" IS NULL OR NEW."calledPhone" IS NULL THEN
+       IF NEW."calledAt" IS NULL OR NEW."calledById" IS NULL OR NEW."calledPhone" IS NULL
+          OR NEW."phoneOnFile" IS NULL OR NEW."calledPhone" IS DISTINCT FROM NEW."phoneOnFile" THEN
          RAISE EXCEPTION '${FIN_GUARD_PREFIX}: Record the call to the vendor on the number already on file first.';
+       END IF;
+       IF NEW."approvedById" = NEW."createdById" THEN
+         RAISE EXCEPTION '${FIN_GUARD_PREFIX}: Whoever added a bank account cannot approve it.';
        END IF;
        IF NEW."approvedById" IS NULL OR NOT ${MD_GRANT('NEW."approvedById"')} THEN
          RAISE EXCEPTION '${FIN_GUARD_PREFIX}: Only the MD approves a new bank account.';
@@ -197,6 +252,9 @@ export const FIN_OPS_GUARD_SQL: string[] = [
        RETURN NEW;
      END IF;
      IF TG_OP = 'INSERT' THEN
+       IF NOT EXISTS (SELECT 1 FROM "HrOpsRoleGrant" g WHERE g."userId" = NEW."confirmedById" AND g.role = 'EVENT_OPERATIONS' AND g."revokedAt" IS NULL) THEN
+         RAISE EXCEPTION '${FIN_GUARD_PREFIX}: Only someone with the Event Operations role confirms a vendor''s work.';
+       END IF;
        NEW."confirmedAt" := (now() AT TIME ZONE 'UTC');
        RETURN NEW;
      END IF;
@@ -218,8 +276,14 @@ export const FIN_OPS_GUARD_SQL: string[] = [
      END IF;
      IF TG_OP = 'INSERT' THEN
        -- Entered by hand (not the payment gateway): never dated before today, India time.
+       -- Cash counted after closing may take the previous working day (Sunday off).
        IF NEW.method <> 'RAZORPAY' AND NEW."paidAt" IS NOT NULL
-          AND NEW."paidAt" < ((((now() AT TIME ZONE 'Asia/Kolkata')::date)::timestamp AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'UTC') THEN
+          AND NEW."paidAt" < (((
+                (now() AT TIME ZONE 'Asia/Kolkata')::date
+                - CASE WHEN NEW.method <> 'CASH' THEN 0
+                       WHEN extract(dow FROM (now() AT TIME ZONE 'Asia/Kolkata')::date - 1) = 0 THEN 2
+                       ELSE 1 END
+              )::timestamp AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'UTC') THEN
          RAISE EXCEPTION '${FIN_GUARD_PREFIX}: A receipt cannot be back-dated.';
        END IF;
        RETURN NEW;

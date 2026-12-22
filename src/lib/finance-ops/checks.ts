@@ -15,7 +15,8 @@ export interface PaymentFacts {
   isAdvance: boolean;
   /** Set by the system (e.g. BANK_CHANGED). */
   holdReason: string | null;
-  bill: { id: string; vendorId: string; amount: number; status: string; createdById: string | null } | null;
+  /** `netted` = vendor advances already netted against the bill; the payable is amount − netted. */
+  bill: { id: string; vendorId: string; amount: number; status: string; createdById: string | null; netted?: number } | null;
   /** The approved order behind the bill (quotation vendor line or booking-vendor agreed rate). */
   order: { vendorId: string; amount: number } | null;
   work: { confirmedById: string } | null;
@@ -58,6 +59,8 @@ export function paymentChecks(p: PaymentFacts, preparerId: string | null): Check
   if (p.status !== "PENDING") other.push(p.status === "APPROVED" ? "Already approved" : `Status is ${p.status.toLowerCase()}`);
   if (!(p.amount > 0)) proof.push("No amount");
 
+  if (p.vendorId && p.type !== "VENDOR_PAYMENT") proof.push("A payment to a vendor must be a vendor payment, with its order, bill and confirmed work");
+
   if (p.type === "VENDOR_PAYMENT") {
     if (!p.vendorId) proof.push("No vendor");
     if (p.isAdvance) proof.push("An advance has no bill or confirmed work yet");
@@ -70,18 +73,19 @@ export function paymentChecks(p: PaymentFacts, preparerId: string | null): Check
       if (p.order && p.order.vendorId !== p.bill.vendorId) proof.push("The order and the bill are for different vendors");
       if (p.order && p.bill.amount > p.order.amount + TOLERANCE)
         proof.push(`The bill (${rupees(p.bill.amount)}) is more than the order (${rupees(p.order.amount)})`);
-      if (p.amount + p.otherPaidOnBill > p.bill.amount + TOLERANCE)
-        proof.push(`Pays more than the bill: ${rupees(p.amount + p.otherPaidOnBill)} against ${rupees(p.bill.amount)}`);
+      const payable = p.bill.amount - (p.bill.netted ?? 0);
+      if (p.amount + p.otherPaidOnBill > payable + TOLERANCE)
+        proof.push(`Pays more than the bill: ${rupees(p.amount + p.otherPaidOnBill)} against ${rupees(payable)}${p.bill.netted ? " after advances" : ""}`);
       if (!p.work) proof.push("Nobody confirmed the work");
       else {
         if (preparerId && p.work.confirmedById === preparerId) proof.push("The person who confirmed the work also prepared this payment");
         if (p.bill.createdById && p.work.confirmedById === p.bill.createdById) proof.push("The person who confirmed the work also entered the bill");
       }
     }
-    if (p.vendorId) {
-      if (p.bank.pendingChange && !p.holdReason) other.push(HOLD_TEXT.BANK_CHANGED);
-      else if (!p.bank.activeId && !p.bank.pendingChange) other.push("No approved bank account for this vendor");
-    }
+  }
+  if (p.vendorId) {
+    if (p.bank.pendingChange && !p.holdReason) other.push(HOLD_TEXT.BANK_CHANGED);
+    else if (!p.bank.activeId && !p.bank.pendingChange) other.push("No approved bank account for this vendor");
   }
 
   const reasons = [...new Set([...other, ...proof])];
@@ -110,6 +114,24 @@ export function approvalRefusal(
 /** IST calendar day key (YYYY-MM-DD) for an instant. */
 export function istDay(d: Date): string {
   return new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+}
+
+/** The working day before today (IST), Sunday off (spec §5 working hours). */
+export function previousWorkingDay(now: Date): string {
+  const d = new Date(`${istDay(now)}T00:00:00Z`);
+  do d.setUTCDate(d.getUTCDate() - 1);
+  while (d.getUTCDay() === 0);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * May a hand-entered receipt carry this "date paid" (IST key) while Finance
+ * controls are on? Today always; cash counted after closing may take the
+ * previous working day (owner, 22 Dec 2026; DECISIONS F5).
+ */
+export function receiptDateAllowed(dayKey: string, method: string, now: Date): boolean {
+  if (dayKey === istDay(now)) return true;
+  return method === "CASH" && dayKey === previousWorkingDay(now);
 }
 
 /** The next Monday or Thursday (IST), today included. Runs are on those days (spec §7). */
