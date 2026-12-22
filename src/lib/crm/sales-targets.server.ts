@@ -1,5 +1,5 @@
 import "server-only";
-import { advancesBetween, type Advance } from "@/lib/crm/advances.server";
+import { advancesBetween, closedLeads, type Advance } from "@/lib/crm/advances.server";
 import { istDayOfMonth, istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { managesLeads } from "@/lib/crm/lead-filters";
 import { NO_OWNER } from "@/lib/crm/lead-queue-params";
@@ -26,15 +26,21 @@ export async function targetsInForce(userId: string | null, now: Date) {
   return latest.filter((t) => (t.year === year && t.month === month) || here.has(t.userId));
 }
 
+/** When a booking closed: its lead's first-ever payment (an invoice without a lead: its own). */
+const closedAt = (a: Advance) => (a.leadId ? (a.leadFirstPaidAt ?? a.at) : a.at);
+
 /**
- * Bookings whose advance came in this month (India time) and their value, per
- * salesperson, against their target. `userId` null = everyone. An amount a
- * manager typed stands for everything up to then; later advances add to it.
+ * Bookings closed this month (India time) and their value, per salesperson,
+ * against their target: each lead once, in the month of its first-ever payment,
+ * the same as the dashboard's "Sold this month" (closedLeads). `userId` null =
+ * everyone. An amount a manager typed stands for everything up to then; later
+ * closes add to it. `known` = advancesBetween for this month.
  */
 export async function monthAgainstTarget(userId: string | null, now: Date, known?: Advance[]): Promise<Map<string, TeamTarget>> {
   const { year, month } = istMonthOf(now);
   const { start, end } = istMonthWindow(year, month);
-  const [targets, all] = await Promise.all([targetsInForce(userId, now), known ?? advancesBetween(start, end)]);
+  const [targets, fetched] = await Promise.all([targetsInForce(userId, now), known ?? advancesBetween(start, end)]);
+  const all = closedLeads(fetched, start, end);
   const advances = userId ? all.filter((a) => a.ownerId === userId) : all;
   const out = new Map<string, TeamTarget>();
   const of = (id: string) => {
@@ -56,7 +62,7 @@ export async function monthAgainstTarget(userId: string | null, now: Date, known
     row.targetValue = Number(t.bookingValue);
     if (entered !== null) {
       const since = t.achievedAt;
-      row.value = entered + (since ? advances.filter((a) => a.ownerId === t.userId && a.at > since).reduce((n, a) => n + a.value, 0) : 0);
+      row.value = entered + (since ? advances.filter((a) => a.ownerId === t.userId && closedAt(a) > since).reduce((n, a) => n + a.value, 0) : 0);
       row.enteredAt = since;
     }
   }
@@ -111,6 +117,8 @@ export async function loadTargetBoard(viewer: { id: string; role: string }, now:
   const { start, end } = istMonthWindow(year, month);
   const advances = await advancesBetween(start, end);
   const months = await monthAgainstTarget(team ? null : viewer.id, now, advances);
+  // Counted the same way as the figures above: each lead once.
+  const closed = closedLeads(advances, start, end);
   const whole = team ? sumMonth(months.values()) : (months.get(viewer.id) ?? null);
   const plan = targetPlan(whole, day, days);
   if (!whole || !plan) return null;
@@ -136,7 +144,7 @@ export async function loadTargetBoard(viewer: { id: string; role: string }, now:
     plan,
     team,
     head: head && { name: head.name, isViewer: head.id === viewer.id },
-    bookings: bookingsToGo(plan, { count: advances.length, value: advances.reduce((n, a) => n + a.value, 0) }),
+    bookings: bookingsToGo(plan, { count: closed.length, value: closed.reduce((n, a) => n + a.value, 0) }),
     people: rows
       .map((r) => ({ ...r, name: nameOf(r.id) }))
       .sort((a, b) => b.plan.behind / b.plan.target - a.plan.behind / a.plan.target || b.plan.toGo - a.plan.toGo || a.name.localeCompare(b.name)),
