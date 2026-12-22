@@ -3,13 +3,17 @@ import { beforeEach, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({ salesTarget: { findMany: vi.fn() }, user: { findMany: vi.fn(), findUnique: vi.fn() }, leadRules: { findUnique: vi.fn() } }));
 const advancesBetween = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
-vi.mock("@/lib/crm/advances.server", () => ({ advancesBetween }));
+// closedLeads is the real one: the target counts each lead once, like "Sold this month".
+vi.mock("@/lib/crm/advances.server", async (actual) => ({ ...(await actual<typeof import("@/lib/crm/advances.server")>()), advancesBetween }));
 import { loadSalesHead, loadTargetBoard, monthAgainstTarget } from "./sales-targets.server";
 
 const now = new Date("2026-12-19T06:00:00Z");
 /** `n` bookings worth `v` together, their advances in on 10 December. */
+let seq = 0;
 const won = (ownerId: string | null, n: number, v: number, at = new Date("2026-12-10T06:00:00Z")) =>
-  Array.from({ length: n }, (_, i) => ({ invoiceId: `${ownerId}${i}`, leadId: null, ownerId, value: v / n, at }));
+  Array.from({ length: n }, () => ({ invoiceId: `inv${(seq += 1)}`, leadId: null, ownerId, value: v / n, at, leadFirstPaidAt: null }));
+/** One invoice of a lead, paid on `at`; the lead first paid on `first`. */
+const inv = (invoiceId: string, leadId: string, ownerId: string, value: number, at: Date, first: Date = at) => ({ invoiceId, leadId, ownerId, value, at, leadFirstPaidAt: first });
 const target = (userId: string, month: number, over = {}) => ({ userId, year: 2026, month, bookings: 0, bookingValue: 1_500_000, achieved: null, achievedAt: null, ...over });
 
 beforeEach(() => {
@@ -90,4 +94,40 @@ it("a Head of Sales with a target of their own leads with the team's, and their 
   const b = (await loadTargetBoard({ id: "a", role: "SALES_HEAD" }, now))!;
   expect(b).toMatchObject({ head: { name: "N", isViewer: false }, plan: { target: 3_000_000 } });
   expect(b.people.map((p) => p.name)).toEqual(["N (own bookings)", "A"]);
+});
+
+it("a lead re-quoted onto a second invoice counts once; a lead that first paid last month does not count", async () => {
+  db.salesTarget.findMany.mockResolvedValue([target("a", 12)]);
+  const d5 = new Date("2026-12-05T06:00:00Z");
+  const d12 = new Date("2026-12-12T06:00:00Z");
+  advancesBetween.mockResolvedValue([
+    inv("i1", "L1", "a", 300_000, d5),
+    inv("i2", "L1", "a", 320_000, d12, d5),
+    inv("i3", "L2", "a", 500_000, d12, new Date("2026-11-20T06:00:00Z")),
+    inv("i4", "L3", "a", 100_000, d12),
+  ]);
+  expect((await monthAgainstTarget(null, now)).get("a")).toMatchObject({ bookings: 2, value: 400_000 });
+});
+
+it("with a typed amount, only leads first paid after it are added, each once", async () => {
+  const typedOn = new Date("2026-12-10T06:00:00Z");
+  db.salesTarget.findMany.mockResolvedValue([target("a", 12, { achieved: 900_000, achievedAt: typedOn })]);
+  const before = new Date("2026-12-05T06:00:00Z");
+  const after = new Date("2026-12-15T06:00:00Z");
+  advancesBetween.mockResolvedValue([
+    // First paid before the typed amount: already in it, even if re-invoiced later.
+    inv("i1", "L1", "a", 300_000, after, before),
+    inv("i2", "L2", "a", 200_000, after),
+    inv("i3", "L2", "a", 250_000, new Date("2026-12-16T06:00:00Z"), after),
+  ]);
+  expect((await monthAgainstTarget(null, now)).get("a")).toMatchObject({ value: 1_100_000, enteredAt: typedOn });
+});
+
+it("the board's bookings to go count each lead once", async () => {
+  db.salesTarget.findMany.mockResolvedValue([target("a", 12)]);
+  const d5 = new Date("2026-12-05T06:00:00Z");
+  const d12 = new Date("2026-12-12T06:00:00Z");
+  advancesBetween.mockResolvedValue(["L1", "L2", "L3", "L4", "L5"].flatMap((l) => [inv(`${l}a`, l, "a", 100_000, d5), inv(`${l}b`, l, "a", 100_000, d12, d5)]));
+  const b = (await loadTargetBoard({ id: "a", role: "SALES_EXEC" }, now))!;
+  expect(b).toMatchObject({ plan: { achieved: 500_000, toGo: 1_000_000 }, bookings: { count: 10, each: 100_000 } });
 });

@@ -89,7 +89,7 @@ function MonthCell({ month, wide }: { month: TeamTarget | null; wide?: boolean }
         {month.targetValue > 0 && <span className="font-normal text-muted-foreground"> of {compactINR(month.targetValue)}</span>}
       </span>
       {pct !== null && <Progress value={pct} className={cn("h-1.5", wide ? "w-28" : "my-0.5 w-24")} aria-label={`${pct}% of target`} />}
-      <span className="whitespace-nowrap text-meta tabular-nums text-muted-foreground">{typed ? `Entered ${dayLabel(month.enteredAt!)} + new advances` : byHand ? "Some entered by hand" : count}</span>
+      <span className="whitespace-nowrap text-meta tabular-nums text-muted-foreground">{typed ? `Entered ${dayLabel(month.enteredAt!)} + new bookings` : byHand ? "Some entered by hand" : count}</span>
     </span>
   );
 }
@@ -184,7 +184,7 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
         ))}
         <button
           type="button"
-          title="Everyone's bookings this month against the targets. Opens the leads whose advance came in this month"
+          title="Everyone's bookings this month against the targets, each lead once by its first advance. Opens those leads"
           onClick={() => openMonth()}
           className="order-first flex min-w-32 flex-1 flex-col rounded-lg md:order-none px-2 py-1 text-left transition-colors hover:bg-muted/60"
         >
@@ -274,7 +274,7 @@ function TeamRowView({ name, note, row, person, onOpen, onMonth }: { name: strin
       })}
       {person && (
         <td className="px-1 py-0.5">
-          <button type="button" aria-label={`${name}, advances received this month`} onClick={onMonth} className="rounded-md px-2 py-1 text-left hover:bg-muted">
+          <button type="button" aria-label={`${name}, sold this month`} onClick={onMonth} className="rounded-md px-2 py-1 text-left hover:bg-muted">
             <MonthCell month={row.month} />
           </button>
         </td>

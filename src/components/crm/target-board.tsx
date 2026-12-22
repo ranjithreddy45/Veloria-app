@@ -12,9 +12,9 @@ const amount = (p: TargetPlan, n: number) => (p.unit === "value" ? compactINR(Ma
 const exact = (p: TargetPlan, n: number) => (p.unit === "value" ? formatINR(Math.round(n)) : `${Math.ceil(n)} bookings`);
 
 // Each figure opens the leads behind it (owner, 22 Dec 2026): "Achieved" the
-// bookings whose advance came in this month (the leads list's "Advance
-// received this month", the same advances this board adds up), "Still to do"
-// the open leads still to work.
+// leads sold this month, each once by its first-ever payment (the leads list's
+// "Sold this month", the same leads this board adds up), "Still to do" the open
+// leads still to work.
 const OPEN = "NEW,NOT_CONNECTED,CONTACT_NOT_CONNECTED,CONTACTED,QUALIFIED,PROPOSAL_SENT,NEGOTIATION";
 /** `who` = a person's id, "team" for everyone, "mine" for the viewer's own. */
 const achievedHref = (who: string) =>
@@ -88,9 +88,9 @@ export function TargetBoard({ board }: { board: Board }) {
       )}
 
       <p className="mt-3 text-detail text-muted-foreground">
-        A booking counts once its advance is received.{" "}
+        A booking counts once, in the month its lead first pays an advance.{" "}
         {board.others > 0 && `${compactINR(Math.round(board.others))} of the total came from bookings of people without a target. `}
-        {board.typed && "Some amounts start from a figure entered by hand; every advance received after that is added. "}
+        {board.typed && "Some amounts start from a figure entered by hand; every booking closed after that is added. "}
         {team && (
           <Link href="/leads?scope=all&by=person" className="font-medium text-primary hover:underline">
             Change targets on the Leads page

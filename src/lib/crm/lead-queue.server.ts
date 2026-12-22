@@ -10,7 +10,7 @@ import { shortHallName } from "@/lib/crm/lead-hall";
 import { loadLeadRules } from "@/lib/crm/lead-rules.server";
 import type { LeadRuleSet } from "@/lib/crm/lead-rules";
 import { OWN_SHOW_AROUND } from "@/lib/crm/visit-task";
-import { advancesBetween } from "@/lib/crm/advances.server";
+import { advancesBetween, closedLeads } from "@/lib/crm/advances.server";
 import { istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { loadSalesHead, monthAgainstTarget } from "@/lib/crm/sales-targets.server";
 import { groupLeads, NO_MONTH, sumMonth, teamNumbers, type TeamNumbers, type TeamRow, type TeamTarget } from "@/lib/crm/lead-team";
@@ -201,7 +201,8 @@ async function placedLeads(where: Prisma.LeadWhereInput, now: Date, rules?: Lead
     rules ?? loadLeadRules(),
     advancesBetween(start, end),
   ]);
-  const advanced = new Set(advances.map((a) => a.leadId));
+  // The leads the target's "Achieved" counts: each once, in the month of its first-ever payment.
+  const advanced = new Set(closedLeads(advances, start, end).flatMap((a) => (a.leadId ? [a.leadId] : [])));
   const open = leads.filter((l) => !CLOSED.has(l.status));
   // The property is only worth looking up when some property has its own number.
   const [contacted, venues] = await Promise.all([

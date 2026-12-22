@@ -39,7 +39,7 @@ function Race({ game }: { game: Game }) {
       <ol className="mt-3 space-y-1">
         {game.racers.map((r) => (
           <li key={r.id}>
-          {/* The bookings behind this person's figure: advance received this month. */}
+          {/* The bookings behind this person's figure: leads sold this month, each once. */}
           <Link
             href={`/leads?scope=all&show=advance&owner=${encodeURIComponent(r.id)}`}
             className={cn("flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-muted/50", r.id === game.viewerId && "bg-primary/6")}
@@ -72,7 +72,7 @@ function Race({ game }: { game: Game }) {
       <p className="mt-3 border-t border-border pt-3 text-detail text-muted-foreground">
         Ranked by share of each person&apos;s own target. Whole team:{" "}
         <Link href="/leads?scope=all&show=advance" className="font-semibold text-foreground hover:underline">{formatINR(Math.round(game.team.achieved))}</Link> of {formatINR(game.team.target)}.
-        A booking counts once its advance is received.
+        A booking counts once, in the month its lead first pays an advance.
       </p>
     </section>
   );
