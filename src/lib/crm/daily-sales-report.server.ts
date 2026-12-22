@@ -16,6 +16,7 @@ import { NO_OWNER } from "@/lib/crm/lead-queue-params";
 import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
 import { groupCollections, summarizeCollections } from "@/lib/finance/collections";
 import { loadPaymentSteps } from "@/lib/finance/collections.server";
+import { fixListMode, fixListWeekOld } from "@/lib/fix-list/run.server";
 import {
   REPORT_HOUR_IST,
   REPORT_LAST_HOUR_IST,
@@ -26,6 +27,7 @@ import {
   reportWhatsAppParams,
   type DailySalesReport,
   type ReportCollections,
+  type ReportFixListPerson,
   type ReportPerson,
   type ReportTeam,
   type ReportToday,
@@ -46,6 +48,9 @@ import {
 // sends; every address and phone is claimed once per day (CronLaneLease,
 // insert-if-absent), so a doubled run never sends twice. A send that fails
 // gives its claim back and is tried again on the next run, until 9 PM.
+// While the CRM fix list is on (FIX_LIST_MODE=on), the full copy also lists
+// who has fix-list items reminded every morning for 7+ days and still not
+// fixed (counted from the first reminder); a salesperson's copy does not.
 // Reads only: nothing in the CRM is changed.
 // ============================================================
 
@@ -174,6 +179,10 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     return undefined;
   });
 
+  // Fix-list items not fixed for a week (only while the fix list is on). A
+  // failure here must not stop the report either: it goes without the section.
+  const fixList = await fixListFor(now);
+
   const fmtDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
   const fmtMonth = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", month: "long" });
   return {
@@ -196,7 +205,19 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     teams,
     venues,
     ...(collections ? { collections } : {}),
+    ...(fixList ? { fixList } : {}),
   };
+}
+
+/** "Not fixed for a week": undefined while the fix list is not on, or when it could not be read. */
+async function fixListFor(now: Date): Promise<ReportFixListPerson[] | undefined> {
+  if (fixListMode() !== "on") return undefined;
+  try {
+    return (await fixListWeekOld(now)).map((p) => ({ name: p.name, count: p.count, oldestDays: p.oldestDays }));
+  } catch (e) {
+    console.error("[DAILY_SALES_REPORT] fix list could not be loaded; sending without it", e);
+    return undefined;
+  }
 }
 
 /**

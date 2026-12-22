@@ -37,6 +37,7 @@ const INTERNAL_ROUTES = [
   "/admin", // staff-only admin surfaces (e.g. /admin/draw). Public draw is /draw.
   "/chat", // internal team chat — any logged-in staff (no per-route permission)
   "/my-work",
+  "/fix-list", // CRM fix list — any staff; the page decides what each person sees
   "/recruitment",
   "/hr-ops", // HR accountability — access decided per record by HR-ops role grants
   "/concierge", // team inbox for customer-app conversations

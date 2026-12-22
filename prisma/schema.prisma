@@ -12297,3 +12297,38 @@ model HrSavedView {
 
   @@index([userId, page])
 }
+
+/// Fix list (docs/fix-list/SPEC.md): one row per problem a check found
+/// (invoice marked Paid but not covered, paid lead not Won, …). The CRM reminds
+/// the owner daily until the data is fixed; the row then gets resolvedAt.
+/// Additive table — nothing else references it.
+model FixListItem {
+  id              String    @id @default(cuid())
+  checkKey        String
+  recordType      String
+  recordId        String
+  ownerUserId     String
+  label           String
+  href            String
+  /// When the problem began (the check's `since`, else first seen). Drives escalation.
+  since           DateTime
+  firstSeenAt     DateTime  @default(now())
+  lastSeenAt      DateTime  @default(now())
+  /// Set when a run no longer finds the problem; cleared if it comes back.
+  resolvedAt      DateTime?
+  /// "This is correct" — reminders stop; reason is required and visible to managers.
+  dismissedAt     DateTime?
+  dismissedById   String?
+  dismissReason   String?   @db.Text
+  /// IST day (YYYY-MM-DD) of the last digest that listed it.
+  lastNotifiedDay String?
+  /// First time a delivered digest (mode "on") listed it for the CURRENT owner.
+  /// Escalation counts from here. Reset to null when the owner changes.
+  firstNotifiedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([checkKey, recordId])
+  @@index([ownerUserId, resolvedAt])
+  @@index([resolvedAt, dismissedAt])
+}

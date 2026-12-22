@@ -27,6 +27,17 @@ export const sidebarNavigation: NavItem[] = [
     icon: "ClipboardList",
     permissions: ["dashboard:read"],
   },
+  // Fix list (22 Dec 2026, docs/fix-list/SPEC.md): every staff member's CRM
+  // records that need correcting. Empty permissions = shown to everyone; the
+  // page decides what each person sees (src/lib/fix-list/access.ts). While
+  // FIX_LIST_MODE is not "on" the dashboard layout sets hideFixList for
+  // anyone but admins / management (applyHrOpsMenu drops this entry).
+  {
+    title: "Fix list",
+    href: "/fix-list",
+    icon: "ListChecks",
+    permissions: [],
+  },
   {
     title: "Team Chat",
     href: "/chat",
@@ -1176,7 +1187,15 @@ export interface HrOpsMenu {
   isAdmin: boolean;
   /** The viewer's HR-ops roles, any scope (for showing entries only). */
   roles: string[];
+  /**
+   * Drop the "Fix list" entry: set on the server (fixListHiddenInMenu) while
+   * FIX_LIST_MODE is not "on" for anyone but admins / management.
+   */
+  hideFixList?: boolean;
 }
+
+/** The fix list's sidebar entry (hidden by `HrOpsMenu.hideFixList`). */
+export const FIX_LIST_HREF = "/fix-list";
 
 /** The release-1 group the short menu replaces, and the My HR rows it folds in. */
 const HR_OPS_GROUP_HREF = "/hr-ops/tasks";
@@ -1208,8 +1227,9 @@ export function hrShortMenu(m: HrOpsMenu): NavItem {
  * hiring rows fold into its Hiring entry.
  */
 export function applyHrOpsMenu(items: NavItem[], m: HrOpsMenu | null | undefined): NavItem[] {
-  if (!m?.simpleHome) return items;
-  return items.map((item) => {
+  const base = m?.hideFixList ? items.filter((item) => item.href !== FIX_LIST_HREF) : items;
+  if (!m?.simpleHome) return base;
+  return base.map((item) => {
     if (item.href === HR_OPS_GROUP_HREF && item.children) return hrShortMenu(m);
     if (item.children?.some((c) => FOLDED_INTO_HIRING.has(c.href))) {
       return { ...item, children: item.children.filter((c) => !FOLDED_INTO_HIRING.has(c.href)) };
