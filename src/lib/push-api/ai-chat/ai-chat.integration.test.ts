@@ -4,7 +4,7 @@
 // building are stubbed. Runs ONLY against a database named *_test.
 // ============================================================
 
-import { afterAll, beforeAll, beforeEach, describe as vitestDescribe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe as vitestDescribe, expect, it, vi } from "vitest";
 
 const out = vi.hoisted(() => ({ wa: vi.fn(), bell: vi.fn(), email: vi.fn() }));
 vi.mock("@/../auth", () => ({ auth: async () => null }));
@@ -50,10 +50,10 @@ const leadsOf = (n: number) =>
   prisma.lead.findMany({ where: { contact: { phone: `+${phone(n)}` } }, orderBy: { createdAt: "asc" } });
 const waitsOf = (leadId: string) => prisma.chatHandover.findMany({ where: { leadId } });
 const until = async (ok: () => Promise<boolean>) => {
-  for (let i = 0; i < 100 && !(await ok()); i++) await new Promise((r) => setTimeout(r, 50));
+  for (let i = 0; i < 300 && !(await ok()); i++) await new Promise((r) => setTimeout(r, 50));
 };
 
-describe("AI chat push", () => {
+describe("AI chat push", { timeout: 20_000 }, () => {
   beforeAll(async () => {
     const mk = (name: string) =>
       prisma.user.create({ data: { name, email: `${name.toLowerCase()}-${U}@example.test`, role: "SALES_HEAD", isActive: true, phone: "9000000001" } });
@@ -147,16 +147,19 @@ describe("AI chat push", () => {
 
   describe("customer is waiting", () => {
     async function waiting(n: number) {
-      await push({ phone: phone(n), name: "Meera", needs_person: "yes", reason: "Wants a discount" });
+      // The lead first, its owner settled by hand (routing depends on the test
+      // database's rules), and only then the request: one alert, nothing racing it.
+      await push({ phone: phone(n), name: "Meera", needs_person: "no" });
       const [lead] = await leadsOf(n);
-      // Settle the owner by hand: routing depends on the test database's rules.
-      await prisma.chatHandover.deleteMany({ where: { leadId: lead!.id } });
+      await until(async () => !!(await prisma.leadFirstResponse.findUnique({ where: { leadId: lead!.id } })));
       await prisma.lead.update({ where: { id: lead!.id }, data: { assignedToId: ids.owner } });
       vi.clearAllMocks();
       await push({ phone: phone(n), needs_person: "yes", reason: "Wants a discount" });
-      await until(async () => !!(await waitsOf(lead!.id))[0]?.alertedAt && out.wa.mock.calls.length > 0);
+      await until(async () => template().length > 0 && !!(await waitsOf(lead!.id))[0]?.alertedAt);
       return lead!;
     }
+    // A wait left open by one test must not be swept up by the next.
+    afterEach(() => prisma.chatHandover.updateMany({ where: { answeredAt: null }, data: { answeredAt: new Date() } }));
     const template = () => out.wa.mock.calls.map(([a]) => a).filter((a) => a.template === "customer_waiting");
 
     it("tells the owner once, however often they ask", async () => {
@@ -198,7 +201,6 @@ describe("AI chat push", () => {
       await prisma.chatHandover.updateMany({ where: { leadId: lead.id }, data: { alertedAt: null, alertedToId: null } });
       out.bell.mockRejectedValueOnce(new Error("down"));
       out.wa.mockResolvedValueOnce({ success: false, error: "down" });
-      await prisma.chatHandover.updateMany({ where: { leadId: { not: lead.id }, answeredAt: null }, data: { answeredAt: new Date() } });
       await sweepWaitingCustomers();
       expect((await waitsOf(lead.id))[0]!.alertedAt).toBeNull();
       await sweepWaitingCustomers();
