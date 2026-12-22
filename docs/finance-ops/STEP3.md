@@ -140,6 +140,6 @@ No step-2 lock behaviour changed.
 - The cash limit is checked by the app only. Two cash receipts recorded at the same moment could pass together.
 - The existing bank import treats two identical lines in one file (same day, description, amount and reference) as one. This was already the case before step 3.
 - The bank balance for screen 3 is the running balance on the latest line (step 2's `latestBankBalance`). Lines from one file share a date and an insert time, so with several lines on the last day the pick among them is not guaranteed to be the last line of the file. Step 4 should read it per account, by file order.
-- Integration suites that count CEO or Management holders fail on a test database left with grants from earlier runs; on a fresh `_test` database all 30 files pass. The step-3 suite removes its own grants afterwards.
+- Integration suites that count CEO or Management holders fail on a test database left with grants from earlier runs; on a fresh `_test` database all 30 files pass (several HR-ops suites leave active grants, so a second run on the same database fails). The step-3 suite revokes its own grants afterwards.
 - Property leads seeing money due on their own events, the five numbers, "My numbers" and the forecast warning are step 4.
 - The two pages were type-checked and covered by tests, not looked at in a browser.

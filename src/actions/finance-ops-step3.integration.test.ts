@@ -99,7 +99,7 @@ afterAll(async () => {
   if (!IS_TEST_DB) return;
   await prisma.hrOpsFlag.update({ where: { key: "finance_ops" }, data: { enabled: false } });
   // Leave no extra CEO or Finance behind: other suites count who holds those roles.
-  await prisma.hrOpsRoleGrant.deleteMany({ where: { userId: { in: [ids.md, ids.fin] } } });
+  await prisma.hrOpsRoleGrant.updateMany({ where: { userId: { in: [ids.md, ids.fin] }, revokedAt: null }, data: { revokedAt: new Date() } });
   await prisma.$disconnect();
 });
 
