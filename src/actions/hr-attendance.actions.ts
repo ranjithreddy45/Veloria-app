@@ -19,6 +19,14 @@ import {
 } from "@/lib/hr/regularization";
 import { sendEmail } from "@/lib/email";
 import { emailPrefEnabled, ATTENDANCE_PUNCH_PREF } from "@/lib/notification-pref";
+import {
+  isPunchPhoto, photoHash, signPunchToken, verifyPunchToken, decideGuardedPunch,
+  mayDecideAttendance, overCorrectionLimit, monthWindow, MIN_AWAY_REASON,
+} from "@/lib/hr/attendance-guard";
+import {
+  punchGuardFor, attendanceGuardOn, isManagementUser, isAttendanceApproverUser,
+  correctionsPerMonth, punchSecret,
+} from "@/lib/hr/server/attendance-guard";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -293,10 +301,93 @@ async function evaluateGeo({ lat, lng, accuracyM, visitType, ip }: GeoInput, ass
   return { ...none, verified: false, flagged: true, flagReason: "Location outside every site radius" };
 }
 
+// ============================================================
+// Photo + location punch (attendance_guard switch). A live photo and an
+// on-site location are required; away from the office needs a reason and a
+// manager's approval. The server's clock is the punch time.
+// ============================================================
+
+/** Opens a punch: says whether photo + location is required and hands the
+ *  camera a short-lived token carrying the server's time for the photo stamp. */
+export async function startPunch(): Promise<Result<{ guard: boolean; token: string | null; serverNowMs: number; name: string; minAwayReason: number }>> {
+  const u = await requireUser();
+  if (!u?.id) return { success: false, error: "Not signed in." };
+  const emp = await myEmployee(u.id);
+  if (!emp) return { success: false, error: "Your account isn't linked to an employee record yet." };
+  const guard = await punchGuardFor(emp.id);
+  const now = Date.now();
+  return {
+    success: true,
+    data: {
+      guard, serverNowMs: now, minAwayReason: MIN_AWAY_REASON,
+      token: guard ? signPunchToken(punchSecret(), u.id, now) : null,
+      name: `${emp.firstName} ${emp.lastName}`.trim(),
+    },
+  };
+}
+
+type GuardInput = { lat?: number; lng?: number; accuracyM?: number; selfieUrl?: string; token?: string; deviceId?: string; awayReason?: string };
+type GuardOk = {
+  photo: string; hash: string; deviceId: string | null;
+  verdict: GeoVerdict; away: { awayReason: string; flagReason: string } | null;
+  extraFlags: string[];
+};
+type GuardErr = { success: false; error: string; code?: string; why?: string };
+
+const cleanDeviceId = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9-]{8,64}$/.test(v) ? v : null);
+
+async function guardedPunchChecks(
+  kind: "IN" | "OUT", userId: string, emp: { id: string; siteIds: string[]; attendanceAllSites: boolean; siteId: string | null },
+  date: Date, input: GuardInput, ip: string | null, alreadyAway: boolean,
+): Promise<GuardOk | GuardErr> {
+  const t = verifyPunchToken(punchSecret(), userId, input.token, Date.now());
+  if (!t.ok) return { success: false, error: t.error, code: "STALE" };
+  const hasPhoto = isPunchPhoto(input.selfieUrl);
+  const verdict = await evaluateGeo(
+    { lat: input.lat, lng: input.lng, accuracyM: input.accuracyM, visitType: "OFFICE", ip },
+    { siteIds: emp.siteIds, attendanceAllSites: emp.attendanceAllSites, siteId: emp.siteId },
+  );
+  const d = decideGuardedPunch({
+    hasPhoto, kind,
+    geo: { hasCoords: isValidCoord(input.lat, input.lng), verified: verdict.verified, reason: verdict.flagReason, siteName: verdict.matchedSite?.name ?? null },
+    // Checked in away with a reason already: the check-out reuses it.
+    awayReason: input.awayReason ?? (alreadyAway ? "Same as the check-in reason" : null),
+  });
+  if (!d.ok) return { success: false, error: d.error, code: d.code, why: d.why };
+
+  const photo = input.selfieUrl as string;
+  const hash = photoHash(photo);
+  const since = new Date(date.getTime() - 120 * 86_400_000);
+  const reused = await prisma.attendanceRecord.findFirst({
+    where: { date: { gte: since }, OR: [{ checkInPhotoHash: hash }, { checkOutPhotoHash: hash }] },
+    select: { id: true },
+  });
+  if (reused) return { success: false, error: "This photo was already used for a punch. Take a new one.", code: "PHOTO_REUSED" };
+
+  const deviceId = cleanDeviceId(input.deviceId);
+  const extraFlags: string[] = [];
+  if (deviceId) {
+    const others = await prisma.attendanceRecord.findMany({
+      where: {
+        date, employeeId: { not: emp.id },
+        OR: [{ checkInDeviceId: deviceId }, { checkOutDeviceId: deviceId }],
+      },
+      select: { employee: { select: { firstName: true, lastName: true } } },
+      take: 3,
+    });
+    if (others.length) {
+      const names = others.map((o) => `${o.employee.firstName} ${o.employee.lastName}`.trim()).join(", ");
+      extraFlags.push(`${kind === "IN" ? "" : "Check-out: "}same phone or computer also punched for ${names} today`);
+    }
+  }
+  return { photo, hash, deviceId, verdict, away: d.mode === "AWAY" ? { awayReason: d.awayReason, flagReason: d.flagReason } : null, extraFlags };
+}
+
 export async function checkIn(input: {
   lat?: number; lng?: number; accuracyM?: number; selfieUrl?: string;
   visitType?: "OFFICE" | "FIELD" | "CLIENT";
-}): Promise<Result<{ status: string; siteName: string | null; visitType: string; locationVerified: boolean | null; flagged: boolean }>> {
+  token?: string; deviceId?: string; awayReason?: string;
+}): Promise<Result<{ status: string; siteName: string | null; visitType: string; locationVerified: boolean | null; flagged: boolean; awayPending?: boolean }> | GuardErr> {
   const u = await requireUser();
   if (!u?.id) return { success: false, error: "Not signed in." };
   const emp = await myEmployee(u.id);
@@ -323,6 +414,41 @@ export async function checkIn(input: {
   // Resolve client IP.
   const h = await headers();
   const ip = clientIpFromHeaders(h.get("x-forwarded-for"), h.get("x-real-ip"));
+
+  if (await punchGuardFor(emp.id)) {
+    const g = await guardedPunchChecks("IN", u.id, emp, date, input, ip, false);
+    if ("success" in g) return g;
+    const reasons = [g.away?.flagReason, ...g.extraFlags].filter(Boolean) as string[];
+    const flagged = reasons.length > 0;
+    const now = new Date();
+    const lat = input.lat!, lng = input.lng!;
+    const accuracyM = Number.isFinite(input.accuracyM as number) ? (input.accuracyM as number) : null;
+    const data = {
+      checkInAt: now, checkInLat: lat, checkInLng: lng, checkInIp: ip, checkInAccuracyM: accuracyM,
+      siteId: g.verdict.matchedSite?.id ?? null, status: "PRESENT" as const,
+      visitType: g.away ? "FIELD" : "OFFICE", locationVerified: g.away ? false : true,
+      flagged, flagReason: flagged ? reasons.join(" · ") : null,
+      selfieUrl: g.photo, checkInPhotoHash: g.hash, checkInDeviceId: g.deviceId,
+      awayReason: g.away?.awayReason ?? null, awayStatus: g.away ? "PENDING" : null,
+    };
+    const rec = await prisma.attendanceRecord.upsert({
+      where: { employeeId_date: { employeeId: emp.id, date } },
+      create: { employeeId: emp.id, date, source: "WEB", ...data },
+      update: data,
+    });
+    await prisma.activityLog.create({
+      data: { action: "ATTENDANCE_CHECK_IN", entityType: "ATTENDANCE", entityId: rec.id, userId: u.id, changes: { guarded: true, away: !!g.away, flagged, deviceId: g.deviceId } },
+    });
+    void notifyPunch({
+      employeeName: `${emp.firstName} ${emp.lastName}`.trim(), reportingManagerId: emp.reportingManagerId,
+      visitType: g.away ? "FIELD" : "OFFICE", locationVerified: !g.away, flagged, flagReason: data.flagReason,
+      siteName: g.verdict.matchedSite?.name ?? null, at: now,
+    });
+    revalidatePath("/people/attendance");
+    revalidatePath("/me/attendance");
+    revalidatePath("/people/attendance/flagged");
+    return { success: true, data: { status: "PRESENT", siteName: g.verdict.matchedSite?.name ?? null, visitType: data.visitType, locationVerified: data.locationVerified, flagged, awayPending: !!g.away } };
+  }
 
   const verdict = await evaluateGeo({ lat: input.lat, lng: input.lng, accuracyM: input.accuracyM, visitType, ip }, { siteIds: emp.siteIds, attendanceAllSites: emp.attendanceAllSites, siteId: emp.siteId });
   const { matchedSite, verified: locationVerified, flagged, flagReason } = verdict;
@@ -370,7 +496,8 @@ export async function checkIn(input: {
 
 export async function checkOut(input: {
   lat?: number; lng?: number; accuracyM?: number; selfieUrl?: string;
-} = {}): Promise<Result<{ workedMinutes: number; status: string; locationVerified: boolean | null; flagged: boolean }>> {
+  token?: string; deviceId?: string; awayReason?: string;
+} = {}): Promise<Result<{ workedMinutes: number; status: string; locationVerified: boolean | null; flagged: boolean; awayPending?: boolean }> | GuardErr> {
   const u = await requireUser();
   if (!u?.id) return { success: false, error: "Not signed in." };
   const emp = await myEmployee(u.id);
@@ -383,6 +510,42 @@ export async function checkOut(input: {
 
   const h = await headers();
   const ip = clientIpFromHeaders(h.get("x-forwarded-for"), h.get("x-real-ip"));
+
+  if (await punchGuardFor(emp.id)) {
+    const g = await guardedPunchChecks("OUT", u.id, emp, date, input, ip, !!rec.awayReason);
+    if ("success" in g) return g;
+    const now = new Date();
+    const workedMinutes = Math.max(0, Math.round((now.getTime() - rec.checkInAt.getTime()) / 60000));
+    let status = rec.status;
+    if (rec.status !== "WFH" && workedMinutes < HALF_DAY_MINUTES) status = "HALF_DAY";
+    const newReasons = [g.away && !rec.awayReason ? g.away.flagReason : g.away ? "Check-out: away from office" : null, ...g.extraFlags].filter(Boolean) as string[];
+    // A flag raised at check-in survives; a new one is added to it.
+    const flagged = rec.flagged || newReasons.length > 0;
+    const flagReason = [rec.flagged ? rec.flagReason : null, ...newReasons].filter(Boolean).join(" · ") || null;
+    // Away at check-out (and not already decided as away): the day waits for approval.
+    const awayStatus = g.away && rec.awayStatus !== "REJECTED" ? "PENDING" : rec.awayStatus;
+    await prisma.attendanceRecord.update({
+      where: { id: rec.id },
+      data: {
+        checkOutAt: now, workedMinutes, status,
+        checkOutLat: input.lat!, checkOutLng: input.lng!, checkOutIp: ip,
+        checkOutAccuracyM: Number.isFinite(input.accuracyM as number) ? (input.accuracyM as number) : null,
+        checkOutSiteId: g.verdict.matchedSite?.id ?? null, checkOutVerified: !g.away,
+        checkOutSelfieUrl: g.photo, checkOutPhotoHash: g.hash, checkOutDeviceId: g.deviceId,
+        awayReason: rec.awayReason ?? g.away?.awayReason ?? null, awayStatus,
+        flagged, flagReason,
+        // A new problem re-opens a flag that was cleared at check-in.
+        ...(newReasons.length && rec.flagClearedAt ? { flagClearedAt: null, flagClearedById: null, flagClearNote: null } : {}),
+      },
+    });
+    await prisma.activityLog.create({
+      data: { action: "ATTENDANCE_CHECK_OUT", entityType: "ATTENDANCE", entityId: rec.id, userId: u.id, changes: { guarded: true, workedMinutes, away: !!g.away, flagged } },
+    });
+    revalidatePath("/people/attendance");
+    revalidatePath("/me/attendance");
+    revalidatePath("/people/attendance/flagged");
+    return { success: true, data: { workedMinutes, status, locationVerified: !g.away, flagged, awayPending: awayStatus === "PENDING" } };
+  }
 
   // Geo-verify the punch-OUT with the same rules as the punch-in, using the
   // visit type recorded at check-in. Without this you could check in at the
@@ -455,65 +618,194 @@ export interface FlaggedPunch {
   lng: number | null;
   accuracyM: number | null;
   selfieUrl: string | null;
+  checkOutSelfieUrl: string | null;
+  checkOutLat: number | null;
+  checkOutLng: number | null;
+  profilePhotoUrl: string | null;
+  awayReason: string | null;
+  awayStatus: string | null;
+  markedBy: string | null;
+  /** Whether this viewer may decide it, and if not, why (guard rules). */
+  canDecide: boolean;
+  cannotDecideWhy: string | null;
+}
+
+type ReviewSubject = { employee: { userId: string | null }; markedById: string | null };
+
+/** The guard's who-decides check for one punch (only while the switch is on). */
+async function punchDecisionCheck(viewer: { id: string }, rec: ReviewSubject, cache?: { mgmt?: boolean; approver: Map<string, boolean> }) {
+  if (!(await attendanceGuardOn())) return { ok: true as const };
+  const mgmt = cache?.mgmt ?? await isManagementUser(viewer.id);
+  if (cache) cache.mgmt = mgmt;
+  const subjectUserId = rec.employee.userId;
+  let subjectIsApprover = false;
+  if (subjectUserId) {
+    const hit = cache?.approver.get(subjectUserId);
+    subjectIsApprover = hit ?? await isAttendanceApproverUser(subjectUserId);
+    cache?.approver.set(subjectUserId, subjectIsApprover);
+  }
+  return mayDecideAttendance({
+    deciderUserId: viewer.id, deciderIsManagement: mgmt, subjectUserId, subjectIsApprover, markedByUserId: rec.markedById,
+  });
 }
 
 /** Every unresolved flagged punch, newest first. Gate: hr:read. */
 export async function getFlaggedPunches(limit = 200): Promise<FlaggedPunch[]> {
   const u = await requireUser();
-  if (!can(u?.role, "hr:read")) return [];
+  if (!u?.id || !can(u.role, "hr:read")) return [];
+  const mayAct = can(u.role, "hr:write") || can(u.role, "hr:admin");
 
   const [rows, sites] = await Promise.all([
     prisma.attendanceRecord.findMany({
       where: { flagged: true, flagClearedAt: null },
       orderBy: [{ date: "desc" }, { checkInAt: "desc" }],
       take: Math.min(500, Math.max(1, limit)),
-      include: { employee: { select: { id: true, firstName: true, lastName: true, empCode: true } } },
+      include: { employee: { select: { id: true, firstName: true, lastName: true, empCode: true, userId: true, photoUrl: true } } },
     }),
     prisma.attendanceSite.findMany({ select: { id: true, name: true } }),
   ]);
   const siteName = new Map(sites.map((s) => [s.id, s.name]));
+  const markerIds = Array.from(new Set(rows.map((r) => r.markedById).filter((x): x is string => !!x)));
+  const markers = markerIds.length ? await prisma.user.findMany({ where: { id: { in: markerIds } }, select: { id: true, name: true } }) : [];
+  const markerName = new Map(markers.map((m) => [m.id, m.name ?? "someone"]));
+  const cache = { approver: new Map<string, boolean>() } as { mgmt?: boolean; approver: Map<string, boolean> };
 
-  return rows.map((r) => ({
-    id: r.id,
-    employeeId: r.employeeId,
-    name: `${r.employee.firstName} ${r.employee.lastName}`.trim(),
-    empCode: r.employee.empCode,
-    date: r.date.toISOString(),
-    checkInAt: r.checkInAt?.toISOString() ?? null,
-    checkOutAt: r.checkOutAt?.toISOString() ?? null,
-    visitType: r.visitType,
-    flagReason: r.flagReason,
-    locationVerified: r.locationVerified,
-    checkOutVerified: r.checkOutVerified,
-    siteName: r.siteId ? siteName.get(r.siteId) ?? null : null,
-    lat: r.checkInLat,
-    lng: r.checkInLng,
-    accuracyM: r.checkInAccuracyM,
-    selfieUrl: r.selfieUrl,
-  }));
+  const out: FlaggedPunch[] = [];
+  for (const r of rows) {
+    const check = mayAct ? await punchDecisionCheck(u, r, cache) : { ok: false as const, error: "You can look, but not decide." };
+    out.push({
+      id: r.id,
+      employeeId: r.employeeId,
+      name: `${r.employee.firstName} ${r.employee.lastName}`.trim(),
+      empCode: r.employee.empCode,
+      date: r.date.toISOString(),
+      checkInAt: r.checkInAt?.toISOString() ?? null,
+      checkOutAt: r.checkOutAt?.toISOString() ?? null,
+      visitType: r.visitType,
+      flagReason: r.flagReason,
+      locationVerified: r.locationVerified,
+      checkOutVerified: r.checkOutVerified,
+      siteName: r.siteId ? siteName.get(r.siteId) ?? null : null,
+      lat: r.checkInLat,
+      lng: r.checkInLng,
+      accuracyM: r.checkInAccuracyM,
+      selfieUrl: r.selfieUrl,
+      checkOutSelfieUrl: r.checkOutSelfieUrl,
+      checkOutLat: r.checkOutLat,
+      checkOutLng: r.checkOutLng,
+      profilePhotoUrl: r.employee.photoUrl,
+      awayReason: r.awayReason,
+      awayStatus: r.awayStatus,
+      markedBy: r.markedById ? markerName.get(r.markedById) ?? "someone" : null,
+      canDecide: check.ok,
+      cannotDecideWhy: check.ok ? null : check.error,
+    });
+  }
+  return out;
 }
 
-/** Clear a flag after HR has reviewed it. Gate: hr:write || hr:admin. Audited. */
-export async function clearAttendanceFlag(recordId: string, note?: string): Promise<Result<{ id: string }>> {
+/**
+ * Decide a flagged punch. Approve clears the flag (and approves an away punch);
+ * Reject is for an away punch: the day becomes ABSENT. Gate: hr:write ||
+ * hr:admin, plus the guard's who-decides rules. Audited.
+ */
+export async function reviewPunch(recordId: string, decision: "APPROVED" | "REJECTED", note?: string): Promise<Result<{ id: string }>> {
   const u = await requireUser();
-  if (!can(u?.role, "hr:write") && !can(u?.role, "hr:admin")) {
+  if (!u?.id || (!can(u.role, "hr:write") && !can(u.role, "hr:admin"))) {
     return { success: false, error: "Not authorized." };
   }
-  const rec = await prisma.attendanceRecord.findUnique({ where: { id: recordId }, select: { id: true, flagged: true } });
-  if (!rec) return { success: false, error: "Attendance record not found." };
-  if (!rec.flagged) return { success: false, error: "This punch isn't flagged." };
-
-  await prisma.attendanceRecord.update({
+  if (decision !== "APPROVED" && decision !== "REJECTED") return { success: false, error: "Invalid decision." };
+  const rec = await prisma.attendanceRecord.findUnique({
     where: { id: recordId },
-    // Keep flagReason for the audit trail — clear the flag, not the history.
-    data: { flagged: false, flagClearedById: u!.id, flagClearedAt: new Date(), flagClearNote: note?.trim() || null },
+    select: { id: true, flagged: true, flagClearedAt: true, awayStatus: true, markedById: true, employee: { select: { userId: true } } },
   });
+  if (!rec) return { success: false, error: "Attendance record not found." };
+  if (!rec.flagged || rec.flagClearedAt) return { success: false, error: "This punch isn't waiting for review." };
+  const check = await punchDecisionCheck(u, rec);
+  if (!check.ok) return { success: false, error: check.error };
+  const trimmed = note?.trim() || null;
+  if (decision === "REJECTED") {
+    if (rec.awayStatus !== "PENDING") return { success: false, error: "Only a punch away from the office can be rejected. Correct other days with a regularization." };
+    if (!trimmed || trimmed.length < 5) return { success: false, error: "Say why it's rejected." };
+  }
+  const now = new Date();
+  // Claim it once: a second reviewer or a double-click changes nothing.
+  const claimed = await prisma.attendanceRecord.updateMany({
+    where: { id: recordId, flagged: true, flagClearedAt: null },
+    data: {
+      flagged: false, flagClearedById: u.id, flagClearedAt: now, flagClearNote: trimmed,
+      ...(rec.awayStatus === "PENDING"
+        ? { awayStatus: decision, awayDecidedById: u.id, awayDecidedAt: now, awayDecisionNote: trimmed }
+        : {}),
+      ...(decision === "REJECTED" ? { status: "ABSENT" as const, workedMinutes: 0 } : {}),
+    },
+  });
+  if (claimed.count === 0) return { success: false, error: "Someone else just decided this one." };
   await prisma.activityLog.create({
-    data: { action: "ATTENDANCE_FLAG_CLEARED", entityType: "ATTENDANCE", entityId: recordId, userId: u!.id, changes: { note: note ?? null } },
+    data: {
+      action: decision === "REJECTED" ? "ATTENDANCE_AWAY_REJECTED" : rec.awayStatus === "PENDING" ? "ATTENDANCE_AWAY_APPROVED" : "ATTENDANCE_FLAG_CLEARED",
+      entityType: "ATTENDANCE", entityId: recordId, userId: u.id, changes: { note: trimmed },
+    },
   });
   revalidatePath("/people/attendance/flagged");
   revalidatePath("/people/attendance/muster");
+  revalidatePath("/people/attendance");
   return { success: true, data: { id: recordId } };
+}
+
+/** Clear a flag after review (kept for existing callers): same as approving it. */
+export async function clearAttendanceFlag(recordId: string, note?: string): Promise<Result<{ id: string }>> {
+  return reviewPunch(recordId, "APPROVED", note);
+}
+
+export interface AttendanceDecisionRow {
+  at: string; kind: string; decider: string; subject: string; date: string; note: string | null; own: boolean;
+}
+
+/** Who decided what in the last N days: punch reviews, corrections, days entered by hand. Gate: hr:read. */
+export async function getAttendanceDecisionLog(days = 7): Promise<{ rows: AttendanceDecisionRow[]; byDecider: { decider: string; count: number }[] }> {
+  const u = await requireUser();
+  if (!u?.id || !can(u.role, "hr:read")) return { rows: [], byDecider: [] };
+  const since = new Date(Date.now() - Math.min(31, Math.max(1, days)) * 86_400_000);
+  const KIND: Record<string, string> = {
+    ATTENDANCE_FLAG_CLEARED: "Cleared a flag",
+    ATTENDANCE_AWAY_APPROVED: "Approved away punch",
+    ATTENDANCE_AWAY_REJECTED: "Rejected away punch",
+    ATTENDANCE_MANUAL_MARK: "Entered a day by hand",
+    REGULARIZATION_APPROVED: "Approved a correction",
+    REGULARIZATION_REJECTED: "Rejected a correction",
+  };
+  const logs = await prisma.activityLog.findMany({
+    where: { createdAt: { gte: since }, action: { in: Object.keys(KIND) } },
+    orderBy: { createdAt: "desc" },
+    take: 400,
+    select: { action: true, entityId: true, userId: true, createdAt: true, changes: true },
+  });
+  const attIds = logs.filter((l) => l.action.startsWith("ATTENDANCE_")).map((l) => l.entityId);
+  const regIds = logs.filter((l) => l.action.startsWith("REGULARIZATION_")).map((l) => l.entityId);
+  const [atts, regs, users] = await Promise.all([
+    prisma.attendanceRecord.findMany({ where: { id: { in: attIds } }, select: { id: true, date: true, employee: { select: { firstName: true, lastName: true, userId: true } } } }),
+    prisma.regularization.findMany({ where: { id: { in: regIds } }, select: { id: true, date: true, employee: { select: { firstName: true, lastName: true, userId: true } } } }),
+    prisma.user.findMany({ where: { id: { in: Array.from(new Set(logs.map((l) => l.userId).filter((x): x is string => !!x))) } }, select: { id: true, name: true } }),
+  ]);
+  const subj = new Map([...atts, ...regs].map((x) => [x.id, x]));
+  const uname = new Map(users.map((x) => [x.id, x.name ?? "Someone"]));
+  const rows: AttendanceDecisionRow[] = logs.map((l) => {
+    const s = subj.get(l.entityId);
+    const ch = (l.changes ?? {}) as { note?: string | null };
+    return {
+      at: l.createdAt.toISOString(),
+      kind: KIND[l.action] ?? l.action,
+      decider: l.userId ? uname.get(l.userId) ?? "Someone" : "System",
+      subject: s ? `${s.employee.firstName} ${s.employee.lastName}`.trim() : "—",
+      date: s ? s.date.toISOString() : l.createdAt.toISOString(),
+      note: typeof ch.note === "string" ? ch.note : null,
+      own: !!s?.employee.userId && s.employee.userId === l.userId,
+    };
+  });
+  const counts = new Map<string, number>();
+  for (const r of rows) counts.set(r.decider, (counts.get(r.decider) ?? 0) + 1);
+  return { rows, byDecider: Array.from(counts, ([decider, count]) => ({ decider, count })).sort((a, b) => b.count - a.count) };
 }
 
 // ============================================================
@@ -686,6 +978,16 @@ export async function requestRegularization(input: {
       return { success: false, error: "That time hasn't happened yet." };
   }
 
+  // Guard: past the monthly limit, Management decides (owner decision, 22 Dec).
+  let guardFields: { needsManagement?: boolean; monthCountAtRequest?: number } = {};
+  if (await attendanceGuardOn()) {
+    const { start, end } = monthWindow(date);
+    const earlier = await prisma.regularization.count({
+      where: { employeeId: emp.id, date: { gte: start, lt: end }, status: { in: ["PENDING", "APPROVED"] } },
+    });
+    guardFields = { needsManagement: overCorrectionLimit(earlier, await correctionsPerMonth()), monthCountAtRequest: earlier + 1 };
+  }
+
   const base = {
     employeeId: emp.id,
     attendanceRecordId: rec?.id ?? null,
@@ -694,6 +996,7 @@ export async function requestRegularization(input: {
     requestedCheckOut,
     reason: input.reason.trim(),
     approverId: emp.reportingManagerId,
+    ...guardFields,
   };
 
   if (option.kind === "ATTENDANCE" || option.kind === "WEEK_OFF") {
@@ -745,7 +1048,7 @@ export async function requestRegularization(input: {
 }
 
 const QUEUE_INCLUDE = {
-  employee: { select: { id: true, firstName: true, lastName: true, empCode: true } },
+  employee: { select: { id: true, firstName: true, lastName: true, empCode: true, userId: true } },
   leaveType: { select: { code: true, name: true } },
   attendanceRecord: { select: { checkInAt: true, checkOutAt: true, status: true, workedMinutes: true } },
 } satisfies Prisma.RegularizationInclude;
@@ -761,11 +1064,30 @@ export async function getRegularizationQueue(opts?: { routedToMe?: boolean }) {
     ? { status: "PENDING" }
     : me ? { status: "PENDING", approverId: me.id } : { id: "__none__" };
 
-  const rows = await prisma.regularization.findMany({
+  const found = await prisma.regularization.findMany({
     where,
     include: QUEUE_INCLUDE,
     orderBy: { createdAt: "asc" },
   });
+  // Guard on: say up front which ones this viewer can't decide, and why.
+  const guard = await attendanceGuardOn();
+  const mgmt = guard ? await isManagementUser(u.id) : false;
+  const approverCache = new Map<string, boolean>();
+  const rows = [];
+  for (const r of found) {
+    let blockedWhy: string | null = null;
+    if (guard) {
+      const sid = r.employee.userId;
+      let subjectIsApprover = false;
+      if (sid) {
+        subjectIsApprover = approverCache.get(sid) ?? await isAttendanceApproverUser(sid);
+        approverCache.set(sid, subjectIsApprover);
+      }
+      const c = mayDecideAttendance({ deciderUserId: u.id, deciderIsManagement: mgmt, subjectUserId: sid, subjectIsApprover, needsManagement: r.needsManagement });
+      blockedWhy = c.ok ? null : c.error;
+    }
+    rows.push({ ...r, blockedWhy });
+  }
   return { rows };
 }
 
@@ -792,8 +1114,19 @@ export async function decideRegularization(id: string, decision: "APPROVED" | "R
 
   const reg = await prisma.regularization.findUnique({ where: { id }, include: { leaveType: true } });
   if (!reg || reg.status !== "PENDING") return { success: false, error: "Not found or already decided." };
-  if (!isHr && !(me && reg.approverId === me.id)) return { success: false, error: "You're not the approver." };
+  const mgmt = await isManagementUser(u.id);
+  if (!isHr && !mgmt && !(me && reg.approverId === me.id)) return { success: false, error: "You're not the approver." };
   if (me && reg.employeeId === me.id && !isHr) return { success: false, error: "You can't approve your own request." };
+  if (await attendanceGuardOn()) {
+    const subject = await prisma.employee.findUnique({ where: { id: reg.employeeId }, select: { userId: true } });
+    const check = mayDecideAttendance({
+      deciderUserId: u.id, deciderIsManagement: mgmt,
+      subjectUserId: subject?.userId ?? null,
+      subjectIsApprover: await isAttendanceApproverUser(subject?.userId),
+      needsManagement: reg.needsManagement,
+    });
+    if (!check.ok) return { success: false, error: check.error };
+  }
 
   const isLeave = reg.requestedStatus === "ON_LEAVE" && !!reg.leaveTypeId;
   const year = reg.date.getUTCFullYear();
@@ -806,7 +1139,7 @@ export async function decideRegularization(id: string, decision: "APPROVED" | "R
       // matches zero rows, so balances and the attendance row move exactly once.
       const claimed = await tx.regularization.updateMany({
         where: { id, status: "PENDING" },
-        data: { status: decision, decidedAt: new Date(), decisionNote: note?.trim() || null, approverId: me?.id ?? reg.approverId },
+        data: { status: decision, decidedAt: new Date(), decisionNote: note?.trim() || null, approverId: me?.id ?? reg.approverId, decidedByUserId: u.id },
       });
       if (claimed.count === 0) throw new Error("ALREADY_DECIDED");
 
@@ -1092,7 +1425,7 @@ export async function markAttendanceManually(input: {
 
   const emp = await prisma.employee.findFirst({
     where: { id: input.employeeId, deletedAt: null },
-    select: { id: true },
+    select: { id: true, userId: true },
   });
   if (!emp) return { success: false, error: "Employee not found." };
 
@@ -1103,14 +1436,29 @@ export async function markAttendanceManually(input: {
         : 0;
   const note = input.note?.trim() || null;
 
+  // Guard on: a reason, never your own day, and someone else checks it (the
+  // day goes to the review list flagged as entered by hand).
+  let review: { flagged: boolean; flagReason: string | null; markedById: string | null; flagClearedAt: null; flagClearedById: null; flagClearNote: null } | null = null;
+  if (await attendanceGuardOn()) {
+    if (emp.userId === u!.id) return { success: false, error: "You can't enter your own attendance. Ask someone else in HR or Management." };
+    if (!note || note.length < 5) return { success: false, error: "Say why you're entering this day by hand." };
+    const marker = await prisma.user.findUnique({ where: { id: u!.id }, select: { name: true } });
+    review = {
+      flagged: true, flagReason: `Entered by hand by ${marker?.name ?? "HR"}: “${note.slice(0, 200)}”`, markedById: u!.id,
+      flagClearedAt: null, flagClearedById: null, flagClearNote: null,
+    };
+  }
+
   const rec = await prisma.attendanceRecord.upsert({
     where: { employeeId_date: { employeeId: emp.id, date } },
     create: {
       employeeId: emp.id, date, status, workedMinutes,
       source: "MANUAL", note, flagged: false, flagReason: null,
+      ...(review ?? {}),
     },
     update: {
       status, workedMinutes, source: "MANUAL", note, flagged: false, flagReason: null,
+      ...(review ?? {}),
     },
   });
   await prisma.activityLog.create({

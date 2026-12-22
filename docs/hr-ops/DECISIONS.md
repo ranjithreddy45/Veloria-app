@@ -881,3 +881,40 @@ The owner could not give a task or raise a hiring request on production: nothing
 - **The daily report is never owed for a day before it started** for that person: not before the day it was switched on, nor before their first writing role. This applies to their page, the team numbers and the monthly score, matching the reminder job.
 - **Daily checks with no templates** say so, and point admins to "Add defaults".
 - **Roles form.** The person picker is full width, the role has no default (it was Verifier), and a one-line description shows the selected role's meaning.
+
+### D195. Attendance with photo and location (22 Dec, switch `attendance_guard`, off)
+
+The owner reported people, HR included, cheating on attendance. Production showed (last 30 days):
+- 0 of 397 attendance days had a photo; 59% of check-ins had no GPS; no employee was assigned to an office site.
+- HR cleared 237 of 238 location flags and approved 157 of 158 corrections, including 5 of her own.
+- Corrections averaged 14 per person a month, against a policy limit of 3 that was never enforced.
+
+Owner decisions (22 Dec):
+- **Away from the office:** the punch is allowed as a field visit, with a reason, and the manager approves the day.
+- **Face check:** a photo is required and people review it. No automatic face matching, so no biometric data is processed.
+- **HR's own attendance** goes to Management.
+- **Corrections past the monthly limit** go to Management.
+
+What it does, with the switch on:
+- **Punch.** A live photo from the in-app camera is required (no gallery), with name, server time and coordinates stamped on it. A location is required.
+  - Inside an assigned site with a fix of 100 m or better, it is an office punch.
+  - Anywhere else, or with a rougher fix, the person gives a reason, and the day waits for approval as `awayStatus = PENDING`.
+  - The punch time is the server's clock. A short-lived signed token, opened with the camera, stops old or replayed requests.
+  - The same photo used twice is refused.
+  - One browser or phone punching for two people on the same day is flagged.
+- **Pilot.** HR settings can name people to try it first; nobody named means everyone. The punch rules apply only to the pilot; the decision rules below apply to everyone once the switch is on.
+- **Review** (`/people/attendance/flagged`, now "Attendance review"):
+  - It shows the profile photo and the check-in and check-out photos, both map points and the reason.
+  - Approve clears the flag. Reject (away punches only, reason required) marks the day ABSENT.
+  - A "who decided what, last 7 days" list counts each person's decisions and any on their own attendance.
+- **Nobody decides their own.** Nobody approves, rejects or clears their own punch or correction.
+  - If the person can approve attendance themselves (`hr:approve`/`hr:admin`, or an HR or Management HR role), only CEO/Management decides theirs.
+  - Whoever entered a day by hand can't also check it.
+- **Corrections.** Once the month's corrections (pending or approved) reach the policy limit (default 3), the next one has `needsManagement`, and only Management decides it. `decidedByUserId` records who decided, since Management may have no employee record.
+- **Days entered by hand** need a reason, can't be your own, and are flagged until someone else checks them.
+
+Limits:
+- A browser can't detect a fake-GPS app. A coarse or impossible fix shows as "away" and needs approval, and the photo shows where the person is.
+- A pending away day counts as Present until it is rejected. Payroll doesn't read attendance directly, so review the list before marking LOP.
+
+Schema: additive and nullable only. New fields on `AttendanceRecord` (device ids, photo hashes, away fields, `markedById`) and `Regularization` (`needsManagement`, `monthCountAtRequest`, `decidedByUserId`), plus three plain indexes.

@@ -16,6 +16,7 @@ import { INTERNAL_ROLES } from "@/lib/roles";
 import { HR_OPS_ROLES, canAdministerHrOps, type HrOpsRole } from "@/lib/hr-ops/access";
 import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
 import { seedChecklistDefaults } from "@/lib/hr-ops/server/checklist-seed";
+import { GUARD_PILOT_KEY, guardPilotIds } from "@/lib/hr/server/attendance-guard";
 import { HR_OPS_FLAGS, HR_OPS_FLAG_LABEL, getHrOpsContext, writeHrOpsAudit, type HrOpsContext, type HrOpsFlagKey } from "@/lib/hr-ops/server/context";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -37,7 +38,7 @@ const refresh = () => {
 export async function getHrOpsAdmin() {
   const a = await admin();
   if (!a.success) return a;
-  const [flags, grants, categories, calendars, users, entities, departments, checklistTemplates] = await Promise.all([
+  const [flags, grants, categories, calendars, users, entities, departments, checklistTemplates, guardPilot, staff] = await Promise.all([
     prisma.hrOpsFlag.findMany(),
     prisma.hrOpsRoleGrant.findMany({
       where: { revokedAt: null },
@@ -50,6 +51,8 @@ export async function getHrOpsAdmin() {
     prisma.legalEntity.findMany({ where: { isActive: true }, orderBy: [{ order: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     prisma.department.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.hrChecklistTemplate.count(),
+    guardPilotIds(),
+    prisma.employee.findMany({ where: { deletedAt: null, status: { not: "EXITED" } }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }], select: { id: true, firstName: true, lastName: true, empCode: true } }),
   ]);
   const deptName = new Map(departments.map((d) => [d.id, d.name]));
   return ok({
@@ -65,7 +68,29 @@ export async function getHrOpsAdmin() {
     users: users.map((u) => ({ id: u.id, label: u.name ? `${u.name} (${u.email})` : u.email })),
     entities,
     departments,
+    guardPilot,
+    staff: staff.map((e) => ({ id: e.id, label: `${e.firstName} ${e.lastName}`.trim() + (e.empCode ? ` (${e.empCode})` : "") })),
   });
+}
+
+/** Who the photo + location punch applies to while it is being tried. Empty = everyone. */
+export async function setAttendanceGuardPilot(employeeIds: string[]): Promise<Result<{ count: number }>> {
+  const a = await admin();
+  if (!a.success) return a;
+  const ids = Array.from(new Set((Array.isArray(employeeIds) ? employeeIds : []).filter((x) => typeof x === "string" && x.length > 0))).slice(0, 500);
+  if (ids.length) {
+    const found = await prisma.employee.count({ where: { id: { in: ids }, deletedAt: null } });
+    if (found !== ids.length) return no("Some of those people weren't found.");
+  }
+  const before = await guardPilotIds();
+  await prisma.hrOpsSetting.upsert({
+    where: { key: GUARD_PILOT_KEY },
+    create: { key: GUARD_PILOT_KEY, value: ids, updatedById: a.data.userId },
+    update: { value: ids, updatedById: a.data.userId },
+  });
+  await writeHrOpsAudit({ entityType: "HrOpsSetting", entityId: GUARD_PILOT_KEY, action: "SETTING_SET", field: "value", oldValue: before, newValue: ids, actorId: a.data.userId });
+  refresh();
+  return ok({ count: ids.length });
 }
 
 export async function setHrOpsFlag(key: string, enabled: boolean): Promise<Result<{ key: string; enabled: boolean }>> {

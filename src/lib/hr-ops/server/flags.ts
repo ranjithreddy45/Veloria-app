@@ -18,6 +18,7 @@ export const HR_OPS_FLAGS = {
   dashboards: "dashboards",
   reports: "reports",
   simple_home: "simple_home",
+  attendance_guard: "attendance_guard",
 } as const;
 export type HrOpsFlagKey = (typeof HR_OPS_FLAGS)[keyof typeof HR_OPS_FLAGS];
 
@@ -33,6 +34,7 @@ export const HR_OPS_FLAG_LABEL: Record<HrOpsFlagKey, string> = {
   dashboards: "Dashboards: HR home, recruitment, Management Attention Required and individual views; every number opens its records",
   reports: "Reports: the eleven HR reports with CSV download, and their scheduled delivery (a title and a link only)",
   simple_home: "Simple HR home (release 2): the Today page, one To-decide list and the short menu. Off = the release 1 pages and menu",
+  attendance_guard: "Attendance with photo and location: a live photo and an on-site location to punch, a reason and a manager's approval when away, nobody approves their own attendance, and corrections past the monthly limit go to Management",
 };
 
 export async function isHrOpsFlagOn(key: HrOpsFlagKey): Promise<boolean> {

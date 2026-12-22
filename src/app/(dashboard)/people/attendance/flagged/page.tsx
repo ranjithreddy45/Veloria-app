@@ -5,10 +5,10 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
-import { getFlaggedPunches } from "@/actions/hr-attendance.actions";
-import { FlaggedQueue } from "./_components/flagged-queue";
+import { getFlaggedPunches, getAttendanceDecisionLog } from "@/actions/hr-attendance.actions";
+import { FlaggedQueue, DecisionLog } from "./_components/flagged-queue";
 
-export const metadata: Metadata = { title: "Flagged check-ins" };
+export const metadata: Metadata = { title: "Attendance review" };
 
 export default async function FlaggedCheckinsPage() {
   if (!FEATURES.hr || !FEATURES.hrAttendance) notFound();
@@ -20,7 +20,7 @@ export default async function FlaggedCheckinsPage() {
   // but can't resolve anything.
   const canClear = hasPermission(role, "hr:write") || hasPermission(role, "hr:admin");
 
-  const punches = await getFlaggedPunches();
+  const [punches, log] = await Promise.all([getFlaggedPunches(), getAttendanceDecisionLog(7)]);
 
   return (
     <div className="space-y-6">
@@ -28,10 +28,14 @@ export default async function FlaggedCheckinsPage() {
         icon={ShieldAlert}
         accent="amber"
         eyebrow="Attendance"
-        title="Flagged check-ins"
-        description="Punches the system couldn't fully verify — unverified location, low GPS accuracy, or an off-site check-in. Review each and clear the flag once you're satisfied."
+        title="Attendance review"
+        description="Punches the system couldn't fully verify, punches away from the office waiting for approval, and days entered by hand. Look at the photos, then approve, reject or clear. Nobody decides their own."
       />
       <FlaggedQueue punches={punches} canClear={canClear} />
+      <section className="space-y-3">
+        <h2 className="text-copy font-semibold">Who decided what (last 7 days)</h2>
+        <DecisionLog rows={log.rows} byDecider={log.byDecider} />
+      </section>
     </div>
   );
 }
