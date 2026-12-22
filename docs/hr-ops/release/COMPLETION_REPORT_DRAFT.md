@@ -10,7 +10,7 @@
 - **Live status.** Nothing is merged or deployed. Every module sits behind a switch that is off by default, and email stays in sandbox until the owner turns it on.
 - **Proven so far.** The database integration tests for Phases 1–4 pass in CI. Phases 5 and 6 await CI.
 - **Before go-live:**
-  - fix the grievance visibility finding (S-1);
+  - grievance visibility finding (S-1): fixed (D190); its integration test runs in CI with the others;
   - answer the 36 owner questions (§10);
   - run the migration rehearsal on a copy of the production schema;
   - get the owner's go-ahead for each deploy and switch.
@@ -101,7 +101,7 @@ Summary of ACCEPTANCE_MATRIX.md (exact test names there):
 | 9, 10 | Proven in CI | #123, run 50844014855 |
 | 11, 12 | Awaiting CI | Phase 5 PR |
 | 13, 17 | Built; awaiting CI | `dashboards.integration.test.ts` and unit `reports.test.ts` / `dashboards.test.ts` (Phase 6 PR) |
-| 14 | Partly proven (tasks in CI); open findings S-1, S-2, S-7 | SECURITY_REVIEW.md |
+| 14 | Partly proven (tasks in CI); S-1 fixed (D190), S-2 and S-7 fixed (D129, D134) | SECURITY_REVIEW.md |
 | 18 | No new failures through Phase 4 (unit and integration); e2e comparison still to do | ACCEPTANCE_MATRIX §AC 18 |
 
 **[to complete]**: one recorded end-to-end walk-through per AC (spec §14), and the Phase 5 and 6 runs.
@@ -115,7 +115,7 @@ Summary of ACCEPTANCE_MATRIX.md (exact test names there):
 ## 5. Remaining limitations
 
 **Security (SECURITY_REVIEW.md)**
-- **S-1 (high).** Grievances about a person are visible to them and closable by them. Must be fixed before the `scorecard` switch is turned on.
+- **S-1 (high). Fixed (D190).** A grievance is hidden from, and can't be closed by, the person it is about or anyone in their reporting line. It goes to the next level up, and the CRM admins are alerted if nobody can take it. A database guard (v10) backs the close rule.
 - **S-2.** Views of confidential records are not logged.
 - **S-3.** The person scored records their own KPI facts.
 - **S-4.** Filing proof is not type-checked and can't be opened.
@@ -161,7 +161,7 @@ Summary of ACCEPTANCE_MATRIX.md (exact test names there):
 **Prerequisites in order:**
 1. Phase 5 review fixes and CI green.
 2. Phase 6 reviewed and CI green (built).
-3. S-1 fixed (S-2 and S-7 recommended).
+3. S-1 fixed (done, D190; S-2 and S-7 also done).
 4. Migration rehearsal (MIGRATION_REHEARSAL.md) passes the go/no-go.
 5. Owner answers §10, or accepts the defaults.
 6. Owner merges the stack to `main` and deploys via `/root/vg-safe-deploy.sh`, with every switch still off.
@@ -190,7 +190,7 @@ Summary of ACCEPTANCE_MATRIX.md (exact test names there):
 
 | Risk | Mitigation |
 |---|---|
-| Grievance exposure (S-1) | Fix before `scorecard` goes on |
+| Grievance exposure (S-1) | Fixed (D190); guard v10 installs itself on the first HR-ops action after deploy |
 | Message noise on switch-on (backlog of overdue items) | Switch on one module at a time; email stays off until `outbound`; daily cap 20 |
 | Guards not installed after a deploy (S-6) | Open `/hr-ops/settings` after each deploy; check `db.guardsVersion` |
 | Tick not running (Q11) | Watch GitHub Actions "Fast cron" and the outbox backlog query (RUNBOOK §3) |
@@ -253,7 +253,7 @@ Questions 37–40 (Phase 5 review) are in ROADMAP. Phase 6:
 
 ## 11. Recommended improvements
 
-1. **Fix S-1.** Exclude the person concerned from grievance read and close. Add a guard and an integration test.
+1. **S-1.** Done (D190): the person concerned and their reporting line are excluded from grievance read and close, with a guard and an integration test.
 2. **View and export logging (S-2).** Done (D129); Phase 6 views, drill-downs and CSV downloads use it (D171).
 3. **Guards in the tick (S-6).** Call `ensureHrOpsGuards` at the start of `runHrOpsTick`.
 4. **Department heads by department (S-7)** for requisitions.

@@ -13,6 +13,11 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { assignEvaluator, decideRecApproval, decideRequisition, reviewConflict, type QueueData } from "@/actions/hr-ops-recruitment.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
 
+/** A candidate's name: a link to the ATS record only for those the ATS opens for, else plain text. */
+function CandidateName({ id, name, link }: { id: string; name: string; link: boolean }) {
+  return link ? <Link className="font-medium hover:underline" href={`/recruitment/candidates/${id}`}>{name}</Link> : <span className="font-medium">{name}</span>;
+}
+
 /** Note box + two decision buttons; the note is required for the negative one. */
 export function Decide({ yes, noLabel, run, noNeedsNote = true, yesNeedsNote = false }: { yes: string; noLabel: string; run: (ok: boolean, note: string) => Promise<{ success: boolean; error?: string }>; noNeedsNote?: boolean; yesNeedsNote?: boolean }) {
   const router = useRouter();
@@ -62,7 +67,7 @@ function AssignEvaluator({ candidateId, options }: { candidateId: string; option
 
 export function RecruitmentQueue({ data }: { data: QueueData }) {
   const empty = !data.requisitions.length && !data.approvals.length && !data.conflicts.length && !data.needEvaluator.length;
-  if (empty) return <p className="rounded-xl border bg-card p-6 text-body text-muted-foreground">Nothing waiting. Requisitions to approve, offer and skip approvals, possible conflicts and candidates needing an independent evaluator appear here.</p>;
+  if (empty) return <p className="rounded-xl border bg-card p-6 text-body text-muted-foreground">Nothing waiting on this page. Requisitions to approve, offer and skip approvals, possible conflicts and candidates needing an independent evaluator appear here.</p>;
   return (
     <div className="space-y-5">
       {data.requisitions.length > 0 && (
@@ -93,7 +98,7 @@ export function RecruitmentQueue({ data }: { data: QueueData }) {
                   <StatusPill label={a.label} hue="violet" size="xs" />
                   {a.blocked && <StatusPill label="Blocked" hue="red" size="xs" />}
                   {new Date(a.dueAt) < new Date() && <StatusPill label="Past due" hue="amber" size="xs" />}
-                  <Link className="font-medium hover:underline" href={`/recruitment/candidates/${a.candidateId}`}>{a.candidate}</Link>
+                  <CandidateName id={a.candidateId} name={a.candidate} link={!!data.canOpenCandidates} />
                   <span className="text-detail text-muted-foreground">asked by {a.requestedBy} {fmtIst(a.requestedAt)} · due {fmtIst(a.dueAt)}{a.detail ? ` · ${a.detail}` : ""}</span>
                 </div>
                 <p className="mt-1 text-detail">{a.reason}</p>
@@ -111,7 +116,7 @@ export function RecruitmentQueue({ data }: { data: QueueData }) {
             {data.conflicts.map((c) => (
               <div key={c.id} className="rounded-lg border p-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link className="font-medium hover:underline" href={`/recruitment/candidates/${c.candidateId}`}>{c.candidate}</Link>
+                  <CandidateName id={c.candidateId} name={c.candidate} link={!!data.canOpenCandidates} />
                   <span className="text-detail text-muted-foreground">↔ {c.person} · {c.detail} · found {fmtIst(c.createdAt)}</span>
                 </div>
                 <p className="mt-1 text-meta text-muted-foreground">Until reviewed, the matched person can&apos;t evaluate or decide for this candidate.</p>
@@ -127,7 +132,7 @@ export function RecruitmentQueue({ data }: { data: QueueData }) {
           <CardContent className="space-y-3">
             {data.needEvaluator.map((n) => (
               <div key={n.candidateId} className="rounded-lg border p-3">
-                <Link className="font-medium hover:underline" href={`/recruitment/candidates/${n.candidateId}`}>{n.candidate}</Link>
+                <CandidateName id={n.candidateId} name={n.candidate} link={!!data.canOpenCandidates} />
                 <span className="text-detail text-muted-foreground"> · conflicted: {n.people.join(", ") || "an employee without a login"}</span>
                 <AssignEvaluator candidateId={n.candidateId} options={data.evaluatorOptions} />
               </div>

@@ -11532,6 +11532,8 @@ model RecRequisition {
   jobOpening       RecJobOpening        @relation(fields: [jobOpeningId], references: [id], onDelete: Restrict)
   legalEntityId    String
   legalEntity      LegalEntity          @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  /// The position's department (a `Department` id), chosen when it was raised. Wins over the ATS opening's free-text department (DECISIONS D191). Null on rows raised before it: the opening's text is matched instead.
+  departmentId     String?
   band             RecBand
   urgency          RecUrgency           @default(NORMAL)
   complexity       RecComplexity        @default(STANDARD)

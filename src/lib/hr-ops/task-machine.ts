@@ -40,7 +40,10 @@ export interface Actor {
   isAssigner: boolean;
   /** Holds a Management or CEO grant covering this task. */
   isManagement: boolean;
-  /** Holds the Verifier grant covering this task. */
+  /**
+   * May verify this task now (task-verifier.ts, D189): a Verifier covering it,
+   * or CEO/Management covering it while no Verifier is named. Never the assignee.
+   */
   isVerifier: boolean;
   /** A system job (auto-verify). Never a person. */
   isSystem?: boolean;
@@ -132,12 +135,12 @@ export function checkTransition(t: TransitionInput): TransitionResult {
     case "SUBMITTED->COMPLETED":
       if (actor.isAssignee) return fail("You can't verify your own task.");
       if (actor.isSystem) return { ok: true, effect: { status: "COMPLETED", verificationStatus: "AUTO_VERIFIED", stamp: ["completedAt", "verifiedAt"] } };
-      if (!actor.isVerifier) return fail("Only the verifier can mark the task completed.");
+      if (!actor.isVerifier) return fail("Only the verifier can mark the task completed. While no verifier is named, management can.");
       return { ok: true, effect: { status: "COMPLETED", verificationStatus: "VERIFIED", stamp: ["completedAt", "verifiedAt"] } };
 
     case "SUBMITTED->REOPENED":
       if (actor.isAssignee) return fail("You can't verify your own task.");
-      if (!actor.isVerifier) return fail("Only the verifier can send a submission back.");
+      if (!actor.isVerifier) return fail("Only the verifier can send a submission back. While no verifier is named, management can.");
       if (!hasText(t.note)) return fail("Give the reason for reopening.");
       return { ok: true, effect: { status: "REOPENED", verificationStatus: "REJECTED", clear: ["submittedAt"] } };
 

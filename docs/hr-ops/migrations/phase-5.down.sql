@@ -78,3 +78,13 @@ COMMIT;
 --   COMMIT;
 -- (The v7 guard functions reference these columns: deploy the v6 code in the
 -- same window so the next HR-ops action or tick replaces them.)
+--
+-- Undo only the S-1 grievance close guard (GUARDS_VERSION 10, DECISIONS D190),
+-- keeping everything else. It added no table, column or data: only the two
+-- reporting-line checks inside hr_grievance_guard(). Deploy the code from before
+-- the fix (GUARDS_VERSION 9) and, in the same window, run:
+--   UPDATE "HrOpsSetting" SET value = '9'::jsonb WHERE key = 'db.guardsVersion';
+-- The next HR-ops action or tick then reinstalls the v9 hr_grievance_guard()
+-- (CREATE OR REPLACE), which drops the checks. Setting the version alone does
+-- nothing while the v10 code runs: it reinstalls v10. Grievances closed meanwhile
+-- keep their closedById; nothing to revert.

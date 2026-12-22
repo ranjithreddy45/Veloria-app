@@ -7,10 +7,14 @@
 // Checks the "scorecard" switch and record access on the server. Payroll
 // corrections need the payroll permission, grievances their own (spec 2.1);
 // POSH complaints only the Internal Committee — they are never listed to
-// anyone else and never read by the scorecard. Nobody sees or closes a
-// grievance about themselves (A1); every grievance list is view-logged by id
-// (A6). Nobody decides their own probation or one above them in their
-// reporting line (A2). Entries the HR Head makes with a value they are scored
+// anyone else and never read by the scorecard. Nobody sees, closes or
+// confirms a grievance about themselves (A1), about someone above them in their
+// reporting line, or about someone they manage (a CEO excepted, as the last
+// level up); a grievance about HR goes to management, about management to the
+// CEO, and a new one is routed only to those who may handle it, or alerted to
+// the CRM admins if nobody may (S-1, server/grievance-access.ts). Every
+// grievance list is view-logged by id (A6). Nobody decides their own
+// probation or one above them in their reporting line (A2). Entries the HR Head makes with a value they are scored
 // on wait for management confirmation (D121). Every change is audited.
 // All exports are async.
 // ============================================================
@@ -19,7 +23,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
-import { canAdministerHrOps, canConfirmHrRecord, canDecideProbation, canRecordHrFacts, canSeeGrievanceRow, canSeeGrievances, canSeePosh, companiesHolding, holds } from "@/lib/hr-ops/access";
+import { canAdministerHrOps, canConfirmHrRecord, canDecideProbation, canRecordHrFacts, canSeeGrievances, canSeePosh, companiesHolding, holds } from "@/lib/hr-ops/access";
 import { HR_DEFAULT_CALENDAR, addWorkingDays, istDayKey } from "@/lib/hr-ops/calendar";
 import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
 import { checkEvidence } from "@/lib/hr-ops/evidence";
@@ -28,6 +32,7 @@ import { FILING_KINDS, filingDueDate } from "@/lib/hr-ops/statutory";
 import { explainFailure, getHrOpsContext, isHrOpsFlagOn, logConfidentialView, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
 import { fullName } from "@/lib/hr-ops/server/people";
 import { scorecardSubjects } from "@/lib/hr-ops/server/scorecard-data";
+import { grievanceGate, routeNewGrievance } from "@/lib/hr-ops/server/grievance-access";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -83,6 +88,8 @@ export interface RecordsPage {
   corrections: { id: string; legalEntityId: string; payrollRunId: string; reason: string; createdAt: string }[] | null;
   payrollRuns: { id: string; legalEntityId: string; label: string }[];
   grievances: { id: string; legalEntityId: string; type: string; summary: string; raisedAt: string; dueAt: string; closedAt: string | null; outcomeNote: string | null; about: string | null; confirmation: Confirmation }[];
+  /** Who a grievance can be recorded about or by (S-1 routing): current employees of the companies where the viewer records grievances. */
+  people: { id: string; name: string; legalEntityId: string }[];
   exits: { journeyId: string; employeeId: string; name: string; legalEntityId: string; exitType: string | null; correctedAt: string | null; canRecord: boolean; confirmation: Confirmation }[];
   probations: { employeeId: string; name: string; legalEntityId: string; probationEndDate: string | null; outcome: string | null; decidedAt: string | null; canSetEnd: boolean; canDecide: boolean }[];
   /** Drill-down from the scorecard (A5): only these record ids are shown. */
@@ -108,7 +115,9 @@ export async function getRecordsPage(input?: { ids?: string[] }): Promise<Result
   const poshIds = companies.filter((c) => c.canPosh).map((c) => c.id);
   const since = new Date(Date.now() - 400 * 86_400_000);
 
-  const [filings, notices, corrections, runs, grievances, leavers, joiners] = await Promise.all([
+  const peopleIds = Array.from(new Set([...grievanceIds, ...poshIds]));
+
+  const [filings, notices, corrections, runs, grievances, leavers, joiners, people] = await Promise.all([
     prisma.hrStatutoryFiling.findMany({ where: { legalEntityId: { in: readable }, dueDate: { gte: since } }, select: { id: true, legalEntityId: true, kind: true, periodKey: true, dueDate: true, filedAt: true, proofName: true, note: true, createdById: true, needsConfirmation: true, confirmedAt: true }, orderBy: { dueDate: "desc" } }),
     prisma.hrStatutoryNotice.findMany({ where: { legalEntityId: { in: readable }, receivedAt: { gte: since } }, orderBy: { receivedAt: "desc" } }),
     payrollIds.length ? prisma.hrPayrollCorrection.findMany({ where: { legalEntityId: { in: payrollIds }, createdAt: { gte: since } }, orderBy: { createdAt: "desc" } }) : Promise.resolve(null),
@@ -127,6 +136,7 @@ export async function getRecordsPage(input?: { ids?: string[] }): Promise<Result
       : Promise.resolve([]),
     prisma.employeeJourney.findMany({ where: { type: "OFFBOARDING", employee: { legalEntityId: { in: readable } }, createdAt: { gte: since } }, select: { id: true, employee: { select: { id: true, firstName: true, lastName: true, legalEntityId: true } } }, orderBy: { createdAt: "desc" } }),
     prisma.employee.findMany({ where: { legalEntityId: { in: readable }, deletedAt: null, dateOfJoining: { gte: since }, dateOfExit: null }, select: { id: true, firstName: true, lastName: true, legalEntityId: true }, orderBy: { dateOfJoining: "desc" } }),
+    peopleIds.length ? prisma.employee.findMany({ where: { legalEntityId: { in: peopleIds }, deletedAt: null, dateOfExit: null }, select: { id: true, firstName: true, lastName: true, legalEntityId: true }, orderBy: [{ firstName: "asc" }, { lastName: "asc" }], take: 2000 }) : Promise.resolve([]),
   ]);
   const [exitDetails, probations, aboutPeople] = await Promise.all([
     prisma.hrExitDetail.findMany({ where: { journeyId: { in: leavers.map((l) => l.id) } } }),
@@ -139,7 +149,9 @@ export async function getRecordsPage(input?: { ids?: string[] }): Promise<Result
     confirmedAt: r.confirmedAt?.toISOString() ?? null,
     canConfirm: r.needsConfirmation && !r.confirmedAt && canConfirmHrRecord(ctx.viewer, { legalEntityId: r.legalEntityId, recordedById }),
   });
-  const visibleGrievances = pick(grievances.filter((g) => canSeeGrievanceRow(ctx.viewer, g)));
+  // S-1: the permission, and not the person it is about, nor anyone in their reporting line (or the line below them).
+  const gate = await grievanceGate(ctx.viewer, grievances);
+  const visibleGrievances = pick(grievances.filter((g) => gate.canHandle(g)));
   // A6 / spec 2.1: every view of grievance rows is logged, by id only.
   await logConfidentialView(ctx.userId, "HrGrievance", visibleGrievances.map((g) => g.id), "records page");
   const chain = await managerChain(ctx.viewer.employeeId);
@@ -150,6 +162,7 @@ export async function getRecordsPage(input?: { ids?: string[] }): Promise<Result
     notices: pick(notices).map((n) => ({ id: n.id, legalEntityId: n.legalEntityId, kind: n.kind, receivedAt: n.receivedAt.toISOString(), detail: n.detail })),
     corrections: corrections ? pick(corrections).map((c) => ({ id: c.id, legalEntityId: c.legalEntityId, payrollRunId: c.payrollRunId, reason: c.reason, createdAt: c.createdAt.toISOString() })) : null,
     payrollRuns: runs.map((r) => ({ id: r.id, legalEntityId: codeToId.get(r.entityId) ?? "", label: r.label })),
+    people: people.map((e) => ({ id: e.id, name: fullName(e), legalEntityId: e.legalEntityId })),
     grievances: visibleGrievances.map((g) => {
       const about = aboutPeople.find((p) => p.id === g.aboutEmployeeId);
       return { id: g.id, legalEntityId: g.legalEntityId, type: g.type, summary: g.summary, raisedAt: g.raisedAt.toISOString(), dueAt: g.dueAt.toISOString(), closedAt: g.closedAt?.toISOString() ?? null, outcomeNote: g.outcomeNote, about: about ? fullName(about) : null, confirmation: conf(g, g.recordedById) };
@@ -311,7 +324,14 @@ export async function recordPayrollCorrection(input: z.input<typeof correctionIn
 // ------------------------------------------------------------
 const grievanceInput = z.object({ legalEntityId: z.string().min(1), type: z.enum(["GENERAL", "DISCIPLINE", "POSH"]), summary: z.string().trim().min(10).max(4000), raisedByEmployeeId: z.string().optional(), aboutEmployeeId: z.string().optional() });
 
-export async function recordGrievance(input: z.input<typeof grievanceInput>): Promise<Result<{ id: string }>> {
+/**
+ * Records a grievance and routes it (S-1): only to those who may handle it —
+ * never to the person it is about or anyone in their reporting line; about HR
+ * to management, about management to the CEO. If nobody may, the CRM admins
+ * are alerted. The recorder may be conflicted: they record it, then no longer
+ * see it (`handledBy` tells them who does).
+ */
+export async function recordGrievance(input: z.input<typeof grievanceInput>): Promise<Result<{ id: string; handledBy: string }>> {
   const s = await start();
   if (!s.success) return s;
   const ctx = s.data;
@@ -319,6 +339,9 @@ export async function recordGrievance(input: z.input<typeof grievanceInput>): Pr
   if (!p.success) return no(p.error.issues[0]?.message ?? "Invalid request.");
   const allowed = p.data.type === "POSH" ? canSeePosh(ctx.viewer, p.data.legalEntityId) : canSeeGrievances(ctx.viewer, p.data.legalEntityId);
   if (!allowed) return no(p.data.type === "POSH" ? "POSH complaints are recorded by the Internal Committee." : "Recording a grievance needs the grievance permission.");
+  for (const [field, id] of [["about", p.data.aboutEmployeeId], ["raised by", p.data.raisedByEmployeeId]] as const) {
+    if (id && !(await prisma.employee.findFirst({ where: { id, legalEntityId: p.data.legalEntityId }, select: { id: true } }))) return no(`Pick who it is ${field} from this company's employees.`);
+  }
   const now = new Date();
   // D121 / A7: DISCIPLINE takes an entry off KPI 12's 7-day clock, so the HR Head's own choice waits for management.
   const needsConfirmation = p.data.type === "DISCIPLINE" && recorderIsScored(ctx, p.data.legalEntityId);
@@ -327,10 +350,11 @@ export async function recordGrievance(input: z.input<typeof grievanceInput>): Pr
       data: { legalEntityId: p.data.legalEntityId, type: p.data.type, summary: p.data.summary, raisedByEmployeeId: p.data.raisedByEmployeeId || null, aboutEmployeeId: p.data.aboutEmployeeId || null, dueAt: addWorkingDays(HR_DEFAULT_CALENDAR, now, 7), recordedById: ctx.userId, needsConfirmation },
       select: { id: true },
     });
-    // The audit trail records that it was raised and its type — never what it says.
-    await writeHrOpsAudit({ entityType: "HrGrievance", entityId: g.id, action: "CREATED", newValue: { type: p.data.type, needsConfirmation }, actorId: ctx.userId });
+    const routed = await routeNewGrievance({ id: g.id, legalEntityId: p.data.legalEntityId, type: p.data.type, aboutEmployeeId: p.data.aboutEmployeeId || null }, ctx.userId);
+    // The audit trail records that it was raised, its type and how many may handle it — never what it says.
+    await writeHrOpsAudit({ entityType: "HrGrievance", entityId: g.id, action: "CREATED", newValue: { type: p.data.type, needsConfirmation, handlers: routed.handlers }, actorId: ctx.userId });
     refresh();
-    return ok(g);
+    return ok({ id: g.id, handledBy: routed.handlers === 0 ? "Nobody may handle it yet: the CRM admins have been alerted." : routed.handledBy });
   } catch (e) {
     return no(await explainFailure(e, { actorId: ctx.userId, entityType: "HrGrievance", entityId: p.data.legalEntityId }));
   }
@@ -345,8 +369,10 @@ export async function closeGrievance(input: z.input<typeof closeInput>): Promise
   const p = closeInput.safeParse(input);
   if (!p.success) return no(p.error.issues[0]?.message ?? "Invalid request.");
   const g = await prisma.hrGrievance.findUnique({ where: { id: p.data.id }, select: { id: true, legalEntityId: true, type: true, closedAt: true, aboutEmployeeId: true } });
-  // A1: never a grievance about the person closing it.
-  if (!g || !canSeeGrievanceRow(ctx.viewer, g)) return no("Grievance not found.");
+  if (!g) return no("Grievance not found.");
+  // A1 / S-1: never the person it is about, nor anyone in their reporting line; the message names who handles it.
+  const refusal = (await grievanceGate(ctx.viewer, [g])).refusal(g);
+  if (refusal) return no(refusal);
   if (g.closedAt) return no("This grievance is already closed.");
   try {
     await prisma.hrGrievance.update({ where: { id: g.id }, data: { closedAt: new Date(), closedById: ctx.userId, outcomeNote: p.data.outcomeNote } });
@@ -470,7 +496,11 @@ export async function confirmHrRecord(input: z.input<typeof confirmInput>): Prom
         ? await prisma.hrExitDetail.findFirst({ where: { OR: [{ id: p.data.id }, { journeyId: p.data.id }] }, select: { id: true, legalEntityId: true, needsConfirmation: true, confirmedAt: true, recordedById: true, employeeId: true } }).then((r) => r && { ...r, aboutEmployeeId: r.employeeId })
         : await prisma.hrGrievance.findUnique({ where: { id: p.data.id }, select: { id: true, legalEntityId: true, type: true, needsConfirmation: true, confirmedAt: true, recordedById: true, aboutEmployeeId: true } });
   if (!row) return no("Record not found.");
-  if (p.data.kind === "GRIEVANCE" && !canSeeGrievanceRow(ctx.viewer, row as { legalEntityId: string; type: string; aboutEmployeeId: string | null })) return no("Record not found.");
+  if (p.data.kind === "GRIEVANCE") {
+    const ref = row as { legalEntityId: string; type: string; aboutEmployeeId: string | null };
+    const refusal = (await grievanceGate(ctx.viewer, [ref])).refusal(ref);
+    if (refusal) return no(refusal === "Grievance not found." ? "Record not found." : refusal);
+  }
   if (!row.needsConfirmation) return no("This entry needs no confirmation.");
   if (row.confirmedAt) return no("This entry is already confirmed.");
   if (!canConfirmHrRecord(ctx.viewer, row)) return no("Management confirms this, other than the person who recorded it and the HR Head.");

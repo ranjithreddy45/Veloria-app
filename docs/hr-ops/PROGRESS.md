@@ -198,6 +198,12 @@ Two independent reviews of commit 15e8c44b. Every finding is fixed in the workin
 
 **Spec gap (10.3):** in-place "Escalate" and "Reassign" on attention items have no server action. Today an item opens the page where the existing action is: Reassign and Comment exist only on the task page; there is no way to reassign a grievance's handler. Building an escalate action (who it goes to, what it records) and grievance reassignment needs owner input — owner question 48.
 
+**Go-live fix (22 Dec 2026, branch `hr-ops/golive-fixes`):** with no Verifier named, CEO/Management covering the company check submitted tasks, are told on submit and see them in Approvals; a named Verifier takes over automatically (D189). Also: approvals page empty state, e-mail switch revalidation, no extension box while an explanation is owed, the reassign notice links to the task list (JOURNEY_AUDIT 1–3, 6, 11, 13, 16).
+
+**Go-live fix S-1 (22 Dec 2026, branch `hr-ops/golive-fixes`):** a grievance is hidden from, and can't be closed or confirmed by, the person it is about or anyone in their reporting line. It goes to the next level up (HR → management, management → CEO), only those handlers are notified, and the CRM admins are alerted if nobody qualifies. Guard v10 backs the close rule (D190). Open in files owned elsewhere: the attention panel and the HR Head's KPI 12 (D190).
+
+**Go-live fix, hiring (22 Dec 2026, branch `hr-ops/golive-fixes`):** "Hiring requests" and "My part in hiring" are in the My HR menu. A Department Head raises a request without an ATS opening: role, company, their department by id, headcount. The server makes the opening, on hold until HR publishes. The requisition keeps the chosen department (new nullable `RecRequisition.departmentId`). Links go to ATS pages only for viewers who can open them. My Work and Approvals show one hiring count (D191–D193; JOURNEY_AUDIT 4, 5, 7, 8, 10). Open in files owned elsewhere: callers of `refLink` must pass the viewer's CRM access; the approvals page label; `dashboards.ts` reads the department from the opening's text.
+
 ## Next
 
 1. Commit the Phase 6 review fixes, push and open a draft PR stacked on the Phase 5 PR (#124); read CI (the integration tests run only there — the new assertions have not run against a database yet).

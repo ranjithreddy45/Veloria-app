@@ -25,6 +25,7 @@ import {
   requestHrTaskExtension,
 } from "./hr-ops-task.actions";
 import { grantHrOpsRole, saveHrTaskCategory, setHrOpsFlag } from "./hr-ops-admin.actions";
+import { getApprovalCentre } from "./hr-ops-followup.actions";
 
 const dbName = (() => {
   try {
@@ -41,6 +42,8 @@ const T = 60_000;
 const ids = {
   entity: "", otherEntity: "", category: "", md: "", hrUser: "", hrEmp: "", verifier: "", outsider: "", outsiderEmp: "", auditor: "", task: "", task2: "",
   attachment: "", manager: "", hrExec: "", recruiter: "", deptHead: "", posh: "", otherMgmt: "",
+  // D189: a company with management but no Verifier.
+  coB: "", mgmtB: "", hrB: "", hrEmpB: "", otherEmpB: "", verB: "", taskB: "",
 };
 const PDF = `data:application/pdf;base64,${Buffer.from("%PDF-1.4\n%test evidence\n").toString("base64")}`;
 const as = (id: string, role = "STAFF") => { session.user = { id, role, name: `user-${id.slice(-4)}` }; };
@@ -203,8 +206,19 @@ describe("HR-ops tasks through the server actions", () => {
     const r = await changeHrTaskStatus(ids.task, { to: "SUBMITTED" });
     expect(r.success, !r.success ? r.error : "").toBe(true);
     expect((await changeHrTaskStatus(ids.task, { to: "COMPLETED" })).success).toBe(false);
+    // A Verifier is named for this company, so management does not verify (D189).
+    as(ids.md, "ADMIN");
+    expect((await changeHrTaskStatus(ids.task, { to: "COMPLETED" })).success).toBe(false);
+    const mdQueue = await getApprovalCentre();
+    expect(mdQueue.success && mdQueue.data.items.some((i) => i.kind === "Verification" && i.taskId === ids.task)).toBe(false);
+    // The verifier was told on submit; the assignee (also a Verifier) was not.
+    expect(await prisma.notification.count({ where: { userId: ids.verifier, actionUrl: `/hr-ops/tasks/${ids.task}`, title: { startsWith: "Task waiting for verification" } } })).toBe(1);
+    expect(await prisma.notification.count({ where: { userId: ids.md, actionUrl: `/hr-ops/tasks/${ids.task}`, title: { startsWith: "Task waiting for verification" } } })).toBe(0);
+    expect(await prisma.notification.count({ where: { userId: ids.hrUser, actionUrl: `/hr-ops/tasks/${ids.task}`, title: { startsWith: "Task waiting for verification" } } })).toBe(0);
 
     as(ids.verifier, "ADMIN");
+    const vq = await getApprovalCentre();
+    expect(vq.success && vq.data.items.some((i) => i.kind === "Verification" && i.taskId === ids.task)).toBe(true);
     expect((await changeHrTaskStatus(ids.task, { to: "COMPLETED" })).success).toBe(true);
     const done = await prisma.hrTask.findUniqueOrThrow({ where: { id: ids.task } });
     expect(done.completedAt).not.toBeNull();
@@ -239,5 +253,83 @@ describe("HR-ops tasks through the server actions", () => {
     expect(t.verificationStatus).toBe("REJECTED");
     const submitted = await prisma.hrTaskEvent.count({ where: { taskId: ids.task2, toStatus: "SUBMITTED" } });
     expect(submitted).toBe(1);
+  }, T);
+
+  it("D189: with no Verifier for the company, management verifies and is told; the assignee never; a named Verifier takes over", async () => {
+    ids.coB = (await prisma.legalEntity.create({ data: { name: `No-verifier Co ${U}`, shortCode: `N${U}` } })).id;
+    const mk = (tag: string) => prisma.user.create({ data: { email: `hrops-${tag}-${U}@test.local`, name: `HR-ops ${tag}`, role: "STAFF" } });
+    const [mgmtB, hrB, verB] = await Promise.all([mk("mgmtb"), mk("hrb"), mk("verb")]);
+    Object.assign(ids, { mgmtB: mgmtB.id, hrB: hrB.id, verB: verB.id });
+    ids.hrEmpB = (await prisma.employee.create({ data: { empCode: `HRB-${U}`, firstName: "Bina", lastName: "HR", legalEntityId: ids.coB, userId: hrB.id } })).id;
+    ids.otherEmpB = (await prisma.employee.create({ data: { empCode: `OTB-${U}`, firstName: "Omar", lastName: "Other", legalEntityId: ids.coB } })).id;
+    await prisma.hrOpsRoleGrant.createMany({
+      data: [
+        { userId: mgmtB.id, role: "MANAGEMENT", legalEntityId: ids.coB },
+        // The assignee holds Management here too, and still never verifies their own task.
+        { userId: hrB.id, role: "MANAGEMENT", legalEntityId: ids.coB },
+      ],
+    });
+
+    as(ids.mgmtB);
+    const c = await createHrTask({ title: `Exit file for B ${U}`, categoryId: ids.category, legalEntityId: ids.coB, assigneeEmployeeId: ids.hrEmpB, priority: "MEDIUM", dueAt: new Date(Date.now() + 3 * 86_400_000).toISOString() });
+    if (!c.success || "duplicates" in c.data) throw new Error(!c.success ? c.error : "duplicate");
+    ids.taskB = c.data.id;
+    as(ids.hrB);
+    for (const to of ["ACKNOWLEDGED", "IN_PROGRESS", "SUBMITTED"]) {
+      const r = await changeHrTaskStatus(ids.taskB, { to });
+      expect(r.success, !r.success ? r.error : to).toBe(true);
+    }
+    // The assignee can't verify, though they hold Management for the company.
+    expect((await changeHrTaskStatus(ids.taskB, { to: "COMPLETED" })).success).toBe(false);
+    const own = await getApprovalCentre();
+    expect(own.success && own.data.items.some((i) => i.taskId === ids.taskB)).toBe(false);
+    const waitTitle = { startsWith: "Task waiting for verification" };
+    expect(await prisma.notification.count({ where: { userId: ids.mgmtB, actionUrl: `/hr-ops/tasks/${ids.taskB}`, title: waitTitle } })).toBe(1);
+    expect(await prisma.notification.count({ where: { userId: ids.hrB, actionUrl: `/hr-ops/tasks/${ids.taskB}`, title: waitTitle } })).toBe(0);
+    // Management of another company is not told.
+    expect(await prisma.notification.count({ where: { userId: ids.md, actionUrl: `/hr-ops/tasks/${ids.taskB}`, title: waitTitle } })).toBe(0);
+
+    // Management sees it in the approval centre, with working controls; send back needs a reason.
+    as(ids.mgmtB);
+    const q = await getApprovalCentre();
+    expect(q.success && q.data.items.some((i) => i.kind === "Verification" && i.taskId === ids.taskB)).toBe(true);
+    const page = await getHrTask(ids.taskB);
+    if (!page.success) throw new Error(page.error);
+    expect(page.data.checkedBy).toBe("MANAGEMENT");
+    expect(page.data.can.next).toEqual(expect.arrayContaining(["COMPLETED", "REOPENED"]));
+    expect((await changeHrTaskStatus(ids.taskB, { to: "REOPENED" })).success).toBe(false);
+    expect((await changeHrTaskStatus(ids.taskB, { to: "REOPENED", note: "The exit interview notes are missing" })).success).toBe(true);
+    let row = await prisma.hrTask.findUniqueOrThrow({ where: { id: ids.taskB } });
+    expect(row.verificationStatus).toBe("REJECTED");
+    expect(row.verifiedById).toBe(ids.mgmtB);
+
+    // Resubmitted; a Verifier is then named for the company and takes over at once.
+    as(ids.hrB);
+    for (const to of ["IN_PROGRESS", "SUBMITTED"]) expect((await changeHrTaskStatus(ids.taskB, { to })).success).toBe(true);
+    await prisma.hrOpsRoleGrant.create({ data: { userId: ids.verB, role: "VERIFIER", legalEntityId: ids.coB } });
+    as(ids.mgmtB);
+    const after = await getHrTask(ids.taskB);
+    expect(after.success && after.data.checkedBy).toBe("VERIFIER");
+    expect(after.success && after.data.can.next.includes("COMPLETED")).toBe(false);
+    expect((await changeHrTaskStatus(ids.taskB, { to: "COMPLETED" })).success).toBe(false);
+    const q2 = await getApprovalCentre();
+    expect(q2.success && q2.data.items.some((i) => i.taskId === ids.taskB)).toBe(false);
+    as(ids.verB);
+    const vq = await getApprovalCentre();
+    expect(vq.success && vq.data.items.some((i) => i.kind === "Verification" && i.taskId === ids.taskB)).toBe(true);
+    expect((await changeHrTaskStatus(ids.taskB, { to: "COMPLETED" })).success).toBe(true);
+    row = await prisma.hrTask.findUniqueOrThrow({ where: { id: ids.taskB } });
+    expect(row.status).toBe("COMPLETED");
+    expect(row.verifiedById).toBe(ids.verB);
+  }, T);
+
+  it("JA 6: the 'reassigned to someone else' notice links to the task list, not a task they can no longer open", async () => {
+    as(ids.mgmtB);
+    const c = await createHrTask({ title: `Reassign me ${U}`, categoryId: ids.category, legalEntityId: ids.coB, assigneeEmployeeId: ids.hrEmpB, priority: "LOW", dueAt: new Date(Date.now() + 2 * 86_400_000).toISOString() });
+    if (!c.success || "duplicates" in c.data) throw new Error(!c.success ? c.error : "duplicate");
+    const r = await reassignHrTask(c.data.id, { assigneeEmployeeId: ids.otherEmpB, reason: "Bina is on leave" });
+    expect(r.success, !r.success ? r.error : "").toBe(true);
+    const n = await prisma.notification.findFirst({ where: { userId: ids.hrB, title: `Task reassigned to someone else: ${c.data.code}` } });
+    expect(n?.actionUrl).toBe("/hr-ops/tasks");
   }, T);
 });

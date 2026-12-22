@@ -34,9 +34,14 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
       <PageHeader
         title={r.title}
         eyebrow={`Requisition · ${r.company}`}
-        description={`${r.bandLabel}${r.urgency === "URGENT" ? " · urgent" : ""}${r.complexity === "COMPLEX" ? " · complex" : ""} · ${r.positions} position${r.positions === 1 ? "" : "s"} · owner ${r.ownerName}`}
-        actions={<div className="flex flex-wrap gap-2">{back}<Button asChild variant="ghost" size="sm"><Link href={`/recruitment/jobs/${r.jobOpeningId}`}>ATS opening</Link></Button></div>}
+        description={`${r.bandLabel}${r.urgency === "URGENT" ? " · urgent" : ""}${r.complexity === "COMPLEX" ? " · complex" : ""} · ${r.positions} position${r.positions === 1 ? "" : "s"}${r.department ? ` · ${r.department}` : ""} · owner ${r.ownerName}`}
+        actions={<div className="flex flex-wrap gap-2">{back}{r.links.opening && <Button asChild variant="ghost" size="sm"><Link href={`/recruitment/jobs/${r.jobOpeningId}`}>ATS opening</Link></Button>}</div>}
       />
+      {r.openingMadeForRequest && !r.publishedAt && (
+        <p className="rounded-xl border bg-card px-4 py-3 text-body">
+          Raised as a hiring request without a job opening. An ATS opening was made for it, on hold and not on the careers page. After approval, HR writes the job description there and marks the requisition published, which puts the opening live.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <StatusPill label={r.statusLabel} hue={r.status === "FILLED" ? "emerald" : r.status === "CANCELLED" ? "neutral" : r.status === "RAISED" ? "amber" : r.status === "ON_HOLD" ? "slate" : "indigo"} />
         <RequisitionActions id={r.id} status={r.status} canWork={r.access.canWork} isManagement={r.access.isManagement} canDecide={r.access.canDecide} jdFinalised={!!r.jdFinalisedAt} published={!!r.publishedAt} />
@@ -96,7 +101,7 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
             {r.pipeline.map((st) => (
               <div key={st.stage} className={`rounded-lg border px-3 py-2 ${st.candidates.length ? "" : "opacity-60"}`}>
                 <div className="flex items-center justify-between text-detail font-medium"><span>{st.label}</span><span>{st.candidates.length}</span></div>
-                {st.candidates.map((c) => <Link key={c.applicationId} href={`/recruitment/candidates/${c.candidateId}`} className="block truncate text-meta hover:underline">{c.name}</Link>)}
+                {st.candidates.map((c) => (r.links.candidates ? <Link key={c.applicationId} href={`/recruitment/candidates/${c.candidateId}`} className="block truncate text-meta hover:underline">{c.name}</Link> : <span key={c.applicationId} className="block truncate text-meta">{c.name}</span>))}
               </div>
             ))}
           </div>
@@ -133,7 +138,7 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
             {r.conflicts.map((c) => (
               <div key={c.id} className="flex flex-wrap items-center gap-2">
                 <StatusPill label={c.source === "HARD_MATCH" ? "Possible link" : c.source === "REFERRAL" ? "Referral" : "Declared"} hue={c.status === "DISMISSED" ? "slate" : "rose"} size="xs" />
-                <span>{c.person} ↔ <Link className="underline" href={`/recruitment/candidates/${c.candidateId}`}>{c.candidate}</Link> · {c.detail} · {c.status.toLowerCase()}</span>
+                <span>{c.person} ↔ {r.links.candidates ? <Link className="underline" href={`/recruitment/candidates/${c.candidateId}`}>{c.candidate}</Link> : c.candidate} · {c.detail} · {c.status.toLowerCase()}</span>
               </div>
             ))}
             {r.evaluators.map((e, i) => <div key={i} className="text-detail">Independent evaluator for {e.candidate}: {e.name} ({e.reason})</div>)}

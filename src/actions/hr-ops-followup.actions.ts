@@ -20,6 +20,8 @@ import { Prisma } from "@prisma/client";
 import { dayLengthMinutes, ruleMinutes, type RuleUnit } from "@/lib/hr-ops/engine";
 import { HR_DEFAULT_CALENDAR } from "@/lib/hr-ops/calendar";
 import { isExplanationPending } from "@/lib/hr-ops/server/explanations";
+import { mayVerifyTask, taskVerifiers } from "@/lib/hr-ops/task-verifier";
+import { loadVerifyGrants } from "@/lib/hr-ops/server/task-verifiers";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -115,7 +117,7 @@ export async function getApprovalCentre() {
   const { viewer, userId } = s.data;
   const now = Date.now();
   const approvalHours = Number((await prisma.hrOpsSetting.findUnique({ where: { key: "approval.dueHours" } }))?.value ?? 24) || 24;
-  const [extensions, submitted, leaveMine] = await Promise.all([
+  const [extensions, submitted, leaveMine, verifyGrants] = await Promise.all([
     prisma.hrTaskExtension.findMany({
       where: { status: "PENDING" },
       orderBy: { createdAt: "asc" },
@@ -124,16 +126,22 @@ export async function getApprovalCentre() {
     prisma.hrTask.findMany({
       where: { status: "SUBMITTED" },
       orderBy: { submittedAt: "asc" },
-      select: { id: true, code: true, title: true, legalEntityId: true, departmentId: true, location: true, assigneeEmployeeId: true, assignedById: true, submittedAt: true },
+      select: { id: true, code: true, title: true, legalEntityId: true, departmentId: true, location: true, assigneeEmployeeId: true, assignedById: true, submittedAt: true, assignee: { select: { userId: true } } },
     }),
     viewer.employeeId ? prisma.leaveRequest.count({ where: { approverId: viewer.employeeId, status: "PENDING" } }) : Promise.resolve(0),
+    loadVerifyGrants(),
   ]);
+  // The Verifier, else management covering the task while no Verifier is named (D189) — the rule the status action applies.
+  const mayVerify = (t: (typeof submitted)[number]) => {
+    const target = { ...t, assigneeUserId: t.assignee.userId };
+    return mayVerifyTask(viewer, target, taskVerifiers(verifyGrants, target));
+  };
   const items = [
     ...extensions
       .filter((x) => x.requestedById !== userId && taskAccess(viewer, x.task).actor.isManagement)
       .map((x) => ({ kind: "Deadline request" as const, id: x.id, taskId: x.task.id, code: x.task.code, title: x.task.title, waitingSince: x.createdAt.toISOString(), dueAt: x.dueAt.toISOString(), detail: `New deadline asked: ${x.requestedDueAt.toISOString()}`, overdue: x.dueAt.getTime() < now })),
     ...submitted
-      .filter((t) => taskAccess(viewer, t).actor.isVerifier)
+      .filter(mayVerify)
       .map((t) => {
         const since = t.submittedAt ?? new Date();
         const due = new Date(since.getTime() + approvalHours * 3_600_000);
@@ -183,6 +191,7 @@ export async function setMyHrOpsEmail(enabled: unknown): Promise<Result<{ email:
     update: { enabled },
   });
   await writeHrOpsAudit({ entityType: "HrNotificationPref", entityId: ctx.userId, action: "PREF_SET", field: "EMAIL", newValue: enabled, actorId: ctx.userId });
+  revalidatePath("/hr-ops/approvals"); // the switch lives on the approvals page
   revalidatePath("/hr-ops/settings");
   return ok({ email: enabled });
 }

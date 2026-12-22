@@ -289,6 +289,8 @@ export interface ApprovalFact extends Dims {
   /** Who may decide it now; empty = nobody (e.g. "No verifier assigned", D11). */
   approverUserIds: string[];
   approverLabel?: string;
+  /** A task verification decided by management because no Verifier is named (D189). */
+  verifierFallback?: boolean;
   requestedAt: Date;
   dueAt: Date;
   subject: Ref;
@@ -1643,13 +1645,15 @@ export function recruitmentBySource(v: Viewer, facts: DashboardFacts, filter: Da
 /**
  * Where a recruitment approval sits (R4): its requisition's company and
  * department; for an offer approval without one, the requisition or the
- * company code of the offer's opening (as offerContext). Pure, for tests (used by server/dashboard-data.ts).
+ * company code of the offer's opening (as offerContext). The requisition's own
+ * department (`departmentId`) wins; the opening's free-text department is the
+ * fallback for rows that don't have one yet. Pure, for tests (used by server/dashboard-data.ts).
  */
 export function approvalPlace(
   a: { requisitionId: string | null; offerId: string | null },
   d: {
-    reqs: { id: string; legalEntityId: string; jobOpening: { department: string | null } }[];
-    reqsByOpening: { id: string; jobOpeningId: string; legalEntityId: string }[];
+    reqs: { id: string; legalEntityId: string; departmentId?: string | null; jobOpening: { department: string | null } }[];
+    reqsByOpening: { id: string; jobOpeningId: string; legalEntityId: string; departmentId?: string | null }[];
     openings: { id: string; entityId: string; department: string | null }[];
     offers: { id: string; jobOpeningId: string | null }[];
     /** A company short code or id → the company id (legalEntityForCode, from loaded rows). */
@@ -1658,14 +1662,14 @@ export function approvalPlace(
   },
 ): { companyId: string | null; departmentId: string | null; requisitionId: string | null } {
   const req = a.requisitionId ? d.reqs.find((r) => r.id === a.requisitionId) : undefined;
-  if (req) return { companyId: req.legalEntityId, departmentId: d.resolveDept(req.jobOpening.department), requisitionId: req.id };
+  if (req) return { companyId: req.legalEntityId, departmentId: req.departmentId ?? d.resolveDept(req.jobOpening.department), requisitionId: req.id };
   const openingId = a.offerId ? d.offers.find((o) => o.id === a.offerId)?.jobOpeningId ?? null : null;
   if (!openingId) return { companyId: null, departmentId: null, requisitionId: null };
   const byOpening = d.reqsByOpening.find((r) => r.jobOpeningId === openingId);
   const opening = d.openings.find((o) => o.id === openingId);
   return {
     companyId: byOpening?.legalEntityId ?? (opening ? d.companyOfCode(opening.entityId) : null),
-    departmentId: opening ? d.resolveDept(opening.department) : null,
+    departmentId: byOpening?.departmentId ?? (opening ? d.resolveDept(opening.department) : null),
     requisitionId: byOpening?.id ?? null,
   };
 }
@@ -2116,8 +2120,12 @@ function attentionFor(kind: AttentionKind, f: Required<DashboardFacts>, asOf: Da
           openSince: a.requestedAt,
           latestExplanation: null,
           impact: nobody || hiring ? "HIGH" : "MEDIUM",
-          impactReason: nobody ? (a.kind === "VERIFICATION" || a.kind === "CHECKLIST_VERIFICATION" ? "No verifier assigned (D11)." : "Every possible approver is conflicted or missing (D63).") : hiring ? "Hiring waits on this decision; the delay counts as management time, not HR's." : "Past its decision time.",
-          recommendation: nobody ? "Grant the Verifier or Management role to someone who can decide it." : "Decide it now, or delegate it.",
+          impactReason: nobody
+            ? a.kind === "VERIFICATION" ? "No Verifier, and no management for this company, can check it (D11, D189)." : a.kind === "CHECKLIST_VERIFICATION" ? "No Verifier or management for this company (D11)." : "Every possible approver is conflicted or missing (D63)."
+            : hiring ? "Hiring waits on this decision; the delay counts as management time, not HR's." : "Past its decision time.",
+          recommendation: nobody
+            ? a.kind === "VERIFICATION" ? "Grant the Verifier role for this company, or Management, so someone can check it." : "Grant the Verifier or Management role to someone who can decide it."
+            : a.verifierFallback ? "No Verifier named; management is checking these. Check it now, or grant the Verifier role to hand this over." : "Decide it now, or delegate it.",
           refs: [a.ref, a.subject],
         });
       }

@@ -12,13 +12,15 @@ This guide is for the CEO, Management, Department Heads and Auditors. It covers 
 | Management | Decides and approves |
 | HR Head | Runs HR, can give tasks |
 | HR Executive, Recruiter | HR work and hiring |
-| Department Head | Approves offers for their department |
+| Department Head | Raises hiring requests and approves offers for their department |
 | Verifier | Checks finished tasks |
 | Auditor | Reads everything, changes nothing |
 | POSH Committee | Handles POSH complaints only |
 
 - Nobody can give a role to themselves.
-- Until a Verifier is named, finished tasks wait for management to check them.
+- Name a Verifier for each company (or one for all companies). The Verifier checks finished tasks and sends back the ones that aren't done.
+- Until a Verifier is named for a company, Management and the CEO for that company check its finished tasks. You are told when one is submitted, it shows in **Approvals**, and you mark it done or send it back from the task page. Nobody checks a task given to themselves.
+- Once a Verifier is named, they take over at once. Management then no longer checks tasks, unless they hold the Verifier role too.
 
 **2. Defaults.** Press **Add defaults**. This adds task types, working hours (HR 10:00 to 19:00, Sunday off) and the standard checklists.
 
@@ -58,7 +60,7 @@ This guide is for the CEO, Management, Department Heads and Auditors. It covers 
 
 **Approval centre.** Open **Approvals**. Here you:
 - decide requests for more time (you cannot decide your own);
-- check finished tasks, if you are the checker;
+- check finished tasks, if you are the Verifier, or if you are Management or CEO and no Verifier is named for that company yet;
 - decide hiring requests, skipped steps, offers above budget or band, and offer letters.
 
 **Messages to you.** You are told when:
@@ -104,18 +106,25 @@ The CEO is told only if it stays open longer.
 - Nothing is deleted. Changes are added as corrections, and the history stays.
 - Nobody approves or checks their own work.
 - Anyone who knows a candidate must declare it, and is then kept out of that decision. If the MD is the one who knows the candidate, another management member must approve.
-- Complaints about a person must not be shown to that person. One screen does not yet hide them: see the security review, finding S-1. Until it is fixed, handle complaints about the HR Head yourself.
+- A complaint is never shown to the person it is about or anyone in their reporting line, and they can't close it. One about HR comes to management, one about a management member to the CEO. When you record one, pick who it is about so it goes to the right person. If nobody can take it, the CRM admins are told.
 
 ## Department Heads
 
-- You approve offers for your own department when asked. Open the link in the notice, or **My part in hiring**.
+- **Hiring requests** (in the My HR menu) lists your department's hiring requests, whether management approved them, and their deadlines.
+- To ask for a new hire, click **Raise hiring request**. Fill in the role, the company, the department (only yours is offered), how many people, the band, the urgency, the HR person who will own it, and the business reason. You don't need a job opening. One is made for HR in the recruitment module and kept off the careers page until HR publishes it.
+- Management has 24 hours to approve or decline. You get a notice either way. After approval, HR writes the job description and publishes the job. The hiring deadlines start at approval.
+- You approve offers for your own department when asked. If you interview, you write your scorecard. Both are on **My part in hiring** (in the My HR menu, or the link in the notice).
+- My Work shows how many hiring items are waiting for you. Approvals shows the same number.
+- Candidate records stay in the recruitment module, which you may not be able to open. If you can't, candidate names on a request show as plain text.
 - You see your own team's tasks and reviews as their manager, and each person's view from **My HR view** → your team.
 - The recruitment dashboard shows your department's hiring numbers. Candidate names stay with HR.
 - You can open the department-wise manpower report.
 
 ## Auditors
 
-You can read tasks, checklists, reports, hiring, scorecards, flags, reviews and records, every dashboard and report, and the report run history. You see the attention list without its action buttons. You cannot change anything.
+You can read tasks, checklists, reports, scorecards, flags, reviews and records, every dashboard and report, and the report run history. You see the attention list without its action buttons. You cannot change anything.
+
+For hiring, you can open each requisition (its deadlines, owner, delays, management time, pipeline, conflicts and approvals history) and the recruitment dashboard. Candidate records and job openings are in the recruitment module, which the Auditor role can't open. On a requisition, candidate names show as plain text.
 
 ## Your own view
 

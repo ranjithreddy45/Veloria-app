@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlarmClock, Briefcase, Hourglass, Inbox, Settings2, Users } from "lucide-react";
+import { AlarmClock, Briefcase, Hourglass, Inbox, Settings2, UserCheck, Users } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
@@ -30,20 +30,29 @@ function DaysLeft({ r }: { r: RequisitionRow }) {
 // management's own decisions have cost (spec 6.2, AC 9).
 export default async function RecruitmentPage() {
   const res = await getRequisitions();
+  const v = res.success ? res.data.viewer : null;
+  // Department heads and other non-hiring readers see their own requests, without the hiring team's tools.
+  const title = !res.success || v?.isHiringTeam ? "Recruitment accountability" : "Hiring requests";
   const actions = (
     <div className="flex flex-wrap gap-2">
       <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/approvals"><Inbox className="size-4" /> Approvals &amp; conflicts</Link></Button>
-      <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/bench"><Users className="size-4" /> Bench</Link></Button>
-      <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/settings"><Settings2 className="size-4" /> Band policy</Link></Button>
-      <Button asChild variant="ghost" size="sm" className="gap-1.5"><Link href="/recruitment"><Briefcase className="size-4" /> Recruitment (ATS)</Link></Button>
+      <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/my-part"><UserCheck className="size-4" /> My part in hiring</Link></Button>
+      {v?.isHiringTeam && <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/bench"><Users className="size-4" /> Bench</Link></Button>}
+      {v?.isHiringTeam && <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/settings"><Settings2 className="size-4" /> Band policy</Link></Button>}
+      {v?.canOpenAts && <Button asChild variant="ghost" size="sm" className="gap-1.5"><Link href="/recruitment"><Briefcase className="size-4" /> Recruitment (ATS)</Link></Button>}
       {res.success && res.data.raise && <RaiseRequisitionButton options={res.data.raise} />}
     </div>
   );
   if (!res.success) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Recruitment accountability" eyebrow="HR accountability" description="Requisitions, hiring deadlines, management clocks and fair-hiring controls." />
-        <EmptyState tone="warning" title="Not available" description={res.error} />
+        <PageHeader title={title} eyebrow="HR accountability" description="Requisitions, hiring deadlines, management clocks and fair-hiring controls." />
+        <EmptyState
+          tone="warning"
+          title="Not available"
+          description={res.error}
+          action={res.error.includes("My part") ? <Button asChild variant="outline" size="sm"><Link href="/hr-ops/recruitment/my-part">Open My part in hiring</Link></Button> : undefined}
+        />
       </div>
     );
   }
@@ -54,7 +63,12 @@ export default async function RecruitmentPage() {
   const waiting = rows.filter((r) => r.status === "RAISED").length;
   return (
     <div className="space-y-6">
-      <PageHeader title="Recruitment accountability" eyebrow="HR accountability" description="Every open position with its band deadlines, owner, delays and the time management's decisions took." actions={actions} />
+      <PageHeader
+        title={title}
+        eyebrow="HR accountability"
+        description={v?.isHiringTeam ? "Every open position with its band deadlines, owner, delays and the time management's decisions took." : "Positions for your department: raise a hiring request, see whether management approved it, and follow its deadlines."}
+        actions={actions}
+      />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Running" value={running.length} accent="indigo" icon={<Briefcase className="size-4" />} />
         <StatTile label="Past a deadline" value={late} accent={late ? "red" : "emerald"} icon={<AlarmClock className="size-4" />} />
@@ -62,7 +76,7 @@ export default async function RecruitmentPage() {
         <StatTile label="Waiting for approval" value={waiting} accent={waiting ? "amber" : "slate"} icon={<Inbox className="size-4" />} />
       </div>
       {rows.length === 0 ? (
-        <EmptyState icon={<Briefcase className="size-6" />} title="No requisitions yet" description="Raise one for each open position: management approves it and the band's deadlines start." />
+        <EmptyState icon={<Briefcase className="size-6" />} title="No requisitions yet" description={res.data.raise ? "Raise one for each open position: management approves it and the band's deadlines start. You don't need a job opening first — HR completes it after approval." : "Requisitions you can see appear here."} />
       ) : (
         <div className="overflow-x-auto rounded-xl border bg-card">
           <table className="w-full min-w-[960px] text-body">

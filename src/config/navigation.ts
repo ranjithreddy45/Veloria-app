@@ -477,6 +477,13 @@ export const sidebarNavigation: NavItem[] = [
       // every internal user in; the page checks HR-ops grants), so staff
       // reach it here. Says so when the "dashboards" switch is off.
       { title: "My HR view", href: "/hr-ops/me", icon: "LayoutDashboard", permissions: [] },
+      // HR-ops hiring, for people who take part without hr:read: Department
+      // Heads raise and follow their department's requests; approvers,
+      // interviewers and evaluators do their part. Same pattern as My HR view:
+      // no menu permission, the page checks HR-ops grants and says what to do
+      // when the person has no part. Says so when "recruitment" is off.
+      { title: "Hiring requests", href: "/hr-ops/recruitment", icon: "Briefcase", permissions: [] },
+      { title: "My part in hiring", href: "/hr-ops/recruitment/my-part", icon: "UserCheck", permissions: [] },
       { title: "My Reimbursements", href: "/me/reimbursements", icon: "Receipt", permissions: [] },
       // Claims waiting on THIS user's approval (level 1 / level 2 approvers).
       { title: "My Approvals", href: "/me/approvals", icon: "CheckCircle2", permissions: [] },

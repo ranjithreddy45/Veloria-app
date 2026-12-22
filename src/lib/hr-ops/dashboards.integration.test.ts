@@ -213,7 +213,8 @@ describe("HR-ops dashboards: role visibility (spec 2.1, real DB)", () => {
       const ceo = await grievanceIds(ids.ceo);
       expect(ceo.ids).toEqual([ids.g2]); // not the one about them, not POSH
       const mgmt = await grievanceIds(ids.mgmt);
-      expect(mgmt.ids).toEqual([ids.g1, ids.g2, ids.g3].sort());
+      // g1 is about the CEO: only another CEO handles it, never management (D190, next level up).
+      expect(mgmt.ids).toEqual([ids.g2, ids.g3].sort());
       expect(mgmt.json).not.toContain(SECRET);
       const auditor = await grievanceIds(ids.auditor);
       expect(auditor.readOnly).toBe(true);

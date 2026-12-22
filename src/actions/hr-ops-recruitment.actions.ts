@@ -11,6 +11,7 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { auth } from "@/../auth";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
@@ -50,7 +51,11 @@ import {
   policyKey,
   scorecardVisibility,
   candidateDeclarationGaps,
+  hiringWaiting,
+  raiseGap,
+  MAX_REQUEST_POSITIONS,
   type ApprovalKind,
+  type HiringWaiting,
   type Band,
   type ClockKind,
   type Complexity,
@@ -62,6 +67,7 @@ import { explainFailure, getHrOpsContext, isHrOpsFlagOn, logConfidentialView, wr
 import { notifyNow, type Message } from "@/lib/hr-ops/server/engine-runner";
 import { fullName } from "@/lib/hr-ops/server/people";
 import { offerReleaseGaps } from "@/lib/hr-ops/server/recruit-hooks";
+import { canOpenHref, crmAccessFrom, type CrmAccess } from "@/lib/hr-ops/scorecard-links";
 import {
   REC_SETTING_KEYS,
   approversFor,
@@ -78,6 +84,7 @@ import {
   meetClock,
   moveStage,
   departmentForOpening,
+  departmentOfRequisition,
   departmentResolver,
   offerContext,
   offerFrameCheck,
@@ -165,6 +172,14 @@ async function candidateCompany(candidateId: string): Promise<string | null> {
 /** Where approvers, interviewers and evaluators outside the hiring team do their part (M1). */
 const MY_PART_LINK = "/hr-ops/recruitment/my-part";
 
+/** The CRM pages (ATS, People) this viewer's own permissions open — links to anything else show as plain text. */
+async function viewerCrmAccess(): Promise<CrmAccess> {
+  return crmAccessFrom(await auth());
+}
+
+/** Event that marks an ATS opening made by a hiring request (raised without one): it was never live, so it follows the request. */
+const OPENING_CREATED = "OPENING_CREATED";
+
 const minutesLabel = (m: number) => (m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 1440)} d ${Math.floor((m % 1440) / 60)} h`);
 
 // ------------------------------------------------------------
@@ -195,16 +210,27 @@ export interface RequisitionRow {
 
 export interface RaiseOptions {
   openings: { id: string; title: string; legalEntityId: string | null; company: string }[];
-  owners: { userId: string; name: string }[];
+  /** Recruiting-role holders; `companyIds` null = every company. */
+  owners: { userId: string; name: string; companyIds: string[] | null }[];
   benchRoles: { id: string; name: string }[];
+  /** Companies and departments this person may raise for (a Department Head: their own). */
   companies: { id: string; name: string }[];
+  departments: { id: string; name: string }[];
+  maxPositions: number;
 }
 
-export async function getRequisitions(): Promise<Result<{ rows: RequisitionRow[]; canRaise: boolean; isManagement: boolean; raise: RaiseOptions | null }>> {
+export interface RequisitionListViewer {
+  /** Works hiring (CEO, Management, HR head, HR executive, recruiter) — sees the bench, band policy and the whole list. */
+  isHiringTeam: boolean;
+  /** The CRM's recruitment module (ATS) opens for them. */
+  canOpenAts: boolean;
+}
+
+export async function getRequisitions(): Promise<Result<{ rows: RequisitionRow[]; canRaise: boolean; isManagement: boolean; raise: RaiseOptions | null; viewer: RequisitionListViewer }>> {
   const s = await start();
   if (!s.success) return s;
   const ctx = s.data;
-  if (!canReadRecruit(ctx)) return no("You don't have access to recruitment.");
+  if (!canReadRecruit(ctx)) return no("You have no part in hiring requests. If you're asked to approve, interview or evaluate a candidate, it's on My part in hiring. To raise a hiring request for your department, ask management for the Department Head role.");
   const companies = recruitCompanies(ctx.viewer);
   // S-7: a Department Head's grant names a department — list their companies' requisitions, then keep only their department's (below).
   const deptCos = companies === "all" ? [] : departmentScopedRecruitCompanies(ctx.viewer);
@@ -224,11 +250,12 @@ export async function getRequisitions(): Promise<Result<{ rows: RequisitionRow[]
       delayFlags: { where: { resolvedAt: null }, select: { kind: true } },
       clocks: { select: { kind: true, ownerUserId: true, dueAt: true, metAt: true, closedAt: true } },
       events: { where: { kind: { in: ["HELD", "RESUMED"] } }, select: { kind: true, createdAt: true } },
-      legalEntityId: true, heldAt: true, closedAt: true, raisedById: true,
+      legalEntityId: true, heldAt: true, closedAt: true, raisedById: true, departmentId: true,
     },
   });
   const deptOf = await departmentResolver();
-  const rows = found.filter((r) => requisitionAccess(ctx.viewer, { ...r, departmentId: deptOf(r.jobOpening.department) }).canView);
+  // The department chosen when it was raised wins over the opening's text.
+  const rows = found.filter((r) => requisitionAccess(ctx.viewer, { ...r, departmentId: r.departmentId ?? deptOf(r.jobOpening.department) }).canView);
   const [who, mgmtGrants] = await Promise.all([names(rows.map((r) => r.ownerUserId)), liveGrants(["CEO", "MANAGEMENT", "DEPARTMENT_HEAD"])]);
   const out: RequisitionRow[] = rows.map((r) => {
     const ds = deadlineStates(r, now);
@@ -252,14 +279,19 @@ export async function getRequisitions(): Promise<Result<{ rows: RequisitionRow[]
   const canRaise = holdsAnywhere(ctx.viewer, [...RECRUIT_WORK_ROLES, "DEPARTMENT_HEAD"]);
   let raise: RaiseOptions | null = null;
   if (canRaise) {
-    const [openings, entities, grants, bench] = await Promise.all([
+    const [openings, entities, grants, bench, departments] = await Promise.all([
       prisma.recJobOpening.findMany({ where: { requisition: null, status: { in: ["IN_PROGRESS", "ON_HOLD"] } }, select: { id: true, postingTitle: true, entityId: true, department: true }, orderBy: { createdAt: "desc" }, take: 200 }),
       prisma.legalEntity.findMany({ where: { isActive: true }, select: { id: true, name: true, shortCode: true }, orderBy: { order: "asc" } }),
       liveGrants(RECRUIT_WORK_ROLES),
       prisma.recBenchRole.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+      prisma.department.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     ]);
     const byCode = new Map(entities.flatMap((e) => [[e.shortCode ?? e.id, e], [e.id, e]] as const));
     const ownerNames = await names(grants.map((g) => g.userId));
+    const ownerGrants = grants.filter((g) => ["HR_HEAD", "HR_EXECUTIVE", "RECRUITER"].includes(g.role));
+    // Pairs of company and department this person may raise for: HR for any department, a Department Head for their own.
+    const raisable = (le: string) => departments.filter((d) => canRaiseRequisition(ctx.viewer, le, d.id));
+    const companiesOk = entities.filter((e) => raisable(e.id).length);
     raise = {
       openings: openings
         .filter((o) => {
@@ -267,29 +299,57 @@ export async function getRequisitions(): Promise<Result<{ rows: RequisitionRow[]
           return !!le && canRaiseRequisition(ctx.viewer, le, deptOf(o.department));
         })
         .map((o) => ({ id: o.id, title: o.postingTitle, legalEntityId: byCode.get(o.entityId)?.id ?? null, company: byCode.get(o.entityId)?.name ?? o.entityId })),
-      owners: Array.from(new Set(grants.filter((g) => ["HR_HEAD", "HR_EXECUTIVE", "RECRUITER"].includes(g.role)).map((g) => g.userId))).map((userId) => ({ userId, name: ownerNames.get(userId) ?? "—" })).sort((a, b) => a.name.localeCompare(b.name)),
+      owners: Array.from(new Set(ownerGrants.map((g) => g.userId)))
+        .map((userId) => {
+          const mine = ownerGrants.filter((g) => g.userId === userId);
+          // A company-wide grant (not narrowed to a department or location) counts for that company, as the server checks.
+          const wide = mine.filter((g) => g.departmentId == null && g.location == null);
+          return { userId, name: ownerNames.get(userId) ?? "—", companyIds: wide.some((g) => g.legalEntityId == null) ? null : Array.from(new Set(wide.map((g) => g.legalEntityId!))) };
+        })
+        .filter((o) => o.companyIds === null || o.companyIds.length)
+        .sort((a, b) => a.name.localeCompare(b.name)),
       benchRoles: bench,
-      companies: entities.map((e) => ({ id: e.id, name: e.name })),
+      companies: companiesOk.map((e) => ({ id: e.id, name: e.name })),
+      departments: departments.filter((d) => companiesOk.some((e) => canRaiseRequisition(ctx.viewer, e.id, d.id))),
+      maxPositions: MAX_REQUEST_POSITIONS,
     };
   }
-  return ok({ rows: out, canRaise, isManagement: holdsAnywhere(ctx.viewer, ["CEO", "MANAGEMENT"]), raise });
+  const crm = await viewerCrmAccess();
+  return ok({
+    rows: out, canRaise, isManagement: holdsAnywhere(ctx.viewer, ["CEO", "MANAGEMENT"]), raise,
+    viewer: { isHiringTeam: canWorkFor(ctx, null), canOpenAts: canOpenHref("/recruitment", crm) },
+  });
 }
 
 // ------------------------------------------------------------
 // Requisitions — raise, decide, steps, hold/resume/cancel, delay reasons
 // ------------------------------------------------------------
 const RaiseInput = z.object({
-  jobOpeningId: z.string().min(1),
+  /** An existing ATS opening. Leave it out to raise a hiring request: the role, department, company and headcount below, and the server makes the opening. */
+  jobOpeningId: z.string().nullable().optional(),
+  role: z.string().max(200).nullable().optional(),
+  /** A Department id (never free text). Required without an opening; with one, it overrides the opening's department text. */
+  departmentId: z.string().nullable().optional(),
+  legalEntityId: z.string().nullable().optional(),
+  positions: z.number().nullable().optional(),
+  city: z.string().trim().max(100).nullable().optional(),
   band: z.enum(BANDS),
   urgency: z.enum(["NORMAL", "URGENT"]),
   complexity: z.enum(["STANDARD", "COMPLEX"]),
-  ownerUserId: z.string().min(1),
-  reason: z.string().trim().min(10, "Give the business reason (at least 10 characters).").max(2000),
+  ownerUserId: z.string().nullable().optional(),
+  reason: z.string().max(2000),
   ctcBandMax: z.number().positive().max(50_000_000).nullable().optional(),
   signingDate: z.string().nullable().optional(),
   benchRoleId: z.string().nullable().optional(),
 });
 
+/**
+ * Raise a requisition, either from an existing ATS opening, or as a hiring
+ * request with no opening yet: the server then makes the ATS opening, on hold
+ * (not on the careers page), titled with the role and filed under the chosen
+ * department. HR completes it in the ATS and marks it published from the
+ * requisition. Department Heads raise for their own department.
+ */
 export async function raiseRequisition(input: z.infer<typeof RaiseInput>): Promise<Result<{ id: string }>> {
   const s = await start();
   if (!s.success) return s;
@@ -297,43 +357,78 @@ export async function raiseRequisition(input: z.infer<typeof RaiseInput>): Promi
   const p = RaiseInput.safeParse(input);
   if (!p.success) return no(p.error.issues[0]?.message ?? "Check the form.");
   const d = p.data;
-  const opening = await prisma.recJobOpening.findUnique({ where: { id: d.jobOpeningId }, select: { id: true, entityId: true, postingTitle: true, department: true, requisition: { select: { id: true } } } });
-  if (!opening) return no("That job opening no longer exists.");
-  if (opening.requisition) return no("This position already has a requisition.");
-  const legalEntityId = await legalEntityForCode(opening.entityId);
-  if (!legalEntityId) return no("The opening's company isn't set up — ask an admin.");
-  // S-7: a Department Head raises for their own department (the opening's).
-  if (!canRaiseRequisition(ctx.viewer, legalEntityId, await departmentForOpening(opening.department))) return no("You can't raise requisitions for this company or department.");
-  const ownerOk = (await liveGrants(["HR_HEAD", "HR_EXECUTIVE", "RECRUITER"])).some((g) => g.userId === d.ownerUserId && holdersFor([g], legalEntityId).length);
-  if (!ownerOk) return no("The owner must hold a recruiting role (HR head, HR executive or recruiter) for this company.");
-  let signingDate: Date | null = null;
-  if (d.signingDate) {
-    signingDate = new Date(d.signingDate);
-    if (isNaN(signingDate.getTime())) return no("Invalid signing date.");
+  const signingDate = d.signingDate ? new Date(d.signingDate) : null;
+  const gap = raiseGap({
+    jobOpeningId: d.jobOpeningId || null, role: d.role ?? null, departmentId: d.departmentId || null, legalEntityId: d.legalEntityId || null, positions: d.positions ?? null,
+    ownerUserId: d.ownerUserId || null, reason: d.reason, band: d.band, signingDate, benchRoleId: d.benchRoleId || null,
+  });
+  if (gap) return no(gap);
+  const ownerUserId = d.ownerUserId!;
+  const department = d.departmentId ? await prisma.department.findFirst({ where: { id: d.departmentId, isActive: true }, select: { id: true, name: true } }) : null;
+  if (d.departmentId && !department) return no("That department no longer exists — pick another.");
+
+  // Where the position is: an existing opening, or one to make for the request.
+  let legalEntityId: string;
+  let title: string;
+  let departmentId: string | null;
+  let opening: { id: string } | { make: { entityId: string; postingTitle: string; department: string; city: string | null; numberOfPositions: number } };
+  if (d.jobOpeningId) {
+    const o = await prisma.recJobOpening.findUnique({ where: { id: d.jobOpeningId }, select: { id: true, entityId: true, postingTitle: true, department: true, status: true, requisition: { select: { id: true } } } });
+    if (!o) return no("That job opening no longer exists.");
+    if (o.requisition) return no("This position already has a requisition.");
+    if (o.status !== "IN_PROGRESS" && o.status !== "ON_HOLD") return no("That opening is closed — pick an open one, or raise a request without one.");
+    const le = await legalEntityForCode(o.entityId);
+    if (!le) return no("The opening's company isn't set up — ask an admin.");
+    const matched = await departmentForOpening(o.department);
+    // S-7: a Department Head raises for their own department — the opening's, and the one chosen if it differs.
+    if (!canRaiseRequisition(ctx.viewer, le, matched) || (department && !canRaiseRequisition(ctx.viewer, le, department.id))) return no("You can't raise requisitions for this company or department.");
+    legalEntityId = le;
+    title = o.postingTitle;
+    // The chosen department wins over the opening's text.
+    departmentId = department?.id ?? matched;
+    opening = { id: o.id };
+  } else {
+    const le = await prisma.legalEntity.findFirst({ where: { id: d.legalEntityId!, isActive: true }, select: { id: true, shortCode: true } });
+    if (!le) return no("That company isn't set up — pick another.");
+    if (!canRaiseRequisition(ctx.viewer, le.id, department!.id)) return no("You can raise hiring requests only for your own department. Ask HR to raise this one.");
+    legalEntityId = le.id;
+    title = d.role!.trim();
+    departmentId = department!.id;
+    opening = { make: { entityId: le.shortCode ?? le.id, postingTitle: title, department: department!.name, city: d.city || null, numberOfPositions: d.positions! } };
   }
-  if (d.band === "LAUNCH" && !signingDate) return no("A new venue launch counts from the signing date — enter it.");
-  if (d.band === "LAUNCH" && !d.benchRoleId) return no("A new venue launch shortlists from the bench — pick the bench role.");
+  const ownerOk = (await liveGrants(["HR_HEAD", "HR_EXECUTIVE", "RECRUITER"])).some((g) => g.userId === ownerUserId && holdersFor([g], legalEntityId).length);
+  if (!ownerOk) return no("The owner must hold a recruiting role (HR head, HR executive or recruiter) for this company.");
   try {
     const r = await prisma.$transaction(async (tx) => {
+      let jobOpeningId: string;
+      if ("make" in opening) {
+        // On hold until HR publishes it: an ON_HOLD opening is not on the careers page.
+        const made = await tx.recJobOpening.create({
+          data: { ...opening.make, status: "ON_HOLD", hiringManagerId: ctx.userId, assignedRecruiterId: ownerUserId, description: d.reason, createdById: ctx.userId },
+          select: { id: true },
+        });
+        jobOpeningId = made.id;
+      } else jobOpeningId = opening.id;
       const created = await tx.recRequisition.create({
         data: {
-          jobOpeningId: opening.id, legalEntityId, band: d.band, urgency: d.urgency, complexity: d.complexity, ownerUserId: d.ownerUserId,
-          reason: d.reason, ctcBandMax: d.ctcBandMax ?? null, signingDate, benchRoleId: d.benchRoleId || null, raisedById: ctx.userId,
+          jobOpeningId, legalEntityId, departmentId, band: d.band, urgency: d.urgency, complexity: d.complexity, ownerUserId,
+          reason: d.reason.trim(), ctcBandMax: d.ctcBandMax ?? null, signingDate, benchRoleId: d.benchRoleId || null, raisedById: ctx.userId,
         },
         select: { id: true, raisedAt: true },
       });
-      await tx.recRequisitionEvent.create({ data: { requisitionId: created.id, kind: "RAISED", toStatus: "RAISED", note: d.reason, actorId: ctx.userId } });
-      return created;
+      await tx.recRequisitionEvent.create({ data: { requisitionId: created.id, kind: "RAISED", toStatus: "RAISED", note: d.reason.trim(), actorId: ctx.userId } });
+      if ("make" in opening) await tx.recRequisitionEvent.create({ data: { requisitionId: created.id, kind: OPENING_CREATED, note: "ATS opening made for this request, on hold until published", actorId: ctx.userId } });
+      return { ...created, jobOpeningId };
     });
     await startClock({ requisitionId: r.id, kind: "REQUISITION_DECISION", subjectId: r.id, ownerUserId: null, startedAt: r.raisedAt });
-    await writeHrOpsAudit({ entityType: "RecRequisition", entityId: r.id, action: "RAISE", newValue: { band: d.band, urgency: d.urgency, complexity: d.complexity, ownerUserId: d.ownerUserId }, actorId: ctx.userId, reason: d.reason });
+    await writeHrOpsAudit({ entityType: "RecRequisition", entityId: r.id, action: "RAISE", newValue: { band: d.band, urgency: d.urgency, complexity: d.complexity, ownerUserId, departmentId, jobOpeningId: r.jobOpeningId, openingMade: "make" in opening }, actorId: ctx.userId, reason: d.reason });
     const grants = await liveGrants(["CEO", "MANAGEMENT"]);
     const deciders = Array.from(new Set(holdersFor(grants, legalEntityId).map((h) => h.userId))).filter((u) => u !== ctx.userId);
-    await notifyNow(deciders.map((userId): Message => ({ userId, kind: "APPROVAL", ruleKey: "rec-raised", occurrence: "raised", entityType: "RecRequisition", entityId: r.id, title: `Requisition to approve: ${opening.postingTitle}`, link: "/hr-ops/recruitment/approvals", priority: "HIGH" })));
+    await notifyNow(deciders.map((userId): Message => ({ userId, kind: "APPROVAL", ruleKey: "rec-raised", occurrence: "raised", entityType: "RecRequisition", entityId: r.id, title: `Requisition to approve: ${title}`, link: "/hr-ops/recruitment/approvals", priority: "HIGH" })));
     refresh(r.id);
     return ok({ id: r.id });
   } catch (e) {
-    return no(await explainFailure(e, { actorId: ctx.userId, entityType: "RecRequisition", entityId: opening.id }));
+    return no(await explainFailure(e, { actorId: ctx.userId, entityType: "RecRequisition", entityId: "id" in opening ? opening.id : "new" }));
   }
 }
 
@@ -341,7 +436,7 @@ export async function decideRequisition(input: { id: string; decision: "APPROVE"
   const s = await start();
   if (!s.success) return s;
   const ctx = s.data;
-  const r = await prisma.recRequisition.findUnique({ where: { id: input.id }, select: { id: true, status: true, legalEntityId: true, raisedById: true, band: true, urgency: true, complexity: true, signingDate: true, ownerUserId: true, jobOpening: { select: { postingTitle: true } } } });
+  const r = await prisma.recRequisition.findUnique({ where: { id: input.id }, select: { id: true, status: true, legalEntityId: true, raisedById: true, band: true, urgency: true, complexity: true, signingDate: true, ownerUserId: true, jobOpeningId: true, jobOpening: { select: { postingTitle: true } }, events: { where: { kind: OPENING_CREATED }, select: { id: true } } } });
   if (!r) return no("Requisition not found.");
   if (!isMgmtFor(ctx, r.legalEntityId)) return no("Only management decides requisitions.");
   if (r.raisedById === ctx.userId) return no("Someone other than the person who raised it decides a requisition.");
@@ -353,7 +448,10 @@ export async function decideRequisition(input: { id: string; decision: "APPROVE"
       await prisma.$transaction(async (tx) => {
         await tx.recRequisition.update({ where: { id: r.id }, data: { status: "CANCELLED", decidedById: ctx.userId, decisionNote: note, closeReason: `Declined: ${note}` } });
         await tx.recRequisitionEvent.create({ data: { requisitionId: r.id, kind: "DECLINED", fromStatus: "RAISED", toStatus: "CANCELLED", note, actorId: ctx.userId } });
+        // An opening made for this request was never live: it closes with it.
+        if (r.events.length) await tx.recJobOpening.update({ where: { id: r.jobOpeningId }, data: { status: "CANCELLED" } });
       });
+      await notifyNow([{ userId: r.raisedById, kind: "DECIDED", ruleKey: "rec-declined", occurrence: "declined", entityType: "RecRequisitionRaiser", entityId: r.id, title: `Requisition declined: ${r.jobOpening.postingTitle}`, link: `/hr-ops/recruitment/${r.id}`, priority: "NORMAL" }]);
     } else {
       const policy = pickPolicy(await loadBandPolicies(), r.band, r.urgency, r.complexity);
       if (!policy) return no("No active band policy covers this band — set one in Recruitment settings.");
@@ -372,7 +470,11 @@ export async function decideRequisition(input: { id: string; decision: "APPROVE"
         if (n.count !== 1) throw new Error("already decided");
         await tx.recRequisitionEvent.create({ data: { requisitionId: r.id, kind: "APPROVED", fromStatus: "RAISED", toStatus: "APPROVED", note: note ?? `Policy ${policy.key}`, actorId: ctx.userId } });
       });
-      await notifyNow([{ userId: r.ownerUserId, kind: "ASSIGNED", ruleKey: "rec-approved", occurrence: "approved", entityType: "RecRequisitionOwner", entityId: r.id, title: `Requisition approved — the hiring clock has started: ${r.jobOpening.postingTitle}`, link: `/hr-ops/recruitment/${r.id}`, priority: "NORMAL" }]);
+      await notifyNow([
+        { userId: r.ownerUserId, kind: "ASSIGNED", ruleKey: "rec-approved", occurrence: "approved", entityType: "RecRequisitionOwner", entityId: r.id, title: `Requisition approved — the hiring clock has started: ${r.jobOpening.postingTitle}`, link: `/hr-ops/recruitment/${r.id}`, priority: "NORMAL" },
+        // Whoever raised it (a Department Head, say) hears the decision too.
+        ...(r.raisedById !== r.ownerUserId ? [{ userId: r.raisedById, kind: "DECIDED", ruleKey: "rec-approved", occurrence: "approved", entityType: "RecRequisitionRaiser", entityId: r.id, title: `Requisition approved: ${r.jobOpening.postingTitle}`, link: `/hr-ops/recruitment/${r.id}`, priority: "NORMAL" } satisfies Message] : []),
+      ]);
     }
     await meetClock("REQUISITION_DECISION", r.id);
     if (input.decision === "DECLINE") await closeClocks(r.id);
@@ -388,9 +490,9 @@ export async function setRequisitionStep(input: { id: string; step: "JD_FINALISE
   const s = await start();
   if (!s.success) return s;
   const ctx = s.data;
-  const r = await prisma.recRequisition.findUnique({ where: { id: input.id }, select: { id: true, status: true, legalEntityId: true, ownerUserId: true, raisedById: true, jdFinalisedAt: true, publishedAt: true, jobOpening: { select: { department: true } } } });
+  const r = await prisma.recRequisition.findUnique({ where: { id: input.id }, select: { id: true, status: true, legalEntityId: true, ownerUserId: true, raisedById: true, departmentId: true, jdFinalisedAt: true, publishedAt: true, jobOpeningId: true, jobOpening: { select: { department: true, status: true } } } });
   if (!r) return no("Requisition not found.");
-  if (!requisitionAccess(ctx.viewer, { ...r, departmentId: await departmentForOpening(r.jobOpening.department) }).canWork) return no("Only the owner or the hiring team can update this requisition.");
+  if (!requisitionAccess(ctx.viewer, { ...r, departmentId: await departmentOfRequisition(r) }).canWork) return no("Only the owner or the hiring team can update this requisition.");
   if (!isActiveReq(r.status)) return no("The requisition isn't running (approve or resume it first).");
   if (input.step === "JD_FINALISED" && r.jdFinalisedAt) return no("The JD is already finalised.");
   if (input.step === "PUBLISHED" && !r.jdFinalisedAt) return no("Finalise the JD before publishing.");
@@ -400,6 +502,8 @@ export async function setRequisitionStep(input: { id: string; step: "JD_FINALISE
     await prisma.$transaction(async (tx) => {
       await tx.recRequisition.update({ where: { id: r.id }, data: { ...(input.step === "JD_FINALISED" ? { jdFinalisedAt: new Date() } : { publishedAt: new Date() }), status: next } });
       await tx.recRequisitionEvent.create({ data: { requisitionId: r.id, kind: input.step, fromStatus: r.status, toStatus: next, actorId: ctx.userId } });
+      // Published means live: an opening still on hold (one made for a hiring request) goes on the careers page.
+      if (input.step === "PUBLISHED" && r.jobOpening.status === "ON_HOLD") await tx.recJobOpening.update({ where: { id: r.jobOpeningId }, data: { status: "IN_PROGRESS" } });
     });
     await writeHrOpsAudit({ entityType: "RecRequisition", entityId: r.id, action: input.step, actorId: ctx.userId });
     refresh(r.id);
@@ -415,7 +519,7 @@ export async function changeRequisitionState(input: { id: string; action: "HOLD"
   const ctx = s.data;
   const r = await prisma.recRequisition.findUnique({
     where: { id: input.id },
-    select: { id: true, status: true, legalEntityId: true, jobOpeningId: true, jdFinalisedAt: true, publishedAt: true, jobOpening: { select: { _count: { select: { applications: true } } } } },
+    select: { id: true, status: true, legalEntityId: true, jobOpeningId: true, jdFinalisedAt: true, publishedAt: true, jobOpening: { select: { _count: { select: { applications: true } } } }, events: { where: { kind: OPENING_CREATED }, select: { id: true } } },
   });
   if (!r) return no("Requisition not found.");
   if (!isMgmtFor(ctx, r.legalEntityId)) return no("Only management holds, resumes or cancels a requisition.");
@@ -440,8 +544,9 @@ export async function changeRequisitionState(input: { id: string; action: "HOLD"
         data: { status: next, ...(input.action === "HOLD" ? { holdReason: reason } : {}), ...(input.action === "CANCEL" ? { closeReason: reason } : {}) },
       });
       await tx.recRequisitionEvent.create({ data: { requisitionId: r.id, kind: input.action === "HOLD" ? "HELD" : input.action === "RESUME" ? "RESUMED" : "CANCELLED", fromStatus: r.status, toStatus: next, note: reason || null, actorId: ctx.userId } });
-      // The ATS opening follows (D55).
-      await tx.recJobOpening.update({ where: { id: r.jobOpeningId }, data: { status: input.action === "HOLD" ? "ON_HOLD" : input.action === "RESUME" ? "IN_PROGRESS" : "CANCELLED" } });
+      // The ATS opening follows (D55). One made for a hiring request stays off the careers page until it is published.
+      const resumeTo = r.publishedAt || !r.events.length ? "IN_PROGRESS" : "ON_HOLD";
+      await tx.recJobOpening.update({ where: { id: r.jobOpeningId }, data: { status: input.action === "HOLD" ? "ON_HOLD" : input.action === "RESUME" ? resumeTo : "CANCELLED" } });
     });
     // A cancelled requisition stops every open clock there (M7).
     if (input.action === "CANCEL") {
@@ -519,8 +624,12 @@ export async function getRequisitionDetail(id: string) {
     },
   });
   if (!r) return no("Requisition not found.");
-  const access = requisitionAccess(ctx.viewer, { ...r, departmentId: await departmentForOpening(r.jobOpening.department) });
+  const departmentId = await departmentOfRequisition(r);
+  const access = requisitionAccess(ctx.viewer, { ...r, departmentId });
   if (!access.canView) return no("You don't have access to this requisition.");
+  // Links into the ATS only for those it opens for; everyone else sees names as plain text (spec 2.1: the page itself is the check).
+  const crm = await viewerCrmAccess();
+  const deptName = departmentId ? (await prisma.department.findUnique({ where: { id: departmentId }, select: { name: true } }))?.name ?? null : null;
   const now = new Date();
   const [apps, stageEvents, policy] = await Promise.all([
     prisma.recApplication.findMany({ where: { jobOpeningId: r.jobOpeningId }, select: { id: true, candidateId: true, stage: true, hrStage: true, candidate: { select: { firstName: true, lastName: true } } } }),
@@ -569,7 +678,10 @@ export async function getRequisitionDetail(id: string) {
     })),
   ].sort((a, b) => a.at.localeCompare(b.at));
   return ok({
-    id: r.id, title: r.jobOpening.postingTitle, jobOpeningId: r.jobOpening.id, company: r.legalEntity.name, department: r.jobOpening.department, city: r.jobOpening.city,
+    id: r.id, title: r.jobOpening.postingTitle, jobOpeningId: r.jobOpening.id, company: r.legalEntity.name, department: deptName ?? r.jobOpening.department, city: r.jobOpening.city,
+    // The opening was made for this request (raised without one): HR completes it in the ATS.
+    openingMadeForRequest: r.events.some((e) => e.kind === OPENING_CREATED),
+    links: { candidates: canOpenHref("/recruitment/candidates/x", crm), opening: canOpenHref(`/recruitment/jobs/${r.jobOpening.id}`, crm) },
     band: r.band, bandLabel: BAND_LABEL[r.band], urgency: r.urgency, complexity: r.complexity, status: r.status, statusLabel: REQ_STATUS_LABEL[r.status],
     reason: r.reason, ctcBandMax: r.ctcBandMax != null ? Number(r.ctcBandMax) : null, signingDate: r.signingDate?.toISOString() ?? null, benchRole: r.benchRole,
     positions: r.jobOpening.numberOfPositions, ownerUserId: r.ownerUserId, ownerName: who.get(r.ownerUserId) ?? "—", raisedBy: who.get(r.raisedById) ?? "—", raisedAt: r.raisedAt.toISOString(),
@@ -600,12 +712,30 @@ async function scopeOfApproval(a: { requisitionId: string | null; offerId: strin
   return { legalEntityId: await candidateCompany(a.candidateId), departmentId: null };
 }
 
+/** The requisition an approval belongs to: its own, its offer's, or its application's opening's. */
+async function approvalRequisitionId(a: { requisitionId: string | null; offerId: string | null; applicationId: string | null }): Promise<string | null> {
+  if (a.requisitionId) return a.requisitionId;
+  if (a.offerId) {
+    const oc = await offerContext(a.offerId);
+    if (oc?.requisition) return oc.requisition.id;
+  }
+  if (a.applicationId) {
+    const app = await prisma.recApplication.findUnique({ where: { id: a.applicationId }, select: { jobOpening: { select: { requisition: { select: { id: true } } } } } });
+    if (app?.jobOpening.requisition) return app.jobOpening.requisition.id;
+  }
+  return null;
+}
+
 export interface QueueData {
   requisitions: { id: string; title: string; company: string; band: string; raisedBy: string; raisedAt: string; dueAt: string | null; reason: string }[];
   approvals: { id: string; kind: string; label: string; candidateId: string; candidate: string; requestedBy: string; requestedAt: string; dueAt: string; reason: string; detail: string | null; canDecide: boolean; blocked: string | null; approverNames: string[] }[];
   conflicts: { id: string; candidateId: string; candidate: string; person: string; detail: string; createdAt: string; canReview: boolean }[];
   needEvaluator: { candidateId: string; candidate: string; people: string[] }[];
   evaluatorOptions: { userId: string; name: string }[];
+  /** The ATS candidate page opens for this viewer (else names show as plain text). Set by getRecruitmentQueue. */
+  canOpenCandidates?: boolean;
+  /** Everything waiting for this viewer in hiring, this page's items and My part's together. Set by getRecruitmentQueue. */
+  waiting?: HiringWaiting;
 }
 
 async function buildQueue(ctx: HrOpsContext): Promise<QueueData> {
@@ -670,20 +800,49 @@ async function buildQueue(ctx: HrOpsContext): Promise<QueueData> {
 export async function getRecruitmentQueue(): Promise<Result<QueueData>> {
   const s = await start();
   if (!s.success) return s;
-  return ok(await buildQueue(s.data));
+  const [q, m, crm] = await Promise.all([buildQueue(s.data), buildMyPart(s.data), viewerCrmAccess()]);
+  return ok({ ...q, canOpenCandidates: canOpenHref("/recruitment/candidates/x", crm), waiting: waitingFrom(q, m) });
 }
 
-/** For the approval centre: how many recruitment items this person can act on (0 when the switch is off). */
-export async function getRecruitmentQueueCount(): Promise<number> {
+/**
+ * "Waiting for you" in hiring — one definition for My Work and the approval
+ * centre (see `hiringWaiting`): requisitions to decide, approvals you may
+ * decide, possible conflicts to review, candidates needing an evaluator,
+ * interviews you owe a scorecard for and evaluations you haven't declared on.
+ */
+async function waitingFor(ctx: HrOpsContext): Promise<HiringWaiting> {
+  const [q, m] = await Promise.all([buildQueue(ctx), buildMyPart(ctx)]);
+  return waitingFrom(q, m);
+}
+
+function waitingFrom(q: QueueData, m: MyPartData): HiringWaiting {
+  // An evaluator assignment stays until revoked; it is "waiting" only until the evaluator has declared.
+  const undeclared = m.evaluations.filter((e) => !m.candidates.find((c) => c.id === e.candidateId)?.declaredEvaluation);
+  return hiringWaiting({
+    requisitionIds: q.requisitions.map((r) => r.id),
+    decidableApprovalIds: [...q.approvals.filter((a) => a.canDecide).map((a) => a.id), ...m.approvals.map((a) => a.id)],
+    reviewableConflictIds: q.conflicts.filter((c) => c.canReview).map((c) => c.id),
+    needEvaluatorCandidateIds: q.needEvaluator.map((n) => n.candidateId),
+    owedInterviewIds: m.interviews.map((i) => i.id),
+    undeclaredEvaluationIds: undeclared.map((e) => e.id),
+  });
+}
+
+/** The shared hiring count with its parts, for My Work. Null when signed out or the switch is off. */
+export async function getMyHiringWaiting(): Promise<HiringWaiting | null> {
   const ctx = await getHrOpsContext();
-  if (!ctx || !(await isHrOpsFlagOn("recruitment"))) return 0;
+  if (!ctx || !(await isHrOpsFlagOn("recruitment"))) return null;
   try {
-    const q = await buildQueue(ctx);
-    return q.requisitions.length + q.approvals.filter((a) => a.canDecide).length + q.conflicts.filter((c) => c.canReview).length + q.needEvaluator.length;
+    return await waitingFor(ctx);
   } catch (e) {
-    console.error("[HR_OPS_RECRUIT] queue count", e);
-    return 0;
+    console.error("[HR_OPS_RECRUIT] waiting count", e);
+    return null;
   }
+}
+
+/** For the approval centre: the hiring items waiting for this person — the same number My Work shows (0 when the switch is off). */
+export async function getRecruitmentQueueCount(): Promise<number> {
+  return (await getMyHiringWaiting())?.total ?? 0;
 }
 
 export async function decideRecApproval(input: { id: string; decision: "APPROVE" | "REJECT"; note?: string }): Promise<Result<{ id: string; moveError?: string }>> {
@@ -715,7 +874,9 @@ export async function decideRecApproval(input: { id: string; decision: "APPROVE"
         if (!m.ok) moveError = m.error;
       }
     }
-    await notifyNow([{ userId: a.requestedById, kind: "DECIDED", ruleKey: "rec-approval-decided", occurrence: input.decision, entityType: "RecApprovalDecided", entityId: a.id, title: `${APPROVAL_LABEL[a.kind]}: ${input.decision === "APPROVE" ? "approved" : "rejected"}`, link: `/recruitment/candidates/${a.candidateId}`, priority: "NORMAL" }]);
+    // Link to the position's requisition, which the requester can open without ATS access (the candidate page needs recruit:read).
+    const reqId = await approvalRequisitionId(a);
+    await notifyNow([{ userId: a.requestedById, kind: "DECIDED", ruleKey: "rec-approval-decided", occurrence: input.decision, entityType: "RecApprovalDecided", entityId: a.id, title: `${APPROVAL_LABEL[a.kind]}: ${input.decision === "APPROVE" ? "approved" : "rejected"}`, link: reqId ? `/hr-ops/recruitment/${reqId}` : "/hr-ops/recruitment", priority: "NORMAL" }]);
     refresh(a.requisitionId, a.candidateId);
     return ok({ id: a.id, moveError });
   } catch (e) {
@@ -1287,6 +1448,10 @@ export interface MyPartData {
   interviews: { id: string; candidateId: string; round: string; scheduledAt: string; feedbackDueAt: string | null }[];
   evaluations: { id: string; candidateId: string; reason: string }[];
   criteria: string[];
+  /** Everything waiting for this person in hiring, here and on the approvals page. Set by getMyRecruitmentPart. */
+  waiting?: HiringWaiting;
+  /** May raise a hiring request or read the requisitions list. Set by getMyRecruitmentPart. */
+  canSeeRequests?: boolean;
 }
 
 async function buildMyPart(ctx: HrOpsContext): Promise<MyPartData> {
@@ -1341,20 +1506,11 @@ async function buildMyPart(ctx: HrOpsContext): Promise<MyPartData> {
 export async function getMyRecruitmentPart(): Promise<Result<MyPartData>> {
   const s = await start();
   if (!s.success) return s;
-  return ok(await buildMyPart(s.data));
+  const [q, m] = await Promise.all([buildQueue(s.data), buildMyPart(s.data)]);
+  return ok({ ...m, waiting: waitingFrom(q, m), canSeeRequests: canReadRecruit(s.data) });
 }
 
-/** For My Work: approvals, scorecards and evaluations waiting on this person (0 when the switch is off). */
+/** For My Work: the hiring items waiting for this person — the same number the approval centre shows (0 when the switch is off). */
 export async function getMyRecruitmentPartCount(): Promise<number> {
-  const ctx = await getHrOpsContext();
-  if (!ctx || !(await isHrOpsFlagOn("recruitment"))) return 0;
-  try {
-    const d = await buildMyPart(ctx);
-    // An evaluator assignment stays until revoked; it is "waiting" only until the evaluator has declared.
-    const undeclared = d.evaluations.filter((e) => !d.candidates.find((c) => c.id === e.candidateId)?.declaredEvaluation).length;
-    return d.approvals.length + d.interviews.length + undeclared;
-  } catch (e) {
-    console.error("[HR_OPS_RECRUIT] my part count", e);
-    return 0;
-  }
+  return (await getMyHiringWaiting())?.total ?? 0;
 }

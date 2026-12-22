@@ -22,6 +22,8 @@ import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
 import { explainFailure, getHrOpsContext, isHrOpsFlagOn, logConfidentialView, type HrOpsContext } from "@/lib/hr-ops/server/context";
 import { notifyNow } from "@/lib/hr-ops/server/engine-runner";
 import { isExplanationPending } from "@/lib/hr-ops/server/explanations";
+import { mayVerifyTask, taskVerifiers } from "@/lib/hr-ops/task-verifier";
+import { loadVerifyGrants } from "@/lib/hr-ops/server/task-verifiers";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -45,14 +47,24 @@ async function start(): Promise<Result<HrOpsContext>> {
 const TASK_SCOPE_SELECT = {
   id: true, code: true, title: true, status: true, legalEntityId: true, departmentId: true, location: true,
   assigneeEmployeeId: true, assignedById: true, currentDueAt: true, evidenceRequired: true, categoryId: true,
-  updatedAt: true,
+  updatedAt: true, assignee: { select: { userId: true } },
 } as const;
 
+/**
+ * The task, if the viewer may see it, with what they may do. Who verifies
+ * comes from one rule (task-verifier.ts, D189): the Verifier covering the
+ * task, else CEO/Management covering it — never the assignee.
+ */
 async function loadTaskFor(ctx: HrOpsContext, id: string) {
   const t = await prisma.hrTask.findUnique({ where: { id }, select: TASK_SCOPE_SELECT });
   if (!t) return null;
-  const access = taskAccess(ctx.viewer, t);
-  return access.canView ? { t, access } : null;
+  const base = taskAccess(ctx.viewer, t);
+  if (!base.canView) return null;
+  const target = { ...t, assigneeUserId: t.assignee.userId };
+  const verifiers = taskVerifiers(await loadVerifyGrants(), target);
+  const isVerifier = mayVerifyTask(ctx.viewer, target, verifiers);
+  const access = { ...base, actor: { ...base.actor, isVerifier }, canWork: base.canWork || isVerifier };
+  return { t, access, verifiers };
 }
 
 /** Users holding a role that covers this scope (for notifications). */
@@ -74,12 +86,12 @@ async function employeeUserId(employeeId: string): Promise<string | null> {
  * message is a stored, keyed record (spec 2.4): the in-app entry lands at
  * once, email follows the delivery rules. Title + link only.
  */
-async function tell(userIds: (string | null | undefined)[], title: string, taskId: string, event = "event") {
+async function tell(userIds: (string | null | undefined)[], title: string, taskId: string, event = "event", link = `/hr-ops/tasks/${taskId}`) {
   const ids = Array.from(new Set(userIds.filter((x): x is string => !!x)));
   if (!ids.length) return;
   const occurrence = new Date().toISOString();
   await notifyNow(
-    ids.map((userId) => ({ userId, kind: event === "assigned" ? "ASSIGNMENT" : "EVENT", ruleKey: event, occurrence, entityType: "HrTask", entityId: taskId, title, link: `/hr-ops/tasks/${taskId}`, priority: "NORMAL" as const })),
+    ids.map((userId) => ({ userId, kind: event === "assigned" ? "ASSIGNMENT" : "EVENT", ruleKey: event, occurrence, entityType: "HrTask", entityId: taskId, title, link, priority: "NORMAL" as const })),
   );
 }
 
@@ -239,13 +251,16 @@ export async function getHrTask(id: string) {
       explain: explanationDue,
       update: a.actor.isAssignee && isOpen(t.status as HrTaskStatus),
       addEvidence: a.actor.isAssignee && isOpen(t.status as HrTaskStatus),
-      requestExtension: a.actor.isAssignee && isOpen(t.status as HrTaskStatus) && t.status !== "SUBMITTED" && !pendingExtension,
+      // Not while a delay explanation is owed: its form asks for the new date instead (spec 4.2).
+      requestExtension: a.actor.isAssignee && isOpen(t.status as HrTaskStatus) && t.status !== "SUBMITTED" && !pendingExtension && !explanationDue,
       decideExtension: a.actor.isManagement && !!pendingExtension && pendingExtension.requestedById !== ctx.userId,
       reassign: a.actor.isManagement && isOpen(t.status as HrTaskStatus),
       comment: a.actor.isManagement || a.actor.isVerifier,
       readOnly: a.isAuditorOnly,
     },
     pendingExtensionId: pendingExtension?.id ?? null,
+    /** Who checks it once submitted: a named Verifier, management while none is named (D189), or nobody yet. */
+    checkedBy: found.verifiers.by,
     explanations: explanations.map((x) => ({
       id: x.id, dueAtExplained: x.dueAtExplained.toISOString(), whyNotCompleted: x.whyNotCompleted, completedSoFar: x.completedSoFar,
       whatIsPreventing: x.whatIsPreventing, responsibleOther: x.responsibleOther, actionsTaken: x.actionsTaken,
@@ -371,7 +386,7 @@ export async function changeHrTaskStatus(id: string, input: { to: string; note?:
   const ctx = s.data;
   const found = await loadTaskFor(ctx, id);
   if (!found) return no("Task not found, or you don't have access to it.");
-  const { t, access } = found;
+  const { t, access, verifiers } = found;
   if (access.isAuditorOnly) return no("Auditors can read tasks but not change them.");
   if (!(HR_TASK_STATUSES as readonly string[]).includes(input.to)) return no("Unknown status.");
   const from = t.status as HrTaskStatus;
@@ -433,8 +448,8 @@ export async function changeHrTaskStatus(id: string, input: { to: string; note?:
   // Who needs to know.
   const assigneeUser = await employeeUserId(t.assigneeEmployeeId);
   if (final === "SUBMITTED") {
-    const verifiers = (await usersHolding(["VERIFIER"], t)).filter((u) => u !== assigneeUser);
-    await tell(verifiers, `Task waiting for verification: ${t.code}`, id);
+    // Whoever may verify it (D189): the Verifier, else management covering the task. Never the assignee.
+    await tell(verifiers.userIds.filter((u) => u !== assigneeUser), `Task waiting for verification: ${t.code}`, id);
   } else if (final === "REOPENED" || final === "CANCELLED" || final === "COMPLETED") {
     if (assigneeUser !== ctx.userId) await tell([assigneeUser], `Task ${final === "REOPENED" ? "reopened" : final === "CANCELLED" ? "cancelled" : "completed"}: ${t.code}`, id);
   }
@@ -645,7 +660,8 @@ export async function reassignHrTask(id: string, input: { assigneeEmployeeId: st
     return no(await explainFailure(e, { actorId: ctx.userId, entityType: "HrTask", entityId: id }));
   }
   await tell([next.userId], `Task reassigned to you: ${t.code}`, id, "assigned");
-  await tell([prev?.userId], `Task reassigned to someone else: ${t.code}`, id);
+  // The previous assignee may no longer open the task, so the link goes to their task list.
+  await tell([prev?.userId], `Task reassigned to someone else: ${t.code}`, id, "event", "/hr-ops/tasks");
   revalidate(id);
   return ok({ id });
 }

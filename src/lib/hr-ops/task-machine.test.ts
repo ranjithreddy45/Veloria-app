@@ -33,6 +33,15 @@ describe("spec 3.2 transitions", () => {
     expect(go("SUBMITTED", "COMPLETED", stranger)).toMatchObject({ ok: false });
   });
 
+  it("management verifies only when the verifier rule says so (D189: no Verifier named), never as the assignee", () => {
+    expect(go("SUBMITTED", "COMPLETED", mgmt)).toMatchObject({ ok: false });
+    expect(go("SUBMITTED", "REOPENED", mgmt, "Wrong month")).toMatchObject({ ok: false });
+    const fallback: Actor = { ...mgmt, isVerifier: true };
+    expect(go("SUBMITTED", "COMPLETED", fallback)).toMatchObject({ ok: true, effect: { verificationStatus: "VERIFIED" } });
+    expect(go("SUBMITTED", "REOPENED", fallback, "Wrong month")).toMatchObject({ ok: true, effect: { verificationStatus: "REJECTED" } });
+    expect(go("SUBMITTED", "COMPLETED", { ...fallback, isAssignee: true })).toMatchObject({ ok: false, error: "You can't verify your own task." });
+  });
+
   it("verifier rejects with a reason; the submission is cleared and history keeps it", () => {
     expect(go("SUBMITTED", "REOPENED", verifier)).toMatchObject({ ok: false });
     expect(go("SUBMITTED", "REOPENED", verifier, "Proof is for the wrong month")).toMatchObject({

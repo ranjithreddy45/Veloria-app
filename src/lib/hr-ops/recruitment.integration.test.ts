@@ -27,11 +27,18 @@ import {
   decideRecApproval,
   decideRequisition,
   explainDelay,
+  getMyHiringWaiting,
   getMyRecruitmentPart,
+  getMyRecruitmentPartCount,
+  getRecruitmentQueue,
+  getRecruitmentQueueCount,
+  getRequisitionDetail,
+  getRequisitions,
   moveCandidateStage,
   raiseRequisition,
   requestOfferApprovals,
   setOfferSelectionReason,
+  setRequisitionStep,
   submitScorecard,
 } from "@/actions/hr-ops-recruitment.actions";
 import { createOffer, scheduleInterview, setInterviewOutcome } from "@/actions/recruit-candidate.actions";
@@ -336,5 +343,77 @@ describe("HR-ops recruitment (real DB)", () => {
     as(ids.dhAll);
     const none = await getMyRecruitmentPart();
     expect(none.success && none.data.approvals.some((a) => a.id === dept.id)).toBe(false);
+  }, T);
+
+  it("go-live: a Department Head raises a hiring request without an ATS opening; it routes for approval and its department is the chosen id", async () => {
+    // A Department Head on a CRM role without recruit:read or hr:read.
+    const asHead = () => { session.user = { id: ids.dh, role: "OPERATIONS_HEAD", name: "Test" }; };
+    const other = (await prisma.department.create({ data: { name: `Front office ${U}` } })).id;
+    const request = { role: `Commis chef ${U}`, departmentId: ids.dept, legalEntityId: ids.entity, positions: 2, band: "B" as const, urgency: "NORMAL" as const, complexity: "STANDARD" as const, ownerUserId: ids.hr, reason: "The new banquet kitchen needs two more hands" };
+    asHead();
+    // Validation: the department is required, and only their own department.
+    expect(await raiseRequisition({ ...request, departmentId: null })).toMatchObject({ success: false, error: expect.stringMatching(/department/i) });
+    expect(await raiseRequisition({ ...request, departmentId: other })).toMatchObject({ success: false, error: expect.stringMatching(/own department/i) });
+    expect(await raiseRequisition({ ...request, positions: 0 })).toMatchObject({ success: false, error: expect.stringMatching(/number of people/i) });
+    const raised = await raiseRequisition(request);
+    expect(raised).toMatchObject({ success: true });
+    const id = raised.success ? raised.data.id : "";
+    const r = await prisma.recRequisition.findUniqueOrThrow({ where: { id }, include: { jobOpening: true, events: true } });
+    expect(r).toMatchObject({ status: "RAISED", departmentId: ids.dept, raisedById: ids.dh, ownerUserId: ids.hr, legalEntityId: ids.entity });
+    // The opening was made for it: on hold (off the careers page), under the department's name, with the headcount.
+    expect(r.jobOpening).toMatchObject({ status: "ON_HOLD", department: `Kitchen ${U}`, numberOfPositions: 2, entityId: ids.code, postingTitle: request.role, assignedRecruiterId: ids.hr });
+    expect(r.events.map((e) => e.kind).sort()).toEqual(["OPENING_CREATED", "RAISED"]);
+    // Routed for approval: the decision clock runs, and management sees it in their queue and in the one shared count.
+    const clock = await prisma.recManagementClock.findUniqueOrThrow({ where: { kind_subjectId: { kind: "REQUISITION_DECISION", subjectId: id } } });
+    expect(clock.metAt).toBeNull();
+    as(ids.md);
+    const q = await getRecruitmentQueue();
+    expect(q.success && q.data.requisitions.some((x) => x.id === id)).toBe(true);
+    const waiting = await getMyHiringWaiting();
+    expect(waiting?.requisitions).toBeGreaterThanOrEqual(1);
+    expect(await getRecruitmentQueueCount()).toBe(waiting?.total);
+    expect(await getMyRecruitmentPartCount()).toBe(waiting?.total);
+    expect(q.success && q.data.waiting?.total).toBe(waiting?.total);
+    // The Department Head finds it in their list without the hiring team's tools or ATS links.
+    asHead();
+    const list = await getRequisitions();
+    expect(list.success && list.data.rows.some((x) => x.id === id)).toBe(true);
+    expect(list.success && list.data.viewer).toEqual({ isHiringTeam: false, canOpenAts: false });
+    expect(list.success && list.data.raise?.departments.map((d) => d.id)).toEqual([ids.dept]);
+    // HR edits the opening's department text in the ATS: the requisition's chosen department still wins.
+    await prisma.recJobOpening.update({ where: { id: r.jobOpeningId }, data: { department: `Front office ${U}` } });
+    const detail = await getRequisitionDetail(id);
+    expect(detail).toMatchObject({ success: true, data: { department: `Kitchen ${U}`, openingMadeForRequest: true, links: { candidates: false, opening: false } } });
+    // Approved by management; the opening stays off the careers page until HR publishes.
+    as(ids.md);
+    expect(await decideRequisition({ id, decision: "APPROVE", note: "Go" })).toMatchObject({ success: true });
+    expect((await prisma.recJobOpening.findUniqueOrThrow({ where: { id: r.jobOpeningId } })).status).toBe("ON_HOLD");
+    const raiserNotice = await prisma.hrOpsDelivery.findFirst({ where: { userId: ids.dh, entityType: "RecRequisitionRaiser", entityId: id } });
+    expect(raiserNotice).not.toBeNull();
+    as(ids.hr);
+    expect(await setRequisitionStep({ id, step: "JD_FINALISED" })).toMatchObject({ success: true });
+    expect(await setRequisitionStep({ id, step: "PUBLISHED" })).toMatchObject({ success: true });
+    expect((await prisma.recJobOpening.findUniqueOrThrow({ where: { id: r.jobOpeningId } })).status).toBe("IN_PROGRESS");
+    // HR sees ATS links on the same page.
+    expect(await getRequisitionDetail(id)).toMatchObject({ success: true, data: { links: { candidates: true, opening: true } } });
+
+    // A declined request closes the opening made for it.
+    asHead();
+    const second = await raiseRequisition({ ...request, role: `Kitchen steward ${U}`, positions: 1 });
+    const sid = second.success ? second.data.id : "";
+    as(ids.mgmt2);
+    expect(await decideRequisition({ id: sid, decision: "DECLINE", note: "Not this quarter" })).toMatchObject({ success: true });
+    const declined = await prisma.recRequisition.findUniqueOrThrow({ where: { id: sid }, include: { jobOpening: true } });
+    expect(declined.status).toBe("CANCELLED");
+    expect(declined.jobOpening.status).toBe("CANCELLED");
+
+    // Raising from an existing opening still works; its department text is matched ignoring case and spacing.
+    const o = await opening("Tandoor chef", `  kitchen   ${U} `);
+    asHead();
+    const fromOpening = await raiseRequisition({ jobOpeningId: o.id, band: "B", urgency: "NORMAL", complexity: "STANDARD", ownerUserId: ids.hr, reason: "The tandoor station has no cover on weekends" });
+    expect(fromOpening).toMatchObject({ success: true });
+    const fo = await prisma.recRequisition.findUniqueOrThrow({ where: { id: fromOpening.success ? fromOpening.data.id : "" }, include: { events: true } });
+    expect(fo.departmentId).toBe(ids.dept);
+    expect(fo.events.some((e) => e.kind === "OPENING_CREATED")).toBe(false);
   }, T);
 });
