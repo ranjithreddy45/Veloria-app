@@ -52,7 +52,14 @@ async function punch(userId: string, coord: { lat: number; lng: number }) {
   return checkIn({ lat: coord.lat, lng: coord.lng, accuracyM: 20, visitType: "OFFICE" });
 }
 
+// These cases cover the punch WITHOUT photo + location (switch off); the
+// guarded punch has its own file (hr-attendance-guard.integration.test.ts).
+let guardBefore: boolean | null = null;
+
 beforeAll(async () => {
+  const g = await prisma.hrOpsFlag.findUnique({ where: { key: "attendance_guard" } });
+  guardBefore = g ? g.enabled : null;
+  if (g?.enabled) await prisma.hrOpsFlag.update({ where: { key: "attendance_guard" }, data: { enabled: false } });
   const entity = await prisma.legalEntity.create({ data: { name: `Geo Entity ${U}` }, select: { id: true } });
   ids.entity = entity.id;
   const mk = (name: string, c: { lat: number; lng: number }, allowWfh: boolean) =>
@@ -64,6 +71,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  if (guardBefore) await prisma.hrOpsFlag.update({ where: { key: "attendance_guard" }, data: { enabled: true } });
   await prisma.attendanceRecord.deleteMany({ where: { employeeId: { in: ids.employees } } });
   await prisma.activityLog.deleteMany({ where: { userId: { in: ids.users } } });
   await prisma.employee.deleteMany({ where: { id: { in: ids.employees } } });

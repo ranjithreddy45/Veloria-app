@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
@@ -19,6 +20,7 @@ import {
   saveHrTaskCategory,
   saveWorkCalendar,
   setHrOpsFlag,
+  setAttendanceGuardPilot,
 } from "@/actions/hr-ops-admin.actions";
 import { HR_OPS_ROLES, type HrOpsRole } from "@/lib/hr-ops/access";
 import { HR_OPS_ROLE_DISPLAY, WEEKDAY_SHORT } from "@/lib/hr-ops/labels";
@@ -36,6 +38,7 @@ const FLAG_WORDS: Record<string, string> = {
   dashboards: "Team numbers: HR home, hiring numbers, Needs your attention and each person's view; every number opens its records",
   reports: "Reports: the eleven HR reports with CSV download, and sending them on a schedule (a title and a link only)",
   simple_home: "Simple HR home: the Today page, one To-decide list and the short menu (Today, Tasks, Hiring, Numbers). Off = the release 1 pages and menu",
+  attendance_guard: "Attendance with photo and location: a live photo and an on-site location to punch in and out; away from the office needs a reason and approval; nobody approves their own attendance; corrections past the monthly limit go to Management",
 };
 
 type Data = Extract<Awaited<ReturnType<typeof getHrOpsAdmin>>, { success: true }>["data"];
@@ -101,6 +104,8 @@ export function HrOpsSettings({ data }: { data: Data }) {
           ))}
         </CardContent>
       </Card>
+
+      <GuardPilotCard data={data} busy={busy} run={run} />
 
       <Card>
         <CardHeader>
@@ -220,5 +225,54 @@ export function HrOpsSettings({ data }: { data: Data }) {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+/** Who the photo + location punch applies to while it is tried. The who-decides
+ *  rules apply to everyone as soon as the switch is on. */
+function GuardPilotCard({ data, busy, run }: {
+  data: Data; busy: string | null;
+  run: <T>(key: string, fn: () => Promise<{ success: true; data: T } | { success: false; error: string }>, done: string | ((d: T) => string)) => Promise<boolean>;
+}) {
+  const [picked, setPicked] = React.useState<string[]>(data.guardPilot);
+  const [q, setQ] = React.useState("");
+  const on = data.flags.find((f) => f.key === "attendance_guard")?.enabled === true;
+  const changed = picked.length !== data.guardPilot.length || picked.some((id) => !data.guardPilot.includes(id));
+  const shown = data.staff.filter((e) => !q || e.label.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-copy">Attendance with photo and location</CardTitle>
+        <CardDescription>
+          {on ? "On. " : "Off: switch it on under Modules. "}
+          Pick people to try the photo and location punch first. Nobody picked = everyone.
+          Nobody approving their own attendance and the monthly correction limit apply to everyone once it is on.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <Input placeholder="Find a person…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a person" />
+        <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border p-2">
+          {shown.map((e) => (
+            <label key={e.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body hover:bg-muted/60">
+              <Checkbox
+                checked={picked.includes(e.id)}
+                onCheckedChange={(v) => setPicked((p) => (v ? [...p, e.id] : p.filter((x) => x !== e.id)))}
+              />
+              {e.label}
+            </label>
+          ))}
+          {shown.length === 0 && <p className="px-2 py-1.5 text-body text-muted-foreground">Nobody matches.</p>}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-detail text-muted-foreground">{picked.length ? `${picked.length} picked` : "Everyone"}</span>
+          <div className="flex gap-2">
+            {picked.length > 0 && <Button variant="outline" size="sm" disabled={!!busy} onClick={() => setPicked([])}>Clear (everyone)</Button>}
+            <Button size="sm" disabled={!!busy || !changed} className="gap-1.5" onClick={() => run("pilot", () => setAttendanceGuardPilot(picked), (d) => (d.count ? `Saved: ${d.count} people.` : "Saved: everyone."))}>
+              {busy === "pilot" && <Loader2 className="size-4 animate-spin" />} Save
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

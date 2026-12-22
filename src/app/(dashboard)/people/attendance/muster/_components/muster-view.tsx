@@ -621,7 +621,7 @@ function MonthView({ initialFy, initialMonth, canEdit, canAdmin }: { initialFy: 
               </Select>
             </div>
             <div>
-              <label className="mb-1 block text-detail font-medium text-muted-foreground">Note <span className="font-normal">(optional)</span></label>
+              <label className="mb-1 block text-detail font-medium text-muted-foreground">Reason <span className="font-normal">(needed when photo + location attendance is on; someone else then checks it)</span></label>
               <Textarea
                 value={editNote}
                 onChange={(e) => setEditNote(e.target.value)}
