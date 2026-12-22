@@ -72,6 +72,18 @@ export function isUnderCovered(total: number, recorded: number, tolerance = PAID
 // ------------------------------------------------------------ won, no payment
 
 /**
+ * Owner decision, 22 Dec 2026: "Won, no payment" counts only leads won on or
+ * after 1 October 2026 (India time). Older wins were often paid before payments
+ * were recorded in the CRM, so they are not chased.
+ */
+export const WON_NO_PAYMENT_FROM = new Date("2026-09-30T18:30:00.000Z"); // 1 Oct 2026 00:00 IST
+
+/** True when a Won lead's won date is inside the owner's window (on/after WON_NO_PAYMENT_FROM). */
+export function wonInWindow(wonAt: Date | null | undefined, from: Date = WON_NO_PAYMENT_FROM): boolean {
+  return !!wonAt && wonAt.getTime() >= from.getTime();
+}
+
+/**
  * When a Won lead with no payment becomes a problem: its won date + 7 days.
  * Null = no won date known (Lead.wonAt, else Deal.wonDate), so it is skipped:
  * the date is never guessed.
