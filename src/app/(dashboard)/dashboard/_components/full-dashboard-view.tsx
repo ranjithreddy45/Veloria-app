@@ -31,6 +31,66 @@ import { format, addDays, parseISO } from "date-fns";
 import { QuickActions, type HubActionSpec } from "@/components/ui/quick-actions";
 import { StatTile, type StatTileTrend } from "@/components/ui/stat-tile";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { useRouter } from "next/navigation";
+import type { CollectionsData } from "@/lib/finance/collections.server";
+import { formatINR } from "@/lib/utils";
+
+// ============================================================
+// Every number on this page opens the list it was counted from, already
+// filtered (owner, 22 Dec 2026: "everything has to be clickable and connect
+// to the right information"). The addresses are built here from the same
+// rules the numbers use; each target page reads them (leads ?status/
+// ?createdFrom/?wonFrom/?soldFrom/?occasion/?due, payments ?from&to,
+// /collections anchors, booking calendar ?date&venue).
+// ============================================================
+
+/** The open statuses (everything but Won and Lost), as the Open leads tile counts them. */
+const OPEN_STATUSES = "NEW,NOT_CONNECTED,CONTACT_NOT_CONNECTED,CONTACTED,QUALIFIED,PROPOSAL_SENT,NEGOTIATION";
+/** Each funnel row counts leads at that stage or beyond (and still open or won). */
+const STAGE_STATUSES: Readonly<Record<string, string>> = {
+  CONTACTED: "CONTACTED,QUALIFIED,PROPOSAL_SENT,NEGOTIATION,WON",
+  QUALIFIED: "QUALIFIED,PROPOSAL_SENT,NEGOTIATION,WON",
+  PROPOSAL_SENT: "PROPOSAL_SENT,NEGOTIATION,WON",
+  NEGOTIATION: "NEGOTIATION,WON",
+};
+/** "All time" for the sold filter starts before the first sale. */
+const SOLD_FROM_ALL = "2020-01-01";
+
+/** /leads over every lead (scope=all), with these filters. Empty values are left out. */
+function leadsHref(filters: Record<string, string | null | undefined>): string {
+  const q = new URLSearchParams({ scope: "all" });
+  for (const [k, v] of Object.entries(filters)) if (v) q.set(k, v);
+  return `/leads?${q.toString()}`;
+}
+
+/** First and last India day of a "yyyy-MM" month, the last capped at today. */
+function monthDays(monthKey: string, today: string): { from: string; to: string } {
+  const [y, m] = monthKey.split("-").map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const to = `${monthKey}-${String(last).padStart(2, "0")}`;
+  return { from: `${monthKey}-01`, to: to > today ? today : to };
+}
+
+/** What this viewer may open (each target's route permission, override-aware). */
+export interface DashboardLinks {
+  leads: boolean;
+  payments: boolean;
+  collections: boolean;
+  bookings: boolean;
+  performance: boolean;
+}
+
+/** A whole tile that opens its list; keeps the tile's look. */
+const TILE_LINK = "block h-full rounded-[22px] outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-primary/60";
+function TileLink({ href, children }: { href: string | null; children: React.ReactNode }) {
+  return href ? (
+    <Link href={href} className={TILE_LINK}>
+      {children}
+    </Link>
+  ) : (
+    <>{children}</>
+  );
+}
 
 interface FullDashboardViewProps {
   data: DashboardFullData;
@@ -40,8 +100,14 @@ interface FullDashboardViewProps {
    * server/client boundary as is.
    */
   quickActions: readonly HubActionSpec[];
-  /** Whether the Open leads tile may link to /leads (leads:read, override-aware). */
-  canOpenLeads: boolean;
+  /** Which lists this viewer may open; a number links only where its list opens. */
+  canOpen: DashboardLinks;
+  /**
+   * The Collections figures (null = this person sees none): the Overdue tile,
+   * the overdue list and the overdue items in Needs You Now come from here, so
+   * they follow who may see whose bookings and match the Collections panel.
+   */
+  collections: CollectionsData | null;
   /** This month's sales target, for people who have one to meet. */
   targets?: React.ReactNode;
 }
@@ -144,7 +210,9 @@ function formatDateLabel(isoDate: string) {
 const WIDGET_PERIODS: readonly string[] = ["This Month", "This Quarter", "This Year", "All Time"];
 const isISODay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-export function FullDashboardView({ data, quickActions, canOpenLeads, targets }: FullDashboardViewProps) {
+export function FullDashboardView({ data, quickActions, canOpen, collections, targets }: FullDashboardViewProps) {
+  const router = useRouter();
+  const today = data.days.today;
   // Every picker here is a period or a day: kept for the rest of the day only,
   // so the hub opens on its usual view again tomorrow.
   const [timeRange, setTimeRange] = useRememberedState<string>("full-dashboard:revenue-range", "Last 12 Months", {
@@ -247,12 +315,14 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
   }, [eventsDate]);
 
   const activeLeadPipeline = React.useMemo(() => {
-    return data.leadPipeline?.[pipelinePeriod] || data.leadPipeline?.["This Month"] || { total: 0, stages: [] };
+    return data.leadPipeline?.[pipelinePeriod] || data.leadPipeline?.["This Month"] || { total: 0, from: null, lost: 0, notReached: 0, stages: [] };
   }, [data.leadPipeline, pipelinePeriod]);
 
   const activeBookingsByType = React.useMemo(() => {
-    return data.bookingsByType?.[eventTypePeriod] || data.bookingsByType?.["This Month"] || { total: 0, types: [] };
+    return data.bookingsByType?.[eventTypePeriod] || data.bookingsByType?.["This Month"] || { total: 0, from: null, types: [] };
   }, [data.bookingsByType, eventTypePeriod]);
+  /** The leads sold in the picked period with this occasion. */
+  const typeHref = (key: string) => leadsHref({ soldFrom: activeBookingsByType.from ?? SOLD_FROM_ALL, soldTo: today, occasion: key });
 
   const chartData = React.useMemo(() => {
     if (timeRange === "Last 6 Months") {
@@ -278,22 +348,42 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
     return "₹" + Math.round(amount).toLocaleString("en-IN");
   };
 
-  const openLeadsTile = (
-    <StatTile
-      label="Open leads"
-      value={data.kpis.openLeads.count}
-      accent="blue"
-      icon={<Users className="size-4" />}
-      trend={{
-        text:
-          data.kpis.openLeads.breachedCount === 0
-            ? "None past response deadline"
-            : `${data.kpis.openLeads.breachedCount} past deadline`,
-        tone: "neutral",
-      }}
-      className="h-full sm:p-4"
-    />
-  );
+  // Overdue: the Collections figures (payment steps past their due day), not
+  // an invoice status nobody sets; the same number as the Collections panel.
+  const overdue = collections?.summary ?? null;
+  const overdueRows = collections?.overdue ?? [];
+  // Needs You Now: the two oldest overdue payments join the list.
+  const attentionItems: DashboardFullData["attentionItems"] = [
+    ...data.attentionItems.filter((i) => i.badge === "URGENT"),
+    ...overdueRows.slice(0, 2).map((r) => ({
+      id: `due-${r.invoiceId}-${r.dueKey}`,
+      badge: "URGENT" as const,
+      title: `${formatINR(r.unpaid)} overdue${r.customer ? ` from ${r.customer}` : ""}`,
+      subtitle: `${r.invoiceNumber} · ${r.step} · ${r.daysOverdue} ${r.daysOverdue === 1 ? "day" : "days"} late`,
+      actionLabel: "Follow up",
+      actionHref: `/invoices/${r.invoiceId}`,
+      actionType: "reminder" as const,
+    })),
+    ...data.attentionItems.filter((i) => i.badge !== "URGENT"),
+  ];
+
+  const soldFromTo = { soldFrom: data.days.monthStart, soldTo: today };
+  const openSoldMonth = (monthKey?: string) => {
+    if (!canOpen.leads || !monthKey) return;
+    const d = monthDays(monthKey, today);
+    router.push(leadsHref({ soldFrom: d.from, soldTo: d.to }));
+  };
+  const openCashMonth = (monthKey?: string) => {
+    if (!canOpen.payments || !monthKey) return;
+    const d = monthDays(monthKey, today);
+    router.push(`/payments?from=${d.from}&to=${d.to}`);
+  };
+  /** Where a funnel row leads: the leads it counted. */
+  const stageHref = (stage: string, from: string | null) =>
+    stage === "WON"
+      ? leadsHref({ status: "WON", wonFrom: from, wonTo: from ? today : null })
+      : leadsHref({ createdFrom: from, createdTo: from ? today : null, status: stage === "NEW" ? null : STAGE_STATUSES[stage] });
+  const breached = data.kpis.openLeads.breachedCount;
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -342,57 +432,88 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
             1024px. Keeping the chip at these widths is an owner call: a
             smaller chip or truncated labels at lg only, or chipless tiles
             from 1024px to about 1166px as now. */}
-      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
-        <StatTile
-          label={`Cash collected · ${IST_MONTH.format(new Date(data.asOf))}`}
-          value={breakAtGroups(formattedKpiCurrency(data.kpis.cashCollected.amount))}
-          accent="emerald"
-          icon={<Wallet className="size-4" />}
-          trend={changeTrend(data.kpis.cashCollected.changePercent)}
-          className={KPI_TILE}
-        />
+      <section className={`grid grid-cols-1 gap-3.5 sm:grid-cols-2 ${overdue ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
+        <TileLink href={canOpen.payments ? `/payments?from=${data.days.monthStart}&to=${today}` : null}>
+          <StatTile
+            label={`Cash collected · ${IST_MONTH.format(new Date(data.asOf))}`}
+            value={breakAtGroups(formattedKpiCurrency(data.kpis.cashCollected.amount))}
+            accent="emerald"
+            icon={<Wallet className="size-4" />}
+            trend={changeTrend(data.kpis.cashCollected.changePercent)}
+            className={`h-full ${KPI_TILE}`}
+          />
+        </TileLink>
 
-        <StatTile
-          label="Booked value · this month"
-          value={breakAtGroups(formattedKpiCurrency(data.kpis.bookedValue.amount))}
-          accent="brand"
-          icon={<Globe className="size-4" />}
-          trend={changeTrend(data.kpis.bookedValue.changePercent)}
-          className={KPI_TILE}
-        />
+        {/* Sold = bookings whose first advance came in this month, each lead
+            once (owner, 22 Dec 2026): the 7 PM report's "closed" rule. The
+            target board's "Achieved" is different on purpose: every advance
+            received this month, plus amounts typed by hand. */}
+        <TileLink href={canOpen.leads ? leadsHref(soldFromTo) : null}>
+          <StatTile
+            label="Sold · this month"
+            value={breakAtGroups(formattedKpiCurrency(data.kpis.sold.amount))}
+            accent="brand"
+            icon={<Globe className="size-4" />}
+            trend={{
+              ...changeTrend(data.kpis.sold.changePercent),
+              text: `${data.kpis.sold.count} ${data.kpis.sold.count === 1 ? "booking" : "bookings"}${data.kpis.sold.noLead ? ` (${data.kpis.sold.noLead} without a lead)` : ""} · ${changeTrend(data.kpis.sold.changePercent).text}`,
+            }}
+            className={`h-full ${KPI_TILE}`}
+          />
+        </TileLink>
 
-        <StatTile
-          label="Overdue"
-          value={breakAtGroups(formattedKpiCurrency(data.kpis.overdue.amount))}
-          accent="rose"
-          icon={<AlertCircle className="size-4" />}
-          trend={{
-            text: `${data.kpis.overdue.count} ${data.kpis.overdue.count === 1 ? "invoice" : "invoices"} overdue`,
-            tone: "neutral",
-          }}
-          className={KPI_TILE}
-        />
-
-        {/* The whole tile opens the leads list, for anyone who can open it. */}
-        {canOpenLeads ? (
-          <Link href="/leads" className="block rounded-[22px]">
-            {openLeadsTile}
-          </Link>
-        ) : (
-          openLeadsTile
+        {overdue && (
+          <TileLink href={canOpen.collections ? "/collections#overdue" : null}>
+            <StatTile
+              label="Overdue"
+              value={breakAtGroups(formattedKpiCurrency(overdue.overdue))}
+              accent="rose"
+              icon={<AlertCircle className="size-4" />}
+              trend={{
+                text: `${overdue.overdueSteps} ${overdue.overdueSteps === 1 ? "payment" : "payments"} overdue`,
+                tone: "neutral",
+              }}
+              className={`h-full ${KPI_TILE}`}
+            />
+          </TileLink>
         )}
 
-        <StatTile
-          label="Events this week"
-          value={data.kpis.eventsThisWeek.total}
-          accent="indigo"
-          icon={<CalendarCheck className="size-4" />}
-          trend={{
-            text: `${data.kpis.eventsThisWeek.todayCount} today · ${data.kpis.eventsThisWeek.upcomingCount} upcoming`,
-            tone: "neutral",
-          }}
-          className={KPI_TILE}
-        />
+        {/* The tile opens the open leads; its bottom line opens the ones past
+            the first-response deadline (two links, never one inside the other). */}
+        <div className="relative h-full">
+          <TileLink href={canOpen.leads ? leadsHref({ status: OPEN_STATUSES }) : null}>
+            <StatTile
+              label="Open leads"
+              value={data.kpis.openLeads.count}
+              accent="blue"
+              icon={<Users className="size-4" />}
+              trend={canOpen.leads && breached > 0 ? undefined : { text: breached === 0 ? "None past response deadline" : `${breached} past deadline`, tone: "neutral" }}
+              className={`h-full ${KPI_TILE}`}
+            />
+          </TileLink>
+          {canOpen.leads && breached > 0 && (
+            <Link
+              href={leadsHref({ due: "late" })}
+              className="absolute bottom-3 left-4 z-10 text-detail font-medium text-muted-foreground underline-offset-2 hover:text-primary hover:underline sm:bottom-4"
+            >
+              {breached} past deadline
+            </Link>
+          )}
+        </div>
+
+        <TileLink href={canOpen.bookings ? `/bookings/calendar?date=${today}` : null}>
+          <StatTile
+            label="Events this week"
+            value={data.kpis.eventsThisWeek.total}
+            accent="indigo"
+            icon={<CalendarCheck className="size-4" />}
+            trend={{
+              text: `${data.kpis.eventsThisWeek.todayCount} today · ${data.kpis.eventsThisWeek.upcomingCount} upcoming`,
+              tone: "neutral",
+            }}
+            className={`h-full ${KPI_TILE}`}
+          />
+        </TileLink>
       </section>
 
       {targets}
@@ -404,7 +525,7 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
         {/* Card 1: Revenue Trend (5 cols) */}
         <div className="flex flex-col justify-between rounded-2xl border border-border bg-card p-5 lg:col-span-5">
           <div className="flex items-center justify-between gap-2 mb-2">
-            <h2 className="text-sm sm:text-base font-bold text-foreground tracking-tight">Revenue Trend</h2>
+            <h2 className="text-sm sm:text-base font-bold text-foreground tracking-tight">Sold &amp; collected</h2>
 
             <div className="relative shrink-0">
               <select
@@ -446,7 +567,7 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                   cursor={{ stroke: "#10b981", strokeWidth: 1.5, strokeDasharray: "3 3" }}
                   content={({ active, payload }) => {
                     if (active && payload && payload.length) {
-                      const item = payload[0].payload as { month: string; monthKey: string; booked: number; collected: number };
+                      const item = payload[0].payload as { month: string; monthKey: string; sold: number; collected: number };
                       const y = item.monthKey ? item.monthKey.split("-")[0] : new Date().getFullYear().toString();
                       const formattedMonthYear = `${item.month} ${y}`;
                       return (
@@ -455,10 +576,10 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                           <div className="flex items-center justify-between gap-5 py-1">
                             <span className="flex items-center gap-2 text-muted-foreground font-medium">
                               <span className="size-2.5 rounded-full bg-[#10b981] shadow-sm shadow-emerald-500/50" />
-                              Booked
+                              Sold
                             </span>
                             <span className="font-bold text-foreground font-mono">
-                              {formattedKpiCurrency(item.booked)}
+                              {formattedKpiCurrency(item.sold)}
                             </span>
                           </div>
                           <div className="flex items-center justify-between gap-5 py-1">
@@ -478,14 +599,22 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                 />
                 <Area
                   type="monotone"
-                  dataKey="booked"
-                  name="Booked Value"
+                  dataKey="sold"
+                  name="Sold"
                   stroke="#10b981"
                   strokeWidth={2.5}
                   fillOpacity={1}
                   fill="url(#bookedGrad)"
                   dot={{ r: 3.5, fill: "#10b981", stroke: "#090d16", strokeWidth: 1.5 }}
-                  activeDot={{ r: 6, fill: "#10b981", stroke: "#ffffff", strokeWidth: 2 }}
+                  activeDot={{
+                    r: 7,
+                    fill: "#10b981",
+                    stroke: "#ffffff",
+                    strokeWidth: 2,
+                    cursor: canOpen.leads ? "pointer" : undefined,
+                    // recharts passes the hovered point as the second argument
+                    onClick: (_: unknown, point: unknown) => openSoldMonth((point as { payload?: { monthKey?: string } } | undefined)?.payload?.monthKey),
+                  }}
                 />
                 <Area
                   type="monotone"
@@ -496,22 +625,33 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                   fillOpacity={1}
                   fill="url(#collectedGrad)"
                   dot={{ r: 3.5, fill: "#a855f7", stroke: "#090d16", strokeWidth: 1.5 }}
-                  activeDot={{ r: 6, fill: "#a855f7", stroke: "#ffffff", strokeWidth: 2 }}
+                  activeDot={{
+                    r: 7,
+                    fill: "#a855f7",
+                    stroke: "#ffffff",
+                    strokeWidth: 2,
+                    cursor: canOpen.payments ? "pointer" : undefined,
+                    // recharts passes the hovered point as the second argument
+                    onClick: (_: unknown, point: unknown) => openCashMonth((point as { payload?: { monthKey?: string } } | undefined)?.payload?.monthKey),
+                  }}
                 />
               </AreaChart>
             </ResponsiveContainer>
           </div>
 
           {/* Bottom Legend */}
-          <div className="mt-1 flex items-center justify-center gap-5 text-meta font-medium pt-1 border-t border-border/50">
-            <span className="flex items-center gap-1.5 text-muted-foreground">
-              <span className="size-2 rounded-full bg-[#10b981] shadow-sm shadow-emerald-500/50 shrink-0" />
-              Booked Value
-            </span>
-            <span className="flex items-center gap-1.5 text-muted-foreground">
-              <span className="size-2 rounded-full bg-[#a855f7] shadow-sm shadow-purple-500/50 shrink-0" />
-              Cash Collected
-            </span>
+          <div className="mt-1 flex flex-col items-center gap-1 pt-1 border-t border-border/50">
+            <div className="flex items-center justify-center gap-5 text-meta font-medium">
+              <TextLink href={canOpen.leads && chartData.length ? leadsHref({ soldFrom: monthDays(chartData[0]!.monthKey, today).from, soldTo: today }) : null} className="flex items-center gap-1.5 text-muted-foreground">
+                <span className="size-2 rounded-full bg-[#10b981] shadow-sm shadow-emerald-500/50 shrink-0" />
+                Sold (first advance)
+              </TextLink>
+              <TextLink href={canOpen.payments && chartData.length ? `/payments?from=${monthDays(chartData[0]!.monthKey, today).from}&to=${today}` : null} className="flex items-center gap-1.5 text-muted-foreground">
+                <span className="size-2 rounded-full bg-[#a855f7] shadow-sm shadow-purple-500/50 shrink-0" />
+                Cash collected
+              </TextLink>
+            </div>
+            {(canOpen.leads || canOpen.payments) && <p className="text-meta text-muted-foreground">Click a point to open that month&apos;s list.</p>}
           </div>
         </div>
 
@@ -552,7 +692,8 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                       d={trap.path}
                       fill={color}
                       filter="url(#funnelShadow)"
-                      className="transition-all duration-300 hover:opacity-90 cursor-pointer"
+                      className={`transition-all duration-300 hover:opacity-90 ${canOpen.leads ? "cursor-pointer" : ""}`}
+                      onClick={canOpen.leads ? () => router.push(stageHref(trap.stage, activeLeadPipeline.from)) : undefined}
                     >
                       <title>{`${stg?.label || trap.stage}: ${stg?.count || 0} (${stg?.percentage || 0}%)`}</title>
                     </path>
@@ -564,7 +705,11 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
             {/* Right Side: Stage Rows */}
             <div className="flex flex-col justify-between h-[230px] w-full min-w-0 pl-2">
               {activeLeadPipeline.stages.map((stg) => (
-                <div key={stg.stage} className="flex items-center justify-between gap-2 text-xs py-1">
+                <TextLink
+                  key={stg.stage}
+                  href={canOpen.leads ? stageHref(stg.stage, activeLeadPipeline.from) : null}
+                  className="flex items-center justify-between gap-2 text-xs py-1 rounded-md -mx-1 px-1"
+                >
                   <span className="flex-1 min-w-0 font-medium text-muted-foreground text-xs sm:text-sm truncate">
                     {stg.label}
                   </span>
@@ -576,19 +721,27 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                       {stg.percentage}%
                     </span>
                   </div>
-                </div>
+                </TextLink>
               ))}
             </div>
           </div>
           <p className="mt-2 text-meta text-muted-foreground">
-            Won counts leads won in this period, whenever they came in. The other rows are leads that came in this period.
+            New leads is every lead that came in this period; each row below counts those that got at least that far.{" "}
+            <TextLink href={canOpen.leads ? leadsHref({ createdFrom: activeLeadPipeline.from, createdTo: activeLeadPipeline.from ? today : null, status: "LOST" }) : null} className="font-medium text-foreground">
+              {activeLeadPipeline.lost} lost
+            </TextLink>
+            {" · "}
+            <TextLink href={canOpen.leads ? leadsHref({ createdFrom: activeLeadPipeline.from, createdTo: activeLeadPipeline.from ? today : null, status: "NOT_CONNECTED,CONTACT_NOT_CONNECTED" }) : null} className="font-medium text-foreground">
+              {activeLeadPipeline.notReached} not reached
+            </TextLink>
+            . Won counts leads won in this period, whenever they came in.
           </p>
         </div>
 
         {/* Card 3: Bookings by Event Type (3 cols) */}
         <div className="flex flex-col justify-between rounded-2xl border border-border bg-card p-5 lg:col-span-3">
           <div className="flex items-center justify-between gap-2 mb-2">
-            <h2 className="text-base font-bold text-foreground">Bookings by Event Type</h2>
+            <h2 className="text-base font-bold text-foreground">Sold by Event Type</h2>
             <div className="relative">
               <select
                 value={eventTypePeriod}
@@ -620,21 +773,27 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                     paddingAngle={3}
                   >
                     {activeBookingsByType.types.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.fill} stroke="transparent" />
+                      <Cell
+                        key={`cell-${index}`}
+                        fill={entry.fill}
+                        stroke="transparent"
+                        cursor={canOpen.leads ? "pointer" : undefined}
+                        onClick={canOpen.leads ? () => router.push(typeHref(entry.key)) : undefined}
+                      />
                     ))}
                   </Pie>
                 </PieChart>
               </ResponsiveContainer>
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
                 <span className="text-xl font-bold text-foreground font-mono">{activeBookingsByType.total}</span>
-                <span className="text-meta text-muted-foreground font-medium">Total Bookings</span>
+                <span className="text-meta text-muted-foreground font-medium">Sold bookings</span>
               </div>
             </div>
 
             {/* Legend List Below Chart */}
             <div className="flex flex-col gap-1 w-full mt-2 max-h-48 overflow-y-auto pr-1">
               {activeBookingsByType.types.map((t) => (
-                <div key={t.type} className="flex items-center justify-between text-xs py-1 border-b border-border/50 last:border-0">
+                <TextLink key={t.key} href={canOpen.leads ? typeHref(t.key) : null} className="flex items-center justify-between text-xs py-1 border-b border-border/50 last:border-0">
                   <span className="flex items-center gap-2 text-muted-foreground font-medium text-xs truncate min-w-0">
                     <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: t.fill }} />
                     {t.type}
@@ -642,7 +801,7 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                   <span className="font-semibold text-foreground text-xs whitespace-nowrap shrink-0 font-mono ml-2">
                     {t.count} <span className="text-meta text-muted-foreground font-normal">({t.percentage}%)</span>
                   </span>
-                </div>
+                </TextLink>
               ))}
             </div>
           </div>
@@ -667,15 +826,15 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
               href="/my-work"
               className="text-detail font-semibold text-purple-400 hover:text-purple-300 transition-colors"
             >
-              View all ({data.attentionItems.length})
+              View all ({attentionItems.length})
             </Link>
           </div>
 
           <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-3 flex flex-col gap-2.5 mt-1">
-            {data.attentionItems.length === 0 ? (
+            {attentionItems.length === 0 ? (
               <p className="text-xs text-muted-foreground py-6 text-center">No urgent attention items right now 🎉</p>
             ) : (
-              data.attentionItems.map((item) => (
+              attentionItems.map((item) => (
                 <div
                   key={item.id}
                   className="flex items-center justify-between gap-2.5 rounded-xl border border-border/50 bg-muted/40 dark:bg-muted/30 p-2.5 transition-all hover:bg-muted/60 dark:hover:bg-muted/50 shrink-0 w-full"
@@ -743,12 +902,14 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                 </button>
               </div>
 
-              <Link
-                href="/calendar"
-                className="text-detail font-semibold text-purple-400 hover:text-purple-300 transition-colors shrink-0 whitespace-nowrap"
-              >
-                View all
-              </Link>
+              {canOpen.bookings && (
+                <Link
+                  href={`/bookings/calendar?date=${eventsDate}`}
+                  className="text-detail font-semibold text-purple-400 hover:text-purple-300 transition-colors shrink-0 whitespace-nowrap"
+                >
+                  View all
+                </Link>
+              )}
             </div>
           </div>
 
@@ -757,7 +918,11 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
               <p className="text-xs text-muted-foreground py-6 text-center">No events scheduled for {formatDateLabel(eventsDate)}</p>
             ) : (
               eventsList.map((evt) => (
-                <div key={evt.id} className="flex items-center justify-between gap-2.5 rounded-xl border border-border/50 bg-muted/40 dark:bg-muted/30 p-2.5 shrink-0 w-full hover:bg-muted/60 dark:hover:bg-muted/50 transition-colors">
+                <MaybeLink
+                  key={evt.id}
+                  href={(evt.href.startsWith("/leads/") ? canOpen.leads : canOpen.bookings) ? evt.href : null}
+                  className="flex items-center justify-between gap-2.5 rounded-xl border border-border/50 bg-muted/40 dark:bg-muted/30 p-2.5 shrink-0 w-full hover:bg-muted/60 dark:hover:bg-muted/50 transition-colors"
+                >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <span className="text-xs font-bold text-emerald-400 shrink-0">{evt.formattedTime}</span>
                     <div className="flex flex-col min-w-0 flex-1">
@@ -771,12 +936,14 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                       ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
                       : evt.statusTone === "info"
                         ? "bg-blue-500/15 text-blue-400 border-blue-500/30"
-                        : "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                        : evt.statusTone === "neutral"
+                          ? "bg-muted text-muted-foreground border-border"
+                          : "bg-amber-500/15 text-amber-400 border-amber-500/30"
                       }`}
                   >
                     {evt.statusBadgeText}
                   </span>
-                </div>
+                </MaybeLink>
               ))
             )}
           </div>
@@ -838,39 +1005,19 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                 ) : (
                   occupancyList.map((h) => (
                     <tr key={h.venueId} className="hover:bg-muted/30">
-                      <td className="py-2.5 pr-2 font-medium text-foreground truncate max-w-[100px]">{h.venueName}</td>
-                      <td className="py-2.5 px-1">
-                        <span
-                          className={`inline-block px-1.5 py-1 rounded-lg text-meta font-medium border ${h.morning.status === "FREE"
-                            ? "bg-muted/50 text-muted-foreground border-border/50"
-                            : "bg-emerald-500/20 text-emerald-300 border-emerald-500/30 font-semibold shadow-sm"
-                            }`}
-                          title={h.morning.label || undefined}
-                        >
-                          {h.morning.status === "FREE" ? "Available" : "Booked"}
-                        </span>
+                      <td className="py-2.5 pr-2 font-medium text-foreground truncate max-w-[100px]">
+                        <TextLink href={canOpen.bookings ? `/bookings/calendar?date=${occupancyDate}&venue=${h.venueId}` : null} className="truncate">
+                          {h.venueName}
+                        </TextLink>
                       </td>
                       <td className="py-2.5 px-1">
-                        <span
-                          className={`inline-block px-1.5 py-1 rounded-lg text-meta font-medium border ${h.evening.status === "FREE"
-                            ? "bg-muted/50 text-muted-foreground border-border/50"
-                            : "bg-purple-500/20 text-purple-300 border-purple-500/30 font-semibold shadow-sm"
-                            }`}
-                          title={h.evening.label || undefined}
-                        >
-                          {h.evening.status === "FREE" ? "Available" : "Booked"}
-                        </span>
+                        <HallCellLink cell={h.morning} hue="emerald" freeHref={canOpen.bookings ? `/bookings/calendar?date=${occupancyDate}&venue=${h.venueId}` : null} canOpenBookings={canOpen.bookings} canOpenLeads={canOpen.leads} />
+                      </td>
+                      <td className="py-2.5 px-1">
+                        <HallCellLink cell={h.evening} hue="purple" freeHref={canOpen.bookings ? `/bookings/calendar?date=${occupancyDate}&venue=${h.venueId}` : null} canOpenBookings={canOpen.bookings} canOpenLeads={canOpen.leads} />
                       </td>
                       <td className="py-2.5 pl-1">
-                        <span
-                          className={`inline-block px-1.5 py-1 rounded-lg text-meta font-medium border ${h.fullDay.status === "FREE"
-                            ? "bg-muted/50 text-muted-foreground border-border/50"
-                            : "bg-amber-500/20 text-amber-300 border-amber-500/30 font-semibold shadow-sm"
-                            }`}
-                          title={h.fullDay.label || undefined}
-                        >
-                          {h.fullDay.status === "FREE" ? "Available" : "Booked"}
-                        </span>
+                        <HallCellLink cell={h.fullDay} hue="amber" freeHref={canOpen.bookings ? `/bookings/calendar?date=${occupancyDate}&venue=${h.venueId}` : null} canOpenBookings={canOpen.bookings} canOpenLeads={canOpen.leads} />
                       </td>
                     </tr>
                   ))
@@ -890,12 +1037,14 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
         <div className="flex flex-col rounded-2xl border border-border bg-card p-5 h-[200px] lg:col-span-5">
           <div className="flex items-center justify-between gap-2 mb-4 shrink-0">
             <h2 className="text-base font-bold text-foreground">Team Performance (Velos)</h2>
-            <Link
-              href="/performance/velos"
-              className="text-detail font-semibold text-purple-400 hover:text-purple-300 transition-colors shrink-0"
-            >
-              View leaderboard
-            </Link>
+            {canOpen.performance && (
+              <Link
+                href="/performance/velos"
+                className="text-detail font-semibold text-purple-400 hover:text-purple-300 transition-colors shrink-0"
+              >
+                View leaderboard
+              </Link>
+            )}
           </div>
 
           <div className="flex-1 min-h-0 flex items-center w-full overflow-hidden">
@@ -909,7 +1058,7 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                   <div className="flex items-center gap-4 w-full">
                     {/* Left Side: #1 Featured Leader */}
                     {winner && (
-                      <div className="flex items-center gap-3 shrink-0">
+                      <MaybeLink href={canOpen.performance ? "/performance/velos" : null} className="flex items-center gap-3 shrink-0 rounded-lg hover:bg-muted/40">
                         {/* Avatar with gold ring */}
                         <div className="relative shrink-0">
                           <div className="size-14 rounded-full bg-gradient-to-tr from-amber-500 via-yellow-400 to-amber-200 p-[2.5px] shadow-lg shadow-amber-500/40">
@@ -931,7 +1080,7 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                             <TrendingUp className="size-3.5 text-emerald-400 shrink-0" />
                           </span>
                         </div>
-                      </div>
+                      </MaybeLink>
                     )}
 
                     {/* Divider */}
@@ -948,7 +1097,7 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                               : "bg-slate-700 text-white";
 
                         return (
-                          <div key={user.userId} className="flex flex-col items-center text-center gap-1 flex-1 min-w-0">
+                          <MaybeLink key={user.userId} href={canOpen.performance ? "/performance/velos" : null} className="flex flex-col items-center text-center gap-1 flex-1 min-w-0 rounded-lg hover:bg-muted/40">
                             {/* Avatar */}
                             <div className="relative shrink-0">
                               <div className="size-11 rounded-full bg-muted border border-border flex items-center justify-center overflow-hidden shadow-md">
@@ -973,7 +1122,7 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
                             <span className="text-meta tracking-normal font-bold text-muted-foreground font-mono whitespace-nowrap">
                               {user.points.toLocaleString("en-IN")} pts
                             </span>
-                          </div>
+                          </MaybeLink>
                         );
                       })}
                     </div>
@@ -985,40 +1134,47 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
         </div>
 
         {/* Card 2: Receivables & Overdue Invoices (4 cols) */}
+        {collections && (
         <div className="flex flex-col rounded-2xl border border-border bg-card p-5 h-[200px] lg:col-span-4">
           <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
-            <h2 className="text-base font-bold text-foreground">Receivables & Overdue Invoices</h2>
-            <Link
-              href="/invoices"
-              className="text-detail font-semibold text-purple-400 hover:text-purple-300 transition-colors"
-            >
-              View all ({data.overdueInvoices.length})
-            </Link>
+            <h2 className="text-base font-bold text-foreground">Overdue payments</h2>
+            {canOpen.collections && (
+              <Link
+                href="/collections#overdue"
+                className="text-detail font-semibold text-purple-400 hover:text-purple-300 transition-colors"
+              >
+                View all ({overdueRows.length})
+              </Link>
+            )}
           </div>
 
           <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-3 flex flex-col gap-2 mt-1">
-            {data.overdueInvoices.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-4 text-center">No overdue invoices 👍</p>
+            {overdueRows.length === 0 ? (
+              <p className="text-xs text-muted-foreground py-4 text-center">Nothing is overdue 👍</p>
             ) : (
-              data.overdueInvoices.map((inv) => (
-                <div key={inv.id} className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-border/50 last:border-0 shrink-0 w-full">
+              overdueRows.slice(0, 5).map((r) => (
+                <Link
+                  key={`${r.invoiceId}:${r.dueKey}`}
+                  href={`/invoices/${r.invoiceId}`}
+                  className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-border/50 last:border-0 shrink-0 w-full rounded-md hover:bg-muted/40"
+                >
                   <div className="flex-1 min-w-0 flex items-center gap-2">
-                    <span className="font-bold text-foreground shrink-0">{formatCurrency(inv.balanceDue)}</span>
-                    <span className="text-muted-foreground truncate min-w-0 flex-1">{inv.clientName}</span>
+                    <span className="font-bold text-foreground shrink-0">{formatCurrency(r.unpaid)}</span>
+                    <span className="text-muted-foreground truncate min-w-0 flex-1">{r.customer ?? r.invoiceNumber}</span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-meta text-muted-foreground whitespace-nowrap">Due {inv.dueDateFormatted}</span>
+                    <span className="text-meta text-muted-foreground whitespace-nowrap">{r.invoiceNumber}</span>
                     <span className="px-2 py-0.5 rounded-full text-meta font-semibold bg-rose-500/20 text-rose-400 border border-rose-500/30 whitespace-nowrap">
-                      Overdue
+                      {r.daysOverdue} {r.daysOverdue === 1 ? "day" : "days"} late
                     </span>
                   </div>
-                </div>
+                </Link>
               ))
             )}
           </div>
         </div>
+        )}
 
-        {/* Card 3: Pending Payment Proofs (4 cols) */}
         <div className="flex flex-col rounded-2xl border border-border bg-card p-5 h-[200px] lg:col-span-3">
           <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
             <h2 className="text-base font-bold text-foreground">Pending Payment Proofs</h2>
@@ -1057,5 +1213,71 @@ export function FullDashboardView({ data, quickActions, canOpenLeads, targets }:
         </div>
       </section>
     </div>
+  );
+}
+
+/** Text that opens a list when it has one to open; plain text otherwise. */
+function TextLink({ href, className, children }: { href: string | null; className?: string; children: React.ReactNode }) {
+  return href ? (
+    <Link href={href} className={`${className ?? ""} hover:text-primary hover:underline underline-offset-2`}>
+      {children}
+    </Link>
+  ) : (
+    <span className={className}>{children}</span>
+  );
+}
+
+const HALL_HUE: Readonly<Record<string, string>> = {
+  emerald: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
+  purple: "bg-purple-500/20 text-purple-300 border-purple-500/30",
+  amber: "bg-amber-500/20 text-amber-300 border-amber-500/30",
+};
+
+/**
+ * One slot of the hall grid: Booked opens the booking, Won (sold, slot not
+ * blocked) opens the lead, Available opens the calendar on that hall and day.
+ */
+function HallCellLink({
+  cell,
+  hue,
+  freeHref,
+  canOpenBookings,
+  canOpenLeads,
+}: {
+  cell: DashboardFullData["hallOccupancy"][number]["morning"];
+  hue: "emerald" | "purple" | "amber";
+  freeHref: string | null;
+  canOpenBookings: boolean;
+  canOpenLeads: boolean;
+}) {
+  const free = cell.status === "FREE";
+  const won = cell.status === "WON";
+  const href = free ? freeHref : won ? (canOpenLeads && cell.leadId ? `/leads/${cell.leadId}` : null) : canOpenBookings && cell.bookingId ? `/bookings/${cell.bookingId}` : freeHref;
+  const look = free
+    ? "bg-muted/50 text-muted-foreground border-border/50"
+    : won
+      ? "bg-orange-500/15 text-orange-300 border-orange-500/40 border-dashed font-semibold"
+      : `${HALL_HUE[hue]} font-semibold shadow-sm`;
+  const text = free ? "Available" : won ? "Won" : "Booked";
+  const className = `inline-block px-1.5 py-1 rounded-lg text-meta font-medium border ${look}`;
+  return href ? (
+    <Link href={href} className={`${className} hover:brightness-125`} title={cell.label || undefined}>
+      {text}
+    </Link>
+  ) : (
+    <span className={className} title={cell.label || undefined}>
+      {text}
+    </span>
+  );
+}
+
+/** A link where the person may open the page; the same box without a link otherwise. */
+function MaybeLink({ href, className, children }: { href: string | null; className?: string; children: React.ReactNode }) {
+  return href ? (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  ) : (
+    <div className={className}>{children}</div>
   );
 }

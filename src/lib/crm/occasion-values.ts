@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { OCCASION_NONE, occasionKey, rawValuesForOccasion } from "@/lib/crm/occasion";
-import type { LeadListFilters } from "@/lib/crm/lead-filters";
+import { istDayWindow, type LeadListFilters } from "@/lib/crm/lead-filters";
+import { advancesBetween, closedLeads } from "@/lib/crm/advances.server";
 
 // Shared by the leads list (lead.actions) and the CSV export (export.actions):
 // an occasion filter must resolve to the same spellings in both, or the file
@@ -14,6 +15,31 @@ import type { LeadListFilters } from "@/lib/crm/lead-filters";
  * whitespace-only values, which mean "not recorded" just as null does.
  */
 export async function withOccasionValues<T extends LeadListFilters | undefined>(params: T): Promise<T> {
+  // The sold period is resolved here too, so the list, its counts and the CSV
+  // export all read the same leads (every caller goes through this function).
+  const withSold = params && (params.soldFrom || params.soldTo) ? { ...params, soldLeadIds: await soldLeadIds(params.soldFrom, params.soldTo) } : params;
+  return resolveOccasion(withSold as T);
+}
+
+/** The first sale on record: a sold period with no start begins here. */
+const EARLIEST = new Date("2020-01-01T00:00:00+05:30");
+
+/**
+ * Leads sold in an IST day range (inclusive): each lead once, in the month of
+ * its first-ever payment (closedLeads). An unreadable day matches nothing.
+ */
+export async function soldLeadIds(fromISO?: string, toISO?: string, now: Date = new Date()): Promise<string[]> {
+  const from = fromISO ? istDayWindow(fromISO) : null;
+  const to = toISO ? istDayWindow(toISO) : null;
+  if ((fromISO && !from) || (toISO && !to)) return [];
+  const start = from?.start ?? EARLIEST;
+  const end = to ? new Date(to.end.getTime() + 1) : now;
+  if (!(end > start)) return [];
+  const closed = closedLeads(await advancesBetween(start, end), start, end);
+  return [...new Set(closed.flatMap((a) => (a.leadId ? [a.leadId] : [])))];
+}
+
+async function resolveOccasion<T extends LeadListFilters | undefined>(params: T): Promise<T> {
   const occasion = params?.occasion?.trim();
   if (!params || !occasion) return params;
   const rows = await prisma.lead.findMany({

@@ -79,6 +79,13 @@ export async function getPayments(params?: {
   search?: string;
   /** Leave out checkouts opened more than a day ago and never paid (no proof attached). */
   hideAbandonedCheckouts?: boolean;
+  /**
+   * Money received in [paidFrom, paidTo): completed payments by the day paid
+   * (or entered, when no paid date was recorded). The dashboard's "Cash
+   * collected" and the Collections "Collected" tile count exactly these.
+   */
+  paidFrom?: Date;
+  paidTo?: Date;
 }) {
   try {
     const session = await auth();
@@ -129,6 +136,12 @@ export async function getPayments(params?: {
       where.NOT = abandonedCheckoutWhere(new Date());
     }
 
+    if (params?.paidFrom && params?.paidTo) {
+      const range = { gte: params.paidFrom, lt: params.paidTo };
+      where.status = "COMPLETED";
+      where.AND = [...(where.AND ?? []), { OR: [{ paidAt: range }, { paidAt: null, createdAt: range }] }];
+    }
+
     // CRM venue scope: only payments on invoices tied to the CRM's venues.
     const scopedWhere = withScope<Prisma.PaymentWhereInput>(where, await paymentScopeWhere(await venueScopeFor(session.user)));
 
@@ -158,12 +171,18 @@ export async function getPayments(params?: {
       }),
       prisma.payment.count({ where: scopedWhere }),
     ]);
+    // The sum of every matching payment (not only this page), for a date range.
+    const sum =
+      params?.paidFrom && params?.paidTo
+        ? Number((await prisma.payment.aggregate({ where: scopedWhere, _sum: { amount: true } }))._sum.amount ?? 0)
+        : null;
 
     return {
       success: true as const,
       data: {
         data: serialize(payments),
         total,
+        sum,
         page,
         limit,
         totalPages: Math.ceil(total / limit),

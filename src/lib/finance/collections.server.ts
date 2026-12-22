@@ -7,12 +7,16 @@ import { istDayKey } from "@/lib/crm/ist-month";
 import { istMonthWindow } from "@/lib/home/ist";
 import {
   groupCollections,
+  onTimeSteps,
   overdueSteps,
+  owedBookings,
   paymentSteps,
   summarizeCollections,
   upcomingSteps,
   type CollectionsGroupRow,
   type CollectionsSummary,
+  type OnTimeResult,
+  type OwedBooking,
   type PaymentStep,
 } from "@/lib/finance/collections";
 
@@ -60,6 +64,12 @@ export interface CollectionsData {
   venues: (CollectionsGroupRow & { name: string })[];
   overdue: (PaymentStep & { ownerName: string | null; venueName: string | null })[];
   upcoming: (PaymentStep & { ownerName: string | null; venueName: string | null })[];
+  /** The bookings behind "Still to collect", most owed first. */
+  owed: (OwedBooking & { ownerName: string | null; venueName: string | null })[];
+  /** The payments behind "Collected" this month, newest first. */
+  received: { id: string; invoiceId: string | null; invoiceNumber: string | null; customer: string | null; amount: number; dayKey: string }[];
+  /** The payments behind "Paid on time": due in the last 90 days, latest first. */
+  recentDue: (PaymentStep & { ownerName: string | null; venueName: string | null; result: OnTimeResult })[];
   /** Everyone and every venue in this person's view, for the page's filters (ignores the filter). */
   choices: { people: { id: string; name: string }[]; venues: { id: string; name: string }[] };
   /** The filter that was applied (all-scope only; ignored for "own"). */
@@ -153,7 +163,13 @@ export async function loadCollections(
       OR: [{ paidAt: { gte: month.start, lt: month.end } }, { paidAt: null, createdAt: { gte: month.start, lt: month.end } }],
       ...(ownInvoices ? { invoiceId: { in: ownInvoices } } : {}),
     },
-    select: { amount: true, paidAt: true, createdAt: true },
+    select: {
+      id: true,
+      amount: true,
+      paidAt: true,
+      createdAt: true,
+      invoice: { select: { id: true, invoiceNumber: true, contact: { select: { firstName: true, lastName: true } } } },
+    },
   });
   const collectedMonth = Math.round(paid.reduce((n, p) => n + Number(p.amount), 0));
   const collectedToday = Math.round(paid.filter((p) => (p.paidAt ?? p.createdAt) >= dayStart).reduce((n, p) => n + Number(p.amount), 0));
@@ -166,7 +182,7 @@ export async function loadCollections(
   ]);
   const userName = new Map(users.map((u) => [u.id, u.name ?? u.email ?? "Unknown"]));
   const venueName = new Map(venues.map((v) => [v.id, v.name.replace(/^Veloria Grand\s*[—-]\s*/, "")]));
-  const named = (s: PaymentStep) => ({
+  const named = <T extends { ownerId: string | null; venueId: string | null }>(s: T) => ({
     ...s,
     ownerName: s.ownerId ? (userName.get(s.ownerId) ?? null) : null,
     venueName: s.venueId ? (venueName.get(s.venueId) ?? null) : null,
@@ -182,6 +198,18 @@ export async function loadCollections(
     venues: groupCollections(steps, todayKey, (s) => s.venueId).map((r) => ({ ...r, name: r.key ? (venueName.get(r.key) ?? "Unknown") : "No venue" })),
     overdue: overdueSteps(steps).map(named),
     upcoming: upcomingSteps(steps).map(named),
+    owed: owedBookings(steps).map(named),
+    recentDue: onTimeSteps(steps, todayKey).map(named),
+    received: paid
+      .map((p) => ({
+        id: p.id,
+        invoiceId: p.invoice?.id ?? null,
+        invoiceNumber: p.invoice?.invoiceNumber ?? null,
+        customer: [p.invoice?.contact?.firstName, p.invoice?.contact?.lastName].filter(Boolean).join(" ").trim() || null,
+        amount: Math.round(Number(p.amount)),
+        dayKey: istDayKey(p.paidAt ?? p.createdAt),
+      }))
+      .sort((a, b) => (a.dayKey < b.dayKey ? 1 : a.dayKey > b.dayKey ? -1 : b.amount - a.amount)),
     choices: {
       people: ownerIds.map((id) => ({ id, name: userName.get(id) ?? "Unknown" })).sort((a, b) => a.name.localeCompare(b.name)),
       venues: venueIds.map((id) => ({ id, name: venueName.get(id) ?? "Unknown" })).sort((a, b) => a.name.localeCompare(b.name)),

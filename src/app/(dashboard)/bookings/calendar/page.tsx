@@ -22,12 +22,24 @@ export const metadata: Metadata = { title: "Booking Calendar" };
 // Calendar View Page
 // ============================================================
 
-export default async function CalendarPage() {
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export default async function CalendarPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ date?: string | string[]; venue?: string | string[] }>;
+}) {
+  const sp = await searchParams;
   const session = await auth();
   const canCreateBooking = hasPermission((session?.user?.role as string) ?? "", "bookings:create");
+  // ?date=yyyy-mm-dd opens that day (the dashboard's events and hall grid link
+  // here); ?venue= picks the hall. Anything that isn't a real day is ignored.
+  const rawDay = (Array.isArray(sp.date) ? sp.date[0] : sp.date)?.trim() ?? "";
+  const day = DAY_RE.test(rawDay) && new Date(`${rawDay}T00:00:00Z`).toISOString().slice(0, 10) === rawDay ? rawDay : null;
+  const venueParam = (Array.isArray(sp.venue) ? sp.venue[0] : sp.venue)?.trim().slice(0, 64) || null;
   // India's month: the server clock is UTC, which is still "last month" for
   // the first 5½ hours of the 1st.
-  const { month, year } = istMonthOf();
+  const { month, year } = day ? { month: Number(day.slice(5, 7)), year: Number(day.slice(0, 4)) } : istMonthOf();
 
   const [bookingsResult, leadsResult, blackoutsResult, venuesResult] = await Promise.all([
     getBookingsForCalendar(month, year),
@@ -96,6 +108,8 @@ export default async function CalendarPage() {
         initialCancelled={bookingsResult.success ? (bookingsResult.cancelled ?? 0) : 0}
         initialCancelledPaid={bookingsResult.success ? (bookingsResult.cancelledPaid ?? 0) : 0}
         initialLapsedHolds={bookingsResult.success ? (bookingsResult.lapsedHolds ?? []) : []}
+        initialDay={day}
+        initialVenueId={venueParam && venues.some((v) => v.id === venueParam) ? venueParam : null}
       />
     </div>
   );

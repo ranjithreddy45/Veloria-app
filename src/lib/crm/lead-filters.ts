@@ -5,6 +5,7 @@ import { OCCASION_NONE } from "@/lib/crm/occasion";
 import { resolveBdRange, istDateStr } from "@/lib/acq/analytics-range";
 import { isSalesTeam, UNSORTED } from "@/lib/crm/sales-team";
 import { areaFilterKeys } from "@/lib/crm/areas";
+import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 
 // ============================================================
 // ONE definition of "which leads match these filters".
@@ -88,6 +89,16 @@ export interface LeadListFilters {
   wonFrom?: string;
   wonTo?: string;
   /**
+   * Sold period — IST yyyy-mm-dd, inclusive. A lead is sold in the month its
+   * FIRST advance came in, each lead once (the 7 PM report's "closed" and the
+   * dashboard's "Sold this month": lib/crm/advances.server closedLeads). The
+   * payments live on invoices, so the action resolves the period to
+   * `soldLeadIds` (lib/crm/occasion-values) and THIS builder stays pure.
+   */
+  soldFrom?: string;
+  soldTo?: string;
+  soldLeadIds?: string[];
+  /**
    * Marketing channel, from `Contact.enquirySource` — the axis ad spend is
    * reconciled against. "NONE" = no channel recorded.
    */
@@ -96,6 +107,9 @@ export interface LeadListFilters {
    * The two worklist buckets the leads strip counts.
    *   "overdue"   — follow-up date has passed, lead still open
    *   "untouched" — open and never engaged at all (worse: never even started)
+   *   "late"      — past the first-response deadline and never answered (the
+   *                 dashboard's "past deadline": SLA_WATCHED_STATUSES, no first
+   *                 response, firstContactDue passed)
    * These exist so the strip's numbers and the links behind them resolve to the
    * SAME set. A counter that opens a different list than it counted is the
    * silent-mismatch bug this codebase keeps producing.
@@ -194,7 +208,7 @@ export function leadSearchConditions(search: string): Record<string, unknown>[] 
  * the shared BD range resolver so leads use the same IST (+5:30) day boundaries
  * as every other date filter in the app — no bespoke timezone maths here.
  */
-function istDayWindow(iso: string | undefined): { start: Date; end: Date } | null {
+export function istDayWindow(iso: string | undefined): { start: Date; end: Date } | null {
   if (!iso || !ISO_DAY_RE.test(iso)) return null;
   const r = resolveBdRange("custom", iso, iso);
   // resolveBdRange falls back to "this month" when the pair won't parse, and
@@ -338,6 +352,15 @@ export function buildLeadListWhere(
     if (filters.due === "overdue") where.followUpDate = { not: null, lt: new Date() };
     else where.lastTouchedAt = null;
   }
+  if (filters?.due === "late") {
+    // The same leads the dashboard counts as "past deadline", narrowed by any
+    // status the viewer picked (a status outside the watched ones matches nothing).
+    const watched: string[] = SLA_WATCHED_STATUSES;
+    const open = statuses.filter((v) => watched.includes(v));
+    where.status = statuses.length === 0 ? { in: watched } : open.length === 1 ? open[0] : { in: open };
+    where.firstRespondedAt = null;
+    where.firstContactDue = { not: null, lt: new Date() };
+  }
 
   const channel = filters?.enquirySource?.trim();
   if (channel === "NONE") {
@@ -377,6 +400,13 @@ export function buildLeadListWhere(
   if (wonRange) {
     const existing: unknown[] = where.AND == null ? [] : Array.isArray(where.AND) ? where.AND : [where.AND];
     where.AND = [...existing, { status: "WON", wonAt: wonRange }];
+  }
+
+  // Sold period: resolved to lead ids by the action. A period whose ids were
+  // never resolved matches nothing rather than every lead.
+  if (filters?.soldFrom || filters?.soldTo) {
+    const existing: unknown[] = where.AND == null ? [] : Array.isArray(where.AND) ? where.AND : [where.AND];
+    where.AND = [...existing, { id: { in: filters.soldLeadIds ?? [] } }];
   }
 
   // Hall/Property (preferred venue). "UNASSIGNED" is the no-venue bucket; any

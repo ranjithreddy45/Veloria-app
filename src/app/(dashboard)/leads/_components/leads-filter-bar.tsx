@@ -92,12 +92,21 @@ const NO_CHANNEL = "NONE";
 
 // What the number on the Filters button counts: the choices made in the panel.
 // Search and the quick filters have their own controls on the page.
-const PANEL_KEYS = QUEUE_FILTER_KEYS.filter((k) => k !== "q" && k !== "show" && k !== "due");
+// The sold period comes only from the dashboard and shows as a chip instead.
+const PANEL_KEYS = QUEUE_FILTER_KEYS.filter((k) => k !== "q" && k !== "show" && k !== "due" && k !== "soldFrom" && k !== "soldTo");
 
 const DUE_LABEL: Record<string, string> = {
   overdue: "Follow-up overdue",
   untouched: "Never contacted",
+  late: "Past first-response deadline",
 };
+
+const CHIP_DAY = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+/** "1 Dec 2026" for a yyyy-mm-dd day; the raw text if it doesn't parse. */
+function chipDay(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? iso : CHIP_DAY.format(d);
+}
 
 export interface LeadsFilterBarProps {
   /** Server-resolved: may this viewer switch to "All leads" / "Unassigned"? */
@@ -172,6 +181,27 @@ export function LeadsFilterBar({
       aria-label={`Remove filter: ${DUE_LABEL[due]}`}
     >
       {DUE_LABEL[due]}
+      <X className="size-3.5" />
+    </button>
+  ) : null;
+
+  // "Sold" (first advance in the period) arrives from the dashboard and has no
+  // control in the panel either.
+  const soldFrom = sp.get("soldFrom");
+  const soldTo = sp.get("soldTo");
+  const soldLabel =
+    soldFrom || soldTo
+      ? `Sold ${soldFrom && soldTo ? `${chipDay(soldFrom)} – ${chipDay(soldTo)}` : soldFrom ? `from ${chipDay(soldFrom)}` : `until ${chipDay(soldTo!)}`}`
+      : null;
+  const soldChip = soldLabel ? (
+    <button
+      type="button"
+      onClick={() => push({ soldFrom: null, soldTo: null })}
+      className="inline-flex h-9 shrink-0 animate-chip-in items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3 text-detail font-medium text-primary hover:bg-primary/15"
+      aria-label={`Remove filter: ${soldLabel}`}
+      title="First advance received in this period, each booking once"
+    >
+      {soldLabel}
       <X className="size-3.5" />
     </button>
   ) : null;
@@ -507,6 +537,7 @@ export function LeadsFilterBar({
       {filtersActive && (
         <div className="flex flex-wrap items-center gap-2 md:hidden">
           {dueChip}
+          {soldChip}
           <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={clearFilters}>
             <X className="size-3.5" />
             Clear filters
@@ -542,6 +573,7 @@ export function LeadsFilterBar({
         </Popover>
 
         {dueChip}
+          {soldChip}
         {filtersActive && (
           <Button
             variant="ghost"

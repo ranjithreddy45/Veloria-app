@@ -6,12 +6,16 @@ import { hasPermission } from "@/lib/permissions";
 import { isStaffRole, isVenueScopedRole } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { serialize, type Serialized } from "@/lib/utils";
-import { COLLECTIBLE_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
-import { subMonths, format, addDays, startOfWeek, endOfWeek } from "date-fns";
-import { istDateOnly, istDayWindow, istMonthWindow, istWeekWindow } from "@/lib/home/ist";
+import { subMonths, format } from "date-fns";
+import { istDayWindow, istMonthWindow, istWeekWindow } from "@/lib/home/ist";
 import { getAvailabilityGrid, type VenueRow } from "@/actions/availability.actions";
 import { getLeaderboard } from "@/actions/velos.actions";
 import { countWonIn } from "@/lib/crm/won-period";
+import { advancesBetween, closedLeads, type Advance } from "@/lib/crm/advances.server";
+import { findLapsedHoldIds } from "@/lib/holds/release-lapsed-holds";
+import { wonEventsWithoutBooking, type WonEvent } from "@/lib/crm/won-events.server";
+import { istDayKey } from "@/lib/crm/ist-month";
+import { OCCASION_NONE, occasionKey, occasionLabel } from "@/lib/crm/occasion";
 
 // ============================================================
 // Types for Full Pixel-Perfect Dashboard
@@ -31,13 +35,17 @@ export type DashboardFullData = {
       amount: number;
       changePercent: number;
     };
-    bookedValue: {
-      amount: number;
-      changePercent: number;
-    };
-    overdue: {
+    /**
+     * Sold this month: bookings counted in the month of their FIRST advance,
+     * each lead once (owner, 22 Dec 2026: the same rule as the 7 PM report and
+     * the target board, so leads back-filled as Won don't inflate the month).
+     */
+    sold: {
       amount: number;
       count: number;
+      /** Of `count`: paid invoices with no lead behind them, so not in the leads list it opens. */
+      noLead: number;
+      changePercent: number;
     };
     openLeads: {
       count: number;
@@ -51,10 +59,21 @@ export type DashboardFullData = {
   };
 
   // 2. Revenue Trend (12 Months)
+  /** India day keys the links are built from. */
+  days: {
+    today: string;
+    monthStart: string;
+    lastMonthStart: string;
+    lastMonthEnd: string;
+    weekStart: string;
+    weekEnd: string;
+  };
+
   revenueTrend: Array<{
     monthKey: string;
     month: string;
-    booked: number;
+    /** Value of the bookings sold that month (first advance in the month). */
+    sold: number;
     collected: number;
   }>;
 
@@ -63,6 +82,11 @@ export type DashboardFullData = {
     "This Month" | "This Quarter" | "This Year" | "All Time",
     {
       total: number;
+      /** First India day of the period; null = all time. */
+      from: string | null;
+      /** Came in this period and since lost / never reached. */
+      lost: number;
+      notReached: number;
       stages: Array<{
         stage: string;
         label: string;
@@ -74,12 +98,16 @@ export type DashboardFullData = {
   >;
 
   // 4. Bookings by Event Type (by Period)
+  /** Bookings sold in the period (first advance), by occasion. */
   bookingsByType: Record<
     "This Month" | "This Quarter" | "This Year" | "All Time",
     {
       total: number;
+      from: string | null;
       types: Array<{
         type: string;
+        /** The occasion key for the leads list's ?occasion= filter. */
+        key: string;
         count: number;
         percentage: number;
         fill: string;
@@ -101,6 +129,8 @@ export type DashboardFullData = {
   // 6. Today's Events
   todaysEvents: Array<{
     id: string;
+    /** Where the row opens: the booking, or the won lead when no slot is blocked yet. */
+    href: string;
     bookingNumber: string;
     eventName: string;
     timeSlot: string;
@@ -114,13 +144,7 @@ export type DashboardFullData = {
   }>;
 
   // 7. Hall Occupancy Today
-  hallOccupancy: Array<{
-    venueId: string;
-    venueName: string;
-    morning: { status: string; label: string | null; bookingId: string | null };
-    evening: { status: string; label: string | null; bookingId: string | null };
-    fullDay: { status: string; label: string | null; bookingId: string | null };
-  }>;
+  hallOccupancy: HallRow[];
 
   // 8. Team Performance (Velos)
   velosLeaderboard: Array<{
@@ -132,14 +156,6 @@ export type DashboardFullData = {
   }>;
 
   // 9. Receivables & Overdue Invoices
-  overdueInvoices: Array<{
-    id: string;
-    invoiceNumber: string;
-    clientName: string;
-    balanceDue: number;
-    dueDateFormatted: string;
-  }>;
-
   // 10. Pending Payment Proofs
   pendingPaymentProofs: Array<{
     id: string;
@@ -149,6 +165,10 @@ export type DashboardFullData = {
     receiptUrl: string | null;
   }>;
 };
+
+/** One slot of the hall grid. WON = sold, slot not blocked yet (leadId set). */
+export type HallCell = { status: string; label: string | null; bookingId: string | null; leadId?: string | null };
+export type HallRow = { venueId: string; venueName: string; morning: HallCell; evening: HallCell; fullDay: HallCell };
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
@@ -160,12 +180,6 @@ function istStartOfMonth(istShifted: Date): Date {
   const y = istShifted.getUTCFullYear();
   const m = istShifted.getUTCMonth();
   return new Date(Date.UTC(y, m, 1, 0, 0, 0, 0) - IST_OFFSET_MS);
-}
-
-function istEndOfMonth(istShifted: Date): Date {
-  const y = istShifted.getUTCFullYear();
-  const m = istShifted.getUTCMonth();
-  return new Date(Date.UTC(y, m + 1, 1, 0, 0, 0, 0) - IST_OFFSET_MS - 1);
 }
 
 const EVENT_TYPE_COLORS: Record<string, string> = {
@@ -207,6 +221,152 @@ const VENUE_THUMBNAILS: Record<string, string> = {
   "Lotus Hall": "/images/venues/lotus.jpg",
 };
 
+/** "yyyy-MM-dd" India day for an instant. */
+const dayOf = (d: Date) => istDayKey(d);
+/** The last India day before an exclusive end instant. */
+const lastDayBefore = (end: Date) => istDayKey(new Date(end.getTime() - 1));
+/** Change against last month, in percent (one decimal). */
+const changePct = (now: number, before: number) =>
+  Math.round((before > 0 ? ((now - before) / before) * 100 : now > 0 ? 100 : 0) * 10) / 10;
+
+/** The first sale on record: "All time" begins here. */
+const EARLIEST = new Date("2020-01-01T00:00:00+05:30");
+
+/**
+ * Bookings that are events on the Booking Calendar: everything but cancelled.
+ * A live hold or a tentative booking is on the calendar and stands in for its
+ * won lead (won-events.server.ts), so it has to count here too, or that event
+ * would be counted nowhere. Lapsed holds are dropped after the read.
+ */
+const EVENT_BOOKING_STATUSES = ["HOLD", "TENTATIVE", "CONFIRMED", "IN_PROGRESS", "COMPLETED"] as const;
+
+/** Never let the sold-events lookup take the whole dashboard down. */
+const safeWonEvents = (start: Date, end: Date) =>
+  wonEventsWithoutBooking(start, end).catch((e: unknown) => {
+    console.error("[DASHBOARD_WON_EVENTS_ERROR]", e);
+    return [] as WonEvent[];
+  });
+
+/** Drop holds whose window passed with no money against them (off the calendar too). */
+async function withoutLapsed<T extends { id: string; status: string; holdExpiresAt: Date | null }>(rows: T[]): Promise<T[]> {
+  const lapsed = await findLapsedHoldIds(rows);
+  return lapsed.size ? rows.filter((r) => !lapsed.has(r.id)) : rows;
+}
+
+const SLOT_TIME: Record<string, string> = { MORNING: "09:00 AM", AFTERNOON: "12:00 PM", EVENING: "05:00 PM", FULL_DAY: "09:00 AM" };
+
+/** Lead.slot as typed → the grid column it fills. Unknown = the full-day column, marked "time not set". */
+function wonSlot(slot: string | null): "MORNING" | "EVENING" | "FULL_DAY" {
+  const s = (slot ?? "").trim().toLowerCase();
+  if (s === "lunch" || s === "morning") return "MORNING";
+  if (s === "dinner" || s === "evening") return "EVENING";
+  return "FULL_DAY";
+}
+
+function wonLabel(e: WonEvent): string {
+  return e.customer || e.title || "Won event";
+}
+
+/** A won event with no booking, as a row of the day's event list. */
+function wonEventRow(e: WonEvent): DashboardFullData["todaysEvents"][number] {
+  const slot = wonSlot(e.slot);
+  return {
+    id: `won-${e.leadId}`,
+    href: `/leads/${e.leadId}`,
+    bookingNumber: "",
+    eventName: [e.eventType, wonLabel(e)].filter(Boolean).join(" · "),
+    timeSlot: slot,
+    formattedTime: e.slot ? (slot === "FULL_DAY" ? "Full day" : SLOT_TIME[slot]!) : "Time not set",
+    hall: `${e.hall?.name ?? "Hall not set"}${e.guestCount ? ` · ${e.guestCount} guests` : ""}`,
+    guestCount: e.guestCount ?? 0,
+    status: "WON",
+    statusBadgeText: e.outside ? "Won · outside venue" : "Won · slot not blocked",
+    statusTone: e.outside ? "neutral" : "warning",
+    image: "/images/venues/grand.jpg",
+  };
+}
+
+/** A booking as a row of the day's event list. */
+function bookingRow(b: {
+  id: string;
+  bookingNumber: string;
+  eventName: string;
+  timeSlot: string;
+  guestCount: number;
+  hallBooked: string | null;
+  status: string;
+  venue: { name: string } | null;
+  bookingMenu: { id: string } | null;
+}): DashboardFullData["todaysEvents"][number] {
+  let badgeText = "Confirmed";
+  let badgeTone: "success" | "info" | "warning" | "neutral" = "success";
+  if (b.status === "HOLD" || b.status === "TENTATIVE") {
+    badgeText = b.status === "HOLD" ? "On hold" : "Tentative";
+    badgeTone = "warning";
+  } else if (b.status === "IN_PROGRESS") {
+    badgeText = "In Progress";
+    badgeTone = "info";
+  } else if (b.bookingMenu) {
+    badgeText = "Catering Ready";
+  } else {
+    badgeText = "Kitchen Preparing";
+    badgeTone = "warning";
+  }
+  const hallName = b.hallBooked || b.venue?.name || "Main Hall";
+  return {
+    id: b.id,
+    href: `/bookings/${b.id}`,
+    bookingNumber: b.bookingNumber,
+    eventName: b.eventName,
+    timeSlot: b.timeSlot,
+    formattedTime: SLOT_TIME[b.timeSlot] ?? "09:00 AM",
+    hall: `${hallName} · ${b.guestCount} guests`,
+    guestCount: b.guestCount,
+    status: b.status,
+    statusBadgeText: badgeText,
+    statusTone: badgeTone,
+    image: VENUE_THUMBNAILS[hallName] || "/images/venues/grand.jpg",
+  };
+}
+
+/** The availability grid as hall rows, with sold-but-not-blocked events filled into free slots. */
+function hallRows(grid: VenueRow[], won: readonly WonEvent[]): HallRow[] {
+  const free = (): HallCell => ({ status: "FREE", label: null, bookingId: null, leadId: null });
+  const cell = (v: VenueRow, key: string): HallCell => {
+    const c = v.slots[key];
+    return c ? { status: c.status, label: c.label, bookingId: c.bookingId, leadId: null } : free();
+  };
+  return grid.map((v) => {
+    const row: HallRow = { venueId: v.venueId, venueName: v.venueName, morning: cell(v, "MORNING"), evening: cell(v, "EVENING"), fullDay: cell(v, "FULL_DAY") };
+    for (const e of won) {
+      if (e.outside || e.hall?.id !== v.venueId) continue;
+      const slot = wonSlot(e.slot);
+      // A full-day (or untimed) event takes the whole day, as a booking would.
+      const targets = slot === "MORNING" ? [row.morning] : slot === "EVENING" ? [row.evening] : [row.morning, row.evening, row.fullDay];
+      for (const target of targets) {
+        if (target.status !== "FREE") continue;
+        target.status = "WON";
+        target.label = `${wonLabel(e)}${e.slot ? "" : " · time not set"} (won, slot not blocked)`;
+        target.leadId = e.leadId;
+      }
+    }
+    return row;
+  });
+}
+
+/** [start, end) of an India day given as yyyy-MM-dd. */
+function dayBounds(dateISO: string): { start: Date; end: Date; key: string } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateISO);
+  if (!m) return null;
+  const startMs = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - IST_OFFSET_MS;
+  if (Number.isNaN(startMs)) return null;
+  return { start: new Date(startMs), end: new Date(startMs + 24 * 60 * 60 * 1000), key: dateISO };
+}
+
+// ============================================================
+// Server Actions
+// ============================================================
+
 export async function getDashboardFullData(): Promise<Serialized<DashboardFullData> | null> {
   const session = await auth();
   if (!session?.user?.id) return null;
@@ -221,11 +381,11 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
   const userName = session.user.name ?? "Team Member";
   const now = new Date();
   const nowIst = istNow();
-  const todayDate = istDateOnly(now);
   const day = istDayWindow(now);
   const week = istWeekWindow(now);
   const month = istMonthWindow(now);
   const lastMonth = istMonthWindow(now, -1);
+  const trendStart = istStartOfMonth(subMonths(nowIst, 11));
 
   const todayFormatted = new Intl.DateTimeFormat("en-IN", {
     weekday: "long",
@@ -234,72 +394,46 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     timeZone: "Asia/Kolkata",
   }).format(now);
 
-  const isoToday = format(now, "yyyy-MM-dd");
+  const isoToday = dayOf(now);
+
+  // Money received: COMPLETED payments by the day paid, or entered when no
+  // paid date was recorded. The Collections panel and the payments list's
+  // date filter use exactly this rule, so the tile equals the list it opens.
+  const received = (w: { start: Date; end: Date }) => ({
+    status: "COMPLETED" as const,
+    OR: [{ paidAt: { gte: w.start, lt: w.end } }, { paidAt: null, createdAt: { gte: w.start, lt: w.end } }],
+  });
 
   // Parallel database queries
   const [
     thisMonthCashAgg,
     lastMonthCashAgg,
-    thisMonthBookedAgg,
-    lastMonthBookedAgg,
-    overdueInvoicesAgg,
+    allAdvances,
     openLeadsCount,
     slaBreachedCount,
-    eventsTodayCount,
-    eventsThisWeekCount,
+    weekBookings,
+    weekWonEvents,
     last12MonthsPayments,
-    last12MonthsBookings,
     leadPipelineRaw,
-    bookingsByTypeRaw,
     slaBreachedLeads,
-    overdueInvoicesList,
     pendingQuoteApprovals,
-    expiringHoldsToday,
     todaysEventsList,
     availabilityGridRes,
     leaderboardRes,
     pendingProofsList,
   ] = await Promise.all([
-    // 1. Cash Collected MTD
-    prisma.payment.aggregate({
-      _sum: { amount: true },
-      where: { status: "COMPLETED", paidAt: { gte: month.start, lt: month.end } },
-    }),
-    // Cash Collected Last Month
-    prisma.payment.aggregate({
-      _sum: { amount: true },
-      where: { status: "COMPLETED", paidAt: { gte: lastMonth.start, lt: lastMonth.end } },
-    }),
+    // 1. Cash collected this month and last
+    prisma.payment.aggregate({ _sum: { amount: true }, where: received(month) }),
+    prisma.payment.aggregate({ _sum: { amount: true }, where: received(lastMonth) }),
 
-    // 2. Booked Value MTD
-    prisma.booking.aggregate({
-      _sum: { totalAmount: true },
-      where: {
-        status: { in: ["CONFIRMED", "IN_PROGRESS", "COMPLETED"] },
-        createdAt: { gte: month.start, lt: month.end },
-      },
-    }),
-    // Booked Value Last Month
-    prisma.booking.aggregate({
-      _sum: { totalAmount: true },
-      where: {
-        status: { in: ["CONFIRMED", "IN_PROGRESS", "COMPLETED"] },
-        createdAt: { gte: lastMonth.start, lt: lastMonth.end },
-      },
-    }),
+    // 2. Every booking's first advance on record: "Sold" this month, last
+    // month, in the trend and by occasion all come from this one read.
+    advancesBetween(EARLIEST, now),
 
-    // 3. Overdue Invoices aggregate
-    prisma.invoice.aggregate({
-      _sum: { balanceDue: true },
-      _count: { _all: true },
-      where: { status: "OVERDUE", balanceDue: { gt: 0 } },
-    }),
-
-    // 4. Open Leads Count
+    // 3. Open leads, and those past the first-response deadline
     prisma.lead.count({
       where: { deletedAt: null, status: { notIn: ["WON", "LOST"] } },
     }),
-    // SLA Breached Leads Count
     prisma.lead.count({
       where: {
         deletedAt: null,
@@ -309,53 +443,30 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
       },
     }),
 
-    // 5. Events Today & This Week
-    prisma.booking.count({
-      where: {
-        status: { in: ["CONFIRMED", "IN_PROGRESS", "COMPLETED"] },
-        date: { gte: day.start, lt: day.end },
-      },
-    }),
-    prisma.booking.count({
-      where: {
-        status: { in: ["CONFIRMED", "IN_PROGRESS", "COMPLETED"] },
-        date: { gte: week.start, lt: week.end },
-      },
-    }),
+    // 4. Events today & this week: bookings, plus sold events with no slot blocked
+    prisma.booking
+      .findMany({
+        where: { status: { in: [...EVENT_BOOKING_STATUSES] }, date: { gte: week.start, lt: week.end } },
+        select: { id: true, status: true, holdExpiresAt: true, date: true },
+      })
+      .then(withoutLapsed),
+    safeWonEvents(week.start, week.end),
 
-    // 6. Revenue Trend (Last 12 Months)
+    // 5. Cash by month for the trend
     prisma.payment.findMany({
-      where: {
-        status: "COMPLETED",
-        paidAt: { gte: istStartOfMonth(subMonths(nowIst, 11)) },
-      },
-      select: { amount: true, paidAt: true },
-      take: 5000,
-    }),
-    prisma.booking.findMany({
-      where: {
-        status: { in: ["CONFIRMED", "IN_PROGRESS", "COMPLETED"] },
-        createdAt: { gte: istStartOfMonth(subMonths(nowIst, 11)) },
-      },
-      select: { totalAmount: true, createdAt: true },
+      where: received({ start: trendStart, end: month.end }),
+      select: { amount: true, paidAt: true, createdAt: true },
       take: 5000,
     }),
 
-    // 7. Lead Pipeline Stage Breakdown (with createdAt for time period filtering)
+    // 6. Lead pipeline (with createdAt for the period picker)
     prisma.lead.findMany({
       where: { deletedAt: null },
       select: { status: true, createdAt: true, wonAt: true },
-      take: 10000,
+      take: 20000,
     }),
 
-    // 8. Bookings by Event Type (with createdAt for time period filtering)
-    prisma.booking.findMany({
-      where: { status: { not: "CANCELLED" } },
-      select: { eventType: true, createdAt: true },
-      take: 10000,
-    }),
-
-    // 9. Needs You Now - SLA breaches
+    // 7. Needs You Now: SLA breaches
     prisma.lead.findMany({
       where: {
         deletedAt: null,
@@ -374,20 +485,6 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
       },
     }),
 
-    // Overdue Invoices List (top 4)
-    prisma.invoice.findMany({
-      where: { status: "OVERDUE", balanceDue: { gt: 0 } },
-      orderBy: { dueDate: "asc" },
-      take: 5,
-      select: {
-        id: true,
-        invoiceNumber: true,
-        balanceDue: true,
-        dueDate: true,
-        contact: { select: { firstName: true, lastName: true } },
-      },
-    }),
-
     // Pending Quote Approvals
     prisma.salesQuotation.findMany({
       where: { status: "PENDING_APPROVAL" },
@@ -402,23 +499,16 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
       },
     }),
 
-    // Expiring Holds Today
-    prisma.booking.findMany({
-      where: { status: "HOLD", holdExpiresAt: { gte: now, lt: day.end } },
-      orderBy: { holdExpiresAt: "asc" },
-      take: 2,
-      select: { id: true, eventName: true, contact: { select: { firstName: true, lastName: true } } },
-    }),
-
-    // 10. Today's Events List
+    // 8. Today's events (bookings; sold events without a booking are added below)
     prisma.booking.findMany({
       where: {
-        status: { in: ["CONFIRMED", "IN_PROGRESS", "COMPLETED"] },
+        status: { in: [...EVENT_BOOKING_STATUSES] },
         date: { gte: day.start, lt: day.end },
       },
       orderBy: [{ timeSlot: "asc" }, { bookingNumber: "asc" }],
-      take: 6,
+      take: 20,
       select: {
+        holdExpiresAt: true,
         id: true,
         bookingNumber: true,
         eventName: true,
@@ -431,13 +521,13 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
       },
     }),
 
-    // 11. Hall Availability Grid for Today
+    // 9. Hall availability grid for today
     getAvailabilityGrid(isoToday),
 
-    // 12. Velos Leaderboard
+    // 10. Velos leaderboard
     getLeaderboard(),
 
-    // 13. Pending Payment Proofs
+    // 11. Pending payment proofs
     prisma.payment.findMany({
       where: {
         status: "PENDING",
@@ -455,60 +545,45 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     }),
   ]);
 
-  // Calculations: KPIs
+  // ---- KPIs ----
   const cashThis = Number(thisMonthCashAgg._sum.amount ?? 0);
   const cashLast = Number(lastMonthCashAgg._sum.amount ?? 0);
-  const cashChangePct = cashLast > 0 ? ((cashThis - cashLast) / cashLast) * 100 : cashThis > 0 ? 100 : 0;
 
-  const bookedThis = Number(thisMonthBookedAgg._sum.totalAmount ?? 0);
-  const bookedLast = Number(lastMonthBookedAgg._sum.totalAmount ?? 0);
-  const bookedChangePct = bookedLast > 0 ? ((bookedThis - bookedLast) / bookedLast) * 100 : bookedThis > 0 ? 100 : 0;
+  const soldIn = (start: Date, end: Date) => closedLeads(allAdvances, start, end);
+  const soldValue = (xs: readonly Advance[]) => Math.round(xs.reduce((n, a) => n + a.value, 0));
+  const soldThis = soldIn(month.start, month.end);
+  const soldLast = soldIn(lastMonth.start, lastMonth.end);
 
-  const overdueTotal = Number(overdueInvoicesAgg._sum.balanceDue ?? 0);
-  const overdueCount = overdueInvoicesAgg._count._all;
+  const wonToday = weekWonEvents.filter((e) => e.eventDate >= day.start && e.eventDate < day.end);
+  const bookingsToday = weekBookings.filter((b) => b.date >= day.start && b.date < day.end).length;
+  const eventsToday = bookingsToday + wonToday.length;
+  const eventsWeek = weekBookings.length + weekWonEvents.length;
 
-  const upcomingCount = Math.max(0, eventsThisWeekCount - eventsTodayCount);
-
-  // Revenue Trend 12 Months Map
+  // ---- Trend: cash and sold by India month ----
   const istMonthKey = (d: Date) => format(new Date(d.getTime() + IST_OFFSET_MS), "yyyy-MM");
-  const monthBuckets = new Map<string, { month: string; booked: number; collected: number }>();
-
+  const monthBuckets = new Map<string, { month: string; sold: number; collected: number; start: Date; end: Date }>();
   for (let i = 11; i >= 0; i--) {
-    const d = subMonths(now, i);
-    const key = istMonthKey(d);
-    const monthLabel = format(d, "MMM");
-    monthBuckets.set(key, { month: monthLabel, booked: 0, collected: 0 });
+    const w = istMonthWindow(now, -i);
+    const key = istMonthKey(w.start);
+    monthBuckets.set(key, { month: format(new Date(w.start.getTime() + IST_OFFSET_MS), "MMM"), sold: 0, collected: 0, start: w.start, end: w.end });
   }
-
   for (const p of last12MonthsPayments) {
-    if (p.paidAt) {
-      const key = istMonthKey(p.paidAt);
-      const b = monthBuckets.get(key);
-      if (b) b.collected += Number(p.amount);
-    }
+    const b = monthBuckets.get(istMonthKey(p.paidAt ?? p.createdAt));
+    if (b) b.collected += Number(p.amount);
   }
-
-  for (const b of last12MonthsBookings) {
-    if (b.createdAt) {
-      const key = istMonthKey(b.createdAt);
-      const item = monthBuckets.get(key);
-      if (item) item.booked += Number(b.totalAmount);
-    }
-  }
-
-  const revenueTrend = Array.from(monthBuckets.entries()).map(([key, data]) => ({
+  for (const b of monthBuckets.values()) b.sold = soldValue(soldIn(b.start, b.end));
+  const revenueTrend = Array.from(monthBuckets.entries()).map(([key, b]) => ({
     monthKey: key,
-    month: data.month,
-    booked: Math.round(data.booked),
-    collected: Math.round(data.collected),
+    month: b.month,
+    sold: Math.round(b.sold),
+    collected: Math.round(b.collected),
   }));
 
-  // Time period boundaries (IST shifted)
+  // ---- Period boundaries ----
   const sShifted = new Date(now.getTime() + IST_OFFSET_MS);
   const currYear = sShifted.getUTCFullYear();
   const currMonth = sShifted.getUTCMonth();
-
-  const monthStart = new Date(Date.UTC(currYear, currMonth, 1) - IST_OFFSET_MS);
+  const monthStart = month.start;
   const qMonth = Math.floor(currMonth / 3) * 3;
   const quarterStart = new Date(Date.UTC(currYear, qMonth, 1) - IST_OFFSET_MS);
   const yearStart = new Date(Date.UTC(currYear, 0, 1) - IST_OFFSET_MS);
@@ -519,100 +594,93 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     "This Year",
     "All Time",
   ];
+  const periodStartOf = (period: (typeof timePeriods)[number]) =>
+    period === "This Month" ? monthStart : period === "This Quarter" ? quarterStart : period === "This Year" ? yearStart : null;
 
+  // "New leads" is every lead that came in. Each row below counts those that
+  // reached at least that stage and are still open or won; lost and never
+  // reached are shown under the funnel, so the rows add up.
   const stageOrder = [
-    { stage: "NEW", label: "New Leads", statuses: ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON"] },
+    { stage: "NEW", label: "New Leads", statuses: null },
     { stage: "CONTACTED", label: "Contacted", statuses: ["CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON"] },
     { stage: "QUALIFIED", label: "Qualified", statuses: ["QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON"] },
     { stage: "PROPOSAL_SENT", label: "Proposal Sent", statuses: ["PROPOSAL_SENT", "NEGOTIATION", "WON"] },
     { stage: "NEGOTIATION", label: "Negotiation", statuses: ["NEGOTIATION", "WON"] },
     { stage: "WON", label: "Won", statuses: ["WON"] },
-  ];
+  ] as const;
+  const NOT_REACHED = new Set(["NOT_CONNECTED", "CONTACT_NOT_CONNECTED"]);
 
-  // 1. Compute Lead Pipeline per Period
   const leadPipeline = {} as DashboardFullData["leadPipeline"];
-
   for (const period of timePeriods) {
-    let filteredLeads = leadPipelineRaw;
-    const periodStart =
-      period === "This Month" ? monthStart : period === "This Quarter" ? quarterStart : period === "This Year" ? yearStart : null;
-    if (period === "This Month") {
-      filteredLeads = leadPipelineRaw.filter((l) => l.createdAt && new Date(l.createdAt) >= monthStart);
-    } else if (period === "This Quarter") {
-      filteredLeads = leadPipelineRaw.filter((l) => l.createdAt && new Date(l.createdAt) >= quarterStart);
-    } else if (period === "This Year") {
-      filteredLeads = leadPipelineRaw.filter((l) => l.createdAt && new Date(l.createdAt) >= yearStart);
-    }
-
+    const periodStart = periodStartOf(period);
+    const filteredLeads = periodStart ? leadPipelineRaw.filter((l) => l.createdAt && new Date(l.createdAt) >= periodStart) : leadPipelineRaw;
     const map = new Map<string, number>();
-    for (const l of filteredLeads) {
-      map.set(l.status, (map.get(l.status) || 0) + 1);
-    }
-
+    for (const l of filteredLeads) map.set(l.status, (map.get(l.status) || 0) + 1);
     const totalLeads = filteredLeads.length;
-    const topCount = stageOrder[0].statuses.reduce((sum, st) => sum + (map.get(st) || 0), 0);
-    const denominator = topCount > 0 ? topCount : 1;
-
+    const denominator = totalLeads > 0 ? totalLeads : 1;
     const stages = stageOrder.map((s) => {
       // Won = won in this period, whenever the lead came in (an October lead
-      // closed in December is a December win). The other rows are the leads
-      // that came in this period, by how far they have got.
+      // closed in December is a December win).
       const count =
-        s.stage === "WON"
-          ? countWonIn(leadPipelineRaw, periodStart)
-          : s.statuses.reduce((sum, st) => sum + (map.get(st) || 0), 0);
-      const percentage = Math.round((count / denominator) * 100);
+        s.stage === "NEW"
+          ? totalLeads
+          : s.stage === "WON"
+            ? countWonIn(leadPipelineRaw, periodStart)
+            : s.statuses!.reduce((sum, st) => sum + (map.get(st) || 0), 0);
       return {
         stage: s.stage,
         label: s.label,
         count,
-        percentage,
+        percentage: Math.round((count / denominator) * 100),
         color: PIPELINE_STAGE_COLORS[s.stage] ?? "#3b82f6",
       };
     });
-
-    leadPipeline[period] = { total: totalLeads, stages };
+    let notReached = 0;
+    for (const [st, n] of map) if (NOT_REACHED.has(st)) notReached += n;
+    leadPipeline[period] = {
+      total: totalLeads,
+      from: periodStart ? dayOf(periodStart) : null,
+      lost: map.get("LOST") ?? 0,
+      notReached,
+      stages,
+    };
   }
 
-  // 2. Compute Bookings by Event Type per Period
+  // ---- Sold by occasion: the same bookings as "Sold", grouped by the lead's occasion ----
+  const soldLeadIds = [...new Set(allAdvances.flatMap((a) => (a.leadId ? [a.leadId] : [])))];
+  const leadTypes = soldLeadIds.length
+    ? await prisma.lead.findMany({ where: { id: { in: soldLeadIds } }, select: { id: true, eventType: true } })
+    : [];
+  const typeOf = new Map(leadTypes.map((l) => [l.id, l.eventType]));
   const bookingsByType = {} as DashboardFullData["bookingsByType"];
-
   for (const period of timePeriods) {
-    let filteredBookings = bookingsByTypeRaw;
-    if (period === "This Month") {
-      filteredBookings = bookingsByTypeRaw.filter((b) => b.createdAt && new Date(b.createdAt) >= monthStart);
-    } else if (period === "This Quarter") {
-      filteredBookings = bookingsByTypeRaw.filter((b) => b.createdAt && new Date(b.createdAt) >= quarterStart);
-    } else if (period === "This Year") {
-      filteredBookings = bookingsByTypeRaw.filter((b) => b.createdAt && new Date(b.createdAt) >= yearStart);
+    const periodStart = periodStartOf(period);
+    const sold = soldIn(periodStart ?? EARLIEST, now);
+    const typeMap = new Map<string, { label: string; count: number }>();
+    for (const a of sold) {
+      const key = occasionKey(a.leadId ? typeOf.get(a.leadId) : null) ?? OCCASION_NONE;
+      const label = key === OCCASION_NONE ? "Not recorded" : occasionLabel(key);
+      const row = typeMap.get(key) ?? { label, count: 0 };
+      row.count += 1;
+      typeMap.set(key, row);
     }
-
-    const typeMap = new Map<string, number>();
-    for (const b of filteredBookings) {
-      const rawType = (b.eventType || "Other").trim().replace(/^1\s+st\b/i, "1st");
-      typeMap.set(rawType, (typeMap.get(rawType) || 0) + 1);
-    }
-
-    const totalBookings = filteredBookings.length;
-    const sortedTypes = Array.from(typeMap.entries()).sort((a, b) => b[1] - a[1]);
-
-    const types = sortedTypes.map(([typeStr, count]) => {
-      const percentage = totalBookings > 0 ? Math.round((count / totalBookings) * 100) : 0;
-      return {
-        type: typeStr,
-        count,
-        percentage,
-        fill: EVENT_TYPE_COLORS[typeStr] || "#8b5cf6",
-      };
-    });
-
-    bookingsByType[period] = { total: totalBookings, types };
+    const total = sold.length;
+    const types = [...typeMap.entries()]
+      .sort((a, b) => b[1].count - a[1].count)
+      .map(([key, t]) => ({
+        type: t.label,
+        key,
+        count: t.count,
+        percentage: total > 0 ? Math.round((t.count / total) * 100) : 0,
+        fill: EVENT_TYPE_COLORS[t.label] || "#8b5cf6",
+      }));
+    bookingsByType[period] = { total, from: periodStart ? dayOf(periodStart) : null, types };
   }
 
-  // Needs You Now Attention Feed
+  // ---- Needs You Now ----
+  // Overdue payments are added by the page from the Collections figures,
+  // which follow who may see whose bookings.
   const attentionItems: DashboardFullData["attentionItems"] = [];
-
-  // 1. SLA Breaches
   for (const l of slaBreachedLeads) {
     const clientName = `${l.contact?.firstName ?? ""} ${l.contact?.lastName ?? ""}`.trim() || "Lead";
     const daysOverdue = Math.max(1, Math.floor((now.getTime() - new Date(l.firstContactDue!).getTime()) / (1000 * 60 * 60 * 24)));
@@ -626,23 +694,6 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
       actionType: "respond",
     });
   }
-
-  // 2. Overdue Invoices in Attention
-  for (const inv of overdueInvoicesList.slice(0, 2)) {
-    const clientName = `${inv.contact?.firstName ?? ""} ${inv.contact?.lastName ?? ""}`.trim() || "Client";
-    const dueFormatted = format(new Date(inv.dueDate), "d MMM");
-    attentionItems.push({
-      id: `inv-${inv.id}`,
-      badge: "URGENT",
-      title: `₹${Number(inv.balanceDue).toLocaleString("en-IN")} overdue from ${clientName}`,
-      subtitle: `${inv.invoiceNumber} · due ${dueFormatted}`,
-      actionLabel: "Send reminder",
-      actionHref: `/invoices/${inv.id}`,
-      actionType: "reminder",
-    });
-  }
-
-  // 3. Pending Quote Approvals
   for (const q of pendingQuoteApprovals) {
     attentionItems.push({
       id: `quote-${q.id}`,
@@ -655,63 +706,11 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     });
   }
 
-  // Today's Events Timeline
-  const formattedEvents: DashboardFullData["todaysEvents"] = todaysEventsList.map((b) => {
-    let slotTime = "09:00 AM";
-    if (b.timeSlot === "AFTERNOON") slotTime = "12:00 PM";
-    if (b.timeSlot === "EVENING") slotTime = "05:00 PM";
-    if (b.timeSlot === "FULL_DAY") slotTime = "09:00 AM";
+  // ---- Today's events and hall grid: bookings plus sold events with no slot blocked ----
+  const formattedEvents = [...(await withoutLapsed(todaysEventsList)).map(bookingRow), ...wonToday.map(wonEventRow)];
+  const hallOccupancy = availabilityGridRes.success && availabilityGridRes.data ? hallRows(availabilityGridRes.data, wonToday) : [];
 
-    let badgeText = "Confirmed";
-    let badgeTone: "success" | "info" | "warning" | "neutral" = "success";
-
-    if (b.status === "IN_PROGRESS") {
-      badgeText = "In Progress";
-      badgeTone = "info";
-    } else if (b.bookingMenu) {
-      badgeText = "Catering Ready";
-      badgeTone = "success";
-    } else {
-      badgeText = "Kitchen Preparing";
-      badgeTone = "warning";
-    }
-
-    const hallName = b.hallBooked || b.venue?.name || "Main Hall";
-
-    return {
-      id: b.id,
-      bookingNumber: b.bookingNumber,
-      eventName: b.eventName,
-      timeSlot: b.timeSlot,
-      formattedTime: slotTime,
-      hall: `${hallName} · ${b.guestCount} guests`,
-      guestCount: b.guestCount,
-      status: b.status,
-      statusBadgeText: badgeText,
-      statusTone: badgeTone,
-      image: VENUE_THUMBNAILS[hallName] || "/images/venues/grand.jpg",
-    };
-  });
-
-  // Hall Occupancy Matrix
-  const hallOccupancy: DashboardFullData["hallOccupancy"] = [];
-  if (availabilityGridRes.success && availabilityGridRes.data) {
-    for (const v of availabilityGridRes.data) {
-      const mSlot = v.slots["MORNING"] ?? { status: "FREE", label: null, bookingId: null };
-      const eSlot = v.slots["EVENING"] ?? { status: "FREE", label: null, bookingId: null };
-      const fSlot = v.slots["FULL_DAY"] ?? { status: "FREE", label: null, bookingId: null };
-
-      hallOccupancy.push({
-        venueId: v.venueId,
-        venueName: v.venueName,
-        morning: { status: mSlot.status, label: mSlot.label, bookingId: mSlot.bookingId },
-        evening: { status: eSlot.status, label: eSlot.label, bookingId: eSlot.bookingId },
-        fullDay: { status: fSlot.status, label: fSlot.label, bookingId: fSlot.bookingId },
-      });
-    }
-  }
-
-  // Velos Leaderboard
+  // ---- Velos leaderboard ----
   const velosLeaderboard = (leaderboardRes.rows ?? []).slice(0, 5).map((r, i) => ({
     userId: r.userId,
     name: r.name,
@@ -720,26 +719,13 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     rank: i + 1,
   }));
 
-  // Receivables Overdue Invoices List
-  const formattedOverdueInvoices: DashboardFullData["overdueInvoices"] = overdueInvoicesList.map((inv) => {
-    const clientName = `${inv.contact?.firstName ?? ""} ${inv.contact?.lastName ?? ""}`.trim() || "Client";
-    return {
-      id: inv.id,
-      invoiceNumber: inv.invoiceNumber,
-      clientName,
-      balanceDue: Number(inv.balanceDue),
-      dueDateFormatted: format(new Date(inv.dueDate), "d MMM"),
-    };
-  });
-
-  // Pending Payment Proofs
+  // ---- Pending payment proofs ----
   const formattedPaymentProofs: DashboardFullData["pendingPaymentProofs"] = pendingProofsList.map((p) => {
     const contact = p.invoice?.contact;
     const clientName = contact ? `${contact.firstName ?? ""} ${contact.lastName ?? ""}`.trim() : "Client";
     const uploadedMs = now.getTime() - new Date(p.createdAt).getTime();
     const hours = Math.max(1, Math.floor(uploadedMs / (1000 * 60 * 60)));
     const uploadedAgo = hours > 24 ? `${Math.floor(hours / 24)} days ago` : `${hours} hrs ago`;
-
     return {
       id: p.id,
       clientName,
@@ -756,27 +742,33 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     },
     asOf: now.toISOString(),
     todayFormatted,
+    days: {
+      today: isoToday,
+      monthStart: dayOf(month.start),
+      lastMonthStart: dayOf(lastMonth.start),
+      lastMonthEnd: lastDayBefore(lastMonth.end),
+      weekStart: dayOf(week.start),
+      weekEnd: lastDayBefore(week.end),
+    },
     kpis: {
       cashCollected: {
         amount: cashThis,
-        changePercent: Math.round(cashChangePct * 10) / 10,
+        changePercent: changePct(cashThis, cashLast),
       },
-      bookedValue: {
-        amount: bookedThis,
-        changePercent: Math.round(bookedChangePct * 10) / 10,
-      },
-      overdue: {
-        amount: overdueTotal,
-        count: overdueCount,
+      sold: {
+        amount: soldValue(soldThis),
+        count: soldThis.length,
+        noLead: soldThis.filter((a) => !a.leadId).length,
+        changePercent: changePct(soldValue(soldThis), soldValue(soldLast)),
       },
       openLeads: {
         count: openLeadsCount,
         breachedCount: slaBreachedCount,
       },
       eventsThisWeek: {
-        total: eventsThisWeekCount,
-        todayCount: eventsTodayCount,
-        upcomingCount: upcomingCount,
+        total: eventsWeek,
+        todayCount: eventsToday,
+        upcomingCount: Math.max(0, eventsWeek - eventsToday),
       },
     },
     revenueTrend,
@@ -786,7 +778,6 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     todaysEvents: formattedEvents,
     hallOccupancy,
     velosLeaderboard,
-    overdueInvoices: formattedOverdueInvoices,
     pendingPaymentProofs: formattedPaymentProofs,
   });
 }
@@ -797,27 +788,14 @@ export async function getHallOccupancyForDate(dateISO: string) {
   // CRM venue scope: every venue's slots with event names. Company-wide
   // dashboard data, refused for a venue-scoped CRM.
   if (isVenueScopedRole(session.user.role)) return { success: false, error: "Unauthorized" };
+  const bounds = dayBounds(dateISO);
+  if (!bounds) return { success: false, error: "Invalid date" };
 
-  const availabilityGridRes = await getAvailabilityGrid(dateISO);
+  const [availabilityGridRes, won] = await Promise.all([getAvailabilityGrid(dateISO), safeWonEvents(bounds.start, bounds.end)]);
   if (!availabilityGridRes.success) {
     return { success: false, error: availabilityGridRes.error || "Failed to fetch grid" };
   }
-
-  const hallOccupancy = availabilityGridRes.data.map((v) => {
-    const mSlot = v.slots["MORNING"] ?? { status: "FREE", label: null, bookingId: null };
-    const eSlot = v.slots["EVENING"] ?? { status: "FREE", label: null, bookingId: null };
-    const fSlot = v.slots["FULL_DAY"] ?? { status: "FREE", label: null, bookingId: null };
-
-    return {
-      venueId: v.venueId,
-      venueName: v.venueName,
-      morning: { status: mSlot.status, label: mSlot.label, bookingId: mSlot.bookingId },
-      evening: { status: eSlot.status, label: eSlot.label, bookingId: eSlot.bookingId },
-      fullDay: { status: fSlot.status, label: fSlot.label, bookingId: fSlot.bookingId },
-    };
-  });
-
-  return { success: true, data: serialize(hallOccupancy) };
+  return { success: true, data: serialize(hallRows(availabilityGridRes.data, won)) };
 }
 
 export async function getEventsForDate(dateISO: string) {
@@ -831,78 +809,40 @@ export async function getEventsForDate(dateISO: string) {
   }
   // CRM venue scope: the company dashboard's event list, every venue.
   if (isVenueScopedRole(role)) return { success: false, error: "Unauthorized" };
+  const bounds = dayBounds(dateISO);
+  if (!bounds) return { success: false, error: "Invalid date" };
 
-  const parts = dateISO.split("-").map(Number);
-  const yyyy = parts[0] || new Date().getFullYear();
-  const mm = parts[1] || new Date().getMonth() + 1;
-  const dd = parts[2] || new Date().getDate();
+  const [y, m, d] = dateISO.split("-").map(Number) as [number, number, number];
+  const utcDateStart = new Date(Date.UTC(y, m - 1, d));
+  const utcDateEnd = new Date(Date.UTC(y, m - 1, d + 1));
 
-  const startMs = Date.UTC(yyyy, mm - 1, dd) - IST_OFFSET_MS;
-  const dayStart = new Date(startMs);
-  const dayEnd = new Date(startMs + 24 * 60 * 60 * 1000);
-  const utcDateStart = new Date(Date.UTC(yyyy, mm - 1, dd));
-  const utcDateEnd = new Date(Date.UTC(yyyy, mm - 1, dd + 1));
+  const [events, won] = await Promise.all([
+    prisma.booking.findMany({
+      where: {
+        status: { in: [...EVENT_BOOKING_STATUSES] },
+        OR: [
+          { date: { gte: bounds.start, lt: bounds.end } },
+          { date: { gte: utcDateStart, lt: utcDateEnd } },
+        ],
+      },
+      orderBy: [{ timeSlot: "asc" }, { bookingNumber: "asc" }],
+      take: 20,
+      select: {
+        holdExpiresAt: true,
+        id: true,
+        bookingNumber: true,
+        eventName: true,
+        timeSlot: true,
+        guestCount: true,
+        hallBooked: true,
+        status: true,
+        venue: { select: { name: true } },
+        bookingMenu: { select: { id: true } },
+      },
+    }),
+    safeWonEvents(bounds.start, bounds.end),
+  ]);
 
-  const events = await prisma.booking.findMany({
-    where: {
-      status: { in: ["CONFIRMED", "IN_PROGRESS", "COMPLETED"] },
-      OR: [
-        { date: { gte: dayStart, lt: dayEnd } },
-        { date: { gte: utcDateStart, lt: utcDateEnd } },
-      ],
-    },
-    orderBy: [{ timeSlot: "asc" }, { bookingNumber: "asc" }],
-    take: 10,
-    select: {
-      id: true,
-      bookingNumber: true,
-      eventName: true,
-      timeSlot: true,
-      guestCount: true,
-      hallBooked: true,
-      status: true,
-      venue: { select: { name: true } },
-      bookingMenu: { select: { id: true } },
-    },
-  });
-
-  const formattedEvents: DashboardFullData["todaysEvents"] = events.map((b) => {
-    let slotTime = "09:00 AM";
-    if (b.timeSlot === "AFTERNOON") slotTime = "12:00 PM";
-    if (b.timeSlot === "EVENING") slotTime = "05:00 PM";
-    if (b.timeSlot === "FULL_DAY") slotTime = "09:00 AM";
-
-    let badgeText = "Confirmed";
-    let badgeTone: "success" | "info" | "warning" | "neutral" = "success";
-
-    if (b.status === "IN_PROGRESS") {
-      badgeText = "In Progress";
-      badgeTone = "info";
-    } else if (b.bookingMenu) {
-      badgeText = "Catering Ready";
-      badgeTone = "success";
-    } else {
-      badgeText = "Kitchen Preparing";
-      badgeTone = "warning";
-    }
-
-    const hallName = b.hallBooked || b.venue?.name || "Main Hall";
-
-    return {
-      id: b.id,
-      bookingNumber: b.bookingNumber,
-      eventName: b.eventName,
-      timeSlot: b.timeSlot,
-      formattedTime: slotTime,
-      hall: `${hallName} · ${b.guestCount} guests`,
-      guestCount: b.guestCount,
-      status: b.status,
-      statusBadgeText: badgeText,
-      statusTone: badgeTone,
-      image: VENUE_THUMBNAILS[hallName] || "/images/venues/grand.jpg",
-    };
-  });
-
+  const formattedEvents: DashboardFullData["todaysEvents"] = [...(await withoutLapsed(events)).map(bookingRow), ...won.map(wonEventRow)];
   return { success: true, data: serialize(formattedEvents) };
 }
-
