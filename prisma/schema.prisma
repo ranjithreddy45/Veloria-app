@@ -12593,3 +12593,25 @@ model FinEventClose {
   closedById String
   closedAt   DateTime @default(now())
 }
+
+/// A customer who asked the WhatsApp AI agent for a person, and whether someone
+/// has answered them. No relations on purpose: leadId/ownerId are plain ids, so
+/// deleting or merging a lead is never blocked by this. Additive (23 Dec 2026).
+model ChatHandover {
+  id          String    @id @default(cuid())
+  leadId      String
+  reason      String?   @db.Text
+  createdAt   DateTime  @default(now())
+  /// Who was told, and when. Null until the first alert goes out.
+  alertedAt   DateTime?
+  alertedToId String?
+  /// When the Head of Sales was told nobody had answered.
+  escalatedAt DateTime?
+  answeredAt  DateTime?
+  /// "call" | "note" | "button"
+  answeredVia String?
+  answeredById String?
+
+  @@index([leadId, createdAt])
+  @@index([answeredAt, createdAt])
+}
