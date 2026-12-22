@@ -16,6 +16,7 @@ import {
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 import { REGULARIZATION_OPTIONS, parseClock } from "@/lib/hr/regularization";
+import { WEEK_OFF_PLAN_AHEAD_DAYS } from "@/lib/hr/work-week";
 import {
   requestRegularization, getRegularizationLeaveOptions, cancelRegularization,
 } from "@/actions/hr-attendance.actions";
@@ -26,8 +27,8 @@ function fmtTime(iso: string | Date | null | undefined) {
   if (!iso) return "—";
   return new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
 }
-function istToday(): string {
-  return new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+function istToday(aheadDays = 0): string {
+  return new Date(Date.now() + 330 * 60_000 + aheadDays * 86_400_000).toISOString().slice(0, 10);
 }
 function fmtDays(n: number) {
   const r = Math.round(n * 10) / 10;
@@ -58,6 +59,8 @@ export function RegularizeDialog() {
 
   const def = REGULARIZATION_OPTIONS.find((o) => o.value === option);
   const isAttendance = def?.kind === "ATTENDANCE";
+  // A week off is booked ahead; everything else fixes a day already gone.
+  const maxDate = def?.kind === "WEEK_OFF" ? istToday(WEEK_OFF_PLAN_AHEAD_DAYS) : istToday();
   const leaveCode = def && "leaveCode" in def ? def.leaveCode : null;
   const leaveInfo = leaveCode ? leaveOpts?.find((l) => l.code === leaveCode) : null;
   const leaveShort = !!leaveInfo && leaveInfo.leaveTypeId != null && !leaveInfo.allowNegative && (leaveInfo.available ?? 0) < 1;
@@ -70,6 +73,7 @@ export function RegularizeDialog() {
   async function submit() {
     setError(null);
     if (!date) { setError("Pick the date."); return; }
+    if (date > maxDate) { setError("Only a week off can be booked for a future day."); return; }
     if (isAttendance && !checkIn && !checkOut) { setError("Enter the In time, the Out time, or both."); return; }
     if (leaveCode && leaveInfo && leaveInfo.leaveTypeId == null) { setError("That leave type isn't set up yet. Ask HR."); return; }
     if (leaveShort) { setError(`Not enough ${leaveInfo?.name ?? "leave"} balance for this.`); return; }
@@ -102,11 +106,11 @@ export function RegularizeDialog() {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Regularize attendance</DialogTitle>
-          <DialogDescription>Fix a missed or wrong punch, or mark the day as leave or a week off. Your manager approves it.</DialogDescription>
+          <DialogDescription>Fix a missed or wrong punch, mark a day as leave, or book your weekly off. Your manager approves it.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">
           <div className="space-y-1.5"><Label className="text-detail">Date</Label>
-            <Input type="date" value={date} max={istToday()} onChange={(e) => setDate(e.target.value)} /></div>
+            <Input type="date" value={date} max={maxDate} onChange={(e) => setDate(e.target.value)} /></div>
           <div className="space-y-1.5"><Label className="text-detail">Mark as</Label>
             <Select value={option} onValueChange={(v) => { setOption(v); setError(null); }}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -150,7 +154,9 @@ export function RegularizeDialog() {
                   : "One full day is deducted from this balance once approved. In/Out times aren't needed."}
             </p>
           ) : (
-            <p className="text-meta text-muted-foreground">The day is marked as your week off. No leave is deducted and In/Out times aren&apos;t needed.</p>
+            <p className="text-meta text-muted-foreground">
+              Your one day off this week: any day, booked up to {WEEK_OFF_PLAN_AHEAD_DAYS} days ahead. No leave is deducted. In Sales and Operations at most 2 people can be off on the same day.
+            </p>
           )}
 
           <div className="space-y-1.5"><Label className="text-detail">Reason</Label>

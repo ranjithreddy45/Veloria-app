@@ -10,13 +10,20 @@ describe("workingDays", () => {
   it("counts a single half-day as 0.5", () => {
     expect(workingDays(d("2026-06-15"), d("2026-06-15"), "FIRST_HALF")).toBe(0.5);
   });
-  it("returns 0 for a weekend day", () => {
-    expect(workingDays(d("2026-06-13"), d("2026-06-13"))).toBe(0); // Sat
-    expect(workingDays(d("2026-06-14"), d("2026-06-14"))).toBe(0); // Sun
+  it("charges a Saturday or Sunday like any day (one week off a week, on any day)", () => {
+    expect(workingDays(d("2026-06-13"), d("2026-06-13"))).toBe(1); // Sat
+    expect(workingDays(d("2026-06-14"), d("2026-06-14"))).toBe(1); // Sun
+    // Mon 15 → Mon 22 June 2026: all 8 days
+    expect(workingDays(d("2026-06-15"), d("2026-06-22"))).toBe(8);
   });
-  it("excludes weekends across a Mon–Fri+weekend span", () => {
+  it("still skips a holiday that falls on a weekend", () => {
+    const hol = new Set([dateKey(d("2026-06-13"))]);
+    expect(workingDays(d("2026-06-12"), d("2026-06-14"), "FULL", "FULL", hol)).toBe(2);
+  });
+  it("weekendsOff: the old Mon–Fri count, kept for leave requested before the change", () => {
+    expect(workingDays(d("2026-06-13"), d("2026-06-13"), "FULL", "FULL", new Set(), { weekendsOff: true })).toBe(0);
     // Mon 15 → Mon 22 June 2026: weekdays = 15,16,17,18,19, 22 = 6 days (skips 20,21)
-    expect(workingDays(d("2026-06-15"), d("2026-06-22"))).toBe(6);
+    expect(workingDays(d("2026-06-15"), d("2026-06-22"), "FULL", "FULL", new Set(), { weekendsOff: true })).toBe(6);
   });
   it("excludes holidays", () => {
     const hol = new Set([dateKey(d("2026-06-17"))]);
