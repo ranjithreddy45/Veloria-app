@@ -12404,3 +12404,126 @@ model FixListItem {
   @@index([ownerUserId, resolvedAt])
   @@index([resolvedAt, dismissedAt])
 }
+
+// ---- finance-ops step 3 ----
+// Chasing, customer reminders, bank matching and the Daily close
+// (docs/finance-ops/SPEC.md §5, §7; docs/finance-ops/STEP3.md). New tables
+// only, plain id references, nothing on existing tables. Undo:
+// docs/finance-ops/migrations/step-3.down.sql.
+
+/// One thing that slipped (spec §5 "What slipped"), kept while it is true.
+/// Made and resolved by the finance-ops tick; Finance acts on it once: do it,
+/// ask the person responsible (who then gets an HR task), or give a date.
+model FinChaseItem {
+  id               String    @id @default(cuid())
+  /// rule|entityId|occurrence: the same slip is one row however often the tick runs.
+  key              String    @unique
+  rule             String
+  entityType       String // Invoice | Payment | FinBankTxn | Payout | VendorBill
+  entityId         String
+  occurrence       String
+  title            String
+  detail           String?
+  amount           Decimal?  @db.Decimal(12, 2)
+  eventDay         String? // YYYY-MM-DD (IST) of the event, when there is one
+  link             String?
+  /// When Finance should have acted, and when it reaches the MD.
+  dueAt            DateTime
+  mdAt             DateTime?
+  status           String    @default("OPEN") // OPEN | RESOLVED
+  firstSeenAt      DateTime  @default(now())
+  resolvedAt       DateTime?
+  resolvedHow      String?
+  lastAction       String? // CALLED | DONE | ASKED | DATE_GIVEN | MD_PAY_BY | MD_ALLOWED
+  lastActionAt     DateTime?
+  lastActionById   String?
+  lastActionNote   String?
+  callCount        Int       @default(0)
+  waitingForUserId String?
+  waitingTaskId    String? // HrTask.id
+  askedAt          DateTime?
+  promisedDate     DateTime? @db.Date
+  /// 1 = a date was given, 2 = it was moved once (no more moves).
+  dateSetCount     Int       @default(0)
+  mdDecision       String? // PAY_BY | ALLOWED
+  mdDecidedAt      DateTime?
+  mdDecidedById    String?
+  salesHeadAskedAt DateTime?
+  updatedAt        DateTime  @updatedAt
+
+  @@index([status, rule])
+  @@index([entityType, entityId])
+}
+
+/// A payment reminder to the customer 15, 7 or 3 days before the event, with the
+/// amount and the payment link. One per invoice and stage. Logged, not sent,
+/// until the owner approves a WhatsApp template (STEP3.md).
+model FinCustomerReminder {
+  id        String   @id @default(cuid())
+  invoiceId String
+  stage     Int // 15 | 7 | 3 days before the event
+  eventDay  String // YYYY-MM-DD (IST)
+  amount    Decimal  @db.Decimal(12, 2)
+  dueDay    String? // the day that amount is due
+  link      String
+  text      String
+  channel   String   @default("WHATSAPP")
+  status    String   @default("LOGGED") // LOGGED | SENT | FAILED
+  createdAt DateTime @default(now())
+
+  @@unique([invoiceId, stage])
+}
+
+/// A receipt (Payment) matched to a bank line or a gateway entry. One per
+/// receipt: a receipt is never matched twice.
+model FinReceiptMatch {
+  id          String   @id @default(cuid())
+  paymentId   String   @unique
+  bankTxnId   String? // FinBankTxn.id; null for a gateway (Razorpay) entry
+  how         String // REFERENCE | AMOUNT_DATE | CONFIRMED | GATEWAY
+  matchedById String? // null = matched by the system
+  matchedAt   DateTime @default(now())
+  note        String?
+
+  @@index([bankTxnId])
+}
+
+/// Finance's answer, in the Daily close, for something that did not match.
+model FinReceiptExplanation {
+  id      String   @id @default(cuid())
+  dayKey  String // YYYY-MM-DD (IST) of the Daily close
+  kind    String // BANK_NO_RECEIPT | CASH_NOT_BANKED | RECEIPT_NO_MONEY
+  refId   String // FinBankTxn.id or Payment.id
+  answer  String // MATCHED | ASK | NOT_A_RECEIPT | DEPOSITED | BANK_TOMORROW | BANK_DELAYED
+  note    String?
+  slipRef String? // deposit slip number for cash
+  byId    String
+  at      DateTime @default(now())
+
+  @@unique([kind, refId, dayKey])
+  @@index([refId])
+}
+
+/// One per day Finance closed. A day without one is a missing close.
+model FinDailyClose {
+  id         String   @id @default(cuid())
+  dayKey     String   @unique // YYYY-MM-DD (IST)
+  closedById String
+  closedAt   DateTime @default(now())
+  receipts   Int      @default(0)
+  matched    Int      @default(0)
+  explained  Int      @default(0)
+}
+
+/// A corporate customer's purchase order with credit approved by the MD: the
+/// invoice is due on the credit date, not 3 days before the event (spec §4).
+model FinCreditTerm {
+  id           String    @id @default(cuid())
+  invoiceId    String    @unique
+  poNumber     String
+  creditDate   DateTime  @db.Date
+  addedById    String
+  addedAt      DateTime  @default(now())
+  approvedById String?
+  approvedAt   DateTime?
+}
