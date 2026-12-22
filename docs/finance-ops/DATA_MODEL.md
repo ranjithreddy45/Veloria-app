@@ -9,6 +9,7 @@ All additive. Existing records are reused; the new ones are prefixed `Fin`.
 | Column | Meaning |
 |---|---|
 | `runId` | The `FinPaymentRun` it is in. |
+| `runAddedById` | Who put it in the run; never its approver. |
 | `approvedAt`, `approvedAmount` | Set by the database when the MD approves; the amount is frozen. |
 | `bankAccountId` | The `FinVendorBankAccount` the money goes to, fixed at approval. |
 | `holdReason`, `heldAt` | Why the system holds it (`BANK_CHANGED`); null means not held. |
@@ -23,7 +24,7 @@ All additive. Existing records are reused; the new ones are prefixed `Fin`.
 | Model | Holds |
 |---|---|
 | `FinPaymentRun` | One run per Monday/Thursday (`kind` RUN), or a payment outside a run with its reason (`OUTSIDE_RUN`). Status OPEN → SUBMITTED → DECIDED. Who prepared it, who decided. |
-| `FinVendorBankAccount` | A vendor's account: holder, account number + IFSC or UPI id. PENDING → ACTIVE → RETIRED. Who added it, the call on the number on file (who, when, number, note), the MD's approval. Never edited; a change is a new row. |
+| `FinVendorBankAccount` | A vendor's account: holder, account number + IFSC or UPI id. PENDING → ACTIVE → RETIRED. Who added it, the vendor's phone when it was added (`phoneOnFile`, set by the database), the call to that number (who, when, number, note), the MD's approval. Never edited; a change is a new row. |
 | `FinWorkConfirmation` | One per vendor bill: who from Event Operations confirmed the work, and when. Never changed or removed. |
 
 ## Database guards

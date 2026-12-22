@@ -2,7 +2,7 @@
 // finance-ops: who is acting (DECISIONS F1).
 // MD = an active, unscoped HR-ops CEO grant (the database guards check the
 // same thing). Finance = a FINANCE grant, or the CRM Finance role. Event
-// Operations = an EVENT_OPERATIONS grant, or a CRM operations role.
+// Operations = an EVENT_OPERATIONS grant only (the database checks it too).
 // ============================================================
 
 import "server-only";
@@ -12,7 +12,6 @@ import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { ensureFinanceOpsGuards } from "@/lib/finance-ops/db-guards";
 
 const CRM_FINANCE_ROLES = new Set(["FINANCE"]);
-const CRM_OPS_ROLES = new Set(["OPERATIONS", "OPERATIONS_HEAD", "PROPERTY_MANAGER", "EVENT_COORDINATOR"]);
 
 export interface FinActor {
   userId: string;
@@ -36,7 +35,9 @@ export async function finActorFor(userId: string, crmRole: string | null, name: 
     crmRole,
     isMd: unscoped("CEO"),
     isFinance: grants.some((g) => g.role === "FINANCE") || (crmRole != null && CRM_FINANCE_ROLES.has(crmRole)),
-    isEventOps: grants.some((g) => g.role === "EVENT_OPERATIONS") || (crmRole != null && CRM_OPS_ROLES.has(crmRole)),
+    // Grant only (review: a CRM role can be given by Finance itself, so it would
+    // let one person both confirm the work and prepare the payment).
+    isEventOps: grants.some((g) => g.role === "EVENT_OPERATIONS"),
   };
 }
 

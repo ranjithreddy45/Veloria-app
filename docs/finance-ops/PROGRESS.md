@@ -9,7 +9,7 @@ Branch `finance-ops/step1-2`. Not merged, not deployed. The `finance_ops` switch
 | Step | State |
 |---|---|
 | 1. Audit | Done: [AUDIT.md](AUDIT.md). The owner was given the list of won leads with a future event that have no invoice or no value; names are not committed. |
-| 2. Three locks, payment runs, screen 3 | Built. Tests 1–4 pass, plus the receipt lock, on a local `_test` database (11 tests in `src/actions/finance-ops.integration.test.ts`). |
+| 2. Three locks, payment runs, screen 3 | Built and reviewed; review fixes in (DECISIONS F14–F16). Tests 1–4, the receipt lock and the review fixes pass on a local `_test` database (19 tests in `src/actions/finance-ops.integration.test.ts`). |
 | 3. Reminders, bank matching, screens 1–2 | Not started. |
 | 4. Forecast, event profit, five numbers, screen 4 | Not started. |
 
@@ -21,7 +21,7 @@ Branch `finance-ops/step1-2`. Not merged, not deployed. The `finance_ops` switch
 - **Lock 3, receipts:** with the switch on, a receipt cannot be back-dated, edited or deleted, and can only be cancelled or refunded with a reason.
 - Every lock is enforced in the server actions and again by database triggers (`src/lib/finance-ops/db-guards.ts`), so a forgotten check or a direct API call cannot get round it.
 - Pages: `/finance/payment-runs` (Finance prepares runs, bank accounts; Event Operations confirms work) and `/finance/approve-payments` (MD). Both are in the menu under Payables & Assets.
-- Roles: HR-ops roles `FINANCE` and `EVENT_OPERATIONS` (granted in HR-ops settings). Until granted, the CRM Finance role counts as Finance, and the CRM operations roles count as Event Operations.
+- Roles: HR-ops roles `FINANCE` and `EVENT_OPERATIONS` (granted in HR-ops settings). The CRM Finance role also counts as Finance (Finance can never approve). Event Operations needs the grant. While the switch is on, only the CEO can switch it off or grant these roles.
 
 ## Before switching it on (owner)
 
@@ -31,22 +31,14 @@ Branch `finance-ops/step1-2`. Not merged, not deployed. The `finance_ops` switch
 4. Add each active vendor's bank account (Finance adds it, records the call, the MD approves it). Until a vendor has an approved account, its payments show as held.
 5. Turn on "Finance controls". Turning it on installs the database guards first.
 
-## Owner decisions open
+## Owner decisions
 
-From spec §9, with the default in use:
-
-1. Cash warning level: ₹5L.
-2. Payments needing MD approval: all of them (built this way).
-3. When the MD is away: nobody approves; the run waits (built this way).
-4. Finance hours: 10:00–19:00, Sunday off.
-5. Customer payment schedule: the app uses 30/50/20 (30% at booking, 50% 15 days before, 20% 2 days before); the spec suggests 25/75/100 (DECISIONS F11).
-6. Where the books are kept: the in-app ledger plus the Tally export. Does the accountant work in Tally?
-
-Also: whether cash counted after closing can be dated the previous working day (F5; today it cannot while the switch is on).
+Answered 22 Dec 2026: schedule stays 30/50/20; cash after closing may take the previous working day; cash warning ₹5L; when the MD is away the run waits and the MD is reminded daily until it is decided. Still open: where the books are kept (owner not sure; the Tally export stays), and how vendor advances are paid while the switch is on (DECISIONS, Open).
 
 ## Known gaps
 
 - Taxes, utilities and rent in runs: step 4 (F9). Today only vendor, owner and commission payouts go through runs.
 - The bank balance on screen 3 comes from the latest imported statement. None has been imported yet, so the screen says so (F10).
 - Event Operations users need the `payouts:read` permission to see the menu link; otherwise share `/finance/payment-runs` directly.
+- Older bug found in review, not part of this change: `verifyPublicRazorpayPayment` needs no login and marks every payment with a given Razorpay order id FAILED on a bad signature, with no status filter. With the switch on, the receipt guard blocks it; with it off, it is open today.
 - 13 integration test files could not load locally because `nodemailer` is not installed in this worktree; CI runs them.

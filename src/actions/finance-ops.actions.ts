@@ -95,7 +95,7 @@ export async function addToRun(input: { payoutIds: string[]; outsideRunReason?: 
             (await tx.finPaymentRun.findFirst({ where: { kind: "RUN", runDate: new Date(`${day}T00:00:00Z`), status: { in: ["OPEN", "SUBMITTED"] } } })) ??
             (await tx.finPaymentRun.create({ data: { runDate: new Date(`${day}T00:00:00Z`), kind: "RUN", preparedById: actor.userId } }));
         }
-        await tx.payout.updateMany({ where: { id: { in: payoutIds }, status: "PENDING" }, data: { runId: run.id } });
+        await tx.payout.updateMany({ where: { id: { in: payoutIds }, status: "PENDING" }, data: { runId: run.id, runAddedById: actor.userId } });
         return { runId: run.id, added: payoutIds.length };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -116,7 +116,7 @@ export async function removeFromRun(input: { payoutId: string }): Promise<Result
     const p = await prisma.payout.findUnique({ where: { id }, select: { status: true, runId: true } });
     if (!p?.runId) return no("This payment is not in a run.");
     if (p.status !== "PENDING") return no("An approved payment stays in its run.");
-    await prisma.payout.update({ where: { id }, data: { runId: null } });
+    await prisma.payout.update({ where: { id }, data: { runId: null, runAddedById: null } });
     await writeHrOpsAudit({ entityType: "Payout", entityId: id, action: "REMOVED_FROM_RUN", field: "runId", oldValue: p.runId, actorId: actor.userId });
     refresh();
     return ok(null);
@@ -163,7 +163,9 @@ export async function approvePayments(input: { runId: string; payoutIds: string[
         if (rows.length !== payoutIds.length) throw new Refusal("A payment was not found. Refresh and try again.");
         for (const r of rows) {
           if (r.runId !== run.id) throw new Refusal(`${r.payee} is not in this run.`);
-          const refusal = approvalRefusal({ userId: actor.userId, isMd: actor.isMd }, { createdById: r.createdById, preparedById: run.preparedById });
+          const refusal =
+            approvalRefusal({ userId: actor.userId, isMd: actor.isMd }, { createdById: r.createdById, preparedById: run.preparedById }) ??
+            (r.runAddedById === actor.userId ? "You put this payment in the run, so you can't approve it." : null);
           if (refusal) throw new Refusal(`${r.payee}: ${refusal}`);
           if (!r.check.ready) throw new Refusal(`${r.payee} is held: ${r.check.reasons[0]}. Nothing was approved.`);
         }
@@ -237,9 +239,13 @@ export async function recordBankAccountCall(input: { accountId: string; note: st
     if (note.length < 5) return no("Write what the vendor confirmed on the call.");
     const acc = await prisma.finVendorBankAccount.findUnique({ where: { id } });
     if (!acc || acc.status !== "PENDING") return no("This account is not waiting for a call.");
+    // The number on file when the change was asked for (snapshotted by the
+    // database). If the vendor's phone was changed since, refuse: never call a
+    // number that arrived with the change.
     const vendor = await prisma.vendor.findUnique({ where: { id: acc.vendorId }, select: { phone: true } });
-    const phone = vendor?.phone?.trim();
-    if (!phone) return no("The vendor has no phone number on file. Add it from a source you trust before calling; never use a number from the message that asked for the change.");
+    const phone = acc.phoneOnFile?.trim();
+    if (!phone) return no("The vendor had no phone number on file when this account was added. Turn this account down, add the phone from a source you trust, then add the account again.");
+    if ((vendor?.phone ?? "").trim() !== phone) return no("The vendor's phone number changed after this account was added. Turn the account down and check both changes with the vendor in person.");
     await prisma.finVendorBankAccount.update({ where: { id }, data: { calledById: actor.userId, calledAt: new Date(), calledPhone: phone, callNote: note } });
     await writeHrOpsAudit({ entityType: "FinVendorBankAccount", entityId: id, action: "CALL_RECORDED", newValue: note, actorId: actor.userId });
     refresh();

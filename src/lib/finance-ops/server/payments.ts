@@ -20,6 +20,7 @@ export interface PaymentRow extends PaymentFacts {
   billNumber: string | null;
   eventName: string | null;
   runId: string | null;
+  runAddedById: string | null;
   bankAccountId: string | null;
   approvedById: string | null;
   approvalCancelReason: string | null;
@@ -32,7 +33,7 @@ export async function loadPaymentRows(db: Db, where: Prisma.PayoutWhereInput, pr
     orderBy: [{ createdAt: "asc" }],
     select: {
       id: true, type: true, status: true, amount: true, vendorId: true, createdById: true, isAdvance: true,
-      holdReason: true, billId: true, runId: true, bankAccountId: true, approvedById: true, approvalCancelReason: true,
+      holdReason: true, billId: true, runId: true, runAddedById: true, bankAccountId: true, approvedById: true, approvalCancelReason: true,
       description: true, vendor: { select: { name: true } },
     },
   });
@@ -45,7 +46,7 @@ export async function loadPaymentRows(db: Db, where: Prisma.PayoutWhereInput, pr
     billIds.length
       ? db.vendorBill.findMany({
           where: { id: { in: billIds } },
-          select: { id: true, vendorId: true, amount: true, status: true, createdById: true, billNumber: true, eventName: true, source: true, quotationId: true, quotedQty: true, unitCost: true, bookingVendorId: true },
+          select: { id: true, vendorId: true, amount: true, nettedAdvanceAmount: true, status: true, createdById: true, billNumber: true, eventName: true, source: true, quotationId: true, quotedQty: true, unitCost: true, bookingVendorId: true },
         })
       : [],
     billIds.length ? db.finWorkConfirmation.findMany({ where: { billId: { in: billIds } }, select: { billId: true, confirmedById: true } }) : [],
@@ -91,7 +92,7 @@ export async function loadPaymentRows(db: Db, where: Prisma.PayoutWhereInput, pr
       createdById: p.createdById,
       isAdvance: p.isAdvance,
       holdReason: p.holdReason,
-      bill: b ? { id: b.id, vendorId: b.vendorId, amount: num(b.amount), status: b.status, createdById: b.createdById } : null,
+      bill: b ? { id: b.id, vendorId: b.vendorId, amount: num(b.amount), status: b.status, createdById: b.createdById, netted: num(b.nettedAdvanceAmount) } : null,
       order,
       work: b && workByBill.get(b.id) ? { confirmedById: workByBill.get(b.id)!.confirmedById } : null,
       otherPaidOnBill: b ? onBills.filter((o) => o.billId === b.id && o.id !== p.id).reduce((n, o) => n + num(o.amount), 0) : 0,
@@ -106,10 +107,11 @@ export async function loadPaymentRows(db: Db, where: Prisma.PayoutWhereInput, pr
       billNumber: b?.billNumber ?? null,
       eventName: b?.eventName ?? null,
       runId: p.runId,
+      runAddedById: p.runAddedById,
       bankAccountId: p.bankAccountId,
       approvedById: p.approvedById,
       approvalCancelReason: p.approvalCancelReason,
-      check: paymentChecks(facts, preparerId ?? p.createdById),
+      check: paymentChecks(facts, p.runAddedById ?? preparerId ?? p.createdById),
     };
   });
 }

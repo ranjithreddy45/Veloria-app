@@ -15,6 +15,7 @@ DROP TABLE IF EXISTS "FinWorkConfirmation", "FinVendorBankAccount", "FinPaymentR
 DROP INDEX IF EXISTS "Payout_runId_idx";
 ALTER TABLE "Payout"
   DROP COLUMN IF EXISTS "runId",
+  DROP COLUMN IF EXISTS "runAddedById",
   DROP COLUMN IF EXISTS "approvedAt",
   DROP COLUMN IF EXISTS "approvedAmount",
   DROP COLUMN IF EXISTS "bankAccountId",

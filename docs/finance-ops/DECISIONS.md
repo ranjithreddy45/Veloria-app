@@ -44,8 +44,8 @@ The actions refuse with a clear message. The triggers (`src/lib/finance-ops/db-g
 
 ### F5. Receipt date is the day it is recorded (22 Dec 2026)
 - Spec lock 3 says no back-dating. While `finance_ops` is on, `recordPayment` refuses any "Date paid" other than today, and the database refuses a hand-entered receipt dated before today (IST).
+- **Owner, 22 Dec 2026:** cash counted after closing time may take the previous working day (Sunday off). Only cash; everything else is today. Enforced in `receiptDateAllowed` and in the database.
 - The real date money reached the bank comes from bank matching (step 3).
-- Today the form allows the current month plus 3 days. **Owner to confirm**: allow the previous working day for cash counted after closing time.
 
 ### F6. "Event" comes from the won lead, not only `Booking` (22 Dec 2026)
 - Only 2 future events are bookings; most live as a won lead with a quotation and invoice (AUDIT §3).
@@ -54,7 +54,7 @@ The actions refuse with a clear message. The triggers (`src/lib/finance-ops/db-g
 ### F7. What counts as "order", "bill" and "work done" (22 Dec 2026)
 - **Order:** the approved quotation's vendor line (quantity × unit cost), or the booking-vendor agreed rate. A bill typed in by hand with neither has **no order**, and its payment cannot enter a run until one exists.
 - **Bill:** an `APPROVED` `VendorBill`.
-- **Work done:** a new `FinWorkConfirmation` for the bill, by a person holding `EVENT_OPERATIONS` (or, until grants are made, the CRM operations roles: OPERATIONS, OPERATIONS_HEAD, PROPERTY_MANAGER, EVENT_COORDINATOR).
+- **Work done:** a new `FinWorkConfirmation` for the bill, by a person holding the `EVENT_OPERATIONS` grant. No CRM-role fallback: Finance can create logins and give CRM roles, so a fallback would let one person confirm and prepare (review, 22 Dec). The database checks the grant too.
   - The confirmer may not be the person who prepared the payment.
   - The confirmer may not be the person who created the bill.
 - **Agreement:**
@@ -78,7 +78,7 @@ The actions refuse with a clear message. The triggers (`src/lib/finance-ops/db-g
 - "Bank after paying all" uses the latest imported bank statement balance. The ledger's bank account is not real: no expenses are recorded, so it shows ₹79.9 L.
 - With no statement imported, the screen says so. It shows no number until the Daily close (step 3) imports one.
 
-### F11. Payment schedule (22 Dec 2026)
+### F11. Payment schedule (22 Dec 2026, confirmed by the owner)
 - The live schedule is 30 / 50 / 20, the shared `PAYMENT_TERMS`, against the spec default of 25 / 75 / 100.
 - Chasing in step 3 follows the live schedule.
 - The spec's "75% paid 15 days before" check becomes "the 15-day instalment is paid". **Owner to confirm** which schedule is right.
@@ -90,3 +90,27 @@ The actions refuse with a clear message. The triggers (`src/lib/finance-ops/db-g
 ### F13. Who may approve a new bank account (22 Dec 2026)
 - Only the MD, after the call is recorded. The MD may not approve an account the MD added: someone else (Finance) adds it, the MD checks it.
 - Approving the new account retires the old one. Payments already approved go back to the MD, because their bank account changed (the guard cancels the approval). Pending ones are simply released from the hold.
+
+### F14. Only the CEO can loosen the locks while they are on (22 Dec 2026, review)
+- While `finance_ops` is on, only an unscoped CEO grant may switch it off, or grant or revoke `CEO`, `FINANCE` or `EVENT_OPERATIONS`. Otherwise any Management member could disarm the locks or create a second approver.
+
+### F15. Approvals made before the switch (22 Dec 2026, review)
+- Turning the switch on moves every `APPROVED`, unpaid payout back to `PENDING` with the reason recorded: it has no MD approval on record and must go through a run. (Production has none today.)
+
+### F16. Review hardening (22 Dec 2026)
+- A payout with a vendor must be a `VENDOR_PAYMENT` to enter a run or be approved, so lock 2 cannot be skipped by filing it as an owner payout or commission. Bank-change holds apply to any payout with a vendor.
+- `Payout.runAddedById` records who put each payout in a run; that person, the creator and the run's preparer can never approve it.
+- The approval fields (`approvedById`, `approvedAt`, `approvedAmount`) are written only by the approval; paying compares against the stored approved amount; leaving approval clears them; approval needs a run.
+- A payout created while the vendor has a bank account waiting is held from the start.
+- `FinVendorBankAccount.phoneOnFile` is taken from the vendor record by the database when the account is added. The call must be to that number, and is refused if the vendor's phone changed since. Whoever added an account cannot approve it.
+- Bill cover subtracts vendor advances already netted against the bill.
+
+### F17. Owner answers (22 Dec 2026)
+- Payment schedule: 30/50/20 stays.
+- Cash after closing may take the previous working day (F5).
+- Where the books are kept: not sure. The Tally export stays; nothing is copied or linked yet.
+- Cash warning level: ₹5L.
+- MD away: nobody else approves; the run waits and the MD is reminded every working day until it is decided (built in step 3).
+
+### Open
+- Advances: while the switch is on, a vendor advance cannot enter a run (no bill or work yet), so it cannot be paid. **Owner to decide** how advances are paid (for example: outside a run with a reason and the MD's approval).

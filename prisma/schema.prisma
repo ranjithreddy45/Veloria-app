@@ -2693,6 +2693,7 @@ model Payout {
   // --- finance-ops payment runs (docs/finance-ops, F3/F4). Null until the run
   // feature touches the payout; the finance_ops switch decides whether they bind.
   runId                String? // FinPaymentRun.id
+  runAddedById         String? // who put it in the run (a preparer; never its approver)
   approvedAt           DateTime? // set with approvedById by the MD's approval
   approvedAmount       Decimal?  @db.Decimal(12, 2) // amount as approved; a change cancels the approval
   bankAccountId        String? // FinVendorBankAccount.id the money goes to, fixed at approval
@@ -12350,6 +12351,7 @@ model FinVendorBankAccount {
   status       String    @default("PENDING") // PENDING | ACTIVE | RETIRED
   createdById  String
   createdAt    DateTime  @default(now())
+  phoneOnFile  String? // Vendor.phone when the account was added (set by the database); the call must be to this number
   calledById   String?
   calledAt     DateTime?
   calledPhone  String? // the number already on file that was called

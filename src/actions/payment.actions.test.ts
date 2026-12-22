@@ -313,8 +313,23 @@ describe("recordPayment Date paid", () => {
     flagOn.mockResolvedValueOnce(true);
     const key = istKey(new Date(Date.now() - 3 * DAY));
     const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: key });
-    expect(res).toMatchObject({ success: false, error: expect.stringMatching(/can't be back-dated/) });
+    expect(res).toMatchObject({ success: false, error: expect.stringMatching(/dated the day it is recorded/) });
     expect(tx.payment.create).not.toHaveBeenCalled();
+  });
+
+  it("with Finance controls on, cash may still take the previous working day", async () => {
+    flagOn.mockResolvedValue(true);
+    try {
+      const d = new Date(Date.now() + 5.5 * 3600_000);
+      do d.setUTCDate(d.getUTCDate() - 1);
+      while (d.getUTCDay() === 0);
+      const key = d.toISOString().slice(0, 10);
+      db.finPeriod.findUnique.mockResolvedValue({ status: "OPEN" });
+      expect((await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: key })).success).toBe(true);
+      expect(await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "BANK_TRANSFER", paidOn: key })).toMatchObject({ success: false });
+    } finally {
+      flagOn.mockResolvedValue(false);
+    }
   });
 
   it("no date (or today) keeps the moment it was recorded", async () => {
