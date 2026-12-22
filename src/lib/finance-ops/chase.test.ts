@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   actNowOrder,
+  chaseBillDue,
+  chaseBillProof,
+  REMINDER_TEMPLATE_BODY,
+  reminderSendRefusal,
+  reminderTemplateParams,
+  reminderText,
   cashLimitRefusal,
   chaseCash,
   chaseClose,
@@ -178,5 +184,60 @@ describe("cash limit and duplicate bills (spec §7)", () => {
     const d = (id: string, vendorId: string, amount: number, day: string, vendorRef?: string) => ({ id, vendorId, amount, createdAt: new Date(`${day}T06:00:00Z`), billNumber: `VB-${id}`, vendorRef });
     const out = duplicateBills([d("1", "v1", 12000, "2027-03-01"), d("2", "v1", 12000, "2027-03-20"), d("3", "v1", 12000, "2027-05-01"), d("4", "v2", 12000, "2027-03-02"), d("5", "v2", 9000, "2027-06-01", "INV-77"), d("6", "v2", 7000, "2027-06-02", "inv-77")]);
     expect(out.map((x) => [x.billId, x.likeBillId])).toEqual([["2", "1"], ["6", "5"]]);
+  });
+});
+
+describe("customer reminder over WhatsApp (owner-approved template, 22 Dec)", () => {
+  it("the template values are positional: amount, due date, event date, link, in that order", () => {
+    const p = reminderTemplateParams({ amount: 50000, dueDay: "2027-03-05", eventDay: "2027-03-20", link: "https://app.example.test/pay/inv1" });
+    expect(Object.keys(p)).toEqual(["amount", "dueDate", "eventDate", "link"]);
+    // sendWhatsApp maps Object.values(params) to {{1}}..{{4}}
+    expect(Object.values(p)).toEqual(["₹50,000", "Fri, 5 Mar", "Sat, 20 Mar", "https://app.example.test/pay/inv1"]);
+    expect(REMINDER_TEMPLATE_BODY).toBe("Veloria Grand: a payment of {{1}} is due by {{2}} for your event on {{3}}. Pay here: {{4}}");
+    expect(reminderText(p)).toBe("Veloria Grand: a payment of ₹50,000 is due by Fri, 5 Mar for your event on Sat, 20 Mar. Pay here: https://app.example.test/pay/inv1");
+  });
+  it("the logged text is exactly what the template sends", () => {
+    const r = customerReminder(event(), ist("2027-03-05 10:00"), "https://app.example.test")!;
+    expect(r.text).toBe(reminderText(reminderTemplateParams({ amount: r.amount, dueDay: r.dueDay, eventDay: r.eventDay, link: r.link })));
+  });
+  it("re-checks before sending", () => {
+    const now = ist("2027-03-05 10:05");
+    const ok = { createdAt: ist("2027-03-05 10:00"), now, invoiceStatus: "SENT", balance: 50000, bookingStatus: "CONFIRMED", contactLive: true, phone: "+91 98000 00001", optedOut: false };
+    expect(reminderSendRefusal(ok)).toBeNull();
+    expect(reminderSendRefusal({ ...ok, balance: 0 })).toBe("Paid");
+    expect(reminderSendRefusal({ ...ok, invoiceStatus: "PAID" })).toBe("Invoice is not open");
+    expect(reminderSendRefusal({ ...ok, bookingStatus: "CANCELLED" })).toBe("Booking cancelled");
+    expect(reminderSendRefusal({ ...ok, phone: "" })).toBe("No phone number");
+    expect(reminderSendRefusal({ ...ok, optedOut: true })).toBe("Customer switched WhatsApp off");
+    expect(reminderSendRefusal({ ...ok, contactLive: false })).toBe("No customer");
+    expect(reminderSendRefusal({ ...ok, createdAt: ist("2027-03-04 09:00") })).toBe("Too old to send");
+  });
+});
+
+describe("vendor bill due dates (owner, 22 Dec)", () => {
+  const base = { payoutId: "po1", amount: 40000, createdAt: ist("2027-03-01 12:00"), payee: "Vendor", missing: "No work confirmation" };
+  it("a bill without proof reaches the MD 2 days before it is due", () => {
+    expect(chaseBillProof({ ...base, dueDay: "2027-03-12" }).mdAt).toEqual(ist("2027-03-10 10:00")); // Fri due -> Wed
+    // 2 days before is a Sunday: the working day before it
+    expect(chaseBillProof({ ...base, dueDay: "2027-03-16" }).mdAt).toEqual(ist("2027-03-13 10:00"));
+    // already inside the window: at once
+    expect(chaseBillProof({ ...base, createdAt: ist("2027-03-11 15:00"), dueDay: "2027-03-12" }).mdAt).toEqual(ist("2027-03-11 15:00"));
+  });
+  it("without a due date it keeps the 3-working-day rule", () => {
+    expect(chaseBillProof(base).mdAt).toEqual(ist("2027-03-04 12:00"));
+  });
+  const bill = { billId: "b1", billNumber: "VB-1", owed: 40000, dueDay: "2027-03-12", payee: "Vendor", draft: false, createdAt: ist("2027-03-01 12:00") };
+  it("a bill due within 3 days goes on Finance's list; the MD one day before", () => {
+    expect(chaseBillDue(bill, ist("2027-03-08 12:00"))).toBeNull();
+    const i = chaseBillDue(bill, ist("2027-03-09 10:30"))!;
+    expect(i.rule).toBe("BILL_DUE_SOON");
+    expect(i.from).toEqual(ist("2027-03-09 10:00"));
+    expect(i.dueAt).toEqual(ist("2027-03-09 19:00"));
+    expect(i.mdAt).toEqual(ist("2027-03-11 10:00"));
+    expect(i.title).toBe("Vendor payment due Fri, 12 Mar");
+    expect(chaseBillDue(bill, ist("2027-03-15 10:00"))!.title).toMatch(/late since/);
+  });
+  it("nothing when it is paid or already in a run (nothing owed outside a run)", () => {
+    expect(chaseBillDue({ ...bill, owed: 0 }, ist("2027-03-10 12:00"))).toBeNull();
   });
 });

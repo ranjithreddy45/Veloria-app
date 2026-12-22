@@ -23,7 +23,8 @@ Tests 5 to 8 pass (`src/actions/finance-ops-step3.integration.test.ts`, 8 tests)
   | Bank line with no receipt | Explain in that day's close | 18:30 the next working day |
   | Cash not deposited | Deposit the next banking day | The morning after that, at once |
   | Daily close not sent | Reminded at 18:30 | 10:30 the next working day |
-  | Vendor payment without its order, bill or proof | Ask the person responsible | After 3 working days |
+  | Vendor payment without its order, bill or proof | Ask the person responsible | 2 days before the bill is due; after 3 working days if the bill has no due date |
+  | Vendor bill due within 3 days, not in a payment run | Add it to a run | 1 day before it is due |
   | Possible duplicate bill | Check it ("Not a duplicate" closes it) | No |
 
 - **Times** use Finance's calendar: 10:00 to 19:00, Sunday off, plus company-wide holidays from the HR holiday list. All times go through the shared HR-ops calendar service.
@@ -37,7 +38,7 @@ Tests 5 to 8 pass (`src/actions/finance-ops-step3.integration.test.ts`, 8 tests)
   - **Payment runs:** a reminder for each submitted, undecided run every working day at 11:00 until it is decided (owner decision, 22 Dec).
   - **MD, at once:** an unpaid event 2 days away, cash not deposited on time, and a vendor's bank details changed. The fourth, a forecast below the warning level, comes in step 4.
 - **MD decision.** When an event is unpaid 2 days out, the MD picks "Set a pay-by date" or "Allow unpaid". An allowed event still counts as not paid on time (step 4).
-- **Customer reminders, 15, 7 and 3 days before the event.** Each has the amount and the payment link (`/pay/<invoice>`), with one row per invoice and stage (`FinCustomerReminder`). They stop once the invoice is paid, and are not sent before an approved credit date. **They are logged, not sent** (S2).
+- **Customer reminders, 15, 7 and 3 days before the event.** Each has the amount and the payment link (`/pay/<invoice>`), with one row per invoice and stage (`FinCustomerReminder`). They stop once the invoice is paid, and are not sent before an approved credit date. They go by WhatsApp through the existing `sendWhatsApp()`, but **this ships log-only** (S2): nothing is sent until the template is approved and switched on.
 - **Corporate credit (`FinCreditTerm`).** Finance enters the purchase order and credit date from an item's menu, and the MD approves it on Today. Until the credit date, nothing is chased or reminded.
 
 ### Bank matching (spec §7)
@@ -88,7 +89,11 @@ Six new tables in one block headed `// ---- finance-ops step 3 ----`:
 - `FinDailyClose`
 - `FinCreditTerm`
 
-No existing table or column changed, and no `@unique` was added to an existing table. There is one new `HrOpsSetting` key, `finops.chaseSince`.
+One nullable column on an existing table: `VendorBill.dueDate` (`@db.Date`, the IST calendar day the vendor must be paid). Existing bills stay null. No other existing table or column changed, and no `@unique` was added to an existing table.
+
+There are two new `HrOpsSetting` keys:
+- `finops.chaseSince`: the day chasing started.
+- `finops.reminderTemplate`: the WhatsApp template name. It is empty by default.
 
 Down: [migrations/step-3.down.sql](migrations/step-3.down.sql). Rehearsed down then up on a copy of the local test database.
 
@@ -100,22 +105,45 @@ Down: [migrations/step-3.down.sql](migrations/step-3.down.sql). Rehearsed down t
 - `src/lib/hr-ops/server/engine-runner.ts`: finance messages whose subject is no longer live are skipped.
 - `src/lib/hr-ops/server/tick.ts`: run the finance tick when `finance_ops` is on, even if every HR switch is off.
 - `src/config/navigation.ts`, `src/lib/nav/app-routes.ts` (generated): the two pages.
+- `src/lib/hr-ops/server/engine-runner.ts`: `outboundLive()` exported, so customer reminders use the same sandbox rule as the outbox.
+- `src/lib/customer-notify.ts`: `customerLogins()` exported, so reminders honour the same WhatsApp switch-off as every other customer message.
+- `src/actions/vendor-bill.actions.ts` and the Vendor Bills page (`/payouts/bills`): the due date. It is entered on a new bill and set or cleared on an existing one, which an approved bill keeps its approval through. It is shown and kept only while `finance_ops` is on.
 
 No step-2 lock behaviour changed.
 
 ## Decisions made (default picked)
 
 - **S1. A slip is a stored item, not a computed list.** Calls, asks, dates and the MD's decision need somewhere to live. An item resolved automatically comes back if the slip returns (a payment cancelled). An item Finance closed by hand does not.
-- **S2. Customer reminders are logged, not sent.** The HR-ops outbox only delivers to staff, and a business-started WhatsApp needs an approved template. Each reminder is stored with its exact text, so sending can start without changing the rules. Draft template for the owner to submit: *"Veloria Grand: a payment of {{1}} is due by {{2}} for your event on {{3}}. Pay here: {{4}}"*.
+- **S2. Customer reminders go by WhatsApp, log-only until switched on** (owner decided 22 Dec: template wording approved, channel WhatsApp; not yet submitted to WhatsApp).
+  - **When a reminder is sent.** A reminder is sent only if all of these hold when it is written:
+    - `finance_ops` is on;
+    - outbound is live: production, `HR_OPS_OUTBOUND_LIVE=1`, and the HR-ops `outbound` switch (the outbox's sandbox rule);
+    - a template name is saved in `HrOpsSetting` `finops.reminderTemplate` (empty by default).
+
+    Otherwise the reminder is `LOGGED` and never goes out later. Turning sending on does not release a backlog: only reminders written from then on are `QUEUED`.
+  - **At most once.** A worker claims the row (`QUEUED` to `SENDING`) with a conditional update before it sends. Four workers at once send one message (tested). A claimed row is never retried.
+  - **The result** is recorded as `SENT`, `FAILED` or `SKIPPED`, with the reason. A copy goes into the contact's WhatsApp history.
+  - **Re-checked just before sending.** The reminder is skipped, not sent, if:
+    - the invoice is no longer open, or nothing is owed;
+    - the booking is cancelled;
+    - the customer has no phone number;
+    - the customer switched WhatsApp payment messages off (Settings, Notifications, `payment_due`, the same check every other customer message uses);
+    - it is more than a day old.
+
+    It never asks for more than is still owed.
+  - **The template values are positional, in this order:** amount, due date, event date, link (`{{1}}` to `{{4}}`). A test pins the order.
 - **S3. Only the latest reminder stage reached is sent.** A booking made 5 days before gets the 7-day reminder at most, never three at once. A reminder goes from 10:00 on its day.
 - **S4. Reminder amount.** At 15 and 7 days it is whatever is still unpaid of the part payment (everything due by 15 days before). At 3 days it is the whole balance. Without instalments it uses the shared 30/50/20 terms (F11, owner confirmed 22 Dec).
 - **S5. "Less than 75% paid 15 days before" means the 15-day instalment is unpaid** (F11).
-- **S6. Bills have no due date in the CRM.** "Bill without order or proof" reaches the MD after 3 working days instead of "2 days before the bill is due".
-- **S7. Not built in step 3, because the data does not exist yet:**
-  - "Payment, owner payout or tax due within 3 days": payouts carry no due date (F9).
+- **S6. Vendor bills have a due date** (owner decided 22 Dec), on `VendorBill.dueDate`.
+  - **Bill without order or proof:** reaches the MD at 10:00, 2 days before the bill is due, or on the working day before that when it falls on a Sunday. It goes at once if that moment has passed. A bill with no due date keeps the 3-working-day rule.
+  - **Vendor bill due within 3 days:** a new item when what is still owed (less netted advances and anything already in a pending or approved run) is above zero. Finance sees it from 10:00, 3 days before. It reaches the MD at 10:00 the day before, through the 11:00 summary. It stays, marked late, until it is paid, put in a run or cancelled.
+  - **Days are calendar days:** stored as `@db.Date` and read as the YYYY-MM-DD day.
+- **S7. Not built in step 3:**
+  - "Owner payout or tax due within 3 days": owner payouts and tax carry no due date (F9). Vendor bills are covered (S6).
   - "Extras recorded but not billed" and "Event not closed 7 days after": these need event closing, built in step 4.
 - **S8. Matching certainty** is as described above. A bank line may sit from a day before to 3 days after the receipt. Two or more possible matches, or 2–3 days apart, become a suggestion.
-- **S9. Cash is deposited, not matched.** Finance records the deposit slip in the Daily close. The bank's cash-deposit line is then answered "Not a new customer payment: cash deposit".
+- **S9. Cash is deposited, not matched** (owner confirmed 22 Dec: the deposit slip in the Daily close is enough). Finance records the deposit slip in the Daily close. The bank's cash-deposit line is then answered "Not a new customer payment: cash deposit".
 - **S10. A receipt made today needs no explanation until the next working day** (the bank lags). Cash received today does.
 - **S11. Timing of the MD message for an unmatched receipt.** It goes at 18:30 the working day after the close it should have been explained in. This follows the screen's wording ("still unmatched tomorrow at 18:30 goes to the MD") rather than 19:00.
 - **S12. The MD's 11:00 summary is sent only when something needs the MD.**
@@ -126,17 +154,35 @@ No step-2 lock behaviour changed.
 - **S17. Pages refresh on load.** Finance: Today runs the tick before showing, and the Daily close matches before showing. Both are keyed, so running them again is harmless.
 - **S18. Duplicate bills compare vendor and amount only.** The CRM's bill number is generated by the system, and the vendor's own bill number is not stored. The same-reference check is ready for when it is.
 
-## For the owner to decide
+## Owner decisions
 
-1. **Customer reminders.** Approve the WhatsApp template (S2), and say whether reminders should be sent at all, and by WhatsApp or email.
-2. **Bills.** Should bills carry a due date (S6)? It would also let "payment due within 3 days" work.
-3. **Cash deposits.** Is "deposit slip in the Daily close" enough (S9), or should one bank deposit be matched to the cash receipts it covers?
-4. **Confirmed 22 Dec:** payment schedule 30/50/20; cash warning level ₹5L (used in step 4); when the MD is away nobody else approves, the run waits, and the MD is reminded every working day at 11:00 until it is decided (built).
+All confirmed on 22 Dec.
+
+1. **Customer reminders.** Template wording approved, channel WhatsApp (S2). Built, and still off. To switch on:
+   1. Submit the template to WhatsApp (below) and wait for approval.
+   2. Save its exact name in `HrOpsSetting` `finops.reminderTemplate`.
+   3. Production must have outbound live and `finance_ops` on.
+
+   Template to submit:
+   - Name: `vg_payment_due_reminder`
+   - Category: **Utility**
+   - Language: **English (en)**
+   - Body: `Veloria Grand: a payment of {{1}} is due by {{2}} for your event on {{3}}. Pay here: {{4}}`
+   - Sample values: `₹80,000`, `Fri, 5 Mar`, `Sat, 20 Mar`, `https://app.theveloriagrand.com/pay/abc123`
+2. **Bills carry a due date** (S6). Built.
+3. **Cash:** the deposit slip in the Daily close is enough (S9). No change.
+4. **Payment schedule** 30/50/20.
+5. **Cash warning level** ₹5L, used in step 4.
+6. **When the MD is away,** nobody else approves. The run waits, and the MD is reminded every working day at 11:00 until it is decided. Built.
 
 ## Known gaps
 
 - No bank or gateway feed: statements are imported by file. Razorpay settlements (paid out net of fees) are not matched to bank lines; Razorpay receipts count as matched to the gateway.
 - `FinReceiptMatch`, `FinReceiptExplanation` and `FinDailyClose` are append-only in the app (no edit or delete actions) but have no database trigger yet.
+- **Still off:** customer reminders send nothing until the template is approved, its name is saved, and production outbound is live.
+- **Owner payouts and tax** have no due date, so "owner payout or tax due within 3 days" is not built.
+- **Due dates on bills raised automatically from a quotation** start empty. Finance sets them on the Vendor Bills page.
+- **"Bill due soon" and runs.** The item counts money already in a run as handled. A payment taken out of a run before it is paid brings the item back on the next tick.
 - The cash limit is checked by the app only. Two cash receipts recorded at the same moment could pass together.
 - The existing bank import treats two identical lines in one file (same day, description, amount and reference) as one. This was already the case before step 3.
 - The bank balance for screen 3 is the running balance on the latest line (step 2's `latestBankBalance`). Lines from one file share a date and an insert time, so with several lines on the last day the pick among them is not guaranteed to be the last line of the file. Step 4 should read it per account, by file order.

@@ -10,6 +10,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { formatINR } from "@/lib/utils";
 import { BillsTable } from "./_components/bills-table";
 import { NewBillButton } from "./_components/new-bill-button";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 
 export const metadata = {
   title: "Vendor Bills",
@@ -20,12 +21,14 @@ export default async function VendorBillsPage() {
   const role = session?.user?.role ?? "";
   if (!hasPermission(role, "payouts:read")) redirect("/payouts");
 
-  const [bills, billable, vendorsResult] = await Promise.all([
+  const [bills, billable, vendorsResult, financeOps] = await Promise.all([
     listVendorBills(),
     getBillableBookingVendors(),
     // The Manual tab needs the vendor DIRECTORY. It previously reused the
     // billable lines, so with every agreed line billed the picker was empty.
     getVendors({ status: "ACTIVE", limit: 500 }),
+    // finance-ops step 3: bill due dates are shown only while Finance controls are on.
+    isHrOpsFlagOn("finance_ops"),
   ]);
 
   // getVendors returns { data: { data, total, ... } } — the rows are nested one
@@ -52,7 +55,7 @@ export default async function VendorBillsPage() {
         title="Vendor Bills"
         description="Accrue what vendors are owed and reconcile against payouts."
       >
-        <NewBillButton billable={billable} vendors={vendors} />
+        <NewBillButton billable={billable} vendors={vendors} showDueDate={financeOps} />
       </PageHeader>
 
       {/* Stat strip */}
@@ -80,7 +83,7 @@ export default async function VendorBillsPage() {
         />
       </div>
 
-      <BillsTable data={bills} />
+      <BillsTable data={bills} showDueDate={financeOps} />
     </div>
   );
 }

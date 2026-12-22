@@ -2733,6 +2733,9 @@ model VendorBill {
   // netted advance reduces what's still owed and can never be double-paid.
   nettedAdvanceAmount   Decimal   @default(0) @db.Decimal(12, 2)
   notes                 String?   @db.Text
+  // finance-ops step 3: the day the vendor must be paid (IST calendar day).
+  // Nullable, additive; existing bills stay null (no due date).
+  dueDate               DateTime? @db.Date
   createdById           String?
   approvedById          String?
   approvedAt            DateTime?
@@ -12470,10 +12473,20 @@ model FinCustomerReminder {
   link      String
   text      String
   channel   String   @default("WHATSAPP")
-  status    String   @default("LOGGED") // LOGGED | SENT | FAILED
+  // LOGGED  = written down only (sending was off when it was made; never sent later)
+  // QUEUED  = sending was on when it was made; waiting for the sender
+  // SENDING = claimed by one worker (at most once: never retried)
+  // SENT | FAILED | SKIPPED (re-check refused: paid, cancelled, no phone, opted out, too old)
+  status    String   @default("LOGGED")
+  template  String? // WhatsApp template name used, when queued
+  claimedAt DateTime?
+  sentAt    DateTime?
+  messageId String?
+  error     String? // why it failed or was skipped
   createdAt DateTime @default(now())
 
   @@unique([invoiceId, stage])
+  @@index([status])
 }
 
 /// A receipt (Payment) matched to a bank line or a gateway entry. One per

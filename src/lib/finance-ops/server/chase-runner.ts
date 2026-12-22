@@ -4,23 +4,26 @@
 //   1. match what is certain (receipts to bank lines / the gateway);
 //   2. work out everything that has slipped (chase.ts) and keep one
 //      FinChaseItem per slip, resolving those that are no longer true;
-//   3. log the customer reminders due (15, 7, 3 days before the event);
+//   3. write the customer reminders due (15, 7, 3 days before the event) and
+//      send the queued ones (reminders.ts: log-only unless sending is on);
 //   4. queue the messages: Finance's 10:00 list and 18:30 close reminder, the
 //      MD's one 11:00 summary, payment runs waiting for the MD (every working
 //      day until decided), and the MD's immediate messages.
 // Time is a parameter (`now`): tests pass simulated times, no fake timers.
 // Every message goes through the HR-ops outbox (keyed, sandboxed outside
-// production). Customer reminders are logged, never sent (STEP3.md S2).
+// production). Customer reminders go out only when reminders.ts says sending
+// is on (STEP3.md S2); otherwise they are logged.
 // ============================================================
 
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { istDayKey, isWorkingDay, type WorkCalendar } from "@/lib/hr-ops/calendar";
+import { istDayKey, isWorkingDay, shiftDayKey, type WorkCalendar } from "@/lib/hr-ops/calendar";
 import { enqueue, type Message } from "@/lib/hr-ops/server/engine-runner";
 import { ensureFinanceOpsGuards } from "@/lib/finance-ops/db-guards";
 import {
   at,
+  chaseBillDue,
   chaseBillProof,
   chaseCash,
   chaseClose,
@@ -30,6 +33,7 @@ import {
   chaseUnmatchedReceipt,
   customerReminder,
   dayLabel,
+  dbDay,
   duplicateBills,
   effectiveMdAt,
   FINANCE_DIGEST_AT,
@@ -41,6 +45,7 @@ import {
 import { rupees, runTitle } from "@/lib/finance-ops/checks";
 import { loadPaymentRows } from "./payments";
 import { autoMatchReceipts, loadOpenBankLines, loadReceipts } from "./close";
+import { remindersLiveTemplate, sendQueuedReminders } from "./reminders";
 import { chaseSince, financeCalendar, financeUserIds, loadEventDues, mdUserIds, salesHeadIds } from "./receivables";
 
 const APP_URL = () => (process.env.NEXT_PUBLIC_APP_URL || "https://app.theveloriagrand.com").replace(/\/$/, "");
@@ -52,6 +57,7 @@ export interface FinanceTickResult {
   financeItemsOpen: number;
   financeItemsResolved: number;
   financeReminders: number;
+  financeRemindersSent: number;
   financeMatched: number;
   financeMessages: number;
 }
@@ -94,8 +100,29 @@ export async function evaluateSlips(now: Date, cal: WorkCalendar): Promise<{ int
   const pending = await loadPaymentRows(prisma, { status: "PENDING", type: "VENDOR_PAYMENT", runId: null }, null);
   for (const p of pending) {
     if (p.check.proof.length === 0) continue;
-    const created = await prisma.payout.findUnique({ where: { id: p.id }, select: { createdAt: true } });
-    intents.push(chaseBillProof({ payoutId: p.id, amount: p.amount, createdAt: created?.createdAt ?? now, payee: p.payee, missing: p.check.proof[0] }, cal));
+    const created = await prisma.payout.findUnique({ where: { id: p.id }, select: { createdAt: true, bill: { select: { dueDate: true } } } });
+    const dueDay = created?.bill?.dueDate ? dbDay(created.bill.dueDate) : null;
+    intents.push(chaseBillProof({ payoutId: p.id, amount: p.amount, createdAt: created?.createdAt ?? now, payee: p.payee, missing: p.check.proof[0], dueDay }, cal));
+  }
+
+  // Vendor bills due within 3 days and not yet in a payment run (spec §5).
+  const dueBills = await prisma.vendorBill.findMany({
+    where: { status: { in: ["DRAFT", "APPROVED"] }, dueDate: { not: null, lte: new Date(`${shiftDayKey(istDayKey(now), 3)}T00:00:00Z`) } },
+    select: {
+      id: true, billNumber: true, vendorId: true, amount: true, nettedAdvanceAmount: true, dueDate: true, status: true, createdAt: true,
+      payouts: { select: { amount: true, status: true, runId: true } },
+    },
+  });
+  if (dueBills.length) {
+    const vendors = await prisma.vendor.findMany({ where: { id: { in: [...new Set(dueBills.map((b) => b.vendorId))] } }, select: { id: true, name: true } });
+    const vName = new Map(vendors.map((v) => [v.id, v.name]));
+    for (const b of dueBills) {
+      const paid = b.payouts.filter((x) => x.status === "PAID").reduce((t, x) => t + Number(x.amount), 0);
+      const inRun = b.payouts.filter((x) => x.runId && (x.status === "PENDING" || x.status === "APPROVED")).reduce((t, x) => t + Number(x.amount), 0);
+      const owed = Number(b.amount) - paid - Number(b.nettedAdvanceAmount) - inRun;
+      const i = chaseBillDue({ billId: b.id, billNumber: b.billNumber, owed, dueDay: dbDay(b.dueDate!), payee: vName.get(b.vendorId) ?? "Vendor", draft: b.status === "DRAFT", createdAt: b.createdAt }, now, cal);
+      if (i) intents.push(i);
+    }
   }
 
   // Possible duplicate bills (spec §7).
@@ -156,7 +183,11 @@ const itemMsg = (row: { id: string }, m: Omit<Message, "userId" | "entityType" |
   ...m,
 });
 
-export async function runFinanceOpsTick(now: Date = new Date()): Promise<FinanceTickResult> {
+export async function runFinanceOpsTick(
+  now: Date = new Date(),
+  /** Tests only: force the reminder template for this run (null = log-only). */
+  opts: { liveTemplate?: string | null } = {},
+): Promise<FinanceTickResult> {
   await ensureFinanceOpsGuards(prisma);
   const cal = await financeCalendar(now);
   const { matched } = await autoMatchReceipts(now);
@@ -168,20 +199,26 @@ export async function runFinanceOpsTick(now: Date = new Date()): Promise<Finance
   const paidInvoices = new Set(moneyItems.map((m) => m.entityId).filter((id) => !openInvoiceIds.has(id)));
   const { resolved } = await persist(intents, now, paidInvoices);
 
-  // Customer reminders (15/7/3 days before). Logged, not sent: no approved template yet.
+  // Customer reminders (15/7/3 days before). QUEUED only if sending is on right
+  // now; a reminder written while it was off stays LOGGED and never goes out.
+  const liveTemplate = opts.liveTemplate !== undefined ? opts.liveTemplate : await remindersLiveTemplate();
   let reminders = 0;
   for (const e of events) {
     const r = customerReminder(e, now, APP_URL());
     if (!r) continue;
     const made = await prisma.finCustomerReminder.createMany({
-      data: [{ invoiceId: r.invoiceId, stage: r.stage, eventDay: r.eventDay, amount: new Prisma.Decimal(r.amount.toFixed(2)), dueDay: r.dueDay, link: r.link, text: r.text, createdAt: now }],
+      data: [{
+        invoiceId: r.invoiceId, stage: r.stage, eventDay: r.eventDay, amount: new Prisma.Decimal(r.amount.toFixed(2)), dueDay: r.dueDay, link: r.link, text: r.text,
+        status: liveTemplate ? "QUEUED" : "LOGGED", template: liveTemplate, createdAt: now,
+      }],
       skipDuplicates: true,
     });
     if (made.count) {
       reminders++;
-      console.info(`[FINANCE_OPS_SANDBOX] customer reminder (${r.stage} days) for invoice ${r.invoiceId}: logged, not sent`);
+      if (!liveTemplate) console.info(`[FINANCE_OPS_SANDBOX] customer reminder (${r.stage} days) for invoice ${r.invoiceId}: logged, not sent`);
     }
   }
+  const { sent: remindersSent } = await sendQueuedReminders(now, liveTemplate);
 
   // ---- Messages ----
   const today = istDayKey(now);
@@ -254,5 +291,5 @@ export async function runFinanceOpsTick(now: Date = new Date()): Promise<Finance
 
   const queued = messages.length ? (await enqueue(messages, now)).length : 0;
   const stillOpen = await prisma.finChaseItem.count({ where: { status: "OPEN" } });
-  return { financeItemsOpen: stillOpen, financeItemsResolved: resolved, financeReminders: reminders, financeMatched: matched, financeMessages: queued };
+  return { financeItemsOpen: stillOpen, financeItemsResolved: resolved, financeReminders: reminders, financeRemindersSent: remindersSent, financeMatched: matched, financeMessages: queued };
 }

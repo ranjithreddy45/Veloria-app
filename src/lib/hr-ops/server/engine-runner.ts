@@ -77,7 +77,7 @@ const PRIORITY_RANK: Record<string, number> = { CRITICAL: 0, HIGH: 1, NORMAL: 2,
 const STATE_KINDS = new Set(["REMINDER", "OVERDUE", "EXPLANATION", "ESCALATION", "LEAVE_REASSIGN"]);
 
 /** Outbound email is live only in production, with the server switch set AND the HR-ops "outbound" flag on (spec 0.3). */
-async function outboundLive(): Promise<boolean> {
+export async function outboundLive(): Promise<boolean> {
   return process.env.NODE_ENV === "production" && process.env.HR_OPS_OUTBOUND_LIVE === "1" && (await isHrOpsFlagOn("outbound"));
 }
 

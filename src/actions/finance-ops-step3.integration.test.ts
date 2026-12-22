@@ -11,6 +11,15 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: () => {} }));
 // Belt and braces: no customer notification from recordPayment in tests.
 vi.mock("@/lib/payments/apply-capture", async (orig) => ({ ...(await orig<object>()), notifyCustomerOfPayment: async () => {} }));
+// WhatsApp never leaves the test: every send is recorded here instead.
+const whatsappSends = vi.hoisted(() => [] as { to: string; template?: string; params?: Record<string, string>; language?: string }[]);
+vi.mock("@/lib/integrations/whatsapp", async (orig) => ({
+  ...(await orig<object>()),
+  sendWhatsApp: async (p: { to: string; template?: string; params?: Record<string, string>; language?: string }) => {
+    whatsappSends.push(p);
+    return { success: true, messageId: `wamid.test.${whatsappSends.length}` };
+  },
+}));
 
 import { prisma } from "@/lib/prisma";
 import { installFinanceOpsGuards, isFinGuardError } from "@/lib/finance-ops/db-guards";
@@ -22,6 +31,8 @@ import { istDayKey, shiftDayKey, weekdayOf } from "@/lib/hr-ops/calendar";
 import { SINCE_KEY } from "@/lib/finance-ops/server/receivables";
 import { askAboutItem, closeDay, explainReceipt, giveDate, importStatement, recordCall } from "./finance-ops-daily.actions";
 import { recordPayment } from "./payment.actions";
+import { createVendorBill, setVendorBillDueDate } from "./vendor-bill.actions";
+import { REMINDER_TEMPLATE_KEY, remindersLiveTemplate, sendQueuedReminders } from "@/lib/finance-ops/server/reminders";
 
 const dbName = (() => {
   try {
@@ -37,7 +48,7 @@ const T = 120_000;
 const ist = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00+05:30`);
 const today = istDayKey(new Date());
 
-const ids = { md: "", fin: "", sales: "", contact: "", venue: "", bank: "", gl: "" };
+const ids = { md: "", fin: "", sales: "", contact: "", phoneContact: "", venue: "", bank: "", gl: "", vendor: "" };
 const as = (id: string, role = "STAFF") => {
   session.user = { id, role, name: `user-${id.slice(-4)}` };
 };
@@ -50,14 +61,14 @@ function nextWeekday(from: string, dow: number): string {
 }
 
 let seq = 0;
-async function eventInvoice(eventDay: string, total = 100000) {
+async function eventInvoice(eventDay: string, total = 100000, contactId = ids.contact) {
   seq += 1;
   const bk = await prisma.booking.create({
-    data: { bookingNumber: `BK-F3-${U}-${seq}`, eventName: "Synthetic party", eventType: "WEDDING", date: new Date(`${eventDay}T00:00:00Z`), timeSlot: "EVENING", guestCount: 100, totalAmount: total, venueId: ids.venue, contactId: ids.contact, createdById: ids.fin },
+    data: { bookingNumber: `BK-F3-${U}-${seq}`, eventName: "Synthetic party", eventType: "WEDDING", date: new Date(`${eventDay}T00:00:00Z`), timeSlot: "EVENING", guestCount: 100, totalAmount: total, venueId: ids.venue, contactId, createdById: ids.fin },
   });
   return prisma.invoice.create({
     data: {
-      invoiceNumber: `INV-F3-${U}-${seq}`, status: "SENT", dueDate: new Date(`${eventDay}T00:00:00Z`), subtotal: total, totalAmount: total, balanceDue: total, contactId: ids.contact, createdById: ids.sales, bookingId: bk.id,
+      invoiceNumber: `INV-F3-${U}-${seq}`, status: "SENT", dueDate: new Date(`${eventDay}T00:00:00Z`), subtotal: total, totalAmount: total, balanceDue: total, contactId, createdById: ids.sales, bookingId: bk.id,
       installments: {
         create: [
           { label: "Booking advance", amount: total * 0.3, dueDate: new Date(`${shiftDayKey(eventDay, -40)}T06:30:00Z`), order: 0 },
@@ -86,6 +97,8 @@ beforeAll(async () => {
   Object.assign(ids, { md: md.id, fin: fin.id, sales: sales.id });
   await prisma.hrOpsRoleGrant.createMany({ data: [{ userId: md.id, role: "CEO" }, { userId: fin.id, role: "FINANCE" }] });
   ids.contact = (await prisma.contact.create({ data: { firstName: "Synthetic", lastName: `Host ${U}` } })).id;
+  ids.phoneContact = (await prisma.contact.create({ data: { firstName: "Synthetic", lastName: `Phone ${U}`, phone: `+9198${String(U).slice(-8)}` } })).id;
+  ids.vendor = (await prisma.vendor.create({ data: { name: `Synthetic Florist ${U}`, category: "DECORATION", phone: `92222${String(U).slice(-5)}` } })).id;
   ids.venue = (await prisma.venue.create({ data: { name: `Synthetic Hall F3 ${U}`, capacity: 300, pricePerSlot: 100000 } })).id;
   ids.gl = (await prisma.finAccount.create({ data: { code: `T3-${U}`, name: "Synthetic bank GL", type: "ASSET" } })).id;
   ids.bank = (await prisma.finBankAccount.create({ data: { name: `Synthetic bank ${U}`, glAccountId: ids.gl } })).id;
@@ -341,6 +354,167 @@ describe("finance-ops: test 8, unexplained receipts block the Daily close, and a
       } finally {
         await prisma.hrOpsFlag.update({ where: { key: "finance_ops" }, data: { enabled: true } });
       }
+    },
+    T,
+  );
+});
+
+describe("finance-ops: customer reminders over WhatsApp (owner decision, 22 Dec)", () => {
+  const TEMPLATE = "vg_payment_due_reminder";
+  const sendsFor = (invoiceId: string) => whatsappSends.filter((c) => c.params?.link?.endsWith(`/pay/${invoiceId}`));
+  const rows = (invoiceId: string) => prisma.finCustomerReminder.findMany({ where: { invoiceId }, orderBy: { stage: "desc" } });
+
+  it(
+    "ships log-only: no template saved, and outside production nothing is sent even with one saved",
+    async () => {
+      await prisma.hrOpsSetting.deleteMany({ where: { key: REMINDER_TEMPLATE_KEY } });
+      expect(await remindersLiveTemplate()).toBeNull();
+      await prisma.hrOpsSetting.create({ data: { key: REMINDER_TEMPLATE_KEY, value: TEMPLATE } });
+      try {
+        expect(await remindersLiveTemplate()).toBeNull(); // not production: the HR-ops sandbox rule
+        const E = nextWeekday(shiftDayKey(today, 140), 6);
+        const inv = await eventInvoice(E, 100000, ids.phoneContact);
+        await tick(ist(shiftDayKey(E, -15), "10:30"));
+        expect((await rows(inv.id)).map((r) => r.status)).toEqual(["LOGGED"]);
+        expect(sendsFor(inv.id)).toHaveLength(0);
+      } finally {
+        await prisma.hrOpsSetting.deleteMany({ where: { key: REMINDER_TEMPLATE_KEY } });
+      }
+    },
+    T,
+  );
+
+  it(
+    "when sending is on: each reminder goes once, with the values in template order; ones logged earlier never go",
+    async () => {
+      const E = nextWeekday(shiftDayKey(today, 150), 6);
+      const inv = await eventInvoice(E, 100000, ids.phoneContact);
+      // 15 days before, sending off: logged only.
+      await runFinanceOpsTick(ist(shiftDayKey(E, -15), "10:30"), { liveTemplate: null });
+      // Sending switched on the next day: the 15-day reminder must not go out now.
+      await runFinanceOpsTick(ist(shiftDayKey(E, -14), "10:30"), { liveTemplate: TEMPLATE });
+      expect(sendsFor(inv.id)).toHaveLength(0);
+      expect((await rows(inv.id)).map((r) => [r.stage, r.status])).toEqual([[15, "LOGGED"]]);
+
+      // 7 days before, sending on: queued and sent in the same tick, once.
+      await runFinanceOpsTick(ist(shiftDayKey(E, -7), "10:30"), { liveTemplate: TEMPLATE });
+      await runFinanceOpsTick(ist(shiftDayKey(E, -7), "10:35"), { liveTemplate: TEMPLATE });
+      const sent = sendsFor(inv.id);
+      expect(sent).toHaveLength(1);
+      expect(sent[0].template).toBe(TEMPLATE);
+      expect(sent[0].language).toBe("en");
+      expect(Object.keys(sent[0].params!)).toEqual(["amount", "dueDate", "eventDate", "link"]);
+      expect(Object.values(sent[0].params!)[0]).toBe("₹80,000");
+      const r7 = (await rows(inv.id)).find((r) => r.stage === 7)!;
+      expect(r7).toMatchObject({ status: "SENT", template: TEMPLATE });
+      expect(r7.sentAt).not.toBeNull();
+      expect(await prisma.whatsAppMessage.count({ where: { contactId: ids.phoneContact, templateName: TEMPLATE, status: "SENT" } })).toBeGreaterThanOrEqual(1);
+    },
+    T,
+  );
+
+  it(
+    "four workers at once send it once",
+    async () => {
+      const E = nextWeekday(shiftDayKey(today, 160), 6);
+      const inv = await eventInvoice(E, 100000, ids.phoneContact);
+      const now = new Date();
+      await prisma.finCustomerReminder.create({ data: { invoiceId: inv.id, stage: 15, eventDay: E, amount: 80000, dueDay: shiftDayKey(E, -15), link: `https://app.example.test/pay/${inv.id}`, text: "x", status: "QUEUED", template: TEMPLATE, createdAt: now } });
+      await Promise.all([1, 2, 3, 4].map(() => sendQueuedReminders(now, TEMPLATE)));
+      expect(sendsFor(inv.id)).toHaveLength(1);
+      expect((await rows(inv.id))[0].status).toBe("SENT");
+    },
+    T,
+  );
+
+  it(
+    "re-checks just before sending: paid, cancelled, opted out, too old, or sending switched off are skipped",
+    async () => {
+      const now = new Date();
+      const queue = async (inv: { id: string }, createdAt = now) =>
+        prisma.finCustomerReminder.create({ data: { invoiceId: inv.id, stage: 7, eventDay: today, amount: 50000, link: `https://app.example.test/pay/${inv.id}`, text: "x", status: "QUEUED", template: TEMPLATE, createdAt } });
+      const paid = await eventInvoice(shiftDayKey(today, 170), 100000, ids.phoneContact);
+      await prisma.invoice.update({ where: { id: paid.id }, data: { balanceDue: 0, paidAmount: 100000, status: "PAID" } });
+      const cancelled = await eventInvoice(shiftDayKey(today, 171), 100000, ids.phoneContact);
+      await prisma.booking.update({ where: { id: cancelled.bookingId! }, data: { status: "CANCELLED" } });
+      const old = await eventInvoice(shiftDayKey(today, 172), 100000, ids.phoneContact);
+      const optContact = await prisma.contact.create({ data: { firstName: "Synthetic", lastName: `Opted ${U}`, phone: `+9197${String(U).slice(-8)}` } });
+      const optUser = await prisma.user.create({ data: { email: `finops3-cust-${U}@test.local`, name: "Synthetic customer", role: "CLIENT", notificationPreferences: [{ key: "payment_due", emailEnabled: true, smsEnabled: false, whatsappEnabled: false }] } });
+      await prisma.customerLink.create({ data: { contactId: optContact.id, userId: optUser.id, method: "STAFF" } });
+      const opted = await eventInvoice(shiftDayKey(today, 173), 100000, optContact.id);
+      const off = await eventInvoice(shiftDayKey(today, 174), 100000, ids.phoneContact);
+      await Promise.all([queue(paid), queue(cancelled), queue(old, new Date(now.getTime() - 2 * 86_400_000)), queue(opted)]);
+      await sendQueuedReminders(now, TEMPLATE);
+      await queue(off);
+      await sendQueuedReminders(now, null);
+      const why = async (inv: { id: string }) => (await rows(inv.id))[0];
+      expect(await why(paid)).toMatchObject({ status: "SKIPPED", error: "Invoice is not open" });
+      expect(await why(cancelled)).toMatchObject({ status: "SKIPPED", error: "Booking cancelled" });
+      expect(await why(old)).toMatchObject({ status: "SKIPPED", error: "Too old to send" });
+      expect(await why(opted)).toMatchObject({ status: "SKIPPED", error: "Customer switched WhatsApp off" });
+      expect(await why(off)).toMatchObject({ status: "SKIPPED", error: "Sending was switched off" });
+      for (const inv of [paid, cancelled, old, opted, off]) expect(sendsFor(inv.id)).toHaveLength(0);
+    },
+    T,
+  );
+});
+
+describe("finance-ops: vendor bill due dates (owner decision, 22 Dec)", () => {
+  it(
+    "Finance enters a due date on a new bill and sets one on an existing bill; off switch and bad dates refused",
+    async () => {
+      as(ids.fin, "FINANCE");
+      const D = shiftDayKey(today, 30);
+      const made = await createVendorBill({ vendorId: ids.vendor, amount: 12345, dueDate: D, description: "Synthetic flowers" });
+      expect(made.success).toBe(true);
+      const id = made.success ? made.data.id : "";
+      expect((await prisma.vendorBill.findUniqueOrThrow({ where: { id } })).dueDate?.toISOString().slice(0, 10)).toBe(D);
+      expect(await setVendorBillDueDate(id, "2027-02-30")).toMatchObject({ success: false, error: expect.stringMatching(/not a valid date/) });
+      expect(await setVendorBillDueDate(id, shiftDayKey(D, 2))).toEqual({ success: true, data: { dueDate: shiftDayKey(D, 2) } });
+      expect(await setVendorBillDueDate(id, null)).toEqual({ success: true, data: { dueDate: null } });
+      await prisma.hrOpsFlag.update({ where: { key: "finance_ops" }, data: { enabled: false } });
+      try {
+        expect(await setVendorBillDueDate(id, D)).toEqual({ success: false, error: "Finance controls are switched off." });
+        const plain = await createVendorBill({ vendorId: ids.vendor, amount: 777, dueDate: D });
+        expect(plain.success && (await prisma.vendorBill.findUniqueOrThrow({ where: { id: plain.data.id } })).dueDate).toBeNull();
+      } finally {
+        await prisma.hrOpsFlag.update({ where: { key: "finance_ops" }, data: { enabled: true } });
+      }
+    },
+    T,
+  );
+
+  it(
+    "a bill due within 3 days goes on Finance's list, reaches the MD a day before, and leaves when the date is cleared",
+    async () => {
+      const D = nextWeekday(shiftDayKey(today, 200), 5); // a Friday
+      const bill = await prisma.vendorBill.create({ data: { billNumber: `VB-F3D-${U}`, vendorId: ids.vendor, amount: 40000, status: "APPROVED", createdById: ids.fin, dueDate: new Date(`${D}T00:00:00Z`), createdAt: ist(shiftDayKey(D, -20), "12:00") } });
+      const item = () => prisma.finChaseItem.findUnique({ where: { key: `BILL_DUE_SOON|${bill.id}|${D}` } });
+      await runFinanceOpsTick(ist(shiftDayKey(D, -4), "10:30"), { liveTemplate: null });
+      expect(await item()).toBeNull();
+      await runFinanceOpsTick(ist(shiftDayKey(D, -3), "10:30"), { liveTemplate: null });
+      const i = (await item())!;
+      expect(i).toMatchObject({ status: "OPEN", rule: "BILL_DUE_SOON", link: "/finance/payment-runs" });
+      expect(Number(i.amount)).toBe(40000);
+      expect(i.mdAt).toEqual(ist(shiftDayKey(D, -1), "10:00"));
+      as(ids.fin, "FINANCE");
+      expect((await setVendorBillDueDate(bill.id, null)).success).toBe(true);
+      await runFinanceOpsTick(ist(shiftDayKey(D, -3), "11:30"), { liveTemplate: null });
+      expect(await item()).toMatchObject({ status: "RESOLVED", resolvedHow: "Cleared" });
+    },
+    T,
+  );
+
+  it(
+    "a payment without proof reaches the MD 2 days before its bill is due",
+    async () => {
+      const D = nextWeekday(shiftDayKey(today, 210), 5); // a Friday: 2 days before is a Wednesday
+      const bill = await prisma.vendorBill.create({ data: { billNumber: `VB-F3P-${U}`, vendorId: ids.vendor, amount: 25000, status: "APPROVED", createdById: ids.fin, dueDate: new Date(`${D}T00:00:00Z`) } });
+      const payout = await prisma.payout.create({ data: { type: "VENDOR_PAYMENT", amount: 25000, vendorId: ids.vendor, billId: bill.id, createdById: ids.fin, description: "Synthetic payment, no proof" } });
+      await runFinanceOpsTick(new Date(), { liveTemplate: null });
+      const i = await prisma.finChaseItem.findUniqueOrThrow({ where: { key: `BILL_NO_PROOF|${payout.id}|open` } });
+      expect(i.mdAt).toEqual(ist(shiftDayKey(D, -2), "10:00"));
+      expect(i.detail).toMatch(/Bill due/);
     },
     T,
   );

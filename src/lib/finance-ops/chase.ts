@@ -42,6 +42,7 @@ export type ChaseRule =
   | "CASH_NOT_DEPOSITED"
   | "CLOSE_MISSING"
   | "BILL_NO_PROOF"
+  | "BILL_DUE_SOON"
   | "DUPLICATE_BILL";
 
 /** What Finance's one main button does for each rule. */
@@ -55,6 +56,7 @@ export const RULE_DO: Record<ChaseRule, { label: string; kind: "CALL" | "CLOSE" 
   CASH_NOT_DEPOSITED: { label: "Explain in daily close", kind: "CLOSE" },
   CLOSE_MISSING: { label: "Open daily close", kind: "CLOSE" },
   BILL_NO_PROOF: { label: "Ask", kind: "ASK" },
+  BILL_DUE_SOON: { label: "Add to a run", kind: "CLOSE" },
   DUPLICATE_BILL: { label: "Not a duplicate", kind: "RESOLVE" },
 };
 
@@ -97,6 +99,16 @@ export function workingDayAfter(cal: WorkCalendar, dayKey: string): string {
 export function workingDayOnOrAfter(cal: WorkCalendar, dayKey: string): string {
   return isWorkingDay(cal, dayKey) ? dayKey : workingDayAfter(cal, dayKey);
 }
+
+/** The working day on or before `dayKey`. */
+export function workingDayOnOrBefore(cal: WorkCalendar, dayKey: string): string {
+  let d = dayKey;
+  for (let i = 0; i < 400 && !isWorkingDay(cal, d); i++) d = shiftDayKey(d, -1);
+  return d;
+}
+
+/** A @db.Date column (stored as UTC midnight) as its YYYY-MM-DD calendar day. */
+export const dbDay = (d: Date) => d.toISOString().slice(0, 10);
 
 /** "HH:MM" on that day (IST). */
 export const at = (dayKey: string, hhmm: string) => istTime(dayKey, hhmm);
@@ -253,8 +265,64 @@ export function customerReminder(e: EventDueFacts, now: Date, appUrl: string): C
   }
   if (dueDay < today) dueDay = today;
   const link = `${appUrl.replace(/\/$/, "")}/pay/${encodeURIComponent(e.invoiceId)}`;
-  const text = `Veloria Grand: a payment of ${rupees(amount)} is due by ${dayLabel(dueDay)} for your event on ${dayLabel(e.eventDay)}. Pay here: ${link}`;
+  const text = reminderText(reminderTemplateParams({ amount, dueDay, eventDay: e.eventDay, link }));
   return { invoiceId: e.invoiceId, stage, eventDay: e.eventDay, amount, dueDay, link, text };
+}
+
+/**
+ * The approved WhatsApp template body (owner, 22 Dec). The values are
+ * positional: sendWhatsApp turns Object.values(params) into {{1}}..{{4}}, so
+ * the order of the keys below IS the order in the template. Do not reorder.
+ */
+export const REMINDER_TEMPLATE_BODY = "Veloria Grand: a payment of {{1}} is due by {{2}} for your event on {{3}}. Pay here: {{4}}";
+
+export interface ReminderTemplateParams {
+  amount: string; // {{1}}
+  dueDate: string; // {{2}}
+  eventDate: string; // {{3}}
+  link: string; // {{4}}
+}
+
+export function reminderTemplateParams(r: { amount: number; dueDay: string | null; eventDay: string; link: string }): ReminderTemplateParams {
+  return {
+    amount: rupees(r.amount),
+    dueDate: dayLabel(r.dueDay ?? r.eventDay),
+    eventDate: dayLabel(r.eventDay),
+    link: r.link,
+  };
+}
+
+/** The body as the customer reads it: the template with its values filled in by position. */
+export function reminderText(p: ReminderTemplateParams): string {
+  const values = Object.values(p);
+  return REMINDER_TEMPLATE_BODY.replace(/\{\{(\d)\}\}/g, (_, n: string) => values[Number(n) - 1] ?? "");
+}
+
+/** Oldest a queued reminder may be when it is sent; older ones are skipped, never sent late. */
+export const REMINDER_MAX_AGE_MS = 24 * 3_600_000;
+
+/**
+ * Re-checked just before a reminder goes out. Null = send it; otherwise the
+ * reason it is skipped (stored on the row).
+ */
+export function reminderSendRefusal(x: {
+  createdAt: Date;
+  now: Date;
+  invoiceStatus: string | null;
+  balance: number;
+  bookingStatus: string | null;
+  contactLive: boolean;
+  phone: string | null;
+  optedOut: boolean;
+}): string | null {
+  if (x.now.getTime() - x.createdAt.getTime() > REMINDER_MAX_AGE_MS) return "Too old to send";
+  if (!x.invoiceStatus || !["SENT", "PARTIALLY_PAID", "OVERDUE"].includes(x.invoiceStatus)) return "Invoice is not open";
+  if (!(x.balance > TOL)) return "Paid";
+  if (x.bookingStatus === "CANCELLED") return "Booking cancelled";
+  if (!x.contactLive) return "No customer";
+  if ((x.phone ?? "").replace(/\D/g, "").length < 8) return "No phone number";
+  if (x.optedOut) return "Customer switched WhatsApp off";
+  return null;
 }
 
 // ------------------------------------------------------------
@@ -324,15 +392,41 @@ export function chaseClose(closedDays: ReadonlySet<string>, now: Date, cal: Work
 
 /**
  * A vendor payment without its order, bill or proof: ask the person
- * responsible. Bills carry no due date in the CRM, so the MD sees it after 3
- * working days (STEP3.md, decision S6).
+ * responsible. The MD sees it 2 days before the bill is due (spec §5); a bill
+ * with no due date reaches the MD after 3 working days.
  */
-export function chaseBillProof(p: { payoutId: string; amount: number; createdAt: Date; payee: string; missing: string }, cal: WorkCalendar = FINANCE_CALENDAR): ChaseIntent {
+export function chaseBillProof(
+  p: { payoutId: string; amount: number; createdAt: Date; payee: string; missing: string; dueDay?: string | null },
+  cal: WorkCalendar = FINANCE_CALENDAR,
+): ChaseIntent {
   const slip = nextWorkingMoment(cal, p.createdAt);
+  const mdAt = p.dueDay ? later(p.createdAt, at(workingDayOnOrBefore(cal, shiftDayKey(p.dueDay, -2)), cal.workStart)) : addWorkingDays(cal, slip, 3);
   return {
     key: key("BILL_NO_PROOF", p.payoutId, "open"), rule: "BILL_NO_PROOF", entityType: "Payout", entityId: p.payoutId, occurrence: "open",
-    title: "Bill without proof", detail: `${p.payee}: ${p.missing}`, amount: p.amount, eventDay: null, link: "/finance/payment-runs",
-    from: p.createdAt, dueAt: endOfWorkingDay(cal, slip), mdAt: addWorkingDays(cal, slip, 3),
+    title: "Bill without proof", detail: `${p.payee}: ${p.missing}${p.dueDay ? `. Bill due ${dayLabel(p.dueDay)}` : ""}`, amount: p.amount, eventDay: null, link: "/finance/payment-runs",
+    from: p.createdAt, dueAt: endOfWorkingDay(cal, slip), mdAt,
+  };
+}
+
+/**
+ * A vendor bill due within 3 days that is not yet in a payment run (spec §5:
+ * "put it in the next run"; the MD one day before it is due). Null when it is
+ * further off. A late bill stays on the list until it is paid or in a run.
+ */
+export function chaseBillDue(
+  b: { billId: string; billNumber: string; owed: number; dueDay: string; payee: string; draft: boolean; createdAt: Date },
+  now: Date,
+  cal: WorkCalendar = FINANCE_CALENDAR,
+): ChaseIntent | null {
+  if (!(b.owed > TOL)) return null;
+  if (daysBetween(istDayKey(now), b.dueDay) > 3) return null;
+  const from = later(b.createdAt, at(workingDayOnOrBefore(cal, shiftDayKey(b.dueDay, -3)), cal.workStart));
+  const late = b.dueDay < istDayKey(now);
+  return {
+    key: key("BILL_DUE_SOON", b.billId, b.dueDay), rule: "BILL_DUE_SOON", entityType: "VendorBill", entityId: b.billId, occurrence: b.dueDay,
+    title: late ? `Vendor payment late since ${dayLabel(b.dueDay)}` : `Vendor payment due ${dayLabel(b.dueDay)}`,
+    detail: `${b.payee}: ${b.billNumber}${b.draft ? ". The bill is not approved yet" : ""}`, amount: b.owed, eventDay: null, link: "/finance/payment-runs",
+    from, dueAt: endOfWorkingDay(cal, from), mdAt: later(from, at(workingDayOnOrBefore(cal, shiftDayKey(b.dueDay, -1)), cal.workStart)),
   };
 }
 
