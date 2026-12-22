@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   actNowOrder,
+  inCustomerWindow,
+  isRealDay,
   chaseBillDue,
   chaseBillProof,
   REMINDER_TEMPLATE_BODY,
@@ -245,5 +247,33 @@ describe("vendor bill due dates (owner, 22 Dec)", () => {
   });
   it("nothing when it is paid or already in a run (nothing owed outside a run)", () => {
     expect(chaseBillDue({ ...bill, owed: 0 }, ist("2027-03-10 12:00"))).toBeNull();
+  });
+});
+
+describe("review fixes: reminders only in the day, real dates only", () => {
+  const url = "https://app.example.test";
+  it("never at night, on any day: only 10:00 to 19:00 IST", () => {
+    // a day inside the 7-day stage, not the mark itself
+    expect(customerReminder(event(), ist("2027-03-14 02:05"), url)).toBeNull();
+    expect(customerReminder(event(), ist("2027-03-14 23:35"), url)).toBeNull();
+    expect(customerReminder(event(), ist("2027-03-14 09:59"), url)).toBeNull();
+    expect(customerReminder(event(), ist("2027-03-14 10:00"), url)?.stage).toBe(7); // a Sunday: any day
+    expect(customerReminder(event(), ist("2027-03-14 18:59"), url)?.stage).toBe(7);
+    expect(customerReminder(event(), ist("2027-03-14 19:00"), url)).toBeNull();
+    expect(inCustomerWindow(ist("2027-03-14 12:00"))).toBe(true);
+    expect(inCustomerWindow(ist("2027-03-14 19:30"))).toBe(false);
+  });
+  it("says when the event reached the stage (10:00 on the stage day, or when the invoice was raised)", () => {
+    expect(customerReminder(event(), ist("2027-03-14 12:00"), url)?.reachedAt).toEqual(ist("2027-03-13 10:00"));
+    const late = event({ createdAt: ist("2027-03-14 11:00") });
+    expect(customerReminder(late, ist("2027-03-14 12:00"), url)?.reachedAt).toEqual(ist("2027-03-14 11:00"));
+  });
+  it("refuses days that do not exist", () => {
+    expect(isRealDay("2027-02-28")).toBe(true);
+    expect(isRealDay("2028-02-29")).toBe(true);
+    expect(isRealDay("2027-02-29")).toBe(false);
+    expect(isRealDay("2027-02-31")).toBe(false);
+    expect(isRealDay("2027-13-01")).toBe(false);
+    expect(dateRefusal({ dateSetCount: 0 }, "2027-02-31", "2027-02-01")).toBe("Pick a date.");
   });
 });

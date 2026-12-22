@@ -34,7 +34,8 @@ export async function loadReceipts(since: string, db: Db = prisma): Promise<Rece
       id: true, amount: true, method: true, paidAt: true, createdAt: true, transactionId: true, receiptNumber: true, notes: true,
       invoice: { select: { id: true, invoiceNumber: true, createdById: true, booking: { select: { eventName: true, venue: { select: { name: true } } } }, salesQuotationId: true } },
     },
-    take: 3000,
+    // No cap: every receipt since chasing began is looked at (a cap silently dropped the rest).
+    orderBy: { createdAt: "asc" },
   });
   const quoteIds = [...new Set(pays.map((p) => p.invoice.salesQuotationId).filter((x): x is string => !!x))];
   const quotes = quoteIds.length ? await db.salesQuotation.findMany({ where: { id: { in: quoteIds } }, select: { id: true, occasion: true, customVenueName: true, venue: { select: { name: true } }, lead: { select: { assignedToId: true } } } }) : [];
@@ -66,10 +67,18 @@ export interface BankLineRow extends BankLineFact {
   status: string;
 }
 
-/** Money in the bank (credits) not yet matched or set aside. */
-export async function loadOpenBankLines(db: Db = prisma): Promise<BankLineRow[]> {
+/**
+ * Money in the bank (credits) not yet matched or set aside, imported from
+ * `importedSince` (YYYY-MM-DD, IST) on. No row cap: the old cap of 2,000 kept
+ * the OLDEST lines, so once the bank module's history passed it, new lines
+ * were never seen.
+ */
+export async function loadOpenBankLines(db: Db = prisma, importedSince?: string): Promise<BankLineRow[]> {
   const [lines, matched] = await Promise.all([
-    db.finBankTxn.findMany({ where: { status: "UNMATCHED", credit: { gt: 0 } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }], take: 2000 }),
+    db.finBankTxn.findMany({
+      where: { status: "UNMATCHED", credit: { gt: 0 }, ...(importedSince ? { createdAt: { gte: new Date(Date.parse(`${importedSince}T00:00:00+05:30`)) } } : {}) },
+      orderBy: [{ date: "asc" }, { createdAt: "asc" }],
+    }),
     db.finReceiptMatch.findMany({ where: { bankTxnId: { not: null } }, select: { bankTxnId: true } }),
   ]);
   const used = new Set(matched.map((m) => m.bankTxnId));
@@ -85,12 +94,63 @@ async function depositedCash(ids: string[], db: Db): Promise<Set<string>> {
   return new Set(rows.map((r) => r.refId));
 }
 
+const BANK_MATCHED: ("MATCHED" | "RECONCILED")[] = ["MATCHED", "RECONCILED"];
+
+/** The receipt's own ledger entry (receipt posted to the GL), if any. */
+async function receiptEntryIds(db: Db, paymentIds: string[]): Promise<Map<string, string>> {
+  if (!paymentIds.length) return new Map();
+  const rows = await db.finJournalEntry.findMany({
+    where: { sourceModule: "RECEIVABLE", sourceRefId: { in: paymentIds }, status: "POSTED", reversalOfId: null },
+    select: { id: true, sourceRefId: true },
+  });
+  return new Map(rows.filter((r) => r.sourceRefId).map((r) => [r.id, r.sourceRefId!]));
+}
+
+/**
+ * Receipts already matched to the bank: in the Daily close (FinReceiptMatch),
+ * or on the bank page (a MATCHED or RECONCILED bank line points to the
+ * receipt's ledger entry). Either way the receipt is matched and cannot take
+ * a second line.
+ */
+export async function matchedReceiptIds(paymentIds: string[], db: Db = prisma): Promise<Set<string>> {
+  if (!paymentIds.length) return new Set();
+  const [ours, entries] = await Promise.all([
+    db.finReceiptMatch.findMany({ where: { paymentId: { in: paymentIds } }, select: { paymentId: true } }),
+    receiptEntryIds(db, paymentIds),
+  ]);
+  const out = new Set(ours.map((m) => m.paymentId));
+  if (entries.size) {
+    const lines = await db.finBankTxn.findMany({ where: { matchedEntryId: { in: [...entries.keys()] }, status: { in: BANK_MATCHED } }, select: { matchedEntryId: true } });
+    for (const l of lines) out.add(entries.get(l.matchedEntryId!)!);
+  }
+  return out;
+}
+
+/**
+ * A matched receipt was cancelled or refunded: forget the match and free its
+ * bank line, inside the caller's transaction, so the corrected receipt can be
+ * matched to that money. Lines a person reconciled by hand (RECONCILED) are
+ * left alone. Call only while the finance_ops switch is on.
+ */
+export async function unmatchReceiptWithinTx(tx: Prisma.TransactionClient, paymentId: string): Promise<void> {
+  const m = await tx.finReceiptMatch.findUnique({ where: { paymentId } });
+  if (m) {
+    await tx.finReceiptMatch.delete({ where: { id: m.id } });
+    if (m.bankTxnId) await tx.finBankTxn.updateMany({ where: { id: m.bankTxnId, status: "MATCHED" }, data: { status: "UNMATCHED", matchedEntryId: null } });
+  }
+  // Matched on the bank page to this receipt's ledger entry: free that line too.
+  const entries = await receiptEntryIds(tx, [paymentId]);
+  if (entries.size) await tx.finBankTxn.updateMany({ where: { matchedEntryId: { in: [...entries.keys()] }, status: "MATCHED" }, data: { status: "UNMATCHED", matchedEntryId: null } });
+}
+
 /** Link one receipt to one bank line. False when either was taken in the meantime. */
 export async function linkReceipt(paymentId: string, bankTxnId: string | null, how: string, byId: string | null, note?: string | null): Promise<boolean> {
   try {
     return await prisma.$transaction(async (tx) => {
       if (bankTxnId) {
         const entry = await tx.finJournalEntry.findFirst({ where: { sourceModule: "RECEIVABLE", sourceRefId: paymentId, status: "POSTED", reversalOfId: null }, select: { id: true } });
+        // Matched on the bank page already (a line points to its entry): never a second line.
+        if (entry && (await tx.finBankTxn.count({ where: { matchedEntryId: entry.id, status: { in: BANK_MATCHED }, id: { not: bankTxnId } } }))) throw new Taken();
         const flip = await tx.finBankTxn.updateMany({ where: { id: bankTxnId, status: "UNMATCHED", credit: { gt: 0 } }, data: { status: "MATCHED", matchedEntryId: entry?.id ?? null } });
         if (flip.count !== 1) throw new Taken();
       }
@@ -118,8 +178,8 @@ const MATCH_LOOKBACK_DAYS = 7;
  */
 export async function autoMatchReceipts(now: Date): Promise<{ matched: number }> {
   const since = await chaseSince(now);
-  const [receipts, lines, done] = await Promise.all([loadReceipts(shiftDayKey(since, -MATCH_LOOKBACK_DAYS)), loadOpenBankLines(), prisma.finReceiptMatch.findMany({ select: { paymentId: true } })]);
-  const matchedIds = new Set(done.map((d) => d.paymentId));
+  const [receipts, lines] = await Promise.all([loadReceipts(shiftDayKey(since, -MATCH_LOOKBACK_DAYS)), loadOpenBankLines(prisma, shiftDayKey(since, -MATCH_LOOKBACK_DAYS))]);
+  const matchedIds = await matchedReceiptIds(receipts.map((r) => r.id));
   const open = receipts.filter((r) => !matchedIds.has(r.id));
   let matched = 0;
   for (const r of open) {
@@ -163,16 +223,15 @@ export interface CloseView {
 export async function closeView(now: Date): Promise<CloseView> {
   const day = istDayKey(now);
   const since = await chaseSince(now);
-  const [receipts, allLines, matches, closed, explanations, accounts, lastTxn] = await Promise.all([
+  const [receipts, allLines, closed, explanations, accounts, lastTxn] = await Promise.all([
     loadReceipts(shiftDayKey(since, -MATCH_LOOKBACK_DAYS)),
-    loadOpenBankLines(),
-    prisma.finReceiptMatch.findMany({ select: { paymentId: true } }),
+    loadOpenBankLines(prisma, since),
     prisma.finDailyClose.findUnique({ where: { dayKey: day } }),
     prisma.finReceiptExplanation.findMany({ where: { dayKey: day } }),
     prisma.finBankAccount.findMany({ where: { isActive: true }, orderBy: { createdAt: "asc" }, select: { id: true, name: true } }),
     prisma.finBankTxn.findFirst({ orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
   ]);
-  const matchedIds = new Set(matches.map((m) => m.paymentId));
+  const matchedIds = await matchedReceiptIds(receipts.map((r) => r.id));
   // Only what came in since chasing started needs an answer (as in the chasing):
   // older unmatched lines are the bank module's history, not today's close.
   const lines = allLines.filter((l) => istDayKey(l.importedAt) >= since);

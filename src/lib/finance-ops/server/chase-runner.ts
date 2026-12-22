@@ -44,14 +44,14 @@ import {
 import { rupees, runTitle } from "@/lib/finance-ops/checks";
 import { billDueDay, VENDOR_BILL_DUE_DAYS } from "@/lib/finance-ops/bill-due";
 import { loadPaymentRows } from "./payments";
-import { autoMatchReceipts, loadOpenBankLines, loadReceipts } from "./close";
-import { remindersLiveTemplate, sendQueuedReminders } from "./reminders";
+import { autoMatchReceipts, loadOpenBankLines, loadReceipts, matchedReceiptIds } from "./close";
+import { reminderLiveSince, remindersLiveTemplate, sendQueuedReminders } from "./reminders";
 import { chaseSince, financeCalendar, financeUserIds, loadEventDues, mdUserIds, salesHeadIds } from "./receivables";
 
 const APP_URL = () => (process.env.NEXT_PUBLIC_APP_URL || "https://app.theveloriagrand.com").replace(/\/$/, "");
 const MONEY_RULES = new Set(["LOW_PAID_15", "BALANCE_3", "EVENT_OVER", "CREDIT_OVERDUE"]);
 /** Resolved this way, an item comes back if the slip returns (a payment cancelled, say). */
-const AUTO_RESOLVED = new Set(["Paid", "Cleared", "Moved on"]);
+const AUTO_RESOLVED = new Set(["Paid", "Cleared", "Moved on", "Booking cancelled"]);
 
 export interface FinanceTickResult {
   financeItemsOpen: number;
@@ -70,8 +70,9 @@ export async function evaluateSlips(now: Date, cal: WorkCalendar): Promise<{ int
   const events = await loadEventDues();
   for (const e of events) intents.push(...chaseEvent(e, now, cal));
 
-  const [receipts, lines, matches] = await Promise.all([loadReceipts(since), loadOpenBankLines(), prisma.finReceiptMatch.findMany({ select: { paymentId: true } })]);
-  const matched = new Set(matches.map((m) => m.paymentId));
+  const [receipts, lines] = await Promise.all([loadReceipts(since), loadOpenBankLines(prisma, since)]);
+  // Matched in the Daily close or on the bank page: both count.
+  const matched = await matchedReceiptIds(receipts.filter((r) => r.method !== "CASH").map((r) => r.id));
   const cashIds = receipts.filter((r) => r.method === "CASH").map((r) => r.id);
   const deposited = new Set(
     cashIds.length ? (await prisma.finReceiptExplanation.findMany({ where: { kind: "CASH_NOT_BANKED", answer: "DEPOSITED", refId: { in: cashIds } }, select: { refId: true } })).map((r) => r.refId) : [],
@@ -158,7 +159,7 @@ export async function evaluateSlips(now: Date, cal: WorkCalendar): Promise<{ int
 }
 
 /** Keep one item per slip; resolve what is no longer true. */
-async function persist(intents: ChaseIntent[], now: Date, paidInvoices: Set<string>): Promise<{ resolved: number }> {
+async function persist(intents: ChaseIntent[], now: Date, paidInvoices: Set<string>, cancelledInvoices: Set<string> = new Set()): Promise<{ resolved: number }> {
   const keys = intents.map((i) => i.key);
   const existing = await prisma.finChaseItem.findMany({ where: { OR: [{ key: { in: keys } }, { status: "OPEN" }] } });
   const byKey = new Map(existing.map((e) => [e.key, e]));
@@ -182,7 +183,13 @@ async function persist(intents: ChaseIntent[], now: Date, paidInvoices: Set<stri
   let resolved = 0;
   for (const row of existing) {
     if (row.status !== "OPEN" || live.has(row.key)) continue;
-    const how = liveEntities.has(row.entityId) ? "Moved on" : MONEY_RULES.has(row.rule) && paidInvoices.has(row.entityId) ? "Paid" : "Cleared";
+    const how = liveEntities.has(row.entityId)
+      ? "Moved on"
+      : MONEY_RULES.has(row.rule) && cancelledInvoices.has(row.entityId)
+        ? "Booking cancelled"
+        : MONEY_RULES.has(row.rule) && paidInvoices.has(row.entityId)
+          ? "Paid"
+          : "Cleared";
     const r = await prisma.finChaseItem.updateMany({ where: { id: row.id, status: "OPEN" }, data: { status: "RESOLVED", resolvedAt: now, resolvedHow: how } });
     resolved += r.count;
   }
@@ -209,26 +216,44 @@ export async function runFinanceOpsTick(
   // Invoices with nothing left to pay, for "Paid" on resolved money items.
   const openInvoiceIds = new Set(events.map((e) => e.invoiceId));
   const moneyItems = await prisma.finChaseItem.findMany({ where: { status: "OPEN", rule: { in: [...MONEY_RULES] } }, select: { entityId: true } });
-  const paidInvoices = new Set(moneyItems.map((m) => m.entityId).filter((id) => !openInvoiceIds.has(id)));
-  const { resolved } = await persist(intents, now, paidInvoices);
+  const gone = [...new Set(moneyItems.map((m) => m.entityId).filter((id) => !openInvoiceIds.has(id)))];
+  // Items for an event whose booking was cancelled resolve as such, not as "Paid" (the invoice stays open).
+  const cancelledInvoices = new Set(
+    gone.length ? (await prisma.invoice.findMany({ where: { id: { in: gone }, booking: { status: "CANCELLED" } }, select: { id: true } })).map((i) => i.id) : [],
+  );
+  const paidInvoices = new Set(gone.filter((id) => !cancelledInvoices.has(id)));
+  const { resolved } = await persist(intents, now, paidInvoices, cancelledInvoices);
 
   // Customer reminders (15/7/3 days before). QUEUED only if sending is on right
   // now; a reminder written while it was off stays LOGGED and never goes out.
+  // Turning sending on does not release every event already inside 15 days:
+  // only an event that reaches a stage after sending went on is QUEUED.
   const liveTemplate = opts.liveTemplate !== undefined ? opts.liveTemplate : await remindersLiveTemplate();
+  const liveSince = await reminderLiveSince(now, liveTemplate);
+  const invoicesOf = new Map<string, string[]>();
+  for (const e of events) invoicesOf.set(e.eventKey, [...(invoicesOf.get(e.eventKey) ?? []), e.invoiceId]);
+  const due = events
+    .map((e) => ({ e, r: customerReminder(e, now, APP_URL()) }))
+    .filter((x): x is { e: (typeof events)[number]; r: NonNullable<ReturnType<typeof customerReminder>> } => !!x.r)
+    // One reminder per event and stage: the invoice with most owed goes first.
+    .sort((a, b) => b.r.amount - a.r.amount);
   let reminders = 0;
-  for (const e of events) {
-    const r = customerReminder(e, now, APP_URL());
-    if (!r) continue;
+  for (const { e, r } of due) {
+    const siblings = (invoicesOf.get(e.eventKey) ?? []).filter((id) => id !== r.invoiceId);
+    const twin = siblings.length ? await prisma.finCustomerReminder.findFirst({ where: { invoiceId: { in: siblings }, stage: r.stage }, select: { id: true } }) : null;
+    const queue = !!liveTemplate && !!liveSince && r.reachedAt >= liveSince;
+    const status = twin ? "SKIPPED" : queue ? "QUEUED" : "LOGGED";
     const made = await prisma.finCustomerReminder.createMany({
       data: [{
         invoiceId: r.invoiceId, stage: r.stage, eventDay: r.eventDay, amount: new Prisma.Decimal(r.amount.toFixed(2)), dueDay: r.dueDay, link: r.link, text: r.text,
-        status: liveTemplate ? "QUEUED" : "LOGGED", template: liveTemplate, createdAt: now,
+        status, template: status === "QUEUED" ? liveTemplate : null, createdAt: now,
+        ...(twin ? { error: "Another invoice for this event was reminded at this stage" } : !queue && liveTemplate ? { error: "The event reached this stage before sending was switched on" } : {}),
       }],
       skipDuplicates: true,
     });
     if (made.count) {
       reminders++;
-      if (!liveTemplate) console.info(`[FINANCE_OPS_SANDBOX] customer reminder (${r.stage} days) for invoice ${r.invoiceId}: logged, not sent`);
+      if (status === "LOGGED") console.info(`[FINANCE_OPS_SANDBOX] customer reminder (${r.stage} days) for invoice ${r.invoiceId}: logged, not sent`);
     }
   }
   const { sent: remindersSent } = await sendQueuedReminders(now, liveTemplate);
@@ -238,6 +263,7 @@ export async function runFinanceOpsTick(
   const working = isWorkingDay(cal, today);
   const [finance, md, open] = await Promise.all([financeUserIds(), mdUserIds(), prisma.finChaseItem.findMany({ where: { status: "OPEN" } })]);
   const messages: Message[] = [];
+  const salesHeadAsked: string[] = [];
   const toAll = (users: string[], m: Omit<Message, "userId">) => users.forEach((userId) => messages.push({ ...m, userId }));
 
   for (const row of open) {
@@ -258,11 +284,13 @@ export async function runFinanceOpsTick(
       }
     }
     // Two calls and still unpaid 3 days before: the Sales Head helps (spec §3, §5).
-    if (row.rule === "BALANCE_3" && row.callCount >= 2 && !row.salesHeadAskedAt) {
+    // Re-queued every tick until it is in the outbox (keyed, so it goes once):
+    // salesHeadAskedAt is stamped only after the enqueue below succeeds.
+    if (row.rule === "BALANCE_3" && row.callCount >= 2) {
       const event = events.find((e) => e.invoiceId === row.entityId);
       const heads = await salesHeadIds(event?.salesTeam ?? null);
       toAll(heads, itemMsg(row, { kind: "ESCALATION", ruleKey: "sales-head", occurrence: row.occurrence, title: `Finance called twice: ${amount} still due for an event on ${row.eventDay ? dayLabel(row.eventDay) : "soon"}. Please help`, priority: "HIGH", isEscalation: true, link: row.link ?? "/invoices" }));
-      await prisma.finChaseItem.update({ where: { id: row.id }, data: { salesHeadAskedAt: now } });
+      if (heads.length && !row.salesHeadAskedAt) salesHeadAsked.push(row.id);
     }
   }
 
@@ -303,6 +331,7 @@ export async function runFinanceOpsTick(
   }
 
   const queued = messages.length ? (await enqueue(messages, now)).length : 0;
+  if (salesHeadAsked.length) await prisma.finChaseItem.updateMany({ where: { id: { in: salesHeadAsked }, salesHeadAskedAt: null }, data: { salesHeadAskedAt: now } });
   const stillOpen = await prisma.finChaseItem.count({ where: { status: "OPEN" } });
   return { financeItemsOpen: stillOpen, financeItemsResolved: resolved, financeReminders: reminders, financeRemindersSent: remindersSent, financeMatched: matched, financeMessages: queued };
 }

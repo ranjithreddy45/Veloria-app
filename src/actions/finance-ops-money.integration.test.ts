@@ -240,13 +240,16 @@ describe("finance-ops step 4: test 9, corporate credit", () => {
       as(ids.fin, "FINANCE");
       const rec = await recordCorporateCredit({ invoiceId: inv.id, poNumber: "PO-SYN-2", creditDate: creditDay });
       expect(rec.success).toBe(true);
-      const id = rec.success ? rec.data.id : "";
+      const firstId = rec.success ? rec.data.id : "";
       // Pending: on Finance today for the MD, and nowhere else.
-      expect((await todayView(NOW)).creditWaiting.some((c) => c.id === id && c.invoiceId === inv.id)).toBe(true);
+      expect((await todayView(NOW)).creditWaiting.some((c) => c.id === firstId && c.invoiceId === inv.id)).toBe(true);
       expect(await chaseCredit()).toBeNull();
       expect(await numberOne()).toBeNull();
-      // Finance corrects a pending entry in place; still one record.
-      expect((await recordCorporateCredit({ invoiceId: inv.id, poNumber: "PO-SYN-2A", creditDate: creditDay })).success).toBe(true);
+      // Finance corrects a pending entry: the old one is withdrawn and the
+      // correction is a new record (the MD approves what they saw); still one live record.
+      const fix = await recordCorporateCredit({ invoiceId: inv.id, poNumber: "PO-SYN-2A", creditDate: creditDay });
+      expect(fix.success).toBe(true);
+      const id = fix.success ? fix.data.id : "";
       expect(await prisma.finCorporateCredit.count({ where: { invoiceId: inv.id, revokedAt: null } })).toBe(1);
 
       // One approval (from Finance today, by invoice) changes both.

@@ -29,6 +29,21 @@ export const MD_SUMMARY_AT = "11:00";
 export const FINANCE_DIGEST_AT = "10:00";
 /** Customer reminders go out at this time on the reminder day. */
 export const CUSTOMER_REMINDER_AT = "10:00";
+/** Customer reminders are written and sent only from 10:00 to 19:00 IST, any day of the week. */
+export const CUSTOMER_REMINDER_UNTIL = "19:00";
+
+/** Is `now` inside the customer-message window (10:00–19:00 IST, any day)? */
+export function inCustomerWindow(now: Date): boolean {
+  const day = istDayKey(now);
+  return now >= istTime(day, CUSTOMER_REMINDER_AT) && now < istTime(day, CUSTOMER_REMINDER_UNTIL);
+}
+
+/** A real calendar day written YYYY-MM-DD (refuses 2027-02-31, 2027-13-01 and the like). */
+export function isRealDay(day: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const d = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === day;
+}
 
 const TOL = 0.5; // rupee rounding
 
@@ -238,6 +253,8 @@ export interface CustomerReminderIntent {
   dueDay: string | null;
   link: string;
   text: string;
+  /** When the event reached this stage. Sent only if that was after sending was switched on. */
+  reachedAt: Date;
 }
 
 /**
@@ -253,7 +270,8 @@ export function customerReminder(e: EventDueFacts, now: Date, appUrl: string): C
   if (daysTo < 0) return null;
   const stage = REMINDER_STAGES.find((s, i) => daysTo <= s && daysTo > (REMINDER_STAGES[i + 1] ?? -1));
   if (stage == null) return null;
-  if (now < at(shiftDayKey(e.eventDay, -stage), CUSTOMER_REMINDER_AT) && daysTo === stage) return null;
+  // Only in the day-time window, whatever the day (never at night).
+  if (!inCustomerWindow(now)) return null;
   let amount = e.balance;
   let dueDay: string | null = shiftDayKey(e.eventDay, -PAYMENT_TERMS[PAYMENT_TERMS.length - 1].daysBeforeEvent!);
   if (stage > 3) {
@@ -266,7 +284,9 @@ export function customerReminder(e: EventDueFacts, now: Date, appUrl: string): C
   if (dueDay < today) dueDay = today;
   const link = `${appUrl.replace(/\/$/, "")}/pay/${encodeURIComponent(e.invoiceId)}`;
   const text = reminderText(reminderTemplateParams({ amount, dueDay, eventDay: e.eventDay, link }));
-  return { invoiceId: e.invoiceId, stage, eventDay: e.eventDay, amount, dueDay, link, text };
+  // When the event reached this stage: 10:00 on the stage day, or when the invoice was raised if later.
+  const reachedAt = later(at(shiftDayKey(e.eventDay, -stage), CUSTOMER_REMINDER_AT), e.createdAt);
+  return { invoiceId: e.invoiceId, stage, eventDay: e.eventDay, amount, dueDay, link, text, reachedAt };
 }
 
 /**
@@ -525,7 +545,7 @@ export function actNowOrder<T extends ItemState>(items: T[], now: Date): T[] {
 
 /** A date can be given once and moved once (spec §5). */
 export function dateRefusal(i: { dateSetCount: number }, day: string, today: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "Pick a date.";
+  if (!isRealDay(day)) return "Pick a date.";
   if (day < today) return "The date can't be in the past.";
   if (i.dateSetCount >= 2) return "The date was already moved once. Do it, or ask the person responsible.";
   return null;

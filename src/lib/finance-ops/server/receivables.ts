@@ -24,7 +24,12 @@ export interface EventDueRow extends EventDueFacts {
   ownerUserId: string | null;
   salesTeam: string | null;
   pendingInstallments: { label: string; amount: number; dueDay: string }[];
+  /** One event, however many invoices: the booking, else the quotation, else the invoice. */
+  eventKey: string;
 }
+
+/** An invoice whose booking was cancelled is not money to collect (cancelBooking leaves the invoice open). */
+export const NOT_CANCELLED_BOOKING: Prisma.InvoiceWhereInput = { OR: [{ bookingId: null }, { booking: { status: { not: "CANCELLED" } } }] };
 
 /**
  * Invoices with money still to collect (collectible, balance above zero), or
@@ -37,13 +42,15 @@ export async function loadEventDues(opts: { includePaid?: boolean; invoiceIds?: 
       status: { in: statuses as Prisma.EnumInvoiceStatusFilter["in"] },
       ...(opts.includePaid ? {} : { balanceDue: { gt: 0 } }),
       ...(opts.invoiceIds ? { id: { in: opts.invoiceIds } } : {}),
+      ...NOT_CANCELLED_BOOKING,
     },
     select: {
-      id: true, invoiceNumber: true, status: true, totalAmount: true, balanceDue: true, createdAt: true, createdById: true, salesQuotationId: true,
+      id: true, invoiceNumber: true, status: true, totalAmount: true, balanceDue: true, createdAt: true, createdById: true, salesQuotationId: true, bookingId: true,
       booking: { select: { date: true, eventName: true, venue: { select: { name: true } } } },
       installments: { select: { label: true, amount: true, dueDate: true, status: true }, orderBy: [{ dueDate: "asc" }, { order: "asc" }] },
     },
-    take: 2000,
+    // No cap: every open invoice is chased (a cap silently dropped the rest).
+    orderBy: { createdAt: "asc" },
   });
   if (!invoices.length) return [];
   const quoteIds = [...new Set(invoices.map((i) => i.salesQuotationId).filter((x): x is string => !!x))];
@@ -83,6 +90,7 @@ export async function loadEventDues(opts: { includePaid?: boolean; invoiceIds?: 
       label: place ? `${kind} at ${place}` : kind,
       ownerUserId: lead?.assignedToId ?? inv.createdById ?? null,
       salesTeam: lead?.salesTeam ?? null,
+      eventKey: inv.bookingId ? `booking:${inv.bookingId}` : inv.salesQuotationId ? `quote:${inv.salesQuotationId}` : `invoice:${inv.id}`,
     };
   });
 }

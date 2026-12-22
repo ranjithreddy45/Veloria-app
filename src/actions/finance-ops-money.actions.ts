@@ -15,6 +15,7 @@ import { finGate, financeOpsOn, getFinActor, type FinActor } from "@/lib/finance
 import { canSeeMoney, FINOPS_SETTING, loadEventCosts, loadFinEvents, loadMoney, loadMoneyDue, type MoneyData, type DueEventView } from "@/lib/finance-ops/server/money";
 import { DEFAULT_TARGETS, type Targets } from "@/lib/finance-ops/five-numbers";
 import { istDayKey } from "@/lib/hr-ops/calendar";
+import { isRealDay } from "@/lib/finance-ops/chase";
 import { writeHrOpsAudit } from "@/lib/hr-ops/server/context";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -39,7 +40,6 @@ async function as<T>(fn: (actor: FinActor) => Promise<Result<T>>): Promise<Resul
 }
 
 const text = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-const YMD = /^\d{4}-\d{2}-\d{2}$/;
 const audit = (actor: FinActor, entityType: string, entityId: string, action: string, newValue?: unknown, reason?: string) =>
   writeHrOpsAudit({ entityType, entityId, action, newValue: newValue as never, actorId: actor.userId, reason: reason ?? null });
 
@@ -114,7 +114,7 @@ export async function addDuePayment(input: { kind: string; label: string; amount
     if (label.length < 3) return no("Say what the payment is, e.g. \"GST for December\".");
     const amount = Math.round(Number(input?.amount) * 100) / 100;
     if (!(amount > 0)) return no("Enter the amount.");
-    if (!YMD.test(String(input?.dueDate))) return no("Enter the due date.");
+    if (!isRealDay(String(input?.dueDate))) return no("Enter the due date.");
     const row = await prisma.finDuePayment.create({
       data: { kind, label, amount, dueDate: new Date(`${input.dueDate}T00:00:00Z`), venueId: text(input?.venueId, 40) || null, createdById: actor.userId },
       select: { id: true },
@@ -168,15 +168,23 @@ export async function recordCorporateCredit(input: { invoiceId: string; poNumber
     const poNumber = text(input?.poNumber, 60);
     if (poNumber.length < 2) return no("Enter the purchase order number.");
     const day = String(input?.creditDate ?? "");
-    if (!YMD.test(day) || day < istDayKey(new Date())) return no("Pick the credit date (today or later).");
+    if (!isRealDay(day) || day < istDayKey(new Date())) return no("Pick the credit date (today or later).");
     const note = text(input?.note, 300) || null;
     const data = { poNumber, creditDate: new Date(`${day}T00:00:00Z`), note, createdById: actor.userId, createdAt: new Date() };
     const active = await prisma.finCorporateCredit.findFirst({ where: { invoiceId, revokedAt: null }, select: { id: true, approvedAt: true } });
     if (active?.approvedAt) return no("Credit for this invoice is already approved by the MD. The MD can remove it first.");
-    // A credit still waiting for the MD is corrected in place; it counts nowhere until approved.
-    const row = active
-      ? await prisma.finCorporateCredit.update({ where: { id: active.id }, data, select: { id: true } })
-      : await prisma.finCorporateCredit.create({ data: { invoiceId, ...data }, select: { id: true } });
+    // A correction is a NEW record and the old one is withdrawn, never edited in
+    // place: the MD approves a record by its id, so an approval is always for
+    // exactly what the MD saw. If the MD approves the old one first, the
+    // withdrawal finds it approved and the correction is refused.
+    const row = await prisma.$transaction(async (tx) => {
+      if (active) {
+        const withdrawn = await tx.finCorporateCredit.updateMany({ where: { id: active.id, approvedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
+        if (withdrawn.count !== 1) return null;
+      }
+      return tx.finCorporateCredit.create({ data: { invoiceId, ...data }, select: { id: true } });
+    });
+    if (!row) return no("The MD approved this credit a moment ago. The MD can remove it first.");
     await audit(actor, "FinCorporateCredit", row.id, active ? "CORRECTED" : "RECORDED", { invoiceId, poNumber, creditDate: day });
     refresh();
     return ok({ id: row.id, approved: false });

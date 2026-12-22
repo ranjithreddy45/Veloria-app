@@ -10,7 +10,7 @@ import {
   parseBankCsv, dedupeKey, suggestMatches, applyRules, ruleTokenFor,
   type BankRow, type MatchCandidate, type ReconRule,
 } from "@/lib/finance/reconcile";
-import { MONEY_REFUSED, moneyRefused } from "@/lib/finance-ops/server/actor";
+import { MONEY_REFUSED, financeOpsOn, moneyRefused } from "@/lib/finance-ops/server/actor";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -62,7 +62,8 @@ export async function importBankCsv(bankAccountId: string, csvText: string): Pro
   const acct = await prisma.finBankAccount.findUnique({ where: { id: bankAccountId } });
   if (!acct) return { success: false, error: "Bank account not found." };
 
-  const { rows, skipped } = parseBankCsv(csvText || "");
+  // finance-ops switch on: rows dated on a day that does not exist (31/02) are skipped, not moved into March.
+  const { rows, skipped } = parseBankCsv(csvText || "", { strictDates: await financeOpsOn() });
   if (rows.length === 0) return { success: false, error: "No valid rows found — check the CSV has Date and Debit/Credit (or Amount) columns." };
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
