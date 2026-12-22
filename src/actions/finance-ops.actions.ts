@@ -79,6 +79,9 @@ export async function addToRun(input: { payoutIds: string[]; outsideRunReason?: 
         const checked = await loadPaymentRows(tx, { id: { in: payoutIds } }, actor.userId);
         const unproved = checked.find((r) => !r.check.canEnterRun);
         if (unproved) throw new Refusal(`${unproved.payee} can't go into a run: ${unproved.check.proof[0] ?? unproved.check.reasons[0]}.`);
+        // An advance has no bill or work to show: only outside a run, with a reason (F20).
+        const advance = checked.find((r) => r.check.outsideRunOnly);
+        if (advance && !outside) throw new Refusal(`${advance.payee} is an advance: send it outside a run and say why.`);
         const inRun = payouts.filter((p) => p.runId);
         if (inRun.length) {
           const runs = await tx.finPaymentRun.findMany({ where: { id: { in: inRun.map((p) => p.runId!) }, status: { not: "DECIDED" } }, select: { id: true } });

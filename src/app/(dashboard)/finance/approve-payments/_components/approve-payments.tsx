@@ -31,7 +31,7 @@ function Run({ run, bank }: { run: RunView; bank: Data["bank"] }) {
   const ready = run.rows.filter((r) => r.ready && r.status === "PENDING");
   const held = run.rows.filter((r) => !r.ready && r.status === "PENDING");
   const approved = run.rows.filter((r) => r.status === "APPROVED");
-  const [on, setOn] = React.useState<Record<string, boolean>>(() => Object.fromEntries(ready.map((r) => [r.id, true])));
+  const [on, setOn] = React.useState<Record<string, boolean>>(() => Object.fromEntries(ready.map((r) => [r.id, !r.outsideRunOnly]))); // an advance has no bill: the MD ticks it
   const [busy, setBusy] = React.useState(false);
   const [done, setDone] = React.useState<number | null>(null);
 

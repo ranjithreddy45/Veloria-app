@@ -14,6 +14,7 @@ export interface RowView {
   why: string;
   ready: boolean;
   canEnterRun: boolean;
+  outsideRunOnly: boolean;
   reasons: string[];
   status: string;
   billNumber: string | null;
@@ -28,6 +29,7 @@ const toView = (r: PaymentRow): RowView => ({
   why: r.check.ready ? r.check.summary : r.check.reasons[0],
   ready: r.check.ready,
   canEnterRun: r.check.canEnterRun,
+  outsideRunOnly: r.check.outsideRunOnly,
   reasons: r.check.reasons,
   status: r.status,
   billNumber: r.billNumber,

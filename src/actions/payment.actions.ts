@@ -1035,8 +1035,11 @@ export async function verifyRazorpayPayment(data: {
     const signatureValid =
       genBuf.length === provBuf.length && crypto.timingSafeEqual(genBuf, provBuf);
     if (!signatureValid) {
+      // Only a checkout still in flight is marked failed. A bad signature must
+      // never touch a payment that already completed: anyone holding the
+      // order id could otherwise turn a paid receipt into FAILED.
       await prisma.payment.updateMany({
-        where: { razorpayOrderId: data.razorpay_order_id },
+        where: { razorpayOrderId: data.razorpay_order_id, status: "PENDING" },
         data: { status: "FAILED" },
       });
       return { success: false as const, error: "Invalid payment signature" };
@@ -1244,8 +1247,11 @@ export async function verifyPublicRazorpayPayment(data: {
     const signatureValid =
       genBuf.length === provBuf.length && crypto.timingSafeEqual(genBuf, provBuf);
     if (!signatureValid) {
+      // Only a checkout still in flight is marked failed. A bad signature must
+      // never touch a payment that already completed: anyone holding the
+      // order id could otherwise turn a paid receipt into FAILED.
       await prisma.payment.updateMany({
-        where: { razorpayOrderId: data.razorpay_order_id },
+        where: { razorpayOrderId: data.razorpay_order_id, status: "PENDING" },
         data: { status: "FAILED" },
       });
       return { success: false as const, error: "Invalid payment signature" };

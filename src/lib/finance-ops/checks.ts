@@ -30,6 +30,8 @@ export interface CheckResult {
   ready: boolean;
   /** Proof is complete (order, bill, work, agreement): it may enter a run. Holds are separate. */
   canEnterRun: boolean;
+  /** A vendor advance: no bill or work yet, so only outside a run, with a reason (owner, 23 Dec 2026; F20). */
+  outsideRunOnly: boolean;
   /** Missing proof only (spec §2 lock 2). */
   proof: string[];
   /** Plain reasons, most important first. Empty when ready. */
@@ -63,9 +65,11 @@ export function paymentChecks(p: PaymentFacts, preparerId: string | null): Check
 
   if (p.type === "VENDOR_PAYMENT") {
     if (!p.vendorId) proof.push("No vendor");
-    if (p.isAdvance) proof.push("An advance has no bill or confirmed work yet");
-    if (!p.bill) {
-      if (!p.isAdvance) proof.push("No bill");
+    if (p.isAdvance) {
+      // Nothing to prove yet: the reason and the MD's approval stand in for it.
+      if (p.bill) proof.push("An advance can't be linked to a bill");
+    } else if (!p.bill) {
+      proof.push("No bill");
     } else {
       if (p.bill.status !== "APPROVED") proof.push("The bill is not approved");
       if (!p.order) proof.push("No approved order for this bill");
@@ -92,9 +96,10 @@ export function paymentChecks(p: PaymentFacts, preparerId: string | null): Check
   return {
     ready: reasons.length === 0,
     canEnterRun: proof.length === 0 && p.status === "PENDING",
+    outsideRunOnly: p.type === "VENDOR_PAYMENT" && p.isAdvance,
     proof: [...new Set(proof)],
     reasons,
-    summary: p.type === "VENDOR_PAYMENT" ? "Order, bill, work confirmed" : p.type === "OWNER_PAYOUT" ? "Owner payout" : "Commission",
+    summary: p.type === "VENDOR_PAYMENT" && p.isAdvance ? "Advance: no bill or confirmed work yet" : p.type === "VENDOR_PAYMENT" ? "Order, bill, work confirmed" : p.type === "OWNER_PAYOUT" ? "Owner payout" : "Commission",
   };
 }
 

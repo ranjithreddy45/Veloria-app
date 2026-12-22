@@ -407,6 +407,35 @@ describe("finance-ops: review fixes", () => {
   );
 
   it(
+    "a vendor advance goes only outside a run, with a reason, and only the MD approves it (F20)",
+    async () => {
+      const mk = () => prisma.payout.create({ data: { type: "VENDOR_PAYMENT", isAdvance: true, amount: 25000, vendorId: ids.vendor, createdById: ids.fin, description: "Synthetic advance" } });
+      const adv = await mk();
+      as(ids.fin, "FINANCE");
+      expect(await addToRun({ payoutIds: [adv.id] })).toMatchObject({ success: false, error: expect.stringMatching(/is an advance: send it outside a run/) });
+
+      // The database refuses it too: in a normal run, or outside one without a reason.
+      const day = new Date("2027-06-07T00:00:00Z");
+      const normal = await prisma.finPaymentRun.create({ data: { runDate: day, kind: "RUN", preparedById: ids.fin } });
+      const noReason = await prisma.finPaymentRun.create({ data: { runDate: day, kind: "OUTSIDE_RUN", reason: "  ", preparedById: ids.fin } });
+      for (const r of [normal, noReason]) await guardRefuses(prisma.payout.update({ where: { id: adv.id }, data: { runId: r.id, runAddedById: ids.fin } }), /outside a run, with a reason/);
+      await prisma.finPaymentRun.deleteMany({ where: { id: { in: [normal.id, noReason.id] } } });
+
+      const sent = await addToRun({ payoutIds: [adv.id], outsideRunReason: "Decorator needs a booking advance" });
+      expect(sent.success).toBe(true);
+      const runId = sent.success ? sent.data.runId : "";
+      expect(await approvePayments({ runId, payoutIds: [adv.id] })).toEqual({ success: false, error: "Only the MD approves payments." });
+      as(ids.md, "SUPER_ADMIN");
+      expect((await approvePayments({ runId, payoutIds: [adv.id] })).success).toBe(true);
+      expect(await prisma.payout.findUniqueOrThrow({ where: { id: adv.id } })).toMatchObject({ status: "APPROVED", approvedById: ids.md });
+
+      // Turning an approved advance into an ordinary payment cancels the approval.
+      expect(await prisma.payout.update({ where: { id: adv.id }, data: { isAdvance: false } })).toMatchObject({ status: "PENDING", approvedById: null });
+    },
+    T,
+  );
+
+  it(
     "Event Operations needs the role grant; a CRM operations login is not enough",
     async () => {
       const crmOps = await prisma.user.create({ data: { email: `finops-crmops-${U}@test.local`, name: "CRM ops", role: "OPERATIONS" } });

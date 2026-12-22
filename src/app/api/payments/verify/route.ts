@@ -59,9 +59,10 @@ export async function POST(request: NextRequest) {
     const signatureValid = sigBuf.length === givenBuf.length && crypto.timingSafeEqual(sigBuf, givenBuf);
 
     if (!signatureValid) {
-      // Mark payment as failed
+      // Mark a checkout still in flight as failed — never one that already
+      // completed (a bad signature must not undo a paid receipt).
       await prisma.payment.updateMany({
-        where: { razorpayOrderId: razorpay_order_id },
+        where: { razorpayOrderId: razorpay_order_id, status: "PENDING" },
         data: { status: "FAILED" },
       });
 
