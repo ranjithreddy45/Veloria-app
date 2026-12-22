@@ -13,9 +13,11 @@ test.describe("BD CRM — leads inbox", () => {
     // Row link for the property (desktop table; a hidden mobile twin may exist).
     const leadLink = (p: Page) =>
       visibleOnly(p.getByRole("link", { name: propertyName, exact: true }));
-    // Stage chips read "<label> <count>" — never confused with the "New Lead" button.
+    // Stage chips are plain buttons named by their label ("All Leads", "New",
+    // "Won", …; the counts live in the funnel card above). Exact match keeps
+    // "New" apart from the "New Lead" button.
     const chip = (p: Page, label: string) =>
-      visibleOnly(p.getByRole("button", { name: new RegExp(`^${label}\\s*\\d+$`) }));
+      visibleOnly(p.getByRole("button", { name: label, exact: true }));
 
     await test.step("open the inbox", async () => {
       await page.goto("/bd/leads");
@@ -51,10 +53,10 @@ test.describe("BD CRM — leads inbox", () => {
       await chip(page, "New").click();
       await expect(leadLink(page)).toBeVisible();
 
-      // A stage the lead cannot be in hides it; "All" brings it back.
+      // A stage the lead cannot be in hides it; "All Leads" brings it back.
       await chip(page, "Won").click();
       await expect(page.getByRole("link", { name: propertyName, exact: true })).toHaveCount(0);
-      await chip(page, "All").click();
+      await chip(page, "All Leads").click();
       await expect(leadLink(page)).toBeVisible();
     });
 

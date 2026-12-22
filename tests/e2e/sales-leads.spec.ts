@@ -7,6 +7,7 @@ import {
   openSalesLeadByTitle,
   selectRadixOptionOn,
   uniqueName,
+  visibleOnly,
 } from "./helpers";
 
 // One journey, several steps: create → find → open → status → note → owner → delete.
@@ -34,7 +35,7 @@ test.describe("Sales CRM — leads", () => {
       const statusTrigger = page.getByRole("combobox").filter({ hasText: /^New$/ }).first();
       await expect(statusTrigger).toBeVisible();
       await selectRadixOptionOn(statusTrigger, "Contacted");
-      await expectToast(page, /Status updated to contacted/i);
+      await expectToast(page, /Status changed to Contacted/i);
       await expect(page.getByRole("combobox").filter({ hasText: /^Contacted$/ })).toBeVisible();
     });
 
@@ -90,7 +91,7 @@ test.describe("Sales CRM — leads", () => {
     await page.goto("/leads?scope=all");
     await expect(page.getByRole("heading", { level: 1, name: "Leads" })).toBeVisible();
     await expect(page.getByRole("link", { name: /New lead/i }).first()).toBeVisible();
-    await expect(page.getByPlaceholder(/Search name, email or phone/)).toBeVisible();
+    await expect(visibleOnly(page.getByPlaceholder(/Search name, phone or email/))).toBeVisible();
     await expect(page.getByRole("link", { name: /Import/ }).first()).toBeVisible();
   });
 });
