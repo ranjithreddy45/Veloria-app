@@ -10,6 +10,7 @@ import { after } from "next/server";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import { notify } from "@/lib/notify";
 import { sendForSignature } from "@/lib/acq/esign";
+import { bdShareTokenExpiry, generateBdShareToken } from "@/lib/acq/pdf-access";
 import { isSafeReceiptUrl, isSafeReceiptDataUrl } from "@/lib/sales/receipt";
 import { transitionAcqDeal } from "@/actions/acq-deal.actions";
 import { z } from "zod";
@@ -402,8 +403,19 @@ export async function sendAcqContractToOwner(
   if (c.status !== "APPROVED" && c.status !== "NEGOTIATED")
     return { success: false, error: "A contract can only be sent to the owner while it is approved or under negotiation." };
 
+  // The owner has no login, so the agreement opens for them ONLY through an
+  // unguessable, expiring token bound to this one contract (src/lib/acq/pdf-access.ts).
+  // Re-sending reuses the token and pushes the expiry out, so the link in an
+  // earlier email or WhatsApp message goes on working. Stored BEFORE the send,
+  // so the owner never receives a link the database doesn't honour yet.
+  const shareToken = c.shareToken ?? generateBdShareToken();
+  await prisma.acqContract.update({
+    where: { id },
+    data: { shareToken, shareTokenExpiresAt: bdShareTokenExpiry(new Date()) },
+  });
+
   const base = process.env.NEXT_PUBLIC_APP_URL || "https://app.theveloriagrand.com";
-  const link = `${base}/api/bd/contracts/${id}/pdf`;
+  const link = `${base}/api/bd/contracts/${id}/pdf?token=${encodeURIComponent(shareToken)}`;
   let sent = false;
 
   if (channel === "EMAIL") {

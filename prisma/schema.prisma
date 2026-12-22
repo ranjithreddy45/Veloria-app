@@ -5314,6 +5314,12 @@ model AcqContract {
   esignRequestId String?
   esignStatus    String? // SENT | SIGNED | DECLINED
 
+  // Owner's no-login PDF link: /api/bd/contracts/<id>/pdf?token=<shareToken>.
+  // Minted by sendAcqContractToOwner, compared in constant time by
+  // src/lib/acq/pdf-access.ts. Not @unique — see AcqProjection.shareToken.
+  shareToken          String?
+  shareTokenExpiresAt DateTime?
+
   // How this contract gets signed. DIGITAL routes through the e-sign provider;
   // MANUAL means printed/signed offline and the scan is uploaded here, which is
   // what flips the deal to Won and provisions the hall.
@@ -5718,6 +5724,15 @@ model AcqProjection {
   inputsJson  Json // raw BD-entered inputs
   outputsJson Json? // full 5yr base+best grid; frozen at APPROVED
   pdfUrl      String?
+
+  // Owner's no-login PDF link: /api/bd/projections/<id>/pdf?token=<shareToken>.
+  // Minted when the projection is sent to the owner, and compared in constant
+  // time by src/lib/acq/pdf-access.ts. Deliberately NOT @unique: the token is
+  // only ever checked against the row the id already found, never looked up
+  // across the table, and adding a unique index to a populated table fails the
+  // production `prisma db push`.
+  shareToken          String?
+  shareTokenExpiresAt DateTime?
 
   // approval
   submittedById  String?
