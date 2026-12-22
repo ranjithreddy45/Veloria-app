@@ -6088,6 +6088,9 @@ model Employee {
   // (radius / IP allow-list / WFH). Staff who float across venues get several.
   siteIds            String[]        @default([]) // AttendanceSite ids this employee may punch from
   attendanceAllSites Boolean         @default(false) // true ⇒ may punch from ANY active site
+  // true ⇒ left off the monthly attendance sheet (e.g. a founder who doesn't punch):
+  // no sheet row means no loss-of-pay, so payroll pays the month in full.
+  excludeFromAttendanceSheet Boolean @default(false)
   // Legacy single-site reference (pre multi-site). Kept for back-compat and folded
   // into the effective set; new assignments write siteIds / attendanceAllSites.
   siteId             String?

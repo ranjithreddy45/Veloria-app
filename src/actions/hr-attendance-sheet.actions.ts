@@ -66,7 +66,7 @@ export async function generateAttendanceSheet(input: {
   fy: string;
   month: number;
   force?: boolean;
-}): Promise<Result<{ generated: number; refreshed: number; kept: number }>> {
+}): Promise<Result<{ generated: number; refreshed: number; kept: number; removed: number }>> {
   const u = await requireUser();
   if (!can(u?.role, "hr:payroll")) return { success: false, error: "Not authorized." };
 
@@ -82,9 +82,15 @@ export async function generateAttendanceSheet(input: {
   const monthStart = new Date(Date.UTC(year, month - 1, 1));
   const monthEnd = new Date(Date.UTC(year, month, 1));
 
-  // ACTIVE workforce for this entity.
+  // ACTIVE workforce for this entity, minus anyone HR switched off the sheet
+  // ("Not on attendance sheet" on the employee: no row, so no loss-of-pay).
+  const offSheet = await prisma.employee.findMany({
+    where: { excludeFromAttendanceSheet: true },
+    select: { id: true },
+  });
+  const offSheetIds = offSheet.map((e) => e.id);
   const employees = await prisma.employee.findMany({
-    where: { status: "ACTIVE", deletedAt: null },
+    where: { status: "ACTIVE", deletedAt: null, excludeFromAttendanceSheet: false },
     select: { id: true, empCode: true, firstName: true, lastName: true, legalEntityId: true },
     orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
   });
@@ -188,8 +194,16 @@ export async function generateAttendanceSheet(input: {
   let generated = 0;
   let refreshed = 0;
   let kept = 0;
+  let removed = 0;
 
   await prisma.$transaction(async (tx) => {
+    // A DRAFT row left over from before the switch was turned on goes; a FINAL one stays.
+    if (offSheetIds.length > 0) {
+      const del = await tx.monthlyAttendanceSheet.deleteMany({
+        where: { entityId: ENTITY_ID, fy, month, status: "DRAFT", employeeId: { in: offSheetIds } },
+      });
+      removed = del.count;
+    }
     for (const emp of employees) {
       const prior = existingByEmp.get(emp.id);
       // Never clobber a FINAL row, and don't overwrite a manually-edited DRAFT
@@ -236,7 +250,7 @@ export async function generateAttendanceSheet(input: {
   });
 
   revalidatePath("/people/payroll/attendance-sheet");
-  return { success: true, data: { generated, refreshed, kept } };
+  return { success: true, data: { generated, refreshed, kept, removed } };
 }
 
 // ============================================================
