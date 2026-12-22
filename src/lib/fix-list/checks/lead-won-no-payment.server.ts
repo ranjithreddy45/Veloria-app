@@ -1,6 +1,7 @@
 // ============================================================
 // Check: a lead (not deleted) marked Won 7+ days ago with no recorded payment
-// (same payment rule as lead_paid_not_won).
+// (same payment rule as lead_paid_not_won). Only leads won on or after
+// 1 Oct 2026 IST (owner decision 22 Dec 2026, WON_NO_PAYMENT_FROM in rules.ts).
 // Won date: Lead.wonAt, else Deal.wonDate. A Won lead with neither is left out
 // (the date is never guessed; none on prod, 22 Dec 2026).
 // Owner: the lead owner; fallback the Head of Sales; none = skipped (skippedRecordIds) + warning.
@@ -14,7 +15,7 @@ import type { FixCandidate, FixCheck } from "@/lib/fix-list/types";
 import { leadsWithPayment } from "./lead-payments.server";
 import { leadFixOwner } from "./lead-owner";
 import { activeUserIds, loadSalesHead } from "./people.server";
-import { istShortDate, safeName, wonNoPaymentSince } from "./rules";
+import { istShortDate, safeName, wonInWindow, wonNoPaymentSince } from "./rules";
 
 const KEY = "lead_won_no_payment" as const;
 
@@ -39,6 +40,7 @@ export const leadWonNoPayment: FixCheck = {
     const due = leads.flatMap((l) => {
       if (paid.has(l.id)) return [];
       const wonAt = l.wonAt ?? l.deal?.wonDate ?? null;
+      if (!wonInWindow(wonAt)) return []; // owner: only wins from 1 Oct 2026
       const since = wonNoPaymentSince(wonAt);
       return wonAt && since && since <= now ? [{ ...l, wonAt, since }] : [];
     });

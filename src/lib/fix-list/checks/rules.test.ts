@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  wonInWindow,
   addDays,
   awayPendingSince,
   flagRaisedAt,
@@ -150,5 +151,17 @@ describe("labels", () => {
     expect(inr(145000.4)).toBe("₹1,45,000");
     expect(istShortDate(at("2026-12-11T20:00:00Z"))).toBe("12 Dec"); // 01:30 IST next day
     expect(statusName("PROPOSAL_SENT")).toBe("Proposal sent");
+  });
+});
+
+describe("wonInWindow (owner: Won, no payment only from 1 Oct 2026 IST)", () => {
+  it("counts wins from 1 Oct 2026 00:00 India time", () => {
+    expect(wonInWindow(new Date("2026-09-30T18:30:00.000Z"))).toBe(true);
+    expect(wonInWindow(new Date("2026-11-15T10:00:00.000Z"))).toBe(true);
+  });
+  it("leaves out earlier wins and unknown dates", () => {
+    expect(wonInWindow(new Date("2026-09-30T18:29:59.000Z"))).toBe(false);
+    expect(wonInWindow(new Date("2026-06-01T00:00:00.000Z"))).toBe(false);
+    expect(wonInWindow(null)).toBe(false);
   });
 });
