@@ -18,6 +18,10 @@
 // Executive or Sales Head role, but not the Head of Sales) gets the company
 // totals and only their own row. Everyone else gets every row. The leaderboard
 // stays the same for everyone.
+//
+// Not fixed for a week (owner, 22 Dec 2026): the CRM fix list's items still
+// open after 7 days, one row per person (name, count, oldest). Only in the
+// full copy; a salesperson's own copy leaves it out (reportForViewer).
 // ============================================================
 
 import { ON_TIME_DAYS } from "@/lib/finance/collections";
@@ -185,13 +189,26 @@ export function collectionsViewer(user: { id: string; role: string } | null | un
   return OWN_ROW_ROLES.has(user.role) ? user.id : null;
 }
 
-/** The report as one reader gets it. ownUserId null = unchanged. */
+/**
+ * The report as one reader gets it. ownUserId null = unchanged. A salesperson
+ * gets only their own collections row, and no "Not fixed for a week" section.
+ */
 export function reportForViewer(r: DailySalesReport, ownUserId: string | null): DailySalesReport {
-  if (ownUserId === null || !r.collections) return r;
-  return {
-    ...r,
-    collections: { ...r.collections, people: r.collections.people.filter((p) => p.userId === ownUserId), ownOnly: true },
-  };
+  if (ownUserId === null || (!r.collections && r.fixList === undefined)) return r;
+  const out: DailySalesReport = { ...r };
+  delete out.fixList; // the full copy only
+  if (r.collections) {
+    out.collections = { ...r.collections, people: r.collections.people.filter((p) => p.userId === ownUserId), ownOnly: true };
+  }
+  return out;
+}
+
+/** One person's CRM fix-list items still open after 7+ days. No record is named. */
+export interface ReportFixListPerson {
+  name: string;
+  count: number;
+  /** Age of their oldest one, in whole days. */
+  oldestDays: number;
 }
 
 export interface DailySalesReport {
@@ -209,6 +226,8 @@ export interface DailySalesReport {
   venues: ReportVenue[];
   /** Absent when it could not be loaded: the report still goes out. */
   collections?: ReportCollections;
+  /** Fix-list items not fixed for a week. Absent = not loaded or the fix list is not on; the full copy only. */
+  fixList?: ReportFixListPerson[];
 }
 
 /** ₹14.1 L / ₹1.2 Cr / ₹45,000. */
@@ -416,6 +435,7 @@ ${list(attention, "#fef2f2", "#fecaca", "Needs attention")}
 `;
 
   const collections = r.collections ? collectionsHtml(r.collections, list) : "";
+  const fixList = r.fixList && r.fixList.length > 0 ? fixListHtml(r.fixList, appUrl) : "";
 
   const teams = table(
     ["Team", "New leads today", `Leads in ${r.month}`, `Closed in ${r.month}`, "Closed value"],
@@ -431,7 +451,7 @@ ${list(attention, "#fef2f2", "#fecaca", "Needs attention")}
 <h1 style="font-size:20px;margin:0 0 4px">Sales report · ${esc(r.day)}</h1>
 <p style="font-size:13px;color:#475569;margin:0">Today: ${esc(todayLine(r.today))}.</p>
 ${team}
-${people}${collections}${h2("Each team")}
+${people}${collections}${fixList}${h2("Each team")}
 ${teams}
 <p style="font-size:12px;color:#64748b;margin:6px 0 0">Leads = came in this month. Closed = first payment came in this month, whenever the lead came in. "Unsorted" = the lead has no team set.</p>
 ${h2("Each venue")}
@@ -440,6 +460,17 @@ ${venues}
 <p style="margin:24px 0 0"><a href="${esc(appUrl)}/dashboard" style="background:#006742;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-size:14px">Open the CRM</a></p>
 <p style="font-size:11px;color:#94a3b8;margin-top:16px">Sent automatically by the CRM every day at 7 PM.</p>
 </div>`;
+}
+
+function fixListHtml(rows: ReportFixListPerson[], appUrl: string): string {
+  const sorted = [...rows].sort((a, b) => b.count - a.count || b.oldestDays - a.oldestDays || a.name.localeCompare(b.name));
+  return `${h2("Not fixed for a week")}
+${table(
+  ["Person", "Items", "Oldest"],
+  sorted.map((p) => [esc(p.name), String(p.count), `<span style="color:#b91c1c;font-weight:600">${p.oldestDays} days</span>`]),
+)}
+<p style="font-size:12px;color:#64748b;margin:6px 0 0">Things the CRM fix list has asked each person to correct every morning for 7 days or more, and still not fixed or marked correct. <a href="${esc(appUrl)}/fix-list" style="color:#006742">Open the fix list</a></p>
+`;
 }
 
 function onTimeCell(pct: number | null): string {

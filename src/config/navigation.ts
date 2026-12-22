@@ -27,6 +27,15 @@ export const sidebarNavigation: NavItem[] = [
     icon: "ClipboardList",
     permissions: ["dashboard:read"],
   },
+  // Fix list (22 Dec 2026, docs/fix-list/SPEC.md): every staff member's CRM
+  // records that need correcting. Empty permissions = shown to everyone; the
+  // page decides what each person sees (src/lib/fix-list/access.ts).
+  {
+    title: "Fix list",
+    href: "/fix-list",
+    icon: "ListChecks",
+    permissions: [],
+  },
   {
     title: "Team Chat",
     href: "/chat",

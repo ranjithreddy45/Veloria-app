@@ -70,6 +70,7 @@ import {
   Inbox,
   IndianRupee,
   Kanban,
+  ListChecks,
   Megaphone,
   MessagesSquare,
   Network,
@@ -127,6 +128,8 @@ export interface ModuleDef {
 const MODULE_DEFS = {
   // ---- Hub ---------------------------------------------------
   "my-work": { label: "My work", section: "Workspace", prefixes: ["/my-work"], icon: ClipboardList, hue: "indigo", navHref: "/my-work" },
+  // CRM records each person must correct (docs/fix-list/SPEC.md).
+  "fix-list": { label: "Fix list", section: "Workspace", prefixes: ["/fix-list"], icon: ListChecks, hue: "emerald", navHref: "/fix-list" },
   chat: { label: "Team chat", section: "Workspace", prefixes: ["/chat"], icon: MessagesSquare, hue: "blue", navHref: "/chat" },
   playbook: { label: "Playbook", section: "Workspace", prefixes: ["/playbook"], icon: Workflow, hue: "teal", navHref: "/playbook" },
   // Not in the sidebar; reached from the header bell.

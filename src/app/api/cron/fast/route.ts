@@ -20,6 +20,7 @@ import { maybeRunMetaBackfill } from "@/lib/meta/schedule";
 import { claimCronLease, releaseCronLease, withCronLease } from "@/lib/cron/lease";
 import { runHrOpsTick } from "@/lib/hr-ops/server/tick";
 import { sendDailySalesReport } from "@/lib/crm/daily-sales-report.server";
+import { runFixList } from "@/lib/fix-list/run.server";
 
 export const maxDuration = 120;
 
@@ -167,6 +168,16 @@ async function runFast() {
     );
   } catch (e) {
     results.dailySalesReport = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
+    // The CRM fix list (src/lib/fix-list/run.server.ts): re-check every 15
+    // minutes, and at 10 AM India time remind each person once a day of what
+    // they must fix. Writes only FixListItem. Does nothing while FIX_LIST_MODE is off.
+    results.fixList = await withCronLease("job:fix-list", 4 * 60 * 1000, () => runFixList()).then((r) =>
+      r.ran ? r.value : { skipped: "Another run is in progress" },
+    );
+  } catch (e) {
+    results.fixList = `error: ${e instanceof Error ? e.message : "unknown"}`;
   }
   // Managers' WhatsApp for new website / Google leads: one retry, and any send
   // a restart cut short. Never throws.

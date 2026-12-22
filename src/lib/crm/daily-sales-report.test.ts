@@ -265,3 +265,49 @@ describe("daily sales report: who sees whose collections", () => {
     expect(reportForViewer(report, "u-nayana")).toBe(report);
   });
 });
+
+describe("daily sales report: not fixed for a week", () => {
+  const fixList = [
+    { name: "Rishav Nahata", count: 2, oldestDays: 9 },
+    { name: "Nayana", count: 5, oldestDays: 12 },
+  ];
+
+  it("lists each person, most first, between collections and the teams, with a link", () => {
+    const html = reportEmailHtml({ ...report, collections, fixList }, "https://app.example.com");
+    const at = (t: string) => html.indexOf(t);
+    expect(at("Not fixed for a week")).toBeGreaterThan(at(">Collections<"));
+    expect(at("Not fixed for a week")).toBeLessThan(at("Each team"));
+    expect(at(">Nayana<")).toBeLessThan(at(">Rishav Nahata<"));
+    expect(html).toContain("12 days");
+    expect(html).toContain('href="https://app.example.com/fix-list"');
+  });
+
+  it("leaves the section out when it is absent or empty", () => {
+    expect(reportEmailHtml(report, "x")).not.toContain("Not fixed for a week");
+    expect(reportEmailHtml({ ...report, fixList: [] }, "x")).not.toContain("Not fixed for a week");
+  });
+
+  it("escapes names", () => {
+    const html = reportEmailHtml({ ...report, fixList: [{ name: "<u>Z</u>", count: 1, oldestDays: 7 }] }, "x");
+    expect(html).toContain("&lt;u&gt;Z&lt;/u&gt;");
+    expect(html).not.toContain("<u>Z</u>");
+  });
+
+  it("is only in the full copy, never a salesperson's", () => {
+    const full = { ...report, collections, fixList };
+    expect(reportForViewer(full, null)).toBe(full);
+    const mine = reportForViewer(full, "u-nayana");
+    expect(mine.fixList).toBeUndefined();
+    expect(reportEmailHtml(mine, "x")).not.toContain("Not fixed for a week");
+    // without collections too
+    const noColl = reportForViewer({ ...report, fixList }, "u-nayana");
+    expect(noColl.fixList).toBeUndefined();
+    expect(noColl.collections).toBeUndefined();
+    // the shared report is not changed
+    expect(full.fixList).toHaveLength(2);
+  });
+
+  it("does not change the WhatsApp values", () => {
+    expect(reportWhatsAppParams({ ...report, fixList })).toEqual(reportWhatsAppParams(report));
+  });
+});

@@ -86,6 +86,7 @@ export const APP_ROUTES: readonly string[] = [
   "/finance/reports/tally",
   "/finance/revenue",
   "/finance/tax",
+  "/fix-list",
   "/franchise",
   "/franchise/[partnerId]",
   "/franchise/new",
