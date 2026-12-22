@@ -694,6 +694,9 @@ export const sidebarNavigation: NavItem[] = [
       { title: "Vendor Bills", href: "/payouts/bills", icon: "Receipt", permissions: ["payouts:read"] },
       // Every vendor on a confirmed event, with quoted cost, paid and outstanding.
       { title: "Vendor Payments", href: "/payouts/vendor-payments", icon: "Wallet", permissions: ["payouts:read"] },
+      // finance-ops (docs/finance-ops): the pages say so when the switch is off.
+      { title: "Payment runs", href: "/finance/payment-runs", icon: "Wallet", permissions: ["payouts:read"] },
+      { title: "Approve payments", href: "/finance/approve-payments", icon: "ShieldCheck", permissions: ["payouts:read"] },
       { title: "Commissions", href: "/commissions", icon: "Percent", permissions: ["commissions:read"] },
       { title: "Payroll", href: "/finance/payroll", icon: "Banknote", permissions: ["finance:read"] },
       { title: "Fixed Assets", href: "/finance/assets", icon: "Boxes", permissions: ["finance:read"] },

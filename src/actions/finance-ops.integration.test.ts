@@ -1,0 +1,344 @@
+// finance-ops step 2 against a real Postgres, through the server actions and
+// straight at the database (the guards must hold however the row is changed).
+// Spec docs/finance-ops/SPEC.md §8 tests 1–4, plus the receipt lock.
+// Synthetic data only. *_test databases only.
+import { afterAll, beforeAll, describe as vitestDescribe, expect, it, vi } from "vitest";
+
+const session: { user: { id: string; role: string; name: string } | null } = { user: null };
+vi.mock("@/../auth", () => ({ auth: async () => session }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: () => {} }));
+
+import { prisma } from "@/lib/prisma";
+import { installFinanceOpsGuards, isFinGuardError } from "@/lib/finance-ops/db-guards";
+import { addToRun, addVendorBankAccount, approvePayments, approveVendorBankAccount, confirmVendorWork, recordBankAccountCall } from "./finance-ops.actions";
+import { approvePayout, markPayoutPaid } from "./payout.actions";
+import { recordVendorPayment } from "./vendor-payments.actions";
+
+const dbName = (() => {
+  try {
+    return new URL(process.env.DATABASE_URL ?? "").pathname.replace(/^\//, "");
+  } catch {
+    return "";
+  }
+})();
+const IS_TEST_DB = dbName.endsWith("_test");
+const describe = vitestDescribe.skipIf(!IS_TEST_DB);
+const U = Date.now();
+const T = 60_000;
+
+const ids = { md: "", fin: "", ops: "", ops2: "", vendor: "", vendor2: "", contact: "", invoice: "", venue: "" };
+const as = (id: string, role = "STAFF") => {
+  session.user = { id, role, name: `user-${id.slice(-4)}` };
+};
+
+async function guardRefuses(p: Promise<unknown>, msg: RegExp) {
+  const e = await p.then(() => null, (x: unknown) => x);
+  expect(e, "the database should have refused").toBeTruthy();
+  expect(isFinGuardError(e)).toBe(true);
+  expect(String((e as Error).message)).toMatch(msg);
+}
+
+let seq = 0;
+/** An approved bill with an approved order (booking-vendor agreed rate) and a pending payout against it. */
+async function provedPayment(opts: { amount?: number; vendorId?: string; confirm?: boolean; createdById?: string } = {}) {
+  const amount = opts.amount ?? 62000;
+  const vendorId = opts.vendorId ?? ids.vendor;
+  seq += 1;
+  const bk = await prisma.booking.create({
+    data: { bookingNumber: `BK-FT-${U}-${seq}`, eventName: "Synthetic event", eventType: "WEDDING", date: new Date(Date.UTC(2027, 1, 1 + seq)), timeSlot: "EVENING", guestCount: 200, totalAmount: 500000, venueId: ids.venue, contactId: ids.contact, createdById: ids.fin },
+  });
+  const bv = await prisma.bookingVendor.create({ data: { vendorId, agreedRate: amount, bookingId: bk.id } });
+  const bill = await prisma.vendorBill.create({
+    data: { billNumber: `VB-T-${U}-${seq}`, vendorId, amount, status: "APPROVED", createdById: ids.fin, bookingVendorId: bv.id, eventName: "Synthetic event" },
+  });
+  if (opts.confirm !== false) await prisma.finWorkConfirmation.create({ data: { billId: bill.id, confirmedById: ids.ops } });
+  const payout = await prisma.payout.create({ data: { type: "VENDOR_PAYMENT", amount, vendorId, billId: bill.id, createdById: opts.createdById ?? ids.fin, description: `Synthetic payment ${seq}` } });
+  return { payout, bill };
+}
+
+
+beforeAll(async () => {
+  if (!IS_TEST_DB) return;
+  await installFinanceOpsGuards(prisma);
+  const mk = (tag: string, role: "SUPER_ADMIN" | "FINANCE" | "STAFF") => prisma.user.create({ data: { email: `finops-${tag}-${U}@test.local`, name: `Fin-ops ${tag}`, role } });
+  const [md, fin, ops, ops2] = await Promise.all([mk("md", "SUPER_ADMIN"), mk("fin", "FINANCE"), mk("ops", "STAFF"), mk("ops2", "STAFF")]);
+  Object.assign(ids, { md: md.id, fin: fin.id, ops: ops.id, ops2: ops2.id });
+  await prisma.hrOpsRoleGrant.createMany({
+    data: [
+      { userId: md.id, role: "CEO" },
+      { userId: fin.id, role: "FINANCE" },
+      { userId: ops.id, role: "EVENT_OPERATIONS" },
+      { userId: ops2.id, role: "EVENT_OPERATIONS" },
+    ],
+  });
+  const [v1, v2] = await Promise.all([
+    prisma.vendor.create({ data: { name: `Synthetic Decor ${U}`, category: "DECORATION", phone: `90000${String(U).slice(-5)}` } }),
+    prisma.vendor.create({ data: { name: `Synthetic Sound ${U}`, category: "DECORATION", phone: `91111${String(U).slice(-5)}` } }),
+  ]);
+  ids.vendor = v1.id;
+  ids.vendor2 = v2.id;
+  // Approved bank accounts for both vendors (made before the switch goes on).
+  for (const v of [v1, v2]) {
+    await prisma.finVendorBankAccount.create({ data: { vendorId: v.id, holderName: "Synthetic Holder", accountNo: "123456789012", ifsc: "SBIN0001234", status: "ACTIVE", createdById: fin.id, approvedById: md.id, approvedAt: new Date() } });
+  }
+  // A booking for the booking-vendor order lines.
+  const contact = await prisma.contact.create({ data: { firstName: "Synthetic", lastName: `Guest ${U}` } });
+  ids.contact = contact.id;
+  ids.venue = (await prisma.venue.create({ data: { name: `Synthetic Hall ${U}`, capacity: 300, pricePerSlot: 100000 } })).id;
+  ids.invoice = (
+    await prisma.invoice.create({
+      data: { invoiceNumber: `INV-FT-${U}`, dueDate: new Date(), subtotal: 100000, totalAmount: 100000, balanceDue: 100000, contactId: contact.id, createdById: fin.id },
+    })
+  ).id;
+  await prisma.hrOpsFlag.upsert({ where: { key: "finance_ops" }, create: { key: "finance_ops", enabled: true }, update: { enabled: true } });
+}, T);
+
+afterAll(async () => {
+  if (!IS_TEST_DB) return;
+  // Switch off first: the guards then let the clean-up through.
+  await prisma.hrOpsFlag.update({ where: { key: "finance_ops" }, data: { enabled: false } });
+  await prisma.$disconnect();
+});
+
+describe("finance-ops: test 1, Finance cannot approve a payment (page, link or API)", () => {
+  it(
+    "the old Payouts approve button refuses everyone while the switch is on",
+    async () => {
+      const { payout } = await provedPayment();
+      as(ids.fin, "FINANCE");
+      const r = await approvePayout(payout.id);
+      expect(r).toMatchObject({ success: false });
+      expect((await prisma.payout.findUniqueOrThrow({ where: { id: payout.id } })).status).toBe("PENDING");
+    },
+    T,
+  );
+
+  it(
+    "the Approve payments action refuses Finance, and the MD on a payment the MD prepared",
+    async () => {
+      const { payout } = await provedPayment();
+      as(ids.fin, "FINANCE");
+      const added = await addToRun({ payoutIds: [payout.id] });
+      expect(added.success).toBe(true);
+      const runId = added.success ? added.data.runId : "";
+      expect(await approvePayments({ runId, payoutIds: [payout.id] })).toEqual({ success: false, error: "Only the MD approves payments." });
+
+      const mine = await provedPayment({ createdById: ids.md });
+      as(ids.fin, "FINANCE");
+      const run2 = await addToRun({ payoutIds: [mine.payout.id] });
+      expect(run2.success).toBe(true);
+      as(ids.md, "SUPER_ADMIN");
+      const r = await approvePayments({ runId: run2.success ? run2.data.runId : "", payoutIds: [mine.payout.id] });
+      expect(r.success).toBe(false);
+      expect(!r.success && r.error).toMatch(/prepared this payment/);
+    },
+    T,
+  );
+
+  it(
+    "the database refuses an approval by anyone but the MD, however it is sent",
+    async () => {
+      const { payout } = await provedPayment();
+      await guardRefuses(prisma.payout.update({ where: { id: payout.id }, data: { status: "APPROVED", approvedById: ids.fin } }), /Only the MD/);
+      await guardRefuses(prisma.$executeRawUnsafe(`UPDATE "Payout" SET status = 'APPROVED', "approvedById" = $1 WHERE id = $2`, ids.fin, payout.id), /Only the MD/);
+      await guardRefuses(prisma.payout.create({ data: { type: "VENDOR_PAYMENT", amount: 1000, vendorId: ids.vendor, status: "PAID", createdById: ids.fin } }), /starts unapproved/);
+      await guardRefuses(prisma.payout.update({ where: { id: payout.id }, data: { status: "PAID" } }), /Only a payment the MD approved/);
+      as(ids.fin, "FINANCE");
+      const one = await recordVendorPayment({ billId: "x", amount: "1000", paidOn: "2026-12-22", paymentMode: "UPI" } as never);
+      expect(one.success).toBe(false);
+    },
+    T,
+  );
+
+  it(
+    "the MD approves a proved payment; the amount is fixed; Finance then marks it paid",
+    async () => {
+      const { payout } = await provedPayment({ amount: 18000 });
+      as(ids.fin, "FINANCE");
+      const added = await addToRun({ payoutIds: [payout.id] });
+      as(ids.md, "SUPER_ADMIN");
+      const r = await approvePayments({ runId: added.success ? added.data.runId : "", payoutIds: [payout.id] });
+      expect(r).toEqual({ success: true, data: { approved: 1, total: 18000 } });
+      const after = await prisma.payout.findUniqueOrThrow({ where: { id: payout.id } });
+      expect(after).toMatchObject({ status: "APPROVED", approvedById: ids.md });
+      expect(Number(after.approvedAmount)).toBe(18000);
+      expect(after.bankAccountId).toBeTruthy();
+      as(ids.fin, "FINANCE");
+      const paid = await markPayoutPaid(payout.id);
+      expect(paid.success).toBe(true);
+      expect((await prisma.payout.findUniqueOrThrow({ where: { id: payout.id } })).status).toBe("PAID");
+      // and a paid payment is final
+      await guardRefuses(prisma.payout.update({ where: { id: payout.id }, data: { amount: 1 } }), /paid payment cannot be changed/);
+    },
+    T,
+  );
+});
+
+describe("finance-ops: test 2, no order, bill or proof means no run", () => {
+  it(
+    "refuses a payment with no bill, an unapproved bill, no order, or no work confirmation",
+    async () => {
+      as(ids.fin, "FINANCE");
+      const noBill = await prisma.payout.create({ data: { type: "VENDOR_PAYMENT", amount: 5000, vendorId: ids.vendor, createdById: ids.fin } });
+      expect(await addToRun({ payoutIds: [noBill.id] })).toMatchObject({ success: false, error: expect.stringMatching(/No bill/) });
+
+      const noWork = await provedPayment({ confirm: false });
+      expect(await addToRun({ payoutIds: [noWork.payout.id] })).toMatchObject({ success: false, error: expect.stringMatching(/Nobody confirmed the work/) });
+
+      const draft = await provedPayment();
+      // The guard on FinWorkConfirmation forbids changes, so make a second bill that is DRAFT.
+      const draftBill = await prisma.vendorBill.create({ data: { billNumber: `VB-D-${U}`, vendorId: ids.vendor, amount: 9000, status: "DRAFT", createdById: ids.fin } });
+      const onDraft = await prisma.payout.create({ data: { type: "VENDOR_PAYMENT", amount: 9000, vendorId: ids.vendor, billId: draftBill.id, createdById: ids.fin } });
+      expect(await addToRun({ payoutIds: [onDraft.id] })).toMatchObject({ success: false, error: expect.stringMatching(/not approved/) });
+      expect(draft.payout.id).toBeTruthy();
+
+      const noOrder = await prisma.vendorBill.create({ data: { billNumber: `VB-N-${U}`, vendorId: ids.vendor, amount: 7000, status: "APPROVED", createdById: ids.fin } });
+      await prisma.finWorkConfirmation.create({ data: { billId: noOrder.id, confirmedById: ids.ops } });
+      const onNoOrder = await prisma.payout.create({ data: { type: "VENDOR_PAYMENT", amount: 7000, vendorId: ids.vendor, billId: noOrder.id, createdById: ids.fin } });
+      expect(await addToRun({ payoutIds: [onNoOrder.id] })).toMatchObject({ success: false, error: expect.stringMatching(/No approved order/) });
+
+      const overBill = await provedPayment({ amount: 10000 });
+      await prisma.payout.update({ where: { id: overBill.payout.id }, data: { amount: 12000 } });
+      expect(await addToRun({ payoutIds: [overBill.payout.id] })).toMatchObject({ success: false, error: expect.stringMatching(/Pays more than the bill/) });
+    },
+    T,
+  );
+
+  it(
+    "the database refuses a run without proof even when the app is bypassed",
+    async () => {
+      const run = await prisma.finPaymentRun.create({ data: { runDate: new Date("2026-12-24T00:00:00Z"), preparedById: ids.fin } });
+      const noWork = await provedPayment({ confirm: false });
+      await guardRefuses(prisma.payout.update({ where: { id: noWork.payout.id }, data: { runId: run.id } }), /confirmed the work/);
+      const noBill = await prisma.payout.create({ data: { type: "VENDOR_PAYMENT", amount: 3000, vendorId: ids.vendor, createdById: ids.fin } });
+      await guardRefuses(prisma.payout.update({ where: { id: noBill.id }, data: { runId: run.id } }), /approved bill/);
+    },
+    T,
+  );
+
+  it(
+    "the person who confirms the work cannot prepare the payment or have entered the bill",
+    async () => {
+      // ops entered this bill: ops cannot confirm it
+      const bill = await prisma.vendorBill.create({ data: { billNumber: `VB-O-${U}`, vendorId: ids.vendor, amount: 4000, status: "APPROVED", createdById: ids.ops } });
+      as(ids.ops, "STAFF");
+      expect(await confirmVendorWork({ billId: bill.id })).toMatchObject({ success: false, error: expect.stringMatching(/You entered this bill/) });
+      as(ids.ops2, "STAFF");
+      expect(await confirmVendorWork({ billId: bill.id })).toEqual({ success: true, data: null });
+      // Finance cannot confirm work at all
+      as(ids.fin, "FINANCE");
+      expect(await confirmVendorWork({ billId: bill.id })).toMatchObject({ success: false });
+      // and a confirmation is never changed or removed
+      await guardRefuses(prisma.finWorkConfirmation.deleteMany({ where: { billId: bill.id } }), /never changed or removed/);
+    },
+    T,
+  );
+});
+
+describe("finance-ops: test 3, a changed bank account holds the vendor's payments", () => {
+  it(
+    "holds pending and approved-but-unpaid payments until the call is recorded and the MD approves",
+    async () => {
+      const pend = await provedPayment({ vendorId: ids.vendor2, amount: 20000 });
+      const appr = await provedPayment({ vendorId: ids.vendor2, amount: 27000 });
+      as(ids.fin, "FINANCE");
+      const run = await addToRun({ payoutIds: [appr.payout.id] });
+      as(ids.md, "SUPER_ADMIN");
+      expect((await approvePayments({ runId: run.success ? run.data.runId : "", payoutIds: [appr.payout.id] })).success).toBe(true);
+
+      as(ids.fin, "FINANCE");
+      const added = await addVendorBankAccount({ vendorId: ids.vendor2, holderName: "Synthetic New Holder", accountNo: "999988887777", ifsc: "HDFC0001234" });
+      expect(added).toMatchObject({ success: true, data: { held: 2 } });
+
+      const [p1, p2] = await Promise.all([pend.payout.id, appr.payout.id].map((id) => prisma.payout.findUniqueOrThrow({ where: { id } })));
+      expect(p1.holdReason).toBe("BANK_CHANGED");
+      expect(p2).toMatchObject({ status: "APPROVED", holdReason: "BANK_CHANGED" });
+
+      // the approved one cannot be paid now, through the page or the database
+      expect(await markPayoutPaid(appr.payout.id)).toMatchObject({ success: false, error: expect.stringMatching(/held/) });
+      await guardRefuses(prisma.payout.update({ where: { id: appr.payout.id }, data: { status: "PAID" } }), /held by the system/);
+      // nor can the hold be lifted while the account waits
+      await guardRefuses(prisma.payout.update({ where: { id: appr.payout.id }, data: { holdReason: null } }), /not approved yet/);
+
+      const accId = added.success ? added.data.id : "";
+      // the MD cannot approve before the call is recorded
+      as(ids.md, "SUPER_ADMIN");
+      expect(await approveVendorBankAccount({ accountId: accId })).toMatchObject({ success: false, error: expect.stringMatching(/Record the call/) });
+      await guardRefuses(prisma.finVendorBankAccount.update({ where: { id: accId }, data: { status: "ACTIVE", approvedById: ids.md } }), /Record the call/);
+      // account details are never edited
+      await guardRefuses(prisma.finVendorBankAccount.update({ where: { id: accId }, data: { accountNo: "111122223333" } }), /never edited/);
+
+      as(ids.fin, "FINANCE");
+      expect(await recordBankAccountCall({ accountId: accId, note: "Vendor confirmed the new account on the phone on file" })).toEqual({ success: true, data: null });
+      // Finance cannot approve the account
+      expect(await approveVendorBankAccount({ accountId: accId })).toMatchObject({ success: false, error: "Only the MD approves a new bank account." });
+
+      as(ids.md, "SUPER_ADMIN");
+      expect(await approveVendorBankAccount({ accountId: accId })).toMatchObject({ success: true, data: { released: 2 } });
+      const after = await prisma.payout.findUniqueOrThrow({ where: { id: appr.payout.id } });
+      // the bank account changed, so the approval was cancelled: it goes back to the MD
+      expect(after).toMatchObject({ status: "PENDING", holdReason: null, approvedById: null, approvalCancelReason: "Bank account changed after approval" });
+    },
+    T,
+  );
+});
+
+describe("finance-ops: test 4, changing an approved amount cancels the approval", () => {
+  it(
+    "a new amount sends the payment back to the MD, however it is changed",
+    async () => {
+      const { payout } = await provedPayment({ amount: 41000 });
+      as(ids.fin, "FINANCE");
+      const run = await addToRun({ payoutIds: [payout.id] });
+      as(ids.md, "SUPER_ADMIN");
+      expect((await approvePayments({ runId: run.success ? run.data.runId : "", payoutIds: [payout.id] })).success).toBe(true);
+
+      await prisma.payout.update({ where: { id: payout.id }, data: { amount: 40000 } });
+      const after = await prisma.payout.findUniqueOrThrow({ where: { id: payout.id } });
+      expect(after).toMatchObject({ status: "PENDING", approvedById: null, approvedAt: null, approvedAmount: null, approvalCancelReason: "Amount changed after approval" });
+      expect(after.approvalCancelledAt).toBeTruthy();
+      // and so it cannot be paid
+      as(ids.fin, "FINANCE");
+      expect((await markPayoutPaid(payout.id)).success).toBe(false);
+    },
+    T,
+  );
+});
+
+describe("finance-ops: receipts cannot be edited, deleted or back-dated", () => {
+  it(
+    "refuses a back-dated receipt, an edit, a delete, and a cancel without a reason",
+    async () => {
+      await guardRefuses(
+        prisma.payment.create({ data: { invoiceId: ids.invoice, amount: 1000, method: "CASH", status: "COMPLETED", paidAt: new Date(Date.now() - 3 * 86_400_000) } }),
+        /back-dated/,
+      );
+      const p = await prisma.payment.create({ data: { invoiceId: ids.invoice, amount: 1000, method: "CASH", status: "COMPLETED", paidAt: new Date(), receiptNumber: `RCPT-T-${U}` } });
+      await guardRefuses(prisma.payment.update({ where: { id: p.id }, data: { amount: 900 } }), /cannot be edited/);
+      await guardRefuses(prisma.payment.update({ where: { id: p.id }, data: { paidAt: new Date(Date.now() - 86_400_000) } }), /cannot be edited/);
+      await guardRefuses(prisma.payment.delete({ where: { id: p.id } }), /never deleted/);
+      await guardRefuses(prisma.payment.update({ where: { id: p.id }, data: { status: "CANCELLED" } }), /reason/);
+      await prisma.payment.update({ where: { id: p.id }, data: { status: "CANCELLED", cancelReason: "Entered twice by mistake" } });
+      await guardRefuses(prisma.payment.update({ where: { id: p.id }, data: { status: "COMPLETED" } }), /cannot be reopened/);
+    },
+    T,
+  );
+
+  it(
+    "everything is as before while the switch is off",
+    async () => {
+      await prisma.hrOpsFlag.update({ where: { key: "finance_ops" }, data: { enabled: false } });
+      try {
+        const old = await prisma.payment.create({ data: { invoiceId: ids.invoice, amount: 500, method: "CASH", status: "COMPLETED", paidAt: new Date(Date.now() - 5 * 86_400_000) } });
+        await prisma.payment.update({ where: { id: old.id }, data: { amount: 400 } });
+        await prisma.payment.delete({ where: { id: old.id } });
+        const po = await prisma.payout.create({ data: { type: "VENDOR_PAYMENT", amount: 100, vendorId: ids.vendor, status: "PAID", createdById: ids.fin } });
+        expect(po.status).toBe("PAID");
+      } finally {
+        await prisma.hrOpsFlag.update({ where: { key: "finance_ops" }, data: { enabled: true } });
+      }
+    },
+    T,
+  );
+});

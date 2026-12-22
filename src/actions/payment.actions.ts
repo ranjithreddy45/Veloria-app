@@ -26,6 +26,7 @@ import { resolvePublicPayAmount } from "@/lib/payments/public-pay-amount";
 import { postPaymentReceived } from "@/lib/finance/receivables";
 import { isCollectibleInvoice } from "@/lib/finance/issued-invoices";
 import { formatKey, parsePaidOn } from "@/lib/finance/paid-on";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { istDateKey } from "@/lib/home/ist";
 import { fyForDate, periodForDate } from "@/lib/finance/ledger";
 import { HOLD_FACTS_SELECT, isHoldLapsed } from "@/lib/holds/lapsed-hold";
@@ -286,6 +287,11 @@ export async function recordPayment(data: {
     // time that day; never in the future, never before this month (3-day grace).
     const paidOn = parsePaidOn(data.paidOn, new Date());
     if (!paidOn.ok) return { success: false as const, error: paidOn.error };
+    // Finance controls on (docs/finance-ops, lock 3, DECISIONS F5): a receipt is
+    // dated the day it is recorded; bank matching shows when the money arrived.
+    if (paidOn.backdated && (await isHrOpsFlagOn("finance_ops"))) {
+      return { success: false as const, error: "A receipt is dated the day it is recorded and can't be back-dated. Leave the date as today." };
+    }
     const paidAt = paidOn.date;
 
     const invoice = await prisma.invoice.findUnique({

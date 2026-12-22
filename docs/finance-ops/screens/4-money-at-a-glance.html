@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MD: Money at a glance</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+a{color:#2D1B3D}a:hover{color:#5A3B78}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{padding:13px 12px;border-bottom:1px solid #EDE6DC;text-align:right;font-weight:400}
+.t th:first-child,.t td:first-child{text-align:left;padding-left:20px}
+.t th:last-child,.t td:last-child{padding-right:20px}
+.t thead th{font-size:14px;color:#5F5169;font-weight:500}
+.t tbody th{font-weight:600}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+.five th:first-child,.five td:first-child{padding-left:0}
+.five th:last-child,.five td:last-child{padding-right:0}
+.t tfoot th,.t tfoot td{border-top:1px solid #2D1B3D;border-bottom:0;font-weight:700}
+</style>
+</helmet>
+<div style="box-sizing: border-box; min-height: 1360px; background: #FAF7F2; color: #2D1B3D; font-family: Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; padding: 36px 24px 48px">
+<div style="max-width: 1160px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px">
+
+<header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px 32px">
+<div style="display: flex; flex-direction: column; gap: 10px; flex: 1 1 560px">
+<div style="font-size: 15px; color: #5F5169">Finance, January 2027, as of Thu 14 Jan. Sample data</div>
+<h1 style="margin: 0; font-size: 32px; line-height: 1.25; font-weight: 700; letter-spacing: -0.02em; max-width: 22em">₹80,000 is still due from finished events. Cash is safe to month end.</h1>
+</div>
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-size: 48px; line-height: 1; font-weight: 700; letter-spacing: -0.02em">79</span><span style="font-size: 15px; color: #5F5169">of 100 points</span></div>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px">
+<section style="flex: 1 1 340px; background: #2D1B3D; color: #FFFFFF; border-radius: 18px; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600; color: #E9E2EF">Cash in the bank today</h2>
+<div style="font-size: 34px; line-height: 1; font-weight: 700">₹11.6L</div>
+<div style="display: flex; flex-direction: column; font-size: 15px">
+<div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid #55416A"><span style="color: #E9E2EF">Coming in by 31 Jan</span><span style="font-weight: 600">₹18.4L</span></div>
+<div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid #55416A"><span style="color: #E9E2EF">Going out by 31 Jan</span><span style="font-weight: 600">₹21.0L</span></div>
+<div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid #55416A"><span style="color: #E9E2EF">Left on 31 Jan</span><span style="font-weight: 600">₹9.0L</span></div>
+<div style="display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid #55416A; color: #F2D9A2; font-weight: 600"><span>Lowest day, 28 Jan</span><span>₹6.2L</span></div>
+</div>
+<div style="font-size: 14px; line-height: 1.5; color: #E9E2EF">Warning level is ₹5L.</div>
+</section>
+
+<section style="flex: 999 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #E4DBD0; border-radius: 18px; padding: 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0 0 6px; font-size: 19px; font-weight: 700">Five numbers</h2>
+<div style="overflow-x: auto">
+<table class="t five" style="width: 100%; min-width: 520px; font-size: 15px; margin: 0">
+<thead><tr><th scope="col" style="width: 49%">Number</th><th scope="col" style="width: 17%">Now</th><th scope="col" style="width: 17%">Target</th><th scope="col" style="width: 17%">Points</th></tr></thead>
+<tbody>
+<tr><th scope="row">Events fully paid 3 days before</th><td>86%</td><td>100%</td><td>26 of 30</td></tr>
+<tr><th scope="row">Receipts matched to bank next day</th><td>95%</td><td>100%</td><td>19 of 20</td></tr>
+<tr><th scope="row">Bills, owners and taxes paid on time</th><td>88%</td><td>95%</td><td>18 of 20</td></tr>
+<tr><th scope="row">Event profit ready in 7 days</th><td style="color: #A3261B; font-weight: 700">50%</td><td>90%</td><td style="color: #A3261B; font-weight: 700">8 of 15</td></tr>
+<tr><th scope="row">Last month closed by the 5th</th><td style="color: #A3261B; font-weight: 700">6 Jan</td><td>5 Jan</td><td style="color: #A3261B; font-weight: 700">8 of 15</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 19px; font-weight: 700">Needs you: {{count}}</h2>
+<div style="background: #FFFFFF; border: 1px solid #E4DBD0; border-radius: 18px; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; padding: 18px 20px; border-bottom: 1px solid #EDE6DC">
+<div style="flex: 1 1 420px; display: flex; flex-direction: column; gap: 4px"><div style="font-size: 16px; font-weight: 600">5 payments ready, ₹3.65L</div><div style="font-size: 15px; line-height: 1.45; color: #5F5169">Every check passed. 2 more are held by the system.</div></div>
+<a href="Pay.dc.html" style="display: flex; align-items: center; font-size: 15px; font-weight: 600; height: 44px; padding: 0 20px; border-radius: 10px; background: #2D1B3D; color: #FFFFFF; text-decoration: none">Review payments</a>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; padding: 18px 20px">
+<div style="flex: 1 1 420px; display: flex; flex-direction: column; gap: 4px"><div style="font-size: 16px; font-weight: 600">Saturday event has ₹45,000 unpaid</div><div style="font-size: 15px; line-height: 1.45; color: #5F5169">HSR birthday, 90 guests. Called twice. Customer asks to pay on the event day.</div></div>
+<sc-if value="{{open}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; gap: 10px">
+<button onClick="{{hold}}" style="font-family: inherit; font-size: 15px; font-weight: 600; height: 44px; padding: 0 20px; border: 0; border-radius: 10px; background: #2D1B3D; color: #FFFFFF; cursor: pointer">Pay by Friday</button>
+<button onClick="{{allow}}" style="font-family: inherit; font-size: 15px; font-weight: 600; height: 44px; padding: 0 20px; border: 1px solid #2D1B3D; border-radius: 10px; background: #FFFFFF; color: #2D1B3D; cursor: pointer">Allow on the day</button>
+</div>
+</sc-if>
+<sc-if value="{{closed}}" hint-placeholder-val="{{ false }}"><button onClick="{{undo}}" style="font-family: inherit; font-size: 15px; font-weight: 600; height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: #E3EEE7; color: #1F5238; cursor: pointer">{{result}}. Undo</button></sc-if>
+</div>
+</div>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px"><h2 style="margin: 0; font-size: 19px; font-weight: 700">Events held, by property</h2><span style="font-size: 14px; color: #5F5169">Costs are estimates until an event is closed</span></div>
+<div style="overflow-x: auto; background: #FFFFFF; border: 1px solid #E4DBD0; border-radius: 18px">
+<table class="t" style="width: 100%; min-width: 720px; font-size: 15px; margin: 0">
+<thead><tr><th scope="col" style="width: 22%">Property</th><th scope="col" style="width: 11%">Events</th><th scope="col" style="width: 13%">Billed</th><th scope="col" style="width: 14%">Still due</th><th scope="col" style="width: 13%">Cost</th><th scope="col" style="width: 13%">Profit</th><th scope="col" style="width: 14%">Margin</th></tr></thead>
+<tbody>
+<tr><th scope="row">Hosa Road</th><td>5</td><td>₹8.2L</td><td>₹0</td><td>₹4.9L</td><td>₹3.3L</td><td>40%</td></tr>
+<tr><th scope="row">KR Puram</th><td>1</td><td>₹4.6L</td><td style="color: #A3261B; font-weight: 700">₹0.5L</td><td>₹3.2L</td><td>₹1.4L</td><td>30%</td></tr>
+<tr><th scope="row">Yelahanka</th><td>2</td><td>₹2.8L</td><td>₹0</td><td>₹1.8L</td><td>₹1.0L</td><td>36%</td></tr>
+<tr><th scope="row">Bellandur</th><td>2</td><td>₹2.4L</td><td>₹0</td><td>₹1.5L</td><td>₹0.9L</td><td>38%</td></tr>
+<tr><th scope="row">Indiranagar</th><td>2</td><td>₹2.1L</td><td style="color: #A3261B; font-weight: 700">₹0.3L</td><td>₹1.6L</td><td>₹0.5L</td><td>24%</td></tr>
+<tr><th scope="row">Electronic City</th><td>1</td><td>₹1.5L</td><td>₹0</td><td>₹0.9L</td><td>₹0.6L</td><td>40%</td></tr>
+<tr><th scope="row">HSR</th><td>1</td><td>₹1.2L</td><td>₹0</td><td>₹0.9L</td><td>₹0.3L</td><td>25%</td></tr>
+</tbody>
+<tfoot><tr><th scope="row">Total</th><td>14</td><td>₹22.8L</td><td>₹0.8L</td><td>₹14.8L</td><td>₹8.0L</td><td>35%</td></tr></tfoot>
+</table>
+</div>
+</section>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1360}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { a: null }; }
+renderVals() {
+const a = this.state.a;
+const set = (v) => () => this.setState({ a: v });
+return { open: !a, closed: !!a, count: a ? 1 : 2, result: a === 'hold' ? 'Must pay by Friday' : 'Allowed on the day', hold: set('hold'), allow: set('allow'), undo: set(null) };
+}
+}
+</script>
+</body>
+</html>

@@ -13,6 +13,7 @@ import { PrismaClient } from "@prisma/client";
 import bcryptjs from "bcryptjs";
 import { seedTemplates } from "./seed-templates";
 import { installHrOpsGuards } from "../src/lib/hr-ops/db-guards";
+import { installFinanceOpsGuards } from "../src/lib/finance-ops/db-guards";
 
 const prisma = new PrismaClient();
 
@@ -26,6 +27,15 @@ async function main() {
     console.log("[bootstrap] HR-ops database guards ensured.");
   } catch (e) {
     console.error("[bootstrap] HR-ops guards failed (non-fatal):", e);
+  }
+
+  // ---- finance-ops guards (docs/finance-ops DECISIONS F4): the three locks.
+  // Inert while the finance_ops switch is off. Idempotent. ----
+  try {
+    await installFinanceOpsGuards(prisma);
+    console.log("[bootstrap] finance-ops database guards ensured.");
+  } catch (e) {
+    console.error("[bootstrap] finance-ops guards failed (non-fatal):", e);
   }
 
   // ---- 0. Slot uniqueness: PARTIAL unique index (excludes CANCELLED) ----

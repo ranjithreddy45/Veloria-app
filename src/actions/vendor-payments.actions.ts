@@ -25,6 +25,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { logActivity } from "@/lib/activity-logger";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
 import { storeIncomingFile } from "@/lib/storage/data-url";
@@ -395,6 +396,11 @@ function payoutReference(): string {
 export async function recordVendorPayment(input: RecordVendorPaymentInput): Promise<Result<RecordVendorPaymentResult>> {
   const u = await gate("payouts:approve");
   if (!u) return { success: false, error: "Only Finance or an admin can record vendor payments." };
+  // Finance controls on (docs/finance-ops, lock 1): no one-step pay; the payment
+  // goes into a run, the MD approves it, then Finance marks it paid.
+  if (await isHrOpsFlagOn("finance_ops")) {
+    return { success: false, error: "Vendor payments now go through a payment run: create the payment, put it in the run, and the MD approves it before it is paid." };
+  }
 
   const billId = typeof input?.billId === "string" ? input.billId.trim() : "";
   if (!billId) return { success: false, error: "Pick the vendor bill this payment is for." };

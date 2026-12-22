@@ -17,6 +17,8 @@ export const HR_OPS_ROLES = [
   "AUDITOR",
   "VERIFIER",
   "POSH_COMMITTEE",
+  "FINANCE",
+  "EVENT_OPERATIONS",
 ] as const;
 export type HrOpsRole = (typeof HR_OPS_ROLES)[number];
 
@@ -30,6 +32,8 @@ export const HR_OPS_ROLE_LABEL: Record<HrOpsRole, string> = {
   AUDITOR: "Auditor (read-only)",
   VERIFIER: "Verifier",
   POSH_COMMITTEE: "POSH Internal Committee",
+  FINANCE: "Finance (prepares payments)",
+  EVENT_OPERATIONS: "Event Operations (confirms vendor work)",
 };
 
 export interface Grant {

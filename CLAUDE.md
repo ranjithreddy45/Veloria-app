@@ -6,6 +6,11 @@
 - Where it stands and what is next: [docs/hr-ops/PROGRESS.md](docs/hr-ops/PROGRESS.md)
 - Decisions and why: [docs/hr-ops/DECISIONS.md](docs/hr-ops/DECISIONS.md) · plan: [docs/hr-ops/ROADMAP.md](docs/hr-ops/ROADMAP.md)
 
+## Finance-ops build (payment locks, runs, receipts)
+
+- Spec: [docs/finance-ops/SPEC.md](docs/finance-ops/SPEC.md) · where it stands: [docs/finance-ops/PROGRESS.md](docs/finance-ops/PROGRESS.md) · decisions: [docs/finance-ops/DECISIONS.md](docs/finance-ops/DECISIONS.md)
+- Reuses the HR-ops foundations (roles, audit, switches). Behind the `finance_ops` switch, off by default.
+
 Tests:
 
 ```bash

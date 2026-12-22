@@ -2690,11 +2690,23 @@ model Payout {
   proofUrl       String?   @db.Text
   recordedById   String?
 
+  // --- finance-ops payment runs (docs/finance-ops, F3/F4). Null until the run
+  // feature touches the payout; the finance_ops switch decides whether they bind.
+  runId                String? // FinPaymentRun.id
+  approvedAt           DateTime? // set with approvedById by the MD's approval
+  approvedAmount       Decimal?  @db.Decimal(12, 2) // amount as approved; a change cancels the approval
+  bankAccountId        String? // FinVendorBankAccount.id the money goes to, fixed at approval
+  holdReason           String? // why the system holds it (bank changed, …); null = not held
+  heldAt               DateTime?
+  approvalCancelledAt  DateTime?
+  approvalCancelReason String?
+
   @@index([status])
   @@index([vendorId])
   @@index([paidOn])
   @@index([bookingId])
   @@index([billId])
+  @@index([runId])
 }
 
 // Vendor BILL — the accounts-payable accrual missing from the payout flow. Captures
@@ -6092,25 +6104,25 @@ model Employee {
   designation        HrDesignation?    @relation(fields: [designationId], references: [id])
   gradeId            String? // → HrGrade (in-memory join; no relation, keeps HrGrade back-relation-free)
 
-  employmentType     EmploymentType  @default(FULL_TIME)
-  dateOfJoining      DateTime?
+  employmentType             EmploymentType  @default(FULL_TIME)
+  dateOfJoining              DateTime?
   /// Monthly fuel reimbursement limit in rupees; null = no cap. Set per person
   /// from HR → Payroll → Reimbursement approvers (standard ₹5,500 ≈ 50 litres).
-  fuelMonthlyCap     Decimal?        @db.Decimal(12, 2)
-  dateOfExit         DateTime?
-  workLocation       String? // legacy free-text label; the site assignment below resolves the geofence
+  fuelMonthlyCap             Decimal?        @db.Decimal(12, 2)
+  dateOfExit                 DateTime?
+  workLocation               String? // legacy free-text label; the site assignment below resolves the geofence
   // Assigned attendance sites — a check-in is accepted if it matches ANY of these
   // (radius / IP allow-list / WFH). Staff who float across venues get several.
-  siteIds            String[]        @default([]) // AttendanceSite ids this employee may punch from
-  attendanceAllSites Boolean         @default(false) // true ⇒ may punch from ANY active site
+  siteIds                    String[]        @default([]) // AttendanceSite ids this employee may punch from
+  attendanceAllSites         Boolean         @default(false) // true ⇒ may punch from ANY active site
   // true ⇒ left off the monthly attendance sheet (e.g. a founder who doesn't punch):
   // no sheet row means no loss-of-pay, so payroll pays the month in full.
-  excludeFromAttendanceSheet Boolean @default(false)
+  excludeFromAttendanceSheet Boolean         @default(false)
   // Legacy single-site reference (pre multi-site). Kept for back-compat and folded
   // into the effective set; new assignments write siteIds / attendanceAllSites.
-  siteId             String?
-  site               AttendanceSite? @relation(fields: [siteId], references: [id])
-  status             EmployeeStatus  @default(ONBOARDING)
+  siteId                     String?
+  site                       AttendanceSite? @relation(fields: [siteId], references: [id])
+  status                     EmployeeStatus  @default(ONBOARDING)
 
   // Org chart / approval routing — self relation.
   reportingManagerId String?
@@ -10866,6 +10878,9 @@ enum HrOpsRole {
   AUDITOR
   VERIFIER
   POSH_COMMITTEE
+  // finance-ops (docs/finance-ops/DECISIONS.md F1): the MD is the CEO grant.
+  FINANCE // prepares payments; never approves them
+  EVENT_OPERATIONS // confirms a vendor's work was done
 }
 
 enum HrOpsSource {
@@ -12296,4 +12311,61 @@ model HrSavedView {
   createdAt DateTime @default(now())
 
   @@index([userId, page])
+}
+
+// ============================================================
+// finance-ops: payment runs, vendor bank accounts, work-done confirmations.
+// Spec docs/finance-ops/SPEC.md; decisions docs/finance-ops/DECISIONS.md.
+// Additive tables with plain id references (no relations into existing models).
+// ============================================================
+
+/// A Monday/Thursday payment run (or one payment outside a run, with a reason).
+/// Finance prepares it; the MD approves the payouts in it.
+model FinPaymentRun {
+  id           String    @id @default(cuid())
+  runDate      DateTime  @db.Date // the Monday or Thursday it is for (IST day)
+  kind         String    @default("RUN") // RUN | OUTSIDE_RUN (statutory or emergency, needs reason)
+  reason       String?
+  status       String    @default("OPEN") // OPEN | SUBMITTED | DECIDED
+  preparedById String
+  submittedAt  DateTime?
+  decidedById  String?
+  decidedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([runDate])
+  @@index([status])
+}
+
+/// Where a vendor is paid. Adding or changing one holds every unpaid payout to
+/// that vendor until a call on the number already on file is recorded and the
+/// MD approves the account (F8).
+model FinVendorBankAccount {
+  id           String    @id @default(cuid())
+  vendorId     String
+  holderName   String
+  accountNo    String?
+  ifsc         String?
+  upiId        String?
+  status       String    @default("PENDING") // PENDING | ACTIVE | RETIRED
+  createdById  String
+  createdAt    DateTime  @default(now())
+  calledById   String?
+  calledAt     DateTime?
+  calledPhone  String? // the number already on file that was called
+  callNote     String?
+  approvedById String?
+  approvedAt   DateTime?
+  retiredAt    DateTime?
+
+  @@index([vendorId, status])
+}
+
+/// Event Operations confirms that the work on a vendor bill was done (F7).
+model FinWorkConfirmation {
+  id            String   @id @default(cuid())
+  billId        String   @unique // VendorBill.id
+  confirmedById String
+  confirmedAt   DateTime @default(now())
+  note          String?
 }

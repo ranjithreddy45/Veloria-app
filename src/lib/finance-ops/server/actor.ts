@@ -1,0 +1,64 @@
+// ============================================================
+// finance-ops: who is acting (DECISIONS F1).
+// MD = an active, unscoped HR-ops CEO grant (the database guards check the
+// same thing). Finance = a FINANCE grant, or the CRM Finance role. Event
+// Operations = an EVENT_OPERATIONS grant, or a CRM operations role.
+// ============================================================
+
+import "server-only";
+import { auth } from "@/../auth";
+import { prisma } from "@/lib/prisma";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
+import { ensureFinanceOpsGuards } from "@/lib/finance-ops/db-guards";
+
+const CRM_FINANCE_ROLES = new Set(["FINANCE"]);
+const CRM_OPS_ROLES = new Set(["OPERATIONS", "OPERATIONS_HEAD", "PROPERTY_MANAGER", "EVENT_COORDINATOR"]);
+
+export interface FinActor {
+  userId: string;
+  name: string;
+  crmRole: string | null;
+  isMd: boolean;
+  isFinance: boolean;
+  isEventOps: boolean;
+}
+
+/** Build the actor for a user id (also used by tests). */
+export async function finActorFor(userId: string, crmRole: string | null, name: string | null): Promise<FinActor> {
+  const grants = await prisma.hrOpsRoleGrant.findMany({
+    where: { userId, revokedAt: null, role: { in: ["CEO", "FINANCE", "EVENT_OPERATIONS"] } },
+    select: { role: true, legalEntityId: true, departmentId: true, location: true },
+  });
+  const unscoped = (r: string) => grants.some((g) => g.role === r && g.legalEntityId == null && g.departmentId == null && g.location == null);
+  return {
+    userId,
+    name: name ?? "Someone",
+    crmRole,
+    isMd: unscoped("CEO"),
+    isFinance: grants.some((g) => g.role === "FINANCE") || (crmRole != null && CRM_FINANCE_ROLES.has(crmRole)),
+    isEventOps: grants.some((g) => g.role === "EVENT_OPERATIONS") || (crmRole != null && CRM_OPS_ROLES.has(crmRole)),
+  };
+}
+
+export async function getFinActor(): Promise<FinActor | null> {
+  const session = await auth();
+  const u = session?.user as { id?: string; role?: string; name?: string | null } | undefined;
+  if (!u?.id) return null;
+  return finActorFor(u.id, u.role ?? null, u.name ?? null);
+}
+
+/** Is the finance-ops switch on? */
+export function financeOpsOn(): Promise<boolean> {
+  return isHrOpsFlagOn("finance_ops");
+}
+
+export type Gate = { ok: true; actor: FinActor } | { ok: false; error: string };
+
+/** Signed in, switch on, guards installed. */
+export async function finGate(): Promise<Gate> {
+  const actor = await getFinActor();
+  if (!actor) return { ok: false, error: "Please sign in again." };
+  if (!(await financeOpsOn())) return { ok: false, error: "Finance controls are switched off." };
+  await ensureFinanceOpsGuards(prisma);
+  return { ok: true, actor };
+}

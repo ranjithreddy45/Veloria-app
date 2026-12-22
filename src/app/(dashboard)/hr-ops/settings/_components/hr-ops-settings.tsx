@@ -56,6 +56,8 @@ const ROLE_HINT: Record<HrOpsRole, string> = {
   AUDITOR: "Reads HR records and reports; changes nothing.",
   VERIFIER: "Checks finished HR tasks before they count as done. Never checks their own work.",
   POSH_COMMITTEE: "Handles POSH complaints only.",
+  FINANCE: "Finance: prepares payment runs and records payments. Never approves a payment; the CEO (MD) does.",
+  EVENT_OPERATIONS: "Event Operations: confirms that a vendor's work was done before the vendor is paid.",
 };
 
 export function HrOpsSettings({ data }: { data: Data }) {

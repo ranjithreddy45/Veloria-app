@@ -1,0 +1,92 @@
+# Finance-ops decisions
+
+Each entry gives the decision, why, and the date. Newest entries are last. "MD" means the owner, who holds the HR-ops `CEO` grant. Items marked **Owner to confirm** are built with the stated default.
+
+### F1. Roles reuse HR-ops grants (22 Dec 2026)
+- **MD** is whoever holds an unscoped `CEO` grant.
+- Two roles are added to the `HrOpsRole` enum:
+  - `FINANCE` prepares payments.
+  - `EVENT_OPERATIONS` confirms that a vendor's work was done.
+- No second permission layer. The CRM `UserRole` (`FINANCE`, `ADMIN`, `SUPER_ADMIN`) still decides who can open finance pages. Who may approve is decided only by the grant. A Super Admin without the CEO grant cannot approve.
+- Adding enum values cannot be undone by a down script while rows use them. The down script revokes the grants first and leaves the two unused values in place. This is harmless.
+
+### F2. One switch, `finance_ops`, off by default (22 Dec 2026)
+- This is a new key in the existing `HrOpsFlag` table.
+- **While it is off, nothing changes:** existing payout, bill and receipt behaviour is exactly as today, and the database guards do nothing.
+- **When it is on:**
+  - every payout goes through a payment run;
+  - only the MD approves;
+  - receipts are locked.
+
+### F3. Payment runs move existing `Payout` rows (22 Dec 2026)
+- `Payout` is the only record of money going out (AUDIT §1). A run is a list of payouts.
+- The MD's approval sets the payout to `APPROVED`. Finance then marks it `PAID` after the bank transfer, through the existing path that posts the ledger once.
+- No new payment record. No new journal entries.
+
+### F4. Locks are enforced twice: server actions and database triggers (22 Dec 2026)
+The actions refuse with a clear message. The triggers (`src/lib/finance-ops/db-guards.ts`, installed by `prisma/bootstrap.ts`) refuse even if a future action forgets, and only while `finance_ops` is on:
+
+- **Approval:**
+  - A payout can only become `APPROVED` with an approver who holds an active unscoped CEO grant and is not its creator.
+  - The amount and bank account are snapshotted at approval.
+- **Proof (lock 2):** a vendor payment enters a run, and is approved, only with an approved bill from the same vendor that covers it, and a work confirmation by someone other than the preparer and the bill's author. Advances cannot enter a run. The order match (quotation line or agreed rate) is checked by the app, which the database cannot see cheaply.
+- **Changes after approval:** a change to amount, vendor or bank account on an approved payout cancels the approval. It goes back to `PENDING` with the reason recorded (test 4).
+- **Paying:**
+  - A payout can only become `PAID` from `APPROVED`, and only while not held.
+  - A payout cannot be inserted already `APPROVED` or `PAID`. This blocks PR #75's one-step "record vendor payment" while the switch is on.
+- **Receipts:**
+  - A completed `Payment` cannot be deleted.
+  - Its amount, method, invoice, receipt number, transaction id and payment date cannot change.
+  - Status may only move to `CANCELLED` or `REFUNDED`, with a reason (a correction keeps the original). A cancelled or refunded receipt is never reopened.
+  - A receipt entered by hand (not Razorpay) is never dated before today, India time.
+- **Bank accounts and work confirmations:** account details are never edited (a change is a new row); an account becomes `ACTIVE` only with a recorded call and the MD's approval; a work confirmation is never changed or removed.
+- Every guard checks the switch first and does nothing while it is off (test: "everything is as before while the switch is off"). Turning the switch on installs the guards first (`setHrOpsFlag`).
+
+### F5. Receipt date is the day it is recorded (22 Dec 2026)
+- Spec lock 3 says no back-dating. While `finance_ops` is on, `recordPayment` refuses any "Date paid" other than today, and the database refuses a hand-entered receipt dated before today (IST).
+- The real date money reached the bank comes from bank matching (step 3).
+- Today the form allows the current month plus 3 days. **Owner to confirm**: allow the previous working day for cash counted after closing time.
+
+### F6. "Event" comes from the won lead, not only `Booking` (22 Dec 2026)
+- Only 2 future events are bookings; most live as a won lead with a quotation and invoice (AUDIT §3).
+- From step 3 on, the event date is the booking date, or else the quotation's or lead's event date. The same rule is used by the calendars (memory: one hall rule).
+
+### F7. What counts as "order", "bill" and "work done" (22 Dec 2026)
+- **Order:** the approved quotation's vendor line (quantity × unit cost), or the booking-vendor agreed rate. A bill typed in by hand with neither has **no order**, and its payment cannot enter a run until one exists.
+- **Bill:** an `APPROVED` `VendorBill`.
+- **Work done:** a new `FinWorkConfirmation` for the bill, by a person holding `EVENT_OPERATIONS` (or, until grants are made, the CRM operations roles: OPERATIONS, OPERATIONS_HEAD, PROPERTY_MANAGER, EVENT_COORDINATOR).
+  - The confirmer may not be the person who prepared the payment.
+  - The confirmer may not be the person who created the bill.
+- **Agreement:**
+  - The bill's vendor must equal the order's vendor and the payment's vendor.
+  - The bill amount must not exceed the order.
+  - Payments against the bill must not exceed the bill.
+
+### F8. Vendor bank accounts (22 Dec 2026)
+- New `FinVendorBankAccount`: account holder, account number, IFSC or UPI. Status is `PENDING`, then `ACTIVE`, then `RETIRED`.
+- Adding or changing one holds every unpaid payout to that vendor, approved ones included (test 3).
+- The new account becomes `ACTIVE` only when two things are recorded:
+  - a call to the vendor on the phone number **already on file**, with who called and when;
+  - the MD's approval.
+- The account number is shown masked everywhere except the payment run, and only to MD and Finance.
+
+### F9. Taxes, utilities and rent in runs: later (22 Dec 2026)
+- Screen 3's sample includes GST and electricity. `Payout` types are vendor, owner payout and commission, and the ledger bridge would post anything else to creditors.
+- Step 2 runs carry vendor and owner payouts. Statutory and other known payments are added with the forecast in step 4, with their own ledger accounts.
+
+### F10. Bank balance on screen 3 (22 Dec 2026)
+- "Bank after paying all" uses the latest imported bank statement balance. The ledger's bank account is not real: no expenses are recorded, so it shows ₹79.9 L.
+- With no statement imported, the screen says so. It shows no number until the Daily close (step 3) imports one.
+
+### F11. Payment schedule (22 Dec 2026)
+- The live schedule is 30 / 50 / 20, the shared `PAYMENT_TERMS`, against the spec default of 25 / 75 / 100.
+- Chasing in step 3 follows the live schedule.
+- The spec's "75% paid 15 days before" check becomes "the 15-day instalment is paid". **Owner to confirm** which schedule is right.
+
+### F12. Spec test 2 read literally: no proof, no run (22 Dec 2026)
+- Spec §2.2: "A vendor payment enters a run only with an approved order, a bill, and confirmation". So `addToRun` refuses a payment with missing proof, and the database refuses setting `runId` on one.
+- Screen 3's "Held by the system" therefore lists payments that entered with full proof and were held afterwards (the vendor's bank account changed). Payments still missing proof stay on Finance's list with the reason.
+
+### F13. Who may approve a new bank account (22 Dec 2026)
+- Only the MD, after the call is recorded. The MD may not approve an account the MD added: someone else (Finance) adds it, the MD checks it.
+- Approving the new account retires the old one. Payments already approved go back to the MD, because their bank account changed (the guard cancels the approval). Pending ones are simply released from the hold.

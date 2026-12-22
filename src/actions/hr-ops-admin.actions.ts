@@ -8,6 +8,7 @@
 // module flag: this is where the flag is switched on.
 // ============================================================
 
+import { ensureFinanceOpsGuards } from "@/lib/finance-ops/db-guards";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -98,6 +99,9 @@ export async function setHrOpsFlag(key: string, enabled: boolean): Promise<Resul
   if (!a.success) return a;
   if (!(Object.values(HR_OPS_FLAGS) as string[]).includes(key)) return no("Unknown switch.");
   const before = await prisma.hrOpsFlag.findUnique({ where: { key } });
+  // The finance locks live in database triggers: make sure they are installed
+  // before the switch that arms them goes on (docs/finance-ops DECISIONS F4).
+  if (key === HR_OPS_FLAGS.finance_ops && enabled) await ensureFinanceOpsGuards(prisma);
   await prisma.hrOpsFlag.upsert({ where: { key }, create: { key, enabled, updatedById: a.data.userId }, update: { enabled, updatedById: a.data.userId } });
   await writeHrOpsAudit({ entityType: "HrOpsFlag", entityId: key, action: "FLAG_SET", field: "enabled", oldValue: before?.enabled ?? false, newValue: enabled, actorId: a.data.userId });
   refresh();
