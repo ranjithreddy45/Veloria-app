@@ -589,6 +589,7 @@ export async function getPayoutProof(id: string) {
   if (!hasPermission(session.user.role as string, "payouts:read")) {
     return { success: false as const, error: "Not authorized to view payouts" };
   }
+  if (await moneyRefused()) return { success: false as const, error: MONEY_REFUSED };
   const p = await prisma.payout.findUnique({ where: { id }, select: { proofUrl: true } });
   if (!p?.proofUrl) return { success: false as const, error: "No proof was attached to this payment." };
   return { success: true as const, data: { url: await readFileValueAsDataUrl(p.proofUrl) } };

@@ -23,6 +23,7 @@ import { billApprovalRefusal, quoteBillBookingEnded } from "@/lib/finance/vendor
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { writeHrOpsAudit } from "@/lib/hr-ops/server/context";
 import { billDueDay } from "@/lib/finance-ops/bill-due";
+import { moneyRefused } from "@/lib/finance-ops/server/actor";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string; code?: string };
 
@@ -93,7 +94,14 @@ export async function listVendorBills(filter?: { status?: string }) {
     select: { id: true, name: true },
   });
   const byId = new Map(vendors.map((v) => [v.id, v.name]));
-  const rows = bills.map((b) => serializeBill(b, byId.get(b.vendorId) ?? "Unknown vendor"));
+  // F19: with the finance_ops switch on, what was paid is for the MD and Finance only.
+  const hidden = await moneyRefused();
+  const rows = bills.map((b) => {
+    const row = serializeBill(b, byId.get(b.vendorId) ?? "Unknown vendor");
+    if (!hidden) return { ...row, moneyHidden: false };
+    const effectiveStatus = row.effectiveStatus === "PAID" || row.effectiveStatus === "PARTIALLY_PAID" ? ("APPROVED" as const) : row.effectiveStatus;
+    return { ...row, effectiveStatus, paid: null, nettedAdvance: null, outstanding: null, moneyHidden: true };
+  });
   // Callers that only destructure the array keep working; the truncation flag is
   // there for the page to render honestly.
   return Object.assign(rows, { total, truncated: total > rows.length });

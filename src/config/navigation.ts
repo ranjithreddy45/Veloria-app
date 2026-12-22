@@ -1202,7 +1202,20 @@ export interface HrOpsMenu {
    * FIX_LIST_MODE is not "on" for anyone but admins / management.
    */
   hideFixList?: boolean;
+  /** The `finance_ops` switch. false drops its pages from the menu; absent leaves the menu alone. */
+  financeOps?: boolean;
 }
+
+/** Pages that only work while the `finance_ops` switch is on. */
+export const FINANCE_OPS_HREFS = new Set([
+  "/finance/today",
+  "/finance/daily-close",
+  "/finance/payment-runs",
+  "/finance/approve-payments",
+  "/finance/money",
+  "/finance/money/known-payments",
+  "/collections/events",
+]);
 
 /** The fix list's sidebar entry (hidden by `HrOpsMenu.hideFixList`). */
 export const FIX_LIST_HREF = "/fix-list";
@@ -1237,7 +1250,14 @@ export function hrShortMenu(m: HrOpsMenu): NavItem {
  * hiring rows fold into its Hiring entry.
  */
 export function applyHrOpsMenu(items: NavItem[], m: HrOpsMenu | null | undefined): NavItem[] {
-  const base = m?.hideFixList ? items.filter((item) => item.href !== FIX_LIST_HREF) : items;
+  let base = m?.hideFixList ? items.filter((item) => item.href !== FIX_LIST_HREF) : items;
+  if (m?.financeOps === false) {
+    base = base.map((item) =>
+      item.children?.some((c) => FINANCE_OPS_HREFS.has(c.href))
+        ? { ...item, children: item.children.filter((c) => !FINANCE_OPS_HREFS.has(c.href)) }
+        : item
+    );
+  }
   if (!m?.simpleHome) return base;
   return base.map((item) => {
     if (item.href === HR_OPS_GROUP_HREF && item.children) return hrShortMenu(m);

@@ -2,6 +2,7 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { sessionAllows } from "@/lib/permission-claims";
 import { isStaffRole } from "@/lib/roles";
+import { MONEY_REFUSED, moneyRefused } from "@/lib/finance-ops/server/actor";
 import { readFileValueBytes } from "@/lib/storage/data-url";
 
 export const runtime = "nodejs";
@@ -36,6 +37,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!isStaffRole(session.user.role) || !sessionAllows(session, "finance:read")) {
     return new Response("You are not allowed to view bank statements.", { status: 403, headers: PRIVATE });
   }
+  // F19: with the finance_ops switch on, the MD and Finance only.
+  if (await moneyRefused()) return new Response(MONEY_REFUSED, { status: 403, headers: PRIVATE });
 
   const { id } = await params;
   const row = await prisma.finBankStatement.findFirst({

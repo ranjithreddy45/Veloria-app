@@ -26,7 +26,7 @@ export function menuFromGrants(
   userId: string,
   isSuperAdmin: boolean,
   rows: { userId: string; role: string; legalEntityId: string | null; departmentId: string | null; location: string | null; userActive: boolean }[],
-): Omit<HrOpsMenu, "simpleHome"> {
+): Omit<HrOpsMenu, "simpleHome" | "financeOps"> {
   const unscopedMgmt = (r: (typeof rows)[number]) => MANAGEMENT.includes(r.role) && r.legalEntityId == null && r.departmentId == null && r.location == null;
   const mine = rows.filter((r) => r.userId === userId);
   const bootstrapOpen = !rows.some((r) => unscopedMgmt(r) && r.userActive);
@@ -37,11 +37,14 @@ export function menuFromGrants(
 }
 
 export async function getHrOpsMenu(user: { id?: string | null; role?: string | null } | null | undefined): Promise<HrOpsMenu> {
-  const off: HrOpsMenu = { simpleHome: false, isAdmin: false, roles: [] };
+  let off: HrOpsMenu = { simpleHome: false, isAdmin: false, roles: [], financeOps: false };
   if (!user?.id) return off;
   try {
-    const flag = await prisma.hrOpsFlag.findUnique({ where: { key: HR_OPS_FLAGS.simple_home }, select: { enabled: true } });
-    if (flag?.enabled !== true) return off;
+    // Both switches the menu depends on, in the one query.
+    const on = await prisma.hrOpsFlag.findMany({ where: { key: { in: [HR_OPS_FLAGS.simple_home, HR_OPS_FLAGS.finance_ops] }, enabled: true }, select: { key: true } });
+    const financeOps = on.some((f) => f.key === HR_OPS_FLAGS.finance_ops);
+    off = { ...off, financeOps };
+    if (!on.some((f) => f.key === HR_OPS_FLAGS.simple_home)) return off;
     // My grants, plus every unscoped CEO/Management grant (for the admin and bootstrap rule), in one query.
     const rows = await prisma.hrOpsRoleGrant.findMany({
       where: {
@@ -52,6 +55,7 @@ export async function getHrOpsMenu(user: { id?: string | null; role?: string | n
     });
     return {
       simpleHome: true,
+      financeOps,
       ...menuFromGrants(user.id, user.role === "SUPER_ADMIN", rows.map((r) => ({ ...r, role: String(r.role), userActive: r.user.isActive }))),
     };
   } catch (e) {

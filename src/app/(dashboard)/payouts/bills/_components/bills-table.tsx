@@ -53,8 +53,10 @@ export type BillRow = {
   expenseCode: string;
   status: string;
   effectiveStatus: "DRAFT" | "APPROVED" | "PARTIALLY_PAID" | "PAID" | "CANCELLED";
-  paid: number;
-  outstanding: number;
+  /** null when moneyHidden: only the MD and Finance see what was paid. */
+  paid: number | null;
+  outstanding: number | null;
+  moneyHidden?: boolean;
   accrued: boolean;
   notes: string | null;
   approvedAt: string | Date | null;
@@ -465,10 +467,12 @@ export function BillsTable({ data, showDueDate = false }: { data: BillRow[]; sho
                     {inr.format(b.amount)}
                   </TableCell>
                   <TableCell className="numeric text-right text-success">
-                    {inr.format(b.paid)}
+                    {b.paid == null ? <span className="text-xs text-muted-foreground">Hidden</span> : inr.format(b.paid)}
                   </TableCell>
                   <TableCell className="numeric text-right font-semibold">
-                    {b.outstanding > 0 ? (
+                    {b.outstanding == null ? (
+                      <span className="text-xs font-normal text-muted-foreground">Hidden</span>
+                    ) : b.outstanding > 0 ? (
                       <span className="text-destructive">
                         {inr.format(b.outstanding)}
                       </span>

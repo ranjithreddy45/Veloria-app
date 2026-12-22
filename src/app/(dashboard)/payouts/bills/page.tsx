@@ -40,6 +40,7 @@ export default async function VendorBillsPage() {
       }))
     : [];
 
+  const moneyHidden = bills.some((b) => b.moneyHidden);
   const totalOutstanding = bills.reduce((s, b) => s + (b.outstanding ?? 0), 0);
   const awaitingApproval = bills.filter((b) => b.effectiveStatus === "DRAFT").length;
   const approvedOutstanding = bills.filter(
@@ -62,10 +63,10 @@ export default async function VendorBillsPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatTile
           label="Total Outstanding"
-          value={formatINR(totalOutstanding)}
+          value={moneyHidden ? "Hidden" : formatINR(totalOutstanding)}
           accent="rose"
           icon={<IndianRupeeIcon className="size-4" />}
-          sub={`${bills.length} bill${bills.length === 1 ? "" : "s"}`}
+          sub={moneyHidden ? "MD and Finance only" : `${bills.length} bill${bills.length === 1 ? "" : "s"}`}
         />
         <StatTile
           label="Awaiting Approval"
@@ -76,10 +77,10 @@ export default async function VendorBillsPage() {
         />
         <StatTile
           label="Approved · Owing"
-          value={approvedOutstanding}
+          value={moneyHidden ? "Hidden" : approvedOutstanding}
           accent="emerald"
           icon={<FileCheck2Icon className="size-4" />}
-          sub="Accrued, not yet fully paid"
+          sub={moneyHidden ? "MD and Finance only" : "Accrued, not yet fully paid"}
         />
       </div>
 
