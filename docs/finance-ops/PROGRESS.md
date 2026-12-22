@@ -33,12 +33,12 @@ Branch `finance-ops/step1-2`. Not merged, not deployed. The `finance_ops` switch
 
 ## Owner decisions
 
-Answered 22 Dec 2026: schedule stays 30/50/20; cash after closing may take the previous working day; cash warning ₹5L; when the MD is away the run waits and the MD is reminded daily until it is decided. Still open: where the books are kept (owner not sure; the Tally export stays), and how vendor advances are paid while the switch is on (DECISIONS, Open).
+Answered 22 Dec 2026: schedule stays 30/50/20; cash after closing may take the previous working day; cash warning ₹5L; when the MD is away the run waits and the MD is reminded daily until it is decided. Step 3: WhatsApp payment reminders approved (off until the template is approved), vendor bills get a due date, a deposit slip is enough proof for cash (F18). Still open: where the books are kept (owner not sure; the Tally export stays), and how vendor advances are paid while the switch is on (DECISIONS, Open).
 
 ## Known gaps
 
 - Taxes, utilities and rent in runs: step 4 (F9). Today only vendor, owner and commission payouts go through runs.
 - The bank balance on screen 3 comes from the latest imported statement. None has been imported yet, so the screen says so (F10).
 - Event Operations users need the `payouts:read` permission to see the menu link; otherwise share `/finance/payment-runs` directly.
-- Older bug found in review, not part of this change: `verifyPublicRazorpayPayment` needs no login and marks every payment with a given Razorpay order id FAILED on a bad signature, with no status filter. With the switch on, the receipt guard blocks it; with it off, it is open today.
+- Older bug found in review (a bad Razorpay signature could mark a completed payment FAILED without a login): fixed separately in PR #140, live 22 Dec 2026.
 - 13 integration test files could not load locally because `nodemailer` is not installed in this worktree; CI runs them.
