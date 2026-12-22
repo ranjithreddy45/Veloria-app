@@ -401,6 +401,6 @@ describe("R10: a reversal keeps the original's date, requisition and kind", () =
     expect(sql).toMatch(/NEW\."requisitionId" IS DISTINCT FROM orig\."requisitionId"/);
     expect(sql).toMatch(/NEW\."kind" IS DISTINCT FROM orig\."kind"/);
     expect(sql).toMatch(/a reversal has the same date, requisition and kind as the cost it reverses/);
-    expect(GUARDS_VERSION).toBeGreaterThanOrEqual(9);
+    expect(GUARDS_VERSION).toBeGreaterThanOrEqual(9); // v10: grievance close guard (D190)
   });
 });
