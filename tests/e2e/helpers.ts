@@ -347,7 +347,8 @@ export async function openSalesLeadByTitle(page: Page, title: string): Promise<s
   // new lead to someone else, so search the whole book.
   await page.goto("/leads?scope=all");
   await expect(page.getByRole("heading", { level: 1, name: "Leads" })).toBeVisible();
-  const search = page.getByPlaceholder(/Search name, email or phone/);
+  // The search box renders twice (phone strip + desktop bar); use the visible one.
+  const search = visibleOnly(page.getByPlaceholder(/Search name, phone or email/));
   const link = visibleOnly(page.getByRole("link", { name: title, exact: true }));
   // Typing before React has hydrated the table is silently dropped on a slow CI
   // runner (the lead already exists), so re-type until the search actually runs.
