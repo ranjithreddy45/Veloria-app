@@ -19,7 +19,9 @@ import { loadPaymentSteps } from "@/lib/finance/collections.server";
 import {
   REPORT_HOUR_IST,
   REPORT_LAST_HOUR_IST,
+  collectionsViewer,
   reportEmailHtml,
+  reportForViewer,
   reportSubject,
   reportWhatsAppParams,
   type DailySalesReport,
@@ -35,9 +37,10 @@ import {
 //
 // Who gets it: DAILY_SALES_REPORT_TO, a comma list of email addresses (kept in
 // the server's .env, not the code, because the repository is public). Each
-// address gets the email; a CRM user with that email and a phone on their
-// profile also gets the WhatsApp, once DAILY_SALES_REPORT_WHATSAPP_TEMPLATE
-// names an approved template.
+// address gets the email, built for that reader: a salesperson sees only their
+// own collections row (reportForViewer). A CRM user with that email and a
+// phone on their profile also gets the WhatsApp, once
+// DAILY_SALES_REPORT_WHATSAPP_TEMPLATE names an approved template.
 //
 // Runs from the 5-minute FAST lane. The first run at or after 7 PM India time
 // sends; every address and phone is claimed once per day (CronLaneLease,
@@ -231,6 +234,7 @@ async function collectionsFor(now: Date, monthStart: Date, monthEnd: Date, daySt
     onTime: { pct: summary.onTime.pct, onTime: summary.onTime.onTime, total: summary.onTime.total },
     ageing: summary.ageing.map((a) => ({ label: a.label, amount: a.amount, count: a.count })),
     people: rows.map((r) => ({
+      userId: r.key ?? null,
       name: r.key ? (nameOf.get(r.key) ?? "Unknown") : null,
       outstanding: r.outstanding,
       overdue: r.overdue,
@@ -436,7 +440,7 @@ export async function sendDailySalesReport(now: Date = new Date()): Promise<Repo
 
   const users = await prisma.user.findMany({
     where: { isActive: true, email: { in: to, mode: "insensitive" } },
-    select: { email: true, phone: true },
+    select: { id: true, email: true, phone: true, role: true },
   });
   const phones = template
     ? [...new Set(users.flatMap((u) => (u.phone?.trim() ? [canonicalPhone(u.phone)] : [])).filter((p) => p.replace(/\D/g, "").length >= 10))]
@@ -449,10 +453,21 @@ export async function sendDailySalesReport(now: Date = new Date()): Promise<Repo
   const done = new Set((await prisma.cronLaneLease.findMany({ where: { lane: { in: lanes } }, select: { lane: true } })).map((l) => l.lane));
   if (lanes.every((l) => done.has(l))) return { day, ...none };
 
-  const report = await buildDailySalesReport(now);
+  const [report, head] = await Promise.all([buildDailySalesReport(now), loadSalesHead()]);
   const subject = reportSubject(report);
-  const html = reportEmailHtml(report, appUrl());
   const params = reportWhatsAppParams(report);
+  // Each reader's email: full, or trimmed to their own collections row.
+  const userOf = new Map(users.flatMap((u) => (u.email ? [[u.email.toLowerCase(), u] as const] : [])));
+  const htmlBy = new Map<string | null, string>();
+  const htmlFor = (email: string) => {
+    const own = collectionsViewer(userOf.get(email), head?.id ?? null);
+    let html = htmlBy.get(own);
+    if (html === undefined) {
+      html = reportEmailHtml(reportForViewer(report, own), appUrl());
+      htmlBy.set(own, html);
+    }
+    return html;
+  };
 
   let emails = 0;
   let whatsapps = 0;
@@ -462,7 +477,7 @@ export async function sendDailySalesReport(now: Date = new Date()): Promise<Repo
     for (const email of to) {
       const key = lane("email", email);
       if (done.has(key) || !(await claim(key, until))) continue;
-      const res = await sendEmail({ to: email, subject, html }).catch((e) => ({ success: false, error: e instanceof Error ? e.message : "unknown" }));
+      const res = await sendEmail({ to: email, subject, html: htmlFor(email) }).catch((e) => ({ success: false, error: e instanceof Error ? e.message : "unknown" }));
       if (res.success) emails++;
       else {
         await giveBack(key);

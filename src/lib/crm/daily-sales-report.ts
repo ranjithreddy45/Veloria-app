@@ -13,6 +13,11 @@
 // Collections (owner, 21 Dec 2026): the email also says how much came in, how
 // much is still to collect, what is overdue and who it sits with. Company-wide
 // totals and one row per salesperson only; no customer appears.
+//
+// Who sees whose collections (owner, 22 Dec 2026): a salesperson (Sales
+// Executive or Sales Head role, but not the Head of Sales) gets the company
+// totals and only their own row. Everyone else gets every row. The leaderboard
+// stays the same for everyone.
 // ============================================================
 
 import { ON_TIME_DAYS } from "@/lib/finance/collections";
@@ -136,6 +141,8 @@ export interface ReportTarget {
 
 /** One salesperson's money still to collect. No customer is named. */
 export interface ReportCollectionsPerson {
+  /** The salesperson's user id; null = no salesperson. Never printed. */
+  userId: string | null;
   /** Null = the invoice has no salesperson (its lead has no owner). */
   name: string | null;
   outstanding: number;
@@ -161,6 +168,30 @@ export interface ReportCollections {
   onTime: { pct: number | null; onTime: number; total: number };
   ageing: { label: string; amount: number; count: number }[];
   people: ReportCollectionsPerson[];
+  /** True = trimmed to the reader's own row (see reportForViewer). */
+  ownOnly?: boolean;
+}
+
+/** Roles whose readers see only their own collections row. */
+const OWN_ROW_ROLES = new Set(["SALES_EXEC", "SALES_HEAD"]);
+
+/**
+ * Whose collections row a reader may see. Returns their user id when they are
+ * a salesperson (and not the Head of Sales); null = they see every row.
+ * An address that matches no user gets null: only admins set the list.
+ */
+export function collectionsViewer(user: { id: string; role: string } | null | undefined, headOfSalesId: string | null): string | null {
+  if (!user || user.id === headOfSalesId) return null;
+  return OWN_ROW_ROLES.has(user.role) ? user.id : null;
+}
+
+/** The report as one reader gets it. ownUserId null = unchanged. */
+export function reportForViewer(r: DailySalesReport, ownUserId: string | null): DailySalesReport {
+  if (ownUserId === null || !r.collections) return r;
+  return {
+    ...r,
+    collections: { ...r.collections, people: r.collections.people.filter((p) => p.userId === ownUserId), ownOnly: true },
+  };
 }
 
 export interface DailySalesReport {
@@ -433,7 +464,8 @@ function collectionsHtml(
   const ageing = ageingLine(c);
   return `${h2("Collections")}
 <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 16px;margin:12px 0;font-size:13px;color:#1e293b">${esc(collectionsLine(c))}</div>
-${table(["Salesperson", "Still to collect", "Overdue (payments)", "Due in 30 days", "Paid on time"], rows)}
+${c.ownOnly ? '<p style="font-size:12px;color:#64748b;margin:0 0 6px">The totals above are the whole company\'s; the row below is yours only.</p>' : ""}
+${c.ownOnly && rows.length === 0 ? '<p style="font-size:13px;color:#64748b">Nothing to collect on your bookings.</p>' : table(["Salesperson", "Still to collect", "Overdue (payments)", "Due in 30 days", "Paid on time"], rows)}
 ${ageing ? `<p style="font-size:13px;color:#334155;margin:8px 0 0">${esc(ageing)}</p>` : ""}
 ${list(collectionsAttention(c), "#fef2f2", "#fecaca", "Overdue payments to chase")}
 <p style="font-size:12px;color:#64748b;margin:6px 0 0">Collected = payments recorded, by the date paid. Still to collect = what customers still owe on invoices sent. Overdue = a part of the payment plan whose due day has passed and is not paid. Paid on time = of the parts due in the last ${ON_TIME_DAYS} days, how many were paid by their due day. The salesperson is the owner of the booking's lead.</p>
