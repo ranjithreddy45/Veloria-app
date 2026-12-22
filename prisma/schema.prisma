@@ -12406,3 +12406,68 @@ model FixListItem {
   @@index([ownerUserId, resolvedAt])
   @@index([resolvedAt, dismissedAt])
 }
+
+// ---- finance-ops step 4 ----
+// Forecast, event profit, the five numbers (docs/finance-ops/SPEC.md §4, §7;
+// docs/finance-ops/STEP4.md). Additive tables with plain id references. The
+// MD's targets, warning level and trial month live in HrOpsSetting
+// (keys finops.*), not here. Undo: docs/finance-ops/migrations/step-4.down.sql.
+
+/// A corporate customer's purchase order and credit date for one invoice.
+/// Counts only once the MD approved it: the event is then due on the credit
+/// date, not 3 days before (spec §4, test 9).
+model FinCorporateCredit {
+  id           String    @id @default(cuid())
+  invoiceId    String // Invoice.id
+  poNumber     String
+  creditDate   DateTime  @db.Date // IST day the money is due
+  note         String?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  approvedById String? // the MD
+  approvedAt   DateTime?
+  revokedAt    DateTime?
+
+  @@index([invoiceId])
+}
+
+/// A known payment going out that is not a payout yet: tax, rent, salaries,
+/// utilities, an owner payout, or the due date of a vendor bill. Feeds the cash
+/// forecast and number 3 (paid on time). Marking it paid records the day; it is
+/// never back-dated.
+model FinDuePayment {
+  id           String    @id @default(cuid())
+  kind         String // TAX | RENT | SALARY | UTILITY | OWNER_PAYOUT | VENDOR_BILL | OTHER
+  label        String
+  amount       Decimal   @db.Decimal(12, 2)
+  dueDate      DateTime  @db.Date // IST day
+  billId       String? // VendorBill.id when this sets a bill's due date
+  payoutId     String? // Payout.id that pays it, when paid through a run
+  venueId      String? // owner payouts: the property
+  createdById  String
+  createdAt    DateTime  @default(now())
+  paidAt       DateTime?
+  paidById     String?
+  cancelledAt  DateTime?
+  cancelReason String?
+
+  @@index([dueDate])
+  @@index([billId])
+}
+
+/// Finance closes an event with its final cost (number 4). Never changed; the
+/// figures are what the records said when it was closed.
+model FinEventClose {
+  id         String   @id @default(cuid())
+  eventKey   String   @unique // b:<bookingId> | l:<leadId> | i:<invoiceId>
+  eventDate  DateTime @db.Date
+  billed     Decimal  @db.Decimal(12, 2)
+  vendorCost Decimal  @db.Decimal(12, 2)
+  foodCost   Decimal  @db.Decimal(12, 2)
+  staffCost  Decimal  @db.Decimal(12, 2)
+  otherCost  Decimal  @db.Decimal(12, 2)
+  ownerShare Decimal  @db.Decimal(12, 2)
+  note       String?
+  closedById String
+  closedAt   DateTime @default(now())
+}

@@ -693,6 +693,8 @@ export const sidebarNavigation: NavItem[] = [
     children: [
       { title: "Invoices", href: "/invoices", icon: "FileText", permissions: ["invoices:read"] },
       { title: "Payments", href: "/payments", icon: "CreditCard", permissions: ["payments:read"] },
+      // finance-ops step 4: property leads see money due on their own events (the page says so to other roles).
+      { title: "Money due on events", href: "/collections/events", icon: "Wallet", permissions: ["invoices:read"] },
     ],
   },
   {
@@ -708,6 +710,9 @@ export const sidebarNavigation: NavItem[] = [
       // finance-ops (docs/finance-ops): the pages say so when the switch is off.
       { title: "Payment runs", href: "/finance/payment-runs", icon: "Wallet", permissions: ["payouts:read"] },
       { title: "Approve payments", href: "/finance/approve-payments", icon: "ShieldCheck", permissions: ["payouts:read"] },
+      // finance-ops step 4: the MD's money screen (MD and Finance; the page says so to anyone else).
+      { title: "Money at a glance", href: "/finance/money", icon: "Gauge", permissions: ["finance:read"] },
+      { title: "Payments due", href: "/finance/money/known-payments", icon: "CalendarRange", permissions: ["finance:read"] },
       { title: "Commissions", href: "/commissions", icon: "Percent", permissions: ["commissions:read"] },
       { title: "Payroll", href: "/finance/payroll", icon: "Banknote", permissions: ["finance:read"] },
       { title: "Fixed Assets", href: "/finance/assets", icon: "Boxes", permissions: ["finance:read"] },

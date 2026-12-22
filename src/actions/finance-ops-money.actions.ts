@@ -1,0 +1,247 @@
+"use server";
+
+// ============================================================
+// finance-ops step 4: the MD's money screen, its targets and warning level,
+// known payments, corporate credit and closing an event (spec §4, §7).
+// Every action needs the finance_ops switch. Bank balance, forecast and
+// payments are for the MD and Finance only (test 12); only the MD edits
+// targets and the warning level and approves corporate credit.
+// ============================================================
+
+import { revalidatePath } from "next/cache";
+import { auth } from "@/../auth";
+import { prisma } from "@/lib/prisma";
+import { finGate, financeOpsOn, getFinActor, type FinActor } from "@/lib/finance-ops/server/actor";
+import { canSeeMoney, FINOPS_SETTING, loadEventCosts, loadFinEvents, loadMoney, loadMoneyDue, type MoneyData, type DueEventView } from "@/lib/finance-ops/server/money";
+import { DEFAULT_TARGETS, type Targets } from "@/lib/finance-ops/five-numbers";
+import { istDayKey } from "@/lib/hr-ops/calendar";
+import { writeHrOpsAudit } from "@/lib/hr-ops/server/context";
+
+type Result<T> = { success: true; data: T } | { success: false; error: string };
+const ok = <T,>(data: T): Result<T> => ({ success: true, data });
+const no = (error: string): Result<never> => ({ success: false, error });
+
+function refresh() {
+  revalidatePath("/finance/money");
+  revalidatePath("/finance/money/[view]", "page");
+}
+
+async function as<T>(fn: (actor: FinActor) => Promise<Result<T>>): Promise<Result<T>> {
+  const g = await finGate();
+  if (!g.ok) return no(g.error);
+  try {
+    return await fn(g.actor);
+  } catch (e) {
+    console.error("[FINANCE_OPS_MONEY]", e);
+    return no("Something went wrong. Nothing was changed.");
+  }
+}
+
+const text = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const audit = (actor: FinActor, entityType: string, entityId: string, action: string, newValue?: unknown, reason?: string) =>
+  writeHrOpsAudit({ entityType, entityId, action, newValue: newValue as never, actorId: actor.userId, reason: reason ?? null });
+
+// ------------------------------------------------------------
+// Reads
+// ------------------------------------------------------------
+
+/** Money at a glance (screen 4) and the records behind it. MD and Finance only. */
+export async function getMoneyAtAGlance(input?: { month?: string }): Promise<Result<MoneyData>> {
+  return as(async (actor) => {
+    if (!canSeeMoney(actor)) return no("Only the MD and Finance can see the bank balance, forecast and payments.");
+    return ok(await loadMoney(new Date(), { month: input?.month }));
+  });
+}
+
+/** Money due on events: property leads see their own properties only; MD and Finance see all. */
+export async function getMoneyDue(): Promise<Result<{ scope: "all" | "own"; events: DueEventView[] }>> {
+  if (!(await financeOpsOn())) return no("Finance controls are switched off.");
+  const session = await auth();
+  const user = session?.user as { id?: string; role?: string } | undefined;
+  const actor = await getFinActor();
+  const data = await loadMoneyDue(user, actor, new Date());
+  return data ? ok(data) : no("This list is for property leads, Finance and the MD.");
+}
+
+// ------------------------------------------------------------
+// MD settings
+// ------------------------------------------------------------
+
+export async function setMoneyTargets(input: Partial<Targets>): Promise<Result<Targets>> {
+  return as(async (actor) => {
+    if (!actor.isMd) return no("Only the MD changes the targets.");
+    const t: Targets = { ...DEFAULT_TARGETS };
+    for (const k of Object.keys(DEFAULT_TARGETS) as (keyof Targets)[]) {
+      const v = Number(input?.[k]);
+      if (!Number.isFinite(v)) return no("Every target needs a number.");
+      if (k === "closeDay" ? v < 1 || v > 28 : v <= 0 || v > 100) return no(k === "closeDay" ? "The close day is between 1 and 28." : "A target is between 1% and 100%.");
+      t[k] = k === "closeDay" ? Math.round(v) : Math.round(v * 10) / 10;
+    }
+    await prisma.hrOpsSetting.upsert({ where: { key: FINOPS_SETTING.targets }, create: { key: FINOPS_SETTING.targets, value: t as never, updatedById: actor.userId }, update: { value: t as never, updatedById: actor.userId } });
+    await audit(actor, "FinanceOpsSetting", FINOPS_SETTING.targets, "TARGETS_SET", t);
+    refresh();
+    return ok(t);
+  });
+}
+
+export async function setWarningLevel(input: { amount: number }): Promise<Result<{ amount: number }>> {
+  return as(async (actor) => {
+    if (!actor.isMd) return no("Only the MD sets the warning level.");
+    const amount = Math.round(Number(input?.amount));
+    if (!Number.isFinite(amount) || amount < 0 || amount > 1_000_000_000) return no("Enter the warning level in rupees.");
+    await prisma.hrOpsSetting.upsert({ where: { key: FINOPS_SETTING.warningLevel }, create: { key: FINOPS_SETTING.warningLevel, value: amount, updatedById: actor.userId }, update: { value: amount, updatedById: actor.userId } });
+    await audit(actor, "FinanceOpsSetting", FINOPS_SETTING.warningLevel, "WARNING_LEVEL_SET", amount);
+    refresh();
+    return ok({ amount });
+  });
+}
+
+// ------------------------------------------------------------
+// Known payments going out (tax, rent, salaries, utilities, owner payouts, bill due dates)
+// ------------------------------------------------------------
+
+const DUE_KINDS = ["TAX", "RENT", "SALARY", "UTILITY", "OWNER_PAYOUT", "VENDOR_BILL", "OTHER"] as const;
+
+export async function addDuePayment(input: { kind: string; label: string; amount: number; dueDate: string; billId?: string; venueId?: string }): Promise<Result<{ id: string }>> {
+  return as(async (actor) => {
+    if (!actor.isFinance && !actor.isMd) return no("Only Finance and the MD record payments due.");
+    const kind = (DUE_KINDS as readonly string[]).includes(input?.kind) ? input.kind : null;
+    if (!kind) return no("Pick what the payment is for.");
+    const label = text(input?.label, 120);
+    if (label.length < 3) return no("Say what the payment is, e.g. \"GST for December\".");
+    const amount = Math.round(Number(input?.amount) * 100) / 100;
+    if (!(amount > 0)) return no("Enter the amount.");
+    if (!YMD.test(String(input?.dueDate))) return no("Enter the due date.");
+    let billId: string | null = null;
+    if (kind === "VENDOR_BILL") {
+      billId = text(input?.billId, 40) || null;
+      if (!billId || !(await prisma.vendorBill.findUnique({ where: { id: billId }, select: { id: true } }))) return no("Pick the vendor bill this due date is for.");
+      const existing = await prisma.finDuePayment.findFirst({ where: { billId, cancelledAt: null }, select: { id: true } });
+      if (existing) return no("This bill already has a due date. Cancel it first to change it.");
+    }
+    const row = await prisma.finDuePayment.create({
+      data: { kind, label, amount, dueDate: new Date(`${input.dueDate}T00:00:00Z`), billId, venueId: text(input?.venueId, 40) || null, createdById: actor.userId },
+      select: { id: true },
+    });
+    await audit(actor, "FinDuePayment", row.id, "CREATED", { kind, label, amount, dueDate: input.dueDate, billId });
+    refresh();
+    return ok(row);
+  });
+}
+
+/** Paid today. The day is never typed in, so it cannot be back-dated. */
+export async function markDuePaid(input: { id: string }): Promise<Result<{ paidKey: string }>> {
+  return as(async (actor) => {
+    if (!actor.isFinance) return no("Only Finance marks a payment as paid.");
+    const d = await prisma.finDuePayment.findUnique({ where: { id: text(input?.id, 40) } });
+    if (!d || d.cancelledAt) return no("Payment not found.");
+    if (d.paidAt) return no("Already marked paid.");
+    if (d.billId) return no("A vendor bill is paid through a payment run.");
+    const now = new Date();
+    const r = await prisma.finDuePayment.updateMany({ where: { id: d.id, paidAt: null }, data: { paidAt: now, paidById: actor.userId } });
+    if (r.count !== 1) return no("Already marked paid.");
+    await audit(actor, "FinDuePayment", d.id, "PAID", now.toISOString());
+    refresh();
+    return ok({ paidKey: istDayKey(now) });
+  });
+}
+
+export async function cancelDuePayment(input: { id: string; reason: string }): Promise<Result<{ id: string }>> {
+  return as(async (actor) => {
+    if (!actor.isFinance && !actor.isMd) return no("Only Finance and the MD change payments due.");
+    const reason = text(input?.reason, 300);
+    if (reason.length < 5) return no("Say why it is no longer due.");
+    const r = await prisma.finDuePayment.updateMany({ where: { id: text(input?.id, 40), cancelledAt: null, paidAt: null }, data: { cancelledAt: new Date(), cancelReason: reason } });
+    if (r.count !== 1) return no("Only an unpaid payment can be removed.");
+    await audit(actor, "FinDuePayment", input.id, "CANCELLED", null, reason);
+    refresh();
+    return ok({ id: input.id });
+  });
+}
+
+// ------------------------------------------------------------
+// Corporate credit (spec §4: due on the credit date, not 3 days before)
+// ------------------------------------------------------------
+
+export async function recordCorporateCredit(input: { invoiceId: string; poNumber: string; creditDate: string; note?: string }): Promise<Result<{ id: string; approved: boolean }>> {
+  return as(async (actor) => {
+    if (!actor.isFinance && !actor.isMd) return no("Only Finance and the MD record corporate credit.");
+    const invoiceId = text(input?.invoiceId, 40);
+    const inv = invoiceId ? await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { id: true } }) : null;
+    if (!inv) return no("Invoice not found.");
+    const poNumber = text(input?.poNumber, 60);
+    if (poNumber.length < 2) return no("Enter the purchase order number.");
+    if (!YMD.test(String(input?.creditDate))) return no("Enter the credit date.");
+    const existing = await prisma.finCorporateCredit.findFirst({ where: { invoiceId, revokedAt: null }, select: { id: true } });
+    if (existing) return no("This invoice already has corporate credit. The MD can remove it first.");
+    // The MD decides credit (spec §3). When the MD records it, it is approved at once.
+    const now = new Date();
+    const row = await prisma.finCorporateCredit.create({
+      data: { invoiceId, poNumber, creditDate: new Date(`${input.creditDate}T00:00:00Z`), note: text(input?.note, 300) || null, createdById: actor.userId, ...(actor.isMd ? { approvedById: actor.userId, approvedAt: now } : {}) },
+      select: { id: true },
+    });
+    await audit(actor, "FinCorporateCredit", row.id, actor.isMd ? "RECORDED_APPROVED" : "RECORDED", { invoiceId, poNumber, creditDate: input.creditDate });
+    refresh();
+    return ok({ id: row.id, approved: actor.isMd });
+  });
+}
+
+export async function approveCorporateCredit(input: { id: string }): Promise<Result<{ id: string }>> {
+  return as(async (actor) => {
+    if (!actor.isMd) return no("Only the MD approves corporate credit.");
+    const r = await prisma.finCorporateCredit.updateMany({ where: { id: text(input?.id, 40), approvedAt: null, revokedAt: null }, data: { approvedById: actor.userId, approvedAt: new Date() } });
+    if (r.count !== 1) return no("Nothing to approve: it was approved or removed already.");
+    await audit(actor, "FinCorporateCredit", input.id, "APPROVED");
+    refresh();
+    return ok({ id: input.id });
+  });
+}
+
+export async function revokeCorporateCredit(input: { id: string; reason: string }): Promise<Result<{ id: string }>> {
+  return as(async (actor) => {
+    if (!actor.isMd) return no("Only the MD removes corporate credit.");
+    const reason = text(input?.reason, 300);
+    if (reason.length < 5) return no("Say why the credit is removed.");
+    const r = await prisma.finCorporateCredit.updateMany({ where: { id: text(input?.id, 40), revokedAt: null }, data: { revokedAt: new Date() } });
+    if (r.count !== 1) return no("Credit not found.");
+    await audit(actor, "FinCorporateCredit", input.id, "REVOKED", null, reason);
+    refresh();
+    return ok({ id: input.id });
+  });
+}
+
+// ------------------------------------------------------------
+// Close an event with its final cost (number 4)
+// ------------------------------------------------------------
+
+export async function closeEvent(input: { eventKey: string; note?: string }): Promise<Result<{ eventKey: string }>> {
+  return as(async (actor) => {
+    if (!actor.isFinance) return no("Only Finance closes an event.");
+    const key = text(input?.eventKey, 80);
+    const now = new Date();
+    const todayKey = istDayKey(now);
+    const event = (await loadFinEvents(prisma, now)).find((e) => e.key === key);
+    if (!event || !event.eventKey) return no("Event not found.");
+    if (event.eventKey > todayKey) return no("An event can be closed once it has happened.");
+    if (await prisma.finEventClose.findUnique({ where: { eventKey: key }, select: { id: true } })) return no("This event is already closed.");
+    const c = (await loadEventCosts(prisma, [event])).get(key)!;
+    await prisma.finEventClose.create({
+      data: {
+        eventKey: key,
+        eventDate: new Date(`${event.eventKey}T00:00:00Z`),
+        billed: event.billed,
+        vendorCost: c.vendor,
+        foodCost: c.food,
+        staffCost: c.staff,
+        otherCost: c.other,
+        ownerShare: c.ownerShare,
+        note: text(input?.note, 300) || null,
+        closedById: actor.userId,
+      },
+    });
+    await audit(actor, "FinEventClose", key, "CLOSED", { billed: event.billed, vendor: c.vendor, food: c.food, staff: c.staff, other: c.other });
+    refresh();
+    return ok({ eventKey: key });
+  });
+}
