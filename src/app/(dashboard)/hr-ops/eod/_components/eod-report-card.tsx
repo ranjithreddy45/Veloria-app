@@ -14,15 +14,15 @@ export function EodReportCard({ r, showName }: { r: EodReportView; showName?: bo
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2 text-copy">
           <Lock className="size-4" /> {showName ? `${r.name} · ` : ""}{r.label}
-          <StatusPill label={r.late ? "Submitted late" : "Submitted on time"} hue={r.late ? "amber" : "emerald"} size="xs" />
+          <StatusPill label={r.late ? "Sent late" : "Sent on time"} hue={r.late ? "amber" : "emerald"} size="xs" />
         </CardTitle>
-        <CardDescription>Submitted {fmtIst(r.submittedAt)} · due {fmtIst(r.dueAt)}. Locked — corrections are added below.</CardDescription>
+        <CardDescription>Sent {fmtIst(r.submittedAt)} · due {fmtIst(r.dueAt)}. Locked: corrections are added below.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <EodSnapshotView s={r.generated} />
-        {text("Explanations", r.explanation)}
-        {text("Support needed from management", r.supportNeeded)}
-        {text("Other work", r.otherWork)}
+        {text("What\u2019s pending, and why", r.explanation)}
+        {text("Blockers: needed from management", r.supportNeeded)}
+        {text("Other work the CRM doesn\u2019t show", r.otherWork)}
         {r.appendices.length > 0 && (
           <div className="space-y-2">
             <div className="text-meta uppercase tracking-wide text-muted-foreground">Corrections</div>

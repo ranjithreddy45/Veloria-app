@@ -32,12 +32,23 @@ const LATE_DAYS = 7;
 async function start(): Promise<Result<HrOpsContext>> {
   const ctx = await getHrOpsContext();
   if (!ctx) return no("Not signed in.");
-  if (!(await isHrOpsFlagOn("eod"))) return no("The end-of-day report is switched off.");
+  if (!(await isHrOpsFlagOn("eod"))) return no("The daily report is switched off.");
   await ensureHrOpsGuards(prisma);
   return ok(ctx);
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The day an EOD page shows, decided one way for both the writer's card and the
+ * team card so the two always agree (JOURNEY_AUDIT #12): any real day up to
+ * today, else today. Only the last LATE_DAYS days can still be written; an
+ * older day is read-only.
+ */
+function pickEodDay(dayKey: string | null | undefined, today: string): { day: string; writable: boolean } {
+  const day = dayKey && DAY_RE.test(dayKey) && dayKey <= today ? dayKey : today;
+  return { day, writable: day >= shiftDayKey(today, -LATE_DAYS) };
+}
 
 export interface EodReportView {
   id: string;
@@ -77,6 +88,8 @@ async function reportView(ctx: HrOpsContext, id: string): Promise<EodReportView 
 export interface MyEod {
   isWriter: boolean;
   dayKey: string;
+  /** False for a day older than LATE_DAYS: it can be looked at, not written. */
+  writable: boolean;
   label: string;
   due: boolean;
   dueAt: string;
@@ -93,22 +106,24 @@ export async function getMyEod(dayKey?: string | null): Promise<Result<MyEod>> {
   const ctx = s.data;
   const now = new Date();
   const today = istDayKey(now);
-  const day = dayKey && DAY_RE.test(dayKey) && dayKey <= today && dayKey >= shiftDayKey(today, -LATE_DAYS) ? dayKey : today;
+  const { day, writable } = pickEodDay(dayKey, today);
   const settings = await loadEodSettings();
   const roles = await loadEodRoles();
   const isWriter = !!ctx.viewer.employeeId && ctx.viewer.grants.some((g) => roles.includes(g.role));
-  const base = { isWriter, dayKey: day, label: dayLabel(day), dueAt: eodDueAt(day, settings).toISOString() };
+  const base = { isWriter, dayKey: day, writable, label: dayLabel(day), dueAt: eodDueAt(day, settings).toISOString() };
   if (!isWriter || !ctx.viewer.employeeId) return ok({ ...base, due: false, report: null, preview: null, explanationRequired: false, recent: [] });
   const me = ctx.viewer.employeeId;
   const days = Array.from({ length: LATE_DAYS + 1 }, (_, i) => shiftDayKey(today, -i));
+  // An older, read-only day widens the calendar window so "due that day" still reads holidays and leave.
+  const calFrom = Math.min(now.getTime() - (LATE_DAYS + 2) * 86_400_000, new Date(`${day}T00:00:00+05:30`).getTime() - 86_400_000);
   const [cals, reports] = await Promise.all([
-    loadEmployeeCalendars([me], new Date(now.getTime() - (LATE_DAYS + 2) * 86_400_000), new Date(now.getTime() + 15 * 86_400_000)),
-    prisma.hrEodReport.findMany({ where: { employeeId: me, dayKey: { in: days } }, select: { id: true, dayKey: true, submittedAt: true, dueAt: true } }),
+    loadEmployeeCalendars([me], new Date(calFrom), new Date(now.getTime() + 15 * 86_400_000)),
+    prisma.hrEodReport.findMany({ where: { employeeId: me, dayKey: { in: writable ? days : [...days, day] } }, select: { id: true, dayKey: true, submittedAt: true, dueAt: true } }),
   ]);
   const cal = cals.get(me) ?? HR_DEFAULT_CALENDAR;
   const mine = reports.find((r) => r.dayKey === day);
   const report = mine ? await reportView(ctx, mine.id) : null;
-  const preview = mine ? null : await buildEodSnapshot({ employeeId: me, userId: ctx.userId, dayKey: day, now, cal });
+  const preview = mine || !writable ? null : await buildEodSnapshot({ employeeId: me, userId: ctx.userId, dayKey: day, now, cal });
   return ok({
     ...base,
     due: eodDueOn(cal, day),
@@ -138,7 +153,7 @@ export async function submitEod(dayKey: string, input: z.input<typeof SubmitSche
   const me = ctx.viewer.employeeId;
   if (!me) return no("Your login isn't linked to an employee record.");
   const roles = await loadEodRoles();
-  if (!ctx.viewer.grants.some((g) => roles.includes(g.role as HrOpsRole))) return no("You don't write an end-of-day report.");
+  if (!ctx.viewer.grants.some((g) => roles.includes(g.role as HrOpsRole))) return no("You don't write a daily report.");
   const now = new Date();
   const today = istDayKey(now);
   if (!DAY_RE.test(dayKey) || dayKey > today || dayKey < shiftDayKey(today, -LATE_DAYS)) return no(`Reports can be written for today and the last ${LATE_DAYS} days.`);
@@ -212,7 +227,7 @@ export async function getEodDay(dayKey?: string | null): Promise<Result<EodDay |
   const ctx = s.data;
   const now = new Date();
   const today = istDayKey(now);
-  const day = dayKey && DAY_RE.test(dayKey) && dayKey <= today ? dayKey : today;
+  const { day } = pickEodDay(dayKey, today);
   const writers = (await eodWriters()).filter((w) => w.employeeId !== ctx.viewer.employeeId && ownedAccess(ctx.viewer, { ownerEmployeeId: w.employeeId, legalEntityId: w.homeEntityId }).canView);
   if (!writers.length) return ok(null);
   const dayStart = new Date(`${day}T00:00:00+05:30`);

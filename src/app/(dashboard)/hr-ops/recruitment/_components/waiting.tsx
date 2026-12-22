@@ -13,7 +13,7 @@ export function HiringWaitingNote({ waiting, here }: { waiting: HiringWaiting | 
     here === "approvals"
       ? hiringWaitingParts({ ...waiting, requisitions: 0, approvals: 0, conflicts: 0, evaluatorsNeeded: 0 })
       : hiringWaitingParts({ ...waiting, approvals: 0, interviews: 0, evaluations: 0 });
-  const other = here === "approvals" ? { href: "/hr-ops/recruitment/my-part", label: "My part in hiring" } : { href: "/hr-ops/recruitment/approvals", label: "Recruitment approvals" };
+  const other = here === "approvals" ? { href: "/hr-ops/recruitment/my-part", label: "My hiring tasks" } : { href: "/hr-ops/recruitment/approvals", label: "Hiring decisions" };
   return (
     <p className="text-body">
       Waiting for you in hiring: <span className="font-semibold">{waiting.total}</span> ({hiringWaitingParts(waiting).join(", ")}).

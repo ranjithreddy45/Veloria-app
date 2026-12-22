@@ -20,8 +20,23 @@ import {
   saveWorkCalendar,
   setHrOpsFlag,
 } from "@/actions/hr-ops-admin.actions";
-import { HR_OPS_ROLES, HR_OPS_ROLE_LABEL, type HrOpsRole } from "@/lib/hr-ops/access";
-import { WEEKDAY_SHORT } from "@/lib/hr-ops/labels";
+import { HR_OPS_ROLES, type HrOpsRole } from "@/lib/hr-ops/access";
+import { HR_OPS_ROLE_DISPLAY, WEEKDAY_SHORT } from "@/lib/hr-ops/labels";
+
+/** Module names in plain words (SIMPLE_HR_BRIEF §3). A key missing here shows the label the server sends (flags.ts). */
+const FLAG_WORDS: Record<string, string> = {
+  tasks: "HR tasks: give work, track it, check it, with reminders and escalations",
+  outbound: "Send HR emails (production only; in-app messages are always on)",
+  checklists: "Daily checks (daily, weekly and monthly) and tasks that repeat",
+  eod: "Daily report, with its reminder and management's daily summary",
+  recruitment: "Hiring: hiring requests, hiring deadlines, management's turn to decide, and relationship declarations",
+  hire_reviews: "New-employee reviews at day 7, 15, 30, 60, 90 and 180, and the new employee's own feedback",
+  scorecard: "Monthly score for HR, with disputes and explanations. Scores never decide pay or disciplinary action",
+  integrity: "Things to double-check: unusual records for management to look at (duplicates, bulk changes, repeated requests for more time)",
+  dashboards: "Team numbers: HR home, hiring numbers, Needs your attention and each person's view; every number opens its records",
+  reports: "Reports: the eleven HR reports with CSV download, and sending them on a schedule (a title and a link only)",
+  simple_home: "Simple HR home: the Today page, one To-decide list and the short menu (Today, Tasks, Hiring, Numbers). Off = the release 1 pages and menu",
+};
 
 type Data = Extract<Awaited<ReturnType<typeof getHrOpsAdmin>>, { success: true }>["data"];
 const ALL = "__all__";
@@ -50,7 +65,7 @@ export function HrOpsSettings({ data }: { data: Data }) {
       {needsDefaults && (
         <Card className="xl:col-span-2">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-5">
-            <p className="text-body">Start with the defaults: task categories, the HR calendar (10:00–19:00, Sunday off), the sales team calendar (Tuesday off) and the spec&apos;s daily, weekly, monthly and scorecard checklists (owned by the HR Head; edit them before switching checklists on).</p>
+            <p className="text-body">Start with the defaults: task categories, the HR calendar (10:00–19:00, Sunday off), the sales team calendar (Tuesday off) and the standard daily, weekly and monthly checks (owned by the HR Head; look them over before switching daily checks on).</p>
             <Button className="gap-1.5" disabled={!!busy} onClick={() => run("defaults", () => ensureHrOpsDefaults(), (d) => (d.created.length ? `Added ${d.created.length} defaults.` : "Defaults were already in place."))}>
               {busy === "defaults" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Add defaults
             </Button>
@@ -66,7 +81,7 @@ export function HrOpsSettings({ data }: { data: Data }) {
         <CardContent className="space-y-3">
           {data.flags.map((f) => (
             <div key={f.key} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
-              <Label htmlFor={`flag-${f.key}`} className="text-body">{f.label}</Label>
+              <Label htmlFor={`flag-${f.key}`} className="text-body">{FLAG_WORDS[f.key] ?? f.label}</Label>
               <Switch id={`flag-${f.key}`} checked={f.enabled} disabled={!!busy} onCheckedChange={(v) => run(`flag-${f.key}`, () => setHrOpsFlag(f.key, v), v ? "Switched on." : "Switched off.")} />
             </div>
           ))}
@@ -76,7 +91,7 @@ export function HrOpsSettings({ data }: { data: Data }) {
       <Card>
         <CardHeader>
           <CardTitle className="text-copy">Roles</CardTitle>
-          <CardDescription>One person can hold several roles. A role can be limited to one company. The Verifier checks submitted work and is never the person who did it.</CardDescription>
+          <CardDescription>One person can hold several roles. A role can be limited to one company. The Verifier (checker) checks finished work and is never the person who did it. Until one is named, Management checks.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
@@ -86,7 +101,7 @@ export function HrOpsSettings({ data }: { data: Data }) {
             </Select>
             <Select value={grant.role} onValueChange={(v) => setGrant((g) => ({ ...g, role: v as HrOpsRole }))}>
               <SelectTrigger aria-label="Role"><SelectValue /></SelectTrigger>
-              <SelectContent>{HR_OPS_ROLES.map((r) => <SelectItem key={r} value={r}>{HR_OPS_ROLE_LABEL[r]}</SelectItem>)}</SelectContent>
+              <SelectContent>{HR_OPS_ROLES.map((r) => <SelectItem key={r} value={r}>{HR_OPS_ROLE_DISPLAY[r]}</SelectItem>)}</SelectContent>
             </Select>
             <Select value={grant.legalEntityId} onValueChange={(v) => setGrant((g) => ({ ...g, legalEntityId: v }))}>
               <SelectTrigger aria-label="Company"><SelectValue /></SelectTrigger>
@@ -100,7 +115,7 @@ export function HrOpsSettings({ data }: { data: Data }) {
             </Button>
           </div>
           {data.grants.length === 0 ? (
-            <p className="text-detail text-muted-foreground">Nobody holds an HR-ops role yet. Until a Verifier is granted, submitted tasks wait.</p>
+            <p className="text-detail text-muted-foreground">Nobody holds an HR role yet. Until a Verifier (checker) is named, Management checks finished tasks.</p>
           ) : (
             <Table>
               <TableHeader><TableRow><TableHead>Person</TableHead><TableHead>Role</TableHead><TableHead>Scope</TableHead><TableHead /></TableRow></TableHeader>
@@ -108,10 +123,10 @@ export function HrOpsSettings({ data }: { data: Data }) {
                 {data.grants.map((g) => (
                   <TableRow key={g.id}>
                     <TableCell className="text-body">{g.user}</TableCell>
-                    <TableCell className="text-body">{HR_OPS_ROLE_LABEL[g.role]}</TableCell>
+                    <TableCell className="text-body">{HR_OPS_ROLE_DISPLAY[g.role]}</TableCell>
                     <TableCell className="text-detail text-muted-foreground">{g.scope}</TableCell>
                     <TableCell className="text-right">
-                      <Button size="sm" variant="ghost" aria-label={`Remove ${HR_OPS_ROLE_LABEL[g.role]} from ${g.user}`} disabled={!!busy} onClick={() => run(`revoke-${g.id}`, () => revokeHrOpsRole(g.id), "Role removed.")}>
+                      <Button size="sm" variant="ghost" aria-label={`Remove ${HR_OPS_ROLE_DISPLAY[g.role]} from ${g.user}`} disabled={!!busy} onClick={() => run(`revoke-${g.id}`, () => revokeHrOpsRole(g.id), "Role removed.")}>
                         <X className="size-4" />
                       </Button>
                     </TableCell>
@@ -126,7 +141,7 @@ export function HrOpsSettings({ data }: { data: Data }) {
       <Card>
         <CardHeader>
           <CardTitle className="text-copy">Task categories</CardTitle>
-          <CardDescription>Auto-verify completes a submitted task without the Verifier. Use it only for low-risk work.</CardDescription>
+          <CardDescription>&ldquo;Checks itself&rdquo; marks a finished task done without a checker. Use it only for low-risk work. &ldquo;Proof&rdquo; means a file must be attached before it can be sent for checking.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
           {data.categories.map((c) => (
@@ -136,7 +151,7 @@ export function HrOpsSettings({ data }: { data: Data }) {
                 {(["autoVerify", "evidenceRequired", "isActive"] as const).map((k) => (
                   <label key={k} className="flex items-center gap-1.5">
                     <Switch checked={c[k]} disabled={!!busy} onCheckedChange={(v) => run(`cat-${c.id}`, () => saveHrTaskCategory({ id: c.id, name: c.name, autoVerify: c.autoVerify, evidenceRequired: c.evidenceRequired, isActive: c.isActive, [k]: v }), "Saved.")} />
-                    {k === "autoVerify" ? "Auto-verify" : k === "evidenceRequired" ? "Evidence" : "Active"}
+                    {k === "autoVerify" ? "Checks itself" : k === "evidenceRequired" ? "Proof" : "Active"}
                   </label>
                 ))}
               </div>

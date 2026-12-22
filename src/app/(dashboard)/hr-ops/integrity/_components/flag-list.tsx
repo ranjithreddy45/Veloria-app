@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { StatusPill } from "@/components/shared/status-pill";
 import { explainIntegrityFlag, reviewIntegrityFlag, runIntegrityScanNow, type FlagView } from "@/actions/hr-ops-integrity.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
-import { REF_TYPE_LABEL, refLink } from "@/lib/hr-ops/scorecard-links";
+import { REF_TYPE_LABEL, refLink, type CrmAccess } from "@/lib/hr-ops/scorecard-links";
 
 const SEVERITY_HUE = { HIGH: "rose", MEDIUM: "amber", LOW: "slate" } as const;
 const OUTCOMES = [
@@ -20,7 +20,7 @@ const OUTCOMES = [
   { key: "CONFIRMED", label: "Confirmed — it changes the score" },
 ] as const;
 
-function Flag({ f, open }: { f: FlagView; open: boolean }) {
+function Flag({ f, open, crm }: { f: FlagView; open: boolean; crm: CrmAccess }) {
   const router = useRouter();
   const [note, setNote] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -42,7 +42,7 @@ function Flag({ f, open }: { f: FlagView; open: boolean }) {
             <p className="text-meta font-medium text-muted-foreground">The records it is about</p>
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-detail">
               {f.evidence.map((r) => {
-                const href = refLink(r);
+                const href = refLink(r, crm);
                 const text = r.label ?? `${REF_TYPE_LABEL[r.type] ?? r.type} ${r.id.slice(0, 8)}`;
                 return <li key={`${r.type}:${r.id}`}>{href ? <Link className="underline-offset-2 hover:underline" href={href}>{text}</Link> : text}</li>;
               })}
@@ -50,11 +50,11 @@ function Flag({ f, open }: { f: FlagView; open: boolean }) {
           </div>
         )}
         {f.subjectNote && <p className="rounded-lg bg-muted/40 p-2 text-detail"><span className="text-muted-foreground">Explanation from the person concerned ({fmtIst(f.subjectNoteAt)}):</span> {f.subjectNote}</p>}
-        {f.outcomeNote && <p className="text-detail"><span className="text-muted-foreground">Review ({fmtIst(f.reviewedAt)}):</span> {f.outcomeNote}</p>}
+        {f.outcomeNote && <p className="text-detail"><span className="text-muted-foreground">What the check found ({fmtIst(f.reviewedAt)}):</span> {f.outcomeNote}</p>}
 
         {f.access.isSubject && !f.subjectNote && (
           <div className="space-y-2">
-            <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Explain what happened (written once, shown to the reviewer)" aria-label="Your explanation" />
+            <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Explain what happened (written once, shown to the person checking)" aria-label="Your explanation" />
             <Button size="sm" variant="outline" disabled={busy || note.trim().length < 5} onClick={async () => {
               setBusy(true);
               const r = await explainIntegrityFlag({ flagId: f.id, note });
@@ -76,7 +76,7 @@ function Flag({ f, open }: { f: FlagView; open: boolean }) {
                   const r = await reviewIntegrityFlag({ flagId: f.id, outcome: o.key, note });
                   setBusy(false);
                   if (!r.success) { toast.error(r.error); return; }
-                  toast.success(o.key === "CONFIRMED" && r.data.revisedSnapshots ? `Confirmed — ${r.data.revisedSnapshots} scorecard revision(s) made.` : "Reviewed.");
+                  toast.success(o.key === "CONFIRMED" && r.data.revisedSnapshots ? `Confirmed — ${r.data.revisedSnapshots} monthly score(s) updated.` : "Done — marked as looked at.");
                   router.refresh();
                 }}>{busy && <Loader2 className="size-4 animate-spin" />}{o.label}</Button>
               ))}
@@ -88,8 +88,8 @@ function Flag({ f, open }: { f: FlagView; open: boolean }) {
   );
 }
 
-export function FlagList({ flags, focus }: { flags: FlagView[]; focus: string | null }) {
-  return <div className="space-y-4">{flags.map((f) => <Flag key={f.id} f={f} open={f.id === focus} />)}</div>;
+export function FlagList({ flags, focus, crm }: { flags: FlagView[]; focus: string | null; crm: CrmAccess }) {
+  return <div className="space-y-4">{flags.map((f) => <Flag key={f.id} f={f} open={f.id === focus} crm={crm} />)}</div>;
 }
 
 export function RunScanButton() {
@@ -101,7 +101,7 @@ export function RunScanButton() {
       const r = await runIntegrityScanNow();
       setBusy(false);
       if (!r.success) { toast.error(r.error); return; }
-      toast.success(r.data.raised ? `${r.data.raised} new flag(s).` : "Nothing new.");
+      toast.success(r.data.raised ? `${r.data.raised} new thing(s) to double-check.` : "Nothing new.");
       router.refresh();
     }}>{busy ? <Loader2 className="size-4 animate-spin" /> : <ScanSearch className="size-4" />} Run the checks now</Button>
   );

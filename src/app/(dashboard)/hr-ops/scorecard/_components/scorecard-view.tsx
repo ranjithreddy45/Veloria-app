@@ -12,12 +12,16 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { decideScoreDispute, raiseScoreDispute, recalculateScorecard, takeScorecardSnapshot, type ScorecardView } from "@/actions/hr-ops-scorecard.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
 import { RATING_LABEL, type ExcludedItem, type IndicatorResult, type KpiResult, type PartResult, type Ref } from "@/lib/hr-ops/scorecard";
-import { REF_TYPE_LABEL, refLink } from "@/lib/hr-ops/scorecard-links";
+import { REF_TYPE_LABEL, refLink, type CrmAccess } from "@/lib/hr-ops/scorecard-links";
 
 const BAND_HUE = { FULL: "emerald", HALF: "amber", ZERO: "rose" } as const;
 
+/** The viewer's CRM access, so a record links only where it opens (set by ScorecardBody). */
+const CrmContext = React.createContext<CrmAccess | undefined>(undefined);
+
 function RefLink({ r }: { r: Ref }) {
-  const href = refLink(r);
+  const crm = React.useContext(CrmContext);
+  const href = refLink(r, crm);
   const text = r.label ?? `${REF_TYPE_LABEL[r.type] ?? r.type} ${r.id.slice(0, 8)}`;
   return href ? <Link href={href} className="underline-offset-2 hover:underline">{text}</Link> : <span>{text}</span>;
 }
@@ -70,7 +74,7 @@ function Part({ p, onDispute }: { p: PartResult; onDispute?: (r: Ref) => void })
             {p.band && <StatusPill label={p.band === "FULL" ? "Full points" : p.band === "HALF" ? "Half points" : "No points"} hue={BAND_HUE[p.band]} size="xs" />}
           </>
         ) : (
-          <StatusPill label={p.status === "BELOW_MIN_SAMPLE" ? `Not enough data (${p.sample})` : p.status === "NO_SOURCE" ? "No source yet" : "No data"} hue="slate" size="xs" />
+          <StatusPill label={p.status === "BELOW_MIN_SAMPLE" ? `Not enough data yet (${p.sample})` : p.status === "NO_SOURCE" ? "Not tracked yet" : "No data yet"} hue="slate" size="xs" />
         )}
       </div>
       <p className="text-meta text-muted-foreground">{p.formula}</p>
@@ -91,9 +95,9 @@ function Kpi({ k, onDispute }: { k: KpiResult; onDispute?: (kpiKey: string, r: R
     <div className="rounded-xl border">
       <button type="button" className="flex w-full items-center gap-3 p-3 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
         {open ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
-        <span className="text-detail font-medium">{k.number}. {k.title}</span>
+        <span className="min-w-0 text-detail font-medium">{k.title}</span>
         <span className="ml-auto text-detail tabular-nums">{k.status === "MEASURED" ? `${k.earned} / ${k.points}` : `— / ${k.points}`}</span>
-        {k.status !== "MEASURED" && <StatusPill label="Not measured" hue="slate" size="xs" />}
+        {k.status !== "MEASURED" && <StatusPill label="Not measured yet" hue="slate" size="xs" />}
       </button>
       {open && (
         <div className="space-y-2 border-t p-3">
@@ -110,8 +114,8 @@ function Indicators({ items }: { items: IndicatorResult[] }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-copy">Operating discipline</CardTitle>
-        <CardDescription>Shown beside the score; carries no points (spec 8.2).</CardDescription>
+        <CardTitle className="text-copy">Discipline measures</CardTitle>
+        <CardDescription>Shown beside the score; they carry no points.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
         {items.map((i) => (
@@ -119,7 +123,7 @@ function Indicators({ items }: { items: IndicatorResult[] }) {
             <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-detail">
               <span className="font-medium">{i.label}</span>
               <span className="tabular-nums">{i.value == null ? "—" : `${i.value}${i.unit === "PCT" ? "%" : ""}`}</span>
-              {i.needsAttention && <StatusPill label="Needs attention" hue="amber" size="xs" />}
+              {i.needsAttention && <StatusPill label="To look at" hue="amber" size="xs" />}
             </summary>
             <div className="mt-2 space-y-2">
               <p className="text-meta text-muted-foreground">{i.formula}</p>
@@ -133,50 +137,69 @@ function Indicators({ items }: { items: IndicatorResult[] }) {
   );
 }
 
-export function ScorecardBody({ v }: { v: ScorecardView }) {
+/** What cost the most points this month: up to three measures, biggest loss first. */
+function pulledDown(kpis: KpiResult[]): { key: string; text: string }[] {
+  return kpis
+    .filter((k) => k.status === "MEASURED" && k.earned != null && k.earned < k.points)
+    .map((k) => ({ k, lost: k.points - (k.earned ?? 0) }))
+    .sort((a, b) => b.lost - a.lost || a.k.number - b.k.number)
+    .slice(0, 3)
+    .map(({ k, lost }) => ({ key: k.key, text: `${k.title}: lost ${round1(lost)} of ${k.points} point${k.points === 1 ? "" : "s"}` }));
+}
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+export function ScorecardBody({ v, crm }: { v: ScorecardView; crm?: CrmAccess }) {
   const router = useRouter();
   const r = v.result;
   const [target, setTarget] = React.useState<DisputeTarget>(null);
   const canDispute = v.mode === "STORED" && v.access.isSubject && !!v.snapshot;
-  const rating = r.rating ? RATING_LABEL[r.rating] : r.shadow ? "Shadow month — no rating" : r.status === "INSUFFICIENT_DATA" ? "Insufficient data — no rating" : "—";
+  const rating = r.rating ? RATING_LABEL[r.rating] : r.shadow ? "Trial month (not counted yet)" : r.status === "INSUFFICIENT_DATA" ? "Not enough data for a rating yet" : "—";
+  const down = pulledDown(r.kpis);
+  const notMeasured = r.kpis.filter((k) => k.status !== "MEASURED").length;
   return (
+    <CrmContext.Provider value={crm}>
     <div className="space-y-6">
-      {v.limitedTo && <p className="text-detail text-muted-foreground">Shown for the companies you hold only ({v.limitedTo.length}); the person&apos;s other companies and their operating-discipline indicators are left out.</p>}
+      {v.limitedTo && <p className="text-detail text-muted-foreground">Shown for the companies you hold only ({v.limitedTo.length}); the person&apos;s other companies and their discipline measures are left out.</p>}
       <Card>
-        <CardContent className="flex flex-wrap items-center gap-6 py-5">
+        <CardContent className="flex flex-col gap-5 py-5 sm:flex-row sm:flex-wrap sm:items-start sm:gap-8">
           <div>
-            <p className="text-meta text-muted-foreground">Score</p>
+            <p className="text-meta text-muted-foreground">{v.mode === "LIVE" ? "This month so far" : "Score"}</p>
             <p className="text-display tabular-nums">{r.score ?? "—"}</p>
-          </div>
-          <div className="space-y-1">
-            <p className="text-meta text-muted-foreground">Rating</p>
             <p className="text-copy font-medium">{rating}</p>
             {r.shadow && r.shadowRating && <p className="text-meta text-muted-foreground">Would be: {RATING_LABEL[r.shadowRating]} (management only)</p>}
-            {r.needsManagementReview && <StatusPill label="Asks for a management review — nothing more" hue="amber" size="xs" />}
+            {r.needsManagementReview && <div className="mt-1"><StatusPill label="Asks for a management review, nothing more" hue="amber" size="xs" /></div>}
           </div>
-          <div className="space-y-1">
-            <p className="text-meta text-muted-foreground">Measured</p>
-            <p className="text-detail tabular-nums">{r.earnedPoints} of {r.measuredPoints} measurable points</p>
-          </div>
-          <div className="ml-auto space-y-1 text-right">
-            {v.mode === "LIVE" ? (
-              <StatusPill label="Live — scored now, not stored" hue="sky" size="xs" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <p className="text-meta text-muted-foreground">What pulled it down</p>
+            {down.length ? (
+              <ul className="space-y-1 text-detail">
+                {down.map((d) => <li key={d.key}>{d.text}</li>)}
+              </ul>
             ) : (
-              <>
-                <StatusPill label={`Snapshot, revision ${v.snapshot!.revision}`} hue="indigo" size="xs" />
-                <p className="text-meta text-muted-foreground">Taken {fmtIst(v.snapshot!.createdAt)} · scorecard version {v.snapshot!.versionNumber}</p>
-              </>
+              <p className="text-detail">{r.measuredPoints ? "Nothing: full points on every measure counted so far." : "No measure has data yet."}</p>
             )}
-            <p className="text-meta text-muted-foreground">As of {fmtIst(r.asOf)}</p>
+            <p className="text-meta text-muted-foreground">
+              {r.earnedPoints} of {r.measuredPoints} points earned on the measures with data{notMeasured ? `; ${notMeasured} not measured yet` : ""}.
+            </p>
           </div>
         </CardContent>
       </Card>
 
+      <details className="rounded-xl border bg-card">
+        <summary className="cursor-pointer px-4 py-3 text-copy font-medium">All measures ({r.kpis.length})</summary>
+        <div className="space-y-2 border-t p-3">
+          <p className="text-meta text-muted-foreground">
+            {v.mode === "LIVE" ? "Worked out now from the records; kept at month end." : `Kept ${fmtIst(v.snapshot!.createdAt)} · version ${v.snapshot!.revision} · scoring rules v${v.snapshot!.versionNumber}.`} As of {fmtIst(r.asOf)}. Tap a measure to see the records behind it.
+          </p>
+          {r.kpis.map((k) => <Kpi key={k.key} k={k} onDispute={canDispute ? (kpiKey, ref) => setTarget({ kpiKey, ref }) : undefined} />)}
+        </div>
+      </details>
+
       {v.snapshot && v.snapshot.revisions.length > 1 && (
         <div className="flex flex-wrap gap-2 text-detail">
-          <span className="text-muted-foreground">Revisions:</span>
+          <span className="text-muted-foreground">Versions:</span>
           {v.snapshot.revisions.map((x) => (
-            <Link key={x.id} href={`/hr-ops/scorecard?employee=${v.subject.employeeId}&month=${v.periodKey}&snapshot=${x.id}`} className={`rounded border px-2 py-0.5 ${x.id === v.snapshot!.id ? "border-primary" : ""}`} title={x.reason ?? "First snapshot"}>
+            <Link key={x.id} href={`/hr-ops/scorecard?employee=${v.subject.employeeId}&month=${v.periodKey}&snapshot=${x.id}`} className={`rounded border px-2 py-0.5 ${x.id === v.snapshot!.id ? "border-primary" : ""}`} title={x.reason ?? "First version"}>
               {x.revision}
             </Link>
           ))}
@@ -192,13 +215,9 @@ export function ScorecardBody({ v }: { v: ScorecardView }) {
         </Card>
       )}
 
-      <div className="space-y-2">
-        {r.kpis.map((k) => <Kpi key={k.key} k={k} onDispute={canDispute ? (kpiKey, ref) => setTarget({ kpiKey, ref }) : undefined} />)}
-      </div>
-
       {(r.disputesApplied.length > 0 || r.integrityApplied.length > 0) && (
         <p className="text-detail text-muted-foreground">
-          {r.disputesApplied.length} upheld dispute(s) and {r.integrityApplied.length} confirmed integrity finding(s) changed this score.
+          {r.disputesApplied.length} upheld dispute(s) and {r.integrityApplied.length} confirmed double-check finding(s) changed this score.
           {r.integrityApplied.length > 0 && (
             <> Findings: {[...new Set(r.integrityApplied.map((x) => x.flagId))].map((id, k) => <React.Fragment key={id}>{k ? ", " : ""}<RefLink r={{ type: "HrIntegrityFlag", id, label: `flag ${id.slice(0, 8)}` }} /></React.Fragment>)}</>
           )}
@@ -207,11 +226,12 @@ export function ScorecardBody({ v }: { v: ScorecardView }) {
 
       <Indicators items={v.indicators} />
 
-      {canDispute && <DisputeForm snapshotId={v.snapshot!.id} kpis={r.kpis.map((k) => ({ key: k.key, title: `${k.number}. ${k.title}` }))} target={target} onDone={() => { setTarget(null); router.refresh(); }} />}
+      {canDispute && <DisputeForm snapshotId={v.snapshot!.id} kpis={r.kpis.map((k) => ({ key: k.key, title: k.title }))} target={target} onDone={() => { setTarget(null); router.refresh(); }} />}
       <Disputes v={v} />
       <ScorecardActions employeeId={v.subject.employeeId} periodKey={v.periodKey} snapshotId={v.snapshot?.id ?? null} canManage={v.access.isManagement} canRecalc={v.mode === "STORED"} />
       <p className="text-meta text-muted-foreground">{v.usePolicy}</p>
     </div>
+    </CrmContext.Provider>
   );
 }
 
@@ -233,12 +253,12 @@ function DisputeForm({ snapshotId, kpis, target, onDone }: { snapshotId: string;
       <CardHeader>
         <CardTitle className="text-copy">{target ? "Dispute a record" : "Add an explanation"}</CardTitle>
         <CardDescription>
-          {target ? <>Asking management to take out <RefLink r={target.ref} />. If upheld, a new revision is made; this one stays.</> : "An explanation is kept beside the score; it doesn't change it. To dispute a record, use “Dispute” next to it above."}
+          {target ? <>Asking management to take out <RefLink r={target.ref} />. If upheld, a new version is made; this one stays.</> : "An explanation is kept beside the score; it doesn't change it. To dispute a record, use “Dispute” next to it above."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
         {!target && (
-          <select className="h-9 w-full rounded-md border bg-background px-2 text-detail" value={kpi} onChange={(e) => setKpi(e.target.value)} aria-label="Which number">
+          <select className="h-9 w-full rounded-md border bg-background px-2 text-detail" value={kpi} onChange={(e) => setKpi(e.target.value)} aria-label="Which measure">
             {kpis.map((k) => <option key={k.key} value={k.key}>{k.title}</option>)}
           </select>
         )}
@@ -280,7 +300,7 @@ function Disputes({ v }: { v: ScorecardView }) {
                       const r = await decideScoreDispute({ disputeId: d.id, outcome: o, note: notes[d.id] ?? "" });
                       setBusy(null);
                       if (!r.success) { toast.error(r.error); return; }
-                      toast.success(o === "UPHELD" ? (r.data.newSnapshotId ? "Upheld — a new revision was made." : "Upheld.") : "Not upheld.");
+                      toast.success(o === "UPHELD" ? (r.data.newSnapshotId ? "Upheld: a new version was made." : "Upheld.") : "Not upheld.");
                       router.refresh();
                     }}>{o === "UPHELD" ? "Uphold" : "Don't uphold"}</Button>
                   ))}
@@ -317,16 +337,16 @@ export function ScorecardActions({ employeeId, periodKey, snapshotId, canManage,
             const r = await takeScorecardSnapshot({ employeeId, periodKey });
             setBusy(false);
             if (!r.success) { toast.error(r.error); return; }
-            toast.success(r.data ? "Snapshot stored." : "A snapshot already exists.");
+            toast.success(r.data ? "This month's score is kept." : "It was already kept.");
             router.refresh();
-          }}>Take this month&apos;s snapshot</Button>
+          }}>Keep this month&apos;s score now</Button>
         )}
       </div>
       {diff && (
         <div className="rounded-lg border p-3 text-detail">
-          <p>From the stored inputs: {diff.stored.length ? diff.stored.join("; ") : "identical."}</p>
-          <p>From the source records today (same moment): {diff.sources.length ? diff.sources.join("; ") : "identical."}</p>
-          {diff.sources.length > 0 && !diff.stored.length && <p className="text-muted-foreground">A source record changed after the snapshot. The stored score stands; a dispute or a confirmed flag makes a new revision.</p>}
+          <p>From the kept inputs: {diff.stored.length ? diff.stored.join("; ") : "the same."}</p>
+          <p>From the records as they are today (same moment): {diff.sources.length ? diff.sources.join("; ") : "the same."}</p>
+          {diff.sources.length > 0 && !diff.stored.length && <p className="text-muted-foreground">A record changed after the score was kept. The kept score stands; a dispute or a confirmed finding makes a new version.</p>}
         </div>
       )}
     </div>

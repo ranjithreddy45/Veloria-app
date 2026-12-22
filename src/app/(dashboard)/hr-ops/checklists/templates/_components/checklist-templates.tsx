@@ -17,13 +17,14 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { saveChecklistItem, saveChecklistSettings, saveChecklistTemplate, saveRecurringTask, type ChecklistAdmin } from "@/actions/hr-ops-checklist.actions";
 import type { HrOpsRole } from "@/lib/hr-ops/access";
 import type { EvidenceRule, Frequency, Verification } from "@/lib/hr-ops/checklist";
+import { HR_OPS_ROLE_DISPLAY } from "@/lib/hr-ops/labels";
 
 type Template = ChecklistAdmin["templates"][number];
 type Item = Template["items"][number];
 type Recurring = ChecklistAdmin["recurring"][number];
 
 const FREQ: Record<Frequency, string> = { DAILY: "Daily", WEEKLY: "Weekly", MONTHLY: "Monthly" };
-const VERIF: Record<Verification, string> = { AUTO: "Checked from CRM data", EVIDENCE: "Proof attached by the owner", VERIFIER: "Confirmed by a verifier" };
+const VERIF: Record<Verification, string> = { AUTO: "Checked from CRM data", EVIDENCE: "Proof attached by the owner", VERIFIER: "Checked by a checker" };
 const EVID: Record<EvidenceRule, string> = { NONE: "Nothing", NOTE: "A note", FILE: "A file" };
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const ANY = "__any__";
@@ -87,7 +88,7 @@ function ItemDialog({ templateId, item, autoRules, onClose }: { templateId: stri
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-xl">
-        <DialogHeader><DialogTitle>{item ? "Edit item" : "New item"}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{item ? "Edit check" : "New check"}</DialogTitle></DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1"><Label>Title</Label><Input value={f.title} onChange={(e) => set("title", e.target.value)} /></div>
           <div className="grid grid-cols-2 gap-3">
@@ -123,7 +124,7 @@ function ItemDialog({ templateId, item, autoRules, onClose }: { templateId: stri
               </Select>
             </div>
           )}
-          <div className="space-y-1"><Label>Done means (completion criteria)</Label><Textarea rows={2} value={f.completionCriteria} onChange={(e) => set("completionCriteria", e.target.value)} /></div>
+          <div className="space-y-1"><Label>Done means</Label><Textarea rows={2} value={f.completionCriteria} onChange={(e) => set("completionCriteria", e.target.value)} /></div>
           <DueFields frequency={f.frequency} dueDay={f.dueDay} dueTime={f.dueTime} onDay={(v) => set("dueDay", v)} onTime={(v) => set("dueTime", v)} />
           <label className="flex items-center gap-2 text-body"><Switch checked={f.active} onCheckedChange={(v) => set("active", v)} /> Active</label>
         </div>
@@ -161,7 +162,7 @@ function TemplateCard({ t, data }: { t: Template; data: ChecklistAdmin }) {
           <div className="flex flex-wrap items-center gap-2">
             <Select value={role} onValueChange={(v) => setRole(v as HrOpsRole)}>
               <SelectTrigger size="sm" className="w-[220px]" aria-label="Owner role"><SelectValue /></SelectTrigger>
-              <SelectContent>{data.roles.map((r) => <SelectItem key={r.key} value={r.key}>Owner: {r.label}</SelectItem>)}</SelectContent>
+              <SelectContent>{data.roles.map((r) => <SelectItem key={r.key} value={r.key}>Owner: {HR_OPS_ROLE_DISPLAY[r.key] ?? r.label}</SelectItem>)}</SelectContent>
             </Select>
             <Select value={entity} onValueChange={setEntity}>
               <SelectTrigger size="sm" className="w-[220px]" aria-label="Company"><SelectValue /></SelectTrigger>
@@ -173,7 +174,7 @@ function TemplateCard({ t, data }: { t: Template; data: ChecklistAdmin }) {
             {changed && <Button size="sm" disabled={busy} onClick={() => submit(t.active)}>Save</Button>}
           </div>
         ) : (
-          <CardDescription>Owner: {data.roles.find((r) => r.key === t.ownerRole)?.label} · {t.legalEntityId ? data.entities.find((e) => e.id === t.legalEntityId)?.name : "every company the owner covers"}</CardDescription>
+          <CardDescription>Owner: {HR_OPS_ROLE_DISPLAY[t.ownerRole as HrOpsRole] ?? data.roles.find((r) => r.key === t.ownerRole)?.label} · {t.legalEntityId ? data.entities.find((e) => e.id === t.legalEntityId)?.name : "every company the owner covers"}</CardDescription>
         )}
       </CardHeader>
       <CardContent className="p-0">
@@ -202,7 +203,7 @@ function SettingsCard({ data }: { data: ChecklistAdmin }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-copy">End-of-day report and automatic checks</CardTitle>
+        <CardTitle className="text-copy">Daily report and automatic checks</CardTitle>
         <CardDescription>Times are IST. No report is due on a weekly off, holiday or approved leave.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -217,7 +218,7 @@ function SettingsCard({ data }: { data: ChecklistAdmin }) {
           <Label>Who writes the report</Label>
           <div className="flex flex-wrap gap-3">
             {data.roles.map((r) => (
-              <label key={r.key} className="flex items-center gap-2 text-body"><Checkbox checked={s.roles.includes(r.key)} onCheckedChange={(v) => toggleRole(r.key, v === true)} /> {r.label}</label>
+              <label key={r.key} className="flex items-center gap-2 text-body"><Checkbox checked={s.roles.includes(r.key)} onCheckedChange={(v) => toggleRole(r.key, v === true)} /> {HR_OPS_ROLE_DISPLAY[r.key] ?? r.label}</label>
             ))}
           </div>
         </div>
@@ -291,7 +292,7 @@ export function ChecklistTemplates({ data }: { data: ChecklistAdmin }) {
     <div className="space-y-6">
       {data.canAdminister && <SettingsCard data={data} />}
       {data.templates.length === 0 && (
-        <p className="text-body text-muted-foreground">No checklists yet. In HR-ops settings, &ldquo;Add defaults&rdquo; adds the spec&apos;s daily, weekly, monthly and scorecard checklists.</p>
+        <p className="text-body text-muted-foreground">No checklists yet. In HR settings, &ldquo;Add defaults&rdquo; adds the standard daily, weekly and monthly checks.</p>
       )}
       {data.templates.map((t) => <TemplateCard key={t.id} t={t} data={data} />)}
       {data.canAdminister && (

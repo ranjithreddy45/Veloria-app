@@ -1160,6 +1160,64 @@ export const sidebarNavigation: NavItem[] = [
   },
 ];
 
+// ============================================================
+// HR-ops short menu (release 2, docs/hr-ops/release/SIMPLE_HR_BRIEF.md §2).
+// Behind the HR-ops switch `simple_home`; off = the release-1 menu above,
+// exactly. The server works out the switch and the viewer's HR-ops roles once
+// per load (src/lib/hr-ops/server/menu.ts) and passes them in as plain data.
+// Showing an entry is never the access check: every page keeps its own.
+// ============================================================
+
+/** What the sidebar needs to know about HR-ops. Plain data, built on the server. */
+export interface HrOpsMenu {
+  /** The `simple_home` switch. */
+  simpleHome: boolean;
+  /** canAdministerHrOps: unscoped CEO/Management, or a Super Admin while nobody holds that (bootstrap). */
+  isAdmin: boolean;
+  /** The viewer's HR-ops roles, any scope (for showing entries only). */
+  roles: string[];
+}
+
+/** The release-1 group the short menu replaces, and the My HR rows it folds in. */
+const HR_OPS_GROUP_HREF = "/hr-ops/tasks";
+const FOLDED_INTO_HIRING = new Set(["/hr-ops/recruitment", "/hr-ops/recruitment/my-part"]);
+/** Tasks: HR roles, Verifier, Management, Auditor (brief §2). */
+const TASK_ROLES = ["CEO", "MANAGEMENT", "HR_HEAD", "HR_EXECUTIVE", "RECRUITER", "VERIFIER", "AUDITOR"];
+/** Numbers: the HR dashboard's readers (dashboards.ts HR_READ_ROLES). */
+const NUMBERS_ROLES = ["CEO", "MANAGEMENT", "HR_HEAD", "VERIFIER", "AUDITOR"];
+
+/** The short HR group for this viewer. */
+export function hrShortMenu(m: HrOpsMenu): NavItem {
+  const has = (roles: string[]) => m.roles.some((r) => roles.includes(r));
+  const children: NavItem[] = [
+    // Today works for everyone: HR staff get "Do today", management "To decide", anyone else their own part.
+    { title: "Today", href: "/hr-ops/today", icon: "CalendarCheck", permissions: [] },
+    // A task role shows it; otherwise the release-1 rule (hr:read) still does. Assignees also reach it from My Work.
+    { title: "Tasks", href: "/hr-ops/tasks", icon: "ClipboardList", permissions: has(TASK_ROLES) ? [] : ["hr:read"] },
+    // Department Heads, approvers, interviewers and evaluators take part without hr:read; the page checks.
+    { title: "Hiring", href: "/hr-ops/recruitment", icon: "Briefcase", permissions: [] },
+  ];
+  if (has(NUMBERS_ROLES)) children.push({ title: "Numbers", href: "/hr-ops", icon: "BarChart3", permissions: [] });
+  if (m.isAdmin) children.push({ title: "Settings", href: "/hr-ops/settings", icon: "Settings", permissions: [] });
+  return { title: "HR", href: "/hr-ops/today", icon: "ClipboardList", permissions: [], children };
+}
+
+/**
+ * The menu with HR-ops applied: unchanged while `simple_home` is off; with it
+ * on, the HR accountability group becomes the short "HR" group and My HR's
+ * hiring rows fold into its Hiring entry.
+ */
+export function applyHrOpsMenu(items: NavItem[], m: HrOpsMenu | null | undefined): NavItem[] {
+  if (!m?.simpleHome) return items;
+  return items.map((item) => {
+    if (item.href === HR_OPS_GROUP_HREF && item.children) return hrShortMenu(m);
+    if (item.children?.some((c) => FOLDED_INTO_HIRING.has(c.href))) {
+      return { ...item, children: item.children.filter((c) => !FOLDED_INTO_HIRING.has(c.href)) };
+    }
+    return item;
+  });
+}
+
 /**
  * Filter navigation items based on user's permissions.
  * An item is visible if the user has ANY of its required permissions.

@@ -168,7 +168,7 @@ const MODULE_DEFS = {
   // ---- People ------------------------------------------------
   recruitment: { label: "Recruitment", section: "People", prefixes: ["/recruitment"], icon: Briefcase, hue: "teal", navHref: "/recruitment" },
   // HR accountability: tasks, follow-up, checklists, scorecard (docs/hr-ops).
-  "hr-ops": { label: "HR accountability", section: "People", prefixes: ["/hr-ops"], icon: ClipboardList, hue: "amber", navHref: "/hr-ops/tasks" },
+  "hr-ops": { label: "HR", section: "People", prefixes: ["/hr-ops"], icon: ClipboardList, hue: "amber", navHref: "/hr-ops/tasks" },
   // Employee self-service. Lives under /me because /people/* is hr:read-gated.
   me: { label: "My HR", section: "People", prefixes: ["/me"], icon: Contact, hue: "indigo", navHref: "/me/attendance" },
   people: { label: "People", section: "People", prefixes: ["/people"], icon: Users, hue: "gold", navHref: "/people" },

@@ -1,106 +1,119 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BarChart3, IndianRupee } from "lucide-react";
+import { BarChart3, ChevronRight, IndianRupee } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusPill } from "@/components/shared/status-pill";
 import { getSchedules, listReportRuns, listReports } from "@/actions/hr-ops-reports.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
+import { NumbersTabs } from "../_components/numbers-tabs";
 import { ScheduleEditor } from "./_components/schedule-editor";
 
-export const metadata: Metadata = { title: "HR reports" };
+export const metadata: Metadata = { title: "Reports" };
 
 // ============================================================
-// HR reports (spec 11): the reports this person may open, their schedules
-// (management) and the run history (management and auditors). Each report
-// is built for whoever opens it; a delivery is only a title and a link.
+// HR reports (spec 11): a plain list of the reports this person may open,
+// each with one line on what it shows and "Open". When each is sent
+// (management) and what was sent (management and auditors) sit behind
+// "Schedules" and "Sent so far". Each report is built for whoever opens it;
+// a delivery is only a title and a link.
 // ============================================================
 
 const PERIOD: Record<string, string> = { DAY: "Daily", WEEK: "Weekly", MONTH: "Monthly" };
+
+/** One line each, in plain words (the report's own purpose is the fallback). */
+const PLAIN: Record<string, string> = {
+  daily_activity: "What HR did today: tasks, daily checks, hiring and daily reports.",
+  daily_pending_overdue: "What is open, late or waiting on a decision this morning.",
+  weekly_hr_performance: "The week by person: tasks, daily checks, updates on time and daily reports.",
+  weekly_recruitment: "Open positions, hiring steps, delays and where candidates get stuck.",
+  monthly_hr_management: "The month for management: tasks, hiring, people, the monthly score and what needs attention.",
+  recruitment_quality: "How good recent hires turned out (day 90, staying on, probation, their own view), by source and recruiter.",
+  attrition: "Who left, resignations against headcount, and exit interviews.",
+  department_manpower: "Headcount, joiners, exits and open positions by department.",
+  hr_compliance: "Statutory filings, payroll inputs, joiner files, KRA closure and grievance closure, one by one.",
+  task_delay_accountability: "Late tasks with the reason, time taken off the clock and who confirmed it; decisions that held work up.",
+  repeated_process_exceptions: "Things that keep coming back: more time asked again and again, repeated reopens, missed checks and things to double-check. A request to look, not a finding.",
+};
 
 export default async function HrReportsPage() {
   if (!(await isHrOpsFlagOn("reports"))) {
     return (
       <div className="space-y-6">
-        <PageHeader title="HR reports" />
+        <PageHeader title="Reports" />
         <EmptyState icon={<BarChart3 className="size-6" />} title="Reports are switched off" description="Management turns them on in HR-ops settings." />
       </div>
     );
   }
   const res = await listReports();
-  if (!res.success) return <div className="space-y-6"><PageHeader title="HR reports" /><EmptyState tone="warning" title="Not available" description={res.error} /></div>;
+  if (!res.success) return <div className="space-y-6"><PageHeader title="Reports" /><NumbersTabs current="reports" /><EmptyState tone="warning" title="Not available" description={res.error} /></div>;
   const { reports, canSeeRuns, canSeeCosts } = res.data;
   const [schedules, runs] = canSeeRuns ? await Promise.all([getSchedules(), listReportRuns()]) : [null, null];
   return (
     <div className="space-y-6">
       <PageHeader
-        title="HR reports"
-        description="Each report is built for you, with only what your role may see. Download any of them as CSV, or print."
-        actions={canSeeCosts ? <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/costs"><IndianRupee className="size-4" /> Recruitment costs</Link></Button> : undefined}
+        title="Reports"
+        description="Each report shows only what you may see. Download it as CSV or print it from inside."
+        actions={canSeeCosts ? <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/costs"><IndianRupee className="size-4" /> Hiring costs</Link></Button> : undefined}
       />
+      <NumbersTabs current="reports" />
       {reports.length === 0 ? (
         <EmptyState icon={<BarChart3 className="size-6" />} title="No reports for your role" description="Reports are for management, HR, recruiters, auditors and department heads." />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <ul className="divide-y rounded-xl border bg-card">
           {reports.map((r) => (
-            <Link key={r.key} href={`/hr-ops/reports/${r.key}`} className="rounded-xl border bg-card p-4 hover:bg-muted/40">
-              <div className="flex items-center gap-2">
-                <span className="text-copy font-medium">{r.title}</span>
-                <StatusPill label={PERIOD[r.period] ?? r.period} hue="indigo" size="xs" />
-              </div>
-              <p className="mt-1 text-detail text-muted-foreground">{r.purpose}</p>
-            </Link>
+            <li key={r.key}>
+              <Link href={`/hr-ops/reports/${r.key}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-body font-medium">{r.title}</span>
+                    <StatusPill label={PERIOD[r.period] ?? r.period} hue="indigo" size="xs" />
+                  </div>
+                  <p className="mt-0.5 text-detail text-muted-foreground">{PLAIN[r.key] ?? r.purpose}</p>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 text-detail font-medium text-primary">Open <ChevronRight className="size-4" aria-hidden /></span>
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
       {schedules?.success && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-copy">Schedules</CardTitle>
-            <CardDescription>When each report is delivered and to whom. A delivery is the report&apos;s title and a link; email is only logged outside production.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
+        <details className="rounded-xl border bg-card">
+          <summary className="cursor-pointer px-4 py-3 text-copy font-medium">Schedules</summary>
+          <div className="space-y-2 border-t p-4">
+            <p className="text-detail text-muted-foreground">When each report goes out and to whom. What goes out is the report&apos;s title and a link; outside production, email is only logged.</p>
             {schedules.data.map((s) => (
               <ScheduleEditor key={s.id} canEdit={s.canEdit} s={{ id: s.id, title: s.title, frequency: s.frequency, time: s.time, weekday: s.weekday, monthDay: s.monthDay, workingDaysOnly: s.workingDaysOnly, recipientRoles: s.recipientRoles, recipientUserIds: s.recipientUserIds, channels: s.channels, active: s.active, next: s.next, audience: s.audience }} />
             ))}
-          </CardContent>
-        </Card>
+          </div>
+        </details>
       )}
 
       {runs?.success && (
-        <div className="overflow-x-auto rounded-xl border bg-card">
-          <table className="w-full min-w-[720px] text-body">
-            <caption className="px-3 pt-3 text-left text-copy font-medium">Run history (latest 60)</caption>
-            <thead className="border-b text-left text-meta text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2 font-medium">Report</th>
-                <th className="px-3 py-2 font-medium">Period</th>
-                <th className="px-3 py-2 font-medium">Run</th>
-                <th className="px-3 py-2 font-medium">Result</th>
-                <th className="px-3 py-2 font-medium">Sent to</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.data.length === 0 && <tr><td colSpan={5} className="px-3 py-4 text-muted-foreground">No runs yet.</td></tr>}
-              {runs.data.map((r) => (
-                <tr key={r.id} className="border-b align-top last:border-0">
-                  <td className="px-3 py-2"><Link className="font-medium hover:underline" href={`/hr-ops/reports/${r.reportKey}?range=${encodeURIComponent(`${r.rangeKind}:${r.rangeKey}`)}`}>{r.title}</Link>{r.scheduleId ? "" : <span className="text-meta text-muted-foreground"> · saved by hand</span>}</td>
-                  <td className="px-3 py-2">{r.rangeKey}</td>
-                  <td className="px-3 py-2">{fmtIst(r.runFor)}</td>
-                  <td className="px-3 py-2">
-                    <StatusPill label={r.status === "OK" ? "Reconciled" : "Did not reconcile"} hue={r.status === "OK" ? "emerald" : "red"} size="xs" />
-                    {r.reconcileErrors.slice(0, 3).map((e) => <div key={e} className="text-meta text-muted-foreground">{e}</div>)}
-                  </td>
-                  <td className="px-3 py-2 tabular-nums">{r.recipientUserIds.length} person(s)</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <details className="rounded-xl border bg-card">
+          <summary className="cursor-pointer px-4 py-3 text-copy font-medium">Sent so far ({runs.data.length})</summary>
+          <div className="border-t">
+            {runs.data.length === 0 ? (
+              <p className="px-4 py-4 text-detail text-muted-foreground">Nothing has been sent yet.</p>
+            ) : (
+              <ul className="divide-y">
+                {runs.data.map((r) => (
+                  <li key={r.id} className="flex flex-col gap-1 px-4 py-3 text-detail sm:flex-row sm:items-center sm:gap-3">
+                    <div className="min-w-0 flex-1">
+                      <Link className="font-medium hover:underline" href={`/hr-ops/reports/${r.reportKey}?range=${encodeURIComponent(`${r.rangeKind}:${r.rangeKey}`)}`}>{r.title}</Link>
+                      <span className="text-muted-foreground"> · {r.rangeKey} · {fmtIst(r.runFor)} · to {r.recipientUserIds.length} {r.recipientUserIds.length === 1 ? "person" : "people"}{r.scheduleId ? "" : " · saved by hand"}</span>
+                      {r.reconcileErrors.slice(0, 3).map((e) => <div key={e} className="text-meta text-muted-foreground">{e}</div>)}
+                    </div>
+                    <StatusPill label={r.status === "OK" ? "Figures add up" : "Figures don't add up"} hue={r.status === "OK" ? "emerald" : "red"} size="xs" />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </details>
       )}
     </div>
   );

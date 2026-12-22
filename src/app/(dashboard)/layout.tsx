@@ -3,6 +3,7 @@ import { auth } from "@/../auth";
 import { homeForRole, isExternalRole, isStaffRole } from "@/lib/roles";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { getHrOpsMenu } from "@/lib/hr-ops/server/menu";
 import { AppHeader } from "@/components/layout/app-header";
 import { AIChatWrapper } from "@/components/ai/ai-chat-wrapper";
 import { TwoFactorGate } from "@/components/security/two-factor-gate";
@@ -35,6 +36,9 @@ export default async function DashboardLayout({
     redirect("/not-authorized");
   }
 
+  // HR-ops short menu switch + admin flag, read once here (never in the client sidebar).
+  const hrOpsMenu = await getHrOpsMenu(session.user);
+
   return (
     // Lists remember each person's filters until they clear them (view-memory).
     <ViewMemoryProvider userId={session.user.id}>
@@ -47,7 +51,7 @@ export default async function DashboardLayout({
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
-      <AppSidebar />
+      <AppSidebar hrOpsMenu={hrOpsMenu} />
       <SidebarInset className="bg-transparent">
         <AppHeader />
         {/* Two-factor: bounces a Google/WhatsApp session that still owes a code

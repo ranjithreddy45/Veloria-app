@@ -8,7 +8,7 @@ import { COST_KIND_LABEL, type CostKind } from "@/lib/hr-ops/reports";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { RecordCostForm, ReverseCostButton } from "./costs-form";
 
-export const metadata: Metadata = { title: "Recruitment costs" };
+export const metadata: Metadata = { title: "Hiring costs" };
 
 // ============================================================
 // Recruitment costs (spec 10.2, cost per hire; D157): agency fees, job boards,
@@ -23,14 +23,14 @@ export default async function RecruitmentCostsPage({ searchParams }: { searchPar
   if (!(await isHrOpsFlagOn("reports"))) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Recruitment costs" />
-        <EmptyState icon={<IndianRupee className="size-6" />} title="Reports are switched off" description="Management turns them on in HR-ops settings." />
+        <PageHeader title="Hiring costs" />
+        <EmptyState icon={<IndianRupee className="size-6" />} title="Reports are switched off" description="Management turns them on in HR settings." />
       </div>
     );
   }
   const sp = await searchParams;
   const res = await listRecruitmentCosts();
-  if (!res.success) return <div className="space-y-6"><PageHeader title="Recruitment costs" /><EmptyState tone="warning" title="Not available" description={res.error} /></div>;
+  if (!res.success) return <div className="space-y-6"><PageHeader title="Hiring costs" /><EmptyState tone="warning" title="Couldn't open hiring costs" description={res.error} /></div>;
   const { rows, companies, requisitions } = res.data;
   const recordable = companies.filter((c) => c.canRecord);
   const reqLabel = new Map(requisitions.map((r) => [r.id, r.label]));
@@ -38,10 +38,10 @@ export default async function RecruitmentCostsPage({ searchParams }: { searchPar
   const net = rows.reduce((s, r) => s + r.amount, 0);
   return (
     <div className="space-y-6">
-      <PageHeader title="Recruitment costs" description="What hiring cost, for cost per hire. Never salaries or offers. A mistake is reversed, not edited; both rows stay." />
+      <PageHeader title="Hiring costs" description="What hiring cost, for cost per hire. Never salaries or offers. A mistake is reversed, not edited; both rows stay." />
       {recordable.length > 0 && <RecordCostForm companies={recordable} requisitions={requisitions} today={istDayKey(new Date())} />}
       {rows.length === 0 ? (
-        <EmptyState icon={<IndianRupee className="size-6" />} title="No costs recorded" description="Cost per hire shows “No data” until costs are recorded." />
+        <EmptyState icon={<IndianRupee className="size-6" />} title="No costs recorded" description="Cost per hire shows “—” until costs are recorded." />
       ) : (
         <div className="overflow-x-auto rounded-xl border bg-card">
           <table className="w-full min-w-[820px] text-body">

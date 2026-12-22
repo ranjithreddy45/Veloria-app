@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Download, ListChecks } from "lucide-react";
+import { ArrowLeft, Download, ListChecks } from "lucide-react";
+import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
@@ -8,8 +9,7 @@ import { getMetricRecords } from "@/actions/hr-ops-dashboard.actions";
 import { fmtValue } from "@/lib/hr-ops/dashboard-format";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import type { Ref } from "@/lib/hr-ops/scorecard";
-import { REF_TYPE_LABEL, refLink } from "@/lib/hr-ops/scorecard-links";
-import { DashboardLinks } from "../_components/dashboard-links";
+import { REF_TYPE_LABEL, canOpenHref, crmAccessFrom, refLink } from "@/lib/hr-ops/scorecard-links";
 
 export const metadata: Metadata = { title: "Figure and its records" };
 
@@ -27,13 +27,20 @@ export default async function MetricRecordsPage({ searchParams }: { searchParams
     return (
       <div className="space-y-6">
         <PageHeader title="Figure and its records" />
-        <EmptyState icon={<ListChecks className="size-6" />} title="Dashboards and reports are switched off" description="Management turns them on in HR-ops settings." />
+        <EmptyState icon={<ListChecks className="size-6" />} title="Team numbers and reports are switched off" description="Management turns them on in HR-ops settings." />
       </div>
     );
   }
-  // Links only to pages that are on: the dashboards, and the costs page (behind "reports").
-  const linkHide = [...(dashOn ? [] : ["/hr-ops", "/hr-ops/recruitment/dashboard"]), "/hr-ops/me", "/hr-ops/attention", ...(reportsOn ? [] : ["/hr-ops/reports"])];
-  const recordHref = (ref: Ref) => (ref.type === "HrRecruitmentCost" && !reportsOn ? null : refLink(ref) ?? `/hr-ops/open?type=${encodeURIComponent(ref.type)}&id=${encodeURIComponent(ref.id)}`);
+  // A record opens only where the viewer can open it: the costs page is behind "reports", and a CRM page needs its permission.
+  const crm = crmAccessFrom(await auth());
+  const recordHref = (ref: Ref) => {
+    if (ref.type === "HrRecruitmentCost" && !reportsOn) return null;
+    const href = refLink(ref) ?? `/hr-ops/open?type=${encodeURIComponent(ref.type)}&id=${encodeURIComponent(ref.id)}`;
+    return canOpenHref(href, crm) ? href : null;
+  };
+  // Back to Team numbers when it is on, otherwise to the reports.
+  const back = dashOn ? { href: "/hr-ops", label: "Team numbers" } : { href: "/hr-ops/reports", label: "Reports" };
+  const backLink = <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href={back.href}><ArrowLeft className="size-4" /> {back.label}</Link></Button>;
   const sp = await searchParams;
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) for (const x of Array.isArray(v) ? v : v != null ? [v] : []) qs.append(k, x);
@@ -42,7 +49,7 @@ export default async function MetricRecordsPage({ searchParams }: { searchParams
   if (!res.success) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Figure and its records" actions={<DashboardLinks current="" hide={linkHide} />} />
+        <PageHeader title="Figure and its records" actions={backLink} />
         <EmptyState tone="warning" title="Not available" description={res.error} />
       </div>
     );
@@ -54,7 +61,7 @@ export default async function MetricRecordsPage({ searchParams }: { searchParams
     <div className="space-y-6">
       <PageHeader
         title={metric.label}
-        description={`${previous ? `Previous period: ${value?.previous?.range.label ?? ""}` : filter.range.label}${groupLabel ? ` · ${groupLabel}` : ""}`}
+        description={`${previous ? `Period before: ${value?.previous?.range.label ?? ""}` : filter.range.label}${groupLabel ? ` · ${groupLabel}` : ""}`}
         actions={
           <div className="flex flex-wrap gap-2">
             {records && records.length > 0 && (
@@ -62,14 +69,14 @@ export default async function MetricRecordsPage({ searchParams }: { searchParams
                 <a href={`/api/hr-ops/metrics/csv?${search}`}><Download className="size-4" /> CSV</a>
               </Button>
             )}
-            <DashboardLinks current="" hide={linkHide} />
+            {backLink}
           </div>
         }
       />
       <div className="grid gap-3 rounded-xl border bg-card p-4 text-detail sm:grid-cols-[auto_1fr]">
         <span className="text-muted-foreground">Value</span>
-        <span className="text-copy font-medium tabular-nums">{value ? fmtValue(metric.unit, shown) : "No data"}{metric.snapshot ? " (point in time, as of now)" : ""}</span>
-        <span className="text-muted-foreground">Definition</span>
+        <span className="text-copy font-medium tabular-nums">{value && shown != null ? fmtValue(metric.unit, shown) : "—"}{metric.snapshot ? " (right now)" : ""}</span>
+        <span className="text-muted-foreground">What it means</span>
         <span>{metric.definition}</span>
         <span className="text-muted-foreground">How it was worked out</span>
         <span>{value?.formula ?? "—"}</span>
@@ -86,7 +93,7 @@ export default async function MetricRecordsPage({ searchParams }: { searchParams
       {records == null ? (
         <EmptyState title="Counts only for your role" description="You may see this number but not the records behind it. Company-wide hiring roles, HR and management open the list." />
       ) : records.length === 0 ? (
-        <EmptyState title="No records" description="Nothing was counted for this filter." />
+        <EmptyState title="Nothing counted" description="No records match this period and these filters." />
       ) : (
         <div className="overflow-x-auto rounded-xl border bg-card">
           <table className="w-full min-w-[560px] text-body">

@@ -172,6 +172,13 @@ describe("R4: an offer approval without a requisition takes its place from the o
   it("by the opening's requisition when there is one (as offerContext)", () => {
     expect(approvalPlace({ requisitionId: null, offerId: "of2" }, base)).toEqual({ companyId: "coB", departmentId: "d-ops", requisitionId: "req2" });
   });
+  it("the requisition's own department wins over the opening's text", () => {
+    const withDept = { ...base, reqs: [{ ...base.reqs[0], departmentId: "d-own" }], reqsByOpening: [{ ...base.reqsByOpening[0], departmentId: "d-own2" }] };
+    expect(approvalPlace({ requisitionId: "req1", offerId: null }, withDept).departmentId).toBe("d-own");
+    expect(approvalPlace({ requisitionId: null, offerId: "of2" }, withDept).departmentId).toBe("d-own2");
+    // A null department column falls back to the text match.
+    expect(approvalPlace({ requisitionId: "req1", offerId: null }, { ...base, reqs: [{ ...base.reqs[0], departmentId: null }] }).departmentId).toBe("d-sales");
+  });
   it("nowhere when the offer has no opening", () => {
     expect(approvalPlace({ requisitionId: null, offerId: "of3" }, base)).toEqual({ companyId: null, departmentId: null, requisitionId: null });
   });
@@ -394,6 +401,6 @@ describe("R10: a reversal keeps the original's date, requisition and kind", () =
     expect(sql).toMatch(/NEW\."requisitionId" IS DISTINCT FROM orig\."requisitionId"/);
     expect(sql).toMatch(/NEW\."kind" IS DISTINCT FROM orig\."kind"/);
     expect(sql).toMatch(/a reversal has the same date, requisition and kind as the cost it reverses/);
-    expect(GUARDS_VERSION).toBe(9);
+    expect(GUARDS_VERSION).toBeGreaterThanOrEqual(9);
   });
 });

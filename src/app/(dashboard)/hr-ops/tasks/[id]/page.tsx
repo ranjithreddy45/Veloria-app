@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { getHrTask } from "@/actions/hr-ops-task.actions";
 import { HrTaskDetail } from "./_components/hr-task-detail";
 
-export const metadata: Metadata = { title: "HR task" };
+export const metadata: Metadata = { title: "Task" };
 
 // One task: what it is, what the viewer may do now (checked again on the
 // server for every action), and its full, append-only history.
@@ -22,7 +22,7 @@ export default async function HrTaskPage({ params }: { params: Promise<{ id: str
   if (!res.success) {
     return (
       <div className="space-y-6">
-        <PageHeader title="HR task" actions={back} />
+        <PageHeader title="Task" actions={back} />
         <EmptyState tone="warning" title="Can't open this task" description={res.error} />
       </div>
     );

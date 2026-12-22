@@ -605,7 +605,7 @@ async function loadApprovals(c: Shared): Promise<ApprovalFact[]> {
     prisma.hrTaskExtension.findMany({ where: { status: "PENDING", task: companyScope }, select: { id: true, createdAt: true, dueAt: true, requestedById: true, task: { select: { id: true, code: true, title: true, legalEntityId: true, departmentId: true, location: true, assigneeEmployeeId: true } } } }),
     prisma.hrTask.findMany({ where: { status: "SUBMITTED", ...companyScope }, select: { id: true, code: true, title: true, legalEntityId: true, departmentId: true, location: true, assigneeEmployeeId: true, submittedAt: true, updatedAt: true, assignee: { select: { userId: true } } } }),
     prisma.hrChecklistInstance.findMany({ where: { verificationStatus: "PENDING", ...companyScope }, select: { id: true, title: true, periodKey: true, legalEntityId: true, ownerEmployeeId: true, completedAt: true, updatedAt: true, owner: { select: { userId: true } } } }),
-    prisma.recRequisition.findMany({ where: { status: "RAISED", ...companyScope }, select: { id: true, legalEntityId: true, raisedAt: true, raisedById: true, jobOpening: { select: { postingTitle: true, department: true } } } }),
+    prisma.recRequisition.findMany({ where: { status: "RAISED", ...companyScope }, select: { id: true, legalEntityId: true, departmentId: true, raisedAt: true, raisedById: true, jobOpening: { select: { postingTitle: true, department: true } } } }),
     prisma.recApproval.findMany({ where: { status: "PENDING" }, select: { id: true, kind: true, candidateId: true, requisitionId: true, offerId: true, requestedById: true, requestedAt: true, dueAt: true } }),
     prisma.hrExitDetail.findMany({ where: { needsConfirmation: true, confirmedAt: null, ...companyScope }, select: { id: true, legalEntityId: true, employeeId: true, recordedById: true, createdAt: true } }),
     prisma.hrStatutoryFiling.findMany({ where: { needsConfirmation: true, confirmedAt: null, ...companyScope }, select: { id: true, legalEntityId: true, createdById: true, createdAt: true } }),
@@ -669,7 +669,7 @@ async function loadApprovals(c: Shared): Promise<ApprovalFact[]> {
       dueAt: plus(r.raisedAt),
       subject: { type: "RecRequisition", id: r.id },
       companyId: r.legalEntityId,
-      departmentId: c.resolveDept(r.jobOpening.department),
+      departmentId: r.departmentId ?? c.resolveDept(r.jobOpening.department),
     });
   }
   if (recApprovals.length) {
@@ -677,8 +677,8 @@ async function loadApprovals(c: Shared): Promise<ApprovalFact[]> {
     const offers = await prisma.recOffer.findMany({ where: { id: { in: recApprovals.map((a) => a.offerId).filter((x): x is string => !!x) } }, select: { id: true, jobOpeningId: true } });
     const openingIds = Array.from(new Set(offers.map((o) => o.jobOpeningId).filter((x): x is string => !!x)));
     const [reqs, reqsByOpening, openings, resolve] = await Promise.all([
-      prisma.recRequisition.findMany({ where: { id: { in: recApprovals.map((a) => a.requisitionId).filter((x): x is string => !!x) } }, select: { id: true, legalEntityId: true, jobOpening: { select: { department: true } } } }),
-      openingIds.length ? prisma.recRequisition.findMany({ where: { jobOpeningId: { in: openingIds } }, select: { id: true, jobOpeningId: true, legalEntityId: true } }) : Promise.resolve([]),
+      prisma.recRequisition.findMany({ where: { id: { in: recApprovals.map((a) => a.requisitionId).filter((x): x is string => !!x) } }, select: { id: true, legalEntityId: true, departmentId: true, jobOpening: { select: { department: true } } } }),
+      openingIds.length ? prisma.recRequisition.findMany({ where: { jobOpeningId: { in: openingIds } }, select: { id: true, jobOpeningId: true, legalEntityId: true, departmentId: true } }) : Promise.resolve([]),
       openingIds.length ? prisma.recJobOpening.findMany({ where: { id: { in: openingIds } }, select: { id: true, entityId: true, department: true } }) : Promise.resolve([]),
       approverResolver(recApprovals.map((a) => a.candidateId)),
     ]);

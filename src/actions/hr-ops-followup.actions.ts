@@ -191,7 +191,8 @@ export async function setMyHrOpsEmail(enabled: unknown): Promise<Result<{ email:
     update: { enabled },
   });
   await writeHrOpsAudit({ entityType: "HrNotificationPref", entityId: ctx.userId, action: "PREF_SET", field: "EMAIL", newValue: enabled, actorId: ctx.userId });
-  revalidatePath("/hr-ops/approvals"); // the switch lives on the approvals page
+  revalidatePath("/hr-ops/approvals"); // the switch: approvals page (release 1)
+  revalidatePath("/hr-ops/me"); // and My HR view (release 2, simple_home)
   revalidatePath("/hr-ops/settings");
   return ok({ email: enabled });
 }

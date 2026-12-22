@@ -6,22 +6,22 @@ import { toast } from "sonner";
 import { saveDashboardSettings } from "@/actions/hr-ops-dashboard.actions";
 import type { AttentionSettings, DashboardSettings } from "@/lib/hr-ops/dashboards";
 
-// Management edits the dashboard and attention thresholds (audited on the server).
+// Management edits the limits behind Team numbers and Needs your attention (audited on the server).
 const DASH: { key: keyof DashboardSettings; label: string }[] = [
   { key: "freshWorkingDays", label: "Up to date: touched within (working days)" },
   { key: "stuckAfterDays", label: "Candidate stuck after (days in one stage)" },
-  { key: "repeatedExtensions", label: "Repeatedly extended: approved extensions" },
+  { key: "repeatedExtensions", label: "Given more time again and again: times" },
 ];
 const ATTN: { key: keyof AttentionSettings; label: string }[] = [
   { key: "criticalOverdueWorkingDays", label: "Critical overdue after (working days)" },
   { key: "highPriorityNoUpdateWorkingDays", label: "High priority with no update for (working days)" },
-  { key: "repeatedExtensions", label: "Repeatedly postponed: extensions" },
-  { key: "lookbackDays", label: "Reports and checklists: look back (days)" },
+  { key: "repeatedExtensions", label: "Needs attention after more time given: times" },
+  { key: "lookbackDays", label: "Daily reports and checks: look back (days)" },
   { key: "attendancePendingHours", label: "Attendance corrections waiting over (hours)" },
-  { key: "qualityDropPp", label: "Quality of hire: drop of (points)" },
-  { key: "qualityMinSample", label: "Quality of hire: minimum hires each side" },
-  { key: "qualityWindowMonths", label: "Quality of hire: months compared" },
-  { key: "scoreDropPoints", label: "Scorecard: fall of (points)" },
+  { key: "qualityDropPp", label: "Hiring quality: drop of (points)" },
+  { key: "qualityMinSample", label: "Hiring quality: minimum hires each side" },
+  { key: "qualityWindowMonths", label: "Hiring quality: months compared" },
+  { key: "scoreDropPoints", label: "Monthly score: fall of (points)" },
 ];
 
 export function ThresholdsForm({ dashboards, attention, canEdit }: { dashboards: DashboardSettings; attention: AttentionSettings; canEdit: boolean }) {
@@ -34,7 +34,7 @@ export function ThresholdsForm({ dashboards, attention, canEdit }: { dashboards:
     const r = await saveDashboardSettings({ dashboards: d, attention: a });
     setBusy(false);
     if (!r.success) return void toast.error(r.error);
-    toast.success("Thresholds saved");
+    toast.success("Limits saved");
     router.refresh();
   };
   const field = (label: string, value: number, set: (n: number) => void) => (
@@ -48,7 +48,7 @@ export function ThresholdsForm({ dashboards, attention, canEdit }: { dashboards:
       <div className="flex flex-wrap gap-3">{DASH.map((x) => field(x.label, d[x.key], (n) => setD({ ...d, [x.key]: n })))}</div>
       <div className="flex flex-wrap gap-3">{ATTN.map((x) => field(x.label, a[x.key], (n) => setA({ ...a, [x.key]: n })))}</div>
       {canEdit ? (
-        <button type="button" onClick={save} disabled={busy} className="h-9 rounded-md border border-primary bg-primary px-3 text-detail font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">Save thresholds</button>
+        <button type="button" onClick={save} disabled={busy} className="h-9 rounded-md border border-primary bg-primary px-3 text-detail font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">Save limits</button>
       ) : (
         <p className="text-meta text-muted-foreground">Only management changes these.</p>
       )}

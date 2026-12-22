@@ -13,7 +13,19 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 const list = (rows: { code: string; title: string }[]) => (rows.length ? <ul className="list-disc space-y-0.5 pl-5">{rows.map((r) => <li key={r.code}><span className="text-muted-foreground">{r.code}</span> · {r.title}</li>)}</ul> : <span className="text-muted-foreground">None</span>);
 
-/** The system-filled part of the end-of-day report (spec 7). */
+const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+
+/** One line for the top of the form: "3 tasks done · 1 overdue · checks 6 of 9". */
+export function snapshotSummary(s: EodSnapshot): string {
+  const parts = [n(s.tasks.completed.length, "task") + " done"];
+  if (s.tasks.dueToday.length) parts.push(`${s.tasks.dueToday.length} due today still open`);
+  if (s.tasks.overdue.length) parts.push(`${s.tasks.overdue.length} overdue`);
+  if (s.checklist.total) parts.push(`checks ${s.checklist.done} of ${s.checklist.total}`);
+  if (s.recruitment.interviewsCompleted) parts.push(n(s.recruitment.interviewsCompleted, "interview"));
+  return parts.join(" · ");
+}
+
+/** The system-filled part of the daily report (spec 7). */
 export function EodSnapshotView({ s }: { s: EodSnapshot }) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
@@ -29,18 +41,18 @@ export function EodSnapshotView({ s }: { s: EodSnapshot }) {
         ) : <span className="text-muted-foreground">None</span>}
         {s.tasks.otherOpen > 0 && <div className="text-detail text-muted-foreground">{s.tasks.otherOpen} other open task{s.tasks.otherOpen === 1 ? "" : "s"} due later</div>}
       </Section>
-      <Section title="Checklist">
-        {s.checklist.total ? `${s.checklist.done} of ${s.checklist.total} done` : <span className="text-muted-foreground">No items</span>}
+      <Section title="Daily checks">
+        {s.checklist.total ? `${s.checklist.done} of ${s.checklist.total} done` : <span className="text-muted-foreground">None today</span>}
         {s.checklist.open.length > 0 && <div className="text-detail">Still open: {s.checklist.open.join(" · ")}</div>}
         {s.checklist.missed.length > 0 && <div className="text-detail text-destructive">Missed: {s.checklist.missed.join(" · ")}</div>}
       </Section>
-      <Section title="Recruitment">
+      <Section title="Hiring">
         {s.recruitment.candidatesAdded} candidate{s.recruitment.candidatesAdded === 1 ? "" : "s"} added · {s.recruitment.interviewsCompleted} interview{s.recruitment.interviewsCompleted === 1 ? "" : "s"} completed · {s.recruitment.offersReleased} offer{s.recruitment.offersReleased === 1 ? "" : "s"} sent
         {s.recruitment.candidatesContacted !== undefined && ` · ${s.recruitment.candidatesContacted} candidate${s.recruitment.candidatesContacted === 1 ? "" : "s"} contacted`}
       </Section>
       <Section title="Employee issues resolved">{list(s.employeeIssuesResolved)}</Section>
       <Section title="Attendance corrections decided">{s.attendanceCorrectionsDecided}</Section>
-      <Section title="Waiting for my approval">
+      <Section title="Waiting for my decision">
         {s.pendingApprovals.leave} leave request{s.pendingApprovals.leave === 1 ? "" : "s"} · {s.pendingApprovals.attendanceCorrections} attendance correction{s.pendingApprovals.attendanceCorrections === 1 ? "" : "s"}
       </Section>
       <Section title={s.nextDay.dayKey ? `Priorities for ${dayLabel(s.nextDay.dayKey)}` : "Next working day"}>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -9,9 +10,10 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { getApprovalCentre, getMyHrOpsPrefs } from "@/actions/hr-ops-followup.actions";
 import { getRecruitmentQueueCount } from "@/actions/hr-ops-recruitment.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { EmailSwitch } from "./_components/email-switch";
 
-export const metadata: Metadata = { title: "HR approvals" };
+export const metadata: Metadata = { title: "To decide" };
 
 const waited = (iso: string) => {
   const h = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 3_600_000));
@@ -19,38 +21,42 @@ const waited = (iso: string) => {
 };
 
 // One queue for everything waiting on this person's decision (spec 4.3):
-// deadline requests and verifications, oldest first, with how long each has
+// time requests and tasks to check, oldest first, with how long each has
 // waited and when it is due. Each item escalates like a task if it waits too long.
+// With the simple home switched on, the one "To decide" inbox replaces this page
+// (old notification links keep working through the redirect).
 export default async function HrApprovalsPage() {
+  // Outside any try/catch: redirect() works by throwing.
+  if (await isHrOpsFlagOn("simple_home")) redirect("/hr-ops/decide");
   const [res, prefs, recruitment] = await Promise.all([getApprovalCentre(), getMyHrOpsPrefs(), getRecruitmentQueueCount()]);
   const back = (
     <Button asChild variant="outline" size="sm" className="gap-1.5">
-      <Link href="/hr-ops/tasks"><ArrowLeft className="size-4" /> HR tasks</Link>
+      <Link href="/hr-ops/tasks"><ArrowLeft className="size-4" /> Tasks</Link>
     </Button>
   );
   return (
     <div className="space-y-6">
-      <PageHeader title="HR approvals" description="Everything waiting for your decision, oldest first. Each has a due time and escalates if it waits too long." actions={back} />
+      <PageHeader title="To decide" description="Everything waiting for your decision, oldest first. Each has a due time and is sent up to management if it waits too long." actions={back} />
       {!res.success ? (
         <EmptyState tone="warning" title="Not available" description={res.error} />
       ) : res.data.items.length === 0 ? (
         // "Nothing waiting" only when nothing is waiting anywhere: not above a count of leave or recruitment items.
         recruitment === 0 && res.data.elsewhere.leaveApprovals === 0 ? (
-          <EmptyState tone="success" icon={<CheckCircle2 className="size-6" />} title="Nothing waiting for you" description="Deadline requests and verifications you can decide will appear here." />
+          <EmptyState tone="success" icon={<CheckCircle2 className="size-6" />} title="Nothing waiting for you" description="Requests for more time and finished tasks for you to check will appear here." />
         ) : (
-          <p className="text-detail text-muted-foreground">No deadline requests or task verifications are waiting for you.</p>
+          <p className="text-detail text-muted-foreground">No requests for more time or tasks to check are waiting for you.</p>
         )
       ) : (
         <div className="space-y-2">
           {res.data.items.map((i) => (
             <Link key={`${i.kind}-${i.id}`} href={`/hr-ops/tasks/${i.taskId}`} className="block rounded-xl border bg-card p-4 transition hover:border-primary/40">
               <div className="flex flex-wrap items-center gap-2">
-                <StatusPill label={i.kind} hue={i.kind === "Verification" ? "violet" : "amber"} size="xs" />
-                {i.overdue && <StatusPill label="Past due" hue="red" size="xs" />}
+                <StatusPill label={i.kind === "Verification" ? "Task to check" : "More time"} hue={i.kind === "Verification" ? "violet" : "amber"} size="xs" />
+                {i.overdue && <StatusPill label="Overdue" hue="red" size="xs" />}
                 <span className="font-medium">{i.code} · {i.title}</span>
               </div>
               <div className="mt-1 text-detail text-muted-foreground">
-                Waiting {waited(i.waitingSince)} · due {fmtIst(i.dueAt)}{i.kind === "Deadline request" ? ` · asked for ${fmtIst(i.detail.replace("New deadline asked: ", ""))}` : ""}
+                Waiting {waited(i.waitingSince)} · decide by {fmtIst(i.dueAt)}{i.kind === "Deadline request" ? ` · asks for a new deadline: ${fmtIst(i.detail.replace("New deadline asked: ", ""))}` : ""}
               </div>
             </Link>
           ))}
@@ -64,13 +70,14 @@ export default async function HrApprovalsPage() {
       )}
       {recruitment > 0 && (
         <p className="text-body">
-          Recruitment: {recruitment} item{recruitment === 1 ? "" : "s"} waiting for you (requisitions, offer approvals, possible conflicts) —{" "}
-          <Link className="underline" href="/hr-ops/recruitment/approvals">Recruitment approvals</Link>.
+          Hiring: {recruitment} item{recruitment === 1 ? "" : "s"} waiting for you (hiring decisions and interview feedback) —{" "}
+          <Link className="underline" href="/hr-ops/recruitment/approvals">Hiring decisions</Link> and{" "}
+          <Link className="underline" href="/hr-ops/recruitment/my-part">My hiring tasks</Link>.
         </p>
       )}
       {prefs.success && (
         <Card>
-          <CardHeader><CardTitle className="text-copy">Your HR-ops messages</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-copy">Your HR messages</CardTitle></CardHeader>
           <CardContent><EmailSwitch initial={prefs.data.email} /></CardContent>
         </Card>
       )}
