@@ -154,13 +154,9 @@ export async function sendMissedCallReplies(now: Date = new Date()): Promise<Mis
 }
 
 /**
- * The body of the template "missed_call_reply", word for word: it is what the
+ * The body of the template "missed_call_sorry", word for word: it is what the
  * CRM shows in the customer's history. Change both together.
  */
 export function missedCallText(firstName: string): string {
-  return [
-    `Hi ${firstName}, this is Veloria Grand. Sorry, we missed your call today. Our events team will call you back.`,
-    "To save you time, you can reply here with:\n• Your event date\n• Number of guests\n• The area you prefer",
-    "We will have the details ready when we call. If you already have a booking with us, just type your question here.",
-  ].join("\n\n");
+  return `Hi ${firstName}, we missed your call to Veloria Grand today. Sorry about that. Our events team will call you back.\n\nIf you need us sooner, reply to this message.`;
 }

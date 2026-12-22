@@ -58,16 +58,15 @@ to 22 Dec 2026), so "within a minute" is not possible.
 >
 > They are waiting right now, so please do not leave it for later.
 
-`missed_call_reply`, Utility, English, quick-reply buttons "Call me back" and
-"Share event details":
+`missed_call_sorry`, submitted as Utility, English, quick-reply button "Call me back":
 
-> Hi {{1}}, this is Veloria Grand. Sorry, we missed your call today. Our events team will call you back.
+> Hi {{1}}, we missed your call to Veloria Grand today. Sorry about that. Our events team will call you back.
 >
-> To save you time, you can reply here with:
-> • Your event date
-> • Number of guests
-> • The area you prefer
->
-> We will have the details ready when we call. If you already have a booking with us, just type your question here.
+> If you need us sooner, reply to this message.
+
+(`missed_call_reply`, the longer version that asked for date, guests and area, was
+approved only as Marketing. Unused. If Meta makes this one Marketing too, the
+reply must follow the marketing rules first: one per customer in 14 days, never
+to "Not interested".)
 
 The missed-call text is also in `missedCallText()`; change both together.
