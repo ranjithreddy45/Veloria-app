@@ -117,5 +117,10 @@ The actions refuse with a clear message. The triggers (`src/lib/finance-ops/db-g
 - Vendor bills carry a due date (optional; older bills stay without one).
 - Cash: the deposit slip recorded in the Daily close is enough proof.
 
+### F19. Owner answers on step 4 (22 Dec 2026)
+- A vendor bill with no due date counts as due 7 days after it is approved. A bill that has a due date uses it (F18).
+- With the switch on, only the MD and Finance open the cash-flow page and the forecast behind it; Admin and Auditor logins cannot.
+- "Property lead" (spec §7) means the Customer Relationship Manager role: they see money due on their own events only.
+
 ### Open
 - Advances: while the switch is on, a vendor advance cannot enter a run (no bill or work yet), so it cannot be paid. **Owner to decide** how advances are paid (for example: outside a run with a reason and the MD's approval).
