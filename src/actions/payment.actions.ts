@@ -27,6 +27,7 @@ import { postPaymentReceived } from "@/lib/finance/receivables";
 import { isCollectibleInvoice } from "@/lib/finance/issued-invoices";
 import { formatKey, parsePaidOn } from "@/lib/finance/paid-on";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
+import { cashLimitCheck } from "@/lib/finance-ops/server/cash";
 import { receiptDateAllowed } from "@/lib/finance-ops/checks";
 import { istDateKey } from "@/lib/home/ist";
 import { fyForDate, periodForDate } from "@/lib/finance/ledger";
@@ -343,6 +344,13 @@ export async function recordPayment(data: {
         success: false as const,
         error: "Invoice must be sent before a payment can be recorded",
       };
+    }
+
+    // Finance controls on (docs/finance-ops, spec §7): cash for one customer's
+    // event never goes above ₹1,99,999 in total.
+    if (data.method === "CASH" && (await isHrOpsFlagOn("finance_ops"))) {
+      const refusal = await cashLimitCheck(invoice.id, data.amount);
+      if (refusal) return { success: false as const, error: refusal };
     }
 
     const balancePaise = toPaise(Number(invoice.balanceDue));

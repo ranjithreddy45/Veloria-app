@@ -15,13 +15,15 @@ import { runIntegrityDaily, runIntegrityFast } from "./integrity-scan";
 import { evaluateRecruitmentAll } from "./recruitment";
 import { runReportSchedules } from "./report-jobs";
 import { runMonthlySnapshots } from "./scorecard-jobs";
+import { runFinanceOpsTick } from "@/lib/finance-ops/server/chase-runner";
 
 export async function runHrOpsTick(now = new Date()): Promise<Record<string, unknown>> {
-  const [tasks, checklists, eod, recruitment, hireReviews, scorecard, integrity, reports] = await Promise.all([
+  const [tasks, checklists, eod, recruitment, hireReviews, scorecard, integrity, reports, finance] = await Promise.all([
     isHrOpsFlagOn("tasks"), isHrOpsFlagOn("checklists"), isHrOpsFlagOn("eod"), isHrOpsFlagOn("recruitment"),
     isHrOpsFlagOn("hire_reviews"), isHrOpsFlagOn("scorecard"), isHrOpsFlagOn("integrity"), isHrOpsFlagOn("reports"),
+    isHrOpsFlagOn("finance_ops"),
   ]);
-  if (!tasks && !checklists && !eod && !recruitment && !hireReviews && !scorecard && !integrity && !reports) return { skipped: "HR-ops is switched off" };
+  if (!tasks && !checklists && !eod && !recruitment && !hireReviews && !scorecard && !integrity && !reports && !finance) return { skipped: "HR-ops is switched off" };
   // S-6: after a deploy that bumps GUARDS_VERSION, install the new guards before any step writes (cheap when the marker matches).
   await ensureHrOpsGuards(prisma);
   const out: Record<string, unknown> = {};
@@ -77,6 +79,8 @@ export async function runHrOpsTick(now = new Date()): Promise<Record<string, unk
   }
   // Phase 6: scheduled reports (title and link only; their own outbox rows, one per recipient and channel).
   if (reports) await step("reports", () => runReportSchedules(now));
+  // finance-ops step 3 (docs/finance-ops/STEP3.md): chasing, customer reminders, matching. Queues its own messages.
+  if (finance) await step("finance", () => runFinanceOpsTick(now));
   if (messages.length) await step("enqueue", async () => ({ queuedExtra: (await enqueue(messages, now)).length }));
   await step("drain", () => drainDeliveries(now));
   if (errors.length) throw new Error(`HR-ops tick: ${errors.join("; ")}`);

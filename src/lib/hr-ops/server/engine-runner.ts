@@ -34,6 +34,7 @@ import type { HrTaskStatus } from "../task-machine";
 import { taskVerifiers, type HolderGrant } from "../task-verifier";
 import { loadEmployeeCalendars, loadUserCalendars } from "./calendars";
 import { isHrOpsFlagOn } from "./flags";
+import { financeStale } from "@/lib/finance-ops/server/stale";
 
 const APP_URL = () => (process.env.NEXT_PUBLIC_APP_URL || "https://app.theveloriagrand.com").replace(/\/$/, "");
 const OPEN: HrTaskStatus[] = ["ASSIGNED", "ACKNOWLEDGED", "IN_PROGRESS", "AWAITING_INFO", "BLOCKED", "REOPENED"];
@@ -299,10 +300,13 @@ export async function drainDeliveries(now: Date, opts: { limit?: number; onlyKey
   // Recruitment (Phase 4): a delay flag once resolved, a clock once met, an approval once decided, a conflict once reviewed.
   const recStale = await recruitmentStale(due);
   const p5 = await phase5Stale(due);
+  // finance-ops: an item resolved, a run decided, a bank account checked.
+  const fin = await financeStale(due);
   // A message whose module has been switched off since it was queued is skipped (kept, not deleted — RUNBOOK).
   const modules = Array.from(new Set(due.map((d) => deliveryModule(d.entityType)).filter((m): m is DeliveryModule => !!m)));
   const moduleOn = new Map(await Promise.all(modules.map(async (m) => [m, await isHrOpsFlagOn(m)] as const)));
   const stale = (d: (typeof due)[number]): boolean => {
+    if (fin.has(`${d.entityType}|${d.entityId}`)) return true;
     if (REC_WATCHED.has(d.entityType)) return recStale.has(`${d.entityType}|${d.entityId}`);
     if (P5_WATCHED.has(d.entityType)) return d.kind !== "INFO" && p5.has(`${d.entityType}|${d.entityId}`);
     if (d.entityType === "HrTaskExtension") return extStatus.get(d.entityId) !== "PENDING";
