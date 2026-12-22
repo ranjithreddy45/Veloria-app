@@ -17,7 +17,7 @@ import { dayLabel, eodDueAt, eodDueOn, needsExplanation, type EodSnapshot } from
 import { explainFailure, getHrOpsContext, isHrOpsFlagOn, writeHrOpsAudit, type HrOpsContext } from "@/lib/hr-ops/server/context";
 import { loadEmployeeCalendars } from "@/lib/hr-ops/server/calendars";
 import { buildEodSnapshot } from "@/lib/hr-ops/server/eod-data";
-import { eodWriters } from "@/lib/hr-ops/server/eod-runner";
+import { eodFirstDays, eodWriters } from "@/lib/hr-ops/server/eod-runner";
 import { autoCompleteChecklists } from "@/lib/hr-ops/server/checklists";
 import { fullName } from "@/lib/hr-ops/server/people";
 import { loadEodRoles, loadEodSettings } from "@/lib/hr-ops/server/settings";
@@ -121,18 +121,21 @@ export async function getMyEod(dayKey?: string | null): Promise<Result<MyEod>> {
     prisma.hrEodReport.findMany({ where: { employeeId: me, dayKey: { in: writable ? days : [...days, day] } }, select: { id: true, dayKey: true, submittedAt: true, dueAt: true } }),
   ]);
   const cal = cals.get(me) ?? HR_DEFAULT_CALENDAR;
+  // Nothing is owed for a day before the report started for this person.
+  const firstDay = (await eodFirstDays()).get(me) ?? "";
+  const dueOn = (d: string) => d >= firstDay && eodDueOn(cal, d);
   const mine = reports.find((r) => r.dayKey === day);
   const report = mine ? await reportView(ctx, mine.id) : null;
   const preview = mine || !writable ? null : await buildEodSnapshot({ employeeId: me, userId: ctx.userId, dayKey: day, now, cal });
   return ok({
     ...base,
-    due: eodDueOn(cal, day),
+    due: dueOn(day),
     report,
     preview,
     explanationRequired: preview ? needsExplanation(preview) : false,
     recent: days.map((d) => {
       const r = reports.find((x) => x.dayKey === d);
-      return { dayKey: d, label: dayLabel(d), due: eodDueOn(cal, d), submitted: !!r, late: !!r && r.submittedAt > r.dueAt, beforeDeadline: now < eodDueAt(d, settings) };
+      return { dayKey: d, label: dayLabel(d), due: dueOn(d), submitted: !!r, late: !!r && r.submittedAt > r.dueAt, beforeDeadline: now < eodDueAt(d, settings) };
     }),
   });
 }

@@ -35,13 +35,19 @@ export function RaiseRequisitionButton({ options }: { options: RaiseOptions }) {
   const company = mode === "opening" ? options.openings.find((o) => o.id === f.jobOpeningId)?.legalEntityId ?? null : f.legalEntityId || null;
   // Owners who hold a recruiting role for the chosen company (the server checks the same).
   const owners = options.owners.filter((o) => !company || o.companyIds === null || o.companyIds.includes(company));
-  const ready = !!f.ownerUserId && (mode === "opening" ? !!f.jobOpeningId : !!f.role.trim() && !!f.departmentId && !!f.legalEntityId);
+  // The owner may stay blank: the server picks the only recruiter, or the person raising it when HR has nobody named yet.
+  const missing = (mode === "opening"
+    ? [!f.jobOpeningId && "the job opening"]
+    : [f.role.trim().length < 2 && "the role", !f.legalEntityId && "the company", !f.departmentId && "the department"]
+  ).concat([owners.length > 1 && !f.ownerUserId && "the owner", f.reason.trim().length < 10 && "the business reason (10+ characters)"])
+    .filter(Boolean) as string[];
+  const ready = missing.length === 0;
 
   async function submit() {
     setBusy(true);
     const common = {
       band: f.band, urgency: f.urgency as "NORMAL" | "URGENT", complexity: f.complexity as "STANDARD" | "COMPLEX",
-      ownerUserId: f.ownerUserId, reason: f.reason, ctcBandMax: f.ctcBandMax ? Number(f.ctcBandMax) : null,
+      ownerUserId: f.ownerUserId || null, reason: f.reason, ctcBandMax: f.ctcBandMax ? Number(f.ctcBandMax) : null,
       signingDate: f.signingDate ? new Date(`${f.signingDate}T00:00:00+05:30`).toISOString() : null, benchRoleId: f.benchRoleId === NONE ? null : f.benchRoleId,
     };
     const r = await raiseRequisition(
@@ -147,10 +153,16 @@ export function RaiseRequisitionButton({ options }: { options: RaiseOptions }) {
             </div>
             <div className="grid gap-1.5">
               <Label>Owner (the HR person accountable for the deadlines)</Label>
-              <Select value={f.ownerUserId} onValueChange={(v) => set("ownerUserId", v)}>
-                <SelectTrigger><SelectValue placeholder={owners.length ? "Pick a recruiter or HR person" : "Nobody holds a recruiting role for this company yet"} /></SelectTrigger>
-                <SelectContent>{owners.map((o) => <SelectItem key={o.userId} value={o.userId}>{o.name}</SelectItem>)}</SelectContent>
-              </Select>
+              {owners.length === 0 ? (
+                <p className="rounded-lg border border-dashed px-3 py-2 text-detail text-muted-foreground">
+                  You — nobody in HR is named for hiring at this company yet. Name them in HR settings → Roles, then hand this over with &ldquo;Change owner&rdquo;.
+                </p>
+              ) : (
+                <Select value={f.ownerUserId || (owners.length === 1 ? owners[0].userId : "")} onValueChange={(v) => set("ownerUserId", v)}>
+                  <SelectTrigger><SelectValue placeholder="Pick a recruiter or HR person" /></SelectTrigger>
+                  <SelectContent>{owners.map((o) => <SelectItem key={o.userId} value={o.userId}>{o.name}</SelectItem>)}</SelectContent>
+                </Select>
+              )}
             </div>
             <div className="grid gap-1.5">
               <Label>Business reason</Label>
@@ -181,6 +193,7 @@ export function RaiseRequisitionButton({ options }: { options: RaiseOptions }) {
               </div>
             )}
           </div>
+          {!ready && (f.role || f.jobOpeningId || f.reason) && <p className="text-detail text-muted-foreground">Still needed: {missing.join(", ")}.</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
             <Button disabled={busy || !ready} onClick={submit}>{busy && <Loader2 className="size-4 animate-spin" />} Raise</Button>

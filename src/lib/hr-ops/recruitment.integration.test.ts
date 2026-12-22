@@ -345,6 +345,24 @@ describe("HR-ops recruitment (real DB)", () => {
     expect(none.success && none.data.approvals.some((a) => a.id === dept.id)).toBe(false);
   }, T);
 
+  it("first weeks: with no HR named, the raiser owns it; the only Management person may approve their own request, and the history says so", async () => {
+    // A second company where the MD is the only Management holder and nobody holds a recruiting role.
+    const solo = await prisma.legalEntity.create({ data: { name: `Solo Co ${U}`, shortCode: `S${U}` } });
+    await prisma.hrOpsRoleGrant.create({ data: { userId: ids.md, role: "CEO", legalEntityId: solo.id } });
+    as(ids.md);
+    const raised = await raiseRequisition({ role: `Telecaller ${U}`, departmentId: ids.dept, legalEntityId: solo.id, positions: 1, band: "B", urgency: "URGENT", complexity: "COMPLEX", reason: "Sales needs a telecaller for the new venue" });
+    expect(raised).toMatchObject({ success: true });
+    if (!raised.success) return;
+    const id = raised.data.id;
+    expect((await prisma.recRequisition.findUniqueOrThrow({ where: { id }, select: { ownerUserId: true } })).ownerUserId).toBe(ids.md);
+    // Naming someone without a recruiting role as owner is still refused.
+    expect(await raiseRequisition({ role: `Telecaller two ${U}`, departmentId: ids.dept, legalEntityId: solo.id, positions: 1, band: "B", urgency: "NORMAL", complexity: "STANDARD", ownerUserId: ids.mgr, reason: "Sales needs a second telecaller" })).toMatchObject({ success: false, error: expect.stringMatching(/recruiting role/i) });
+    expect(await decideRequisition({ id, decision: "APPROVE" })).toMatchObject({ success: true });
+    const ev = await prisma.recRequisitionEvent.findFirstOrThrow({ where: { requisitionId: id, kind: "APPROVED" }, select: { note: true } });
+    expect(ev.note).toMatch(/person who raised it/i);
+    // In the main company another Management holder exists, so the raiser still may not decide (see the first test).
+  });
+
   it("go-live: a Department Head raises a hiring request without an ATS opening; it routes for approval and its department is the chosen id", async () => {
     // A Department Head on a CRM role without recruit:read or hr:read.
     const asHead = () => { session.user = { id: ids.dh, role: "OPERATIONS_HEAD", name: "Test" }; };

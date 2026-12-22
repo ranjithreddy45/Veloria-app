@@ -361,14 +361,20 @@ export function ChecklistBoard({ my, team, teamError, today, canManage }: { my: 
         <EmptyState
           icon={<CheckCircle2 className="size-6" />}
           tone="success"
-          title="Nothing on your list today"
+          title={my.templateCount === 0 ? "No daily checks are set up yet" : "Nothing on your list today"}
           description={
-            hasTeam || canManage
+            my.templateCount === 0
+              ? my.canAdminister
+                ? "Add the standard daily, weekly and monthly checks in HR settings (\u201cAdd defaults\u201d), then look them over in Templates."
+                : "Management adds them in HR settings. Once they exist, your checks appear here on your working days."
+              : hasTeam || canManage
               ? "Daily checks belong to the HR team. You can see how the team is doing below, or set what gets checked."
               : "Checks appear here for the HR-ops role you hold, on your working days."
           }
           action={
-            hasTeam || canManage ? (
+            my.templateCount === 0 && my.canAdminister ? (
+              <Button asChild size="sm" className="gap-1.5"><Link href="/hr-ops/settings"><Settings2 className="size-4" /> HR settings</Link></Button>
+            ) : hasTeam || canManage ? (
               <div className="flex flex-col gap-2 sm:flex-row">
                 {hasTeam && <Button asChild size="sm" className="gap-1.5"><a href="#team"><Users className="size-4" /> See the team</a></Button>}
                 {canManage && <Button asChild size="sm" variant="outline" className="gap-1.5"><Link href="/hr-ops/checklists/templates"><Settings2 className="size-4" /> Templates</Link></Button>}

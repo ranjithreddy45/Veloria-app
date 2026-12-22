@@ -25,6 +25,7 @@ import { loadEmployeeCalendars } from "@/lib/hr-ops/server/calendars";
 import { HR_DEFAULT_CALENDAR } from "@/lib/hr-ops/calendar";
 import { explanationPending } from "@/lib/hr-ops/engine";
 import { dueWords, isDueToday, taskNextStep, type TaskStepAction } from "@/lib/hr-ops/task-next-step";
+import { ensureTaskCategories, generalCategory } from "@/lib/hr-ops/server/task-categories";
 import { isExplanationPending } from "@/lib/hr-ops/server/explanations";
 import { mayVerifyTask, taskVerifiers, type HolderGrant } from "@/lib/hr-ops/task-verifier";
 import { loadVerifyGrants } from "@/lib/hr-ops/server/task-verifiers";
@@ -375,6 +376,8 @@ export async function getHrTaskFormOptions() {
   const s = await start();
   if (!s.success) return s;
   const { viewer } = s.data;
+  // A task always needs a category: on first use, add the standard ones (never changes existing ones).
+  await ensureTaskCategories();
   const [entities, categories, employees, departments] = await Promise.all([
     prisma.legalEntity.findMany({ where: { isActive: true }, orderBy: [{ order: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
     prisma.hrTaskCategory.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, evidenceRequired: true } }),
@@ -403,8 +406,10 @@ export async function getHrTaskFormOptions() {
 const CreateSchema = z.object({
   title: z.string().trim().min(3, "Give the task a title.").max(200),
   description: z.string().trim().max(5000).optional(),
-  categoryId: z.string().min(1, "Pick a category."),
-  legalEntityId: z.string().min(1, "Pick the company."),
+  /** Empty: General. */
+  categoryId: z.string().optional().nullable(),
+  /** Empty: the person's own company. */
+  legalEntityId: z.string().optional().nullable(),
   departmentId: z.string().optional().nullable(),
   location: z.string().trim().max(120).optional().nullable(),
   assigneeEmployeeId: z.string().min(1, "Pick who does it."),
@@ -425,18 +430,22 @@ export async function createHrTask(input: CreateHrTaskInput): Promise<Result<{ i
   const parsed = CreateSchema.safeParse(input);
   if (!parsed.success) return no(parsed.error.issues[0]?.message ?? "Check the form.");
   const d = parsed.data;
-  const scope = { legalEntityId: d.legalEntityId, departmentId: d.departmentId ?? null, location: d.location ?? null };
-  if (!canAssignTasks(ctx.viewer, scope)) return no("You can't assign HR tasks for this company.");
 
   const dueAt = new Date(d.dueAt);
   if (Number.isNaN(dueAt.getTime())) return no("The deadline isn't a valid date and time.");
   if (dueAt.getTime() <= Date.now() + 5 * 60_000) return no("The deadline must be in the future.");
   const [category, assignee] = await Promise.all([
-    prisma.hrTaskCategory.findFirst({ where: { id: d.categoryId, isActive: true }, select: { id: true, evidenceRequired: true } }),
+    d.categoryId
+      ? prisma.hrTaskCategory.findFirst({ where: { id: d.categoryId, isActive: true }, select: { id: true, evidenceRequired: true } })
+      : generalCategory(),
     prisma.employee.findFirst({ where: { id: d.assigneeEmployeeId, deletedAt: null, status: { notIn: ["EXITED"] } }, select: { id: true, userId: true, legalEntityId: true } }),
   ]);
-  if (!category) return no("That category no longer exists.");
+  if (!category) return no(d.categoryId ? "That category no longer exists. Pick another." : "No task category is available. Add one in HR settings.");
   if (!assignee) return no("That person is not an active employee.");
+  // The task belongs to the person's own company unless another was chosen.
+  const legalEntityId = d.legalEntityId || assignee.legalEntityId;
+  const scope = { legalEntityId, departmentId: d.departmentId ?? null, location: d.location ?? null };
+  if (!canAssignTasks(ctx.viewer, scope)) return no("You can't assign HR tasks for this company.");
   if (!canAssignTasks(ctx.viewer, { legalEntityId: assignee.legalEntityId })) return no("You can't assign tasks to people in that person's company.");
   if (d.departmentId && !(await prisma.department.findFirst({ where: { id: d.departmentId, isActive: true }, select: { id: true } }))) return no("That department no longer exists.");
 
@@ -459,7 +468,7 @@ export async function createHrTask(input: CreateHrTaskInput): Promise<Result<{ i
       const code = await nextCode(tx);
       const task = await tx.hrTask.create({
         data: {
-          code, title: d.title, description: d.description || null, categoryId: category.id, legalEntityId: d.legalEntityId,
+          code, title: d.title, description: d.description || null, categoryId: category.id, legalEntityId,
           departmentId: d.departmentId || null, location: d.location || null, assignedById: ctx.userId, assigneeEmployeeId: assignee.id,
           priority: d.priority, originalDueAt: dueAt, currentDueAt: dueAt, estimatedMinutes: d.estimatedMinutes ?? null,
           evidenceRequired: d.evidenceRequired ?? category.evidenceRequired, dependsOnText: d.dependsOnText || null,
