@@ -15,7 +15,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const { db, tx, ordersCreate, authMock, notifyCustomerOfPayment } = vi.hoisted(() => ({
   db: {
     invoice: { findUnique: vi.fn() },
-    payment: { create: vi.fn(), findUnique: vi.fn() },
+    payment: { create: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
     finPeriod: { findUnique: vi.fn() },
     $transaction: vi.fn(),
   },
@@ -59,7 +59,8 @@ vi.mock("razorpay", () => ({
   },
 }));
 
-import { createPublicRazorpayOrder, recordPayment, verifyPaymentProof } from "./payment.actions";
+import { createPublicRazorpayOrder, recordPayment, verifyPaymentProof, verifyPublicRazorpayPayment, verifyRazorpayPayment } from "./payment.actions";
+import { applyRazorpayCapture } from "@/lib/payments/apply-capture";
 import { HOLD_FACTS_SELECT } from "@/lib/holds/lapsed-hold";
 import { HOLD_WINDOW_CLOSED_CHECKOUT_ERROR } from "@/lib/holds/checkout-guard";
 
@@ -359,5 +360,27 @@ describe("recordPayment Date paid", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// A bad Razorpay signature marks only a checkout still in flight as failed.
+// Before 22 Dec 2026 it failed EVERY payment with that order id, so anyone
+// holding an order id could turn a paid receipt into FAILED without signing in.
+describe("Razorpay verify with a bad signature", () => {
+  const bad = { razorpay_order_id: "order_paid", razorpay_payment_id: "pay_x", razorpay_signature: "forged" };
+
+  it("the public verify fails only a PENDING payment and credits nothing", async () => {
+    const res = await verifyPublicRazorpayPayment(bad);
+    expect(res).toEqual({ success: false, error: "Invalid payment signature" });
+    expect(db.payment.updateMany).toHaveBeenCalledTimes(1);
+    expect(db.payment.updateMany).toHaveBeenCalledWith({ where: { razorpayOrderId: "order_paid", status: "PENDING" }, data: { status: "FAILED" } });
+    expect(applyRazorpayCapture).not.toHaveBeenCalled();
+  });
+
+  it("the signed-in verify does the same", async () => {
+    authMock.mockResolvedValueOnce({ user: { id: "u-fin", role: "FINANCE" } });
+    const res = await verifyRazorpayPayment({ ...bad, invoiceId: "inv-1" });
+    expect(res).toEqual({ success: false, error: "Invalid payment signature" });
+    expect(db.payment.updateMany).toHaveBeenCalledWith({ where: { razorpayOrderId: "order_paid", status: "PENDING" }, data: { status: "FAILED" } });
   });
 });
