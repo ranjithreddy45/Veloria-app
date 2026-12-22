@@ -32,7 +32,7 @@ import {
 import { addToRun, approvePayments } from "./finance-ops.actions";
 import { markPayoutPaid, getPayoutStats } from "./payout.actions";
 import { getCashForecast } from "./finance-cashflow.actions";
-import { getBankAccounts } from "./finance-bank.actions";
+import { autoMatchBank, getBankAccounts, getCategorySuggestions, importBankCsv, setBankTxnStatus } from "./finance-bank.actions";
 import { getBookings } from "./booking.actions";
 import { recordPayment } from "./payment.actions";
 
@@ -378,6 +378,11 @@ describe("finance-ops: F19, bank balance, forecast and payment totals with the s
       expect([f.hasData, f.rows.length, f.cashNow]).toEqual([false, 0, 0]);
       expect(await getPayoutStats()).toMatchObject({ success: false, error: expect.stringMatching(/Only the MD and Finance/) });
       expect(await getBankAccounts()).toEqual([]);
+      const refused = { success: false, error: expect.stringMatching(/Only the MD and Finance/) };
+      expect(await importBankCsv("x", "date,debit,credit")).toMatchObject(refused);
+      expect(await autoMatchBank("x")).toMatchObject(refused);
+      expect(await setBankTxnStatus("x", "IGNORED")).toMatchObject(refused);
+      expect(await getCategorySuggestions("x")).toEqual({});
       as(ids.fin, "FINANCE");
       expect((await getCashForecast()).rows.length).toBeGreaterThan(0);
       expect((await getPayoutStats()).success).toBe(true);

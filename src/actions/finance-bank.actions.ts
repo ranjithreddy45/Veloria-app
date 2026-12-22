@@ -10,7 +10,7 @@ import {
   parseBankCsv, dedupeKey, suggestMatches, applyRules, ruleTokenFor,
   type BankRow, type MatchCandidate, type ReconRule,
 } from "@/lib/finance/reconcile";
-import { moneyRefused } from "@/lib/finance-ops/server/actor";
+import { MONEY_REFUSED, moneyRefused } from "@/lib/finance-ops/server/actor";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -58,6 +58,7 @@ export async function createBankAccount(input: { name: string; bankName?: string
 export async function importBankCsv(bankAccountId: string, csvText: string): Promise<Result<{ imported: number; skipped: number; duplicates: number }>> {
   const u = await requireUser();
   if (!canFinance(u?.role)) return { success: false, error: "Not authorized." };
+  if (await moneyRefused()) return { success: false, error: MONEY_REFUSED };
   const acct = await prisma.finBankAccount.findUnique({ where: { id: bankAccountId } });
   if (!acct) return { success: false, error: "Bank account not found." };
 
@@ -105,6 +106,7 @@ export async function getBankTxns(bankAccountId: string) {
 export async function autoMatchBank(bankAccountId: string): Promise<Result<{ matched: number }>> {
   const u = await requireUser();
   if (!canFinance(u?.role)) return { success: false, error: "Not authorized." };
+  if (await moneyRefused()) return { success: false, error: MONEY_REFUSED };
   const acct = await prisma.finBankAccount.findUnique({ where: { id: bankAccountId } });
   if (!acct) return { success: false, error: "Bank account not found." };
 
@@ -143,6 +145,7 @@ export async function autoMatchBank(bankAccountId: string): Promise<Result<{ mat
 export async function setBankTxnStatus(txnId: string, status: "RECONCILED" | "UNMATCHED" | "IGNORED"): Promise<Result<{ ok: true }>> {
   const u = await requireUser();
   if (!canFinance(u?.role)) return { success: false, error: "Not authorized." };
+  if (await moneyRefused()) return { success: false, error: MONEY_REFUSED };
   const data: Prisma.FinBankTxnUpdateInput = { status };
   if (status === "UNMATCHED") data.matchedEntryId = null;
   await prisma.finBankTxn.update({ where: { id: txnId }, data });
@@ -157,6 +160,7 @@ export async function setBankTxnStatus(txnId: string, status: "RECONCILED" | "UN
 export async function categorizeBankTxn(txnId: string, accountCode: string): Promise<Result<{ entryNo: string }>> {
   const u = await requireUser();
   if (!canFinance(u?.role)) return { success: false, error: "Not authorized." };
+  if (await moneyRefused()) return { success: false, error: MONEY_REFUSED };
   const txn = await prisma.finBankTxn.findUnique({ where: { id: txnId }, include: { bankAccount: true } });
   if (!txn) return { success: false, error: "Transaction not found." };
   if (txn.status === "RECONCILED" || txn.matchedEntryId) return { success: false, error: "Already reconciled." };
@@ -207,7 +211,7 @@ export async function categorizeBankTxn(txnId: string, accountCode: string): Pro
 // Suggested account (from learned rules) for each unmatched txn — drives the UI hint.
 export async function getCategorySuggestions(bankAccountId: string): Promise<Record<string, { code: string; name: string }>> {
   const u = await requireUser();
-  if (!canFinance(u?.role)) return {};
+  if (!canFinance(u?.role) || (await moneyRefused())) return {};
   const [txns, rules, accounts] = await Promise.all([
     prisma.finBankTxn.findMany({ where: { bankAccountId, status: "UNMATCHED" } }),
     prisma.finReconRule.findMany({}),
