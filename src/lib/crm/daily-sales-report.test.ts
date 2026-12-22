@@ -3,12 +3,14 @@ import {
   ageingLine,
   closeRate,
   collectionsAttention,
+  collectionsViewer,
   collectionsLine,
   highlights,
   needsAttention,
   pace,
   rankBadge,
   reportEmailHtml,
+  reportForViewer,
   reportSubject,
   reportWhatsAppParams,
   rupees,
@@ -136,9 +138,9 @@ const collections: ReportCollections = {
     { label: "Over 60 days", amount: 0, count: 0 },
   ],
   people: [
-    { name: "Rishav Nahata", outstanding: 2_100_000, overdue: 190_000, overdueSteps: 3, dueNext30: 400_000, onTimePct: 80 },
-    { name: "Nayana", outstanding: 6_000_000, overdue: 550_000, overdueSteps: 16, dueNext30: 900_000, onTimePct: 45 },
-    { name: null, outstanding: 1_540_000, overdue: 0, overdueSteps: 0, dueNext30: 0, onTimePct: null },
+    { userId: "u-rishav", name: "Rishav Nahata", outstanding: 2_100_000, overdue: 190_000, overdueSteps: 3, dueNext30: 400_000, onTimePct: 80 },
+    { userId: "u-nayana", name: "Nayana", outstanding: 6_000_000, overdue: 550_000, overdueSteps: 16, dueNext30: 900_000, onTimePct: 45 },
+    { userId: null, name: null, outstanding: 1_540_000, overdue: 0, overdueSteps: 0, dueNext30: 0, onTimePct: null },
   ],
 };
 
@@ -208,3 +210,58 @@ describe("daily sales report: collections", () => {
   });
 });
 
+describe("daily sales report: who sees whose collections", () => {
+  const head = "u-head";
+  it("a Sales Executive or Sales Head reader sees only their own row", () => {
+    expect(collectionsViewer({ id: "u-nayana", role: "SALES_EXEC" }, head)).toBe("u-nayana");
+    expect(collectionsViewer({ id: "u-rishav", role: "SALES_HEAD" }, head)).toBe("u-rishav");
+  });
+
+  it("the Head of Sales, other roles and unknown addresses see every row", () => {
+    expect(collectionsViewer({ id: head, role: "SALES_HEAD" }, head)).toBeNull();
+    expect(collectionsViewer({ id: head, role: "SALES_EXEC" }, head)).toBeNull();
+    for (const role of ["SUPER_ADMIN", "ADMIN", "FINANCE", "HR_MANAGER", "OPERATIONS_HEAD", "STAFF"]) {
+      expect(collectionsViewer({ id: "u-x", role }, head)).toBeNull();
+    }
+    expect(collectionsViewer(undefined, head)).toBeNull();
+    expect(collectionsViewer(null, null)).toBeNull();
+  });
+
+  it("trims the collections rows to the reader, keeping company totals and the leaderboard", () => {
+    const full = { ...report, collections };
+    const mine = reportForViewer(full, "u-nayana");
+    expect(mine.collections?.people.map((p) => p.name)).toEqual(["Nayana"]);
+    expect(mine.collections?.outstanding).toBe(collections.outstanding);
+    expect(mine.collections?.overdue).toBe(collections.overdue);
+    expect(mine.people).toBe(full.people);
+    // the shared report is not changed
+    expect(full.collections.people).toHaveLength(3);
+
+    const html = reportEmailHtml(mine, "https://app.example.com");
+    expect(html).toContain("Still to collect ₹96.4 L");
+    expect(html).toContain("Nayana: ₹5.5 L overdue on 16 payments");
+    expect(html).toContain("the row below is yours only");
+    expect(html).not.toContain("Rishav: ₹1.9 L overdue");
+    expect(html).not.toContain("₹21 L");
+    expect(html).not.toContain("No salesperson");
+    // the leaderboard is the same as everyone else's
+    const fullHtml = reportEmailHtml(full, "https://app.example.com");
+    const board = (h: string) => h.slice(h.indexOf("leaderboard"), h.indexOf(">Collections<"));
+    expect(board(html)).toBe(board(fullHtml));
+  });
+
+  it("a salesperson with nothing to collect gets the totals and no one else's row", () => {
+    const html = reportEmailHtml(reportForViewer({ ...report, collections }, "u-new"), "https://app.example.com");
+    expect(html).toContain("Nothing to collect on your bookings.");
+    expect(html).not.toContain("Nayana: ₹5.5 L");
+    expect(html).not.toContain("Rishav: ₹1.9 L");
+  });
+
+  it("everyone else gets the full version unchanged", () => {
+    const full = { ...report, collections };
+    expect(reportForViewer(full, null)).toBe(full);
+    expect(reportEmailHtml(reportForViewer(full, null), "x")).toBe(reportEmailHtml(full, "x"));
+    expect(reportEmailHtml(full, "x")).not.toContain("yours only");
+    expect(reportForViewer(report, "u-nayana")).toBe(report);
+  });
+});
