@@ -315,6 +315,7 @@ export interface CreateEmployeeInput {
   workLocation?: string;
   siteIds?: string[]; // assigned attendance sites (geofence) — punch allowed at ANY
   attendanceAllSites?: boolean; // may punch from ANY active site
+  excludeFromAttendanceSheet?: boolean; // left off the monthly attendance sheet (no LOP)
   reportingManagerId?: string;
   status?: string;
 }
@@ -648,6 +649,7 @@ export async function updateEmployee(id: string, input: UpdateEmployeeInput): Pr
   if (input.workLocation !== undefined) data.workLocation = input.workLocation?.trim() || null;
   if (input.siteIds !== undefined) data.siteIds = { set: input.siteIds };
   if (input.attendanceAllSites !== undefined) data.attendanceAllSites = input.attendanceAllSites;
+  if (input.excludeFromAttendanceSheet !== undefined) data.excludeFromAttendanceSheet = input.excludeFromAttendanceSheet;
   if (input.dateOfJoining !== undefined) data.dateOfJoining = input.dateOfJoining ? new Date(input.dateOfJoining) : null;
   if (input.employmentType !== undefined) data.employmentType = input.employmentType as Prisma.EmployeeUpdateInput["employmentType"];
   if (input.status !== undefined) data.status = input.status as Prisma.EmployeeUpdateInput["status"];

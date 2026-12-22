@@ -42,6 +42,7 @@ interface Props {
     workLocation: string | null;
     siteIds?: string[] | null;
     attendanceAllSites?: boolean | null;
+    excludeFromAttendanceSheet?: boolean | null;
     employmentType: string;
     status: string;
     legalEntityId: string;
@@ -94,6 +95,7 @@ export function EmployeeEditDialog({ employee, entities, verticals, departments,
   const [workLocation, setWorkLocation] = React.useState(employee.workLocation ?? "");
   const [siteIds, setSiteIds] = React.useState<string[]>(employee.siteIds ?? []);
   const [allSites, setAllSites] = React.useState(employee.attendanceAllSites ?? false);
+  const [offSheet, setOffSheet] = React.useState(employee.excludeFromAttendanceSheet ?? false);
   const [employmentType, setEmploymentType] = React.useState(employee.employmentType);
   const toggleSite = (id: string) =>
     setSiteIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -114,6 +116,7 @@ export function EmployeeEditDialog({ employee, entities, verticals, departments,
       workEmail, personalEmail, phone, workLocation,
       siteIds: allSites ? [] : siteIds,
       attendanceAllSites: allSites,
+      excludeFromAttendanceSheet: offSheet,
       employmentType, status, legalEntityId,
       businessVerticalId: businessVerticalId === NONE ? "" : businessVerticalId,
       departmentId: departmentId === NONE ? "" : departmentId,
@@ -187,6 +190,16 @@ export function EmployeeEditDialog({ employee, entities, verticals, departments,
             )}
             <p className="text-detail text-muted-foreground">
               A check-in is accepted if it matches <strong>any</strong> selected site (radius / office IP / WFH).
+            </p>
+          </div>
+
+          <div className="space-y-1 sm:col-span-2">
+            <label className="flex items-center justify-between gap-3">
+              <Label className="text-detail">Not on attendance sheet</Label>
+              <Switch checked={offSheet} onCheckedChange={setOffSheet} />
+            </label>
+            <p className="text-detail text-muted-foreground">
+              Leaves this person off the monthly attendance sheet, so no loss of pay is counted and payroll pays the month in full. For people who don&apos;t punch in, such as a founder.
             </p>
           </div>
 

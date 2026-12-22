@@ -105,9 +105,11 @@ export function AttendanceSheetView({
     const res = await generateAttendanceSheet({ fy, month: Number(month), force });
     setBusy(null);
     if (!res.success) { toast.error(res.error); return; }
-    const { generated, refreshed, kept } = res.data;
+    const { generated, refreshed, kept, removed } = res.data;
     toast.success(
-      `Sheet built · ${generated} new, ${refreshed} refreshed` + (kept > 0 ? `, ${kept} kept (edited/final)` : "") + ".",
+      `Sheet built · ${generated} new, ${refreshed} refreshed` +
+        (kept > 0 ? `, ${kept} kept (edited/final)` : "") +
+        (removed > 0 ? `, ${removed} removed (not on attendance sheet)` : "") + ".",
     );
     await reload(fy, Number(month));
   }
