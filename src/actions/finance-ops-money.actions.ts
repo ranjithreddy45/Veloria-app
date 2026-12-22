@@ -132,12 +132,43 @@ export async function markDuePaid(input: { id: string }): Promise<Result<{ paidK
     const d = await prisma.finDuePayment.findUnique({ where: { id: text(input?.id, 40) } });
     if (!d || d.cancelledAt) return no("Payment not found.");
     if (d.paidAt) return no("Already marked paid.");
+    if (d.payoutId) return no("This is paid through its payout. It counts as paid when the payout is paid.");
     const now = new Date();
     const r = await prisma.finDuePayment.updateMany({ where: { id: d.id, paidAt: null }, data: { paidAt: now, paidById: actor.userId } });
     if (r.count !== 1) return no("Already marked paid.");
     await audit(actor, "FinDuePayment", d.id, "PAID", now.toISOString());
     refresh();
     return ok({ paidKey: istDayKey(now) });
+  });
+}
+
+/**
+ * Review fix 9: an owner payout recorded here as "due" and the payout raised to
+ * pay it are the same money. Finance links the two, so it is counted once: as
+ * the payout once that is approved or waiting for the MD, and as paid when the
+ * payout is paid. Pass payoutId null to undo a wrong link.
+ */
+export async function linkDuePayout(input: { id: string; payoutId: string | null }): Promise<Result<{ id: string }>> {
+  return as(async (actor) => {
+    if (!actor.isFinance) return no("Only Finance links a payment to its payout.");
+    const id = text(input?.id, 40);
+    const d = await prisma.finDuePayment.findUnique({ where: { id } });
+    if (!d || d.cancelledAt) return no("Payment not found.");
+    if (d.paidAt) return no("Already marked paid.");
+    if (d.kind !== "OWNER_PAYOUT") return no("Only an owner payout is paid through a payout.");
+    const payoutId = input?.payoutId == null ? null : text(input.payoutId, 40);
+    if (payoutId) {
+      const p = await prisma.payout.findUnique({ where: { id: payoutId }, select: { type: true, status: true } });
+      if (!p || p.type !== "OWNER_PAYOUT") return no("Pick an owner payout.");
+      if (p.status === "CANCELLED") return no("That payout is cancelled.");
+      const taken = await prisma.finDuePayment.findFirst({ where: { payoutId, cancelledAt: null, id: { not: id } }, select: { id: true } });
+      if (taken) return no("That payout is already linked to another payment.");
+    }
+    const r = await prisma.finDuePayment.updateMany({ where: { id, paidAt: null, cancelledAt: null }, data: { payoutId } });
+    if (r.count !== 1) return no("Payment not found.");
+    await audit(actor, "FinDuePayment", id, payoutId ? "LINKED" : "UNLINKED", { payoutId, was: d.payoutId });
+    refresh();
+    return ok({ id });
   });
 }
 

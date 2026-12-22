@@ -27,6 +27,15 @@ export function asOf(todayKey: string) {
 export const money = (n: number | null | undefined) => (n == null ? "Not known" : shortRupees(n));
 export const day = (k: string | null | undefined) => (k ? dayLabel(k) : "—");
 
+/** Where today's bank figure comes from (review fix 11). */
+export function bankSource(b: { asOfKey: string; statement: number; receivedSince: number; paidSince: number } | null): string {
+  if (!b) return "No bank statement imported yet.";
+  const parts = [`Statement of ${dayLabel(b.asOfKey)}: ${shortRupees(b.statement)}`];
+  if (b.receivedSince) parts.push(`plus ${shortRupees(b.receivedSince)} received since`);
+  if (b.paidSince) parts.push(`less ${shortRupees(b.paidSince)} paid since`);
+  return `${parts.join(", ")}.`;
+}
+
 /** "Now" cell: red only with words (spec §6). */
 export function NowCell({ r }: { r: ScoredNumber & { closedKey?: string | null } }) {
   if (r.leftOut) return <span className="text-muted-foreground">No records</span>;

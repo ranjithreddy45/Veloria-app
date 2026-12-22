@@ -8,8 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
 import { canSeeMoney, loadMoney, VENDOR_BILL_DUE_DAYS, type MoneyData } from "@/lib/finance-ops/server/money";
 import { FIVE_NUMBERS } from "@/lib/finance-ops/five-numbers";
-import { CancelDueButton, CloseEventButton, CreditForm, DuePaymentForm, MarkPaidButton, SettingsForm } from "../_components/money-actions";
-import { BackToGlance, day, money, MoneyOff, monthTitle, NotForYou } from "../_components/money-bits";
+import { CancelDueButton, CloseEventButton, CreditForm, DuePaymentForm, LinkPayoutForm, MarkPaidButton, SettingsForm, UnlinkPayoutButton } from "../_components/money-actions";
+import { BackToGlance, bankSource, day, money, MoneyOff, monthTitle, NotForYou } from "../_components/money-bits";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Money records · Veloria Grand" };
@@ -91,7 +91,7 @@ function describe(view: View, d: MoneyData): string {
     case "close":
       return "Last month's books closed in the ledger by the target day. Up to 2 days late earns half the points.";
     case "forecast":
-      return "Bank balance from the latest imported statement, plus money due from events that paid an advance, minus approved and known payments. Money already overdue is left out.";
+      return "Bank balance from the latest imported statement, with money received and paid since its date; plus money due from events that paid an advance, minus approved and known payments. Money already overdue is left out.";
     case "events":
       return "Billed (before GST) minus vendor, food, staff and other direct cost. A vendor cost of 0 on a hall-only booking is correct. Owner's share and overheads are shown apart.";
     case "known-payments":
@@ -309,7 +309,7 @@ function ForecastView({ d }: { d: MoneyData }) {
     <div className="space-y-6">
       <Card>
         <CardContent className="grid gap-2 p-5 text-body sm:grid-cols-2">
-          <p>Bank today: <b>{money(f.bank)}</b>{d.bank ? ` (statement of ${day(d.bank.asOf.slice(0, 10))})` : " — import a bank statement"}{d.bank && !d.bank.certain ? ". The last lines of that day do not add up: check the balance against the statement." : ""}</p>
+          <p>Bank today: <b>{money(f.bank)}</b>{d.bank ? ` (${bankSource(d.bank).replace(/\.$/, "")})` : " — import a bank statement"}{d.bank && !d.bank.certain ? ". The last lines of that day do not add up: check the balance against the statement." : ""}</p>
           <p>Coming in by {day(f.endKey)}: <b>{money(f.comingIn)}</b></p>
           <p>Going out by {day(f.endKey)}: <b>{money(f.goingOut)}</b></p>
           <p>Left on {day(f.endKey)}: <b>{money(f.left)}</b></p>
@@ -391,8 +391,24 @@ function Events({ d, venue, canClose }: { d: MoneyData; venue: string | null; ca
   );
 }
 
+/** Paid owner payouts from the last 120 days can still be linked. */
+const recentPaidSince = (now: Date) => new Date(now.getTime() - 120 * 86_400_000);
+
 async function KnownPayments({ canEdit, canPay }: { canEdit: boolean; canPay: boolean }) {
+  const recentSince = recentPaidSince(new Date());
   const rows = await prisma.finDuePayment.findMany({ where: { cancelledAt: null }, orderBy: [{ paidAt: { sort: "desc", nulls: "first" } }, { dueDate: "asc" }], take: 300 });
+  // Owner payouts recorded as due are paid by a real payout: Finance links the
+  // two so the money is counted once (review fix 9).
+  const linkedIds = rows.flatMap((r) => (r.payoutId ? [r.payoutId] : []));
+  const ownerPayouts = await prisma.payout.findMany({
+    where: { type: "OWNER_PAYOUT", OR: [{ status: { in: ["PENDING", "APPROVED"] } }, { status: "PAID", paidAt: { gte: recentSince } }, ...(linkedIds.length ? [{ id: { in: linkedIds } }] : [])] },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+    select: { id: true, amount: true, status: true, description: true, createdAt: true },
+  });
+  const payoutText = (p: (typeof ownerPayouts)[number]) => `${money(Number(p.amount))} · ${p.status.toLowerCase()} · ${p.description?.slice(0, 40) || p.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`;
+  const payoutById = new Map(ownerPayouts.map((p) => [p.id, p]));
+  const linkable = ownerPayouts.filter((p) => p.status !== "CANCELLED" && !linkedIds.includes(p.id)).map((p) => ({ id: p.id, label: payoutText(p) }));
   const unpaid = rows.filter((r) => !r.paidAt);
   const paid = rows.filter((r) => r.paidAt).slice(0, 50);
   const table = (list: typeof rows, pay: boolean) => (
@@ -400,13 +416,22 @@ async function KnownPayments({ canEdit, canPay }: { canEdit: boolean; canPay: bo
       <TableBody>
         {list.map((r) => (
           <TableRow key={r.id}>
-            <TableCell className="pl-5">{r.label}<span className="block text-meta text-muted-foreground">{r.kind.replace("_", " ").toLowerCase()}</span></TableCell>
+            <TableCell className="pl-5">
+              {r.label}
+              <span className="block text-meta text-muted-foreground">{r.kind.replace("_", " ").toLowerCase()}</span>
+              {r.payoutId && (
+                <span className="block text-meta text-muted-foreground">
+                  Paid by payout {payoutById.get(r.payoutId) ? payoutText(payoutById.get(r.payoutId)!) : ""}
+                </span>
+              )}
+            </TableCell>
             <TableCell>{pay ? `Due ${day(r.dueDate.toISOString().slice(0, 10))}` : `Paid ${r.paidAt!.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`}</TableCell>
             <TableCell className="text-right">{money(Number(r.amount))}</TableCell>
             <TableCell className="pr-5 text-right">
               {pay && (
-                <span className="inline-flex gap-2">
-                  {canPay && <MarkPaidButton id={r.id} />}
+                <span className="inline-flex flex-wrap justify-end gap-2">
+                  {canPay && r.kind === "OWNER_PAYOUT" && (r.payoutId ? <UnlinkPayoutButton id={r.id} /> : <LinkPayoutForm id={r.id} options={linkable} />)}
+                  {canPay && !r.payoutId && <MarkPaidButton id={r.id} />}
                   {canEdit && <CancelDueButton id={r.id} />}
                 </span>
               )}
@@ -427,6 +452,9 @@ async function KnownPayments({ canEdit, canPay }: { canEdit: boolean; canPay: bo
       )}
       <section className="space-y-2">
         <h2 className="text-body font-semibold">Still to pay: {unpaid.length}</h2>
+        {unpaid.some((r) => r.kind === "OWNER_PAYOUT" && !r.payoutId) && (
+          <p className="text-meta text-muted-foreground">Once an owner payout is raised in Payouts, link it here. Until then the forecast counts both, so the cash shown is lower than it will be.</p>
+        )}
         <Shell empty={unpaid.length === 0 && "Nothing recorded as due."}>
           {table(unpaid, true)}
         </Shell>
