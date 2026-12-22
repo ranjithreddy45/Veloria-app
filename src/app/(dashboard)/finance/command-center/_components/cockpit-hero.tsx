@@ -9,7 +9,7 @@ import { formatINR } from "@/lib/utils";
 
 interface CockpitHeroProps {
   fy: string;
-  cashPosition: number;
+  cashPosition: number | null;
   mtdRevenue: number;
   mtdExpense: number;
   mtdNet: number;
@@ -35,10 +35,10 @@ export function CockpitHero({ fy, cashPosition, mtdRevenue, mtdExpense, mtdNet }
               * balance is longer than that. Step the type down on phones and
               * allow a break as the last resort. */}
             <p className="mt-1.5 text-h2 font-semibold numeric leading-none break-words sm:text-4xl lg:text-5xl">
-              {formatINR(cashPosition)}
+              {cashPosition == null ? "MD and Finance only" : formatINR(cashPosition)}
             </p>
             <p className="mt-2 text-body text-white/60">
-              Live balance from posted ledger movements
+              {cashPosition == null ? "The bank balance is shown to the MD and Finance" : "Live balance from posted ledger movements"}
             </p>
           </div>
 

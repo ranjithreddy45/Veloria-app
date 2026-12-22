@@ -15,11 +15,14 @@ import { notify } from "@/lib/notify";
 import { after } from "next/server";
 import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
+import { finGuardMessage, isFinGuardError } from "@/lib/finance-ops/db-guards";
 import { findDuplicatePayouts } from "@/lib/finance/payables";
 import { postPayoutPaidWithAlerts } from "@/lib/finance/vendor-payables";
 import { checkPaymentDetails, quoteBillBookingEnded } from "@/lib/finance/vendor-payables-plan";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
 import { readFileValueAsDataUrl, storeIncomingFile } from "@/lib/storage/data-url";
+import { MONEY_REFUSED, moneyRefused } from "@/lib/finance-ops/server/actor";
 
 // ============================================================
 // Generate Reference Number
@@ -49,6 +52,7 @@ export async function getPayouts(params?: {
     if (!hasPermission(session.user.role as string, "payouts:read")) {
       return { success: false as const, error: "Not authorized to view payouts" };
     }
+    if (await moneyRefused()) return { success: false as const, error: MONEY_REFUSED };
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const where: any = {};
@@ -103,6 +107,7 @@ export async function getPayoutById(id: string) {
     if (!hasPermission(session.user.role as string, "payouts:read")) {
       return { success: false as const, error: "Not authorized to view payouts" };
     }
+    if (await moneyRefused()) return { success: false as const, error: MONEY_REFUSED };
 
     const payout = await prisma.payout.findUnique({
       where: { id },
@@ -341,6 +346,12 @@ export async function approvePayout(id: string) {
       return { success: false as const, error: "Not authorized to approve payouts" };
     }
 
+    // Finance controls on (docs/finance-ops, lock 1): only the MD approves, and
+    // only in a payment run, where the order, bill, work and bank are checked.
+    if (await isHrOpsFlagOn("finance_ops")) {
+      return { success: false as const, error: "Payments are approved by the MD in Approve payments, as part of a payment run." };
+    }
+
     const parsed = approvePayoutSchema.safeParse({ id });
     if (!parsed.success) {
       return {
@@ -447,6 +458,9 @@ export async function markPayoutPaid(id: string, details?: MarkPayoutPaidDetails
         success: false as const,
         error: "Only approved payouts can be marked as paid",
       };
+    }
+    if (existing.holdReason && (await isHrOpsFlagOn("finance_ops"))) {
+      return { success: false as const, error: "This payment is held by the system (the vendor's bank account changed). It can't be paid until the MD approves the new account and the payment again." };
     }
 
     // Payment details, when the caller sends them (the payout page always does).
@@ -556,6 +570,7 @@ export async function markPayoutPaid(id: string, details?: MarkPayoutPaidDetails
     return { success: true as const, data: serialize({ ...payout, proofUrl: null, hasProof: !!payout.proofUrl }) };
   } catch (error) {
     if (error instanceof PayoutError) return { success: false as const, error: error.message };
+    if (isFinGuardError(error)) return { success: false as const, error: finGuardMessage(error) };
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
       return { success: false as const, error: "Someone else updated this payout at the same moment — please try again." };
     }
@@ -574,6 +589,7 @@ export async function getPayoutProof(id: string) {
   if (!hasPermission(session.user.role as string, "payouts:read")) {
     return { success: false as const, error: "Not authorized to view payouts" };
   }
+  if (await moneyRefused()) return { success: false as const, error: MONEY_REFUSED };
   const p = await prisma.payout.findUnique({ where: { id }, select: { proofUrl: true } });
   if (!p?.proofUrl) return { success: false as const, error: "No proof was attached to this payment." };
   return { success: true as const, data: { url: await readFileValueAsDataUrl(p.proofUrl) } };
@@ -652,6 +668,7 @@ export async function getPayoutStats() {
     if (!hasPermission(session.user.role as string, "payouts:read")) {
       return { success: false as const, error: "Not authorized to view payout stats" };
     }
+    if (await moneyRefused()) return { success: false as const, error: MONEY_REFUSED };
 
     const [pendingResult, approvedResult, paidResult] = await Promise.all([
       prisma.payout.aggregate({

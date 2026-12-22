@@ -7,6 +7,7 @@ import { hasPermission } from "@/lib/permissions";
 import { isVenueScopedRole } from "@/lib/roles";
 import { subMonths, format, startOfMonth, endOfMonth } from "date-fns";
 import { wonInWhere } from "@/lib/crm/won-period";
+import { MONEY_REFUSED, moneyRefused } from "@/lib/finance-ops/server/actor";
 
 // ============================================================
 // Types
@@ -605,6 +606,8 @@ export async function getCashflow(params?: { months?: number }) {
     if (!hasPermission(session.user.role as string, "analytics:advanced") || isVenueScopedRole(session.user.role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
+    // Money out is payments: with finance_ops on, the MD and Finance only (F19).
+    if (await moneyRefused()) return { success: false as const, error: MONEY_REFUSED };
 
     const now = new Date();
     const monthCount = params?.months ?? 12;

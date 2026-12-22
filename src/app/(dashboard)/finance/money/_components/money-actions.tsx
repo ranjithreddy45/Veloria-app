@@ -1,0 +1,267 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  addDuePayment,
+  approveCorporateCredit,
+  cancelDuePayment,
+  closeEvent,
+  linkDuePayout,
+  markDuePaid,
+  recordCorporateCredit,
+  setMoneyTargets,
+  setWarningLevel,
+} from "@/actions/finance-ops-money.actions";
+import type { Targets } from "@/lib/finance-ops/five-numbers";
+
+type R = { success: true; data: unknown } | { success: false; error: string };
+
+function useRun() {
+  const router = useRouter();
+  const [busy, setBusy] = React.useState(false);
+  const run = async (fn: () => Promise<R>, done: string) => {
+    if (busy) return false;
+    setBusy(true);
+    const r = await fn();
+    setBusy(false);
+    if (!r.success) {
+      toast.error(r.error);
+      return false;
+    }
+    toast.success(done);
+    router.refresh();
+    return true;
+  };
+  return { busy, run };
+}
+
+const Spin = ({ on }: { on: boolean }) => (on ? <Loader2 className="size-4 animate-spin" /> : null);
+
+export function ApproveCreditButton({ id }: { id: string }) {
+  const { busy, run } = useRun();
+  return (
+    <Button size="lg" disabled={busy} onClick={() => run(() => approveCorporateCredit({ id }), "Credit approved: the event is due on the credit date.")}>
+      <Spin on={busy} /> Approve credit
+    </Button>
+  );
+}
+
+export function CloseEventButton({ eventKey }: { eventKey: string }) {
+  const { busy, run } = useRun();
+  return (
+    <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => closeEvent({ eventKey }), "Event closed with its final cost.")}>
+      <Spin on={busy} /> Close with final cost
+    </Button>
+  );
+}
+
+export function MarkPaidButton({ id }: { id: string }) {
+  const { busy, run } = useRun();
+  return (
+    <Button size="sm" disabled={busy} onClick={() => run(() => markDuePaid({ id }), "Marked paid today.")}>
+      <Spin on={busy} /> Mark paid today
+    </Button>
+  );
+}
+
+/** Review fix 9: link an owner payout recorded as due to the payout that pays it. */
+export function LinkPayoutForm({ id, options }: { id: string; options: { id: string; label: string }[] }) {
+  const { busy, run } = useRun();
+  const [pick, setPick] = React.useState("");
+  if (!options.length) return <span className="text-meta text-muted-foreground">No owner payout to link yet</span>;
+  return (
+    <span className="inline-flex items-center gap-2">
+      <select aria-label="Owner payout that pays this" className="h-8 max-w-[220px] rounded-md border bg-background px-2 text-meta" value={pick} onChange={(e) => setPick(e.target.value)}>
+        <option value="">Paid by payout…</option>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <Button size="sm" variant="outline" disabled={busy || !pick} onClick={() => run(() => linkDuePayout({ id, payoutId: pick }), "Linked: counted once, as the payout.")}>
+        <Spin on={busy} /> Link
+      </Button>
+    </span>
+  );
+}
+
+export function UnlinkPayoutButton({ id }: { id: string }) {
+  const { busy, run } = useRun();
+  return (
+    <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => linkDuePayout({ id, payoutId: null }), "Link removed.")}>
+      Unlink
+    </Button>
+  );
+}
+
+export function CancelDueButton({ id }: { id: string }) {
+  const { busy, run } = useRun();
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      disabled={busy}
+      onClick={() => {
+        const reason = window.prompt("Why is this no longer due?") ?? "";
+        if (reason.trim()) void run(() => cancelDuePayment({ id, reason }), "Removed from payments due.");
+      }}
+    >
+      Remove
+    </Button>
+  );
+}
+
+export function CreditForm({ events }: { events: { invoiceId: string; name: string }[] }) {
+  const { busy, run } = useRun();
+  const [invoiceId, setInvoiceId] = React.useState("");
+  const [po, setPo] = React.useState("");
+  const [date, setDate] = React.useState("");
+  return (
+    <form
+      className="grid gap-3 sm:grid-cols-4 sm:items-end"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await run(() => recordCorporateCredit({ invoiceId, poNumber: po, creditDate: date }), "Corporate credit recorded.")) {
+          setPo("");
+          setDate("");
+        }
+      }}
+    >
+      <div className="space-y-1 sm:col-span-2">
+        <Label htmlFor="credit-event">Event</Label>
+        <select id="credit-event" className="h-10 w-full rounded-md border bg-background px-3 text-body" value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)} required>
+          <option value="">Pick the event</option>
+          {events.map((e) => (
+            <option key={e.invoiceId} value={e.invoiceId}>
+              {e.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="credit-po">Purchase order</Label>
+        <Input id="credit-po" value={po} onChange={(e) => setPo(e.target.value)} required />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="credit-date">Credit date</Label>
+        <Input id="credit-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+      </div>
+      <Button type="submit" disabled={busy} className="sm:col-span-4">
+        <Spin on={busy} /> Record corporate credit
+      </Button>
+    </form>
+  );
+}
+
+const KINDS = [
+  ["TAX", "Tax"],
+  ["RENT", "Rent"],
+  ["SALARY", "Salaries"],
+  ["UTILITY", "Electricity, water, internet"],
+  ["OWNER_PAYOUT", "Owner payout"],
+  ["OTHER", "Other"],
+] as const;
+
+export function DuePaymentForm() {
+  const { busy, run } = useRun();
+  const [kind, setKind] = React.useState("TAX");
+  const [label, setLabel] = React.useState("");
+  const [amount, setAmount] = React.useState("");
+  const [date, setDate] = React.useState("");
+  return (
+    <form
+      className="grid gap-3 sm:grid-cols-4 sm:items-end"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await run(() => addDuePayment({ kind, label, amount: Number(amount), dueDate: date }), "Added to payments due.")) {
+          setLabel("");
+          setAmount("");
+          setDate("");
+        }
+      }}
+    >
+      <div className="space-y-1">
+        <Label htmlFor="due-kind">For</Label>
+        <select id="due-kind" className="h-10 w-full rounded-md border bg-background px-3 text-body" value={kind} onChange={(e) => setKind(e.target.value)}>
+          {KINDS.map(([k, l]) => (
+            <option key={k} value={k}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="due-label">What</Label>
+        <Input id="due-label" placeholder="GST for December" value={label} onChange={(e) => setLabel(e.target.value)} required />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="due-amount">Amount (₹)</Label>
+        <Input id="due-amount" type="number" min="1" step="1" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="due-date">Due on</Label>
+        <Input id="due-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+      </div>
+      <Button type="submit" disabled={busy} className="sm:col-span-4">
+        <Spin on={busy} /> Add payment due
+      </Button>
+    </form>
+  );
+}
+
+export function SettingsForm({ targets, warningLevel }: { targets: Targets; warningLevel: number }) {
+  const { busy, run } = useRun();
+  const [t, setT] = React.useState<Record<keyof Targets, string>>(() => Object.fromEntries(Object.entries(targets).map(([k, v]) => [k, String(v)])) as Record<keyof Targets, string>);
+  const [w, setW] = React.useState(String(warningLevel));
+  const field = (k: keyof Targets, label: string, suffix: string) => (
+    <div className="space-y-1">
+      <Label htmlFor={`t-${k}`}>{label}</Label>
+      <div className="flex items-center gap-2">
+        <Input id={`t-${k}`} type="number" value={t[k]} onChange={(e) => setT((s) => ({ ...s, [k]: e.target.value }))} />
+        <span className="text-meta text-muted-foreground">{suffix}</span>
+      </div>
+    </div>
+  );
+  return (
+    <div className="space-y-6">
+      <form
+        className="grid gap-3 sm:grid-cols-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(() => setMoneyTargets(Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Number(v)]))), "Targets saved.");
+        }}
+      >
+        {field("paid3d", "Events fully paid 3 days before", "%")}
+        {field("matched", "Receipts matched to bank next day", "%")}
+        {field("onTime", "Bills, owners and taxes paid on time", "%")}
+        {field("profit7d", "Event profit ready in 7 days", "%")}
+        {field("closeDay", "Last month closed by day", "of the month")}
+        <Button type="submit" disabled={busy} className="sm:col-span-2">
+          <Spin on={busy} /> Save targets
+        </Button>
+      </form>
+      <form
+        className="grid gap-3 sm:grid-cols-2 sm:items-end"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void run(() => setWarningLevel({ amount: Number(w) }), "Warning level saved.");
+        }}
+      >
+        <div className="space-y-1">
+          <Label htmlFor="warn">Warn me when cash falls below (₹)</Label>
+          <Input id="warn" type="number" min="0" value={w} onChange={(e) => setW(e.target.value)} />
+        </div>
+        <Button type="submit" disabled={busy}>
+          <Spin on={busy} /> Save warning level
+        </Button>
+      </form>
+    </div>
+  );
+}

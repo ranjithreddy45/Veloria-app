@@ -693,6 +693,8 @@ export const sidebarNavigation: NavItem[] = [
     children: [
       { title: "Invoices", href: "/invoices", icon: "FileText", permissions: ["invoices:read"] },
       { title: "Payments", href: "/payments", icon: "CreditCard", permissions: ["payments:read"] },
+      // finance-ops step 4: property leads see money due on their own events (the page says so to other roles).
+      { title: "Money due on events", href: "/collections/events", icon: "Wallet", permissions: ["invoices:read"] },
     ],
   },
   {
@@ -705,6 +707,14 @@ export const sidebarNavigation: NavItem[] = [
       { title: "Vendor Bills", href: "/payouts/bills", icon: "Receipt", permissions: ["payouts:read"] },
       // Every vendor on a confirmed event, with quoted cost, paid and outstanding.
       { title: "Vendor Payments", href: "/payouts/vendor-payments", icon: "Wallet", permissions: ["payouts:read"] },
+      // finance-ops (docs/finance-ops): the pages say so when the switch is off.
+      { title: "Finance today", href: "/finance/today", icon: "CalendarCheck", permissions: ["payouts:read"] },
+      { title: "Daily close", href: "/finance/daily-close", icon: "Receipt", permissions: ["payouts:read"] },
+      { title: "Payment runs", href: "/finance/payment-runs", icon: "Wallet", permissions: ["payouts:read"] },
+      { title: "Approve payments", href: "/finance/approve-payments", icon: "ShieldCheck", permissions: ["payouts:read"] },
+      // finance-ops step 4: the MD's money screen (MD and Finance; the page says so to anyone else).
+      { title: "Money at a glance", href: "/finance/money", icon: "Gauge", permissions: ["finance:read"] },
+      { title: "Payments due", href: "/finance/money/known-payments", icon: "CalendarRange", permissions: ["finance:read"] },
       { title: "Commissions", href: "/commissions", icon: "Percent", permissions: ["commissions:read"] },
       { title: "Payroll", href: "/finance/payroll", icon: "Banknote", permissions: ["finance:read"] },
       { title: "Fixed Assets", href: "/finance/assets", icon: "Boxes", permissions: ["finance:read"] },
@@ -1192,7 +1202,20 @@ export interface HrOpsMenu {
    * FIX_LIST_MODE is not "on" for anyone but admins / management.
    */
   hideFixList?: boolean;
+  /** The `finance_ops` switch. false drops its pages from the menu; absent leaves the menu alone. */
+  financeOps?: boolean;
 }
+
+/** Pages that only work while the `finance_ops` switch is on. */
+export const FINANCE_OPS_HREFS = new Set([
+  "/finance/today",
+  "/finance/daily-close",
+  "/finance/payment-runs",
+  "/finance/approve-payments",
+  "/finance/money",
+  "/finance/money/known-payments",
+  "/collections/events",
+]);
 
 /** The fix list's sidebar entry (hidden by `HrOpsMenu.hideFixList`). */
 export const FIX_LIST_HREF = "/fix-list";
@@ -1227,7 +1250,14 @@ export function hrShortMenu(m: HrOpsMenu): NavItem {
  * hiring rows fold into its Hiring entry.
  */
 export function applyHrOpsMenu(items: NavItem[], m: HrOpsMenu | null | undefined): NavItem[] {
-  const base = m?.hideFixList ? items.filter((item) => item.href !== FIX_LIST_HREF) : items;
+  let base = m?.hideFixList ? items.filter((item) => item.href !== FIX_LIST_HREF) : items;
+  if (m?.financeOps === false) {
+    base = base.map((item) =>
+      item.children?.some((c) => FINANCE_OPS_HREFS.has(c.href))
+        ? { ...item, children: item.children.filter((c) => !FINANCE_OPS_HREFS.has(c.href)) }
+        : item
+    );
+  }
   if (!m?.simpleHome) return base;
   return base.map((item) => {
     if (item.href === HR_OPS_GROUP_HREF && item.children) return hrShortMenu(m);

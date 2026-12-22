@@ -25,6 +25,16 @@ describe("parseBankCsv", () => {
     expect(rows[1].credit).toBe(118000);
     expect(rows[0].date.toISOString().slice(0, 10)).toBe("2026-04-01");
   });
+  it("strict dates (finance-ops on) skip a day that does not exist; the default parse is unchanged", () => {
+    const csv = ["Date,Narration,Debit,Credit", "31/02/2027,NEFT IN,,5000", "2027-02-30,NEFT IN,,6000", "28/02/2027,NEFT IN,,7000"].join("\n");
+    const strict = parseBankCsv(csv, { strictDates: true });
+    expect(strict.skipped).toBe(2);
+    expect(strict.rows.map((r) => r.date.toISOString().slice(0, 10))).toEqual(["2027-02-28"]);
+    // Switch off: exactly as before (rolled over, not skipped).
+    const plain = parseBankCsv(csv);
+    expect(plain.skipped).toBe(0);
+    expect(plain.rows.map((r) => r.date.toISOString().slice(0, 10))).toEqual(["2027-03-03", "2027-03-02", "2027-02-28"]);
+  });
   it("parses a signed-amount statement", () => {
     const csv = ["Date,Description,Amount", "2026-04-03,Bank charges,-236", "2026-04-04,Deposit,10000"].join("\n");
     const { rows } = parseBankCsv(csv);

@@ -7,6 +7,7 @@ import { subDays, subMonths, format, startOfMonth, endOfMonth } from "date-fns";
 import { hasPermission } from "@/lib/permissions";
 import { isVenueScopedRole } from "@/lib/roles";
 import { bookingBalance, isIssuedInvoice, NOT_ISSUED_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
+import { MONEY_REFUSED, moneyRefused } from "@/lib/finance-ops/server/actor";
 
 // ============================================================
 // Types
@@ -1146,6 +1147,8 @@ export async function getVendorPaymentReport(range: DateRange = "12m") {
     if (!hasPermission(role, "analytics:read") || isVenueScopedRole(role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
+
+    if (await moneyRefused()) return { success: false as const, error: MONEY_REFUSED };
 
     const { start, end } = getDateBounds(range);
 

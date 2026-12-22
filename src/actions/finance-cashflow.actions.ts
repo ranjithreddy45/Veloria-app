@@ -19,6 +19,7 @@ import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { FIN_ACCOUNT_CODES } from "@/lib/finance/coa-seed";
 import { COLLECTIBLE_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
+import { moneyRefused } from "@/lib/finance-ops/server/actor";
 
 const WEEKS = 13;
 const RUN_RATE_WEEKS = 8;
@@ -75,6 +76,8 @@ export async function getCashForecast(stress = false): Promise<CashForecast> {
     runwayWeekIndex: -1, runwayLabel: "healthy", openReceivables: 0, rows: [],
   };
   if (!role) return empty;
+  // F19: switch on → the MD and Finance only, whatever the CRM role.
+  if (await moneyRefused()) return empty;
 
   // --- Resolve the bank GL account (1020) -------------------------------
   const bankAcct = await prisma.finAccount.findUnique({

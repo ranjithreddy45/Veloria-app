@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyHrOpsMenu, filterNavigationByPermissions, sidebarNavigation, type HrOpsMenu, type NavItem } from "@/config/navigation";
+import { applyHrOpsMenu, FINANCE_OPS_HREFS, filterNavigationByPermissions, sidebarNavigation, type HrOpsMenu, type NavItem } from "@/config/navigation";
 import { canAdministerHrOps, type HrOpsRole, type Viewer } from "./access";
 import { menuFromGrants } from "./server/menu";
 
@@ -45,6 +45,15 @@ describe("HR-ops short menu (simple_home)", () => {
   it("hr:read without a task role still shows Tasks, as in release 1", () => {
     const nav = filterNavigationByPermissions(applyHrOpsMenu(sidebarNavigation, on()), ["hr:read"]);
     expect(titles(hrGroup(nav))).toContain("Tasks");
+  });
+});
+
+describe("finance-ops pages in the menu", () => {
+  const listed = (financeOps?: boolean) => hrefs(applyHrOpsMenu(sidebarNavigation, { simpleHome: false, isAdmin: false, roles: [], financeOps })).filter((h) => FINANCE_OPS_HREFS.has(h));
+
+  it("switch off: none are listed; switch on: all are", () => {
+    expect(listed(false)).toEqual([]);
+    expect(new Set(listed(true))).toEqual(FINANCE_OPS_HREFS);
   });
 });
 

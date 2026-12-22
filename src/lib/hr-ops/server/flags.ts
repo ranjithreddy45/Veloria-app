@@ -19,6 +19,7 @@ export const HR_OPS_FLAGS = {
   reports: "reports",
   simple_home: "simple_home",
   attendance_guard: "attendance_guard",
+  finance_ops: "finance_ops",
 } as const;
 export type HrOpsFlagKey = (typeof HR_OPS_FLAGS)[keyof typeof HR_OPS_FLAGS];
 
@@ -35,6 +36,7 @@ export const HR_OPS_FLAG_LABEL: Record<HrOpsFlagKey, string> = {
   reports: "Reports: the eleven HR reports with CSV download, and their scheduled delivery (a title and a link only)",
   simple_home: "Simple HR home (release 2): the Today page, one To-decide list and the short menu. Off = the release 1 pages and menu",
   attendance_guard: "Attendance with photo and location: a live photo and an on-site location to punch, a reason and a manager's approval when away, nobody approves their own attendance, and corrections past the monthly limit go to Management",
+  finance_ops: "Finance controls (docs/finance-ops): every payment goes through a Monday/Thursday run that only the MD approves, a vendor is paid only with an approved order, a bill and Event Operations' confirmation, a changed bank account holds the vendor's payments, and receipts cannot be edited, deleted or back-dated",
 };
 
 export async function isHrOpsFlagOn(key: HrOpsFlagKey): Promise<boolean> {

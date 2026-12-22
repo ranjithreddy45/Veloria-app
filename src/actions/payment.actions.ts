@@ -26,6 +26,9 @@ import { resolvePublicPayAmount } from "@/lib/payments/public-pay-amount";
 import { postPaymentReceived } from "@/lib/finance/receivables";
 import { isCollectibleInvoice } from "@/lib/finance/issued-invoices";
 import { formatKey, parsePaidOn } from "@/lib/finance/paid-on";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
+import { cashLimitCheck } from "@/lib/finance-ops/server/cash";
+import { receiptDateAllowed } from "@/lib/finance-ops/checks";
 import { istDateKey } from "@/lib/home/ist";
 import { fyForDate, periodForDate } from "@/lib/finance/ledger";
 import { HOLD_FACTS_SELECT, isHoldLapsed } from "@/lib/holds/lapsed-hold";
@@ -286,6 +289,11 @@ export async function recordPayment(data: {
     // time that day; never in the future, never before this month (3-day grace).
     const paidOn = parsePaidOn(data.paidOn, new Date());
     if (!paidOn.ok) return { success: false as const, error: paidOn.error };
+    // Finance controls on (docs/finance-ops, lock 3, DECISIONS F5): a receipt is
+    // dated the day it is recorded; bank matching shows when the money arrived.
+    if (paidOn.backdated && !receiptDateAllowed(istDateKey(paidOn.date), String(data.method), new Date()) && (await isHrOpsFlagOn("finance_ops"))) {
+      return { success: false as const, error: "A receipt is dated the day it is recorded. Only cash counted after closing may take the previous working day." };
+    }
     const paidAt = paidOn.date;
 
     const invoice = await prisma.invoice.findUnique({
@@ -336,6 +344,13 @@ export async function recordPayment(data: {
         success: false as const,
         error: "Invoice must be sent before a payment can be recorded",
       };
+    }
+
+    // Finance controls on (docs/finance-ops, spec §7): cash for one customer's
+    // event never goes above ₹1,99,999 in total.
+    if (data.method === "CASH" && (await isHrOpsFlagOn("finance_ops"))) {
+      const refusal = await cashLimitCheck(invoice.id, data.amount);
+      if (refusal) return { success: false as const, error: refusal };
     }
 
     const balancePaise = toPaise(Number(invoice.balanceDue));

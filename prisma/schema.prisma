@@ -2690,11 +2690,24 @@ model Payout {
   proofUrl       String?   @db.Text
   recordedById   String?
 
+  // --- finance-ops payment runs (docs/finance-ops, F3/F4). Null until the run
+  // feature touches the payout; the finance_ops switch decides whether they bind.
+  runId                String? // FinPaymentRun.id
+  runAddedById         String? // who put it in the run (a preparer; never its approver)
+  approvedAt           DateTime? // set with approvedById by the MD's approval
+  approvedAmount       Decimal?  @db.Decimal(12, 2) // amount as approved; a change cancels the approval
+  bankAccountId        String? // FinVendorBankAccount.id the money goes to, fixed at approval
+  holdReason           String? // why the system holds it (bank changed, …); null = not held
+  heldAt               DateTime?
+  approvalCancelledAt  DateTime?
+  approvalCancelReason String?
+
   @@index([status])
   @@index([vendorId])
   @@index([paidOn])
   @@index([bookingId])
   @@index([billId])
+  @@index([runId])
 }
 
 // Vendor BILL — the accounts-payable accrual missing from the payout flow. Captures
@@ -2720,6 +2733,9 @@ model VendorBill {
   // netted advance reduces what's still owed and can never be double-paid.
   nettedAdvanceAmount   Decimal   @default(0) @db.Decimal(12, 2)
   notes                 String?   @db.Text
+  // finance-ops step 3: the day the vendor must be paid (IST calendar day).
+  // Nullable, additive; existing bills stay null (no due date).
+  dueDate               DateTime? @db.Date
   createdById           String?
   approvedById          String?
   approvedAt            DateTime?
@@ -6092,25 +6108,25 @@ model Employee {
   designation        HrDesignation?    @relation(fields: [designationId], references: [id])
   gradeId            String? // → HrGrade (in-memory join; no relation, keeps HrGrade back-relation-free)
 
-  employmentType     EmploymentType  @default(FULL_TIME)
-  dateOfJoining      DateTime?
+  employmentType             EmploymentType  @default(FULL_TIME)
+  dateOfJoining              DateTime?
   /// Monthly fuel reimbursement limit in rupees; null = no cap. Set per person
   /// from HR → Payroll → Reimbursement approvers (standard ₹5,500 ≈ 50 litres).
-  fuelMonthlyCap     Decimal?        @db.Decimal(12, 2)
-  dateOfExit         DateTime?
-  workLocation       String? // legacy free-text label; the site assignment below resolves the geofence
+  fuelMonthlyCap             Decimal?        @db.Decimal(12, 2)
+  dateOfExit                 DateTime?
+  workLocation               String? // legacy free-text label; the site assignment below resolves the geofence
   // Assigned attendance sites — a check-in is accepted if it matches ANY of these
   // (radius / IP allow-list / WFH). Staff who float across venues get several.
-  siteIds            String[]        @default([]) // AttendanceSite ids this employee may punch from
-  attendanceAllSites Boolean         @default(false) // true ⇒ may punch from ANY active site
+  siteIds                    String[]        @default([]) // AttendanceSite ids this employee may punch from
+  attendanceAllSites         Boolean         @default(false) // true ⇒ may punch from ANY active site
   // true ⇒ left off the monthly attendance sheet (e.g. a founder who doesn't punch):
   // no sheet row means no loss-of-pay, so payroll pays the month in full.
-  excludeFromAttendanceSheet Boolean @default(false)
+  excludeFromAttendanceSheet Boolean         @default(false)
   // Legacy single-site reference (pre multi-site). Kept for back-compat and folded
   // into the effective set; new assignments write siteIds / attendanceAllSites.
-  siteId             String?
-  site               AttendanceSite? @relation(fields: [siteId], references: [id])
-  status             EmployeeStatus  @default(ONBOARDING)
+  siteId                     String?
+  site                       AttendanceSite? @relation(fields: [siteId], references: [id])
+  status                     EmployeeStatus  @default(ONBOARDING)
 
   // Org chart / approval routing — self relation.
   reportingManagerId String?
@@ -10866,6 +10882,9 @@ enum HrOpsRole {
   AUDITOR
   VERIFIER
   POSH_COMMITTEE
+  // finance-ops (docs/finance-ops/DECISIONS.md F1): the MD is the CEO grant.
+  FINANCE // prepares payments; never approves them
+  EVENT_OPERATIONS // confirms a vendor's work was done
 }
 
 enum HrOpsSource {
@@ -12298,6 +12317,64 @@ model HrSavedView {
   @@index([userId, page])
 }
 
+// ============================================================
+// finance-ops: payment runs, vendor bank accounts, work-done confirmations.
+// Spec docs/finance-ops/SPEC.md; decisions docs/finance-ops/DECISIONS.md.
+// Additive tables with plain id references (no relations into existing models).
+// ============================================================
+
+/// A Monday/Thursday payment run (or one payment outside a run, with a reason).
+/// Finance prepares it; the MD approves the payouts in it.
+model FinPaymentRun {
+  id           String    @id @default(cuid())
+  runDate      DateTime  @db.Date // the Monday or Thursday it is for (IST day)
+  kind         String    @default("RUN") // RUN | OUTSIDE_RUN (statutory or emergency, needs reason)
+  reason       String?
+  status       String    @default("OPEN") // OPEN | SUBMITTED | DECIDED
+  preparedById String
+  submittedAt  DateTime?
+  decidedById  String?
+  decidedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([runDate])
+  @@index([status])
+}
+
+/// Where a vendor is paid. Adding or changing one holds every unpaid payout to
+/// that vendor until a call on the number already on file is recorded and the
+/// MD approves the account (F8).
+model FinVendorBankAccount {
+  id           String    @id @default(cuid())
+  vendorId     String
+  holderName   String
+  accountNo    String?
+  ifsc         String?
+  upiId        String?
+  status       String    @default("PENDING") // PENDING | ACTIVE | RETIRED
+  createdById  String
+  createdAt    DateTime  @default(now())
+  phoneOnFile  String? // Vendor.phone when the account was added (set by the database); the call must be to this number
+  calledById   String?
+  calledAt     DateTime?
+  calledPhone  String? // the number already on file that was called
+  callNote     String?
+  approvedById String?
+  approvedAt   DateTime?
+  retiredAt    DateTime?
+
+  @@index([vendorId, status])
+}
+
+/// Event Operations confirms that the work on a vendor bill was done (F7).
+model FinWorkConfirmation {
+  id            String   @id @default(cuid())
+  billId        String   @unique // VendorBill.id
+  confirmedById String
+  confirmedAt   DateTime @default(now())
+  note          String?
+}
+
 /// Fix list (docs/fix-list/SPEC.md): one row per problem a check found
 /// (invoice marked Paid but not covered, paid lead not Won, …). The CRM reminds
 /// the owner daily until the data is fixed; the row then gets resolvedAt.
@@ -12331,6 +12408,190 @@ model FixListItem {
   @@unique([checkKey, recordId])
   @@index([ownerUserId, resolvedAt])
   @@index([resolvedAt, dismissedAt])
+}
+
+// ---- finance-ops step 3 ----
+// Chasing, customer reminders, bank matching and the Daily close
+// (docs/finance-ops/SPEC.md §5, §7; docs/finance-ops/STEP3.md). New tables
+// only, plain id references, nothing on existing tables. Undo:
+// docs/finance-ops/migrations/step-3.down.sql.
+
+/// One thing that slipped (spec §5 "What slipped"), kept while it is true.
+/// Made and resolved by the finance-ops tick; Finance acts on it once: do it,
+/// ask the person responsible (who then gets an HR task), or give a date.
+model FinChaseItem {
+  id               String    @id @default(cuid())
+  /// rule|entityId|occurrence: the same slip is one row however often the tick runs.
+  key              String    @unique
+  rule             String
+  entityType       String // Invoice | Payment | FinBankTxn | Payout | VendorBill
+  entityId         String
+  occurrence       String
+  title            String
+  detail           String?
+  amount           Decimal?  @db.Decimal(12, 2)
+  eventDay         String? // YYYY-MM-DD (IST) of the event, when there is one
+  link             String?
+  /// When Finance should have acted, and when it reaches the MD.
+  dueAt            DateTime
+  mdAt             DateTime?
+  status           String    @default("OPEN") // OPEN | RESOLVED
+  firstSeenAt      DateTime  @default(now())
+  resolvedAt       DateTime?
+  resolvedHow      String?
+  lastAction       String? // CALLED | DONE | ASKED | DATE_GIVEN | MD_PAY_BY | MD_ALLOWED
+  lastActionAt     DateTime?
+  lastActionById   String?
+  lastActionNote   String?
+  callCount        Int       @default(0)
+  waitingForUserId String?
+  waitingTaskId    String? // HrTask.id
+  askedAt          DateTime?
+  promisedDate     DateTime? @db.Date
+  /// 1 = a date was given, 2 = it was moved once (no more moves).
+  dateSetCount     Int       @default(0)
+  mdDecision       String? // PAY_BY | ALLOWED
+  mdDecidedAt      DateTime?
+  mdDecidedById    String?
+  salesHeadAskedAt DateTime?
+  updatedAt        DateTime  @updatedAt
+
+  @@index([status, rule])
+  @@index([entityType, entityId])
+}
+
+/// A payment reminder to the customer 15, 7 or 3 days before the event, with the
+/// amount and the payment link. One per invoice and stage. Logged, not sent,
+/// until the owner approves a WhatsApp template (STEP3.md).
+model FinCustomerReminder {
+  id        String    @id @default(cuid())
+  invoiceId String
+  stage     Int // 15 | 7 | 3 days before the event
+  eventDay  String // YYYY-MM-DD (IST)
+  amount    Decimal   @db.Decimal(12, 2)
+  dueDay    String? // the day that amount is due
+  link      String
+  text      String
+  channel   String    @default("WHATSAPP")
+  // LOGGED  = written down only (sending was off when it was made; never sent later)
+  // QUEUED  = sending was on when it was made; waiting for the sender
+  // SENDING = claimed by one worker (at most once: never retried)
+  // SENT | FAILED | SKIPPED (re-check refused: paid, cancelled, no phone, opted out, too old)
+  status    String    @default("LOGGED")
+  template  String? // WhatsApp template name used, when queued
+  claimedAt DateTime?
+  sentAt    DateTime?
+  messageId String?
+  error     String? // why it failed or was skipped
+  createdAt DateTime  @default(now())
+
+  @@unique([invoiceId, stage])
+  @@index([status])
+}
+
+/// A receipt (Payment) matched to a bank line or a gateway entry. One per
+/// receipt: a receipt is never matched twice.
+model FinReceiptMatch {
+  id          String   @id @default(cuid())
+  paymentId   String   @unique
+  bankTxnId   String? // FinBankTxn.id; null for a gateway (Razorpay) entry
+  how         String // REFERENCE | AMOUNT_DATE | CONFIRMED | GATEWAY
+  matchedById String? // null = matched by the system
+  matchedAt   DateTime @default(now())
+  note        String?
+
+  @@index([bankTxnId])
+}
+
+/// Finance's answer, in the Daily close, for something that did not match.
+model FinReceiptExplanation {
+  id      String   @id @default(cuid())
+  dayKey  String // YYYY-MM-DD (IST) of the Daily close
+  kind    String // BANK_NO_RECEIPT | CASH_NOT_BANKED | RECEIPT_NO_MONEY
+  refId   String // FinBankTxn.id or Payment.id
+  answer  String // MATCHED | ASK | NOT_A_RECEIPT | DEPOSITED | BANK_TOMORROW | BANK_DELAYED
+  note    String?
+  slipRef String? // deposit slip number for cash
+  byId    String
+  at      DateTime @default(now())
+
+  @@unique([kind, refId, dayKey])
+  @@index([refId])
+}
+
+/// One per day Finance closed. A day without one is a missing close.
+model FinDailyClose {
+  id         String   @id @default(cuid())
+  dayKey     String   @unique // YYYY-MM-DD (IST)
+  closedById String
+  closedAt   DateTime @default(now())
+  receipts   Int      @default(0)
+  matched    Int      @default(0)
+  explained  Int      @default(0)
+}
+
+// ---- finance-ops step 4 ----
+// Forecast, event profit, the five numbers (docs/finance-ops/SPEC.md §4, §7;
+// docs/finance-ops/STEP4.md). Additive tables with plain id references. The
+// MD's targets, warning level and trial month live in HrOpsSetting
+// (keys finops.*), not here. Undo: docs/finance-ops/migrations/step-4.down.sql.
+
+/// A corporate customer's purchase order and credit date for one invoice.
+/// Counts only once the MD approved it: the event is then due on the credit
+/// date, not 3 days before (spec §4, test 9).
+model FinCorporateCredit {
+  id           String    @id @default(cuid())
+  invoiceId    String // Invoice.id
+  poNumber     String
+  creditDate   DateTime  @db.Date // IST day the money is due
+  note         String?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  approvedById String? // the MD
+  approvedAt   DateTime?
+  revokedAt    DateTime?
+
+  @@index([invoiceId])
+}
+
+/// A known payment going out that is not a payout yet: tax, rent, salaries,
+/// utilities or an owner payout. (A vendor bill's due date is VendorBill.dueDate,
+/// or 7 days after approval when it has none: F19.) Feeds the cash
+/// forecast and number 3 (paid on time). Marking it paid records the day; it is
+/// never back-dated.
+model FinDuePayment {
+  id           String    @id @default(cuid())
+  kind         String // TAX | RENT | SALARY | UTILITY | OWNER_PAYOUT | OTHER
+  label        String
+  amount       Decimal   @db.Decimal(12, 2)
+  dueDate      DateTime  @db.Date // IST day
+  payoutId     String? // Payout.id that pays it, when paid through a run
+  venueId      String? // owner payouts: the property
+  createdById  String
+  createdAt    DateTime  @default(now())
+  paidAt       DateTime?
+  paidById     String?
+  cancelledAt  DateTime?
+  cancelReason String?
+
+  @@index([dueDate])
+}
+
+/// Finance closes an event with its final cost (number 4). Never changed; the
+/// figures are what the records said when it was closed.
+model FinEventClose {
+  id         String   @id @default(cuid())
+  eventKey   String   @unique // b:<bookingId> | l:<leadId> | i:<invoiceId>
+  eventDate  DateTime @db.Date
+  billed     Decimal  @db.Decimal(12, 2)
+  vendorCost Decimal  @db.Decimal(12, 2)
+  foodCost   Decimal  @db.Decimal(12, 2)
+  staffCost  Decimal  @db.Decimal(12, 2)
+  otherCost  Decimal  @db.Decimal(12, 2)
+  ownerShare Decimal  @db.Decimal(12, 2)
+  note       String?
+  closedById String
+  closedAt   DateTime @default(now())
 }
 
 /// A customer who asked the WhatsApp AI agent for a person, and whether someone

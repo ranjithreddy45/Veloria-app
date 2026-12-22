@@ -8,16 +8,23 @@
 // module flag: this is where the flag is switched on.
 // ============================================================
 
+import { istDayKey } from "@/lib/hr-ops/calendar";
+import { ensureFinanceOpsGuards } from "@/lib/finance-ops/db-guards";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { addMissingTaskCategories } from "@/lib/hr-ops/server/task-categories";
 import { INTERNAL_ROLES } from "@/lib/roles";
-import { HR_OPS_ROLES, canAdministerHrOps, type HrOpsRole } from "@/lib/hr-ops/access";
+import { HR_OPS_ROLES, canAdministerHrOps, holds, type HrOpsRole } from "@/lib/hr-ops/access";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
 import { seedChecklistDefaults } from "@/lib/hr-ops/server/checklist-seed";
 import { GUARD_PILOT_KEY, guardPilotIds } from "@/lib/hr/server/attendance-guard";
 import { HR_OPS_FLAGS, HR_OPS_FLAG_LABEL, getHrOpsContext, writeHrOpsAudit, type HrOpsContext, type HrOpsFlagKey } from "@/lib/hr-ops/server/context";
+
+/** Same keys as lib/finance-ops/server/receivables.ts (SINCE_KEY) and reminders.ts (REMINDER_LIVE_SINCE_KEY). */
+const FIN_CHASE_SINCE_KEY = "finops.chaseSince";
+const FIN_REMINDER_LIVE_SINCE_KEY = "finops.reminderLiveSince";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -93,11 +100,46 @@ export async function setAttendanceGuardPilot(employeeIds: string[]): Promise<Re
   return ok({ count: ids.length });
 }
 
+/** Roles that carry money power once Finance controls are on (docs/finance-ops DECISIONS F14). */
+const FINANCE_POWER_ROLES: readonly string[] = ["CEO", "FINANCE", "EVENT_OPERATIONS"];
+
+/**
+ * While Finance controls are on, only the CEO (MD) may switch them off or
+ * grant/revoke the roles that move money: otherwise any Management member
+ * could disarm the payment locks or make a second approver.
+ */
+async function financePowerRefusal(viewer: Parameters<typeof holds>[0]): Promise<string | null> {
+  if (!(await isHrOpsFlagOn("finance_ops"))) return null;
+  return holds(viewer, ["CEO"]) ? null : "While Finance controls are on, only the CEO can do this.";
+}
+
 export async function setHrOpsFlag(key: string, enabled: boolean): Promise<Result<{ key: string; enabled: boolean }>> {
   const a = await admin();
   if (!a.success) return a;
   if (!(Object.values(HR_OPS_FLAGS) as string[]).includes(key)) return no("Unknown switch.");
   const before = await prisma.hrOpsFlag.findUnique({ where: { key } });
+  if (key === HR_OPS_FLAGS.finance_ops && !enabled) {
+    const refusal = await financePowerRefusal(a.data.viewer);
+    if (refusal) return no(refusal);
+  }
+  // The finance locks live in database triggers: make sure they are installed
+  // before the switch that arms them goes on (docs/finance-ops DECISIONS F4).
+  // Payouts approved under the old rules have no MD approval on record, so
+  // they go back for approval in a run (DECISIONS F15).
+  if (key === HR_OPS_FLAGS.finance_ops && enabled && !before?.enabled) {
+    await ensureFinanceOpsGuards(prisma);
+    const reset = await prisma.payout.updateMany({
+      where: { status: "APPROVED" },
+      data: { status: "PENDING", approvedById: null, approvedAt: null, approvedAmount: null, approvalCancelledAt: new Date(), approvalCancelReason: "Finance controls switched on: needs the MD's approval in a payment run" },
+    });
+    if (reset.count) await writeHrOpsAudit({ entityType: "HrOpsFlag", entityId: key, action: "APPROVALS_RESET", newValue: reset.count, actorId: a.data.userId });
+    // Chasing starts afresh from today: receipts, bank lines and closes from
+    // while the switch was off are not chased (else weeks off would flood the
+    // MD). Customer reminders likewise restart: none from before goes out.
+    const today = istDayKey(new Date());
+    await prisma.hrOpsSetting.upsert({ where: { key: FIN_CHASE_SINCE_KEY }, create: { key: FIN_CHASE_SINCE_KEY, value: today, updatedById: a.data.userId }, update: { value: today, updatedById: a.data.userId } });
+    await prisma.hrOpsSetting.deleteMany({ where: { key: FIN_REMINDER_LIVE_SINCE_KEY } });
+  }
   await prisma.hrOpsFlag.upsert({ where: { key }, create: { key, enabled, updatedById: a.data.userId }, update: { enabled, updatedById: a.data.userId } });
   await writeHrOpsAudit({ entityType: "HrOpsFlag", entityId: key, action: "FLAG_SET", field: "enabled", oldValue: before?.enabled ?? false, newValue: enabled, actorId: a.data.userId });
   refresh();
@@ -118,6 +160,10 @@ export async function grantHrOpsRole(input: z.input<typeof GrantSchema>): Promis
   const p = GrantSchema.safeParse(input);
   if (!p.success) return no(p.error.issues[0]?.message ?? "Check the form.");
   const d = p.data;
+  if (FINANCE_POWER_ROLES.includes(d.role)) {
+    const refusal = await financePowerRefusal(a.data.viewer);
+    if (refusal) return no(refusal);
+  }
   // No self-grants — except the very first Management/CEO grant, made by a CRM
   // Super Admin while nobody holds one (someone has to be first).
   const firstGrant = a.data.viewer.isSuperAdmin && a.data.viewer.bootstrapOpen && (d.role === "CEO" || d.role === "MANAGEMENT") && !d.legalEntityId && !d.departmentId && !d.location;
@@ -144,6 +190,10 @@ export async function revokeHrOpsRole(grantId: string): Promise<Result<{ id: str
   if (!a.success) return a;
   const g = await prisma.hrOpsRoleGrant.findUnique({ where: { id: grantId }, select: { id: true, userId: true, role: true, revokedAt: true } });
   if (!g || g.revokedAt) return no("That role is not active.");
+  if (FINANCE_POWER_ROLES.includes(g.role)) {
+    const refusal = await financePowerRefusal(a.data.viewer);
+    if (refusal) return no(refusal);
+  }
   if (g.userId === a.data.userId && (g.role === "CEO" || g.role === "MANAGEMENT") && !a.data.viewer.isSuperAdmin) {
     const others = await prisma.hrOpsRoleGrant.count({ where: { role: { in: ["CEO", "MANAGEMENT"] }, revokedAt: null, legalEntityId: null, departmentId: null, location: null, NOT: { userId: g.userId } } });
     if (others === 0) return no("You are the only person who can manage HR-ops — grant someone else first.");

@@ -10,6 +10,7 @@ import {
   parseBankCsv, dedupeKey, suggestMatches, applyRules, ruleTokenFor,
   type BankRow, type MatchCandidate, type ReconRule,
 } from "@/lib/finance/reconcile";
+import { MONEY_REFUSED, financeOpsOn, moneyRefused } from "@/lib/finance-ops/server/actor";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -27,7 +28,7 @@ const canAdmin = (r?: string) => r === "SUPER_ADMIN" || r === "ADMIN";
 // ------------------------------------------------------------
 export async function getBankAccounts() {
   const u = await requireUser();
-  if (!canFinance(u?.role)) return [];
+  if (!canFinance(u?.role) || (await moneyRefused())) return [];
   return prisma.finBankAccount.findMany({
     where: { isActive: true },
     include: { glAccount: { select: { code: true, name: true } }, _count: { select: { txns: true } } },
@@ -57,10 +58,12 @@ export async function createBankAccount(input: { name: string; bankName?: string
 export async function importBankCsv(bankAccountId: string, csvText: string): Promise<Result<{ imported: number; skipped: number; duplicates: number }>> {
   const u = await requireUser();
   if (!canFinance(u?.role)) return { success: false, error: "Not authorized." };
+  if (await moneyRefused()) return { success: false, error: MONEY_REFUSED };
   const acct = await prisma.finBankAccount.findUnique({ where: { id: bankAccountId } });
   if (!acct) return { success: false, error: "Bank account not found." };
 
-  const { rows, skipped } = parseBankCsv(csvText || "");
+  // finance-ops switch on: rows dated on a day that does not exist (31/02) are skipped, not moved into March.
+  const { rows, skipped } = parseBankCsv(csvText || "", { strictDates: await financeOpsOn() });
   if (rows.length === 0) return { success: false, error: "No valid rows found — check the CSV has Date and Debit/Credit (or Amount) columns." };
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -73,6 +76,7 @@ export async function importBankCsv(bankAccountId: string, csvText: string): Pro
         data: {
           bankAccountId: acct.id, date: row.date, description: row.description, reference: row.reference,
           debit: new Prisma.Decimal(row.debit.toFixed(2)), credit: new Prisma.Decimal(row.credit.toFixed(2)),
+          runningBalance: row.balance != null ? new Prisma.Decimal(row.balance.toFixed(2)) : null,
           dedupeHash: hash, importBatch: batch,
         },
       });
@@ -87,7 +91,7 @@ export async function importBankCsv(bankAccountId: string, csvText: string): Pro
 
 export async function getBankTxns(bankAccountId: string) {
   const u = await requireUser();
-  if (!canFinance(u?.role)) return [];
+  if (!canFinance(u?.role) || (await moneyRefused())) return [];
   const txns = await prisma.finBankTxn.findMany({
     where: { bankAccountId }, orderBy: [{ date: "desc" }, { createdAt: "desc" }], take: 300,
   });
@@ -103,6 +107,7 @@ export async function getBankTxns(bankAccountId: string) {
 export async function autoMatchBank(bankAccountId: string): Promise<Result<{ matched: number }>> {
   const u = await requireUser();
   if (!canFinance(u?.role)) return { success: false, error: "Not authorized." };
+  if (await moneyRefused()) return { success: false, error: MONEY_REFUSED };
   const acct = await prisma.finBankAccount.findUnique({ where: { id: bankAccountId } });
   if (!acct) return { success: false, error: "Bank account not found." };
 
@@ -141,6 +146,7 @@ export async function autoMatchBank(bankAccountId: string): Promise<Result<{ mat
 export async function setBankTxnStatus(txnId: string, status: "RECONCILED" | "UNMATCHED" | "IGNORED"): Promise<Result<{ ok: true }>> {
   const u = await requireUser();
   if (!canFinance(u?.role)) return { success: false, error: "Not authorized." };
+  if (await moneyRefused()) return { success: false, error: MONEY_REFUSED };
   const data: Prisma.FinBankTxnUpdateInput = { status };
   if (status === "UNMATCHED") data.matchedEntryId = null;
   await prisma.finBankTxn.update({ where: { id: txnId }, data });
@@ -155,6 +161,7 @@ export async function setBankTxnStatus(txnId: string, status: "RECONCILED" | "UN
 export async function categorizeBankTxn(txnId: string, accountCode: string): Promise<Result<{ entryNo: string }>> {
   const u = await requireUser();
   if (!canFinance(u?.role)) return { success: false, error: "Not authorized." };
+  if (await moneyRefused()) return { success: false, error: MONEY_REFUSED };
   const txn = await prisma.finBankTxn.findUnique({ where: { id: txnId }, include: { bankAccount: true } });
   if (!txn) return { success: false, error: "Transaction not found." };
   if (txn.status === "RECONCILED" || txn.matchedEntryId) return { success: false, error: "Already reconciled." };
@@ -205,7 +212,7 @@ export async function categorizeBankTxn(txnId: string, accountCode: string): Pro
 // Suggested account (from learned rules) for each unmatched txn — drives the UI hint.
 export async function getCategorySuggestions(bankAccountId: string): Promise<Record<string, { code: string; name: string }>> {
   const u = await requireUser();
-  if (!canFinance(u?.role)) return {};
+  if (!canFinance(u?.role) || (await moneyRefused())) return {};
   const [txns, rules, accounts] = await Promise.all([
     prisma.finBankTxn.findMany({ where: { bankAccountId, status: "UNMATCHED" } }),
     prisma.finReconRule.findMany({}),
@@ -224,7 +231,7 @@ export async function getCategorySuggestions(bankAccountId: string): Promise<Rec
 
 export async function getReconSummary(bankAccountId: string): Promise<{ unmatched: number; matched: number; reconciled: number; ignored: number; statementBalance: number; glBalance: number }> {
   const u = await requireUser();
-  if (!canFinance(u?.role)) return { unmatched: 0, matched: 0, reconciled: 0, ignored: 0, statementBalance: 0, glBalance: 0 };
+  if (!canFinance(u?.role) || (await moneyRefused())) return { unmatched: 0, matched: 0, reconciled: 0, ignored: 0, statementBalance: 0, glBalance: 0 };
   const acct = await prisma.finBankAccount.findUnique({ where: { id: bankAccountId } });
   if (!acct) return { unmatched: 0, matched: 0, reconciled: 0, ignored: 0, statementBalance: 0, glBalance: 0 };
 

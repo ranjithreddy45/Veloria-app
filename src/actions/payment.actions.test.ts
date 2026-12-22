@@ -27,6 +27,8 @@ const { db, tx, ordersCreate, authMock, notifyCustomerOfPayment } = vi.hoisted((
   authMock: vi.fn(),
   notifyCustomerOfPayment: vi.fn(),
 }));
+const flagOn = vi.hoisted(() => vi.fn(async () => false));
+vi.mock("@/lib/hr-ops/server/flags", () => ({ isHrOpsFlagOn: flagOn }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/../auth", () => ({ auth: authMock }));
@@ -306,6 +308,29 @@ describe("recordPayment Date paid", () => {
     expect(res.success).toBe(true);
     const paidAt = tx.payment.create.mock.calls[0][0].data.paidAt as Date;
     expect(paidAt.toISOString()).toBe(`${key}T06:30:00.000Z`);
+  });
+
+  it("with Finance controls on, an earlier day is refused (receipts are dated the day they are recorded)", async () => {
+    flagOn.mockResolvedValueOnce(true);
+    const key = istKey(new Date(Date.now() - 3 * DAY));
+    const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: key });
+    expect(res).toMatchObject({ success: false, error: expect.stringMatching(/dated the day it is recorded/) });
+    expect(tx.payment.create).not.toHaveBeenCalled();
+  });
+
+  it("with Finance controls on, cash may still take the previous working day", async () => {
+    flagOn.mockResolvedValue(true);
+    try {
+      const d = new Date(Date.now() + 5.5 * 3600_000);
+      do d.setUTCDate(d.getUTCDate() - 1);
+      while (d.getUTCDay() === 0);
+      const key = d.toISOString().slice(0, 10);
+      db.finPeriod.findUnique.mockResolvedValue({ status: "OPEN" });
+      expect((await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: key })).success).toBe(true);
+      expect(await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "BANK_TRANSFER", paidOn: key })).toMatchObject({ success: false });
+    } finally {
+      flagOn.mockResolvedValue(false);
+    }
   });
 
   it("no date (or today) keeps the moment it was recorded", async () => {
