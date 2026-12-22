@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/dialog";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
-import { approveVendorBill, cancelVendorBill, updateVendorBill } from "@/actions/vendor-bill.actions";
+import { approveVendorBill, cancelVendorBill, setVendorBillDueDate, updateVendorBill } from "@/actions/vendor-bill.actions";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 
 // ============================================================
@@ -61,6 +61,8 @@ export type BillRow = {
   createdAt: string | Date;
   /** "QUOTATION" when raised from a booked quote — its amount follows the quote. */
   source?: string | null;
+  /** finance-ops step 3: the day the vendor must be paid (YYYY-MM-DD), or null. */
+  dueDate?: string | null;
 };
 
 const inr = new Intl.NumberFormat("en-IN", {
@@ -328,7 +330,65 @@ function DraftActions({ bill }: { bill: BillRow }) {
 // BillsTable
 // ============================================================
 
-export function BillsTable({ data }: { data: BillRow[] }) {
+// ============================================================
+// Due date (finance-ops step 3; shown only while Finance controls are on)
+// ============================================================
+
+function DueDateCell({ bill }: { bill: BillRow }) {
+  const router = useRouter();
+  const [open, setOpen] = React.useState(false);
+  const [day, setDay] = React.useState(bill.dueDate ?? "");
+  const [pending, startTransition] = React.useTransition();
+  const label = bill.dueDate ? format(new Date(`${bill.dueDate}T00:00:00`), "dd MMM yyyy") : "Not set";
+  const editable = bill.effectiveStatus !== "CANCELLED" && bill.effectiveStatus !== "PAID";
+
+  function save(next: string | null) {
+    startTransition(async () => {
+      const res = await setVendorBillDueDate(bill.id, next);
+      if (res.success) {
+        toast.success(next ? "Due date saved" : "Due date cleared");
+        setOpen(false);
+        router.refresh();
+      } else {
+        toast.error(res.error);
+      }
+    });
+  }
+
+  if (!editable) return <span className="numeric text-detail text-muted-foreground">{bill.dueDate ? label : "--"}</span>;
+  return (
+    <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (v) setDay(bill.dueDate ?? ""); }}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="ghost" className="h-8 px-2 numeric text-detail">
+          {label}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Due date for {bill.billNumber}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-2">
+          <Label htmlFor={`due-${bill.id}`}>Pay the vendor by</Label>
+          <Input id={`due-${bill.id}`} type="date" value={day} onChange={(e) => setDay(e.target.value)} />
+          <p className="text-meta text-muted-foreground">Finance is reminded 3 days before. The MD hears about it 1 day before if it is not in a payment run.</p>
+        </div>
+        <DialogFooter>
+          {bill.dueDate && (
+            <Button variant="outline" disabled={pending} onClick={() => save(null)}>
+              Clear the date
+            </Button>
+          )}
+          <Button disabled={pending || !day} onClick={() => save(day)}>
+            {pending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
+            Save the date
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function BillsTable({ data, showDueDate = false }: { data: BillRow[]; showDueDate?: boolean }) {
   const [status, setStatus] = useRememberedState("bills-table:status", "ALL", {
     accept: (v) => FILTERS.some((f) => f.value === v),
   });
@@ -381,6 +441,7 @@ export function BillsTable({ data }: { data: BillRow[] }) {
                 <TableHead>Status</TableHead>
                 <TableHead>Expense a/c</TableHead>
                 <TableHead>Created</TableHead>
+                {showDueDate && <TableHead>Pay by</TableHead>}
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -427,6 +488,11 @@ export function BillsTable({ data }: { data: BillRow[] }) {
                   <TableCell className="numeric text-detail text-muted-foreground">
                     {format(new Date(b.createdAt), "dd MMM yyyy")}
                   </TableCell>
+                  {showDueDate && (
+                    <TableCell>
+                      <DueDateCell bill={b} />
+                    </TableCell>
+                  )}
                   <TableCell className="text-right">
                     {b.effectiveStatus === "DRAFT" ? (
                       <DraftActions bill={b} />

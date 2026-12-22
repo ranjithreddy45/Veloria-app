@@ -209,7 +209,7 @@ function invitedWhere(bookingId: string, audience: CustomerAudience): Prisma.Boo
   return { bookingId, status: "ACTIVE", userId: { not: null }, ...(audience === "HOST_AND_CO_HOSTS" ? { role: "CO_HOST" } : {}) };
 }
 
-async function customerLogins(
+export async function customerLogins(
   contactId: string,
   contact: LiveContact | null,
   bookingId: string | null | undefined,

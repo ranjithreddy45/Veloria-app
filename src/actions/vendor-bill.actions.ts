@@ -20,6 +20,8 @@ import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
 import { accrueVendorBillWithinTx, netVendorAdvancesWithinTx, vendorBillNumberCandidate } from "@/lib/finance/vendor-payables";
 import { billApprovalRefusal, quoteBillBookingEnded } from "@/lib/finance/vendor-payables-plan";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
+import { writeHrOpsAudit } from "@/lib/hr-ops/server/context";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string; code?: string };
 
@@ -40,7 +42,7 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 /** Serialize a bill row + derive paid/outstanding/effectiveStatus. Settled = linked
  * PAID payouts + netted advances (both reduce what's still owed). */
 function serializeBill(
-  b: { id: string; billNumber: string; vendorId: string; bookingId: string | null; source?: string | null; description: string | null; amount: Prisma.Decimal; expenseCode: string; status: string; accrualJournalEntryId: string | null; nettedAdvanceAmount: Prisma.Decimal; notes: string | null; approvedAt: Date | null; createdAt: Date; payouts: { amount: Prisma.Decimal; status: string }[] },
+  b: { id: string; billNumber: string; vendorId: string; bookingId: string | null; source?: string | null; description: string | null; amount: Prisma.Decimal; expenseCode: string; status: string; accrualJournalEntryId: string | null; nettedAdvanceAmount: Prisma.Decimal; notes: string | null; approvedAt: Date | null; createdAt: Date; dueDate?: Date | null; payouts: { amount: Prisma.Decimal; status: string }[] },
   vendorName: string,
 ) {
   const amount = Number(b.amount);
@@ -58,6 +60,8 @@ function serializeBill(
     id: b.id, billNumber: b.billNumber, vendorId: b.vendorId, vendorName, bookingId: b.bookingId,
     description: b.description, amount, expenseCode: b.expenseCode, status: b.status, effectiveStatus, source: b.source ?? null,
     paid, nettedAdvance, outstanding, accrued: !!b.accrualJournalEntryId, notes: b.notes, approvedAt: b.approvedAt, createdAt: b.createdAt,
+    // finance-ops step 3: the day the vendor must be paid (YYYY-MM-DD), or null.
+    dueDate: b.dueDate ? b.dueDate.toISOString().slice(0, 10) : null,
   };
 }
 
@@ -185,6 +189,16 @@ export interface CreateVendorBillInput {
    * the user confirmed this bill is for a SEPARATE service, not the same one.
    */
   separateService?: boolean;
+  /** finance-ops step 3: the day the vendor must be paid, YYYY-MM-DD. Kept only while the finance_ops switch is on. */
+  dueDate?: string;
+}
+
+/** A YYYY-MM-DD day as a @db.Date value, or null when it is not a real day. */
+function billDueDate(day: string | null | undefined): Date | null | "invalid" {
+  if (!day) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "invalid";
+  const d = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== day ? "invalid" : d;
 }
 
 const EXPENSE_CODES = ["5010", "5020", "5030", "5040", "5230"]; // Catering / Décor / Staffing / AV / Procurement
@@ -245,12 +259,19 @@ export async function createVendorBill(input: CreateVendorBillInput): Promise<Re
   const vendor = await prisma.vendor.findUnique({ where: { id: vendorId }, select: { id: true } });
   if (!vendor) return { success: false, error: "Vendor not found." };
 
+  let dueDate: Date | null = null;
+  if (input.dueDate && (await isHrOpsFlagOn("finance_ops"))) {
+    const d = billDueDate(input.dueDate);
+    if (d === "invalid") return { success: false, error: "The due date is not a valid date." };
+    dueDate = d;
+  }
+
   try {
     const bill = await prisma.vendorBill.create({
       data: {
         billNumber: genBillNumber(), vendorId, bookingId, bookingVendorId: input.bookingVendorId || null,
         description: input.description?.trim() || null, amount: new Prisma.Decimal(amount.toFixed(2)),
-        expenseCode, notes: input.notes?.trim() || null, createdById: u.id,
+        expenseCode, notes: input.notes?.trim() || null, createdById: u.id, dueDate,
       },
       select: { id: true },
     });
@@ -263,7 +284,7 @@ export async function createVendorBill(input: CreateVendorBillInput): Promise<Re
         data: {
           billNumber: genBillNumber(), vendorId, bookingId, bookingVendorId: input.bookingVendorId || null,
           description: input.description?.trim() || null, amount: new Prisma.Decimal(amount.toFixed(2)),
-          expenseCode, notes: input.notes?.trim() || null, createdById: u.id,
+          expenseCode, notes: input.notes?.trim() || null, createdById: u.id, dueDate,
         },
         select: { id: true },
       });
@@ -347,6 +368,28 @@ export async function updateVendorBill(id: string, input: UpdateVendorBillInput)
   } catch {
     return { success: false, error: "Could not update the bill." };
   }
+}
+
+/**
+ * finance-ops step 3: set or clear the day a bill must be paid, on any bill
+ * that is not cancelled. The amount is untouched, so an approved bill keeps its
+ * approval. Only while the finance_ops switch is on.
+ */
+export async function setVendorBillDueDate(id: string, day: string | null): Promise<Result<{ dueDate: string | null }>> {
+  const u = await gate("payouts:create");
+  if (!u) return { success: false, error: "Not authorized." };
+  if (!(await isHrOpsFlagOn("finance_ops"))) return { success: false, error: "Finance controls are switched off." };
+  const d = billDueDate(day);
+  if (d === "invalid") return { success: false, error: "The due date is not a valid date." };
+  const bill = await prisma.vendorBill.findUnique({ where: { id }, select: { status: true, dueDate: true } });
+  if (!bill) return { success: false, error: "Bill not found." };
+  if (bill.status === "CANCELLED") return { success: false, error: "This bill is cancelled." };
+  await prisma.vendorBill.update({ where: { id }, data: { dueDate: d } });
+  const show = (x: Date | null) => (x ? x.toISOString().slice(0, 10) : null);
+  await writeHrOpsAudit({ entityType: "VendorBill", entityId: id, action: "DUE_DATE_SET", field: "dueDate", oldValue: show(bill.dueDate), newValue: show(d), actorId: u.id });
+  revalidatePath("/payouts/bills");
+  revalidatePath("/finance/today");
+  return { success: true, data: { dueDate: show(d) } };
 }
 
 export async function cancelVendorBill(id: string): Promise<Result<{ id: string }>> {

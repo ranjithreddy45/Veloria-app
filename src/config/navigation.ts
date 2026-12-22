@@ -708,6 +708,8 @@ export const sidebarNavigation: NavItem[] = [
       // Every vendor on a confirmed event, with quoted cost, paid and outstanding.
       { title: "Vendor Payments", href: "/payouts/vendor-payments", icon: "Wallet", permissions: ["payouts:read"] },
       // finance-ops (docs/finance-ops): the pages say so when the switch is off.
+      { title: "Finance today", href: "/finance/today", icon: "CalendarCheck", permissions: ["payouts:read"] },
+      { title: "Daily close", href: "/finance/daily-close", icon: "Receipt", permissions: ["payouts:read"] },
       { title: "Payment runs", href: "/finance/payment-runs", icon: "Wallet", permissions: ["payouts:read"] },
       { title: "Approve payments", href: "/finance/approve-payments", icon: "ShieldCheck", permissions: ["payouts:read"] },
       // finance-ops step 4: the MD's money screen (MD and Finance; the page says so to anyone else).

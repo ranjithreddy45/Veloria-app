@@ -69,8 +69,11 @@ type Mode = "line" | "manual";
 export function NewBillButton({
   billable,
   vendors,
+  showDueDate = false,
 }: {
   billable: BillableLine[];
+  /** finance-ops step 3: ask for the day the vendor must be paid (only while Finance controls are on). */
+  showDueDate?: boolean;
   /** The vendor DIRECTORY — the Manual tab's source. See the note below. */
   vendors: { id: string; name: string }[];
 }) {
@@ -92,6 +95,7 @@ export function NewBillButton({
   const [expenseCode, setExpenseCode] = React.useState("5230");
   const [description, setDescription] = React.useState("");
   const [notes, setNotes] = React.useState("");
+  const [dueDate, setDueDate] = React.useState("");
 
   // The Manual tab lists the VENDOR DIRECTORY, not the billable lines.
   //
@@ -114,6 +118,7 @@ export function NewBillButton({
     setExpenseCode("5230");
     setDescription("");
     setNotes("");
+    setDueDate("");
   }
 
   function submit() {
@@ -138,6 +143,7 @@ export function NewBillButton({
           description: description.trim() || undefined,
           notes: notes.trim() || undefined,
           separateService: separateService || undefined,
+          dueDate: (showDueDate && dueDate) || undefined,
         });
         if (res.success) {
           toast.success("Vendor bill created");
@@ -168,6 +174,7 @@ export function NewBillButton({
         expenseCode,
         description: description.trim() || undefined,
         notes: notes.trim() || undefined,
+        dueDate: (showDueDate && dueDate) || undefined,
       });
       if (res.success) {
         toast.success("Vendor bill created");
@@ -311,6 +318,13 @@ export function NewBillButton({
                   />
                 </div>
 
+                {showDueDate && (
+                  <div className="space-y-2">
+                    <Label>Pay the vendor by (optional)</Label>
+                    <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+                  </div>
+                )}
+
                 <div className="space-y-2">
                   <Label>Notes</Label>
                   <Textarea
@@ -384,6 +398,13 @@ export function NewBillButton({
                 onChange={(e) => setDescription(e.target.value)}
               />
             </div>
+
+            {showDueDate && (
+              <div className="space-y-2">
+                <Label>Pay the vendor by (optional)</Label>
+                <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label>Notes</Label>

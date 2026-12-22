@@ -73,6 +73,7 @@ export async function importBankCsv(bankAccountId: string, csvText: string): Pro
         data: {
           bankAccountId: acct.id, date: row.date, description: row.description, reference: row.reference,
           debit: new Prisma.Decimal(row.debit.toFixed(2)), credit: new Prisma.Decimal(row.credit.toFixed(2)),
+          runningBalance: row.balance != null ? new Prisma.Decimal(row.balance.toFixed(2)) : null,
           dedupeHash: hash, importBatch: batch,
         },
       });

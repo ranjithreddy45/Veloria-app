@@ -12,6 +12,8 @@ export interface BankRow {
   reference: string | null;
   debit: number; // money OUT of the bank (rupees)
   credit: number; // money INTO the bank (rupees)
+  /** The statement's running balance after this line, when the file has one. */
+  balance?: number | null;
 }
 
 const paise = (n: number) => Math.round((n ?? 0) * 100);
@@ -82,6 +84,7 @@ export function parseBankCsv(text: string): { rows: BankRow[]; skipped: number }
   const cCredit = findCol(headers, [/credit|deposit/]);
   const cAmount = findCol(headers, [/^amount$|amt/]);
   const cRef = findCol(headers, [/ref|chq|cheque|utr|transaction id/]);
+  const cBal = findCol(headers, [/balance/]);
 
   const rows: BankRow[] = [];
   let skipped = 0;
@@ -98,7 +101,8 @@ export function parseBankCsv(text: string): { rows: BankRow[]; skipped: number }
       if (amt >= 0) credit = amt; else debit = Math.abs(amt);
     }
     if (!date || (paise(debit) === 0 && paise(credit) === 0)) { skipped++; continue; }
-    rows.push({ date, description, reference: cRef >= 0 ? (cols[cRef] || null) : null, debit, credit });
+    const balRaw = cBal >= 0 ? (cols[cBal] ?? "").trim() : "";
+    rows.push({ date, description, reference: cRef >= 0 ? (cols[cRef] || null) : null, debit, credit, ...(cBal >= 0 ? { balance: balRaw ? parseAmount(balRaw) : null } : {}) });
   }
   return { rows, skipped };
 }
