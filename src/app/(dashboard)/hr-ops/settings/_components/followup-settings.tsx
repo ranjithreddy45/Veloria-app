@@ -100,7 +100,7 @@ export function FollowupSettings({ data }: { data: Data }) {
       <Card>
         <CardHeader>
           <CardTitle className="text-copy">Messages (last 7 days)</CardTitle>
-          <CardDescription>Email logs instead of sending until &quot;Send HR-ops emails&quot; is on, and only in production. Failed messages are retried, then flagged to admins.</CardDescription>
+          <CardDescription>Email logs instead of sending until &quot;Send HR emails&quot; is on, and only in production. Failed messages are retried, then flagged to admins.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-3 text-body">

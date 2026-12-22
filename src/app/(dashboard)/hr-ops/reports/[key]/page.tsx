@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, BarChart3 } from "lucide-react";
+import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,8 @@ import { getReport } from "@/actions/hr-ops-reports.actions";
 import { canAdministerHrOps } from "@/lib/hr-ops/access";
 import { previousRange } from "@/lib/hr-ops/dashboards";
 import { deltaIntent, fmtDelta, fmtValue } from "@/lib/hr-ops/dashboard-format";
-import { refLink } from "@/lib/hr-ops/scorecard-links";
+import { metricMeaning } from "@/lib/hr-ops/dashboards";
+import { crmAccessFrom, refLink } from "@/lib/hr-ops/scorecard-links";
 import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { PrintButton, SaveRunButton } from "../_components/report-buttons";
 
@@ -43,7 +45,8 @@ export default async function HrReportPage({ params, searchParams }: { params: P
     );
   }
   const m = res.data;
-  const ctx = await getHrOpsContext();
+  const [ctx, session] = await Promise.all([getHrOpsContext(), auth()]);
+  const crm = crmAccessFrom(session);
   const rangeParam = `${m.range.kind}:${m.range.key}`;
   const prev = previousRange(m.range);
   const earlier = `${prev.kind}:${prev.key}`;
@@ -54,8 +57,8 @@ export default async function HrReportPage({ params, searchParams }: { params: P
         description={`${m.range.label} · ${m.purpose}`}
         actions={
           <div className="flex flex-wrap gap-2 print:hidden">
-            <Button asChild variant="outline" size="sm"><Link href={`/hr-ops/reports/${m.key}?range=${encodeURIComponent(earlier)}`}>Previous period</Link></Button>
-            <Button asChild variant="outline" size="sm"><Link href={`/hr-ops/reports/${m.key}`}>Current period</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href={`/hr-ops/reports/${m.key}?range=${encodeURIComponent(earlier)}`}>Period before</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href={`/hr-ops/reports/${m.key}`}>This period</Link></Button>
             <Button asChild variant="outline" size="sm" className="gap-1.5"><a href={`/api/hr-ops/reports/${m.key}/csv?range=${encodeURIComponent(rangeParam)}`}><Download className="size-4" /> CSV</a></Button>
             <PrintButton />
             {ctx && canAdministerHrOps(ctx.viewer) && <SaveRunButton reportKey={m.key} range={rangeParam} />}
@@ -64,7 +67,7 @@ export default async function HrReportPage({ params, searchParams }: { params: P
         }
       />
       {m.omitted.length > 0 && (
-        <p className="rounded-lg border px-3 py-2 text-detail text-muted-foreground">Left out for your role: {m.omitted.join("; ")}.</p>
+        <p className="rounded-lg border px-3 py-2 text-detail text-muted-foreground">Not shown for your role: {m.omitted.join("; ")}.</p>
       )}
       {m.sections.map((s) => (
         <Card key={s.title} className="break-inside-avoid">
@@ -74,13 +77,12 @@ export default async function HrReportPage({ params, searchParams }: { params: P
           <CardContent className="space-y-4">
             {s.metrics.length > 0 && (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-body">
+                <table className="w-full min-w-[480px] text-body">
                   <thead className="border-b text-left text-meta text-muted-foreground">
                     <tr>
                       <th className="px-3 py-2 font-medium">Figure</th>
                       <th className="px-3 py-2 font-medium">Value</th>
                       <th className="px-3 py-2 font-medium">Change</th>
-                      <th className="px-3 py-2 font-medium">How it is counted</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -89,13 +91,15 @@ export default async function HrReportPage({ params, searchParams }: { params: P
                       const intent = d ? deltaIntent(r.key, d.tone) : "neutral";
                       return (
                         <tr key={r.key} className="border-b align-top last:border-0">
-                          <td className="px-3 py-2 font-medium">{r.label}</td>
+                          <td className="px-3 py-2">
+                            <span className="font-medium">{r.label}</span>
+                            <span className="block text-meta text-muted-foreground" title={r.formula}>{metricMeaning(r.key)}</span>
+                          </td>
                           <td className="px-3 py-2 tabular-nums">
                             {r.href ? <Link className="hover:underline" href={r.href}>{fmtValue(r.unit, r.value)}</Link> : fmtValue(r.unit, r.value)}
                             <span className="text-meta text-muted-foreground"> · {r.records} record{r.records === 1 ? "" : "s"}{r.href ? "" : " (counts only)"}</span>
                           </td>
-                          <td className={`px-3 py-2 text-detail ${intent === "bad" ? "text-red-700 dark:text-red-400" : intent === "good" ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}>{r.snapshot ? "Point in time" : (d?.text ?? "—")}</td>
-                          <td className="px-3 py-2 text-meta text-muted-foreground">{r.formula}</td>
+                          <td className={`px-3 py-2 text-detail ${intent === "bad" ? "text-red-700 dark:text-red-400" : intent === "good" ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}`}>{r.snapshot ? "Right now" : (d?.text ?? "—")}</td>
                         </tr>
                       );
                     })}
@@ -113,7 +117,7 @@ export default async function HrReportPage({ params, searchParams }: { params: P
                   <tbody>
                     {t.rows.length === 0 && <tr><td colSpan={t.columns.length} className="px-3 py-3 text-muted-foreground">None.</td></tr>}
                     {t.rows.map((row, i) => {
-                      const href = row.ref ? refLink(row.ref) : null;
+                      const href = row.ref ? refLink(row.ref, crm) : null;
                       return (
                         <tr key={row.ref ? `${row.ref.type}:${row.ref.id}` : i} className="border-b last:border-0">
                           {row.cells.map((c, j) => (

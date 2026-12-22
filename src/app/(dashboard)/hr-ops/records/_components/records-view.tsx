@@ -57,7 +57,7 @@ function Confirm({ c, kind, id }: { c: Confirmation; kind: "FILING" | "EXIT" | "
   if (c.confirmedAt) return <StatusPill label={`Confirmed by management ${fmtIst(c.confirmedAt)}`} hue="emerald" size="xs" />;
   return (
     <>
-      <StatusPill label="Awaiting management confirmation (not counted yet)" hue="amber" size="xs" />
+      <StatusPill label="Waiting for Management to confirm (not counted yet)" hue="amber" size="xs" />
       {c.canConfirm && <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => confirmHrRecord({ kind, id }), "Confirmed.")}>Confirm</Button>}
     </>
   );
@@ -79,7 +79,7 @@ function Filings({ p }: { p: RecordsPage }) {
   const fixedDue = f.periodKey ? statutoryDueDayKey(f.kind as FilingKind, f.periodKey) : null;
   return (
     <Card id="HrStatutoryFiling">
-      <CardHeader><CardTitle className="text-copy">Statutory filings and notices</CardTitle><CardDescription>A filing is marked filed only with its proof, and then locked (KPI 6).</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="text-copy">Statutory filings and notices</CardTitle><CardDescription>A filing is marked filed only with its proof, and then locked.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         <div className="divide-y rounded-lg border">
           {p.filings.length === 0 && <p className="p-3 text-detail text-muted-foreground">No filings listed yet.</p>}
@@ -144,7 +144,7 @@ function Payroll({ p }: { p: RecordsPage }) {
   if (p.corrections === null) return null;
   return (
     <Card id="HrPayrollCorrection">
-      <CardHeader><CardTitle className="text-copy">Corrections after a payroll run</CardTitle><CardDescription>One row per correction, with the reason. No amounts are kept here (KPI 7b).</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="text-copy">Corrections after a payroll run</CardTitle><CardDescription>One row per correction, with the reason. No amounts are kept here.</CardDescription></CardHeader>
       <CardContent className="space-y-3">
         {p.corrections.map((x) => <p key={x.id} className="text-detail">{fmtIst(x.createdAt)} · {p.payrollRuns.find((r) => r.id === x.payrollRunId)?.label ?? "Payroll run"} — {x.reason}</p>)}
         {p.payrollRuns.length > 0 && (
@@ -171,7 +171,7 @@ function Grievances({ p }: { p: RecordsPage }) {
   const types = [...(co?.canGrievances ? [{ value: "GENERAL", label: "Grievance" }, { value: "DISCIPLINE", label: "Disciplinary action" }] : []), ...(co?.canPosh ? [{ value: "POSH", label: "POSH complaint" }] : [])];
   return (
     <Card id="HrGrievance">
-      <CardHeader><CardTitle className="text-copy">Grievances and disciplinary actions</CardTitle><CardDescription>Closed within 7 working days, with the outcome recorded (KPI 12). POSH complaints are seen only by the Internal Committee and never scored. A grievance is never shown to the person it is about or anyone in their reporting line: one about HR goes to management, one about management to the CEO.</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="text-copy">Grievances and disciplinary actions</CardTitle><CardDescription>Closed within 7 working days, with the outcome recorded. POSH complaints are seen only by the Internal Committee and never scored. A grievance is never shown to the person it is about or anyone in their reporting line: one about HR goes to management, one about management to the CEO.</CardDescription></CardHeader>
       <CardContent className="space-y-3">
         {p.grievances.map((x) => (
           <div key={x.id} className="space-y-1 rounded-lg border p-3 text-detail">
@@ -211,7 +211,7 @@ function PeopleRecords({ p }: { p: RecordsPage }) {
   const [why, setWhy] = React.useState<Record<string, string>>({});
   return (
     <Card id="HrExitDetail">
-      <CardHeader><CardTitle className="text-copy">Exits and probation</CardTitle><CardDescription>Resignation or not (KPI 11; a missing type counts as voluntary). Probation is a human decision, recorded once.</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="text-copy">Exits and probation</CardTitle><CardDescription>Resigned or not (a missing type counts as resigned). Probation is a human decision, recorded once.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
           {p.exits.map((x) => (
@@ -260,7 +260,7 @@ export function RecordsView({ p }: { p: RecordsPage }) {
   // Readers (an auditor too) see every section read-only; the forms show only where the viewer records (A5).
   return (
     <div className="space-y-6">
-      {p.only && <p className="text-detail text-muted-foreground">Showing only the {p.only.length} record(s) the scorecard counted. <a className="text-primary hover:underline" href="/hr-ops/records">Show everything</a></p>}
+      {p.only && <p className="text-detail text-muted-foreground">Showing only the {p.only.length} record(s) the monthly score counted. <a className="text-primary hover:underline" href="/hr-ops/records">Show everything</a></p>}
       <Filings p={p} />
       <Payroll p={p} />
       <Grievances p={p} />

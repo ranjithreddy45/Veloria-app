@@ -739,12 +739,17 @@ export interface MetricContext {
   reqById: Map<string, RequisitionFact>;
 }
 
+/** What a high number means: bad (overdue, missed), good (done on time), or neither. Display only. */
+export type MetricTone = "good-when-high" | "bad-when-high" | "neutral";
+
 interface MetricSpec {
   key: string;
   label: string;
   dashboards: readonly Dashboard[];
-  /** The one definition, in words (shown beside the number). */
+  /** The one definition, in words (shown beside the number). Its first sentence is the tile's one-line meaning. */
   definition: string;
+  /** What a high number means (proposal 4.5): picks the tile colour. Display only. */
+  tone: MetricTone;
   /** Source tables. */
   sources: readonly string[];
   /** Which fact lists it reads. */
@@ -784,7 +789,8 @@ const METRIC_SPECS = [
     key: "tasks_assigned",
     label: "Tasks assigned",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "HR tasks assigned in the period (any status now, cancelled included).",
+    definition: "Tasks given out in the period, whatever their status now (cancelled ones included).",
+    tone: "neutral",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "COUNT",
@@ -795,9 +801,10 @@ const METRIC_SPECS = [
   },
   {
     key: "tasks_due_today",
-    label: "Scheduled today",
+    label: "Due today",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Tasks whose current deadline falls today (IST), not cancelled.",
+    definition: "Tasks whose deadline is today (IST), not cancelled.",
+    tone: "neutral",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "COUNT",
@@ -812,9 +819,10 @@ const METRIC_SPECS = [
   },
   {
     key: "tasks_completed",
-    label: "Completed",
+    label: "Tasks done",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Tasks verified complete (or auto-verified) in the period, counted by completion date.",
+    definition: "Tasks checked and done (or done automatically) in the period, counted on the day they were done.",
+    tone: "good-when-high",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "COUNT",
@@ -825,9 +833,10 @@ const METRIC_SPECS = [
   },
   {
     key: "tasks_completed_on_time",
-    label: "Completed on time",
+    label: "Tasks done on time",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Of the tasks completed in the period, those whose accepted submission came by the current deadline, after confirmed external dependencies and approved leave are taken off the clock. A rejected submission never counts as on time.",
+    definition: "Tasks done in the period whose accepted work came in by the deadline. Time spent waiting on a confirmed outside party, and approved leave, are taken off the clock. Work that was sent back never counts as on time.",
+    tone: "good-when-high",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "COUNT",
@@ -838,9 +847,10 @@ const METRIC_SPECS = [
   },
   {
     key: "tasks_on_time_rate",
-    label: "On-time completion",
+    label: "Done on time %",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Completed on time ÷ completed, for tasks completed in the period.",
+    definition: "Share of tasks done in the period that were done by the deadline (tasks done on time ÷ tasks done).",
+    tone: "good-when-high",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "PCT",
@@ -854,9 +864,10 @@ const METRIC_SPECS = [
   },
   {
     key: "tasks_pending",
-    label: "Pending",
+    label: "Still open",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Open tasks now: not completed or cancelled (submitted ones included, they wait for the verifier).",
+    definition: "Tasks not done or cancelled yet, right now (tasks waiting to be checked included).",
+    tone: "neutral",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "COUNT",
@@ -872,7 +883,8 @@ const METRIC_SPECS = [
     key: "tasks_overdue",
     label: "Overdue",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Open, not submitted, and past the current deadline (overdue is calculated, never a status — spec 3.2).",
+    definition: "Past the deadline and not done. Open, not yet sent for checking, and past the current deadline.",
+    tone: "bad-when-high",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "COUNT",
@@ -886,9 +898,10 @@ const METRIC_SPECS = [
   },
   {
     key: "tasks_high_priority_pending",
-    label: "High-priority pending",
+    label: "High priority, still open",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Open tasks with priority Critical or High.",
+    definition: "Open tasks marked Critical or High priority, right now.",
+    tone: "bad-when-high",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "COUNT",
@@ -902,9 +915,10 @@ const METRIC_SPECS = [
   },
   {
     key: "tasks_awaiting_approval",
-    label: "Awaiting approval",
+    label: "Waiting to be checked or decided",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Open tasks waiting on a decision: submitted for verification, or with a deadline-extension request pending.",
+    definition: "Tasks sent for checking, or waiting on an answer to a request for more time, right now.",
+    tone: "neutral",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "COUNT",
@@ -919,9 +933,10 @@ const METRIC_SPECS = [
   },
   {
     key: "tasks_rejected_reopened",
-    label: "Rejected or reopened",
+    label: "Sent back or reopened",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Tasks sent back by the verifier or reopened by management in the period (each task once).",
+    definition: "Tasks the checker sent back with a note, or management reopened, in the period (each task once).",
+    tone: "bad-when-high",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "COUNT",
@@ -935,9 +950,10 @@ const METRIC_SPECS = [
   },
   {
     key: "tasks_without_updates",
-    label: "Without updates",
+    label: "Not updated lately",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Open tasks with the assignee that no person has updated within the freshness window (default 3 working days of the assignee's calendar, D104).",
+    definition: "Open tasks nobody has updated recently: not within the freshness window (default 3 working days of the assignee's calendar).",
+    tone: "bad-when-high",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "COUNT",
@@ -948,9 +964,10 @@ const METRIC_SPECS = [
   },
   {
     key: "tasks_blocked",
-    label: "Blocked by dependencies",
+    label: "Stuck: waiting on someone",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Open tasks marked Blocked or Awaiting information.",
+    definition: "Open tasks marked Blocked or Waiting for information.",
+    tone: "bad-when-high",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "COUNT",
@@ -965,9 +982,10 @@ const METRIC_SPECS = [
   // ---------------- 10.1: checklists, CRM, recruitment today ----------------
   {
     key: "checklist_daily_completion",
-    label: "Daily checklist completion",
+    label: "Daily checks done on time",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Daily checklist items due in the period and already past their deadline: done on time (by hand or automatically) ÷ all of them. Items not yet due are listed and not counted.",
+    definition: "Share of daily checks done on time, by hand or automatically. Counts the checks due in the period whose deadline has passed; checks not yet due are listed and not counted.",
+    tone: "good-when-high",
     sources: ["HrChecklistInstance"],
     inputs: ["checklist"],
     unit: "PCT",
@@ -989,9 +1007,10 @@ const METRIC_SPECS = [
   },
   {
     key: "checklist_missed",
-    label: "Missed checklist items",
+    label: "Checks missed",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Checklist items (any frequency) whose period ended in the range and are still Missed.",
+    definition: "Daily, weekly or monthly checks whose period ended in the range and that are still missed.",
+    tone: "bad-when-high",
     sources: ["HrChecklistInstance", "HrMissedDayReason"],
     inputs: ["checklist"],
     unit: "COUNT",
@@ -1005,9 +1024,10 @@ const METRIC_SPECS = [
   },
   {
     key: "crm_compliance",
-    label: "CRM compliance",
+    label: "Updates on time",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "Records a person keeps — open tasks with the assignee and running requisitions — updated within the freshness window (default 3 working days, D104) ÷ all of them. The same definition feeds the scorecard's CRM compliance indicator.",
+    definition: "Share of records kept up to date: open tasks with the assignee and running hiring requests updated within the freshness window (default 3 working days). The monthly score uses the same rule.",
+    tone: "good-when-high",
     sources: ["HrTask", "HrTaskEvent", "RecRequisition", "RecStageEvent"],
     inputs: ["tasks", "requisitions"],
     unit: "PCT",
@@ -1028,9 +1048,10 @@ const METRIC_SPECS = [
   },
   {
     key: "recruitment_activity_today",
-    label: "Recruitment activity today",
+    label: "Hiring activity today",
     dashboards: ["HR"],
-    definition: "Meaningful recruitment events today (IST): candidates added, stage moves and exits, interviews held, offers (spec 6.2). Notes do not count.",
+    definition: "Hiring steps taken today (IST): candidates added, stage moves and exits, interviews held, offers. Notes do not count.",
+    tone: "good-when-high",
     sources: REC_SRC,
     inputs: ["recEvents"],
     unit: "COUNT",
@@ -1049,7 +1070,8 @@ const METRIC_SPECS = [
     key: "rec_open_positions",
     label: "Open positions",
     dashboards: ["RECRUITMENT"],
-    definition: "Approved requisitions not yet filled or cancelled (on hold included). One per requisition (D88).",
+    definition: "Approved hiring requests not yet filled or cancelled (on hold included), one per hiring request.",
+    tone: "neutral",
     sources: ["RecRequisition"],
     inputs: ["requisitions"],
     unit: "COUNT",
@@ -1065,7 +1087,8 @@ const METRIC_SPECS = [
     key: "rec_days_open",
     label: "Average days open",
     dashboards: ["RECRUITMENT"],
-    definition: "For each open position, calendar days since its hiring clock started (approval, or signing for a venue launch); the figure is their average.",
+    definition: "How long open positions have been open, on average: calendar days since each one's hiring clock started (approval, or signing for a venue launch).",
+    tone: "bad-when-high",
     sources: ["RecRequisition"],
     inputs: ["requisitions"],
     unit: "AVG_DAYS",
@@ -1076,9 +1099,10 @@ const METRIC_SPECS = [
   },
   {
     key: "rec_overdue_positions",
-    label: "Overdue positions",
+    label: "Positions past a deadline",
     dashboards: ["RECRUITMENT"],
-    definition: "Running requisitions past a hiring deadline (first shortlist, offer accepted, joined) that is not met yet. Held time has already moved the deadlines (D56).",
+    definition: "Running hiring requests that have missed a hiring deadline (first shortlist, offer accepted, joined). Time on hold has already moved the deadlines.",
+    tone: "bad-when-high",
     sources: ["RecRequisition"],
     inputs: ["requisitions"],
     unit: "COUNT",
@@ -1093,9 +1117,10 @@ const METRIC_SPECS = [
   },
   {
     key: "rec_candidates_sourced",
-    label: "Candidates sourced",
+    label: "Candidates added",
     dashboards: ["RECRUITMENT"],
-    definition: "Distinct candidates added to a hiring pipeline in the period.",
+    definition: "Different candidates added to a hiring pipeline in the period.",
+    tone: "good-when-high",
     sources: REC_SRC,
     inputs: ["recEvents"],
     unit: "COUNT",
@@ -1106,9 +1131,10 @@ const METRIC_SPECS = [
   },
   {
     key: "rec_shortlisted",
-    label: "Qualified candidates shortlisted",
+    label: "Shortlisted",
     dashboards: ["RECRUITMENT"],
     definition: "Applications that reached Shortlisted in the period (each once).",
+    tone: "good-when-high",
     sources: REC_SRC,
     inputs: ["recEvents"],
     unit: "COUNT",
@@ -1119,9 +1145,10 @@ const METRIC_SPECS = [
   },
   {
     key: "rec_interviews_scheduled",
-    label: "Interviews scheduled",
+    label: "Interviews booked",
     dashboards: ["RECRUITMENT"],
     definition: "Interviews booked in the period (by booking date), any round.",
+    tone: "good-when-high",
     sources: ["RecInterview"],
     inputs: ["interviews"],
     unit: "COUNT",
@@ -1135,9 +1162,10 @@ const METRIC_SPECS = [
   },
   {
     key: "rec_interviews_conducted",
-    label: "Interviews conducted",
+    label: "Interviews held",
     dashboards: ["RECRUITMENT"],
-    definition: "Interviews marked held in the period (the same events the scorecard's interviews-per-offer counts).",
+    definition: "Interviews marked held in the period (the same ones the monthly score's interviews-per-offer counts).",
+    tone: "good-when-high",
     sources: REC_SRC,
     inputs: ["recEvents"],
     unit: "COUNT",
@@ -1150,7 +1178,8 @@ const METRIC_SPECS = [
     key: "rec_no_shows",
     label: "No-shows",
     dashboards: ["RECRUITMENT"],
-    definition: "Applications that exited as Interview no-show in the period.",
+    definition: "Applications that ended as an interview no-show in the period.",
+    tone: "bad-when-high",
     sources: REC_SRC,
     inputs: ["recEvents"],
     unit: "COUNT",
@@ -1161,9 +1190,10 @@ const METRIC_SPECS = [
   },
   {
     key: "rec_offers_released",
-    label: "Offers released",
+    label: "Offers made",
     dashboards: ["RECRUITMENT"],
     definition: "Applications that reached Offer released in the period.",
+    tone: "good-when-high",
     sources: REC_SRC,
     inputs: ["recEvents"],
     unit: "COUNT",
@@ -1177,6 +1207,7 @@ const METRIC_SPECS = [
     label: "Offers accepted",
     dashboards: ["RECRUITMENT"],
     definition: "Applications that reached Offer accepted in the period.",
+    tone: "good-when-high",
     sources: REC_SRC,
     inputs: ["recEvents"],
     unit: "COUNT",
@@ -1190,6 +1221,7 @@ const METRIC_SPECS = [
     label: "Joined",
     dashboards: ["RECRUITMENT"],
     definition: "Applications that reached Joined in the period.",
+    tone: "good-when-high",
     sources: REC_SRC,
     inputs: ["recEvents"],
     unit: "COUNT",
@@ -1200,9 +1232,10 @@ const METRIC_SPECS = [
   },
   {
     key: "rec_failed_to_join",
-    label: "Failed to join",
+    label: "Didn't join",
     dashboards: ["RECRUITMENT"],
-    definition: "Applications that exited as Failed to join in the period.",
+    definition: "Applications that ended as Failed to join in the period.",
+    tone: "bad-when-high",
     sources: REC_SRC,
     inputs: ["recEvents"],
     unit: "COUNT",
@@ -1213,9 +1246,10 @@ const METRIC_SPECS = [
   },
   {
     key: "rec_time_to_hire",
-    label: "Average time to hire",
+    label: "Average days to hire",
     dashboards: ["RECRUITMENT"],
-    definition: "For each application that reached Joined in the period, calendar days from its requisition's clock start to joining; the figure is their average. Joiners with no requisition are listed and not counted.",
+    definition: "How long hiring took, on average: calendar days from the hiring request's clock start to joining, for each person who joined in the period. Joiners with no hiring request are listed and not counted.",
+    tone: "bad-when-high",
     sources: ["RecStageEvent", "RecRequisition"],
     inputs: ["recEvents", "requisitions"],
     unit: "AVG_DAYS",
@@ -1240,7 +1274,8 @@ const METRIC_SPECS = [
     key: "rec_cost_per_hire",
     label: "Cost per hire",
     dashboards: ["RECRUITMENT"],
-    definition: "Recruitment costs recorded in the period ÷ applications that reached Joined in the period. Costs are agency fees, job boards, referral bonuses and similar — never salaries.",
+    definition: "Hiring costs recorded in the period ÷ people who joined in the period. Costs are agency fees, job boards, referral bonuses and similar, never salaries.",
+    tone: "bad-when-high",
     sources: ["HrRecruitmentCost", "RecStageEvent"],
     inputs: ["costs", "recEvents"],
     unit: "PER_HIRE",
@@ -1268,7 +1303,8 @@ const METRIC_SPECS = [
     key: "rec_delay_reasons",
     label: "Hiring delays",
     dashboards: ["RECRUITMENT"],
-    definition: "Delay flags raised in the period (missed hiring deadlines and inactivity), with the owner's written reason when given.",
+    definition: "Hiring delays flagged in the period (a missed hiring deadline, or no activity), with the owner's reason when given.",
+    tone: "bad-when-high",
     sources: ["RecDelayFlag"],
     inputs: ["delayFlags"],
     unit: "COUNT",
@@ -1293,7 +1329,8 @@ const METRIC_SPECS = [
     key: "rec_stuck",
     label: "Stuck candidates",
     dashboards: ["RECRUITMENT"],
-    definition: "Applications still before Joined (not exited) that have sat in the same stage for the stuck threshold (default 7 calendar days) or longer, grouped by stage.",
+    definition: "Applications not yet joined (and not closed) that have sat in the same stage for the stuck limit (default 7 calendar days) or longer, grouped by stage.",
+    tone: "bad-when-high",
     sources: ["RecApplication", "RecStageEvent"],
     inputs: ["applications"],
     unit: "COUNT",
@@ -1310,9 +1347,10 @@ const METRIC_SPECS = [
   // ---------------- also on the HR dashboard ----------------
   {
     key: "eod_on_time",
-    label: "End-of-day reports on time",
+    label: "Daily reports on time",
     dashboards: ["HR", "INDIVIDUAL"],
-    definition: "End-of-day reports due in the period and already past their deadline: submitted by the deadline ÷ all due. None is due on a weekly off, holiday or approved leave (D44).",
+    definition: "Share of daily reports sent by the deadline, of those due in the period whose deadline has passed. None is due on a weekly off, a holiday or approved leave.",
+    tone: "good-when-high",
     sources: ["HrEodReport", "HrWorkCalendar", "LeaveRequest"],
     inputs: ["eod"],
     unit: "PCT",
@@ -1329,7 +1367,8 @@ const METRIC_SPECS = [
     key: "approvals_overdue",
     label: "Decisions overdue",
     dashboards: ["HR"],
-    definition: "Items in the approval centre (verifications, deadline requests, requisitions, offers, stage skips, conflict reviews, corrections) past their due time, or with nobody able to decide them. Time lost here is the approver's, not HR's (spec 1.3).",
+    definition: "Things waiting for a decision past their due time, or with nobody able to decide them: checks, requests for more time, hiring requests, offers, stage skips, conflict reviews and corrections. Time lost here is the decider's, not HR's.",
+    tone: "bad-when-high",
     sources: ["HrTaskExtension", "HrTask", "RecApproval", "RecRequisition", "RecConflict", "HrChecklistInstance"],
     inputs: ["approvals"],
     unit: "COUNT",
@@ -1346,7 +1385,8 @@ const METRIC_SPECS = [
     key: "people_headcount_start",
     label: "Headcount at the start",
     dashboards: [],
-    definition: "Employees employed at 00:00 IST on the first day of the period (joined by then, not yet exited).",
+    definition: "Employees on the books at 00:00 IST on the first day of the period (joined by then, not yet left).",
+    tone: "neutral",
     sources: ["Employee (dateOfJoining, dateOfExit)"],
     inputs: ["people"],
     unit: "COUNT",
@@ -1359,7 +1399,8 @@ const METRIC_SPECS = [
     key: "people_headcount_end",
     label: "Headcount at the end",
     dashboards: [],
-    definition: "Employees employed at the end of the period (00:00 IST the day after its last day).",
+    definition: "Employees on the books at the end of the period (00:00 IST the day after its last day).",
+    tone: "neutral",
     sources: ["Employee (dateOfJoining, dateOfExit)"],
     inputs: ["people"],
     unit: "COUNT",
@@ -1373,6 +1414,7 @@ const METRIC_SPECS = [
     label: "Joiners",
     dashboards: [],
     definition: "Employees whose joining date falls in the period.",
+    tone: "good-when-high",
     sources: ["Employee (dateOfJoining)"],
     inputs: ["people"],
     unit: "COUNT",
@@ -1385,7 +1427,8 @@ const METRIC_SPECS = [
     key: "people_exits",
     label: "Exits",
     dashboards: [],
-    definition: "Employees whose exit date falls in the period. Resignations are voluntary; an exit with no recorded type counts as voluntary until HR records it (D92).",
+    definition: "Employees whose leaving date falls in the period. A leaving with no recorded type counts as a resignation until HR records it.",
+    tone: "bad-when-high",
     sources: ["Employee (dateOfExit)", "HrExitDetail (exit type)"],
     inputs: ["people"],
     unit: "COUNT",
@@ -1399,9 +1442,10 @@ const METRIC_SPECS = [
   },
   {
     key: "people_exit_interviews",
-    label: "Exit interviews completed",
+    label: "Exit interviews done",
     dashboards: [],
-    definition: "Resignations in the period with an exit interview recorded ÷ all resignations in the period (KPI 11b's records).",
+    definition: "Share of resignations in the period that have an exit interview recorded.",
+    tone: "good-when-high",
     sources: ["Employee", "HrExitDetail", "ExitInterview"],
     inputs: ["people"],
     unit: "PCT",
@@ -1416,9 +1460,10 @@ const METRIC_SPECS = [
   // ---------------- report-only: repeated exceptions ----------------
   {
     key: "tasks_repeatedly_extended",
-    label: "Repeatedly extended tasks",
+    label: "Given more time again and again",
     dashboards: [],
-    definition: "Tasks with the set number of approved extensions or more (default 2, spec 9) that are still open, or were completed in the period.",
+    definition: "Tasks given more time the set number of times or more (default 2) that are still open, or were done in the period.",
+    tone: "bad-when-high",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "COUNT",
@@ -1429,9 +1474,10 @@ const METRIC_SPECS = [
   },
   {
     key: "tasks_reopened_repeatedly",
-    label: "Tasks sent back more than once",
+    label: "Sent back more than once",
     dashboards: [],
-    definition: "Tasks rejected or reopened more than once in total, at least once in the period (spec 9).",
+    definition: "Tasks sent back or reopened more than once in all, at least once in the period.",
+    tone: "bad-when-high",
     sources: TASK_SRC,
     inputs: ["tasks"],
     unit: "COUNT",
@@ -1442,9 +1488,10 @@ const METRIC_SPECS = [
   },
   {
     key: "integrity_flags_raised",
-    label: "Items flagged for review",
+    label: "Things to double-check",
     dashboards: [],
-    definition: "Integrity flags raised in the period (spec 9), by outcome. A flag is a request to look, never a finding; only a confirmed one may affect a score.",
+    definition: "Things flagged to double-check in the period, by outcome. A flag is a request to look, never a finding; only a confirmed one may affect a score.",
+    tone: "bad-when-high",
     sources: ["HrIntegrityFlag"],
     inputs: ["integrityFlags"],
     unit: "COUNT",
@@ -1463,6 +1510,18 @@ export type MetricKey = (typeof METRIC_SPECS)[number]["key"];
 export const METRICS: readonly MetricSpec[] = METRIC_SPECS;
 export const METRIC_BY_KEY = Object.fromEntries(METRICS.map((m) => [m.key, m])) as Record<MetricKey, MetricSpec>;
 export const METRIC_KEYS = METRICS.map((m) => m.key) as MetricKey[];
+
+/** What a high number means for this metric (display only; neutral for an unknown key). */
+export function metricTone(key: string): MetricTone {
+  return (METRIC_BY_KEY as Record<string, MetricSpec | undefined>)[key]?.tone ?? "neutral";
+}
+
+/** The definition's first sentence: the one-line meaning under a tile. */
+export function metricMeaning(key: string): string {
+  const d = (METRIC_BY_KEY as Record<string, MetricSpec | undefined>)[key]?.definition ?? "";
+  const cut = d.search(/[.:](\s|$)/);
+  return cut === -1 ? d : d.slice(0, cut) + ".";
+}
 
 /** What a drill-down page or a report needs to describe a metric. */
 export function describeMetric(key: MetricKey) {
@@ -1841,80 +1900,80 @@ export function checkAttentionSettings(s: AttentionSettings): string | null {
 /** Each rule, as shown to management beside its items (spec 10.3: "make the rule visible"). */
 export const ATTENTION_RULES: Record<AttentionKind, { label: string; rule: string; impact: string; actions: AttentionAction[] }> = {
   CRITICAL_OVERDUE: {
-    label: "Critical overdue tasks",
-    rule: "An open task past its deadline that is Critical priority, or is overdue by the CEO escalation step (default 3 working days) at any priority.",
+    label: "Critical tasks overdue",
+    rule: "An open task past its deadline that is Critical priority, or any task overdue long enough to be sent up to the CEO (default 3 working days).",
     impact: "High when the task is Critical or High priority; otherwise Medium.",
     actions: ["REASSIGN", "COMMENT"],
   },
   HIGH_PRIORITY_NO_UPDATE: {
-    label: "High-priority tasks without updates",
+    label: "High-priority tasks not updated",
     rule: "An open Critical or High task with the assignee that no person has updated for the set time (default 1 working day).",
     impact: "High for Critical; Medium for High.",
     actions: ["COMMENT", "REASSIGN"],
   },
   RECRUITMENT_PAST_DEADLINE: {
-    label: "Recruitment past deadline",
-    rule: "A running requisition past its first-shortlist, offer-accepted or joining deadline, not yet met.",
+    label: "Hiring past a deadline",
+    rule: "A running hiring request past its first-shortlist, offer-accepted or joining deadline, not yet met.",
     impact: "High for a new venue launch or a band C/D (manager, head) role, or when the joining deadline has passed; otherwise Medium.",
     actions: ["OPEN"],
   },
   REPEATEDLY_POSTPONED: {
-    label: "Repeatedly postponed tasks",
-    rule: "An open task whose deadline has been extended the set number of times or more (default 2, spec 9).",
+    label: "Tasks given more time again and again",
+    rule: "An open task given more time the set number of times or more (default 2).",
     impact: "High for Critical or High priority; otherwise Medium.",
     actions: ["COMMENT", "REASSIGN"],
   },
   MISSING_EOD: {
-    label: "Missing end-of-day reports",
-    rule: "End-of-day reports due in the look-back window (default 7 days) and not submitted; one item per person.",
+    label: "Daily reports missing",
+    rule: "Daily reports due in the look-back window (default 7 days) and not sent; one item per person.",
     impact: "Medium when 3 or more days are missing; otherwise Low.",
     actions: ["OPEN"],
   },
   INCOMPLETE_CHECKLISTS: {
-    label: "Incomplete checklists",
-    rule: "Checklist items in the look-back window that are Missed, or open past their deadline; one item per person.",
-    impact: "Medium when a scorecard item (spec 5.2) is among them, or 5 or more are open; otherwise Low.",
+    label: "Daily checks not done",
+    rule: "Checks in the look-back window that were missed, or are open past their deadline; one item per person.",
+    impact: "Medium when a check that counts in the monthly score is among them, or 5 or more are open; otherwise Low.",
     actions: ["OPEN"],
   },
   PENDING_APPROVALS: {
-    label: "Pending management approvals",
-    rule: "A verification, deadline request, requisition, offer, stage skip, conflict review or correction past its due time (default 24 hours, spec 4.3), or with nobody able to decide it.",
-    impact: "High when nobody can decide it, or it holds up hiring (requisition, offer, stage skip); otherwise Medium.",
+    label: "Waiting for a management decision",
+    rule: "A check, request for more time, hiring request, offer, stage skip, conflict review or correction past its due time (default 24 hours), or with nobody able to decide it.",
+    impact: "High when nobody can decide it, or it holds up hiring (hiring request, offer, stage skip); otherwise Medium.",
     actions: ["APPROVE", "OPEN"],
   },
   GRIEVANCE_PAST_LIMIT: {
     label: "Grievances past their limit",
-    rule: "An open grievance past its limit (7 working days, KPI 12). No detail is shown, and never to the person it is about.",
+    rule: "An open grievance past its limit (7 working days). No detail is shown, and never to the person it is about.",
     impact: "Always High.",
     actions: ["OPEN"],
   },
   DECLINING_RECRUITMENT_QUALITY: {
-    label: "Declining recruitment quality",
+    label: "Hiring quality falling",
     rule: "The share of hires still employed and rated Meets or better at day 90 fell by the set points (default 10) between the last 3 months of day-90 dates and the 3 before, with at least the minimum sample (default 5) in each.",
     impact: "Always Medium.",
     actions: ["OPEN"],
   },
   ATTENDANCE_DISCREPANCIES: {
-    label: "Unresolved attendance discrepancies",
+    label: "Attendance corrections waiting",
     rule: "Attendance correction requests waiting longer than the limit (default 24 hours); one item per company.",
     impact: "Medium when 5 or more are waiting; otherwise Low.",
     actions: ["OPEN"],
   },
   MISSING_DOCUMENTS: {
     label: "Missing employee documents",
-    rule: "Joiners whose personnel file is still incomplete after its deadline (joining day + 7 days, KPI 8); one item per company.",
+    rule: "Joiners whose personnel file is still incomplete after its deadline (joining day + 7 days); one item per company.",
     impact: "Always Medium.",
     actions: ["OPEN"],
   },
   POTENTIAL_CONFLICT: {
-    label: "Potential conflicts of interest",
+    label: "Possible conflicts of interest",
     rule: "A hard match between a candidate and a staff record (phone or email) that is not reviewed yet, or a possible link not declared. Never shown to the matched person.",
     impact: "High when the matched person has already acted on the candidate; otherwise Medium.",
     actions: ["APPROVE", "OPEN"],
   },
   PERFORMANCE_DETERIORATION: {
-    label: "Significant performance deterioration",
-    rule: "A scorecard down by the set points (default 10) from the previous month, a rating a band lower, or an operating-discipline indicator past its threshold (spec 8.2). Scores inform; nothing happens automatically (spec 8.4).",
+    label: "Monthly score falling",
+    rule: "A monthly score down by the set points (default 10) from the month before, a rating a band lower, or a discipline measure past its limit. Scores inform; nothing happens automatically.",
     impact: "High when the rating is Unacceptable; otherwise Medium.",
     actions: ["OPEN"],
   },
@@ -2359,7 +2418,7 @@ export function rankCompare(a: AttentionItem, b: AttentionItem): number {
   return IMPACT_WEIGHT[b.impact] - IMPACT_WEIGHT[a.impact] || b.ageMinutes - a.ageMinutes || RULE_ORDER.indexOf(a.kind) - RULE_ORDER.indexOf(b.kind) || a.id.localeCompare(b.id);
 }
 
-export const RANKING_RULE = "Ranked by impact (High, Medium, Low), then by how long the item has been open, oldest first.";
+export const RANKING_RULE = "Most serious first, then the longest waiting.";
 
 // ------------------------------------------------------------
 // Dashboard composition (the 30-second read, spec 10.1)

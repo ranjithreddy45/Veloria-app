@@ -10,6 +10,8 @@ import {
   DASHBOARD_DEFAULTS,
   HR_HEADLINE,
   METRICS,
+  metricMeaning,
+  metricTone,
   METRIC_KEYS,
   ageLabel,
   attentionPanel,
@@ -911,5 +913,30 @@ describe("individual view (10.4)", () => {
     expect(v.allowed).toBe(true);
     expect(v.scorecard).toBeNull();
     expect(individualView(MD, subjectX, facts, filter()).scorecard?.employeeId).toBe("emp-x");
+  });
+});
+
+describe("display words (release 2): tone and one-line meaning", () => {
+  it("every metric says what a high number means, and has a one-sentence meaning with no spec codes", () => {
+    for (const m of METRICS) {
+      expect(["good-when-high", "bad-when-high", "neutral"], m.key).toContain(metricTone(m.key));
+      const line = metricMeaning(m.key);
+      expect(line.length, m.key).toBeGreaterThan(5);
+      expect(line.endsWith("."), m.key).toBe(true);
+      expect(`${m.label} ${m.definition}`, m.key).not.toMatch(/\b(spec \d|D\d{2,3}\b|KPI \d)/);
+    }
+  });
+  it("overdue is bad when high, on-time is good when high, due today is neither", () => {
+    expect(metricTone("tasks_overdue")).toBe("bad-when-high");
+    expect(metricTone("tasks_on_time_rate")).toBe("good-when-high");
+    expect(metricTone("tasks_due_today")).toBe("neutral");
+    expect(metricTone("not_a_metric")).toBe("neutral");
+    expect(metricMeaning("tasks_overdue")).toBe("Past the deadline and not done.");
+  });
+  it("uses the glossary words on screen", () => {
+    const label = (k: string) => METRICS.find((m) => m.key === k)?.label;
+    expect(label("crm_compliance")).toBe("Updates on time");
+    expect(label("tasks_blocked")).toBe("Stuck: waiting on someone");
+    expect(label("eod_on_time")).toBe("Daily reports on time");
   });
 });

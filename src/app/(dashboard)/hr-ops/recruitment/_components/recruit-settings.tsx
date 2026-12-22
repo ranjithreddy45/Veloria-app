@@ -26,7 +26,7 @@ function PolicyRow({ p, canEdit, skippable }: { p: Policy; canEdit: boolean; ski
     });
     setBusy(false);
     if (!r.success) { toast.error(r.error); return; }
-    toast.success("Saved. Applies to requisitions approved from now on; approved ones keep their deadlines.");
+    toast.success("Saved. Applies to hiring requests approved from now on; approved ones keep their deadlines.");
     router.refresh();
   }
   const day = (k: "shortlistDays" | "offerDays" | "joinDays", label: string) => (
@@ -78,7 +78,7 @@ export function RecruitSettings({ data }: { data: Data }) {
       <Card>
         <CardHeader>
           <CardTitle className="text-copy">Band deadlines (calendar days)</CardTitle>
-          <CardDescription>Seeded from the HR charter. Deadlines fall at the end of the day (IST) and are fixed for a requisition when it is approved. A more specific row (urgent, complex) wins over the band&apos;s base row. Optional stages may be skipped without approval.</CardDescription>
+          <CardDescription>Seeded from the HR charter. Deadlines fall at the end of the day (IST) and are fixed for a hiring request when it is approved. A more specific row (urgent, complex) wins over the band&apos;s base row. Optional stages may be skipped without approval.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
           {data.policies.map((p) => <PolicyRow key={p.key} p={p} canEdit={data.canEdit} skippable={data.skippable} />)}
@@ -86,8 +86,8 @@ export function RecruitSettings({ data }: { data: Data }) {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle className="text-copy">Inactivity and management clocks</CardTitle>
-          <CardDescription>Inactivity counts working days on the owner&apos;s calendar since the last candidate added, moved, interviewed or offered (notes don&apos;t count). Management clocks run in calendar hours.</CardDescription>
+          <CardTitle className="text-copy">Inactivity and management&apos;s time to decide</CardTitle>
+          <CardDescription>Inactivity counts working days on the owner&apos;s calendar since the last candidate added, moved, interviewed or offered (notes don&apos;t count). Management&apos;s time to decide runs in calendar hours.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-end gap-4">
           <label className="grid gap-1 text-meta text-muted-foreground">Inactive after (working days)

@@ -33,9 +33,9 @@ export default async function QualityPage({ searchParams }: { searchParams: Prom
         ))}
       </div>
       {!r.success ? (
-        <EmptyState tone="warning" title="Not available" description={r.error} />
+        <EmptyState tone="warning" title="Quality of hire isn't available to you" description={r.error} />
       ) : !r.data.groups.length ? (
-        <EmptyState title="No hires to analyse yet" description="Hires appear here once an employee is created from a recruitment candidate." />
+        <EmptyState title="No hires to analyse yet" description="Hires appear here once an employee is created from a hiring candidate." />
       ) : (
         <div className="space-y-4">
           <p className="text-detail text-muted-foreground">{r.data.hires} hires · ranked only with at least {r.data.minSample} at day 90.</p>

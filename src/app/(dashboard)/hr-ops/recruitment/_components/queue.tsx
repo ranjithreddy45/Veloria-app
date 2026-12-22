@@ -67,12 +67,12 @@ function AssignEvaluator({ candidateId, options }: { candidateId: string; option
 
 export function RecruitmentQueue({ data }: { data: QueueData }) {
   const empty = !data.requisitions.length && !data.approvals.length && !data.conflicts.length && !data.needEvaluator.length;
-  if (empty) return <p className="rounded-xl border bg-card p-6 text-body text-muted-foreground">Nothing waiting on this page. Requisitions to approve, offer and skip approvals, possible conflicts and candidates needing an independent evaluator appear here.</p>;
+  if (empty) return <p className="rounded-xl border bg-card p-6 text-body text-muted-foreground">Nothing waiting for you here. Hiring requests to approve, offers and skipped steps to approve, possible relationships with candidates, and candidates needing an independent evaluator appear here.</p>;
   return (
     <div className="space-y-5">
       {data.requisitions.length > 0 && (
         <Card>
-          <CardHeader><CardTitle className="text-copy">Requisitions to decide (24-hour clock)</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-copy">Hiring requests to decide (within 24 hours)</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             {data.requisitions.map((r) => (
               <div key={r.id} className="rounded-lg border p-3">

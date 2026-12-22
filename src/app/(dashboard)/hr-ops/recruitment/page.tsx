@@ -10,7 +10,7 @@ import { getRequisitions, type RequisitionRow } from "@/actions/hr-ops-recruitme
 import { fmtIst } from "@/lib/hr-ops/labels";
 import { RaiseRequisitionButton } from "./_components/raise-dialog";
 
-export const metadata: Metadata = { title: "Recruitment accountability" };
+export const metadata: Metadata = { title: "Hiring requests" };
 
 const STATUS_HUE: Record<string, Hue> = { RAISED: "amber", APPROVED: "sky", JD_FINALISED: "sky", PUBLISHED: "indigo", SOURCING: "violet", ON_HOLD: "slate", FILLED: "emerald", CANCELLED: "neutral" };
 
@@ -31,14 +31,15 @@ function DaysLeft({ r }: { r: RequisitionRow }) {
 export default async function RecruitmentPage() {
   const res = await getRequisitions();
   const v = res.success ? res.data.viewer : null;
-  // Department heads and other non-hiring readers see their own requests, without the hiring team's tools.
-  const title = !res.success || v?.isHiringTeam ? "Recruitment accountability" : "Hiring requests";
+  // One name for everyone (glossary: "Requisition / Recruitment accountability" → "Hiring request / Hiring").
+  // Department heads and other non-hiring readers still see only their own requests, without the hiring team's tools.
+  const title = "Hiring requests";
   const actions = (
     <div className="flex flex-wrap gap-2">
-      <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/approvals"><Inbox className="size-4" /> Approvals &amp; conflicts</Link></Button>
-      <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/my-part"><UserCheck className="size-4" /> My part in hiring</Link></Button>
+      <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/approvals"><Inbox className="size-4" /> Hiring decisions</Link></Button>
+      <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/my-part"><UserCheck className="size-4" /> My hiring tasks</Link></Button>
       {v?.isHiringTeam && <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/bench"><Users className="size-4" /> Bench</Link></Button>}
-      {v?.isHiringTeam && <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/settings"><Settings2 className="size-4" /> Band policy</Link></Button>}
+      {v?.isHiringTeam && <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment/settings"><Settings2 className="size-4" /> Deadlines per band</Link></Button>}
       {v?.canOpenAts && <Button asChild variant="ghost" size="sm" className="gap-1.5"><Link href="/recruitment"><Briefcase className="size-4" /> Recruitment (ATS)</Link></Button>}
       {res.success && res.data.raise && <RaiseRequisitionButton options={res.data.raise} />}
     </div>
@@ -46,12 +47,12 @@ export default async function RecruitmentPage() {
   if (!res.success) {
     return (
       <div className="space-y-6">
-        <PageHeader title={title} eyebrow="HR accountability" description="Requisitions, hiring deadlines, management clocks and fair-hiring controls." />
+        <PageHeader title={title} eyebrow="HR" description="Hiring requests, their deadlines, management's time to decide, and fair-hiring checks." />
         <EmptyState
           tone="warning"
-          title="Not available"
+          title="Couldn't open hiring requests"
           description={res.error}
-          action={res.error.includes("My part") ? <Button asChild variant="outline" size="sm"><Link href="/hr-ops/recruitment/my-part">Open My part in hiring</Link></Button> : undefined}
+          action={res.error.includes("My part") ? <Button asChild variant="outline" size="sm"><Link href="/hr-ops/recruitment/my-part">Open My hiring tasks</Link></Button> : undefined}
         />
       </div>
     );
@@ -65,7 +66,7 @@ export default async function RecruitmentPage() {
     <div className="space-y-6">
       <PageHeader
         title={title}
-        eyebrow="HR accountability"
+        eyebrow="HR"
         description={v?.isHiringTeam ? "Every open position with its band deadlines, owner, delays and the time management's decisions took." : "Positions for your department: raise a hiring request, see whether management approved it, and follow its deadlines."}
         actions={actions}
       />
@@ -76,7 +77,7 @@ export default async function RecruitmentPage() {
         <StatTile label="Waiting for approval" value={waiting} accent={waiting ? "amber" : "slate"} icon={<Inbox className="size-4" />} />
       </div>
       {rows.length === 0 ? (
-        <EmptyState icon={<Briefcase className="size-6" />} title="No requisitions yet" description={res.data.raise ? "Raise one for each open position: management approves it and the band's deadlines start. You don't need a job opening first — HR completes it after approval." : "Requisitions you can see appear here."} />
+        <EmptyState icon={<Briefcase className="size-6" />} title="No hiring requests yet" description={res.data.raise ? "Raise one for each open position: management approves it and the band's deadlines start. You don't need a job opening first — HR completes it after approval." : "Hiring requests you can see appear here."} />
       ) : (
         <div className="overflow-x-auto rounded-xl border bg-card">
           <table className="w-full min-w-[960px] text-body">
@@ -87,8 +88,8 @@ export default async function RecruitmentPage() {
                 <th className="px-3 py-2 font-medium">Status</th>
                 <th className="px-3 py-2 font-medium">Owner</th>
                 <th className="px-3 py-2 font-medium">Next deadline</th>
-                <th className="px-3 py-2 font-medium">Flags</th>
-                <th className="px-3 py-2 font-medium">Management time lost</th>
+                <th className="px-3 py-2 font-medium">Delays</th>
+                <th className="px-3 py-2 font-medium">Time waiting on management</th>
               </tr>
             </thead>
             <tbody>

@@ -108,6 +108,8 @@ import { usePermissions } from "@/hooks/use-permissions";
 import {
   sidebarNavigation,
   filterNavigationByPermissions,
+  applyHrOpsMenu,
+  type HrOpsMenu,
   type NavItem,
 } from "@/config/navigation";
 import { foldRarelyUsed, isInMoreTools, type MoreToolsSection } from "@/config/nav-more-tools";
@@ -297,6 +299,8 @@ const SECTIONS: Record<string, string> = {
   "/support": "Delivery & Ops",
   "/recruitment": "People",
   "/hr-ops/tasks": "People",
+  // HR-ops short menu (simple_home on): the "HR" group's own href.
+  "/hr-ops/today": "People",
   "/people": "People",
   "/people/attendance": "People",
   "/people/performance": "People",
@@ -759,7 +763,8 @@ function SidebarSkeleton() {
 // Main AppSidebar Component
 // ============================================================
 
-export function AppSidebar() {
+/** `hrOpsMenu` comes from the server layout (src/lib/hr-ops/server/menu.ts); absent = the release-1 menu. */
+export function AppSidebar({ hrOpsMenu }: { hrOpsMenu?: HrOpsMenu } = {}) {
   const pathname = usePathname();
   const { user, isLoading } = useCurrentUser();
   const { permissions } = usePermissions();
@@ -782,7 +787,7 @@ export function AppSidebar() {
 
   // Filter navigation based on user permissions
   const filteredNavigation = filterNavigationByPermissions(
-    sidebarNavigation,
+    applyHrOpsMenu(sidebarNavigation, hrOpsMenu),
     permissions,
     user?.role
   );

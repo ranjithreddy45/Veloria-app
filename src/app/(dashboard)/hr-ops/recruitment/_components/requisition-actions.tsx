@@ -65,16 +65,16 @@ export function RequisitionActions(p: { id: string; status: string; canWork: boo
     <div className="flex flex-wrap gap-2">
       {p.status === "RAISED" && p.canDecide && (
         <>
-          <ReasonButton label="Approve" variant="default" ask={{ title: "Approve the requisition", description: "The band's hiring deadlines start now (a new venue launch counts from its signing date). Add a note if you want.", minLength: 0, done: "Approved — the hiring clock has started.", run: (t) => decideRequisition({ id: p.id, decision: "APPROVE", note: t }) }} />
-          <ReasonButton label="Decline" variant="destructive" ask={{ title: "Decline the requisition", description: "Give the reason — it is recorded and shown to the person who raised it.", minLength: 5, done: "Declined.", run: (t) => decideRequisition({ id: p.id, decision: "DECLINE", note: t }) }} />
+          <ReasonButton label="Approve" variant="default" ask={{ title: "Approve the hiring request", description: "The band's hiring deadlines start now (a new venue launch counts from its signing date). Add a note if you want.", minLength: 0, done: "Approved — the hiring deadlines have started.", run: (t) => decideRequisition({ id: p.id, decision: "APPROVE", note: t }) }} />
+          <ReasonButton label="Decline" variant="destructive" ask={{ title: "Decline the hiring request", description: "Give the reason — it is recorded and shown to the person who raised it.", minLength: 5, done: "Declined.", run: (t) => decideRequisition({ id: p.id, decision: "DECLINE", note: t }) }} />
         </>
       )}
       {running && p.canWork && !p.jdFinalised && <ActButton label="JD finalised" done="JD marked finalised." run={() => setRequisitionStep({ id: p.id, step: "JD_FINALISED" })} />}
       {running && p.canWork && p.jdFinalised && !p.published && <ActButton label="Published" done="Marked published." run={() => setRequisitionStep({ id: p.id, step: "PUBLISHED" })} />}
-      {running && p.isManagement && <ReasonButton label="Put on hold" ask={{ title: "Put the requisition on hold", description: "The hiring deadlines pause while it is on hold and move by the time held when it resumes.", minLength: 5, done: "On hold.", run: (t) => changeRequisitionState({ id: p.id, action: "HOLD", reason: t }) }} />}
+      {running && p.isManagement && <ReasonButton label="Put on hold" ask={{ title: "Put the hiring request on hold", description: "The hiring deadlines pause while it is on hold and move by the time held when it resumes.", minLength: 5, done: "On hold.", run: (t) => changeRequisitionState({ id: p.id, action: "HOLD", reason: t }) }} />}
       {p.status === "ON_HOLD" && p.isManagement && <ActButton label="Resume" done="Resumed — deadlines moved by the time held." run={() => changeRequisitionState({ id: p.id, action: "RESUME" })} />}
       {p.isManagement && !["FILLED", "CANCELLED", "RAISED"].includes(p.status) && (
-        <ReasonButton label="Cancel position" variant="destructive" ask={{ title: "Cancel the requisition", description: "Give the reason. The ATS opening is cancelled too.", minLength: 5, done: "Cancelled.", run: (t) => changeRequisitionState({ id: p.id, action: "CANCEL", reason: t }) }} />
+        <ReasonButton label="Cancel position" variant="destructive" ask={{ title: "Cancel the hiring request", description: "Give the reason. The ATS opening is cancelled too.", minLength: 5, done: "Cancelled.", run: (t) => changeRequisitionState({ id: p.id, action: "CANCEL", reason: t }) }} />
       )}
     </div>
   );

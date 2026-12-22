@@ -10,7 +10,7 @@ import { getRequisitionDetail } from "@/actions/hr-ops-recruitment.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
 import { ExplainDelayButton, RequisitionActions } from "../_components/requisition-actions";
 
-export const metadata: Metadata = { title: "Requisition" };
+export const metadata: Metadata = { title: "Hiring request" };
 
 const money = (n: number | null) => (n == null ? "Not set (every offer needs management)" : `₹${n.toLocaleString("en-IN")}`);
 
@@ -18,13 +18,13 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const res = await getRequisitionDetail(id);
   const back = (
-    <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment"><ArrowLeft className="size-4" /> Requisitions</Link></Button>
+    <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment"><ArrowLeft className="size-4" /> Hiring requests</Link></Button>
   );
   if (!res.success) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Requisition" actions={back} />
-        <EmptyState tone="warning" title="Not available" description={res.error} />
+        <PageHeader title="Hiring request" actions={back} />
+        <EmptyState tone="warning" title="This hiring request isn't available" description={res.error} />
       </div>
     );
   }
@@ -33,13 +33,13 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
     <div className="space-y-6">
       <PageHeader
         title={r.title}
-        eyebrow={`Requisition · ${r.company}`}
+        eyebrow={`Hiring request · ${r.company}`}
         description={`${r.bandLabel}${r.urgency === "URGENT" ? " · urgent" : ""}${r.complexity === "COMPLEX" ? " · complex" : ""} · ${r.positions} position${r.positions === 1 ? "" : "s"}${r.department ? ` · ${r.department}` : ""} · owner ${r.ownerName}`}
         actions={<div className="flex flex-wrap gap-2">{back}{r.links.opening && <Button asChild variant="ghost" size="sm"><Link href={`/recruitment/jobs/${r.jobOpeningId}`}>ATS opening</Link></Button>}</div>}
       />
       {r.openingMadeForRequest && !r.publishedAt && (
         <p className="rounded-xl border bg-card px-4 py-3 text-body">
-          Raised as a hiring request without a job opening. An ATS opening was made for it, on hold and not on the careers page. After approval, HR writes the job description there and marks the requisition published, which puts the opening live.
+          Raised as a hiring request without a job opening. An ATS opening was made for it, on hold and not on the careers page. After approval, HR writes the job description there and marks the request published, which puts the opening live.
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
@@ -51,7 +51,7 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
         <Card>
           <CardHeader><CardTitle className="text-copy">Deadlines (calendar days)</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-body">
-            {!r.deadlines.length && <p className="text-muted-foreground">Deadlines start when management approves the requisition.</p>}
+            {!r.deadlines.length && <p className="text-muted-foreground">Deadlines start when management approves the request.</p>}
             {r.deadlines.map((d) => (
               <div key={d.kind} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
                 <div>
@@ -64,7 +64,7 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 pt-2 text-detail">
               <dt className="text-muted-foreground">Raised</dt><dd>{fmtIst(r.raisedAt)} by {r.raisedBy}</dd>
               <dt className="text-muted-foreground">Decided</dt><dd>{r.approvedAt ? `${fmtIst(r.approvedAt)} by ${r.decidedBy}` : r.decidedBy ? `by ${r.decidedBy}` : "—"}</dd>
-              <dt className="text-muted-foreground">Clock started</dt><dd>{fmtIst(r.clockStartAt)}{r.signingDate ? ` (signing ${fmtIst(r.signingDate)})` : ""}</dd>
+              <dt className="text-muted-foreground">Deadlines started</dt><dd>{fmtIst(r.clockStartAt)}{r.signingDate ? ` (signing ${fmtIst(r.signingDate)})` : ""}</dd>
               <dt className="text-muted-foreground">Policy</dt><dd>{r.policyKey ?? "—"}{r.optionalStages.length ? ` · optional: ${r.optionalStages.join(", ")}` : ""}</dd>
               <dt className="text-muted-foreground">Time on hold</dt><dd>{r.heldMinutes ? `${Math.round(r.heldMinutes / 60)} h` : "—"}{r.holdReason ? ` · ${r.holdReason}` : ""}</dd>
               <dt className="text-muted-foreground">Band top</dt><dd>{money(r.ctcBandMax)}</dd>
@@ -77,10 +77,10 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="text-copy">Management clocks · time lost {r.mgmtLostLabel}</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-copy">Waiting on management · time lost {r.mgmtLostLabel}</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-body">
             <p className="text-detail text-muted-foreground">Calendar hours. Time past these is management&apos;s, not HR&apos;s, and is taken out of HR&apos;s figures.</p>
-            {!r.clocks.length && <p className="text-muted-foreground">No clocks yet.</p>}
+            {!r.clocks.length && <p className="text-muted-foreground">Nothing has waited on management yet.</p>}
             {r.clocks.map((c) => (
               <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
                 <div>
@@ -95,7 +95,7 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
       </div>
 
       <Card>
-        <CardHeader><CardTitle className="text-copy">Pipeline</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="text-copy">Candidates by stage</CardTitle></CardHeader>
         <CardContent>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {r.pipeline.map((st) => (
@@ -132,9 +132,9 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="text-copy">Fair hiring: conflicts, evaluators, approvals</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-copy">Fair hiring: relationships, evaluators, approvals</CardTitle></CardHeader>
           <CardContent className="space-y-3 text-body">
-            {!r.conflicts.length && !r.approvals.length && <p className="text-muted-foreground">No conflicts declared or found, and no approvals yet.</p>}
+            {!r.conflicts.length && !r.approvals.length && <p className="text-muted-foreground">No relationships declared or found, and no approvals yet.</p>}
             {r.conflicts.map((c) => (
               <div key={c.id} className="flex flex-wrap items-center gap-2">
                 <StatusPill label={c.source === "HARD_MATCH" ? "Possible link" : c.source === "REFERRAL" ? "Referral" : "Declared"} hue={c.status === "DISMISSED" ? "slate" : "rose"} size="xs" />

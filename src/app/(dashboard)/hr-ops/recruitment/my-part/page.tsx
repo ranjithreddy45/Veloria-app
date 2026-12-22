@@ -8,7 +8,7 @@ import { getMyRecruitmentPart } from "@/actions/hr-ops-recruitment.actions";
 import { MyPart } from "../_components/my-part";
 import { HiringWaitingNote } from "../_components/waiting";
 
-export const metadata: Metadata = { title: "My part in hiring" };
+export const metadata: Metadata = { title: "My hiring tasks" };
 
 // Spec 6.3 (M1): approvers, interviewers and independent evaluators — department
 // heads and managers included — declare, write their blind scorecard and decide
@@ -21,9 +21,9 @@ export default async function MyHiringPartPage() {
   );
   return (
     <div className="space-y-6">
-      <PageHeader title="My part in hiring" eyebrow="My HR" description="Approvals, interview scorecards and evaluations waiting on you. Declare any relationship with the candidate first — it takes one click when there is none." actions={requests || undefined} />
+      <PageHeader title="My hiring tasks" eyebrow="My HR" description="Approvals, interview scorecards and evaluations waiting on you. Declare any relationship with the candidate first — it takes one click when there is none." actions={requests || undefined} />
       {!res.success ? (
-        <EmptyState tone="warning" title="Not available" description={res.error} />
+        <EmptyState tone="warning" title="Couldn't open your hiring tasks" description={res.error} />
       ) : (
         <>
           <HiringWaitingNote waiting={res.data.waiting} here="my-part" />

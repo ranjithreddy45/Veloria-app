@@ -39,7 +39,7 @@ export function ReviewPanel({ d }: { d: ReviewDetail }) {
     <Card>
       <CardHeader>
         <CardTitle className="text-copy">Day-{d.milestoneDay} review · {d.employeeName}</CardTitle>
-        <CardDescription>Due {fmtIst(d.dueAt)}{d.submittedAt ? ` · submitted ${fmtIst(d.submittedAt)}${d.submittedBy ? ` by ${d.submittedBy}` : ""}` : ""}</CardDescription>
+        <CardDescription>Due {fmtIst(d.dueAt)}{d.submittedAt ? ` · sent ${fmtIst(d.submittedAt)}${d.submittedBy ? ` by ${d.submittedBy}` : ""}` : ""}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -83,10 +83,10 @@ export function ReviewPanel({ d }: { d: ReviewDetail }) {
               const r = await submitHireReview({ id: d.id, answers: clean });
               setBusy(false);
               if (!r.success) { toast.error(r.error); return; }
-              toast.success("Review submitted.");
+              toast.success("Review sent. Thank you!");
               router.refresh();
-            }}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Lock className="size-4" />} Submit and lock</Button>
-            <span className="text-detail text-muted-foreground">Once submitted it can&apos;t be edited — only corrected with a note.</span>
+            }}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Lock className="size-4" />} Send review</Button>
+            <span className="text-detail text-muted-foreground">Once sent it can&apos;t be edited, only corrected with a note.</span>
           </div>
         )}
 
