@@ -21,9 +21,11 @@ import { formatWhatsAppFailure } from "@/lib/whatsapp/failure-reason";
 import { customerLogins, whatsappAllowedByPreferences } from "@/lib/customer-notify";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { outboundLive } from "@/lib/hr-ops/server/engine-runner";
-import { reminderSendRefusal, reminderTemplateParams, reminderText } from "@/lib/finance-ops/chase";
+import { inCustomerWindow, reminderSendRefusal, reminderTemplateParams, reminderText } from "@/lib/finance-ops/chase";
 
 export const REMINDER_TEMPLATE_KEY = "finops.reminderTemplate";
+/** When sending was last switched on, and with which template ({ at, template }). Cleared while off. */
+export const REMINDER_LIVE_SINCE_KEY = "finops.reminderLiveSince";
 /** Template language sent with every reminder (English). */
 export const REMINDER_LANGUAGE = "en";
 /** The Settings → Notifications key the customer can switch off. */
@@ -41,6 +43,25 @@ export async function remindersLiveTemplate(): Promise<string | null> {
   return reminderTemplateName();
 }
 
+/**
+ * The moment sending went on (with this template), or null while it is off.
+ * Recorded the first time a run sees sending on, and cleared when it sees it
+ * off, so switching it on again starts afresh. Only events reaching a stage
+ * after this moment are sent: switching on never releases a backlog.
+ */
+export async function reminderLiveSince(now: Date, template: string | null): Promise<Date | null> {
+  if (!template) {
+    await prisma.hrOpsSetting.deleteMany({ where: { key: REMINDER_LIVE_SINCE_KEY } });
+    return null;
+  }
+  const row = await prisma.hrOpsSetting.findUnique({ where: { key: REMINDER_LIVE_SINCE_KEY }, select: { value: true } });
+  const v = row?.value as { at?: unknown; template?: unknown } | null | undefined;
+  if (v && v.template === template && typeof v.at === "string" && !Number.isNaN(Date.parse(v.at))) return new Date(v.at);
+  const value = { at: now.toISOString(), template };
+  await prisma.hrOpsSetting.upsert({ where: { key: REMINDER_LIVE_SINCE_KEY }, create: { key: REMINDER_LIVE_SINCE_KEY, value }, update: { value } });
+  return now;
+}
+
 export interface SendResult {
   sent: number;
   failed: number;
@@ -54,6 +75,8 @@ export interface SendResult {
  */
 export async function sendQueuedReminders(now: Date, liveTemplate: string | null): Promise<SendResult> {
   const out: SendResult = { sent: 0, failed: 0, skipped: 0 };
+  // Never at night: outside 10:00–19:00 IST queued reminders wait (still at most a day old).
+  if (!inCustomerWindow(now)) return out;
   const queued = await prisma.finCustomerReminder.findMany({ where: { status: "QUEUED" }, orderBy: { createdAt: "asc" }, take: 100 });
   for (const r of queued) {
     // Claim it. Only one worker gets count 1.

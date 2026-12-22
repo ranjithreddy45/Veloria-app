@@ -51,7 +51,12 @@ function findCol(headers: string[], patterns: RegExp[]): number {
   return -1;
 }
 
-function parseDate(s: string): Date | null {
+/**
+ * `strict` (finance_ops switch on only): a day that does not exist (31/02,
+ * 2027-02-30) is refused instead of rolled into the next month. Without it
+ * the parse is exactly as before.
+ */
+function parseDate(s: string, strict = false): Date | null {
   if (!s) return null;
   const t = s.trim();
   // dd/mm/yyyy or dd-mm-yyyy (common in Indian bank exports)
@@ -60,11 +65,16 @@ function parseDate(s: string): Date | null {
     let [, d, mo, y] = m;
     const yy = y.length === 2 ? `20${y}` : y;
     const date = new Date(Date.UTC(+yy, +mo - 1, +d));
-    return isNaN(date.getTime()) ? null : date;
+    if (isNaN(date.getTime())) return null;
+    if (strict && (date.getUTCDate() !== +d || date.getUTCMonth() !== +mo - 1)) return null;
+    return date;
   }
   // ISO yyyy-mm-dd
   const iso = new Date(t.length <= 10 ? t + "T00:00:00.000Z" : t);
-  return isNaN(iso.getTime()) ? null : iso;
+  if (isNaN(iso.getTime())) return null;
+  const ymd = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (strict && ymd && t.length <= 10 && iso.toISOString().slice(0, 10) !== `${ymd[1]}-${ymd[2]}-${ymd[3]}`) return null;
+  return iso;
 }
 
 /**
@@ -73,7 +83,7 @@ function parseDate(s: string): Date | null {
  * (deposit) / amount (signed) / reference (chq/utr). Lines that don't parse to
  * a date + a non-zero amount are skipped.
  */
-export function parseBankCsv(text: string): { rows: BankRow[]; skipped: number } {
+export function parseBankCsv(text: string, opts: { strictDates?: boolean } = {}): { rows: BankRow[]; skipped: number } {
   const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
   if (lines.length < 2) return { rows: [], skipped: 0 };
   const headers = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
@@ -90,7 +100,7 @@ export function parseBankCsv(text: string): { rows: BankRow[]; skipped: number }
   let skipped = 0;
   for (let i = 1; i < lines.length; i++) {
     const cols = splitCsvLine(lines[i]);
-    const date = parseDate(cols[cDate] ?? "");
+    const date = parseDate(cols[cDate] ?? "", opts.strictDates);
     const description = (cDesc >= 0 ? cols[cDesc] : "") || "(no description)";
     let debit = 0, credit = 0;
     if (cDebit >= 0 || cCredit >= 0) {

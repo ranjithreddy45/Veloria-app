@@ -8,6 +8,7 @@
 // module flag: this is where the flag is switched on.
 // ============================================================
 
+import { istDayKey } from "@/lib/hr-ops/calendar";
 import { ensureFinanceOpsGuards } from "@/lib/finance-ops/db-guards";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -20,6 +21,10 @@ import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
 import { seedChecklistDefaults } from "@/lib/hr-ops/server/checklist-seed";
 import { GUARD_PILOT_KEY, guardPilotIds } from "@/lib/hr/server/attendance-guard";
 import { HR_OPS_FLAGS, HR_OPS_FLAG_LABEL, getHrOpsContext, writeHrOpsAudit, type HrOpsContext, type HrOpsFlagKey } from "@/lib/hr-ops/server/context";
+
+/** Same keys as lib/finance-ops/server/receivables.ts (SINCE_KEY) and reminders.ts (REMINDER_LIVE_SINCE_KEY). */
+const FIN_CHASE_SINCE_KEY = "finops.chaseSince";
+const FIN_REMINDER_LIVE_SINCE_KEY = "finops.reminderLiveSince";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 const ok = <T,>(data: T): Result<T> => ({ success: true, data });
@@ -128,6 +133,12 @@ export async function setHrOpsFlag(key: string, enabled: boolean): Promise<Resul
       data: { status: "PENDING", approvedById: null, approvedAt: null, approvedAmount: null, approvalCancelledAt: new Date(), approvalCancelReason: "Finance controls switched on: needs the MD's approval in a payment run" },
     });
     if (reset.count) await writeHrOpsAudit({ entityType: "HrOpsFlag", entityId: key, action: "APPROVALS_RESET", newValue: reset.count, actorId: a.data.userId });
+    // Chasing starts afresh from today: receipts, bank lines and closes from
+    // while the switch was off are not chased (else weeks off would flood the
+    // MD). Customer reminders likewise restart: none from before goes out.
+    const today = istDayKey(new Date());
+    await prisma.hrOpsSetting.upsert({ where: { key: FIN_CHASE_SINCE_KEY }, create: { key: FIN_CHASE_SINCE_KEY, value: today, updatedById: a.data.userId }, update: { value: today, updatedById: a.data.userId } });
+    await prisma.hrOpsSetting.deleteMany({ where: { key: FIN_REMINDER_LIVE_SINCE_KEY } });
   }
   await prisma.hrOpsFlag.upsert({ where: { key }, create: { key, enabled, updatedById: a.data.userId }, update: { enabled, updatedById: a.data.userId } });
   await writeHrOpsAudit({ entityType: "HrOpsFlag", entityId: key, action: "FLAG_SET", field: "enabled", oldValue: before?.enabled ?? false, newValue: enabled, actorId: a.data.userId });

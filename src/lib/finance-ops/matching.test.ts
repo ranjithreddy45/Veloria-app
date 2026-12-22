@@ -10,10 +10,19 @@ describe("matchReceipts (spec §7: reference first, then amount and date; uncert
     expect(out.auto).toEqual([{ paymentId: "p1", bankTxnId: "b1", how: "REFERENCE" }]);
     expect(out.suggestions).toEqual([]);
   });
-  it("a reference with a different amount is only suggested", () => {
+  it("a reference with a different amount is neither matched nor offered (a match needs the same amount)", () => {
     const out = matchReceipts([r("p1", 25000, "2027-03-10", ["UTR412345678901"])], [l("b1", 24000, "2027-03-10", "x", "UTR412345678901")]);
     expect(out.auto).toEqual([]);
-    expect(out.suggestions[0]).toMatchObject({ paymentId: "p1", bankTxnId: "b1" });
+    expect(out.suggestions).toEqual([]);
+  });
+  it("weekend money: a line up to 3 days before or 4 days after the receipt is suggested, never matched", () => {
+    // credited Saturday, receipt written Monday
+    const sat = matchReceipts([r("p1", 15000, "2027-03-15")], [l("b1", 15000, "2027-03-13")]);
+    expect(sat.auto).toEqual([]);
+    expect(sat.suggestions[0]).toMatchObject({ paymentId: "p1", bankTxnId: "b1" });
+    // Friday transfer credited Tuesday after a Monday holiday
+    expect(matchReceipts([r("p1", 15000, "2027-03-12")], [l("b1", 15000, "2027-03-16")]).suggestions).toHaveLength(1);
+    expect(matchReceipts([r("p1", 15000, "2027-03-15")], [l("b1", 15000, "2027-03-11")]).suggestions).toEqual([]);
   });
   it("one line, same amount, same or next day: matched", () => {
     const out = matchReceipts([r("p1", 15000, "2027-03-10")], [l("b1", 15000, "2027-03-11"), l("b2", 9000, "2027-03-10")]);

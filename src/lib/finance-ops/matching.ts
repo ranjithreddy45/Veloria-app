@@ -50,9 +50,14 @@ export function refsIn(text: string | null | undefined): string[] {
   return [...new Set((text.match(/[A-Za-z0-9]{6,}/g) ?? []).filter((t) => (t.match(/\d/g) ?? []).length >= 4).map(norm))];
 }
 
-/** Window for amount + date: the bank line may be a day before to 3 days after the receipt. */
-const EARLY = -1;
-const LATE = 3;
+/**
+ * Window for amount + date: the bank line may be up to 3 days before the
+ * receipt (money in on a Saturday, receipt written on Monday) and 4 days after
+ * (a Friday transfer credited on Tuesday after a Monday holiday). Anything
+ * more than a day apart is only ever a suggestion.
+ */
+const EARLY = -3;
+const LATE = 4;
 
 export function matchReceipts(receipts: ReceiptFact[], lines: BankLineFact[]): MatchOutcome {
   const out: MatchOutcome = { auto: [], suggestions: [] };
@@ -67,8 +72,10 @@ export function matchReceipts(receipts: ReceiptFact[], lines: BankLineFact[]): M
     const hits = [...freeLines.values()].filter((l) => refs.some((ref) => hay.get(l.id)!.includes(ref)));
     if (hits.length !== 1) continue;
     const l = hits[0];
-    if (paise(l.credit) === paise(r.amount)) out.auto.push({ paymentId: r.id, bankTxnId: l.id, how: "REFERENCE" });
-    else out.suggestions.push({ paymentId: r.id, bankTxnId: l.id, why: "Same reference number, different amount" });
+    // Same reference but a different amount is not offered as a match: a match
+    // needs the same amount (confirmMatch refuses otherwise), so Finance asks instead.
+    if (paise(l.credit) !== paise(r.amount)) continue;
+    out.auto.push({ paymentId: r.id, bankTxnId: l.id, how: "REFERENCE" });
     freeLines.delete(l.id);
     todo.delete(r.id);
   }

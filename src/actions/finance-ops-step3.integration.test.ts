@@ -448,7 +448,7 @@ describe("finance-ops: customer reminders over WhatsApp (owner decision, 22 Dec)
     async () => {
       const E = nextWeekday(shiftDayKey(today, 160), 6);
       const inv = await eventInvoice(E, 100000, ids.phoneContact);
-      const now = new Date();
+      const now = ist(today, "12:00"); // sending happens only 10:00–19:00 IST
       await prisma.finCustomerReminder.create({ data: { invoiceId: inv.id, stage: 15, eventDay: E, amount: 80000, dueDay: shiftDayKey(E, -15), link: `https://app.example.test/pay/${inv.id}`, text: "x", status: "QUEUED", template: TEMPLATE, createdAt: now } });
       await Promise.all([1, 2, 3, 4].map(() => sendQueuedReminders(now, TEMPLATE)));
       expect(sendsFor(inv.id)).toHaveLength(1);
@@ -460,7 +460,7 @@ describe("finance-ops: customer reminders over WhatsApp (owner decision, 22 Dec)
   it(
     "re-checks just before sending: paid, cancelled, opted out, too old, or sending switched off are skipped",
     async () => {
-      const now = new Date();
+      const now = ist(today, "12:00"); // sending happens only 10:00–19:00 IST
       const queue = async (inv: { id: string }, createdAt = now) =>
         prisma.finCustomerReminder.create({ data: { invoiceId: inv.id, stage: 7, eventDay: today, amount: 50000, link: `https://app.example.test/pay/${inv.id}`, text: "x", status: "QUEUED", template: TEMPLATE, createdAt } });
       const paid = await eventInvoice(shiftDayKey(today, 170), 100000, ids.phoneContact);
