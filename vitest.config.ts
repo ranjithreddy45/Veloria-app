@@ -7,6 +7,10 @@ export default defineConfig({
     // *.test.ts so vitest doesn't try to load Next/React server files.
     include: ["src/**/*.test.ts"],
     environment: "node",
+    // next-auth imports "next/server" without the extension Node's own loader
+    // needs, so any test that loads it fails before a single test runs. Going
+    // through Vite instead resolves it the way the Next build does.
+    server: { deps: { inline: ["next-auth"] } },
   },
   resolve: {
     alias: {
