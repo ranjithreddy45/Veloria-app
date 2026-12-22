@@ -14,43 +14,112 @@ import { raiseRequisition, type RaiseOptions } from "@/actions/hr-ops-recruitmen
 import { BAND_LABEL, BANDS, type Band } from "@/lib/hr-ops/recruitment";
 
 const NONE = "__none__";
+type Mode = "request" | "opening";
 
+// Two ways in: a hiring request (role, department, company, headcount — the
+// server makes the ATS opening, on hold until HR publishes it), or an ATS
+// opening that already exists. Department Heads see only their own department.
 export function RaiseRequisitionButton({ options }: { options: RaiseOptions }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const [f, setF] = React.useState({ jobOpeningId: "", band: "B" as Band, urgency: "NORMAL", complexity: "STANDARD", ownerUserId: "", reason: "", ctcBandMax: "", signingDate: "", benchRoleId: NONE });
+  const [mode, setMode] = React.useState<Mode>("request");
+  const [f, setF] = React.useState({
+    jobOpeningId: "", role: "",
+    departmentId: options.departments.length === 1 ? options.departments[0].id : "",
+    legalEntityId: options.companies.length === 1 ? options.companies[0].id : "",
+    positions: "1", city: "",
+    band: "B" as Band, urgency: "NORMAL", complexity: "STANDARD", ownerUserId: "", reason: "", ctcBandMax: "", signingDate: "", benchRoleId: NONE,
+  });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((p) => ({ ...p, [k]: v }));
+  const company = mode === "opening" ? options.openings.find((o) => o.id === f.jobOpeningId)?.legalEntityId ?? null : f.legalEntityId || null;
+  // Owners who hold a recruiting role for the chosen company (the server checks the same).
+  const owners = options.owners.filter((o) => !company || o.companyIds === null || o.companyIds.includes(company));
+  const ready = !!f.ownerUserId && (mode === "opening" ? !!f.jobOpeningId : !!f.role.trim() && !!f.departmentId && !!f.legalEntityId);
 
   async function submit() {
     setBusy(true);
-    const r = await raiseRequisition({
-      jobOpeningId: f.jobOpeningId, band: f.band, urgency: f.urgency as "NORMAL" | "URGENT", complexity: f.complexity as "STANDARD" | "COMPLEX",
+    const common = {
+      band: f.band, urgency: f.urgency as "NORMAL" | "URGENT", complexity: f.complexity as "STANDARD" | "COMPLEX",
       ownerUserId: f.ownerUserId, reason: f.reason, ctcBandMax: f.ctcBandMax ? Number(f.ctcBandMax) : null,
       signingDate: f.signingDate ? new Date(`${f.signingDate}T00:00:00+05:30`).toISOString() : null, benchRoleId: f.benchRoleId === NONE ? null : f.benchRoleId,
-    });
+    };
+    const r = await raiseRequisition(
+      mode === "opening"
+        ? { ...common, jobOpeningId: f.jobOpeningId, departmentId: f.departmentId || null }
+        : { ...common, jobOpeningId: null, role: f.role, departmentId: f.departmentId, legalEntityId: f.legalEntityId, positions: Number(f.positions), city: f.city || null },
+    );
     setBusy(false);
     if (!r.success) { toast.error(r.error); return; }
-    toast.success("Requisition raised — management has 24 hours to decide.");
+    toast.success("Raised — management has 24 hours to decide. You'll get a notification.");
     setOpen(false);
     router.push(`/hr-ops/recruitment/${r.data.id}`);
   }
 
   return (
     <>
-      <Button size="sm" className="gap-1.5" onClick={() => setOpen(true)}><Plus className="size-4" /> Raise requisition</Button>
+      <Button size="sm" className="gap-1.5" onClick={() => setOpen(true)}><Plus className="size-4" /> Raise hiring request</Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Raise a requisition</DialogTitle>
-            <DialogDescription>One per open position. Management approves it; the hiring deadlines start from the approval (a new venue launch counts from its signing date).</DialogDescription>
+            <DialogTitle>Raise a hiring request</DialogTitle>
+            <DialogDescription>One per position. Management approves it; the hiring deadlines start from the approval (a new venue launch counts from its signing date).</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
+            {options.openings.length > 0 && (
+              <div className="grid gap-1.5">
+                <Label>Job opening</Label>
+                <Select value={mode} onValueChange={(v) => setMode(v as Mode)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="request">No opening yet — HR makes it after approval</SelectItem>
+                    <SelectItem value="opening">Use an opening already in the ATS</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {mode === "opening" ? (
+              <div className="grid gap-1.5">
+                <Label>Position (job opening)</Label>
+                <Select value={f.jobOpeningId} onValueChange={(v) => set("jobOpeningId", v)}>
+                  <SelectTrigger><SelectValue placeholder="Pick the opening" /></SelectTrigger>
+                  <SelectContent>{options.openings.map((o) => <SelectItem key={o.id} value={o.id}>{o.title} · {o.company}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <>
+                <div className="grid gap-1.5">
+                  <Label>Role</Label>
+                  <Input value={f.role} maxLength={120} onChange={(e) => set("role", e.target.value)} placeholder="For example: Banquet captain" />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="grid gap-1.5">
+                    <Label>Company</Label>
+                    <Select value={f.legalEntityId} onValueChange={(v) => set("legalEntityId", v)}>
+                      <SelectTrigger><SelectValue placeholder="Pick the company" /></SelectTrigger>
+                      <SelectContent>{options.companies.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label>People needed</Label>
+                    <Input type="number" min={1} max={options.maxPositions} value={f.positions} onChange={(e) => set("positions", e.target.value.replace(/[^\d]/g, ""))} />
+                  </div>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>City (optional)</Label>
+                  <Input value={f.city} maxLength={100} onChange={(e) => set("city", e.target.value)} placeholder="Where the person will work" />
+                </div>
+              </>
+            )}
             <div className="grid gap-1.5">
-              <Label>Position (job opening)</Label>
-              <Select value={f.jobOpeningId} onValueChange={(v) => set("jobOpeningId", v)}>
-                <SelectTrigger><SelectValue placeholder={options.openings.length ? "Pick the opening" : "No opening without a requisition"} /></SelectTrigger>
-                <SelectContent>{options.openings.map((o) => <SelectItem key={o.id} value={o.id}>{o.title} · {o.company}</SelectItem>)}</SelectContent>
+              <Label>Department{mode === "opening" ? " (optional — taken from the opening if left blank)" : ""}</Label>
+              <Select value={f.departmentId || NONE} onValueChange={(v) => set("departmentId", v === NONE ? "" : v)}>
+                <SelectTrigger><SelectValue placeholder="Pick the department" /></SelectTrigger>
+                <SelectContent>
+                  {mode === "opening" && <SelectItem value={NONE}>From the opening</SelectItem>}
+                  {mode === "request" && !f.departmentId && <SelectItem value={NONE} disabled>Pick the department</SelectItem>}
+                  {options.departments.map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
+                </SelectContent>
               </Select>
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -77,15 +146,15 @@ export function RaiseRequisitionButton({ options }: { options: RaiseOptions }) {
               </div>
             </div>
             <div className="grid gap-1.5">
-              <Label>Owner (accountable for the deadlines)</Label>
+              <Label>Owner (the HR person accountable for the deadlines)</Label>
               <Select value={f.ownerUserId} onValueChange={(v) => set("ownerUserId", v)}>
-                <SelectTrigger><SelectValue placeholder="Pick a recruiter or HR person" /></SelectTrigger>
-                <SelectContent>{options.owners.map((o) => <SelectItem key={o.userId} value={o.userId}>{o.name}</SelectItem>)}</SelectContent>
+                <SelectTrigger><SelectValue placeholder={owners.length ? "Pick a recruiter or HR person" : "Nobody holds a recruiting role for this company yet"} /></SelectTrigger>
+                <SelectContent>{owners.map((o) => <SelectItem key={o.userId} value={o.userId}>{o.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div className="grid gap-1.5">
               <Label>Business reason</Label>
-              <Textarea rows={3} value={f.reason} onChange={(e) => set("reason", e.target.value)} placeholder="Why this hire is needed now" />
+              <Textarea rows={3} value={f.reason} onChange={(e) => set("reason", e.target.value)} placeholder="Why this hire is needed now (at least 10 characters)" />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="grid gap-1.5">
@@ -114,7 +183,7 @@ export function RaiseRequisitionButton({ options }: { options: RaiseOptions }) {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button disabled={busy || !f.jobOpeningId || !f.ownerUserId} onClick={submit}>{busy && <Loader2 className="size-4 animate-spin" />} Raise</Button>
+            <Button disabled={busy || !ready} onClick={submit}>{busy && <Loader2 className="size-4 animate-spin" />} Raise</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

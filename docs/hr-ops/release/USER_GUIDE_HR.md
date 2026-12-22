@@ -26,6 +26,7 @@ This guide is for the HR Head, HR Executives and Recruiters. It covers what you 
 
 **1. Tasks**
 - Acknowledge new tasks quickly. Update them as you work. Attach proof and submit when done.
+- A submitted task is checked by the Verifier. If no Verifier is named for your company yet, management checks it. The task page says who it is waiting for. You cannot check your own task, even if you hold the Verifier or Management role.
 - If a task is late, write the explanation the app asks for. Until you do, your manager is told.
 - Ask for more time **before** the deadline, with a reason.
 

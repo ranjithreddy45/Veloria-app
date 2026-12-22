@@ -27,17 +27,17 @@ import { fmtIst } from "@/lib/hr-ops/labels";
 import { openEvidence, readEvidenceFile } from "@/lib/hr-ops/open-evidence";
 import { statutoryDueDayKey, type FilingKind } from "@/lib/hr-ops/statutory";
 
-type R = { success: true } | { success: false; error: string };
+type R<T = unknown> = { success: true; data?: T } | { success: false; error: string };
 
 function useRun() {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
-  const run = async (fn: () => Promise<R>, done: string) => {
+  const run = async <T,>(fn: () => Promise<R<T>>, done: string | ((data: T | undefined) => string)) => {
     setBusy(true);
     const r = await fn();
     setBusy(false);
     if (!r.success) { toast.error(r.error); return false; }
-    toast.success(done);
+    toast.success(typeof done === "function" ? done(r.data) : done);
     router.refresh();
     return true;
   };
@@ -162,14 +162,16 @@ function Payroll({ p }: { p: RecordsPage }) {
 function Grievances({ p }: { p: RecordsPage }) {
   const { busy, run } = useRun();
   const cos = p.companies.filter((c) => c.canGrievances || c.canPosh);
-  const [g, setG] = React.useState({ legalEntityId: cos[0]?.id ?? "", type: cos[0]?.canGrievances ? "GENERAL" : "POSH", summary: "" });
+  const [g, setG] = React.useState({ legalEntityId: cos[0]?.id ?? "", type: cos[0]?.canGrievances ? "GENERAL" : "POSH", summary: "", aboutEmployeeId: "", raisedByEmployeeId: "" });
   const [notes, setNotes] = React.useState<Record<string, string>>({});
   if (!cos.length) return null;
   const co = cos.find((c) => c.id === g.legalEntityId);
+  // S-1: who it is about decides who handles it (never that person or their reporting line).
+  const staff = p.people.filter((x) => x.legalEntityId === g.legalEntityId);
   const types = [...(co?.canGrievances ? [{ value: "GENERAL", label: "Grievance" }, { value: "DISCIPLINE", label: "Disciplinary action" }] : []), ...(co?.canPosh ? [{ value: "POSH", label: "POSH complaint" }] : [])];
   return (
     <Card id="HrGrievance">
-      <CardHeader><CardTitle className="text-copy">Grievances and disciplinary actions</CardTitle><CardDescription>Closed within 7 working days, with the outcome recorded (KPI 12). POSH complaints are seen only by the Internal Committee and never scored.</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="text-copy">Grievances and disciplinary actions</CardTitle><CardDescription>Closed within 7 working days, with the outcome recorded (KPI 12). POSH complaints are seen only by the Internal Committee and never scored. A grievance is never shown to the person it is about or anyone in their reporting line: one about HR goes to management, one about management to the CEO.</CardDescription></CardHeader>
       <CardContent className="space-y-3">
         {p.grievances.map((x) => (
           <div key={x.id} className="space-y-1 rounded-lg border p-3 text-detail">
@@ -191,10 +193,12 @@ function Grievances({ p }: { p: RecordsPage }) {
         ))}
         {!p.grievances.length && <p className="text-detail text-muted-foreground">None to show.</p>}
         <div className="flex flex-wrap items-end gap-2">
-          <Select label="Company" value={g.legalEntityId} onChange={(v) => setG({ ...g, legalEntityId: v })} options={cos.map((c) => ({ value: c.id, label: c.name }))} />
+          <Select label="Company" value={g.legalEntityId} onChange={(v) => setG({ ...g, legalEntityId: v, aboutEmployeeId: "", raisedByEmployeeId: "" })} options={cos.map((c) => ({ value: c.id, label: c.name }))} />
           <Select label="Type" value={g.type} onChange={(v) => setG({ ...g, type: v })} options={types} />
+          <Select label="About" value={g.aboutEmployeeId} onChange={(v) => setG({ ...g, aboutEmployeeId: v })} options={[{ value: "", label: "About: nobody in particular" }, ...staff.map((x) => ({ value: x.id, label: `About ${x.name}` }))]} />
+          <Select label="Raised by" value={g.raisedByEmployeeId} onChange={(v) => setG({ ...g, raisedByEmployeeId: v })} options={[{ value: "", label: "Raised by: not recorded" }, ...staff.map((x) => ({ value: x.id, label: `Raised by ${x.name}` }))]} />
           <Textarea rows={1} className="min-w-60 flex-1" placeholder="Summary" value={g.summary} onChange={(e) => setG({ ...g, summary: e.target.value })} aria-label="Summary" />
-          <Button size="sm" disabled={busy} onClick={() => run(() => recordGrievance({ ...g, type: g.type as "GENERAL" }), "Recorded.")}>Record</Button>
+          <Button size="sm" disabled={busy} onClick={() => run(() => recordGrievance({ legalEntityId: g.legalEntityId, type: g.type as "GENERAL", summary: g.summary, aboutEmployeeId: g.aboutEmployeeId || undefined, raisedByEmployeeId: g.raisedByEmployeeId || undefined }), (d) => (d?.handledBy ? `Recorded. ${d.handledBy}` : "Recorded."))}>Record</Button>
         </div>
       </CardContent>
     </Card>

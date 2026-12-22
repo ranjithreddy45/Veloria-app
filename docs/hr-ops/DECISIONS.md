@@ -822,3 +822,51 @@ The recruitment-cost guard also requires a reversal to keep the original's `incu
 ### D188. /hr-ops is never a dead end (A5, amends D172)
 - With `dashboards` on, `/hr-ops` opens the HR dashboard only for those who read it (`canSeeHrDashboard`): HR read roles, or managers for their team. Everyone else, such as HR executives and recruiters, lands on `/hr-ops/tasks` as before.
 - "My HR view" (`/hr-ops/me`) is in the employee "My HR" menu, which needs no permission. `/hr-ops` is not `hr:read`-gated: the middleware lets internal users in, and the page checks HR-ops grants. So staff without `hr:read` can now reach their own view.
+
+### D189. Management checks finished tasks until a Verifier is named (go-live, amends D11)
+Production went live with no Verifier grant. Under D11 a submitted task could then never be completed, and nobody was told (JOURNEY_AUDIT issues 1–3). The management guide already promised the fallback.
+- **Rule** (`task-verifier.ts`, `taskVerifiers` / `mayVerifyTask`): a Verifier whose grant covers the task (unscoped, or the task's company, plus department/location if the grant names them) verifies it. While no such Verifier exists, CEO/Management covering the task verify it instead.
+- **Never the assignee**, matched by login or employee record, in either role. An assignee who is the only Verifier doesn't count as one, so management checks. The spec bars only the assignee, so the assigner may verify, as before.
+- **Hand-over is automatic.** Once a Verifier is granted, management no longer verifies (unless they also hold Verifier). Nothing to switch.
+- **One rule everywhere:** the status change (`actor.isVerifier`), the "waiting for verification" message on submit, the approval centre, the task page ("waiting for management…") and the attention panel's approvers all call it. The attention item for an overdue fallback verification says "No Verifier named; management is checking these" and suggests granting the Verifier role.
+- Why not grant the MD Verifier and keep D11? It still needs doing (RUNBOOK 2.1), but a missing grant must not strand work. Nobody can grant themselves a role, so the MD may need someone else to grant it.
+- Not changed here: the tick's reminders (`engine-runner.ts`) still send management "no verifier assigned" once per submission and send no "waiting for your verification" reminders to them.
+
+### D190. A grievance never reaches the person it is about or their reporting line (security S-1, completes D124)
+- **Conflicted** (`lib/hr-ops/grievance-access.ts:grievanceConflict`, on top of `canSeeGrievanceRow`): the viewer is the person it is about (employee record or login); that person is above the viewer in the viewer's reporting line; or the viewer is above that person in theirs. A CEO grant holder for the company is the last level up and is not conflicted by the last rule alone; otherwise a grievance about a member of management, who reports to the CEO, would reach nobody. For POSH there is no CEO exception: the committee has other members.
+- **Next level up** (GENERAL and DISCIPLINE): about anyone holding an HR role in the company (HR Head, HR Executive, Recruiter) → Management or the CEO; about a member of Management → the CEO only, not a management peer; about a CEO → another CEO grant holder; about anyone else → the HR Head, Management or the CEO outside the person's line. A grievance naming nobody has no conflict.
+- **Hidden and refused.** The records page lists only grievances the viewer may handle. `closeGrievance` and `confirmHrRecord` refuse the rest with a message naming who handles it. The message doesn't say which rule applied, so it never confirms that a grievance is about the viewer. Without the permission, the answer stays "not found".
+- **Routed.** `recordGrievance` notifies only those who may handle it (title with the `G-` code and a link, through the HR-ops outbox; email is sandboxed outside production). If nobody may, the CRM admins get an in-app alert (`reportSystemFailure`, code and company only, never the type or text), and the audit row records `handlers: 0`. The records form now has optional "About" and "Raised by" pickers, so the rule has someone to work from. Before this, the form could not name the person.
+- **Database guard (v10).** `hr_grievance_guard` refuses a close by the user of the about-employee, by anyone up that person's line (a CEO grant holder for the company excepted, except for POSH), or by anyone who reports to them. It walks at most 25 levels, as D125 does. The next-level rule lives in the app only. Undo: phase-5.down.sql, last section.
+- **Not changed here** (owned elsewhere, reported): the attention panel (`server/dashboard-data.ts:loadGrievances`, `dashboards.ts:attentionFacts`) still hides only grievances about the viewer. The HR Head's KPI 12 (`server/scorecard-data.ts:grievanceFacts`) still counts grievances about their own reports, which they can no longer close.
+
+### D191. A Department Head raises a hiring request without an ATS opening (go-live, JOURNEY_AUDIT 4, 5; amends D49, D71, D134)
+- **Where.** "Hiring requests" (`/hr-ops/recruitment`) and "My part in hiring" are in the employee "My HR" menu with no menu permission, as "My HR view" is (D188). The pages check HR-ops grants. Someone with no part is told so, and told to ask management for the Department Head role or use My part in hiring. The sidebar never hid HR-ops entries by switch; with `recruitment` off each page says so, as before.
+- **Raising without an opening.** `raiseRequisition` takes either an ATS opening, as before, or a role, a company, a department (a `Department` id from a list, never free text), a headcount (1–50) and an optional city. Owner, band, urgency, complexity, business reason and the launch rules are unchanged (`raiseGap`). A Department Head is offered only their own department, and the server checks the same thing (`canRaiseRequisition`).
+- **Why the server makes the opening.** `RecRequisition.jobOpeningId` is required and the requisition guard forbids changing it ("a requisition's position … never changes"). A requisition with no opening, linked later, would need that column nullable, a guard change, and null-safe code in a dozen readers owned by other modules (dashboards, integrity scan, scorecard facts, reports). Instead, the request makes its ATS opening in the same transaction:
+  - status `ON_HOLD`, so it is not on the careers page;
+  - titled with the role and filed under the department's exact name, with the headcount;
+  - the raiser as hiring manager and the owner as assigned recruiter;
+  - an `OPENING_CREATED` event on the requisition marks it.
+  HR completes it in the ATS. Marking the requisition **Published** puts an on-hold opening live (`IN_PROGRESS`). A declined request cancels the opening made for it. Resuming from hold puts it live only once it has been published. Linking a different, existing opening later is not offered, because the guard forbids it.
+- **Department by id.** A new nullable column, `RecRequisition.departmentId`, stores the department chosen when the requisition was raised. It wins over the opening's text everywhere in recruitment: list and page access, steps, and offer department-head approvers (`offerContext`). Rows raised before this have none, so their opening's text is matched as before. From an existing opening, a picked department must still pass the raiser's check against the opening's own matched department, so a Department Head can't claim another department's opening.
+- **Matching.** The opening's text is matched by id, or by name ignoring case and spacing (`matchDepartment`, shared by `departmentForOpening` and `departmentResolver`). It used to be case-insensitive only.
+- **Decisions reach the raiser.** The raiser now gets an in-app notice when a request is approved or declined (`RecRequisitionRaiser`), as well as the owner.
+- **Schema.** One additive, nullable column on an HR-ops table that is empty in production. No index, no foreign key, no guard change. Undo: `migrations/phase-7-requisitions.down.sql`.
+- **Not changed here** (owned elsewhere): `dashboards.ts` and `server/dashboard-data.ts` still read a requisition's department from its opening's text. For a request this is the department's exact name, so they agree unless HR renames the opening's department in the ATS.
+
+### D192. Links into CRM pages only for those they open for (go-live, JOURNEY_AUDIT 7, 10)
+- `crmAccessFrom(session)` lists which CRM route permissions the viewer holds (`hr:read`, `recruit:read`, `performance:read`). It uses the same override-aware rule as middleware (`claimsAllow` + `routePermission`). `canOpenHref` checks a path against that list. `refLink(ref, crm)` and `attentionActionHref(…, crm)` return null for a CRM page the viewer can't open, so the record shows as plain text. Without `crm` they behave as before, so callers must pass it to get the check.
+- On the requisition page, candidate names and the "ATS opening" button are links only for viewers who can open `/recruitment`. On the recruitment approvals page, candidate names follow the same rule.
+- The "approval decided" notice links to the position's requisition (or the requisition list) instead of the candidate's ATS page.
+
+### D193. One "waiting for you" count in hiring (go-live, JOURNEY_AUDIT 8)
+My Work and the approval centre show the same number (`hiringWaiting`). It is everything waiting for the person, each item counted once:
+- requisitions to decide;
+- approvals they may decide (counted once by id, wherever they are listed);
+- possible conflicts to review;
+- candidates needing an independent evaluator;
+- interviews they owe a scorecard for;
+- evaluator assignments they haven't declared on.
+
+My Work says what the number is made of, and opens My part in hiring, or the approvals page when only decisions wait. Both hiring pages show the full count and link to the other page for its items. `getRecruitmentQueueCount` and `getMyRecruitmentPartCount` both return it.

@@ -59,7 +59,7 @@ describe("db guards", () => {
     expect(sql).not.toMatch(/\bDROP\b|\bDELETE FROM\b/);
   });
   it("phase 6 (version 9 after review R10): report runs and recruitment costs append-only; schedules never deleted", () => {
-    expect(GUARDS_VERSION).toBe(9);
+    expect(GUARDS_VERSION).toBeGreaterThanOrEqual(9);
     const sql = HR_OPS_GUARD_SQL.join("\n");
     for (const t of P6_GUARDED_TABLES) {
       expect(sql).toContain(`ON "${t}" FOR EACH ROW`);
@@ -71,6 +71,19 @@ describe("db guards", () => {
     expect(sql).toMatch(/a cost is reversed once/);
     expect(sql).toMatch(/a reversal has the same date, requisition and kind as the cost it reverses/);
     expect(sql).not.toContain(`"HrSavedView"`);
+    expect(sql).not.toMatch(/\bDROP\b|\bDELETE FROM\b/);
+  });
+  it("S-1 (version 10): a grievance is never closed by the person it is about, anyone up their line (a CEO excepted, not for POSH) or anyone below them", () => {
+    expect(GUARDS_VERSION).toBe(10);
+    const sql = HR_OPS_GUARD_SQL.join("\n");
+    const fn = sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION hr_grievance_guard()"), sql.indexOf("CREATE OR REPLACE FUNCTION hr_report_schedule_guard()"));
+    expect(fn).toMatch(/never closed by the person it is about or anyone above them in their reporting line/);
+    expect(fn).toMatch(/never closed by someone who reports to the person it is about/);
+    expect(fn).toContain(`WHERE e."id" = NEW."aboutEmployeeId"`);
+    expect(fn).toContain(`up."userId" = NEW."closedById"`);
+    expect(fn).toContain(`up.depth = 0 OR NEW."type" = 'POSH'`);
+    expect(fn).toContain(`gr."role" = 'CEO' AND gr."revokedAt" IS NULL`);
+    expect(fn.match(/up\.depth < 25/g)).toHaveLength(2);
     expect(sql).not.toMatch(/\bDROP\b|\bDELETE FROM\b/);
   });
 });

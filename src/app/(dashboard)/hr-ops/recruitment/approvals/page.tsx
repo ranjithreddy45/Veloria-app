@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { getRecruitmentQueue } from "@/actions/hr-ops-recruitment.actions";
 import { RecruitmentQueue } from "../_components/queue";
+import { HiringWaitingNote } from "../_components/waiting";
 
 export const metadata: Metadata = { title: "Recruitment approvals and conflicts" };
 
@@ -18,6 +19,7 @@ export default async function RecruitmentApprovalsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Recruitment approvals and conflicts" eyebrow="HR accountability" description="Decisions waiting on you. Anyone with a declared or possible relationship with a candidate is left out of that candidate's decisions — founders included." actions={back} />
+      {res.success && <HiringWaitingNote waiting={res.data.waiting} here="approvals" />}
       {res.success ? <RecruitmentQueue data={res.data} /> : <EmptyState tone="warning" title="Not available" description={res.error} />}
     </div>
   );

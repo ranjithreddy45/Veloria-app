@@ -23,6 +23,9 @@
 //    statutory notices and payroll corrections append-only; disputes, flags,
 //    reviews, filings, grievances, probation and exit types stamped by the
 //    DB and decided once — never by the person they concern.
+//    S-1 (version 10): a grievance is never closed by the person it is about,
+//    by anyone above them in their reporting line (a CEO of the company
+//    excepted, except for POSH), or by anyone who reports to them.
 //  • Phase 6 (dashboards and reports): report runs and recruitment costs
 //    append-only (a cost is corrected by a reversing row of the opposite
 //    amount); a report schedule is never deleted (switch it off), its report
@@ -40,7 +43,7 @@ import type { PrismaClient } from "@prisma/client";
 
 export const GUARD_PREFIX = "HROPS_GUARD";
 /** Bump when HR_OPS_GUARD_SQL changes, so running processes reinstall once. */
-export const GUARDS_VERSION = 9;
+export const GUARDS_VERSION = 10;
 const VERSION_KEY = "db.guardsVersion";
 const LOCK_KEY = 726_100_001; // pg advisory lock id for installing the guards
 
@@ -718,6 +721,30 @@ ${confirmationSql("recordedById")}
      END IF;
      IF NEW."closedAt" IS NOT NULL THEN
        IF NEW."closedById" IS NULL OR coalesce(btrim(NEW."outcomeNote"), '') = '' THEN RAISE EXCEPTION '${GUARD_PREFIX}: closing a grievance records who closed it and the outcome'; END IF;
+       -- S-1 (v10): never the person it is about, nor anyone up their reporting line (a CEO grant
+       -- holder for the company is the last level up and may, except for POSH), walking at most 25 levels.
+       IF NEW."aboutEmployeeId" IS NOT NULL AND EXISTS (
+         WITH RECURSIVE up AS (
+           SELECT e."id", e."userId", e."reportingManagerId", 0 AS depth FROM "Employee" e WHERE e."id" = NEW."aboutEmployeeId"
+           UNION ALL
+           SELECT m."id", m."userId", m."reportingManagerId", up.depth + 1 FROM "Employee" m JOIN up ON m."id" = up."reportingManagerId" WHERE up.depth < 25
+         ) SELECT 1 FROM up WHERE up."userId" = NEW."closedById"
+             AND (up.depth = 0 OR NEW."type" = 'POSH' OR NOT EXISTS (
+               SELECT 1 FROM "HrOpsRoleGrant" gr WHERE gr."userId" = NEW."closedById" AND gr."role" = 'CEO' AND gr."revokedAt" IS NULL
+                 AND (gr."legalEntityId" IS NULL OR gr."legalEntityId" = NEW."legalEntityId") AND gr."departmentId" IS NULL AND gr."location" IS NULL))
+       ) THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a grievance is never closed by the person it is about or anyone above them in their reporting line';
+       END IF;
+       -- Nor by anyone who reports to that person (walk up from the closer).
+       IF NEW."aboutEmployeeId" IS NOT NULL AND EXISTS (
+         WITH RECURSIVE up AS (
+           SELECT e."id", e."reportingManagerId", 0 AS depth FROM "Employee" e WHERE e."userId" = NEW."closedById"
+           UNION ALL
+           SELECT m."id", m."reportingManagerId", up.depth + 1 FROM "Employee" m JOIN up ON m."id" = up."reportingManagerId" WHERE up.depth < 25
+         ) SELECT 1 FROM up WHERE up."id" = NEW."aboutEmployeeId"
+       ) THEN
+         RAISE EXCEPTION '${GUARD_PREFIX}: a grievance is never closed by someone who reports to the person it is about';
+       END IF;
        NEW."closedAt" := ${NOW};
      ELSIF NEW."closedById" IS NOT NULL OR NEW."outcomeNote" IS NOT NULL THEN
        RAISE EXCEPTION '${GUARD_PREFIX}: an outcome is recorded by closing the grievance';

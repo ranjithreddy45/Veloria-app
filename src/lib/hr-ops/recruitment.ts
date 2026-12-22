@@ -741,3 +741,116 @@ export function candidateDeclarationGaps(p: { source: string | null; referralNam
 export function benchReady(active: number, target: number): boolean {
   return active >= target;
 }
+
+// ------------------------------------------------------------
+// Hiring requests (go-live fixes): raising a requisition without an ATS opening
+// ------------------------------------------------------------
+export const MAX_REQUEST_POSITIONS = 50;
+
+/**
+ * Cross-field checks for raising a requisition, after the form's own types are
+ * checked. Either an existing ATS opening is picked, or the role, department,
+ * company and headcount are given, and the server makes the opening.
+ * Null = fine; otherwise the first problem, in plain words.
+ */
+export function raiseGap(p: {
+  jobOpeningId: string | null;
+  role: string | null;
+  departmentId: string | null;
+  legalEntityId: string | null;
+  positions: number | null;
+  ownerUserId: string | null;
+  reason: string;
+  band: Band;
+  signingDate: Date | null;
+  benchRoleId: string | null;
+}): string | null {
+  if (!p.jobOpeningId) {
+    const role = (p.role ?? "").trim();
+    if (role.length < 2) return "Name the role (for example \"Banquet captain\").";
+    if (role.length > 120) return "Keep the role name under 120 characters.";
+    if (!p.departmentId) return "Pick the department.";
+    if (!p.legalEntityId) return "Pick the company.";
+    if (p.positions == null || !Number.isInteger(p.positions) || p.positions < 1 || p.positions > MAX_REQUEST_POSITIONS) return `Give the number of people needed (1 to ${MAX_REQUEST_POSITIONS}).`;
+  }
+  if (!p.ownerUserId) return "Pick the owner: the HR person or recruiter accountable for the deadlines.";
+  if (p.reason.trim().length < 10) return "Give the business reason (at least 10 characters).";
+  if (p.signingDate && isNaN(p.signingDate.getTime())) return "Invalid signing date.";
+  if (p.band === "LAUNCH" && !p.signingDate) return "A new venue launch counts from the signing date — enter it.";
+  if (p.band === "LAUNCH" && !p.benchRoleId) return "A new venue launch shortlists from the bench — pick the bench role.";
+  return null;
+}
+
+const normDept = (x: string) => x.trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * The ATS opening's free-text department matched to a Department: by id, or
+ * by name ignoring case and spacing ("  sales   team " = "Sales Team").
+ * Null when the text is empty or matches none.
+ */
+export function matchDepartment(text: string | null | undefined, departments: readonly { id: string; name: string }[]): string | null {
+  const t = (text ?? "").trim();
+  if (!t) return null;
+  const byId = departments.find((d) => d.id === t);
+  if (byId) return byId.id;
+  const n = normDept(t);
+  return departments.find((d) => normDept(d.name) === n)?.id ?? null;
+}
+
+/** A requisition's department: the one chosen when it was raised, else the opening's text matched (rows raised before the choice existed). */
+export function requisitionDepartment(chosen: string | null | undefined, matched: string | null): string | null {
+  return chosen || matched;
+}
+
+/**
+ * "Waiting for you" in hiring — the one count My Work and the approval centre
+ * both show. Each item is counted once, wherever it is decided:
+ *  • requisitions to approve or decline, possible conflicts to review and
+ *    candidates who need an independent evaluator (management, on the
+ *    recruitment approvals page);
+ *  • approvals you may decide (on either page; counted once by id);
+ *  • interviews you owe a scorecard for, and evaluator assignments you
+ *    haven't declared on yet (on My part in hiring).
+ */
+export interface HiringWaiting {
+  requisitions: number;
+  approvals: number;
+  conflicts: number;
+  evaluatorsNeeded: number;
+  interviews: number;
+  evaluations: number;
+  total: number;
+}
+
+export function hiringWaiting(p: {
+  requisitionIds: readonly string[];
+  decidableApprovalIds: readonly string[];
+  reviewableConflictIds: readonly string[];
+  needEvaluatorCandidateIds: readonly string[];
+  owedInterviewIds: readonly string[];
+  undeclaredEvaluationIds: readonly string[];
+}): HiringWaiting {
+  const n = (ids: readonly string[]) => new Set(ids).size;
+  const w = {
+    requisitions: n(p.requisitionIds),
+    approvals: n(p.decidableApprovalIds),
+    conflicts: n(p.reviewableConflictIds),
+    evaluatorsNeeded: n(p.needEvaluatorCandidateIds),
+    interviews: n(p.owedInterviewIds),
+    evaluations: n(p.undeclaredEvaluationIds),
+  };
+  return { ...w, total: w.requisitions + w.approvals + w.conflicts + w.evaluatorsNeeded + w.interviews + w.evaluations };
+}
+
+/** "2 approvals, 1 scorecard" — what a hiring count is made of, in plain words. Empty when nothing waits. */
+export function hiringWaitingParts(w: HiringWaiting): string[] {
+  const part = (k: number, one: string, many: string) => (k ? `${k} ${k === 1 ? one : many}` : null);
+  return [
+    part(w.requisitions, "requisition to decide", "requisitions to decide"),
+    part(w.approvals, "approval", "approvals"),
+    part(w.conflicts, "possible conflict to review", "possible conflicts to review"),
+    part(w.evaluatorsNeeded, "candidate needing an evaluator", "candidates needing an evaluator"),
+    part(w.interviews, "interview scorecard", "interview scorecards"),
+    part(w.evaluations, "evaluation to declare on", "evaluations to declare on"),
+  ].filter((x): x is string => !!x);
+}

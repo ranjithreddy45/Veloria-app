@@ -115,6 +115,8 @@ export function taskAccess(v: Viewer, t: TaskRef): TaskAccess {
   const isAssigner = v.userId === t.assignedById;
   const isManagement = holds(v, MANAGEMENT_ROLES, t);
   // The verifier can never be the assignee (spec 3.2) — the transition rules check it too.
+  // This is the Verifier grant only. The task actions replace it with mayVerifyTask()
+  // (task-verifier.ts, D189), which adds management while no Verifier is named.
   const isVerifier = holds(v, ["VERIFIER"], t) && !isAssignee;
   const managesAssignee = v.managedEmployeeIds.has(t.assigneeEmployeeId);
   const readAll = holds(v, READ_ALL_ROLES, t);

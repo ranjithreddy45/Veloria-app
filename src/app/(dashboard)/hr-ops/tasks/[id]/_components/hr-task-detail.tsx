@@ -41,6 +41,13 @@ import {
 
 type Task = Extract<Awaited<ReturnType<typeof getHrTask>>, { success: true }>["data"];
 
+/** Who a submitted task waits for (D189). */
+const SUBMITTED_WAIT: Record<Task["checkedBy"], string> = {
+  VERIFIER: "Waiting for the verifier.",
+  MANAGEMENT: "Waiting for management to check it. No verifier is named yet.",
+  NOBODY: "Waiting for a verifier. Nobody can check it yet: no verifier or management is named for this company.",
+};
+
 const istLocal = (iso: string) => new Date(new Date(iso).getTime() + 330 * 60_000).toISOString().slice(0, 16);
 
 const openDataUrl = openEvidence;
@@ -135,7 +142,7 @@ export function HrTaskDetail({ task }: { task: Task }) {
               </div>
             ) : (
               <p className="text-detail text-muted-foreground">
-                {task.status === "SUBMITTED" ? "Waiting for the verifier." : task.status === "COMPLETED" || task.status === "CANCELLED" ? "This task is closed." : "Nothing for you to do on this task right now."}
+                {task.status === "SUBMITTED" ? SUBMITTED_WAIT[task.checkedBy] : task.status === "COMPLETED" || task.status === "CANCELLED" ? "This task is closed." : "Nothing for you to do on this task right now."}
               </p>
             )}
             {task.evidenceRequired && task.attachments.length === 0 && task.can.addEvidence && (

@@ -16,8 +16,10 @@
 // ============================================================
 
 import "server-only";
+import { grievanceGate } from "./grievance-access";
 import { prisma } from "@/lib/prisma";
 import { holdsAnywhere, type HrOpsRole, type Viewer } from "../access";
+import { taskVerifiers, type TaskVerifiers } from "../task-verifier";
 import { HR_DEFAULT_CALENDAR, istDayKey, istTime, shiftDayKey, type WorkCalendar } from "../calendar";
 import {
   CONFIDENTIAL_REF_TYPES,
@@ -587,6 +589,13 @@ async function approvalHours(): Promise<number> {
   return Number.isFinite(n) && n > 0 ? n : 24;
 }
 
+/** Who verifies a submitted task, as the attention panel shows it (D189). */
+function verifyApprovers(who: TaskVerifiers): Pick<ApprovalFact, "approverUserIds" | "approverLabel" | "verifierFallback"> {
+  if (who.by === "VERIFIER") return { approverUserIds: who.userIds, approverLabel: "Verifier" };
+  if (who.by === "MANAGEMENT") return { approverUserIds: who.userIds, approverLabel: "Management (no Verifier named)", verifierFallback: true };
+  return { approverUserIds: [] };
+}
+
 async function loadApprovals(c: Shared): Promise<ApprovalFact[]> {
   const hours = await approvalHours();
   const plus = (d: Date) => new Date(d.getTime() + hours * 3_600_000);
@@ -625,7 +634,8 @@ async function loadApprovals(c: Shared): Promise<ApprovalFact[]> {
       ref: { type: "HrTask", id: t.id, label: `${t.code} ${t.title}` },
       kind: "VERIFICATION",
       title: `Verify: ${t.code} ${t.title}`,
-      approverUserIds: holders(["VERIFIER"], t, [t.assignee.userId]),
+      // D189: the Verifier, else management covering the task — the same rule the action and the approval centre use.
+      ...verifyApprovers(taskVerifiers(grants, { ...t, assigneeUserId: t.assignee.userId })),
       requestedAt: since,
       dueAt: plus(since),
       subject: { type: "HrTask", id: t.id, label: t.code },
@@ -718,9 +728,11 @@ async function loadGrievances(c: Shared): Promise<GrievanceFact[]> {
     where: { type: { in: [...types] }, ...(c.s.all ? {} : { legalEntityId: { in: c.s.companies } }), OR: [{ closedAt: null }, { raisedAt: { gte: c.from } }, { closedAt: { gte: c.from } }] },
     select: { id: true, legalEntityId: true, type: true, aboutEmployeeId: true, raisedAt: true, dueAt: true, closedAt: true, recordedById: true },
   });
-  // Never to the person it is about (spec 2.1): dropped here as well as in the pure layer.
+  // Never to the person it is about, nor to anyone in their reporting line (spec 2.1, D124, D190):
+  // the same gate as the records page.
+  const gate = await grievanceGate(c.viewer, rows);
   return rows
-    .filter((g) => !c.viewer.employeeId || g.aboutEmployeeId !== c.viewer.employeeId)
+    .filter((g) => gate.canHandle(g))
     .map((g): GrievanceFact => ({
       ref: { type: "HrGrievance", id: g.id, label: grievanceCode(g.id) },
       code: grievanceCode(g.id),

@@ -41,10 +41,12 @@ import {
   isExitStage,
   isMeaningful,
   legacyStageFor,
+  matchDepartment,
   milestonesFromHistory,
   normaliseEmail,
   normalisePhone,
   offerFrameGap,
+  requisitionDepartment,
   resolveApprovers,
   stageRank,
   type AnyStage,
@@ -521,19 +523,19 @@ export async function offerContext(offerId: string) {
   const o = await prisma.recOffer.findUnique({ where: { id: offerId }, select: { id: true, candidateId: true, jobOpeningId: true, ctc: true, status: true, selectionReason: true, createdById: true } });
   if (!o) return null;
   const opening = o.jobOpeningId ? await prisma.recJobOpening.findUnique({ where: { id: o.jobOpeningId }, select: { entityId: true, department: true } }) : null;
-  const req = o.jobOpeningId ? await prisma.recRequisition.findUnique({ where: { jobOpeningId: o.jobOpeningId }, select: { id: true, legalEntityId: true, ctcBandMax: true, status: true } }) : null;
+  const req = o.jobOpeningId ? await prisma.recRequisition.findUnique({ where: { jobOpeningId: o.jobOpeningId }, select: { id: true, legalEntityId: true, ctcBandMax: true, status: true, departmentId: true } }) : null;
   const legalEntityId = req?.legalEntityId ?? (opening ? await legalEntityForCode(opening.entityId) : null);
   // Oldest first, so the latest decision per kind wins when read into a map (L3).
   const approvals = await prisma.recApproval.findMany({ where: { offerId }, orderBy: { requestedAt: "asc" }, select: { id: true, kind: true, status: true, requestedById: true } });
-  return { offer: o, requisition: req, legalEntityId, departmentId: await departmentForOpening(opening?.department ?? null), approvals };
+  // The requisition's chosen department wins over the opening's text.
+  const departmentId = req?.departmentId ? req.departmentId : await departmentForOpening(opening?.department ?? null);
+  return { offer: o, requisition: req, legalEntityId, departmentId, approvals };
 }
 
-/** The ATS opening's department is free text: match a Department by id or by name (case and spacing ignored). Null when it matches none (M2). */
+/** The ATS opening's department is free text: match an active Department by id or by name, ignoring case and spacing. Null when it matches none (M2). */
 export async function departmentForOpening(text: string | null): Promise<string | null> {
-  const t = (text ?? "").trim();
-  if (!t) return null;
-  const d = await prisma.department.findFirst({ where: { OR: [{ id: t }, { name: { equals: t, mode: "insensitive" } }], isActive: true }, select: { id: true } });
-  return d?.id ?? null;
+  if (!(text ?? "").trim()) return null;
+  return matchDepartment(text, await prisma.department.findMany({ where: { isActive: true }, select: { id: true, name: true } }));
 }
 
 /**
@@ -542,14 +544,12 @@ export async function departmentForOpening(text: string | null): Promise<string 
  */
 export async function departmentResolver(): Promise<(text: string | null | undefined) => string | null> {
   const deps = await prisma.department.findMany({ where: { isActive: true }, select: { id: true, name: true } });
-  const norm = (x: string) => x.trim().toLowerCase().replace(/\s+/g, " ");
-  const byId = new Set(deps.map((d) => d.id));
-  const byName = new Map(deps.map((d) => [norm(d.name), d.id]));
-  return (text) => {
-    const t = (text ?? "").trim();
-    if (!t) return null;
-    return byId.has(t) ? t : byName.get(norm(t)) ?? null;
-  };
+  return (text) => matchDepartment(text, deps);
+}
+
+/** A requisition's department: the one chosen when it was raised, else its opening's text matched. */
+export async function departmentOfRequisition(r: { departmentId: string | null; jobOpening: { department: string | null } }): Promise<string | null> {
+  return requisitionDepartment(r.departmentId, r.departmentId ? null : await departmentForOpening(r.jobOpening.department));
 }
 
 /** Spec 6.2/6.3: the hiring process this offer sits in — see `offerFrameGap` (S2). Null = fine. */

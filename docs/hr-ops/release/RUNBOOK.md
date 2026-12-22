@@ -58,7 +58,7 @@ Status: draft for Phase 7, written 21 Dec 2026 against branch `hr-ops/phase-5-sc
 
 ### 1.4 Database guards (install themselves)
 - `src/lib/hr-ops/db-guards.ts` holds the Postgres triggers (append-only history, times stamped by the database, decided-once rules, no delete or truncate).
-- `GUARDS_VERSION` is 9 for Phase 6 after its review fixes (Phase 1 = 2, Phase 2 = 3, Phase 3 = 4, Phase 4 = 5, Phase 5 first build = 6, Phase 5 after its review fixes = 7, Phase 6 first build = 8). The installed version is stored in `HrOpsSetting` key `db.guardsVersion`.
+- `GUARDS_VERSION` is 10 after the S-1 grievance close guard (Phase 1 = 2, Phase 2 = 3, Phase 3 = 4, Phase 4 = 5, Phase 5 first build = 6, Phase 5 after its review fixes = 7, Phase 6 first build = 8, Phase 6 after its review fixes = 9). The installed version is stored in `HrOpsSetting` key `db.guardsVersion`.
 - Ways they get installed:
   - `prisma/bootstrap.ts` always reinstalls them;
   - `ensureHrOpsGuards()` installs them once per server process, before HR-ops work, when the stored version is older. It holds Postgres advisory lock `726100001`, so the 4 pm2 workers can't collide, and has a 30-second timeout.
@@ -87,6 +87,9 @@ Switches are rows in `HrOpsFlag`; a missing row means off. They are changed on `
 ### 2.1 Before the first switch (after the owner deploys)
 1. **First grant.** A CRM Super Admin may administer HR-ops only while nobody holds an unscoped CEO/Management grant (D29). They grant the owner's CEO grant, and then administer nothing more. Grants are made on `/hr-ops/settings` → Roles; nobody can grant themselves a role after the first.
 2. **Other grants.** Management grants the rest: Management, HR Head, HR Executive, Recruiter, Department Head (with its department), Verifier, Auditor. Owner questions 7 and 26. POSH Committee stays empty until the owner names members (question 4).
+   - **Grant the Verifier** (the spec names the MD, company-wide) before or soon after switching on `tasks`. Nobody can grant themselves a role, so another unscoped CEO/Management holder makes this grant.
+   - **Until then** (D189): CEO and Management covering a task's company check its submitted work. They are told on submit, see it in `/hr-ops/approvals`, and verify or send back from the task page. The assignee never checks their own task. The attention list shows an overdue one as "No Verifier named; management is checking these."
+   - **Check:** if a company has neither a Verifier nor CEO/Management covering it, its submitted tasks wait for nobody. The attention list shows them as "nobody can decide it".
 3. **Add defaults** on `/hr-ops/settings`: task categories, the HR calendar (10:00–19:00, Sunday off), the Sales calendar (Tuesday off), and the spec 5.2 checklists (owned by HR Head).
 4. **Calendars.** Put each employee on the right calendar ("Who works on which calendar").
 5. **Auto-verify.** Choose which categories, if any, auto-verify (Task categories).
@@ -122,7 +125,7 @@ Switches are rows in `HrOpsFlag`; a missing row means off. They are changed on `
 | Outbox | `/hr-ops/settings` → "Messages (last 7 days)"; SQL below | No `FAILED`; nothing `QUEUED` more than 15 min past due | Any `FAILED`; a backlog |
 | Admin alerts | `reportSystemFailure` ("HR-ops messages") | None | Any |
 | Guard refusals | `HrOpsAuditEvent` `action = 'GUARD_REFUSED'`; `/hr-ops/integrity` | A few, explained | A burst, or a refusal of a normal action (section 6) |
-| Guard version | `HrOpsSetting` `db.guardsVersion` | Equals `GUARDS_VERSION` of the deployed code (9 with Phase 6) | Lower after a deploy |
+| Guard version | `HrOpsSetting` `db.guardsVersion` | Equals `GUARDS_VERSION` of the deployed code (10 since the S-1 fix) | Lower after a deploy |
 
 Read-only queries (production, with the owner's approval):
 

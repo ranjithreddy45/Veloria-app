@@ -745,6 +745,16 @@ describe("Management Attention Required", () => {
     expect(offer.impact).toBe("HIGH");
   });
 
+  it("pending approvals (D189): a verification management checks for want of a Verifier says so; not yet due, nothing", () => {
+    const fallback: ApprovalFact = { ...APPROVALS[1], approverUserIds: ["u-md"], approverLabel: "Management (no Verifier named)", verifierFallback: true };
+    expect(panel({ approvals: [fallback] }).items).toEqual([]);
+    const late = panel({ approvals: [{ ...fallback, dueAt: ist("2026-12-21T14:00:00") }] }).items[0];
+    expect(late.impact).toBe("MEDIUM");
+    expect(late.recommendation).toMatch(/No Verifier named; management is checking these/);
+    expect(late.recommendation).toMatch(/grant the Verifier role/);
+    expect(late.responsible.label).toBe("Management (no Verifier named)");
+  });
+
   it("grievances: no detail, never to the person it is about, POSH only for the committee", () => {
     const g = (id: string, p: Partial<GrievanceFact> = {}): GrievanceFact => ({ ref: ref("HrGrievance", id), companyId: "coA", code: `GRV-${id}`, type: "GENERAL", restricted: false, aboutEmployeeId: null, handlerUserId: "u-hr", handlerLabel: "HR Head", raisedAt: ist("2026-12-01T10:00:00"), dueAt: ist("2026-12-10T19:00:00"), closedAt: null, ...p });
     const list = [g("1"), g("2", { aboutEmployeeId: "emp-md" }), g("3", { type: "POSH", restricted: true }), g("4", { closedAt: ist("2026-12-11T10:00:00") }), g("5", { dueAt: ist("2026-12-30T19:00:00") })];

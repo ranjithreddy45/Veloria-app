@@ -34,7 +34,12 @@ export default async function HrApprovalsPage() {
       {!res.success ? (
         <EmptyState tone="warning" title="Not available" description={res.error} />
       ) : res.data.items.length === 0 ? (
-        <EmptyState tone="success" icon={<CheckCircle2 className="size-6" />} title="Nothing waiting for you" description="Deadline requests and verifications you can decide will appear here." />
+        // "Nothing waiting" only when nothing is waiting anywhere: not above a count of leave or recruitment items.
+        recruitment === 0 && res.data.elsewhere.leaveApprovals === 0 ? (
+          <EmptyState tone="success" icon={<CheckCircle2 className="size-6" />} title="Nothing waiting for you" description="Deadline requests and verifications you can decide will appear here." />
+        ) : (
+          <p className="text-detail text-muted-foreground">No deadline requests or task verifications are waiting for you.</p>
+        )
       ) : (
         <div className="space-y-2">
           {res.data.items.map((i) => (

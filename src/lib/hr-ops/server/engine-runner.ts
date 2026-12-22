@@ -31,6 +31,7 @@ import {
 } from "../engine";
 import { backoffMinutes, decideDelivery, deliveryKey, deliveryModule, type Channel, type DeliveryModule } from "../outbox";
 import type { HrTaskStatus } from "../task-machine";
+import { taskVerifiers, type HolderGrant } from "../task-verifier";
 import { loadEmployeeCalendars, loadUserCalendars } from "./calendars";
 import { isHrOpsFlagOn } from "./flags";
 
@@ -155,15 +156,18 @@ export async function evaluateAll(now: Date): Promise<{ tasks: number; queued: n
       if (!t.submittedAt) continue;
       const dueAt = new Date(t.submittedAt.getTime() + approvalHours * 3_600_000);
       const verdict = evaluateApproval({ dueAt }, rules, { now, calendar: HR_DEFAULT_CALENDAR });
-      const verifiers = (await usersHolding(["VERIFIER"], t, grants)).filter((u) => u !== assigneeUser);
+      // Same rule as the task page and the approval centre (task-verifier.ts, D189):
+      // a covering Verifier, else CEO/Management, never the assignee.
+      const who = taskVerifiers(grants as HolderGrant[], { legalEntityId: t.legalEntityId, departmentId: t.departmentId, location: t.location, assigneeUserId: assigneeUser });
       const occ = t.submittedAt.toISOString();
-      if (verifiers.length === 0) {
-        // Nobody can verify: tell management once per submission (D11).
-        for (const u of await usersHolding(["MANAGEMENT", "CEO"], t, grants)) {
-          messages.push({ ...base, userId: u, kind: "APPROVAL", ruleKey: "no-verifier", occurrence: occ, priority: "HIGH", title: `${t.code}: no verifier assigned` });
+      if (who.by === "NOBODY") {
+        // Not even management covers it: tell every CEO/Management holder once per submission (D11).
+        for (const u of (await usersHolding(["MANAGEMENT", "CEO"], t, grants)).filter((x) => x !== assigneeUser)) {
+          messages.push({ ...base, userId: u, kind: "APPROVAL", ruleKey: "no-verifier", occurrence: occ, priority: "HIGH", title: `${t.code}: nobody can check this task` });
         }
       } else if (verdict.remind) {
-        for (const u of verifiers) messages.push({ ...base, userId: u, kind: "APPROVAL", ruleKey: "approval-due", occurrence: occ, priority: "HIGH", title: `${t.code} waiting for your verification` });
+        const title = who.by === "VERIFIER" ? `${t.code} waiting for your verification` : `${t.code} waiting for your check (no Verifier named)`;
+        for (const u of who.userIds) messages.push({ ...base, userId: u, kind: "APPROVAL", ruleKey: "approval-due", occurrence: occ, priority: "HIGH", title });
       }
       if (verdict.escalate) {
         for (const u of await usersHolding(["CEO"], t, grants)) messages.push({ ...base, userId: u, kind: "APPROVAL", ruleKey: "approval-escalate", occurrence: occ, priority: "CRITICAL", title: `${t.code}: verification overdue`, isEscalation: true });
