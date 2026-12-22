@@ -102,6 +102,9 @@ afterAll(async () => {
   if (!IS_TEST_DB) return;
   // Switch off first: the guards then let the clean-up through.
   await prisma.hrOpsFlag.update({ where: { key: "finance_ops" }, data: { enabled: false } });
+  // Other suites share this database and count CEO / Management grants
+  // (grievance routing): leave none of ours active.
+  await prisma.hrOpsRoleGrant.updateMany({ where: { userId: { in: [ids.md, ids.fin, ids.ops, ids.ops2, ids.mgmt] }, revokedAt: null }, data: { revokedAt: new Date() } });
   await prisma.$disconnect();
 });
 
