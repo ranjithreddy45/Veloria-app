@@ -18,6 +18,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { HR_DEFAULT_CALENDAR, istDayKey, istTime, shiftDayKey, workingDaysBetween, type WorkCalendar } from "../calendar";
 import { eodDueAt, eodDueOn } from "../eod";
+import { eodFirstDays } from "./eod-runner";
 import { day90Fact, kpi10Facts } from "../quality-of-hire";
 import { CLOCK_LABEL, holdIntervals, isManagementClock, managementLostSpans, type ClockKind } from "../recruitment";
 import {
@@ -601,7 +602,9 @@ async function disciplineFacts(subject: ScorecardSubject, periodKey: string, fro
   let eod: DeadlineFact[] = [];
   if (eodGrants.some((g) => eodRoles.includes(g.role as HrOpsRole))) {
     const days: string[] = [];
-    for (let d = istDayKey(period.start); istTime(d, "00:00") < period.end && eodDueAt(d, eodSettings) <= asOf; d = shiftDayKey(d, 1)) if (eodDueOn(cal, d)) days.push(d);
+    // Not owed before the report started for them (switch-on day or first writing role).
+    const firstDay = (await eodFirstDays()).get(subject.employeeId) ?? "";
+    for (let d = istDayKey(period.start); istTime(d, "00:00") < period.end && eodDueAt(d, eodSettings) <= asOf; d = shiftDayKey(d, 1)) if (d >= firstDay && eodDueOn(cal, d)) days.push(d);
     const reports = await prisma.hrEodReport.findMany({ where: { employeeId: subject.employeeId, dayKey: { in: days } }, select: { id: true, dayKey: true, legalEntityId: true, submittedAt: true } });
     eod = days.map((d) => {
       const r = reports.find((x) => x.dayKey === d);

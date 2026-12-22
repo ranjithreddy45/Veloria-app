@@ -74,7 +74,7 @@ describe("db guards", () => {
     expect(sql).not.toMatch(/\bDROP\b|\bDELETE FROM\b/);
   });
   it("S-1 (version 10): a grievance is never closed by the person it is about, anyone up their line (a CEO excepted, not for POSH) or anyone below them", () => {
-    expect(GUARDS_VERSION).toBe(10);
+    expect(GUARDS_VERSION).toBeGreaterThanOrEqual(10);
     const sql = HR_OPS_GUARD_SQL.join("\n");
     const fn = sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION hr_grievance_guard()"), sql.indexOf("CREATE OR REPLACE FUNCTION hr_report_schedule_guard()"));
     expect(fn).toMatch(/never closed by the person it is about or anyone above them in their reporting line/);
@@ -85,5 +85,15 @@ describe("db guards", () => {
     expect(fn).toContain(`gr."role" = 'CEO' AND gr."revokedAt" IS NULL`);
     expect(fn.match(/up\.depth < 25/g)).toHaveLength(2);
     expect(sql).not.toMatch(/\bDROP\b|\bDELETE FROM\b/);
+  });
+});
+
+describe("version 11: a requisition's raiser approves only when nobody else holds Management", () => {
+  it("keeps the rule, with the one exception, inside the requisition guard", () => {
+    expect(GUARDS_VERSION).toBe(11);
+    const sql = HR_OPS_GUARD_SQL.join("\n");
+    expect(sql).toMatch(/a requisition is approved by someone other than the person who raised it/);
+    expect(sql).toMatch(/NEW."decidedById" = OLD."raisedById" AND EXISTS \(/);
+    expect(sql).toMatch(/g."role"::text IN \('CEO', 'MANAGEMENT'\) AND g."userId" <> OLD."raisedById"/);
   });
 });

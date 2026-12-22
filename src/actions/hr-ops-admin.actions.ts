@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { addMissingTaskCategories } from "@/lib/hr-ops/server/task-categories";
 import { INTERNAL_ROLES } from "@/lib/roles";
 import { HR_OPS_ROLES, canAdministerHrOps, type HrOpsRole } from "@/lib/hr-ops/access";
 import { ensureHrOpsGuards } from "@/lib/hr-ops/db-guards";
@@ -194,22 +195,7 @@ export async function ensureHrOpsDefaults(): Promise<Result<{ created: string[] 
   const a = await admin();
   if (!a.success) return a;
   const created: string[] = [];
-  const categories: [string, string, boolean][] = [
-    ["general", "General", false],
-    ["recruitment", "Recruitment", false],
-    ["onboarding-documents", "Onboarding and documents", true],
-    ["payroll-inputs", "Payroll inputs", true],
-    ["statutory-compliance", "Statutory compliance", true],
-    ["employee-relations", "Employee relations", false],
-    ["reporting", "Reporting", false],
-  ];
-  for (const [key, name, evidenceRequired] of categories) {
-    const exists = await prisma.hrTaskCategory.findUnique({ where: { key }, select: { id: true } });
-    if (!exists) {
-      await prisma.hrTaskCategory.create({ data: { key, name, evidenceRequired } });
-      created.push(`category: ${name}`);
-    }
-  }
+  created.push(...(await addMissingTaskCategories()).map((n) => `category: ${n}`));
   if (!(await prisma.hrWorkCalendar.findFirst({ where: { teamKey: "HR" }, select: { id: true } }))) {
     await prisma.hrWorkCalendar.create({ data: { name: "HR", teamKey: "HR", workStart: "10:00", workEnd: "19:00", weeklyOffs: [0], isDefault: true } });
     created.push("calendar: HR (10:00–19:00, Sunday off)");

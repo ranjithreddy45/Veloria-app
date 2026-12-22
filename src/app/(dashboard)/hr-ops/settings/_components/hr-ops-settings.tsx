@@ -41,10 +41,24 @@ const FLAG_WORDS: Record<string, string> = {
 type Data = Extract<Awaited<ReturnType<typeof getHrOpsAdmin>>, { success: true }>["data"];
 const ALL = "__all__";
 
+
+/** One line per role, shown under the role picker. */
+const ROLE_HINT: Record<HrOpsRole, string> = {
+  CEO: "Sees everything, gives tasks, approves hiring requests and decides escalations.",
+  MANAGEMENT: "Gives HR tasks, raises and approves hiring requests, agrees to deadline changes.",
+  HR_HEAD: "Runs HR: gives tasks to the HR team, owns the daily checks, owns hiring requests.",
+  HR_EXECUTIVE: "Does HR tasks and the daily report; can own hiring requests.",
+  RECRUITER: "Works hiring requests and candidates; can own hiring requests.",
+  DEPARTMENT_HEAD: "Raises hiring requests for their department and approves its offers.",
+  AUDITOR: "Reads HR records and reports; changes nothing.",
+  VERIFIER: "Checks finished HR tasks before they count as done. Never checks their own work.",
+  POSH_COMMITTEE: "Handles POSH complaints only.",
+};
+
 export function HrOpsSettings({ data }: { data: Data }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState<string | null>(null);
-  const [grant, setGrant] = React.useState({ userId: "", role: "VERIFIER" as HrOpsRole, legalEntityId: ALL });
+  const [grant, setGrant] = React.useState({ userId: "", role: "" as HrOpsRole | "", legalEntityId: ALL });
   const [newCat, setNewCat] = React.useState("");
   const [cal, setCal] = React.useState({ name: "", teamKey: "", workStart: "10:00", workEnd: "19:00", weeklyOffs: [0] as number[] });
 
@@ -94,25 +108,28 @@ export function HrOpsSettings({ data }: { data: Data }) {
           <CardDescription>One person can hold several roles. A role can be limited to one company. The Verifier (checker) checks finished work and is never the person who did it. Until one is named, Management checks.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+          <div className="grid gap-2">
             <Select value={grant.userId} onValueChange={(v) => setGrant((g) => ({ ...g, userId: v }))}>
-              <SelectTrigger aria-label="Person"><SelectValue placeholder="Person…" /></SelectTrigger>
+              <SelectTrigger aria-label="Person" className="w-full"><SelectValue placeholder="Who…" /></SelectTrigger>
               <SelectContent>{data.users.map((u) => <SelectItem key={u.id} value={u.id}>{u.label}</SelectItem>)}</SelectContent>
             </Select>
+            <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
             <Select value={grant.role} onValueChange={(v) => setGrant((g) => ({ ...g, role: v as HrOpsRole }))}>
-              <SelectTrigger aria-label="Role"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Role" className="w-full"><SelectValue placeholder="Role…" /></SelectTrigger>
               <SelectContent>{HR_OPS_ROLES.map((r) => <SelectItem key={r} value={r}>{HR_OPS_ROLE_DISPLAY[r]}</SelectItem>)}</SelectContent>
             </Select>
             <Select value={grant.legalEntityId} onValueChange={(v) => setGrant((g) => ({ ...g, legalEntityId: v }))}>
-              <SelectTrigger aria-label="Company"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Company" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={ALL}>All companies</SelectItem>
                 {data.entities.map((e) => <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>)}
               </SelectContent>
             </Select>
-            <Button disabled={!!busy || !grant.userId} className="gap-1.5" onClick={() => run("grant", () => grantHrOpsRole({ userId: grant.userId, role: grant.role, legalEntityId: grant.legalEntityId === ALL ? null : grant.legalEntityId }), "Role granted.")}>
+            <Button disabled={!!busy || !grant.userId || !grant.role} className="gap-1.5" onClick={() => grant.role && run("grant", () => grantHrOpsRole({ userId: grant.userId, role: grant.role as HrOpsRole, legalEntityId: grant.legalEntityId === ALL ? null : grant.legalEntityId }), "Role granted.")}>
               {busy === "grant" ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Grant
             </Button>
+            </div>
+            {grant.role && <p className="text-detail text-muted-foreground">{ROLE_HINT[grant.role as HrOpsRole]}</p>}
           </div>
           {data.grants.length === 0 ? (
             <p className="text-detail text-muted-foreground">Nobody holds an HR role yet. Until a Verifier (checker) is named, Management checks finished tasks.</p>

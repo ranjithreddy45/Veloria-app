@@ -43,7 +43,7 @@ import type { PrismaClient } from "@prisma/client";
 
 export const GUARD_PREFIX = "HROPS_GUARD";
 /** Bump when HR_OPS_GUARD_SQL changes, so running processes reinstall once. */
-export const GUARDS_VERSION = 10;
+export const GUARDS_VERSION = 11;
 const VERSION_KEY = "db.guardsVersion";
 const LOCK_KEY = 726_100_001; // pg advisory lock id for installing the guards
 
@@ -299,7 +299,13 @@ export const HR_OPS_GUARD_SQL: string[] = [
      -- Approval: once, from RAISED, by someone other than the raiser, with its deadlines.
      IF OLD."approvedAt" IS NULL AND NEW."approvedAt" IS NOT NULL THEN
        IF OLD."status" <> 'RAISED' OR NEW."status" <> 'APPROVED' THEN RAISE EXCEPTION '${GUARD_PREFIX}: a requisition is approved once, while it waits for approval'; END IF;
-       IF NEW."decidedById" IS NULL OR NEW."decidedById" = OLD."raisedById" THEN RAISE EXCEPTION '${GUARD_PREFIX}: a requisition is approved by someone other than the person who raised it'; END IF;
+       -- v11 (owner decision 22 Dec): the raiser may approve only when nobody else holds Management for the company.
+      IF NEW."decidedById" IS NULL OR (NEW."decidedById" = OLD."raisedById" AND EXISTS (
+           SELECT 1 FROM "HrOpsRoleGrant" g JOIN "User" u ON u."id" = g."userId"
+           WHERE g."revokedAt" IS NULL AND u."isActive" AND g."role"::text IN ('CEO', 'MANAGEMENT') AND g."userId" <> OLD."raisedById"
+             AND (g."legalEntityId" IS NULL OR g."legalEntityId" = OLD."legalEntityId") AND g."departmentId" IS NULL AND g."location" IS NULL)) THEN
+        RAISE EXCEPTION '${GUARD_PREFIX}: a requisition is approved by someone other than the person who raised it';
+      END IF;
        IF NEW."clockStartAt" IS NULL OR NEW."shortlistDueAt" IS NULL OR NEW."offerDueAt" IS NULL OR NEW."joinDueAt" IS NULL OR NEW."policyKey" IS NULL THEN
          RAISE EXCEPTION '${GUARD_PREFIX}: approval sets the hiring deadlines';
        END IF;

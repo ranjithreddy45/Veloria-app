@@ -107,6 +107,18 @@ describe("HR-ops tasks through the server actions", () => {
     expect(n!.message).not.toContain("joining documents");
   }, T);
 
+  it("a task needs only what, who and when: no category = General (added if missing), no company = the person's own", async () => {
+    as(ids.md, "ADMIN");
+    const r = await createHrTask({
+      title: `Hire a telecaller ${U}`, assigneeEmployeeId: ids.hrEmp, priority: "CRITICAL", dueAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+    });
+    expect(r.success).toBe(true);
+    if (!r.success || "duplicates" in r.data) throw new Error("not created");
+    const t = await prisma.hrTask.findUniqueOrThrow({ where: { id: r.data.id }, select: { legalEntityId: true, category: { select: { key: true } }, assignee: { select: { legalEntityId: true } } } });
+    expect(t.category.key).toBe("general");
+    expect(t.legalEntityId).toBe(t.assignee.legalEntityId);
+  });
+
   it("warns about a likely duplicate before creating it", async () => {
     as(ids.md, "ADMIN");
     const r = await createHrTask({

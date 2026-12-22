@@ -72,8 +72,9 @@ export function NewHrTaskDialog({ options, label = "New task", size = "sm", clas
     setF((p) => ({
       ...p,
       assigneeEmployeeId: id,
-      // The task belongs to the person's own company unless someone chose another.
-      legalEntityId: !p.companyTouched && person && options.entities.some((e) => e.id === person.legalEntityId) ? person.legalEntityId : p.legalEntityId,
+      // The task belongs to the person's own company: picking a person always resets it.
+      legalEntityId: person && options.entities.some((e) => e.id === person.legalEntityId) ? person.legalEntityId : p.legalEntityId,
+      companyTouched: false,
     }));
     setDups(null);
   }
@@ -83,7 +84,9 @@ export function NewHrTaskDialog({ options, label = "New task", size = "sm", clas
     // datetime-local has no zone: the person means India time.
     const dueAt = new Date(`${f.due}:00+05:30`).toISOString();
     const r = await createHrTask({
-      title: f.title, description: f.description || undefined, categoryId: f.categoryId, legalEntityId: f.legalEntityId,
+      title: f.title, description: f.description || undefined,
+      // Empty category: the server files it under General. Empty company: the person's own.
+      categoryId: f.categoryId || null, legalEntityId: f.legalEntityId || null,
       assigneeEmployeeId: f.assigneeEmployeeId, priority: f.priority, dueAt,
       // Untouched: the server applies the category's own rule.
       evidenceRequired: f.evidence ?? undefined,
@@ -101,7 +104,13 @@ export function NewHrTaskDialog({ options, label = "New task", size = "sm", clas
     else router.push(`/hr-ops/tasks/${r.data.id}`);
   }
 
-  const ready = f.title.trim().length >= 3 && f.categoryId && f.legalEntityId && f.assigneeEmployeeId && f.due;
+  // Only what has no sensible default is required: what, who and when.
+  const missing = [
+    f.title.trim().length < 3 && "what needs doing",
+    !f.assigneeEmployeeId && "who does it",
+    !f.due && "the due date",
+  ].filter(Boolean) as string[];
+  const ready = missing.length === 0;
   const person = options.employees.find((e) => e.id === f.assigneeEmployeeId);
   const company = options.entities.find((e) => e.id === f.legalEntityId);
 
@@ -163,7 +172,7 @@ export function NewHrTaskDialog({ options, label = "New task", size = "sm", clas
                   <div className="space-y-1.5">
                     <Label>Category</Label>
                     <Select value={f.categoryId} onValueChange={(v) => set("categoryId", v)}>
-                      <SelectTrigger aria-label="Category" className="w-full"><SelectValue placeholder="Choose…" /></SelectTrigger>
+                      <SelectTrigger aria-label="Category" className="w-full"><SelectValue placeholder="General" /></SelectTrigger>
                       <SelectContent>{options.categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
@@ -176,7 +185,14 @@ export function NewHrTaskDialog({ options, label = "New task", size = "sm", clas
                   </div>
                 </div>
                 {person && company && person.legalEntityId !== company.id && (
-                  <p className="text-detail text-amber-700 dark:text-amber-300">{person.label.split(" · ")[0]} works for {person.company}, not {company.name}.</p>
+                  <p className="flex flex-wrap items-center gap-x-2 text-detail text-amber-700 dark:text-amber-300">
+                    <span>{person.label.split(" · ")[0]} works for {person.company}, not {company.name}.</span>
+                    {options.entities.some((e) => e.id === person.legalEntityId) && (
+                      <button type="button" className="font-medium underline" onClick={() => setF((p) => ({ ...p, legalEntityId: person.legalEntityId, companyTouched: false }))}>
+                        Use {person.company}
+                      </button>
+                    )}
+                  </p>
                 )}
                 <div className="space-y-1.5">
                   <Label htmlFor="t-dep">Waits on (optional)</Label>
@@ -196,6 +212,9 @@ export function NewHrTaskDialog({ options, label = "New task", size = "sm", clas
               </div>
             )}
           </div>
+          {!ready && !dups && (f.title || f.assigneeEmployeeId) && (
+            <p className="text-detail text-muted-foreground">Still needed: {missing.join(", ")}.</p>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
             {dups ? (

@@ -29,6 +29,22 @@ export async function eodWriters(): Promise<RoleHolder[]> {
   return [...byEmp.values()];
 }
 
+/**
+ * The first day each writer owes a report: the later of the day the report was
+ * switched on and the day they first held a writing role. Days before it are
+ * never "missing" — not on their page, the team numbers or the monthly score.
+ */
+export async function eodFirstDays(): Promise<Map<string, string>> {
+  const flag = await prisma.hrOpsFlag.findUnique({ where: { key: HR_OPS_FLAGS.eod }, select: { updatedAt: true } });
+  const flagDay = flag ? istDayKey(flag.updatedAt) : "";
+  const out = new Map<string, string>();
+  for (const p of await eodWriters()) {
+    const since = istDayKey(p.since);
+    out.set(p.employeeId, since > flagDay ? since : flagDay);
+  }
+  return out;
+}
+
 export async function evaluateEodAll(now: Date): Promise<Message[]> {
   const people = await eodWriters();
   if (!people.length) return [];

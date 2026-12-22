@@ -870,3 +870,14 @@ My Work and the approval centre show the same number (`hiringWaiting`). It is ev
 - evaluator assignments they haven't declared on.
 
 My Work says what the number is made of, and opens My part in hiring, or the approvals page when only decisions wait. Both hiring pages show the full count and link to the other page for its items. `getRecruitmentQueueCount` and `getMyRecruitmentPartCount` both return it.
+
+### D194. First-use fixes found on production (22 Dec)
+
+The owner could not give a task or raise a hiring request on production: nothing was set up yet (no task categories, nobody named in HR roles). Fixes:
+
+- **A task needs only what, who and when.** Category defaults to General; the company defaults to the person's own and switches back to it when the person changes. The first time the form opens with no active category, the standard categories are added (an existing category is never changed). If all were switched off, General is switched back on.
+- **Hiring request owner.** Left blank, it goes to the only person with a recruiting role for that company. If nobody holds one yet, the person raising it is the owner and can hand it to HR later with "Change owner".
+- **Self-approval (owner decision, 22 Dec).** The person who raised a hiring request may approve it only when nobody else holds Management or CEO for that company. The history notes "Decided by the person who raised it". The database guard enforces the same rule (guards version 11).
+- **The daily report is never owed for a day before it started** for that person: not before the day it was switched on, nor before their first writing role. This applies to their page, the team numbers and the monthly score, matching the reminder job.
+- **Daily checks with no templates** say so, and point admins to "Add defaults".
+- **Roles form.** The person picker is full width, the role has no default (it was Verifier), and a one-line description shows the selected role's meaning.

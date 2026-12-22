@@ -112,6 +112,8 @@ export interface MyChecklist {
   toVerify: ChecklistRow[];
   canSeeTeam: boolean;
   canAdminister: boolean;
+  /** Active check templates. Zero: nothing is set up yet. */
+  templateCount: number;
 }
 
 /**
@@ -164,6 +166,7 @@ export async function getMyChecklist(): Promise<Result<MyChecklist>> {
     toVerify: toVerify.map((r) => toRow(r, now)),
     canSeeTeam: viewer.managedEmployeeIds.size > 0 || readableCompanies(viewer) === "all" || (readableCompanies(viewer) as string[]).length > 0,
     canAdminister: canAdministerHrOps(viewer),
+    templateCount: await prisma.hrChecklistTemplate.count({ where: { active: true } }),
   });
 }
 

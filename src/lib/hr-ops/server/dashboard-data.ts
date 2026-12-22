@@ -57,6 +57,7 @@ import {
   type JoinerFileFact,
 } from "../dashboards";
 import { eodDueAt, eodDueOn } from "../eod";
+import { eodFirstDays } from "./eod-runner";
 import { ACTIVE_REQ, currentStage, type AnyStage, type Band, type DeadlineKind, type ReqStatus } from "../recruitment";
 import { classifyExit, previousMonthKey, type IndicatorResult, type Rating, type Ref, type ScorecardResult, type TimeExclusion } from "../scorecard";
 import type { HrTaskStatus } from "../task-machine";
@@ -355,13 +356,18 @@ async function loadEod(c: Shared): Promise<EodDueFact[]> {
   const cals = await loadEmployeeCalendars(mine.map((e) => e.id), c.from, until);
   const days: string[] = [];
   for (let d = istDayKey(c.from); istTime(d, "00:00") <= until && days.length < 900; d = shiftDayKey(d, 1)) days.push(d);
-  const reports = await prisma.hrEodReport.findMany({ where: { employeeId: { in: mine.map((e) => e.id) }, dayKey: { in: days } }, select: { id: true, employeeId: true, dayKey: true, submittedAt: true } });
+  const [reports, firstDays] = await Promise.all([
+    prisma.hrEodReport.findMany({ where: { employeeId: { in: mine.map((e) => e.id) }, dayKey: { in: days } }, select: { id: true, employeeId: true, dayKey: true, submittedAt: true } }),
+    eodFirstDays(),
+  ]);
   const out: EodDueFact[] = [];
   for (const e of mine) {
     const cal = cals.get(e.id) ?? HR_DEFAULT_CALENDAR;
+    const firstDay = firstDays.get(e.id) ?? "";
     for (const d of days) {
       const dueAt = eodDueAt(d, settings);
-      if (dueAt > c.asOf || !eodDueOn(cal, d)) continue;
+      // Not owed before the report started for them (switch-on day or first writing role).
+      if (dueAt > c.asOf || d < firstDay || !eodDueOn(cal, d)) continue;
       if (e.dateOfJoining && istDayKey(e.dateOfJoining) > d) continue;
       if (e.dateOfExit && istDayKey(e.dateOfExit) < d) continue;
       const r = reports.find((x) => x.employeeId === e.id && x.dayKey === d);
@@ -664,7 +670,10 @@ async function loadApprovals(c: Shared): Promise<ApprovalFact[]> {
       ref: { type: "RecRequisition", id: r.id, label: r.jobOpening.postingTitle },
       kind: "REQUISITION",
       title: `Approve requisition: ${r.jobOpening.postingTitle}`,
-      approverUserIds: holders(["CEO", "MANAGEMENT"], { legalEntityId: r.legalEntityId }, [r.raisedById]),
+      // Not the raiser — unless nobody else holds Management for the company (owner decision 22 Dec).
+      approverUserIds: holders(["CEO", "MANAGEMENT"], { legalEntityId: r.legalEntityId }, [r.raisedById]).length
+        ? holders(["CEO", "MANAGEMENT"], { legalEntityId: r.legalEntityId }, [r.raisedById])
+        : holders(["CEO", "MANAGEMENT"], { legalEntityId: r.legalEntityId }, []),
       requestedAt: r.raisedAt,
       dueAt: plus(r.raisedAt),
       subject: { type: "RecRequisition", id: r.id },
