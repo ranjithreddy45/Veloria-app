@@ -169,16 +169,6 @@ async function runFast() {
   } catch (e) {
     results.dailySalesReport = `error: ${e instanceof Error ? e.message : "unknown"}`;
   }
-  try {
-    // The CRM fix list (src/lib/fix-list/run.server.ts): re-check every 15
-    // minutes, and at 10 AM India time remind each person once a day of what
-    // they must fix. Writes only FixListItem. Does nothing while FIX_LIST_MODE is off.
-    results.fixList = await withCronLease("job:fix-list", 4 * 60 * 1000, () => runFixList()).then((r) =>
-      r.ran ? r.value : { skipped: "Another run is in progress" },
-    );
-  } catch (e) {
-    results.fixList = `error: ${e instanceof Error ? e.message : "unknown"}`;
-  }
   // Managers' WhatsApp for new website / Google leads: one retry, and any send
   // a restart cut short. Never throws.
   results.leadWhatsApp = await retryDueNewLeadWhatsApps();
@@ -198,6 +188,18 @@ async function runFast() {
     results.leadAreas = await backfillLeadAreas(500);
   } catch (e) {
     results.leadAreas = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
+    // The CRM fix list (src/lib/fix-list/run.server.ts): re-check every 15
+    // minutes, and at 10 AM India time remind each person once a day of what
+    // they must fix. Writes only FixListItem. Does nothing while FIX_LIST_MODE is off.
+    // Last in the lane: it stops starting new people after 120 s (the rest go
+    // on the next tick), so it must not hold up the time-sensitive jobs above.
+    results.fixList = await withCronLease("job:fix-list", 4 * 60 * 1000, () => runFixList()).then((r) =>
+      r.ran ? r.value : { skipped: "Another run is in progress" },
+    );
+  } catch (e) {
+    results.fixList = `error: ${e instanceof Error ? e.message : "unknown"}`;
   }
 
   // Surface partial failures with a non-2xx so the lane orchestrator

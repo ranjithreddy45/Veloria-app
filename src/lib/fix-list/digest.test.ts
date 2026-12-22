@@ -6,6 +6,7 @@ import {
   buildPreviewEmail,
   groupByCheck,
   planRecipients,
+  recipientStage,
   type DigestCheckInfo,
   type DigestInput,
   type DigestItem,
@@ -30,6 +31,7 @@ const base: DigestInput = { name: "Nayana Gowda", dayLabel: "Tue 22 Dec", items:
 describe("fix list digest: who gets what", () => {
   const now = new Date("2026-12-22T04:30:00Z");
   const daysAgo = (d: number) => new Date(now.getTime() - d * 24 * 60 * 60 * 1000);
+  // `age` = days since the problem began AND since first reminded, unless over-ridden.
   const open = (id: string, owner: string, age: number, over: Partial<OpenFixItem> = {}): OpenFixItem => ({
     id,
     checkKey: "lead_paid_not_won",
@@ -37,10 +39,11 @@ describe("fix list digest: who gets what", () => {
     label: id,
     href: `/leads/${id}`,
     since: daysAgo(age),
+    firstNotifiedAt: daysAgo(age),
     ...over,
   });
 
-  it("gives every open item to its owner, and 3+ day items to the manager too", () => {
+  it("gives every open item to its owner, and items reminded 3+ days to the manager too", () => {
     const plans = planRecipients([open("a", "rep", 0), open("b", "rep", 3), open("c", "rep", 8)], new Map([["rep", ["boss"]]]), now);
     expect(plans.get("rep")?.own.map((i) => i.id)).toEqual(["a", "b", "c"]);
     expect(plans.get("boss")?.own).toEqual([]);
@@ -50,9 +53,29 @@ describe("fix list digest: who gets what", () => {
     ]);
   });
 
-  it("tells no manager about items under 3 days", () => {
+  it("tells no manager about items reminded under 3 days", () => {
     const plans = planRecipients([open("a", "rep", 2)], new Map([["rep", ["boss"]]]), now);
     expect(plans.has("boss")).toBe(false);
+  });
+
+  it("counts from the first reminder: an old problem never reminded stays with the owner", () => {
+    const plans = planRecipients(
+      [open("old", "rep", 40, { firstNotifiedAt: null }), open("backlog", "rep", 40, { firstNotifiedAt: daysAgo(1) })],
+      new Map([["rep", ["boss"]]]),
+      now,
+    );
+    expect(plans.has("boss")).toBe(false);
+    // the age shown is still the problem's age
+    expect(plans.get("rep")?.own.map((i) => [i.id, i.ageDays])).toEqual([
+      ["old", 40],
+      ["backlog", 40],
+    ]);
+  });
+
+  it("escalation always counts from the first reminder, even for an inactive owner", () => {
+    const items = [open("a", "leaver", 5, { firstNotifiedAt: null })];
+    expect(recipientStage(items[0], now, { unreachableOwners: new Set(["leaver"]) })).toBe("OWNER");
+    expect(recipientStage(items[0], now)).toBe("OWNER");
   });
 
   it("never makes a person their own manager", () => {
@@ -145,6 +168,8 @@ describe("fix list digest: the message", () => {
     expect(d.bell.message).toContain("Your team: 3 not fixed for 3+ days");
     expect(d.text).toContain("Sunitha: 2 items");
     expect(d.itemIds.sort()).toEqual(["own", "r1", "s1", "s2"]);
+    // only their own items start a reminder clock
+    expect(d.ownItemIds).toEqual(["own"]);
   });
 
   it("a manager with nothing of their own still hears about the team, with no WhatsApp", () => {
@@ -192,5 +217,35 @@ describe("fix list digest: preview", () => {
     expect(p.html).toContain("Lead a");
     expect(p.html).toContain("Lead c");
     expect(p.text).toContain("===== Nayana");
+  });
+
+  it("starts with a short intro: what it is, mode, how many people, per check counts", () => {
+    const a = buildDigest({ ...base, items: [item("a")] });
+    const p = buildPreviewEmail([{ name: "Nayana", email: "n@x.com", channels: ["bell", "email"], digest: a }], "Tue 22 Dec", APP, {
+      mode: "preview",
+      checks: [
+        { title: "Leads with a payment that are not Won", count: 4 },
+        { title: "Invoices <marked> Paid", count: 0 },
+      ],
+      leftOut: ["Attendance & flags"],
+    });
+    const at = (t: string) => p.html.indexOf(t);
+    expect(at("This is what the CRM fix list would send today")).toBeGreaterThan(-1);
+    expect(at("This is what the CRM fix list would send today")).toBeLessThan(at("Nayana</div>"));
+    expect(p.html).toContain("Mode: preview.");
+    expect(p.html).toContain("<b>1 person</b> would get a message");
+    expect(p.html).toContain("<li>Leads with a payment that are not Won: 4</li>");
+    expect(p.html).not.toContain("Invoices &lt;marked&gt; Paid"); // zero counts are left out
+    expect(p.html).toContain("Left out today because the check failed: Attendance &amp; flags.");
+    expect(p.text).toContain("Mode: preview. 1 person would get a message.");
+    expect(p.text).toContain("- Leads with a payment that are not Won: 4");
+  });
+
+  it("says so when the fix list is already on", () => {
+    const p = buildPreviewEmail([], "Tue 22 Dec", APP, { mode: "on", checks: [] });
+    expect(p.html).toContain("Mode: on.");
+    expect(p.html).toContain("The fix list is on");
+    expect(p.html).toContain("<b>0 people</b> would get a message");
+    expect(p.html).toContain("Nothing to fix for anyone today.");
   });
 });

@@ -41,10 +41,25 @@ export interface FixCheck {
   /** One sentence telling the person what "fixed" means. */
   howToFix: string;
   /** Read-only. Must never write. Returns every currently-open problem. */
-  find(now: Date): Promise<FixCandidate[]>;
+  find(now: Date): Promise<FixFindResult>;
 }
 
-/** Escalation stage by age in whole days since the problem began. */
+/**
+ * What a check found. `skippedRecordIds` = records that are STILL a problem but
+ * have no owner right now (e.g. Head of Sales not set). The engine keeps their
+ * rows open and untouched — a skip is never treated as "fixed".
+ */
+export interface FixFindResult {
+  candidates: FixCandidate[];
+  skippedRecordIds: string[];
+}
+
+/**
+ * Escalation stage by whole IST days since the person was FIRST REMINDED
+ * (FixListItem.firstNotifiedAt), not since the data went wrong — so a backlog
+ * item gives its owner 3 days before the manager hears, and 7 before the
+ * 7 PM report. Null firstNotifiedAt = not reminded yet = OWNER.
+ */
 export type FixStage = "OWNER" | "MANAGER" | "OWNER_REPORT";
 
 /** Delivery mode, from env FIX_LIST_MODE. Default "off". */

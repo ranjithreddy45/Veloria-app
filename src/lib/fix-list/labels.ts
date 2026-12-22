@@ -18,7 +18,7 @@ export interface FixCheckLabel {
 export const FIX_CHECK_LABELS: Readonly<Record<FixCheckKey, FixCheckLabel>> = {
   invoice_paid_not_covered: {
     title: "Invoices marked Paid but not fully paid",
-    howToFix: "Record the missing payments on the invoice, or change its status if it is not really paid.",
+    howToFix: "Record the missing payment with its date, or correct the invoice status if it was marked Paid by mistake.",
     short: "Paid, not covered",
   },
   lead_paid_not_won: {

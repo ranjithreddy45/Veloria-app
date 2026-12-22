@@ -5,9 +5,11 @@
 // Owner: the HR Head. For an HR/Management person's own punch (incl. the HR
 // Head's), or a day the HR Head entered by hand: Management (then the CEO),
 // never the person themselves; guard rules as in
-// src/lib/hr/attendance-guard.ts. Nobody = skipped + warning. People who have
-// left (employee deleted or EXITED) are left out.
-// Since: when it was flagged (check-in, or saving a hand-entered day) + 2 days.
+// src/lib/hr/attendance-guard.ts. Nobody = skipped (skippedRecordIds) +
+// warning. People who have left (employee deleted or EXITED) are left out.
+// Since: when it was flagged + 2 days: check-in for a punch; for a day entered
+// by hand, the latest ATTENDANCE_MANUAL_MARK log on the record, else its
+// updatedAt.
 // Reads only.
 // ============================================================
 
@@ -36,23 +38,33 @@ export const attendanceFlagUnreviewed: FixCheck = {
         date: true,
         checkInAt: true,
         createdAt: true,
+        updatedAt: true,
         markedById: true,
         employee: { select: { firstName: true, lastName: true, userId: true, reportingManager: { select: { userId: true } } } },
       },
     });
+    const manualIds = rows.filter((r) => r.markedById).map((r) => r.id);
+    const marks = manualIds.length
+      ? await prisma.activityLog.groupBy({
+          by: ["entityId"],
+          where: { action: "ATTENDANCE_MANUAL_MARK", entityType: "ATTENDANCE", entityId: { in: manualIds } },
+          _max: { createdAt: true },
+        })
+      : [];
+    const markAt = new Map(marks.map((m) => [m.entityId, m._max.createdAt]));
     const late = rows.flatMap((r) => {
-      const since = addDays(flagRaisedAt(r), FLAG_REVIEW_DAYS);
+      const since = addDays(flagRaisedAt({ ...r, manualMarkAt: markAt.get(r.id) }), FLAG_REVIEW_DAYS);
       return since <= now ? [{ ...r, since }] : [];
     });
-    if (!late.length) return [];
+    if (!late.length) return { candidates: [], skippedRecordIds: [] };
     const deciderOf = await punchDeciders(late, false);
 
     const out: FixCandidate[] = [];
-    let skipped = 0;
+    const skipped: string[] = [];
     for (const r of late) {
       const owner = deciderOf(r);
       if (!owner) {
-        skipped++;
+        skipped.push(r.id);
         continue;
       }
       out.push({
@@ -65,7 +77,7 @@ export const attendanceFlagUnreviewed: FixCheck = {
         since: r.since,
       });
     }
-    if (skipped) console.warn(`[fix-list] ${KEY}: ${skipped} punch(es) skipped, nobody can review them (no HR Head or Management)`);
-    return out;
+    if (skipped.length) console.warn(`[fix-list] ${KEY}: ${skipped.length} punch(es) skipped, nobody can review them (no HR Head or Management)`);
+    return { candidates: out, skippedRecordIds: skipped };
   },
 };

@@ -104,21 +104,42 @@ export function latest(...dates: (Date | null | undefined)[]): Date | null {
 
 /**
  * When an away-from-office punch started waiting for a decision. An away
- * check-in is saved as visitType FIELD (hr-attendance.actions checkIn); an
- * office check-in that became away at check-out started waiting at check-out.
+ * check-in is saved as visitType FIELD (hr-attendance.actions checkIn) and
+ * waits from check-in. An office check-in that became away at check-out
+ * started waiting at check-out. A FIELD day whose check-in was already decided
+ * (awayDecidedAt) and that went away again at a later check-out is waiting on
+ * the check-out, not the old check-in.
  */
-export function awayPendingSince(r: { visitType: string | null; checkInAt: Date | null; checkOutAt: Date | null; createdAt: Date }): Date {
-  if (r.visitType === "FIELD") return r.checkInAt ?? r.createdAt;
+export function awayPendingSince(r: {
+  visitType: string | null;
+  checkInAt: Date | null;
+  checkOutAt: Date | null;
+  createdAt: Date;
+  awayDecidedAt?: Date | null;
+}): Date {
+  if (r.visitType === "FIELD") {
+    if (r.awayDecidedAt && r.checkOutAt && r.checkOutAt > r.awayDecidedAt) return r.checkOutAt;
+    return r.checkInAt ?? r.createdAt;
+  }
   return r.checkOutAt ?? r.checkInAt ?? r.createdAt;
 }
 
 /**
  * When a punch was flagged for review. A day entered by hand is flagged when it
- * is saved; a punch is flagged at check-in (or, rarely, at check-out, which the
- * record can't tell apart: check-in time is used, so the clock never starts late).
+ * is saved: the latest ATTENDANCE_MANUAL_MARK log for the record (an existing
+ * punch can be re-entered by hand later), else when the row last changed, else
+ * when it was created. A punch is flagged at check-in (or, rarely, at
+ * check-out, which the record can't tell apart: check-in time is used, so the
+ * clock never starts late).
  */
-export function flagRaisedAt(r: { markedById: string | null; checkInAt: Date | null; createdAt: Date }): Date {
-  if (r.markedById) return r.createdAt;
+export function flagRaisedAt(r: {
+  markedById: string | null;
+  checkInAt: Date | null;
+  createdAt: Date;
+  updatedAt?: Date | null;
+  manualMarkAt?: Date | null;
+}): Date {
+  if (r.markedById) return r.manualMarkAt ?? r.updatedAt ?? r.createdAt;
   return r.checkInAt ?? r.createdAt;
 }
 

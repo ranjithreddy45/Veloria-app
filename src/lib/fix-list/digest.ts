@@ -4,13 +4,13 @@
 //
 // One message per person per day: what they must fix, grouped by check, oldest
 // first. A manager also gets "Your team — not fixed for 3+ days", grouped by
-// person. Plain words; staff names and the checks' own staff-safe labels only.
+// person: items whose owner was first reminded 3+ days ago (firstNotifiedAt). Plain words; staff names and the checks' own staff-safe labels only.
 // Every value is HTML-escaped; every link is absolute.
 // ============================================================
 
 import { waText } from "@/lib/crm/daily-sales-report";
-import { FIX_CHECK_KEYS } from "./types";
-import { MANAGER_AFTER_DAYS, ageInDays, fixStage } from "./escalation";
+import { FIX_CHECK_KEYS, type FixStage } from "./types";
+import { MANAGER_AFTER_DAYS, ageInDays, escalationStage } from "./escalation";
 
 /** Lines shown per check (and per team member) before "and N more". */
 export const DIGEST_LINES = 10;
@@ -69,6 +69,8 @@ export interface PersonDigest {
   teamCount: number;
   /** Every item listed in this message (own + team), for lastNotifiedDay. */
   itemIds: string[];
+  /** The reader's own items only: a delivered message starts their reminder clock (firstNotifiedAt). */
+  ownItemIds: string[];
 }
 
 // ------------------------------------------------------------
@@ -82,22 +84,56 @@ export interface OpenFixItem {
   label: string;
   href: string;
   since: Date;
+  /** First delivered reminder to the current owner. Null = not reminded yet. */
+  firstNotifiedAt?: Date | null;
   resolvedAt?: Date | null;
   dismissedAt?: Date | null;
 }
 
 export interface RecipientPlan {
   own: DigestItem[];
-  /** ownerUserId → their items aged 3+ days. */
+  /** ownerUserId → their items whose owner was first reminded 3+ days ago. */
   team: Map<string, DigestItem[]>;
+}
+
+export interface PlanRecipientsOptions {
+  /**
+   * Owners who cannot be reminded (inactive login). Nobody can start their
+   * reminder clock, so for their items the manager's 3 days count from `since`
+   * instead; otherwise those items would never reach anyone.
+   */
+  unreachableOwners?: ReadonlySet<string>;
+}
+
+/**
+ * Who hears about one item: counted from the owner's first delivered reminder
+ * (null = the owner only).
+ */
+export function recipientStage(
+  it: Pick<OpenFixItem, "ownerUserId" | "since" | "firstNotifiedAt">,
+  now: Date,
+  options: PlanRecipientsOptions = {},
+): FixStage {
+  // Always from the owner's first delivered reminder. Checks only ever name
+  // ACTIVE owners, so an owner who leaves is replaced (and re-clocked) at the
+  // next sync; the option is kept for call-site compatibility and ignored.
+  void options;
+  return escalationStage(it.firstNotifiedAt, now);
 }
 
 /**
  * Sort open items into each reader's message. Every open, not-dismissed item
- * goes to its owner; at 3+ days it also goes to each of the owner's managers
- * (never to the owner themselves as their own manager).
+ * goes to its owner; once the owner was first reminded 3+ days ago
+ * (firstNotifiedAt) it also goes to each of the owner's managers (never to the
+ * owner themselves as their own manager). Not reminded yet = the owner only.
+ * The age shown is always the problem's age (`since`).
  */
-export function planRecipients(items: readonly OpenFixItem[], managersOf: ReadonlyMap<string, readonly string[]>, now: Date): Map<string, RecipientPlan> {
+export function planRecipients(
+  items: readonly OpenFixItem[],
+  managersOf: ReadonlyMap<string, readonly string[]>,
+  now: Date,
+  options: PlanRecipientsOptions = {},
+): Map<string, RecipientPlan> {
   const out = new Map<string, RecipientPlan>();
   const plan = (uid: string) => {
     let p = out.get(uid);
@@ -112,7 +148,7 @@ export function planRecipients(items: readonly OpenFixItem[], managersOf: Readon
     const ageDays = ageInDays(it.since, now);
     const d: DigestItem = { id: it.id, checkKey: it.checkKey, label: it.label, href: it.href, ageDays };
     plan(it.ownerUserId).own.push(d);
-    if (fixStage(ageDays) === "OWNER") continue;
+    if (recipientStage(it, now, options) === "OWNER") continue;
     for (const m of new Set(managersOf.get(it.ownerUserId) ?? [])) {
       if (m === it.ownerUserId) continue;
       const team = plan(m).team;
@@ -230,7 +266,7 @@ ${moreLine(sorted.length - shown.length, appUrl)}`;
     })
     .join("\n");
   return `${h2(`Your team — not fixed for ${MANAGER_AFTER_DAYS}+ days`)}
-<p style="font-size:13px;color:#475569;margin:0 0 6px">These are on your team's lists and have waited ${MANAGER_AFTER_DAYS} days or more. Please check with each person.</p>
+<p style="font-size:13px;color:#475569;margin:0 0 6px">Each person below has been reminded about these every morning for ${MANAGER_AFTER_DAYS} days or more, and they are still not fixed. Please check with each person.</p>
 ${people}`;
 }
 
@@ -303,6 +339,7 @@ ${bodyHtml}
     ownCount,
     teamCount,
     itemIds: [...new Set([...input.items.map((i) => i.id), ...team.flatMap((p) => p.items.map((i) => i.id))])],
+    ownItemIds: [...new Set(input.items.map((i) => i.id))],
   };
 }
 
@@ -318,11 +355,58 @@ export interface PreviewEntry {
   digest: PersonDigest;
 }
 
-export function buildPreviewEmail(entries: readonly PreviewEntry[], dayLabel: string, appUrl: string): { subject: string; html: string; text: string } {
+/** The short top of the preview: what this is and the numbers. */
+export interface PreviewIntro {
+  mode: "preview" | "on";
+  /** Open, not-dismissed items per check that today's messages include. */
+  checks: { title: string; count: number }[];
+  /** Checks that failed today: their items are left out (stale data is not sent). */
+  leftOut?: string[];
+}
+
+function introHtml(intro: PreviewIntro | undefined, people: number): string {
+  if (!intro) return "";
+  const modeLine =
+    intro.mode === "on"
+      ? "Mode: on. Each person below gets their own message (bell, email, WhatsApp) at 10 AM India time."
+      : "Mode: preview. Nobody else gets anything; at 10 AM only this preview goes out.";
+  const rows = intro.checks.filter((c) => c.count > 0);
+  const list = rows.length
+    ? `<ul style="margin:6px 0 0;padding-left:18px">${rows.map((c) => `<li>${esc(c.title)}: ${c.count}</li>`).join("")}</ul>`
+    : "";
+  const leftOut = intro.leftOut?.length
+    ? `<p style="margin:6px 0 0;color:#b91c1c">Left out today because the check failed: ${esc(intro.leftOut.join(", "))}.</p>`
+    : "";
+  return `<div style="font-size:13px;color:#334155;margin:12px 0">
+<p style="margin:0">This is what the CRM fix list would send today: each person's own list of CRM data to correct, and their team's items for managers.</p>
+<p style="margin:6px 0 0">${esc(modeLine)}</p>
+<p style="margin:6px 0 0"><b>${people} ${people === 1 ? "person" : "people"}</b> would get a message. Open items by check:</p>
+${list}${leftOut}
+</div>`;
+}
+
+function introText(intro: PreviewIntro | undefined, people: number): string[] {
+  if (!intro) return [];
+  return [
+    "This is what the CRM fix list would send today.",
+    `Mode: ${intro.mode}. ${people} ${people === 1 ? "person" : "people"} would get a message.`,
+    ...intro.checks.filter((c) => c.count > 0).map((c) => `- ${c.title}: ${c.count}`),
+    ...(intro.leftOut?.length ? [`Left out today because the check failed: ${intro.leftOut.join(", ")}.`] : []),
+  ];
+}
+
+export function buildPreviewEmail(
+  entries: readonly PreviewEntry[],
+  dayLabel: string,
+  appUrl: string,
+  intro?: PreviewIntro,
+): { subject: string; html: string; text: string } {
   const people = entries.length;
   const total = entries.reduce((n, e) => n + e.digest.ownCount, 0);
   const subject = `[Preview] CRM fix list ${dayLabel}: ${people} ${people === 1 ? "person" : "people"}, ${items(total)}`;
-  const banner = `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:12px 16px;margin:12px 0;font-size:13px;color:#78350f">Preview only: nobody else got anything. When the fix list is switched on, each person below gets their own message at 10 AM.</div>`;
+  const banner = `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:12px 16px;margin:12px 0;font-size:13px;color:#78350f">Preview only: nobody else got anything from this email. ${
+    intro?.mode === "on" ? "The fix list is on: each person below gets their own message at 10 AM." : "When the fix list is switched on, each person below gets their own message at 10 AM."
+  }</div>`;
   const sections = entries
     .map(
       (e) => `<div style="border-top:3px solid #006742;margin:28px 0 0;padding-top:8px">
@@ -334,13 +418,15 @@ ${e.digest.bodyHtml}
     .join("\n");
   const html = `<div ${WRAP}>
 <h1 style="font-size:20px;margin:0 0 4px">CRM fix list (preview) · ${esc(dayLabel)}</h1>
+${introHtml(intro, people)}
 ${banner}
 ${people === 0 ? '<p style="font-size:14px;color:#334155">Nothing to fix for anyone today.</p>' : sections}
 <p style="margin:24px 0 0"><a href="${esc(absoluteLink(appUrl, FIX_LIST_PATH))}" style="background:#006742;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-size:14px">Open the fix list</a></p>
 </div>`;
   const text = [
     `CRM fix list (preview) · ${dayLabel}`,
-    "Preview only: nobody else got anything.",
+    ...introText(intro, people),
+    "Preview only: nobody else got anything from this email.",
     ...entries.flatMap((e) => ["", `===== ${e.name} (${e.channels.join(", ") || "nothing"}) =====`, e.digest.text]),
   ].join("\n");
   return { subject, html, text };

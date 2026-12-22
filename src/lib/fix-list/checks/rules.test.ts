@@ -77,6 +77,22 @@ describe("attendance timing", () => {
     expect(awayPendingSince({ ...base, visitType: "OFFICE" })).toEqual(base.checkOutAt);
     expect(awayPendingSince({ ...base, visitType: "OFFICE", checkOutAt: null })).toEqual(base.checkInAt);
   });
+  it("an away day already decided at check-in that went away again at a later check-out waits from the check-out", () => {
+    const decided = at("2026-12-23T05:00:00Z");
+    expect(awayPendingSince({ ...base, visitType: "FIELD", awayDecidedAt: decided })).toEqual(base.checkOutAt);
+    // Decided after the check-out (or no check-out yet): still the check-in.
+    expect(awayPendingSince({ ...base, visitType: "FIELD", awayDecidedAt: at("2026-12-23T13:00:00Z") })).toEqual(base.checkInAt);
+    expect(awayPendingSince({ ...base, visitType: "FIELD", awayDecidedAt: decided, checkOutAt: null })).toEqual(base.checkInAt);
+    expect(awayPendingSince({ ...base, visitType: "FIELD", awayDecidedAt: null })).toEqual(base.checkInAt);
+  });
+  it("a hand-entered day is flagged at its latest manual-mark log, else its last change", () => {
+    const r = { markedById: "hr", checkInAt: at("2026-12-10T03:30:00Z"), createdAt: at("2026-12-10T03:30:00Z") };
+    expect(flagRaisedAt({ ...r, updatedAt: at("2026-12-21T09:00:00Z"), manualMarkAt: at("2026-12-20T09:00:00Z") })).toEqual(at("2026-12-20T09:00:00Z"));
+    expect(flagRaisedAt({ ...r, updatedAt: at("2026-12-21T09:00:00Z"), manualMarkAt: null })).toEqual(at("2026-12-21T09:00:00Z"));
+    expect(flagRaisedAt({ ...r, updatedAt: null, manualMarkAt: null })).toEqual(r.createdAt);
+    // A log never moves an ordinary punch's clock.
+    expect(flagRaisedAt({ markedById: null, checkInAt: base.checkInAt, createdAt: base.createdAt, manualMarkAt: at("2026-12-25T00:00:00Z") })).toEqual(base.checkInAt);
+  });
   it("a hand-entered day is flagged when saved; a punch at check-in", () => {
     expect(flagRaisedAt({ markedById: "hr", checkInAt: at("2026-12-20T03:30:00Z"), createdAt: at("2026-12-22T09:00:00Z") })).toEqual(at("2026-12-22T09:00:00Z"));
     expect(flagRaisedAt({ markedById: null, checkInAt: base.checkInAt, createdAt: base.createdAt })).toEqual(base.checkInAt);

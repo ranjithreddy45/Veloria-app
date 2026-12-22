@@ -16,8 +16,11 @@ Until that variable is set, nobody gets the WhatsApp (email and bell still go).
 ## Body
 
 ```
-Hi {{1}}, you have {{2}} item(s) to fix in the Veloria CRM today. Please open your fix list: {{3}}
+Hi {{1}}, you have {{2}} item(s) to fix in the Veloria CRM today. Please open your fix list: {{3}} Thank you.
 ```
+
+The body must not end with a variable (Meta rejects that), hence the closing
+"Thank you." after the link.
 
 ## Sample values (Meta asks for one per variable)
 

@@ -1,9 +1,9 @@
 // ============================================================
 // Check: a lead (not deleted) marked Won 7+ days ago with no recorded payment
 // (same payment rule as lead_paid_not_won).
-// Won date: Lead.wonAt, else Deal.wonDate. A Won lead with neither is skipped
+// Won date: Lead.wonAt, else Deal.wonDate. A Won lead with neither is left out
 // (the date is never guessed; none on prod, 22 Dec 2026).
-// Owner: the lead owner; fallback the Head of Sales; none = skipped + warning.
+// Owner: the lead owner; fallback the Head of Sales; none = skipped (skippedRecordIds) + warning.
 // Since: won date + 7 days. Reads only.
 // ============================================================
 
@@ -42,16 +42,16 @@ export const leadWonNoPayment: FixCheck = {
       const since = wonNoPaymentSince(wonAt);
       return wonAt && since && since <= now ? [{ ...l, wonAt, since }] : [];
     });
-    if (!due.length) return [];
+    if (!due.length) return { candidates: [], skippedRecordIds: [] };
     const active = await activeUserIds(due.map((l) => l.assignedToId));
     const head = (await loadSalesHead())?.id ?? null;
 
     const out: FixCandidate[] = [];
-    let skipped = 0;
+    const skipped: string[] = [];
     for (const l of due) {
       const owner = leadFixOwner(l.assignedToId, active, head);
       if (!owner) {
-        skipped++;
+        skipped.push(l.id);
         continue;
       }
       out.push({
@@ -64,7 +64,7 @@ export const leadWonNoPayment: FixCheck = {
         since: l.since,
       });
     }
-    if (skipped) console.warn(`[fix-list] ${KEY}: ${skipped} lead(s) skipped, no owner and no Head of Sales`);
-    return out;
+    if (skipped.length) console.warn(`[fix-list] ${KEY}: ${skipped.length} lead(s) skipped, no owner and no Head of Sales`);
+    return { candidates: out, skippedRecordIds: skipped };
   },
 };

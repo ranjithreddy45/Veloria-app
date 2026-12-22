@@ -19,9 +19,10 @@
 // totals and only their own row. Everyone else gets every row. The leaderboard
 // stays the same for everyone.
 //
-// Not fixed for a week (owner, 22 Dec 2026): the CRM fix list's items still
-// open after 7 days, one row per person (name, count, oldest). Only in the
-// full copy; a salesperson's own copy leaves it out (reportForViewer).
+// Not fixed for a week (owner, 22 Dec 2026): the CRM fix list's items whose
+// owner was first reminded 7+ days ago and that are still open, one row per
+// person (name, count, longest). Only in the full copy; a salesperson's own
+// copy leaves it out (reportForViewer).
 // ============================================================
 
 import { ON_TIME_DAYS } from "@/lib/finance/collections";
@@ -203,11 +204,11 @@ export function reportForViewer(r: DailySalesReport, ownUserId: string | null): 
   return out;
 }
 
-/** One person's CRM fix-list items still open after 7+ days. No record is named. */
+/** One person's CRM fix-list items reminded for 7+ days and still open. No record is named. */
 export interface ReportFixListPerson {
   name: string;
   count: number;
-  /** Age of their oldest one, in whole days. */
+  /** Whole days since the longest-waiting one was first reminded. */
   oldestDays: number;
 }
 
@@ -469,7 +470,7 @@ ${table(
   ["Person", "Items", "Oldest"],
   sorted.map((p) => [esc(p.name), String(p.count), `<span style="color:#b91c1c;font-weight:600">${p.oldestDays} days</span>`]),
 )}
-<p style="font-size:12px;color:#64748b;margin:6px 0 0">Things the CRM fix list has asked each person to correct every morning for 7 days or more, and still not fixed or marked correct. <a href="${esc(appUrl)}/fix-list" style="color:#006742">Open the fix list</a></p>
+<p style="font-size:12px;color:#64748b;margin:6px 0 0">Reminded every morning for 7 days or more and still not fixed or marked correct. <a href="${esc(appUrl)}/fix-list" style="color:#006742">Open the fix list</a></p>
 `;
 }
 

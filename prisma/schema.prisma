@@ -12322,6 +12322,9 @@ model FixListItem {
   dismissReason   String?   @db.Text
   /// IST day (YYYY-MM-DD) of the last digest that listed it.
   lastNotifiedDay String?
+  /// First time a delivered digest (mode "on") listed it for the CURRENT owner.
+  /// Escalation counts from here. Reset to null when the owner changes.
+  firstNotifiedAt DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

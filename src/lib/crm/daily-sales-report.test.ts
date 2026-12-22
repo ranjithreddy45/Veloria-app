@@ -280,6 +280,8 @@ describe("daily sales report: not fixed for a week", () => {
     expect(at(">Nayana<")).toBeLessThan(at(">Rishav Nahata<"));
     expect(html).toContain("12 days");
     expect(html).toContain('href="https://app.example.com/fix-list"');
+    // the caption says exactly what the list counts: reminders, not the data's age
+    expect(html).toContain("Reminded every morning for 7 days or more and still not fixed or marked correct.");
   });
 
   it("leaves the section out when it is absent or empty", () => {

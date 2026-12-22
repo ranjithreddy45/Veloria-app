@@ -49,7 +49,8 @@ import {
 // insert-if-absent), so a doubled run never sends twice. A send that fails
 // gives its claim back and is tried again on the next run, until 9 PM.
 // While the CRM fix list is on (FIX_LIST_MODE=on), the full copy also lists
-// who has fix-list items not fixed for a week; a salesperson's copy does not.
+// who has fix-list items reminded every morning for 7+ days and still not
+// fixed (counted from the first reminder); a salesperson's copy does not.
 // Reads only: nothing in the CRM is changed.
 // ============================================================
 

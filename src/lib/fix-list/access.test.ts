@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { ageText, canDismissItem, canSeeOwner, cleanReason, hasTeam, isTeamMember, seesEveryone, type FixViewer } from "./access";
+import {
+  TEAM_HIGHLIGHT_DAYS,
+  WEEK_OLD_DAYS,
+  ageText,
+  canDismissItem,
+  canSeeOwner,
+  cleanReason,
+  fixListOpenFor,
+  hasTeam,
+  isTeamMember,
+  remindedDays,
+  reminderStage,
+  reminderText,
+  seesEveryone,
+  type FixViewer,
+} from "./access";
 
 const viewer = (v: Partial<FixViewer> = {}): FixViewer => ({
   userId: "me",
@@ -107,5 +122,93 @@ describe("age text", () => {
     expect(ageText(0)).toBe("today");
     expect(ageText(1)).toBe("1 day");
     expect(ageText(3)).toBe("3 days");
+  });
+});
+
+describe("before FIX_LIST_MODE is on", () => {
+  it("ordinary staff and managers are kept out while off or in preview", () => {
+    for (const mode of ["off", "preview"] as const) {
+      expect(fixListOpenFor(viewer(), mode)).toBe(false);
+      expect(fixListOpenFor(viewer({ role: "SALES_HEAD", reportUserIds: new Set(["a"]) }), mode)).toBe(false);
+    }
+  });
+
+  it("admins and management still see it, so the owner can preview", () => {
+    for (const mode of ["off", "preview", "on"] as const) {
+      expect(fixListOpenFor(viewer({ role: "SUPER_ADMIN" }), mode)).toBe(true);
+      expect(fixListOpenFor(viewer({ role: "ADMIN" }), mode)).toBe(true);
+      expect(fixListOpenFor(viewer({ isManagement: true }), mode)).toBe(true);
+    }
+  });
+
+  it("everyone once it is on", () => {
+    expect(fixListOpenFor(viewer({ role: "STAFF" }), "on")).toBe(true);
+  });
+});
+
+describe("attendance about the viewer themself", () => {
+  const att = (ownerUserId: string, aboutUserIds: (string | null)[]) => ({ ...open(ownerUserId), recordType: "Attendance", aboutUserIds });
+
+  it("refuses when the day is the viewer's own, even for an admin who owns the item", () => {
+    expect(canDismissItem(viewer(), att("me", ["me", null])).ok).toBe(false);
+    expect(canDismissItem(viewer({ role: "SUPER_ADMIN" }), att("someone", ["me", null])).ok).toBe(false);
+    expect(canDismissItem(viewer({ isManagement: true }), att("me", ["me", "x"])).ok).toBe(false);
+  });
+
+  it("refuses when the viewer entered the day by hand", () => {
+    expect(canDismissItem(viewer(), att("me", ["emp", "me"])).ok).toBe(false);
+  });
+
+  it("allows the decider when the day is someone else's", () => {
+    expect(canDismissItem(viewer(), att("me", ["emp", null])).ok).toBe(true);
+    expect(canDismissItem(viewer(), att("me", ["emp", "hr"])).ok).toBe(true);
+  });
+
+  it("only applies to Attendance records", () => {
+    expect(canDismissItem(viewer(), { ...open("me"), recordType: "Lead", aboutUserIds: ["me"] }).ok).toBe(true);
+  });
+});
+
+describe("escalation by first reminder", () => {
+  // 10:00 IST on 22 Dec 2026 = 04:30 UTC.
+  const now = new Date("2026-12-22T04:30:00Z");
+
+  it("null firstNotifiedAt = not reminded yet = OWNER, shown as new", () => {
+    expect(remindedDays(null, now)).toBeNull();
+    expect(remindedDays(undefined, now)).toBeNull();
+    expect(reminderStage(null)).toBe("OWNER");
+    expect(reminderText(null)).toBe("new");
+  });
+
+  it("counts whole IST days since the first reminder", () => {
+    expect(remindedDays(new Date("2026-12-22T04:30:00Z"), now)).toBe(0);
+    // 23:00 IST on 21 Dec is the previous India day.
+    expect(remindedDays(new Date("2026-12-21T17:30:00Z"), now)).toBe(1);
+    expect(remindedDays(new Date("2026-12-19T04:30:00Z"), now)).toBe(3);
+  });
+
+  it("amber (MANAGER) from 3 days, red (OWNER_REPORT) from 7", () => {
+    expect(TEAM_HIGHLIGHT_DAYS).toBe(3);
+    expect(WEEK_OLD_DAYS).toBe(7);
+    expect(reminderStage(0)).toBe("OWNER");
+    expect(reminderStage(2)).toBe("OWNER");
+    expect(reminderStage(3)).toBe("MANAGER");
+    expect(reminderStage(6)).toBe("MANAGER");
+    expect(reminderStage(7)).toBe("OWNER_REPORT");
+  });
+
+  it("reads as plain words", () => {
+    expect(reminderText(0)).toBe("reminded today");
+    expect(reminderText(1)).toBe("reminded 1 day");
+    expect(reminderText(4)).toBe("reminded 4 days");
+  });
+});
+
+describe("labels", () => {
+  it("invoice_paid_not_covered tells Finance what fixed means", async () => {
+    const { fixCheckLabel } = await import("./labels");
+    expect(fixCheckLabel("invoice_paid_not_covered").howToFix).toBe(
+      "Record the missing payment with its date, or correct the invoice status if it was marked Paid by mistake.",
+    );
   });
 });
