@@ -26,6 +26,7 @@ import { chatWatchMode, chatWatchVisible } from "@/lib/front-desk/mode";
 export const metadata: Metadata = { title: "WhatsApp chats · Veloria Grand" };
 
 const MAX_ROWS = 200;
+const TILE_LINK = "flex h-full *:h-full *:w-full";
 const TH = "whitespace-nowrap px-2 py-1.5 text-left font-medium sm:px-3";
 const TD = "whitespace-nowrap px-2 py-2.5 sm:px-3";
 
@@ -99,16 +100,16 @@ export default async function WhatsAppChatsPage({ searchParams }: { searchParams
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Link href={href({ show: "waiting" })}>
+        <Link href={href({ show: "waiting" })} className={TILE_LINK}>
           <StatTile label="Waiting for us" value={count("waiting")} accent="rose" icon={<AlarmClock className="size-4" />} sub={`In the last ${RECENT_DAYS} days`} />
         </Link>
-        <Link href={href({ show: "person" })}>
+        <Link href={href({ show: "person" })} className={TILE_LINK}>
           <StatTile label="With our team" value={count("person")} accent="blue" icon={<UserRound className="size-4" />} sub="Someone took the chat over" />
         </Link>
-        <Link href={href({ show: null })}>
+        <Link href={href({ show: null })} className={TILE_LINK}>
           <StatTile label="Wrote today" value={wroteToday} accent="emerald" icon={<MessagesSquare className="size-4" />} sub="Customers, any status" />
         </Link>
-        <Link href={href({ show: "old" })}>
+        <Link href={href({ show: "old" })} className={TILE_LINK}>
           <StatTile label="Never answered" value={count("old")} accent="amber" icon={<History className="size-4" />} sub={`Older than ${RECENT_DAYS} days, lead still open`} />
         </Link>
       </div>
