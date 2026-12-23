@@ -44,6 +44,7 @@ import {
 import { rupees, runTitle } from "@/lib/finance-ops/checks";
 import { billDueDay, VENDOR_BILL_DUE_DAYS } from "@/lib/finance-ops/bill-due";
 import { loadPaymentRows } from "./payments";
+import { ANSWERED_TASK } from "./ask";
 import { autoMatchReceipts, loadOpenBankLines, loadReceipts, matchedReceiptIds } from "./close";
 import { reminderLiveSince, remindersLiveTemplate, sendQueuedReminders } from "./reminders";
 import { chaseSince, financeCalendar, financeUserIds, loadEventDues, mdUserIds, salesHeadIds } from "./receivables";
@@ -223,6 +224,16 @@ export async function runFinanceOpsTick(
   );
   const paidInvoices = new Set(gone.filter((id) => !cancelledInvoices.has(id)));
   const { resolved } = await persist(intents, now, paidInvoices, cancelledInvoices);
+
+  // The person asked has finished their task: the item goes back to Finance
+  // (it used to stay "Waiting" for good). waitingTaskId stays, as the record of it.
+  const waiting = await prisma.finChaseItem.findMany({ where: { status: "OPEN", waitingForUserId: { not: null }, waitingTaskId: { not: null } }, select: { id: true, waitingTaskId: true } });
+  if (waiting.length) {
+    const answered = new Set((await prisma.hrTask.findMany({ where: { id: { in: waiting.map((w) => w.waitingTaskId!) }, status: { in: [...ANSWERED_TASK] } }, select: { id: true } })).map((t) => t.id));
+    for (const w of waiting) {
+      if (answered.has(w.waitingTaskId!)) await prisma.finChaseItem.updateMany({ where: { id: w.id, waitingTaskId: w.waitingTaskId }, data: { waitingForUserId: null } });
+    }
+  }
 
   // Customer reminders (15/7/3 days before). QUEUED only if sending is on right
   // now; a reminder written while it was off stays LOGGED and never goes out.

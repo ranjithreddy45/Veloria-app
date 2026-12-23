@@ -27,6 +27,7 @@ import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { logActivity } from "@/lib/activity-logger";
+import { refused } from "@/lib/finance-ops/server/refused";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
 import { storeIncomingFile } from "@/lib/storage/data-url";
 import { VENDOR_MODULE_CATEGORY_LABELS } from "@/lib/constants";
@@ -401,7 +402,7 @@ export async function recordVendorPayment(input: RecordVendorPaymentInput): Prom
   // Finance controls on (docs/finance-ops, lock 1): no one-step pay; the payment
   // goes into a run, the MD approves it, then Finance marks it paid.
   if (await isHrOpsFlagOn("finance_ops")) {
-    return { success: false, error: "Vendor payments now go through a payment run: create the payment, put it in the run, and the MD approves it before it is paid." };
+    return refused(u.id, "VendorBill", typeof input?.billId === "string" ? input.billId : "", "Vendor payments now go through a payment run: create the payment, put it in the run, and the MD approves it before it is paid.");
   }
 
   const billId = typeof input?.billId === "string" ? input.billId.trim() : "";

@@ -11,6 +11,7 @@ import {
 import type { PayoutStatus } from "@prisma/client";
 import { serialize } from "@/lib/utils";
 import { logActivity } from "@/lib/activity-logger";
+import { refused } from "@/lib/finance-ops/server/refused";
 import { notify } from "@/lib/notify";
 import { after } from "next/server";
 import { Prisma } from "@prisma/client";
@@ -349,7 +350,7 @@ export async function approvePayout(id: string) {
     // Finance controls on (docs/finance-ops, lock 1): only the MD approves, and
     // only in a payment run, where the order, bill, work and bank are checked.
     if (await isHrOpsFlagOn("finance_ops")) {
-      return { success: false as const, error: "Payments are approved by the MD in Approve payments, as part of a payment run." };
+      return refused(session.user.id as string, "Payout", id, "Payments are approved by the MD in Approve payments, as part of a payment run.");
     }
 
     const parsed = approvePayoutSchema.safeParse({ id });
@@ -460,7 +461,7 @@ export async function markPayoutPaid(id: string, details?: MarkPayoutPaidDetails
       };
     }
     if (existing.holdReason && (await isHrOpsFlagOn("finance_ops"))) {
-      return { success: false as const, error: "This payment is held by the system (the vendor's bank account changed). It can't be paid until the MD approves the new account and the payment again." };
+      return refused(actorId, "Payout", id, "This payment is held by the system (the vendor's bank account changed). It can't be paid until the MD approves the new account and the payment again.");
     }
 
     // Payment details, when the caller sends them (the payout page always does).
@@ -570,7 +571,7 @@ export async function markPayoutPaid(id: string, details?: MarkPayoutPaidDetails
     return { success: true as const, data: serialize({ ...payout, proofUrl: null, hasProof: !!payout.proofUrl }) };
   } catch (error) {
     if (error instanceof PayoutError) return { success: false as const, error: error.message };
-    if (isFinGuardError(error)) return { success: false as const, error: finGuardMessage(error) };
+    if (isFinGuardError(error)) return refused((await auth())?.user?.id ?? null, "Payout", id, finGuardMessage(error));
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
       return { success: false as const, error: "Someone else updated this payout at the same moment — please try again." };
     }

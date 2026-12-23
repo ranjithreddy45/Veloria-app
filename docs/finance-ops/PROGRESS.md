@@ -12,6 +12,7 @@ All four steps are built, joined and reviewed. PRs: #138 (steps 1-2), #142 (step
 | 2. Three locks, payment runs, screen 3 | Built and reviewed (F14-F16), advances outside a run (F20). |
 | 3. Reminders, bank matching, screens 1-2 | Built and reviewed: [STEP3.md](STEP3.md). |
 | 4. Forecast, event profit, five numbers, screen 4 | Built and reviewed: [STEP4.md](STEP4.md). |
+| Accountability page (`/finance/accountability`) | Built, not live: waiting for the owner to look at it (F24). |
 
 The up and down SQL (step-2, step-3, step-4 down files) was rehearsed on a copy of the production schema on 23 Dec: 11 new tables, 10 nullable columns, 2 enum values; nothing removed. The enum values stay after the down. F22 adds one more nullable column (`FinDuePayment.bankPaidOn`; down file step-5).
 

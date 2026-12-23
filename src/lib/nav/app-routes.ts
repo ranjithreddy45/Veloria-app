@@ -72,6 +72,7 @@ export const APP_ROUTES: readonly string[] = [
   "/documents",
   "/feedback",
   "/finance",
+  "/finance/accountability",
   "/finance/anomalies",
   "/finance/approve-payments",
   "/finance/assets",
