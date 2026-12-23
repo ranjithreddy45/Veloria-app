@@ -192,15 +192,16 @@ export function collectionsViewer(user: { id: string; role: string } | null | un
 
 /**
  * The report as one reader gets it. ownUserId null = unchanged. A salesperson
- * gets only their own collections row, and no "Not fixed for a week" section.
+ * gets only their own collections and WhatsApp rows, and no "Not fixed for a week" section.
  */
 export function reportForViewer(r: DailySalesReport, ownUserId: string | null): DailySalesReport {
-  if (ownUserId === null || (!r.collections && r.fixList === undefined)) return r;
+  if (ownUserId === null || (!r.collections && r.fixList === undefined && !r.chats)) return r;
   const out: DailySalesReport = { ...r };
   delete out.fixList; // the full copy only
   if (r.collections) {
     out.collections = { ...r.collections, people: r.collections.people.filter((p) => p.userId === ownUserId), ownOnly: true };
   }
+  if (r.chats) out.chats = r.chats.filter((p) => p.userId === ownUserId);
   return out;
 }
 
@@ -210,6 +211,16 @@ export interface ReportFixListPerson {
   count: number;
   /** Whole days since the longest-waiting one was first reminded. */
   oldestDays: number;
+}
+
+/** WhatsApp chats by lead owner. Counts only. */
+export interface ReportChatsPerson {
+  userId: string | null;
+  name: string | null;
+  wroteToday: number;
+  waiting: number;
+  /** "3 h", or null when nobody waits. */
+  longest: string | null;
 }
 
 export interface DailySalesReport {
@@ -229,6 +240,8 @@ export interface DailySalesReport {
   collections?: ReportCollections;
   /** Fix-list items not fixed for a week. Absent = not loaded or the fix list is not on; the full copy only. */
   fixList?: ReportFixListPerson[];
+  /** Absent = the chat watch is not on, or it could not be loaded. */
+  chats?: ReportChatsPerson[];
 }
 
 /** ₹14.1 L / ₹1.2 Cr / ₹45,000. */
@@ -438,6 +451,8 @@ ${list(attention, "#fef2f2", "#fecaca", "Needs attention")}
   const collections = r.collections ? collectionsHtml(r.collections, list) : "";
   const fixList = r.fixList && r.fixList.length > 0 ? fixListHtml(r.fixList, appUrl) : "";
 
+  const chats = r.chats && r.chats.length > 0 ? chatsHtml(r.chats, appUrl) : "";
+
   const teams = table(
     ["Team", "New leads today", `Leads in ${r.month}`, `Closed in ${r.month}`, "Closed value"],
     r.teams.map((t) => [esc(t.label), String(t.newLeadsToday), String(t.leadsMonth), String(t.advancesMonth), esc(rupees(t.valueMonth))]),
@@ -452,7 +467,7 @@ ${list(attention, "#fef2f2", "#fecaca", "Needs attention")}
 <h1 style="font-size:20px;margin:0 0 4px">Sales report · ${esc(r.day)}</h1>
 <p style="font-size:13px;color:#475569;margin:0">Today: ${esc(todayLine(r.today))}.</p>
 ${team}
-${people}${collections}${fixList}${h2("Each team")}
+${people}${chats}${collections}${fixList}${h2("Each team")}
 ${teams}
 <p style="font-size:12px;color:#64748b;margin:6px 0 0">Leads = came in this month. Closed = first payment came in this month, whenever the lead came in. "Unsorted" = the lead has no team set.</p>
 ${h2("Each venue")}
@@ -461,6 +476,22 @@ ${venues}
 <p style="margin:24px 0 0"><a href="${esc(appUrl)}/dashboard" style="background:#006742;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-size:14px">Open the CRM</a></p>
 <p style="font-size:11px;color:#94a3b8;margin-top:16px">Sent automatically by the CRM every day at 7 PM.</p>
 </div>`;
+}
+
+function chatsHtml(rows: ReportChatsPerson[], appUrl: string): string {
+  const sorted = [...rows].sort((a, b) => b.waiting - a.waiting || b.wroteToday - a.wroteToday);
+  return `${h2("WhatsApp chats")}
+${table(
+  ["Lead owner", "Wrote today", "Still waiting", "Longest wait"],
+  sorted.map((p) => [
+    esc(p.name ?? NO_SALESPERSON),
+    String(p.wroteToday),
+    p.waiting > 0 ? `<span style="color:#b91c1c;font-weight:600">${p.waiting}</span>` : "0",
+    esc(p.longest ?? "–"),
+  ]),
+)}
+<p style="font-size:12px;color:#64748b;margin:6px 0 0">Still waiting = asked for a person, or wrote last and got no reply, in the last 14 days, and nobody has called, noted or taken over the chat since. <a href="${esc(appUrl)}/whatsapp/chats" style="color:#006742">See who is waiting</a></p>
+`;
 }
 
 function fixListHtml(rows: ReportFixListPerson[], appUrl: string): string {

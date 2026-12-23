@@ -22,9 +22,9 @@ import { sendPreview } from "./preview.server";
 //   at once                 the lead's owner: bell (+ phone push) and WhatsApp
 //   10 working minutes on   still nobody: the Head of Sales too, once
 //
-// "Answered" = a call to or with the customer, a note on the lead, or the
-// "I have replied" button on the lead. The CRM cannot see replies typed inside
-// AiSensy, which is why the button exists.
+// "Answered" = a call to or with the customer, a note on the lead, a person
+// taking the chat over in AiSensy (seen by the chat watch, when it is on), or
+// the "I have replied" button on the lead.
 //
 // Each alert is stamped on the row by a guarded update before it is sent, so
 // overlapping runs never send twice.
@@ -34,7 +34,7 @@ export const ESCALATE_AFTER_WORKING_MIN = 10;
 /** Asking again within this long is the same wait, not a second alert. */
 const SAME_WAIT_MS = 12 * 60 * 60 * 1000;
 /** The sweep stops looking at a wait this old. */
-const GIVE_UP_MS = 48 * 60 * 60 * 1000;
+export const GIVE_UP_MS = 48 * 60 * 60 * 1000;
 /** A new lead gets its owner moments after it is saved; past this, ask the Head of Sales. */
 const OWNER_GRACE_MS = 3 * 60 * 1000;
 
@@ -120,8 +120,11 @@ async function tell(to: Person, lead: WaitLead, wait: { reason: string | null; c
 }
 
 /** Has anyone answered since they asked? Null = no. */
-async function answeredSince(lead: { id: string; contactId: string }, since: Date): Promise<{ at: Date; via: "call" | "note" } | null> {
-  const [call, note] = await Promise.all([
+export async function answeredSince(
+  lead: { id: string; contactId: string },
+  since: Date,
+): Promise<{ at: Date; via: "call" | "note" | "whatsapp" } | null> {
+  const [call, note, chat] = await Promise.all([
     prisma.callLog.findFirst({
       where: { contactId: lead.contactId, createdAt: { gte: since }, ...QUALIFYING_CALL },
       orderBy: { createdAt: "asc" },
@@ -132,9 +135,15 @@ async function answeredSince(lead: { id: string; contactId: string }, since: Dat
       orderBy: { createdAt: "asc" },
       select: { createdAt: true },
     }),
+    prisma.whatsAppChatState.findFirst({
+      where: { contactId: lead.contactId, handledAt: { gt: since } },
+      orderBy: { handledAt: "desc" },
+      select: { handledAt: true },
+    }),
   ]);
   if (call) return { at: call.createdAt, via: "call" };
-  return note ? { at: note.createdAt, via: "note" } : null;
+  if (note) return { at: note.createdAt, via: "note" };
+  return chat?.handledAt ? { at: chat.handledAt, via: "whatsapp" } : null;
 }
 
 type Wait = { id: string; leadId: string; reason: string | null; createdAt: Date; alertedAt: Date | null; escalatedAt: Date | null };
@@ -218,6 +227,38 @@ export async function customerAskedForPerson(
     if (wait) await step(wait, now);
   } catch (e) {
     console.error("[CUSTOMER_WAITING] failed", leadId, e);
+  }
+}
+
+/**
+ * The chat watch saw someone waiting in AiSensy. Opens a wait and sends the
+ * first alert, unless this same wait is already known or already answered.
+ */
+export async function openWatchedWait(
+  w: { leadId: string; contactId: string; reason: string; since: Date },
+  now: Date = new Date(),
+): Promise<boolean> {
+  if (customerWaitingMode() !== "on" || now.getTime() - w.since.getTime() > GIVE_UP_MS) return false;
+  try {
+    if (await answeredSince({ id: w.leadId, contactId: w.contactId }, w.since)) return false;
+    const wait = await withIngestLocks([`handover:${w.leadId}`], async () => {
+      const known = await prisma.chatHandover.findFirst({
+        where: {
+          leadId: w.leadId,
+          OR: [
+            { answeredAt: null, createdAt: { gte: new Date(now.getTime() - GIVE_UP_MS) } },
+            { createdAt: { gte: w.since } },
+            { answeredAt: { gte: w.since } },
+          ],
+        },
+        select: { id: true },
+      });
+      return known ? null : prisma.chatHandover.create({ data: { leadId: w.leadId, reason: w.reason, createdAt: w.since }, select: WAIT_SELECT });
+    });
+    return wait ? (await step(wait, now)) === "alerted" : false;
+  } catch (e) {
+    console.error("[CUSTOMER_WAITING] watched wait failed", w.leadId, e);
+    return false;
   }
 }
 

@@ -4,6 +4,7 @@ import { homeForRole, isExternalRole, isStaffRole } from "@/lib/roles";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { getHrOpsMenu } from "@/lib/hr-ops/server/menu";
+import { chatWatchVisible } from "@/lib/front-desk/mode";
 import { fixListHiddenInMenu } from "@/lib/fix-list/page-data.server";
 import { AppHeader } from "@/components/layout/app-header";
 import { AIChatWrapper } from "@/components/ai/ai-chat-wrapper";
@@ -41,7 +42,7 @@ export default async function DashboardLayout({
   // Fix list: hidden from the menu while FIX_LIST_MODE is not "on", except for
   // admins / management (src/lib/fix-list/page-data.server.ts).
   const [hrOpsMenuBase, hideFixList] = await Promise.all([getHrOpsMenu(session.user), fixListHiddenInMenu(session.user)]);
-  const hrOpsMenu = { ...hrOpsMenuBase, hideFixList };
+  const hrOpsMenu = { ...hrOpsMenuBase, hideFixList, hideWhatsAppChats: !chatWatchVisible(session.user.role) };
 
   return (
     // Lists remember each person's filters until they clear them (view-memory).
