@@ -44,6 +44,8 @@ Answered 22 Dec 2026: schedule stays 30/50/20; cash after closing may take the p
 - An owner payment recorded as due and its payout count twice in the forecast until Finance links them on Payments due.
 - Razorpay receipts are added to the bank figure in full, though the gateway pays out later and less its fees.
 - A receipt with no matching bank line of its exact amount in the statement counts as new money.
+- A refund that left the bank by the statement date but is recorded after it is taken off twice until the next statement.
+- An owner payment and its payout are paired by amount only: with two owners owed the same amount, Finance must pick the right one.
 - The bank balance is one account only.
 - The bank balance on screen 3 comes from the latest imported statement. None has been imported yet, so the screen says so (F10).
 - Event Operations users need the `payouts:read` permission to see the menu link; otherwise share `/finance/payment-runs` directly.

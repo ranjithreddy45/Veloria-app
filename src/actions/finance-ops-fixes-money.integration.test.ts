@@ -378,6 +378,30 @@ describe("finance-ops before switch-on 1: money already in the statement is not 
         expect(await got()).toEqual([130_001, 240_000]);
         await pay(9_000, day(21), { status: "REFUNDED", refundedAt: now });
         expect(await got()).toEqual([139_001, 249_000]);
+
+        // Confirmed by hand on the bank page, then the receipt was cancelled (its entry
+        // reversed) and recorded again the next day: the same money, not new money.
+        const confirmed = async (amount: number, paymentId: string) => {
+          const e = await prisma.finJournalEntry.create({ data: { entryNo: `JE-PS-${U}-${amount}`, fy: "2080-81", date: at(S), status: "REVERSED", sourceModule: "RECEIVABLE", sourceRefId: paymentId } });
+          const l = await credit(S, amount, "MATCHED");
+          await prisma.finBankTxn.update({ where: { id: l.id }, data: { status: "RECONCILED", matchedEntryId: e.id } });
+        };
+        const wrong = await pay(110_000, S, { status: "CANCELLED", transactionId: `PS-${U}-w` });
+        await confirmed(110_000, wrong.id);
+        await pay(110_000, day(21), { transactionId: `PS-${U}-w2` });
+        expect(await got()).toEqual([139_001, 249_000]);
+        // Confirmed by hand, then refunded: only the refund moves the balance.
+        const back = await pay(120_000, day(21), { status: "REFUNDED", refundedAt: now });
+        await confirmed(120_000, back.id);
+        expect(await got()).toEqual([139_001, 369_000]);
+
+        // ₹50,000 cash deposited and in the statement; a new ₹50,000 UPI receipt is new money.
+        const cash = await pay(50_000, day(18), { method: "CASH", transactionId: null });
+        const slip = await prisma.finReceiptExplanation.create({ data: { dayKey: day(19), kind: "CASH_NOT_BANKED", refId: cash.id, answer: "DEPOSITED", slipRef: "SLIP-SYN-PS", byId: ids.fin, at: noonIst(day(19)) } });
+        await credit(day(19), 50_000, "UNMATCHED");
+        await pay(50_000, day(21), { method: "UPI", transactionId: `PS-${U}-50u` });
+        expect(await got()).toEqual([189_001, 369_000]);
+        await prisma.finReceiptExplanation.deleteMany({ where: { id: slip.id } });
       } finally {
         await prisma.finDuePayment.deleteMany({ where: { label: "Synthetic rent" } });
         await prisma.finReceiptMatch.deleteMany({ where: { how: "CONFIRMED", bankTxnId: { in: (await prisma.finBankTxn.findMany({ where: { bankAccountId: acct.id }, select: { id: true } })).map((t) => t.id) } } });
@@ -492,6 +516,11 @@ describe("finance-ops before switch-on 4: a receipt cancelled while the switch w
         // Matched on the bank page: the line points to the receipt's (now reversed) ledger entry.
         const entry = await prisma.finJournalEntry.create({ data: { entryNo: `JE-PF-${U}`, fy: "2080-81", date: noonIst(day(2)), narration: "Synthetic", status: "REVERSED", sourceModule: "RECEIVABLE", sourceRefId: byPage.id } });
         const [l1, l2, l3, l4] = [await line("MATCHED"), await line("MATCHED"), await line("MATCHED", entry.id), await line("RECONCILED")];
+        // A cancelled receipt's old match points to a line that now belongs to a live receipt.
+        const stale = await pay("CANCELLED");
+        const liveEntry = await prisma.finJournalEntry.create({ data: { entryNo: `JE-PF2-${U}`, fy: "2080-81", date: noonIst(day(2)), status: "POSTED", sourceModule: "RECEIVABLE", sourceRefId: (await pay("COMPLETED")).id } });
+        const l5 = await line("MATCHED", liveEntry.id);
+        await prisma.finReceiptMatch.create({ data: { paymentId: stale.id, bankTxnId: l5.id, how: "CONFIRMED" } });
         await prisma.finReceiptMatch.createMany({ data: [{ paymentId: ended.id, bankTxnId: l1.id, how: "CONFIRMED" }, { paymentId: live.id, bankTxnId: l2.id, how: "CONFIRMED" }, { paymentId: hand.id, bankTxnId: l4.id, how: "CONFIRMED" }] });
         await setSwitch(false);
         as(ids.md, "SUPER_ADMIN");
@@ -501,6 +530,8 @@ describe("finance-ops before switch-on 4: a receipt cancelled while the switch w
         expect(await status(l2.id)).toEqual(["MATCHED", null]);
         expect(await status(l3.id)).toEqual(["UNMATCHED", null]);
         expect((await status(l4.id))[0]).toBe("RECONCILED");
+        expect(await status(l5.id)).toEqual(["MATCHED", liveEntry.id]);
+        expect(await prisma.finReceiptMatch.count({ where: { paymentId: stale.id } })).toBe(0);
         const left = await prisma.finReceiptMatch.findMany({ where: { paymentId: { in: [ended.id, live.id, hand.id] } }, select: { paymentId: true } });
         expect(left.map((m) => m.paymentId)).toEqual([live.id]);
         expect(await prisma.hrOpsAuditEvent.count({ where: { action: "ENDED_MATCHES_RELEASED", actorId: ids.md } })).toBe(1);

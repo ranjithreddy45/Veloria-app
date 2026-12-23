@@ -136,7 +136,9 @@ export async function unmatchReceiptWithinTx(tx: Prisma.TransactionClient, payme
   const m = await tx.finReceiptMatch.findUnique({ where: { paymentId } });
   if (m) {
     await tx.finReceiptMatch.delete({ where: { id: m.id } });
-    if (m.bankTxnId) await tx.finBankTxn.updateMany({ where: { id: m.bankTxnId, status: "MATCHED" }, data: { status: "UNMATCHED", matchedEntryId: null } });
+    // Not when the line was matched to another receipt's entry on the bank page meanwhile.
+    const own = (await tx.finJournalEntry.findMany({ where: { sourceModule: "RECEIVABLE", sourceRefId: paymentId }, select: { id: true } })).map((e) => e.id);
+    if (m.bankTxnId) await tx.finBankTxn.updateMany({ where: { id: m.bankTxnId, status: "MATCHED", OR: [{ matchedEntryId: null }, { matchedEntryId: { in: own } }] }, data: { status: "UNMATCHED", matchedEntryId: null } });
   }
   // Matched on the bank page to this receipt's ledger entry: free that line too.
   const entries = await receiptEntryIds(tx, [paymentId]);
@@ -165,7 +167,9 @@ export async function releaseEndedReceiptMatches(tx: Prisma.TransactionClient): 
   if (!ended.size) return 0;
   const gone = ours.filter((m) => ended.has(m.paymentId));
   await tx.finReceiptMatch.deleteMany({ where: { id: { in: gone.map((m) => m.id) } } });
-  const free = [...gone.flatMap((m) => (m.bankTxnId ? [m.bankTxnId] : [])), ...lines.filter((l) => ended.has(receiptOf.get(l.matchedEntryId!) ?? "")).map((l) => l.id)];
+  // A line matched to another entry since then keeps that match.
+  const elsewhere = new Set(lines.filter((l) => !ended.has(receiptOf.get(l.matchedEntryId!) ?? "")).map((l) => l.id));
+  const free = [...gone.flatMap((m) => (m.bankTxnId && !elsewhere.has(m.bankTxnId) ? [m.bankTxnId] : [])), ...lines.filter((l) => ended.has(receiptOf.get(l.matchedEntryId!) ?? "")).map((l) => l.id)];
   if (free.length) await tx.finBankTxn.updateMany({ where: { id: { in: free }, status: "MATCHED" }, data: { status: "UNMATCHED", matchedEntryId: null } });
   return ended.size;
 }

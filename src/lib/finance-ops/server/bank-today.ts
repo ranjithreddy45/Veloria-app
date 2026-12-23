@@ -31,64 +31,95 @@ const afterDay = (key: string) => new Date(Date.parse(`${shiftDayKey(key, 1)}T00
 /** A bank line can be this many days before the receipt recorded for it. */
 const LINE_LOOKBACK_DAYS = 7;
 
+type InReceipt = { id: string; amount: number; dayKey: string };
+
 /**
  * Of these receipts, the ones whose money is already in the statement balance.
- * Unmatched ones are paired by amount, one line each. Receipts dated up to the
- * statement take their own lines first, so a new receipt of the same amount
- * is still counted as new money.
+ *
+ * A bank line belongs to the receipt it is matched to, while that receipt
+ * stands or was refunded (the money did come in). A line of a cancelled receipt
+ * is open again, also when it was confirmed by hand: the corrected receipt is
+ * for that same money. Receipts that own no line are paired with open lines by
+ * amount, one line each. Receipts and cash deposits dated up to the statement
+ * take theirs first, so a new receipt of the same amount still counts as new.
  */
-async function alreadyInStatement(db: Db, receipts: { id: string; amount: number; dayKey: string }[], asOfKey: string): Promise<Set<string>> {
+async function alreadyInStatement(db: Db, receipts: InReceipt[], deposits: Map<string, Date>, asOfKey: string): Promise<Set<string>> {
   const out = new Set<string>();
   if (!receipts.length) return out;
   const ids = receipts.map((r) => r.id);
-  const lastDay = new Date(`${asOfKey}T23:59:59.999Z`);
   const firstKey = receipts.reduce((k, r) => (r.dayKey < k ? r.dayKey : k), receipts[0].dayKey);
-  const [ours, entries, allMatched, open] = await Promise.all([
-    db.finReceiptMatch.findMany({ where: { paymentId: { in: ids }, bankTxnId: { not: null } }, select: { paymentId: true, bankTxnId: true } }),
-    db.finJournalEntry.findMany({ where: { sourceModule: "RECEIVABLE", sourceRefId: { in: ids }, status: "POSTED", reversalOfId: null }, select: { id: true, sourceRefId: true } }),
-    db.finReceiptMatch.findMany({ where: { bankTxnId: { not: null } }, select: { bankTxnId: true } }),
-    db.finBankTxn.findMany({
-      where: { status: "UNMATCHED", credit: { gt: 0 }, date: { gte: new Date(`${shiftDayKey(firstKey, -LINE_LOOKBACK_DAYS)}T00:00:00Z`), lte: lastDay } },
-      orderBy: [{ date: "desc" }, { id: "asc" }],
-      select: { id: true, credit: true, date: true },
-    }),
+  const sinceKey = shiftDayKey(firstKey, -2 * LINE_LOOKBACK_DAYS);
+  const [matches, theirEntries] = await Promise.all([
+    db.finReceiptMatch.findMany({ where: { bankTxnId: { not: null } }, select: { paymentId: true, bankTxnId: true } }),
+    db.finJournalEntry.findMany({ where: { sourceModule: "RECEIVABLE", sourceRefId: { in: ids }, reversalOfId: null }, select: { id: true } }),
   ]);
-  const paymentOfEntry = new Map(entries.map((e) => [e.id, e.sourceRefId!]));
-  const paymentOfLine = new Map(ours.map((m) => [m.bankTxnId!, m.paymentId]));
+  const wanted = new Set(ids);
   const lines = await db.finBankTxn.findMany({
-    where: { OR: [{ id: { in: [...paymentOfLine.keys()] } }, { matchedEntryId: { in: [...paymentOfEntry.keys()] }, status: { in: ["MATCHED", "RECONCILED"] } }] },
-    select: { id: true, date: true, matchedEntryId: true },
+    where: {
+      credit: { gt: 0 },
+      status: { not: "IGNORED" },
+      OR: [
+        { date: { gte: new Date(`${shiftDayKey(sinceKey, -LINE_LOOKBACK_DAYS)}T00:00:00Z`), lte: new Date(`${asOfKey}T23:59:59.999Z`) } },
+        { id: { in: matches.filter((m) => wanted.has(m.paymentId)).map((m) => m.bankTxnId!) } },
+        { matchedEntryId: { in: theirEntries.map((e) => e.id) } },
+      ],
+    },
+    orderBy: [{ date: "desc" }, { id: "asc" }],
+    select: { id: true, credit: true, date: true, matchedEntryId: true },
   });
-  const matched = new Set<string>();
-  for (const l of lines) {
-    const paymentId = paymentOfLine.get(l.id) ?? (l.matchedEntryId ? paymentOfEntry.get(l.matchedEntryId) : undefined);
-    if (!paymentId) continue;
-    matched.add(paymentId);
-    if (dateKey(l.date) <= asOfKey) out.add(paymentId);
-  }
-  const used = new Set(allMatched.map((m) => m.bankTxnId!));
-  if (open.some((l) => !used.has(l.id))) {
-    const since = afterDay(shiftDayKey(firstKey, -2 * LINE_LOOKBACK_DAYS - 1));
-    const upTo = afterDay(asOfKey);
-    const earlier = (
-      await db.payment.findMany({
-        where: { id: { notIn: ids }, status: { in: ["COMPLETED", "REFUNDED"] }, method: { not: "CASH" }, OR: [{ paidAt: { gte: since, lt: upTo } }, { paidAt: null, createdAt: { gte: since, lt: upTo } }] },
-        select: { id: true, amount: true, paidAt: true, createdAt: true },
-      })
-    ).map((p) => ({ id: p.id, amount: num(p.amount), at: Date.parse(istDayKey(p.paidAt ?? p.createdAt)) }));
-    const done = await matchedReceiptIds(earlier.map((p) => p.id), db);
-    for (const r of earlier) {
-      if (done.has(r.id)) continue;
-      const gap = (l: (typeof open)[number]) => Math.abs(l.date.getTime() - r.at);
-      const line = open
-        .filter((l) => !used.has(l.id) && Math.abs(num(l.credit) - r.amount) < 0.01 && gap(l) <= LINE_LOOKBACK_DAYS * 86_400_000)
-        .sort((a, b) => gap(a) - gap(b))[0];
-      if (line) used.add(line.id);
+
+  // Who each line belongs to. The entry may be reversed by now (a cancel or refund).
+  const entries = await db.finJournalEntry.findMany({
+    where: { id: { in: [...new Set(lines.flatMap((l) => (l.matchedEntryId ? [l.matchedEntryId] : [])))] }, sourceModule: "RECEIVABLE", reversalOfId: null, sourceRefId: { not: null } },
+    select: { id: true, sourceRefId: true },
+  });
+  const byEntry = new Map(entries.map((e) => [e.id, e.sourceRefId!]));
+  const byMatch = new Map(matches.map((m) => [m.bankTxnId!, m.paymentId]));
+  const tied = lines.map((l) => [byMatch.get(l.id), l.matchedEntryId ? byEntry.get(l.matchedEntryId) : undefined].filter((x): x is string => !!x));
+  const stands = new Set((await db.payment.findMany({ where: { id: { in: [...new Set(tied.flat())] }, status: { in: ["COMPLETED", "REFUNDED"] } }, select: { id: true } })).map((p) => p.id));
+  const owns = new Set<string>();
+  const open: typeof lines = [];
+  lines.forEach((l, i) => {
+    const owners = tied[i].filter((id) => stands.has(id));
+    for (const id of owners) {
+      owns.add(id);
+      if (dateKey(l.date) <= asOfKey) out.add(id);
     }
+    // Matched to something that is not a receipt (interest, a refund we got): never open.
+    const other = !!l.matchedEntryId && !byEntry.has(l.matchedEntryId);
+    if (!owners.length && !other && dateKey(l.date) <= asOfKey) open.push(l);
+  });
+  if (!open.length) return out;
+
+  const used = new Set<string>();
+  const sameAmount = (l: (typeof lines)[number], amount: number) => !used.has(l.id) && Math.abs(num(l.credit) - amount) < 0.01;
+
+  // Receipts and cash deposits dated up to the statement take their lines first.
+  const since = new Date(Date.parse(`${sinceKey}T00:00:00+05:30`));
+  const upTo = afterDay(asOfKey);
+  const banked = [...deposits].filter(([id, at]) => at >= since && at < upTo && !wanted.has(id)).map(([id]) => id);
+  const select = { id: true, amount: true, paidAt: true, createdAt: true } as const;
+  const [byBank, byCash] = await Promise.all([
+    db.payment.findMany({
+      where: { id: { notIn: ids }, status: { in: ["COMPLETED", "REFUNDED"] }, method: { not: "CASH" }, OR: [{ paidAt: { gte: since, lt: upTo } }, { paidAt: null, createdAt: { gte: since, lt: upTo } }] },
+      select,
+    }),
+    db.payment.findMany({ where: { id: { in: banked }, status: { in: ["COMPLETED", "REFUNDED"] }, method: "CASH" }, select }),
+  ]);
+  const earlier = [
+    ...byBank.map((p) => ({ id: p.id, amount: num(p.amount), at: Date.parse(istDayKey(p.paidAt ?? p.createdAt)) })),
+    ...byCash.map((p) => ({ id: p.id, amount: num(p.amount), at: Date.parse(istDayKey(deposits.get(p.id)!)) })),
+  ];
+  const done = await matchedReceiptIds(earlier.map((p) => p.id), db);
+  for (const r of earlier) {
+    if (owns.has(r.id) || done.has(r.id)) continue;
+    const gap = (l: (typeof lines)[number]) => Math.abs(l.date.getTime() - r.at);
+    const line = open.filter((l) => sameAmount(l, r.amount) && gap(l) <= LINE_LOOKBACK_DAYS * 86_400_000).sort((a, b) => gap(a) - gap(b))[0];
+    if (line) used.add(line.id);
   }
   for (const r of receipts) {
-    if (matched.has(r.id)) continue;
-    const line = open.find((l) => !used.has(l.id) && Math.abs(num(l.credit) - r.amount) < 0.01 && dateKey(l.date) >= shiftDayKey(r.dayKey, -LINE_LOOKBACK_DAYS));
+    if (owns.has(r.id)) continue;
+    const line = open.find((l) => sameAmount(l, r.amount) && dateKey(l.date) >= shiftDayKey(r.dayKey, -LINE_LOOKBACK_DAYS));
     if (!line) continue;
     used.add(line.id);
     out.add(r.id);
@@ -158,7 +189,7 @@ export async function bankToday(db: Db, now: Date): Promise<BankToday | null> {
     ...pays.map((p) => ({ id: p.id, amount: num(p.amount), dayKey: istDayKey(p.paidAt ?? p.createdAt) })),
     ...cash.map((p) => ({ id: p.id, amount: num(p.amount), dayKey: istDayKey(firstDeposit.get(p.id)!) })),
   ];
-  const already = await alreadyInStatement(db, receipts, asOfKey);
+  const already = await alreadyInStatement(db, receipts, firstDeposit, asOfKey);
   const receivedSince = Math.round(receipts.reduce((n, r) => (already.has(r.id) ? n : n + r.amount), 0));
   const paidSince = Math.round([...payouts, ...dues, ...refunds].reduce((n, x) => n + num(x.amount), 0));
   return { amount: b.amount + receivedSince - paidSince, statement: b.amount, asOfKey, asOf: b.asOf, certain: b.certain, receivedSince, paidSince };
