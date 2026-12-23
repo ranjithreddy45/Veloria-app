@@ -17,6 +17,9 @@ const nextConfig: NextConfig = {
 
   // Production image optimization
   images: {
+    // Serve photos as uploaded and keep the /_next/image resizer off (404).
+    // Only the two gallery pages use it. Revisit after the Next.js upgrade.
+    unoptimized: true,
     formats: ["image/avif", "image/webp"],
     remotePatterns: [
       {
