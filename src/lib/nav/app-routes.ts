@@ -445,5 +445,6 @@ export const APP_ROUTES: readonly string[] = [
   "/vendors/packages/new",
   "/whatsapp",
   "/whatsapp/catalog",
+  "/whatsapp/chats",
   "/whatsapp/console"
 ];

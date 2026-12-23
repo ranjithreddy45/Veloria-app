@@ -167,8 +167,12 @@ export function foldRarelyUsed(
   return { main, more };
 }
 
+/** Pages with their own row in the main menu although a folded page's address is above theirs. */
+const OWN_ROW = new Set(["/whatsapp/chats"]);
+
 /** Whether `pathname` is one of the folded pages (or a page under one). */
 export function isInMoreTools(more: MoreToolsSection[], pathname: string): boolean {
+  if (OWN_ROW.has(pathname)) return false;
   return more.some((s) =>
     s.items.some((i) => pathname === i.href || pathname.startsWith(i.href + "/")),
   );

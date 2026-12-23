@@ -21,6 +21,7 @@ import { claimCronLease, releaseCronLease, withCronLease } from "@/lib/cron/leas
 import { runHrOpsTick } from "@/lib/hr-ops/server/tick";
 import { sendDailySalesReport } from "@/lib/crm/daily-sales-report.server";
 import { runFixList } from "@/lib/fix-list/run.server";
+import { watchWhatsAppChats } from "@/lib/front-desk/chat-watch.server";
 import { sweepWaitingCustomers } from "@/lib/front-desk/waiting.server";
 import { sendMissedCallReplies } from "@/lib/front-desk/missed-call-reply.server";
 
@@ -161,6 +162,15 @@ async function runFast() {
     results.missedFollowUps = await sendMissedFollowUpAlerts();
   } catch (e) {
     results.missedFollowUps = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
+    // Ask AiSensy who is waiting for a reply. First, so the sweep below sees
+    // chats a person has taken over. Off until CHAT_WATCH_MODE is set.
+    results.whatsAppChats = await withCronLease("job:whatsapp-chat-watch", 4 * 60 * 1000, () => watchWhatsAppChats()).then((r) =>
+      r.ran ? r.value : { skipped: "Another run is in progress" },
+    );
+  } catch (e) {
+    results.whatsAppChats = `error: ${e instanceof Error ? e.message : "unknown"}`;
   }
   try {
     // A customer who asked the WhatsApp AI agent for a person: close the ones

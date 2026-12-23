@@ -12609,10 +12609,39 @@ model ChatHandover {
   /// When the Head of Sales was told nobody had answered.
   escalatedAt DateTime?
   answeredAt  DateTime?
-  /// "call" | "note" | "button"
+  /// "call" | "note" | "button" | "whatsapp"
   answeredVia String?
   answeredById String?
 
   @@index([leadId, createdAt])
   @@index([answeredAt, createdAt])
+}
+
+/// What AiSensy says about a lead's WhatsApp chat, copied every few minutes by
+/// the chat watch (src/lib/front-desk/chat-watch.server.ts). Times and flags
+/// only; AiSensy does not give the message text this way.
+model WhatsAppChatState {
+  /// Last 10 digits: one person, however the number is written.
+  phoneKey       String    @id
+  contactId      String
+  leadId         String
+  /// The customer's last message / the last message from either side.
+  lastCustomerAt DateTime?
+  lastMessageAt  DateTime?
+  /// When the customer asked for a person. Null once a person takes over.
+  askedAt        DateTime?
+  takenOver      Boolean   @default(false)
+  closed         Boolean   @default(false)
+  /// The last time a person is known to have dealt with this chat in AiSensy.
+  handledAt      DateTime?
+  /// "asked" | "quiet"; null = nobody is waiting.
+  waitKind       String?
+  waitingSince   DateTime?
+  /// The wait already shown to the owner in preview.
+  previewedSince DateTime?
+  checkedAt      DateTime
+
+  @@index([contactId])
+  @@index([lastCustomerAt])
+  @@index([waitKind, waitingSince])
 }
