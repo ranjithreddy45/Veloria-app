@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { useCancelTimerOnLeave } from "@/hooks/use-cancel-timer-on-leave";
 import { isQueueView, QUEUE_CHIPS, QUEUE_VIEW_LABEL } from "@/lib/crm/lead-queue";
 import { QUEUE_FILTER_KEYS } from "@/lib/crm/lead-queue-params";
 import type { LeadQueueData } from "@/lib/crm/lead-queue.server";
@@ -28,6 +29,8 @@ export function QueueSearch({ className }: { className?: string }) {
   }, [applied]);
   const timer = React.useRef<number | undefined>(undefined);
   React.useEffect(() => () => window.clearTimeout(timer.current), []);
+  // Opening a lead right after typing must not be undone by the late search.
+  useCancelTimerOnLeave(timer);
 
   function apply(value: string) {
     window.clearTimeout(timer.current);
