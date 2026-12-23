@@ -16,6 +16,7 @@ import { NO_OWNER } from "@/lib/crm/lead-queue-params";
 import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
 import { groupCollections, summarizeCollections } from "@/lib/finance/collections";
 import { loadPaymentSteps } from "@/lib/finance/collections.server";
+import { chatsForReport } from "@/lib/front-desk/chat-list.server";
 import { fixListMode, fixListWeekOld } from "@/lib/fix-list/run.server";
 import {
   REPORT_HOUR_IST,
@@ -182,6 +183,10 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
   // Fix-list items not fixed for a week (only while the fix list is on). A
   // failure here must not stop the report either: it goes without the section.
   const fixList = await fixListFor(now);
+  const chats = await chatsForReport(now).catch((e) => {
+    console.error("[DAILY_SALES_REPORT] WhatsApp chats could not be loaded; sending without them", e);
+    return undefined;
+  });
 
   const fmtDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
   const fmtMonth = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", month: "long" });
@@ -206,6 +211,7 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     venues,
     ...(collections ? { collections } : {}),
     ...(fixList ? { fixList } : {}),
+    ...(chats ? { chats } : {}),
   };
 }
 

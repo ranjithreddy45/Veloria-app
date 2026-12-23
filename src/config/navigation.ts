@@ -137,6 +137,14 @@ export const sidebarNavigation: NavItem[] = [
         icon: "UserPlus",
         permissions: ["leads:read"],
       },
+      {
+        // Who is waiting for a reply on WhatsApp (docs/whatsapp-front-desk/SPEC.md).
+        // Hidden while CHAT_WATCH_MODE is not "on", except for the owner.
+        title: "WhatsApp Chats",
+        href: "/whatsapp/chats",
+        icon: "MessagesSquare",
+        permissions: ["whatsapp:read"],
+      },
       // Lead-ops sub-modules — behind LEAD_OPS_PAGES_ENABLED (see
       // src/config/feature-flags.ts). Flip the flag to bring them back.
       ...(LEAD_OPS_PAGES_ENABLED
@@ -1202,6 +1210,8 @@ export interface HrOpsMenu {
    * FIX_LIST_MODE is not "on" for anyone but admins / management.
    */
   hideFixList?: boolean;
+  /** Drop "WhatsApp Chats" while the chat watch is not on (chatWatchVisible in src/lib/front-desk/mode.ts). */
+  hideWhatsAppChats?: boolean;
   /** The `finance_ops` switch. false drops its pages from the menu; absent leaves the menu alone. */
   financeOps?: boolean;
 }
@@ -1219,6 +1229,8 @@ export const FINANCE_OPS_HREFS = new Set([
 
 /** The fix list's sidebar entry (hidden by `HrOpsMenu.hideFixList`). */
 export const FIX_LIST_HREF = "/fix-list";
+/** Hidden by `HrOpsMenu.hideWhatsAppChats`. */
+export const WHATSAPP_CHATS_HREF = "/whatsapp/chats";
 
 /** The release-1 group the short menu replaces, and the My HR rows it folds in. */
 const HR_OPS_GROUP_HREF = "/hr-ops/tasks";
@@ -1251,6 +1263,13 @@ export function hrShortMenu(m: HrOpsMenu): NavItem {
  */
 export function applyHrOpsMenu(items: NavItem[], m: HrOpsMenu | null | undefined): NavItem[] {
   let base = m?.hideFixList ? items.filter((item) => item.href !== FIX_LIST_HREF) : items;
+  if (m?.hideWhatsAppChats) {
+    base = base.map((item) =>
+      item.children?.some((c) => c.href === WHATSAPP_CHATS_HREF)
+        ? { ...item, children: item.children.filter((c) => c.href !== WHATSAPP_CHATS_HREF) }
+        : item
+    );
+  }
   if (m?.financeOps === false) {
     base = base.map((item) =>
       item.children?.some((c) => FINANCE_OPS_HREFS.has(c.href))
