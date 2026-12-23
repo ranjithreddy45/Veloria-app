@@ -449,23 +449,28 @@ describe("finance-ops before switch-on 3: a separate bill beside an agreed rate"
       // Lights: ₹50,000 agreed, not billed, and a ₹30,000 bill that names no line.
       await bv(v.id, 50_000);
       await bill(v.id, 30_000, null, "L");
-      // Stage: two agreed lines; one billed for more than agreed. Nothing unclear: 45,000 + 20,000.
+      // Stage: billed on its own line for more than agreed. Nothing unclear: 45,000.
       const stageA = await prisma.bookingVendor.create({ data: { bookingId: bk.id, vendorId: w.id, agreedRate: 30_000 } });
       await bill(w.id, 45_000, stageA.id, "S");
+      // Sound: ₹1L agreed, ₹90,000 billed on that line, ₹40,000 advance not netted: 90,000 + 40,000.
+      const snd = await vendor("Sound PS");
+      const sndLine = await bv(snd.id, 100_000);
+      await bill(snd.id, 90_000, sndLine.id, "N");
+      await switchedOff(() => prisma.payout.create({ data: { type: "VENDOR_PAYMENT", isAdvance: true, status: "APPROVED", amount: 40_000, approvedAmount: 40_000, approvedAt: new Date(), vendorId: snd.id, bookingId: bk.id, createdById: ids.fin, description: "Synthetic sound advance" } }));
       const key = `b:${bk.id}`;
       const cost = async (sep?: Set<string>) => {
         const e = (await loadFinEvents(prisma, new Date())).find((x) => x.key === key)!;
         return (await loadEventCosts(prisma, [e], sep)).get(key)!;
       };
       const c = await cost();
-      expect(c.vendor).toBe(50_000 + 45_000);
+      expect(c.vendor).toBe(50_000 + 45_000 + 130_000);
       expect(c.unclear).toEqual([{ vendorId: v.id, vendorName: v.name, agreed: 50_000, billed: 30_000 }]);
 
       as(ids.fin, "FINANCE");
       expect(await closeEvent({ eventKey: key })).toMatchObject({ success: false, error: expect.stringContaining(v.name) });
       expect(await prisma.finEventClose.count({ where: { eventKey: key } })).toBe(0);
       expect((await closeEvent({ eventKey: key, services: { [v.id]: "SEPARATE" } })).success).toBe(true);
-      expect(Number((await prisma.finEventClose.findUniqueOrThrow({ where: { eventKey: key } })).vendorCost)).toBe(80_000 + 45_000);
+      expect(Number((await prisma.finEventClose.findUniqueOrThrow({ where: { eventKey: key } })).vendorCost)).toBe(80_000 + 45_000 + 130_000);
     },
     T,
   );

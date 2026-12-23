@@ -319,17 +319,17 @@ export async function loadEventCosts(db: Db, events: readonly FinEvent[], separa
   ]);
 
   // Vendor and food cost, per event and vendor (review fix 8). A bill raised
-  // from an agreed line is compared with that line: the larger counts. What is
-  // left for the vendor is the lines not billed yet, the bills that name no line
-  // (from the quotation) and advances not yet netted into a bill: normally the
-  // same money, so the larger counts there too. When the vendor has both such a
+  // from an agreed line is compared with that line only: the larger counts. A
+  // bill that names no line (from the quotation) is normally for the vendor's
+  // lines not billed yet, so the larger counts there too. An advance not yet
+  // netted into a bill pays for whatever is agreed and not billed. When the vendor has both such a
   // bill and such a line, they could be two services: it is listed as unclear,
   // and Finance says which when closing the event.
-  const spent = new Map<string, { event: string; vendorId: string | null; vendor: number; food: number; advance: number; agreed: number }>(); // "event|vendor"
+  const spent = new Map<string, { event: string; vendorId: string | null; vendor: number; food: number; lineVendor: number; lineFood: number; lineGap: number; advance: number; agreed: number }>(); // "event|vendor"
   const at = (event: string, vendorId: string | null) => {
     const vk = `${event}|${vendorId ?? ""}`;
     let x = spent.get(vk);
-    if (!x) spent.set(vk, (x = { event, vendorId, vendor: 0, food: 0, advance: 0, agreed: 0 }));
+    if (!x) spent.set(vk, (x = { event, vendorId, vendor: 0, food: 0, lineVendor: 0, lineFood: 0, lineGap: 0, advance: 0, agreed: 0 }));
     return x;
   };
   const isFood = (b: (typeof bills)[number]) => FOOD.test(`${b.category ?? ""} ${b.description ?? ""}`);
@@ -362,20 +362,22 @@ export async function loadEventCosts(db: Db, events: readonly FinEvent[], separa
       at(k, v.vendorId).agreed += num(v.agreedRate);
       continue;
     }
-    const cost = Math.max(own.amount, num(v.agreedRate));
-    if (own.food) out.get(k)!.food += cost;
-    else out.get(k)!.vendor += cost;
+    const x = at(k, v.vendorId);
+    if (own.food) x.lineFood += own.amount;
+    else x.lineVendor += own.amount;
+    x.lineGap += Math.max(0, num(v.agreedRate) - own.amount);
   }
   for (const x of spent.values()) {
     const row = out.get(x.event)!;
     const billed = x.vendor + x.food;
     const separate = x.vendorId != null && separateVendors.has(x.vendorId);
-    row.vendor += x.vendor;
-    row.food += x.food;
+    row.vendor += x.vendor + x.lineVendor;
+    row.food += x.food + x.lineFood;
     // Not billed yet: an estimate until the event is closed.
-    const rest = separate ? Math.max(x.agreed, x.advance) : Math.max(x.agreed - billed, x.advance);
+    const unbilled = x.lineGap + (separate ? x.agreed : Math.max(0, x.agreed - billed));
+    const rest = Math.max(unbilled, x.advance);
     if (rest > 0) {
-      if (x.food > 0 && x.vendor === 0 && !separate) row.food += rest;
+      if (x.food + x.lineFood > 0 && x.vendor + x.lineVendor === 0 && !separate) row.food += rest;
       else row.vendor += rest;
     }
     if (x.vendorId && x.agreed > 0 && billed > 0) row.unclear.push({ vendorId: x.vendorId, vendorName: "", agreed: x.agreed, billed });
