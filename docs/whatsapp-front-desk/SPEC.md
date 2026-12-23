@@ -22,7 +22,7 @@ and the source `whatsapp_ai`, so it can do nothing else.
 
 Body, all text; only `phone` is required: `phone`, `name`, `event_type`,
 `event_date`, `guests`, `area`, `venue`, `visit_day`, `summary`, `needs_person`
-(yes/no), `reason`.
+(yes/no), `reason`. AiSensy sends `$MobileNumber` with 91 twice; one is dropped.
 
 - Whatever cannot be read for certain stays blank on the lead and is kept in the customer's words in its notes. A past date is treated as a wrong year.
 - One person's chats over 30 days are one lead. Existing values are never overwritten.
