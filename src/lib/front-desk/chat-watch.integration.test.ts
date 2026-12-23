@@ -156,6 +156,18 @@ describe("chat watch", { timeout: 30_000 }, () => {
     asked.mockImplementation(async (p: string) => (said.get(p) ?? null) as never);
   });
 
+  it("a mistyped number is marked checked; the same refusal for a proper number is a failure", async () => {
+    const good = await lead();
+    const typo = await lead();
+    await prisma.contact.update({ where: { id: typo.contactId }, data: { phone: `${typo.phone}7` } });
+    asked.mockRejectedValue(new AiSensyError("bad request", 400) as never);
+    const r = await watchWhatsAppChats(min(32), api);
+    expect(r.failed).toBeGreaterThan(0);
+    expect(await stateOf(good)).toBeNull();
+    expect(await stateOf({ phone: `${typo.phone}7` })).toMatchObject({ leadId: typo.id, checkedAt: min(32), waitKind: null });
+    asked.mockImplementation(async (p: string) => (said.get(p) ?? null) as never);
+  });
+
   it("7 PM report: counted by lead owner", async () => {
     const mine = (await chatsForReport(min(35)))!.find((p) => p.userId === ids.owner)!;
     const { rows } = await loadChats(min(35), ids.owner);
