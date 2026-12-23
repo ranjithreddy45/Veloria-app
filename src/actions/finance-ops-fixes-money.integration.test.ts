@@ -15,7 +15,9 @@ import { installFinanceOpsGuards } from "@/lib/finance-ops/db-guards";
 import { dueFacts, forecastLines, loadEventCosts, loadFinEvents, receiptFacts } from "@/lib/finance-ops/server/money";
 import { bankToday } from "@/lib/finance-ops/server/bank-today";
 import { countMatched } from "@/lib/finance-ops/five-numbers";
-import { addDuePayment, approveCorporateCredit, linkDuePayout, markDuePaid, recordCorporateCredit } from "./finance-ops-money.actions";
+import { addDuePayment, approveCorporateCredit, closeEvent, linkDuePayout, markDuePaid, recordCorporateCredit } from "./finance-ops-money.actions";
+import { setHrOpsFlag } from "./hr-ops-admin.actions";
+import { istDayKey, shiftDayKey } from "@/lib/hr-ops/calendar";
 
 const dbName = (() => {
   try {
@@ -314,6 +316,228 @@ describe("finance-ops fix 11: the bank figure adds what moved after the statemen
         expect((await bankToday(prisma, noonIst(day(9))))?.amount).toBe(1_000_000);
       } finally {
         // The step-4 file reads the newest statement line: leave none behind.
+        await prisma.finBankTxn.deleteMany({ where: { bankAccountId: acct.id } });
+        await prisma.finBankAccount.delete({ where: { id: acct.id } });
+        await prisma.finAccount.delete({ where: { id: gl.id } }).catch(() => {});
+      }
+    },
+    T,
+  );
+});
+
+// ------------------------------------------------------------
+// Before the switch goes on (final review, 23 Dec 2026)
+// ------------------------------------------------------------
+
+describe("finance-ops before switch-on 1: money already in the statement is not counted again", () => {
+  it(
+    "receipts matched to, or sitting open in, the statement; late-marked payments; refunds",
+    async () => {
+      const gl = await prisma.finAccount.create({ data: { code: `PS-${U}`, name: "Synthetic bank GL PS", type: "ASSET" } });
+      const acct = await prisma.finBankAccount.create({ data: { name: "Synthetic current account PS", glAccountId: gl.id } });
+      const at = (k: string) => new Date(`${k}T00:00:00Z`);
+      let line = 0;
+      const credit = (k: string, amount: number, status: "MATCHED" | "UNMATCHED", bal: number | null = null) =>
+        prisma.finBankTxn.create({ data: { bankAccountId: acct.id, date: at(k), description: "Synthetic credit", credit: amount, debit: 0, status, runningBalance: bal, dedupeHash: `ps-${U}-${(line += 1)}` } });
+      try {
+        const inv = await invoice({ steps: [{ amount: 5_000_000, due: day(28) }] });
+        const pay = (amount: number, paidDay: string, extra: object = {}) =>
+          prisma.payment.create({ data: { invoiceId: inv.id, amount, status: "COMPLETED", method: "BANK_TRANSFER", paidAt: noonIst(paidDay), transactionId: `PS-${U}-${amount}`, ...extra } });
+        // A day nothing else in this file touches.
+        const S = day(20); // the statement's last day
+        const now = noonIst(day(21));
+        const matchedLine = await credit(S, 500_000, "MATCHED", 1_000_000);
+        await credit(day(19), 70_000, "UNMATCHED");
+        const base = await bankToday(prisma, now);
+        expect(base?.asOfKey).toBe(S);
+        const got = async () => { const b = await bankToday(prisma, now); return [b!.receivedSince - base!.receivedSince, b!.paidSince - base!.paidSince]; };
+
+        const matched = await pay(500_000, day(21)); // ₹5L in the statement, receipt recorded the next day
+        await prisma.finReceiptMatch.create({ data: { paymentId: matched.id, bankTxnId: matchedLine.id, how: "CONFIRMED" } });
+        expect(await got()).toEqual([0, 0]);
+        await pay(70_000, day(21)); // its line is open, not matched yet
+        expect(await got()).toEqual([0, 0]);
+        await pay(70_000.01 + 0.99, day(21)); // ₹70,001: no line of that amount, so it is new money
+        expect(await got()).toEqual([70_001, 0]);
+
+        // Yesterday's ₹60,000 has its own open line; today's ₹60,000 is new money.
+        await credit(day(18), 60_000, "UNMATCHED");
+        await pay(60_000, day(18), { transactionId: `PS-${U}-60a` });
+        await pay(60_000, day(21), { transactionId: `PS-${U}-60b` });
+        expect(await got()).toEqual([130_001, 0]);
+
+        // Rent left on the statement's day and was marked paid the day after: not taken off again.
+        const rent = (bankPaidOn: Date | null) => prisma.finDuePayment.create({ data: { kind: "RENT", label: "Synthetic rent", amount: 200_000, dueDate: at(S), createdById: ids.fin, paidAt: now, paidById: ids.fin, bankPaidOn } });
+        await rent(at(S));
+        expect(await got()).toEqual([130_001, 0]);
+        await rent(at(day(21)));
+        expect(await got()).toEqual([130_001, 200_000]);
+
+        // An old receipt refunded after the statement leaves the bank; one received and refunded since nets to nothing.
+        await pay(40_000, day(12), { status: "REFUNDED", refundedAt: now });
+        expect(await got()).toEqual([130_001, 240_000]);
+        await pay(9_000, day(21), { status: "REFUNDED", refundedAt: now });
+        expect(await got()).toEqual([139_001, 249_000]);
+
+        // Confirmed by hand on the bank page, then the receipt was cancelled (its entry
+        // reversed) and recorded again the next day: the same money, not new money.
+        const confirmed = async (amount: number, paymentId: string) => {
+          const e = await prisma.finJournalEntry.create({ data: { entryNo: `JE-PS-${U}-${amount}`, fy: "2080-81", date: at(S), status: "REVERSED", sourceModule: "RECEIVABLE", sourceRefId: paymentId } });
+          const l = await credit(S, amount, "MATCHED");
+          await prisma.finBankTxn.update({ where: { id: l.id }, data: { status: "RECONCILED", matchedEntryId: e.id } });
+        };
+        const wrong = await pay(110_000, S, { status: "CANCELLED", transactionId: `PS-${U}-w` });
+        await confirmed(110_000, wrong.id);
+        await pay(110_000, day(21), { transactionId: `PS-${U}-w2` });
+        expect(await got()).toEqual([139_001, 249_000]);
+        // Confirmed by hand, then refunded: only the refund moves the balance.
+        const back = await pay(120_000, day(21), { status: "REFUNDED", refundedAt: now });
+        await confirmed(120_000, back.id);
+        expect(await got()).toEqual([139_001, 369_000]);
+
+        // ₹50,000 cash deposited and in the statement; a new ₹50,000 UPI receipt is new money.
+        const cash = await pay(50_000, day(18), { method: "CASH", transactionId: null });
+        const slip = await prisma.finReceiptExplanation.create({ data: { dayKey: day(19), kind: "CASH_NOT_BANKED", refId: cash.id, answer: "DEPOSITED", slipRef: "SLIP-SYN-PS", byId: ids.fin, at: noonIst(day(19)) } });
+        await credit(day(19), 50_000, "UNMATCHED");
+        await pay(50_000, day(21), { method: "UPI", transactionId: `PS-${U}-50u` });
+        expect(await got()).toEqual([189_001, 369_000]);
+        await prisma.finReceiptExplanation.deleteMany({ where: { id: slip.id } });
+      } finally {
+        await prisma.finDuePayment.deleteMany({ where: { label: "Synthetic rent" } });
+        await prisma.finReceiptMatch.deleteMany({ where: { how: "CONFIRMED", bankTxnId: { in: (await prisma.finBankTxn.findMany({ where: { bankAccountId: acct.id }, select: { id: true } })).map((t) => t.id) } } });
+        await prisma.finBankTxn.deleteMany({ where: { bankAccountId: acct.id } });
+        await prisma.finBankAccount.delete({ where: { id: acct.id } });
+        await prisma.finAccount.delete({ where: { id: gl.id } }).catch(() => {});
+      }
+    },
+    T,
+  );
+
+  it(
+    "Finance says which day it left the bank; the day it was marked stays today",
+    async () => {
+      as(ids.fin, "FINANCE");
+      const today = istDayKey(new Date());
+      const mk = async () => { const r = await addDuePayment({ kind: "RENT", label: "Synthetic hall rent", amount: 1_000, dueDate: today }); return r.success ? r.data.id : ""; };
+      const id = await mk();
+      expect((await markDuePaid({ id, bankDay: shiftDayKey(today, 1) })).success).toBe(false);
+      expect((await markDuePaid({ id, bankDay: shiftDayKey(today, -61) })).success).toBe(false);
+      expect((await markDuePaid({ id, bankDay: "2026-02-31" })).success).toBe(false);
+      expect(await markDuePaid({ id, bankDay: shiftDayKey(today, -3) })).toEqual({ success: true, data: { paidKey: today } });
+      const row = await prisma.finDuePayment.findUniqueOrThrow({ where: { id } });
+      expect(istDayKey(row.paidAt!)).toBe(today);
+      expect(row.bankPaidOn?.toISOString().slice(0, 10)).toBe(shiftDayKey(today, -3));
+      const plain = await mk();
+      await markDuePaid({ id: plain });
+      expect((await prisma.finDuePayment.findUniqueOrThrow({ where: { id: plain } })).bankPaidOn?.toISOString().slice(0, 10)).toBe(today);
+    },
+    T,
+  );
+});
+
+describe("finance-ops before switch-on 2: an owner payment links only to a payout that can pay it", () => {
+  it(
+    "different amounts and payouts paid earlier are refused",
+    async () => {
+      as(ids.fin, "FINANCE");
+      const added = await addDuePayment({ kind: "OWNER_PAYOUT", label: "Synthetic big owner share", amount: 800_000, dueDate: day(15) });
+      const dueId = added.success ? added.data.id : "";
+      const old = new Date(Date.now() - 30 * 86_400_000);
+      const mk = (amount: number, data: object) => prisma.payout.create({ data: { type: "OWNER_PAYOUT", amount, createdById: ids.fin, description: "Synthetic owner link", ...data } });
+      const [small, lastMonth, right] = await switchedOff(() =>
+        Promise.all([
+          mk(1_000, { status: "PAID", paidAt: old, paymentMode: "NEFT" }),
+          mk(800_000, { status: "PAID", paidAt: old, paidOn: new Date(`${istDayKey(old)}T00:00:00Z`), paymentMode: "NEFT" }),
+          mk(800_000, { status: "PENDING" }),
+        ]),
+      );
+      expect(await linkDuePayout({ id: dueId, payoutId: small.id })).toMatchObject({ success: false, error: expect.stringMatching(/different amounts/) });
+      expect(await linkDuePayout({ id: dueId, payoutId: lastMonth.id })).toMatchObject({ success: false, error: expect.stringMatching(/before this payment was recorded/) });
+      expect((await linkDuePayout({ id: dueId, payoutId: right.id })).success).toBe(true);
+    },
+    T,
+  );
+});
+
+describe("finance-ops before switch-on 3: a separate bill beside an agreed rate", () => {
+  it(
+    "is asked about before the event closes, and both are counted when separate",
+    async () => {
+      const past = shiftDayKey(istDayKey(new Date()), -3);
+      const bk = await booking(past, 300_000);
+      await invoice({ steps: [{ amount: 300_000, due: past }], bookingId: bk.id });
+      const [v, w] = await Promise.all([vendor("Lights"), vendor("Stage")]);
+      const bv = (vendorId: string, agreedRate: number) => prisma.bookingVendor.create({ data: { bookingId: bk.id, vendorId, agreedRate } });
+      const bill = (vendorId: string, amount: number, bookingVendorId: string | null, n: string) =>
+        prisma.vendorBill.create({ data: { billNumber: `VB-PS-${n}-${U}`, vendorId, bookingId: bk.id, bookingVendorId, amount, status: "APPROVED", approvedAt: new Date(), createdById: ids.fin } });
+      // Lights: ₹50,000 agreed, not billed, and a ₹30,000 bill that names no line.
+      await bv(v.id, 50_000);
+      await bill(v.id, 30_000, null, "L");
+      // Stage: billed on its own line for more than agreed. Nothing unclear: 45,000.
+      const stageA = await prisma.bookingVendor.create({ data: { bookingId: bk.id, vendorId: w.id, agreedRate: 30_000 } });
+      await bill(w.id, 45_000, stageA.id, "S");
+      // Sound: ₹1L agreed, ₹90,000 billed on that line, ₹40,000 advance not netted: 90,000 + 40,000.
+      const snd = await vendor("Sound PS");
+      const sndLine = await bv(snd.id, 100_000);
+      await bill(snd.id, 90_000, sndLine.id, "N");
+      await switchedOff(() => prisma.payout.create({ data: { type: "VENDOR_PAYMENT", isAdvance: true, status: "APPROVED", amount: 40_000, approvedAmount: 40_000, approvedAt: new Date(), vendorId: snd.id, bookingId: bk.id, createdById: ids.fin, description: "Synthetic sound advance" } }));
+      const key = `b:${bk.id}`;
+      const cost = async (sep?: Set<string>) => {
+        const e = (await loadFinEvents(prisma, new Date())).find((x) => x.key === key)!;
+        return (await loadEventCosts(prisma, [e], sep)).get(key)!;
+      };
+      const c = await cost();
+      expect(c.vendor).toBe(50_000 + 45_000 + 130_000);
+      expect(c.unclear).toEqual([{ vendorId: v.id, vendorName: v.name, agreed: 50_000, billed: 30_000 }]);
+
+      as(ids.fin, "FINANCE");
+      expect(await closeEvent({ eventKey: key })).toMatchObject({ success: false, error: expect.stringContaining(v.name) });
+      expect(await prisma.finEventClose.count({ where: { eventKey: key } })).toBe(0);
+      expect((await closeEvent({ eventKey: key, services: { [v.id]: "SEPARATE" } })).success).toBe(true);
+      expect(Number((await prisma.finEventClose.findUniqueOrThrow({ where: { eventKey: key } })).vendorCost)).toBe(80_000 + 45_000 + 130_000);
+    },
+    T,
+  );
+});
+
+describe("finance-ops before switch-on 4: a receipt cancelled while the switch was off", () => {
+  it(
+    "gives its bank line back when the switch goes on; live matches and hand-reconciled lines stay",
+    async () => {
+      const gl = await prisma.finAccount.create({ data: { code: `PF-${U}`, name: "Synthetic bank GL PF", type: "ASSET" } });
+      const acct = await prisma.finBankAccount.create({ data: { name: "Synthetic current account PF", glAccountId: gl.id } });
+      let n = 0;
+      const line = (status: "MATCHED" | "RECONCILED", matchedEntryId: string | null = null) =>
+        prisma.finBankTxn.create({ data: { bankAccountId: acct.id, date: new Date("2025-01-10T00:00:00Z"), description: "Synthetic", credit: 1_000, debit: 0, status, matchedEntryId, dedupeHash: `pf-${U}-${(n += 1)}` } });
+      try {
+        const inv = await invoice({ steps: [{ amount: 100_000, due: day(28) }] });
+        const pay = (status: "COMPLETED" | "CANCELLED" | "REFUNDED") => prisma.payment.create({ data: { invoiceId: inv.id, amount: 1_000, status, method: "UPI", paidAt: noonIst(day(2)) } });
+        const [ended, live, byPage, hand] = [await pay("CANCELLED"), await pay("COMPLETED"), await pay("REFUNDED"), await pay("CANCELLED")];
+        // Matched on the bank page: the line points to the receipt's (now reversed) ledger entry.
+        const entry = await prisma.finJournalEntry.create({ data: { entryNo: `JE-PF-${U}`, fy: "2080-81", date: noonIst(day(2)), narration: "Synthetic", status: "REVERSED", sourceModule: "RECEIVABLE", sourceRefId: byPage.id } });
+        const [l1, l2, l3, l4] = [await line("MATCHED"), await line("MATCHED"), await line("MATCHED", entry.id), await line("RECONCILED")];
+        // A cancelled receipt's old match points to a line that now belongs to a live receipt.
+        const stale = await pay("CANCELLED");
+        const liveEntry = await prisma.finJournalEntry.create({ data: { entryNo: `JE-PF2-${U}`, fy: "2080-81", date: noonIst(day(2)), status: "POSTED", sourceModule: "RECEIVABLE", sourceRefId: (await pay("COMPLETED")).id } });
+        const l5 = await line("MATCHED", liveEntry.id);
+        await prisma.finReceiptMatch.create({ data: { paymentId: stale.id, bankTxnId: l5.id, how: "CONFIRMED" } });
+        await prisma.finReceiptMatch.createMany({ data: [{ paymentId: ended.id, bankTxnId: l1.id, how: "CONFIRMED" }, { paymentId: live.id, bankTxnId: l2.id, how: "CONFIRMED" }, { paymentId: hand.id, bankTxnId: l4.id, how: "CONFIRMED" }] });
+        await setSwitch(false);
+        as(ids.md, "SUPER_ADMIN");
+        expect((await setHrOpsFlag("finance_ops", true)).success).toBe(true);
+        const status = async (id: string) => { const t = await prisma.finBankTxn.findUniqueOrThrow({ where: { id } }); return [t.status, t.matchedEntryId]; };
+        expect(await status(l1.id)).toEqual(["UNMATCHED", null]);
+        expect(await status(l2.id)).toEqual(["MATCHED", null]);
+        expect(await status(l3.id)).toEqual(["UNMATCHED", null]);
+        expect((await status(l4.id))[0]).toBe("RECONCILED");
+        expect(await status(l5.id)).toEqual(["MATCHED", liveEntry.id]);
+        expect(await prisma.finReceiptMatch.count({ where: { paymentId: stale.id } })).toBe(0);
+        const left = await prisma.finReceiptMatch.findMany({ where: { paymentId: { in: [ended.id, live.id, hand.id] } }, select: { paymentId: true } });
+        expect(left.map((m) => m.paymentId)).toEqual([live.id]);
+        expect(await prisma.hrOpsAuditEvent.count({ where: { action: "ENDED_MATCHES_RELEASED", actorId: ids.md } })).toBe(1);
+      } finally {
+        await setSwitch(true);
+        await prisma.finReceiptMatch.deleteMany({ where: { bankTxnId: { in: (await prisma.finBankTxn.findMany({ where: { bankAccountId: acct.id }, select: { id: true } })).map((t) => t.id) } } });
         await prisma.finBankTxn.deleteMany({ where: { bankAccountId: acct.id } });
         await prisma.finBankAccount.delete({ where: { id: acct.id } });
         await prisma.finAccount.delete({ where: { id: gl.id } }).catch(() => {});

@@ -52,21 +52,65 @@ export function ApproveCreditButton({ id }: { id: string }) {
   );
 }
 
-export function CloseEventButton({ eventKey }: { eventKey: string }) {
+type Unclear = { vendorId: string; vendorName: string; agreed: number; billed: number };
+const rupees = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+
+/** Closing freezes the cost, so an unclear vendor is answered first. */
+export function CloseEventButton({ eventKey, unclear = [] }: { eventKey: string; unclear?: Unclear[] }) {
   const { busy, run } = useRun();
+  const [asking, setAsking] = React.useState(false);
+  const [answers, setAnswers] = React.useState<Record<string, "SAME" | "SEPARATE">>({});
+  const ready = unclear.every((u) => answers[u.vendorId]);
+  const close = () => run(() => closeEvent({ eventKey, services: answers }), "Event closed with its final cost.");
+  if (!asking) {
+    return (
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => (unclear.length ? setAsking(true) : close())}>
+        <Spin on={busy} /> Close with final cost
+      </Button>
+    );
+  }
   return (
-    <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => closeEvent({ eventKey }), "Event closed with its final cost.")}>
-      <Spin on={busy} /> Close with final cost
-    </Button>
+    <div className="ml-auto max-w-[300px] space-y-3 text-left whitespace-normal">
+      {unclear.map((u) => (
+        <div key={u.vendorId} className="space-y-1">
+          <Label htmlFor={`svc-${eventKey}-${u.vendorId}`} className="text-meta leading-snug">
+            {u.vendorName}: {rupees(u.agreed)} agreed and {rupees(u.billed)} billed. Same service?
+          </Label>
+          <select
+            id={`svc-${eventKey}-${u.vendorId}`}
+            className="h-9 w-full rounded-md border bg-background px-2 text-meta"
+            value={answers[u.vendorId] ?? ""}
+            onChange={(e) => setAnswers((a) => ({ ...a, [u.vendorId]: e.target.value as "SAME" | "SEPARATE" }))}
+          >
+            <option value="" disabled>Pick one</option>
+            <option value="SAME">Same service: count it once</option>
+            <option value="SEPARATE">Separate services: count both</option>
+          </select>
+        </div>
+      ))}
+      <div className="flex justify-end gap-2">
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(false)}>Back</Button>
+        <Button size="sm" disabled={busy || !ready} onClick={close}>
+          <Spin on={busy} /> Close event
+        </Button>
+      </div>
+    </div>
   );
 }
 
-export function MarkPaidButton({ id }: { id: string }) {
+export function MarkPaidButton({ id, today }: { id: string; today: string }) {
   const { busy, run } = useRun();
+  const [bankDay, setBankDay] = React.useState(today);
   return (
-    <Button size="sm" disabled={busy} onClick={() => run(() => markDuePaid({ id }), "Marked paid today.")}>
-      <Spin on={busy} /> Mark paid today
-    </Button>
+    <span className="inline-flex items-end gap-2">
+      <span className="space-y-1 text-left">
+        <Label htmlFor={`bank-day-${id}`} className="text-meta text-muted-foreground">Left the bank on</Label>
+        <Input id={`bank-day-${id}`} type="date" className="h-8 w-[140px]" max={today} value={bankDay} onChange={(e) => setBankDay(e.target.value)} />
+      </span>
+      <Button size="sm" disabled={busy || !bankDay} onClick={() => run(() => markDuePaid({ id, bankDay }), "Marked paid.")}>
+        <Spin on={busy} /> Mark paid
+      </Button>
+    </span>
   );
 }
 
@@ -74,7 +118,7 @@ export function MarkPaidButton({ id }: { id: string }) {
 export function LinkPayoutForm({ id, options }: { id: string; options: { id: string; label: string }[] }) {
   const { busy, run } = useRun();
   const [pick, setPick] = React.useState("");
-  if (!options.length) return <span className="text-meta text-muted-foreground">No owner payout to link yet</span>;
+  if (!options.length) return <span className="text-meta text-muted-foreground">No owner payout of this amount to link</span>;
   return (
     <span className="inline-flex items-center gap-2">
       <select aria-label="Owner payout that pays this" className="h-8 max-w-[220px] rounded-md border bg-background px-2 text-meta" value={pick} onChange={(e) => setPick(e.target.value)}>

@@ -4,7 +4,7 @@ Spec: [SPEC.md](SPEC.md) · decisions: [DECISIONS.md](DECISIONS.md) · audit: [A
 
 ## Status (23 Dec 2026)
 
-All four steps are built, joined and reviewed. PRs: #138 (steps 1-2), #142 (step 3), #143 (step 4 and every review fix). The `finance_ops` switch is off by default, and while it is off nothing behaves differently.
+All four steps are built, joined and reviewed. PRs: #138 (steps 1-2), #142 (step 3), #143 (step 4 and every review fix). The `finance_ops` switch is off by default, and while it is off nothing behaves differently. Live since 23 Dec 2026 with the switch off. The four fixes needed before the switch goes on are in F22.
 
 | Step | State |
 |---|---|
@@ -13,7 +13,7 @@ All four steps are built, joined and reviewed. PRs: #138 (steps 1-2), #142 (step
 | 3. Reminders, bank matching, screens 1-2 | Built and reviewed: [STEP3.md](STEP3.md). |
 | 4. Forecast, event profit, five numbers, screen 4 | Built and reviewed: [STEP4.md](STEP4.md). |
 
-The up and down SQL (step-2, step-3, step-4 down files) was rehearsed on a copy of the production schema on 23 Dec: 11 new tables, 10 nullable columns, 2 enum values; nothing removed. The enum values stay after the down.
+The up and down SQL (step-2, step-3, step-4 down files) was rehearsed on a copy of the production schema on 23 Dec: 11 new tables, 10 nullable columns, 2 enum values; nothing removed. The enum values stay after the down. F22 adds one more nullable column (`FinDuePayment.bankPaidOn`; down file step-5).
 
 ## What step 2 added
 
@@ -43,6 +43,9 @@ Answered 22 Dec 2026: schedule stays 30/50/20; cash after closing may take the p
 - Taxes, utilities and rent are recorded as known payments (step 4); only vendor, owner and commission payouts go through runs.
 - An owner payment recorded as due and its payout count twice in the forecast until Finance links them on Payments due.
 - Razorpay receipts are added to the bank figure in full, though the gateway pays out later and less its fees.
+- A receipt with no matching bank line of its exact amount in the statement counts as new money.
+- A refund that left the bank by the statement date but is recorded after it is taken off twice until the next statement.
+- An owner payment and its payout are paired by amount only: with two owners owed the same amount, Finance must pick the right one.
 - The bank balance is one account only.
 - The bank balance on screen 3 comes from the latest imported statement. None has been imported yet, so the screen says so (F10).
 - Event Operations users need the `payouts:read` permission to see the menu link; otherwise share `/finance/payment-runs` directly.

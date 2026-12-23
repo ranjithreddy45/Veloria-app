@@ -136,11 +136,42 @@ export async function unmatchReceiptWithinTx(tx: Prisma.TransactionClient, payme
   const m = await tx.finReceiptMatch.findUnique({ where: { paymentId } });
   if (m) {
     await tx.finReceiptMatch.delete({ where: { id: m.id } });
-    if (m.bankTxnId) await tx.finBankTxn.updateMany({ where: { id: m.bankTxnId, status: "MATCHED" }, data: { status: "UNMATCHED", matchedEntryId: null } });
+    // Not when the line was matched to another receipt's entry on the bank page meanwhile.
+    const own = (await tx.finJournalEntry.findMany({ where: { sourceModule: "RECEIVABLE", sourceRefId: paymentId }, select: { id: true } })).map((e) => e.id);
+    if (m.bankTxnId) await tx.finBankTxn.updateMany({ where: { id: m.bankTxnId, status: "MATCHED", OR: [{ matchedEntryId: null }, { matchedEntryId: { in: own } }] }, data: { status: "UNMATCHED", matchedEntryId: null } });
   }
   // Matched on the bank page to this receipt's ledger entry: free that line too.
   const entries = await receiptEntryIds(tx, [paymentId]);
   if (entries.size) await tx.finBankTxn.updateMany({ where: { matchedEntryId: { in: [...entries.keys()] }, status: "MATCHED" }, data: { status: "UNMATCHED", matchedEntryId: null } });
+}
+
+/**
+ * Receipts cancelled or refunded while the finance_ops switch was off keep
+ * their match (with the switch off nothing here runs). Called when the switch
+ * goes on: forget those matches and free their bank lines, so the corrected
+ * receipts can take them. Lines reconciled by hand are left alone.
+ */
+export async function releaseEndedReceiptMatches(tx: Prisma.TransactionClient): Promise<number> {
+  const [ours, lines] = await Promise.all([
+    tx.finReceiptMatch.findMany({ select: { id: true, paymentId: true, bankTxnId: true } }),
+    tx.finBankTxn.findMany({ where: { status: "MATCHED", matchedEntryId: { not: null } }, select: { id: true, matchedEntryId: true } }),
+  ]);
+  // The receipt's entry may be reversed by now, so its status is not asked for.
+  const entries = lines.length
+    ? await tx.finJournalEntry.findMany({ where: { id: { in: [...new Set(lines.map((l) => l.matchedEntryId!))] }, sourceModule: "RECEIVABLE", sourceRefId: { not: null } }, select: { id: true, sourceRefId: true } })
+    : [];
+  const receiptOf = new Map(entries.map((e) => [e.id, e.sourceRefId!]));
+  const candidates = [...new Set([...ours.map((m) => m.paymentId), ...receiptOf.values()])];
+  if (!candidates.length) return 0;
+  const ended = new Set((await tx.payment.findMany({ where: { id: { in: candidates }, status: { in: ["CANCELLED", "REFUNDED", "FAILED"] } }, select: { id: true } })).map((p) => p.id));
+  if (!ended.size) return 0;
+  const gone = ours.filter((m) => ended.has(m.paymentId));
+  await tx.finReceiptMatch.deleteMany({ where: { id: { in: gone.map((m) => m.id) } } });
+  // A line matched to another entry since then keeps that match.
+  const elsewhere = new Set(lines.filter((l) => !ended.has(receiptOf.get(l.matchedEntryId!) ?? "")).map((l) => l.id));
+  const free = [...gone.flatMap((m) => (m.bankTxnId && !elsewhere.has(m.bankTxnId) ? [m.bankTxnId] : [])), ...lines.filter((l) => ended.has(receiptOf.get(l.matchedEntryId!) ?? "")).map((l) => l.id)];
+  if (free.length) await tx.finBankTxn.updateMany({ where: { id: { in: free }, status: "MATCHED" }, data: { status: "UNMATCHED", matchedEntryId: null } });
+  return ended.size;
 }
 
 /** Link one receipt to one bank line. False when either was taken in the meantime. */

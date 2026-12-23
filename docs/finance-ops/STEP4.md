@@ -86,7 +86,8 @@ Every number opens its records at `/finance/money/{paid|matched|on-time|profit|c
 - Only the MD edits targets and the warning level.
 - **Corporate credit, one record (`FinCorporateCredit`)**, shared with step 3's chasing. Finance records the purchase order and credit date. The MD approves it, never one they entered. A pending purchase order can be corrected in place; an approved one must be removed by the MD first. Only approved, not removed credit counts, and one approval changes both the chasing and number 1.
 - **Server refusal (F19).** With the switch on, these refuse everyone but the MD and Finance (`moneyRefused()` in `server/actor.ts`): `getCashForecast`; the bank account, line and reconciliation reads; the command centre's cash position (shown as "MD and Finance only"); `getCashflow`; payout lists, detail and totals; the vendor payment report; payout statements; vendor payments; and the monthly transactions (also behind `/api/finance/monthly`).
-  - Still role-based, not narrowed: bank imports and matching actions, category suggestions, receipt reports (money in), event profitability, a vendor's own payouts in the vendor portal, and the vendor bill lists.
+  - Since the review (F21), bank import, matching and category suggestions are for the MD and Finance only while the switch is on.
+  - Still role-based, not narrowed: receipt reports (money in), event profitability, a vendor's own payouts in the vendor portal, and the vendor bill lists.
 
 **Review fixes (23 Dec, tests in `src/actions/finance-ops-fixes-money.integration.test.ts`).**
 - Number 2: cash is matched on the day Finance recorded it deposited in the Daily close; without that it is not matched.

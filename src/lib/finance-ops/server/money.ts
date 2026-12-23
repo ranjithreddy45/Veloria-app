@@ -269,11 +269,26 @@ export interface EventCostRow {
   other: number;
   ownerShare: number;
   closed: { closedKey: string; closedById: string } | null;
+  /** Vendors with a bill and an agreed rate that nothing says are the same service. */
+  unclear: UnclearVendor[];
+}
+
+export interface UnclearVendor {
+  vendorId: string;
+  vendorName: string;
+  /** Agreed and not billed on its own line. */
+  agreed: number;
+  /** Billed without saying which agreed line it is for. */
+  billed: number;
 }
 
 const FOOD = /food|cater|kitchen|menu|f\s*&\s*b|meal/i;
 
-export async function loadEventCosts(db: Db, events: readonly FinEvent[]): Promise<Map<string, EventCostRow>> {
+/**
+ * `separateVendors`: vendors Finance said were billed for a separate service,
+ * so their bill is added to the agreed rate (asked when an event is closed).
+ */
+export async function loadEventCosts(db: Db, events: readonly FinEvent[], separateVendors: ReadonlySet<string> = new Set()): Promise<Map<string, EventCostRow>> {
   const out = new Map<string, EventCostRow>();
   if (events.length === 0) return out;
   const keys = events.map((e) => e.key);
@@ -281,14 +296,14 @@ export async function loadEventCosts(db: Db, events: readonly FinEvent[]): Promi
   const quoteIds = events.flatMap((e) => e.quoteIds);
   const byBooking = new Map(events.filter((e) => e.bookingId).map((e) => [e.bookingId!, e.key]));
   const byQuote = new Map(events.flatMap((e) => e.quoteIds.map((q) => [q, e.key] as const)));
-  const blank = (): EventCostRow => ({ vendor: 0, food: 0, staff: 0, other: 0, ownerShare: 0, closed: null });
+  const blank = (): EventCostRow => ({ vendor: 0, food: 0, staff: 0, other: 0, ownerShare: 0, closed: null, unclear: [] });
   for (const k of keys) out.set(k, blank());
 
   const [closes, bills, bvs, payouts, commissions, staff] = await Promise.all([
     db.finEventClose.findMany({ where: { eventKey: { in: keys } } }),
     db.vendorBill.findMany({
       where: { status: "APPROVED", OR: [...(bookingIds.length ? [{ bookingId: { in: bookingIds } }] : []), ...(quoteIds.length ? [{ quotationId: { in: quoteIds } }] : [])] },
-      select: { id: true, vendorId: true, bookingId: true, quotationId: true, amount: true, category: true, description: true },
+      select: { id: true, vendorId: true, bookingId: true, quotationId: true, bookingVendorId: true, amount: true, category: true, description: true },
     }),
     bookingIds.length ? db.bookingVendor.findMany({ where: { bookingId: { in: bookingIds } }, select: { id: true, bookingId: true, vendorId: true, agreedRate: true } }) : [],
     bookingIds.length
@@ -303,23 +318,33 @@ export async function loadEventCosts(db: Db, events: readonly FinEvent[]): Promi
       : [],
   ]);
 
-  // Vendor and food cost, per event and vendor (review fix 8): the larger of
-  // what was agreed with the vendor, and what the vendor billed plus advances
-  // not yet netted into a bill. One vendor's agreed rate, bill and advance are
-  // the same money, so they are never added together.
-  const spent = new Map<string, { event: string; vendor: number; food: number }>(); // "event|vendor"
-  const agreed = new Map<string, number>();
+  // Vendor and food cost, per event and vendor (review fix 8). A bill raised
+  // from an agreed line is compared with that line only: the larger counts. A
+  // bill that names no line (from the quotation) is normally for the vendor's
+  // lines not billed yet, so the larger counts there too. An advance not yet
+  // netted into a bill pays for whatever is agreed and not billed. When the vendor has both such a
+  // bill and such a line, they could be two services: it is listed as unclear,
+  // and Finance says which when closing the event.
+  const spent = new Map<string, { event: string; vendorId: string | null; vendor: number; food: number; lineVendor: number; lineFood: number; lineGap: number; advance: number; agreed: number }>(); // "event|vendor"
   const at = (event: string, vendorId: string | null) => {
     const vk = `${event}|${vendorId ?? ""}`;
     let x = spent.get(vk);
-    if (!x) spent.set(vk, (x = { event, vendor: 0, food: 0 }));
+    if (!x) spent.set(vk, (x = { event, vendorId, vendor: 0, food: 0, lineVendor: 0, lineFood: 0, lineGap: 0, advance: 0, agreed: 0 }));
     return x;
   };
+  const isFood = (b: (typeof bills)[number]) => FOOD.test(`${b.category ?? ""} ${b.description ?? ""}`);
+  const lines = new Map(bvs.map((v) => [v.id, v]));
+  const lineBill = new Map<string, { food: boolean; amount: number }>();
   for (const b of bills) {
     const k = (b.bookingId && byBooking.get(b.bookingId)) || (b.quotationId && byQuote.get(b.quotationId));
     if (!k) continue;
+    if (b.bookingVendorId && lines.has(b.bookingVendorId)) {
+      const had = lineBill.get(b.bookingVendorId);
+      lineBill.set(b.bookingVendorId, { food: isFood(b), amount: (had?.amount ?? 0) + num(b.amount) });
+      continue;
+    }
     const x = at(k, b.vendorId);
-    if (FOOD.test(`${b.category ?? ""} ${b.description ?? ""}`)) x.food += num(b.amount);
+    if (isFood(b)) x.food += num(b.amount);
     else x.vendor += num(b.amount);
   }
   // Vendor payments with no bill (advances): only what is not netted into a bill
@@ -327,25 +352,40 @@ export async function loadEventCosts(db: Db, events: readonly FinEvent[]): Promi
   for (const p of payouts) {
     if (p.type !== "VENDOR_PAYMENT" || p.billId || p.status === "PENDING") continue;
     const k = p.bookingId ? byBooking.get(p.bookingId) : undefined;
-    if (k) at(k, p.vendorId).vendor += Math.max(0, num(p.amount) - num(p.nettedAmount));
+    if (k) at(k, p.vendorId).advance += Math.max(0, num(p.amount) - num(p.nettedAmount));
   }
   for (const v of bvs) {
     const k = byBooking.get(v.bookingId);
     if (!k) continue;
-    const vk = `${k}|${v.vendorId}`;
-    agreed.set(vk, (agreed.get(vk) ?? 0) + num(v.agreedRate));
-    at(k, v.vendorId);
-  }
-  for (const [vk, x] of spent) {
-    const row = out.get(x.event)!;
-    row.vendor += x.vendor;
-    row.food += x.food;
-    // Agreed but not (fully) billed yet: an estimate until the event is closed.
-    const gap = (agreed.get(vk) ?? 0) - (x.vendor + x.food);
-    if (gap > 0) {
-      if (x.food > 0 && x.vendor === 0) row.food += gap;
-      else row.vendor += gap;
+    const own = lineBill.get(v.id);
+    if (!own) {
+      at(k, v.vendorId).agreed += num(v.agreedRate);
+      continue;
     }
+    const x = at(k, v.vendorId);
+    if (own.food) x.lineFood += own.amount;
+    else x.lineVendor += own.amount;
+    x.lineGap += Math.max(0, num(v.agreedRate) - own.amount);
+  }
+  for (const x of spent.values()) {
+    const row = out.get(x.event)!;
+    const billed = x.vendor + x.food;
+    const separate = x.vendorId != null && separateVendors.has(x.vendorId);
+    row.vendor += x.vendor + x.lineVendor;
+    row.food += x.food + x.lineFood;
+    // Not billed yet: an estimate until the event is closed.
+    const unbilled = x.lineGap + (separate ? x.agreed : Math.max(0, x.agreed - billed));
+    const rest = Math.max(unbilled, x.advance);
+    if (rest > 0) {
+      if (x.food + x.lineFood > 0 && x.vendor + x.lineVendor === 0 && !separate) row.food += rest;
+      else row.vendor += rest;
+    }
+    if (x.vendorId && x.agreed > 0 && billed > 0) row.unclear.push({ vendorId: x.vendorId, vendorName: "", agreed: x.agreed, billed });
+  }
+  const unclear = [...out.values()].flatMap((r) => r.unclear);
+  if (unclear.length) {
+    const names = new Map((await db.vendor.findMany({ where: { id: { in: [...new Set(unclear.map((u) => u.vendorId))] } }, select: { id: true, name: true } })).map((v) => [v.id, v.name]));
+    for (const u of unclear) u.vendorName = names.get(u.vendorId) ?? "Vendor";
   }
 
   // Owner's share, and commission: the larger of the commission entries and the
@@ -386,6 +426,7 @@ export async function loadEventCosts(db: Db, events: readonly FinEvent[]): Promi
       other: num(c.otherCost),
       ownerShare: num(c.ownerShare),
       closed: { closedKey: istDayKey(c.closedAt), closedById: c.closedById },
+      unclear: [],
     });
   }
   return out;
@@ -730,12 +771,13 @@ export async function loadMoney(now: Date, opts: { month?: string; db?: Db } = {
 
   // Events held, by property (this month).
   const eventRows = held.map((e) => {
-    const c = costs.get(e.key) ?? { vendor: 0, food: 0, staff: 0, other: 0, ownerShare: 0, closed: null };
+    const c = costs.get(e.key) ?? { vendor: 0, food: 0, staff: 0, other: 0, ownerShare: 0, closed: null, unclear: [] };
     const p = eventProfit({ billed: e.billed, ...c });
     return {
       key: e.key, name: e.name, eventKey: e.eventKey!, venueId: e.venueId, venueName: e.venueName, invoiceId: e.invoiceId, invoiceNumber: e.invoiceNumber,
       billed: e.billed, due: e.due, vendor: c.vendor, food: c.food, staff: c.staff, other: c.other, ownerShare: c.ownerShare,
       closed: !!c.closed, closedKey: c.closed?.closedKey ?? null, cost: p.cost, profit: p.profit, margin: p.margin,
+      unclear: c.closed ? [] : c.unclear,
     };
   });
   const property = byProperty(eventRows.map((r): PropertyRowInput => ({ ...r })));
