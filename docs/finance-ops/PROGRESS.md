@@ -4,7 +4,7 @@ Spec: [SPEC.md](SPEC.md) · decisions: [DECISIONS.md](DECISIONS.md) · audit: [A
 
 ## Status (23 Dec 2026)
 
-All four steps are built, joined and reviewed. PRs: #138 (steps 1-2), #142 (step 3), #143 (step 4 and every review fix). The `finance_ops` switch is off by default, and while it is off nothing behaves differently. Live since 23 Dec 2026 with the switch off. The four fixes needed before the switch goes on are in F22.
+All four steps are built, joined and reviewed. PRs: #138 (steps 1-2), #142 (step 3), #143 (step 4 and every review fix). The `finance_ops` switch is off by default, and while it is off nothing behaves differently. Live since 23 Dec 2026. The owner had the switch turned on on 23 Dec 2026 at 10:37 IST. The four fixes made before that are in F22; the one found just after is in F23.
 
 | Step | State |
 |---|---|

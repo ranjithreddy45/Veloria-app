@@ -12,6 +12,7 @@ import { COLLECTIBLE_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
 import { istDayKey, type WorkCalendar } from "@/lib/hr-ops/calendar";
 import { FINANCE_CALENDAR, type EventDueFacts } from "@/lib/finance-ops/chase";
 import { approvedCreditDays } from "./credit";
+import { quoteIdsForInvoices } from "./invoice-quote";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 const num = (d: Prisma.Decimal | number | null | undefined) => (d == null ? 0 : Number(d));
@@ -53,7 +54,8 @@ export async function loadEventDues(opts: { includePaid?: boolean; invoiceIds?: 
     orderBy: { createdAt: "asc" },
   });
   if (!invoices.length) return [];
-  const quoteIds = [...new Set(invoices.map((i) => i.salesQuotationId).filter((x): x is string => !!x))];
+  const quoteOf = await quoteIdsForInvoices(invoices, db);
+  const quoteIds = [...new Set(quoteOf.values())];
   const quotes = quoteIds.length
     ? await db.salesQuotation.findMany({ where: { id: { in: quoteIds } }, select: { id: true, eventDate: true, occasion: true, leadId: true, customVenueName: true, venue: { select: { name: true } } } })
     : [];
@@ -67,7 +69,8 @@ export async function loadEventDues(opts: { includePaid?: boolean; invoiceIds?: 
   const creditBy = credits;
 
   return invoices.map((inv) => {
-    const q = inv.salesQuotationId ? quoteById.get(inv.salesQuotationId) : undefined;
+    const quoteId = quoteOf.get(inv.id);
+    const q = quoteId ? quoteById.get(quoteId) : undefined;
     const lead = q?.leadId ? leadById.get(q.leadId) : undefined;
     const eventDay = inv.booking?.date ? dateOnly(inv.booking.date) : q?.eventDate ? istDayKey(q.eventDate) : lead?.eventDate ? istDayKey(lead.eventDate) : null;
     const kind = inv.booking?.eventName || q?.occasion || lead?.eventType || "Event";
@@ -90,7 +93,7 @@ export async function loadEventDues(opts: { includePaid?: boolean; invoiceIds?: 
       label: place ? `${kind} at ${place}` : kind,
       ownerUserId: lead?.assignedToId ?? inv.createdById ?? null,
       salesTeam: lead?.salesTeam ?? null,
-      eventKey: inv.bookingId ? `booking:${inv.bookingId}` : inv.salesQuotationId ? `quote:${inv.salesQuotationId}` : `invoice:${inv.id}`,
+      eventKey: inv.bookingId ? `booking:${inv.bookingId}` : quoteId ? `quote:${quoteId}` : `invoice:${inv.id}`,
     };
   });
 }
