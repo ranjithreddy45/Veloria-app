@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { AiSensyClient, AiSensyError } from "@/lib/whatsapp/aisensy/client";
+import { normalizePushPhone } from "@/lib/push-api/leads/schema";
 import { findNonCustomer } from "@/lib/crm/non-customer-number";
 import { maskPhoneName } from "@/lib/crm/lead-name-mask";
 import { addWorkingMinutes } from "@/lib/crm/working-hours";
@@ -152,6 +153,21 @@ async function previewWaits(waits: Waiting[]): Promise<number> {
   return fresh.length;
 }
 
+/**
+ * AiSensy answers 400 to a mistyped number (a digit too many). Nobody can be
+ * chatting from it, so it counts as "not in AiSensy": as a failure it would be
+ * retried first in every run, and ten of them would end each run early. A 400
+ * for a proper number is still a failure.
+ */
+async function lookUp(api: Pick<AiSensyClient, "getContactByMobile">, phone: string) {
+  try {
+    return await api.getContactByMobile(phone);
+  } catch (e) {
+    if (e instanceof AiSensyError && e.status === 400 && !normalizePushPhone(phone)) return null;
+    throw e;
+  }
+}
+
 /** One pass. Never sends anything to a customer. */
 export async function watchWhatsAppChats(now: Date = new Date(), client?: Pick<AiSensyClient, "getContactByMobile"> | null): Promise<ChatWatchResult> {
   const r: ChatWatchResult = { checked: 0, notInAiSensy: 0, failed: 0, waiting: 0, alerted: 0 };
@@ -170,7 +186,7 @@ export async function watchWhatsAppChats(now: Date = new Date(), client?: Pick<A
     Array.from({ length: CONCURRENCY }, async () => {
       for (let row = queue.shift(); row && !stop && Date.now() - started < RUN_LIMIT_MS; row = queue.shift()) {
         try {
-          const raw = await api.getContactByMobile(row.phone);
+          const raw = await lookUp(api, row.phone);
           r.checked++;
           if (!raw) r.notInAiSensy++;
           const wait = await save(row, raw, now);
