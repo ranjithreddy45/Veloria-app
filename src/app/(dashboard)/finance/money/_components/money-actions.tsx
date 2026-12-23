@@ -102,9 +102,11 @@ export function MarkPaidButton({ id, today }: { id: string; today: string }) {
   const { busy, run } = useRun();
   const [bankDay, setBankDay] = React.useState(today);
   return (
-    <span className="inline-flex items-center gap-2">
-      <Label htmlFor={`bank-day-${id}`} className="text-meta text-muted-foreground">Left the bank on</Label>
-      <Input id={`bank-day-${id}`} type="date" className="h-8 w-[140px]" max={today} value={bankDay} onChange={(e) => setBankDay(e.target.value)} />
+    <span className="inline-flex items-end gap-2">
+      <span className="space-y-1 text-left">
+        <Label htmlFor={`bank-day-${id}`} className="text-meta text-muted-foreground">Left the bank on</Label>
+        <Input id={`bank-day-${id}`} type="date" className="h-8 w-[140px]" max={today} value={bankDay} onChange={(e) => setBankDay(e.target.value)} />
+      </span>
       <Button size="sm" disabled={busy || !bankDay} onClick={() => run(() => markDuePaid({ id, bankDay }), "Marked paid.")}>
         <Spin on={busy} /> Mark paid
       </Button>
