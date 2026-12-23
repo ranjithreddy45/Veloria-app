@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useCancelTimerOnLeave } from "@/hooks/use-cancel-timer-on-leave";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -145,13 +146,16 @@ export function VendorPaymentsView({
   }, [filters.q]);
 
   // Debounced search → URL (server filters).
+  // Opening a quotation or booking right after typing must not be undone by the late search.
+  const timer = React.useRef<number | undefined>(undefined);
+  useCancelTimerOnLeave(timer);
   React.useEffect(() => {
     if (search.trim() === filters.q) return;
-    const t = setTimeout(() => {
+    timer.current = window.setTimeout(() => {
       lastWrittenQ.current = search.trim();
       setParam({ q: search.trim() });
     }, 350);
-    return () => clearTimeout(t);
+    return () => window.clearTimeout(timer.current);
   }, [search, filters.q, setParam]);
 
   const chipCount = (v: string) =>

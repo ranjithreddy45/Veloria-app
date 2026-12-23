@@ -8,6 +8,7 @@ SUPER_ADMIN, drive the real UI, and create their own uniquely-named data
 | --- | --- |
 | `auth.spec.ts` | Wrong password errors, correct login lands on the dashboard, sign-out protects routes |
 | `sales-leads.spec.ts` | `/leads/new` → list search → detail → status change → note → owner → delete |
+| `search-then-open.spec.ts` | On the leads list and the staff directory, a row clicked right after typing in the search box opens, and typing still filters |
 | `quotation.spec.ts` | Lead → **Create Quotation** → calculator total renders → submit → approve |
 | `bd-leads.spec.ts` | BD inbox **New Lead** dialog → stage chip filter → search → detail → delete |
 | `hr-reimbursement.spec.ts` | `/me/reimbursements` claim → "Awaiting 1st approval" → History → `/me/approvals` Approve |

@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select";
 import { EMPLOYEE_STATUS_LABELS } from "@/lib/hr/constants";
 import { pluralNoun } from "@/lib/plural";
+import { useCancelTimerOnLeave } from "@/hooks/use-cancel-timer-on-leave";
 
 type Lookup = { id: string; name: string; shortCode?: string | null };
 
@@ -37,10 +38,13 @@ export function DirectoryFilters({
 
   // Debounced search → URL. Skipped when the box already matches the address:
   // it used to fire on every mount and rewrite the address from stale params.
+  // Opening a person right after typing must not be undone by the late search.
+  const timer = React.useRef<number | undefined>(undefined);
+  useCancelTimerOnLeave(timer);
   React.useEffect(() => {
     const next = search.trim();
     if (next === urlQ) return;
-    const t = setTimeout(() => {
+    timer.current = window.setTimeout(() => {
       const sp = new URLSearchParams(window.location.search);
       if (next) sp.set("q", next);
       else sp.delete("q");
@@ -48,7 +52,7 @@ export function DirectoryFilters({
       lastWritten.current = next;
       router.replace(`/people?${sp.toString()}`);
     }, 350);
-    return () => clearTimeout(t);
+    return () => window.clearTimeout(timer.current);
   }, [search, urlQ, router]);
 
   function setParam(key: string, value: string) {
