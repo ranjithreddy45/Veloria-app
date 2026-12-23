@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { istDayKey, shiftDayKey } from "@/lib/hr-ops/calendar";
 import { dayLabel } from "@/lib/finance-ops/chase";
 import { matchReceipts, gatewayMatched, refsIn, type BankLineFact, type ReceiptFact } from "@/lib/finance-ops/matching";
+import { quoteIdsForInvoices } from "./invoice-quote";
 import { chaseSince } from "./receivables";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -37,12 +38,14 @@ export async function loadReceipts(since: string, db: Db = prisma): Promise<Rece
     // No cap: every receipt since chasing began is looked at (a cap silently dropped the rest).
     orderBy: { createdAt: "asc" },
   });
-  const quoteIds = [...new Set(pays.map((p) => p.invoice.salesQuotationId).filter((x): x is string => !!x))];
+  const quoteOf = await quoteIdsForInvoices([...new Map(pays.map((p) => [p.invoice.id, p.invoice])).values()], db);
+  const quoteIds = [...new Set(quoteOf.values())];
   const quotes = quoteIds.length ? await db.salesQuotation.findMany({ where: { id: { in: quoteIds } }, select: { id: true, occasion: true, customVenueName: true, venue: { select: { name: true } }, lead: { select: { assignedToId: true } } } }) : [];
   const qBy = new Map(quotes.map((q) => [q.id, q]));
   return pays
     .map((p) => {
-      const q = p.invoice.salesQuotationId ? qBy.get(p.invoice.salesQuotationId) : undefined;
+      const quoteId = quoteOf.get(p.invoice.id);
+      const q = quoteId ? qBy.get(quoteId) : undefined;
       const place = p.invoice.booking?.venue?.name || q?.venue?.name || q?.customVenueName || null;
       const kind = p.invoice.booking?.eventName || q?.occasion || "Receipt";
       return {

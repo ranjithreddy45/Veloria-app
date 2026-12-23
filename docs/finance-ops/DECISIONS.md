@@ -145,3 +145,9 @@ An advance has no bill or confirmed work yet, so it never goes into a normal run
 ### Open
 - Does the Auditor login keep the trial balance, balance sheet and investor pack while the switch is on?
 - Where the books are kept (owner not sure). Nothing waits on it.
+
+### F23. An older invoice is found through its quotation (23 Dec 2026)
+
+- Newer invoices name their quotation (`Invoice.salesQuotationId`). On older ones only the quotation names the invoice (`SalesQuotation.invoiceId`).
+- Chasing, Finance: Today, the cash limit and receipt labels read only the first link, so older invoices had no event day and were never chased. Money at a glance and Money due on events already read both.
+- All of them now use `src/lib/finance-ops/server/invoice-quote.ts`. The invoice's own link wins.

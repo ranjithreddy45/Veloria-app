@@ -25,8 +25,10 @@ import { prisma } from "@/lib/prisma";
 import { installFinanceOpsGuards, isFinGuardError } from "@/lib/finance-ops/db-guards";
 import { runFinanceOpsTick } from "@/lib/finance-ops/server/chase-runner";
 import { drainDeliveries } from "@/lib/hr-ops/server/engine-runner";
-import { autoMatchReceipts, closeView } from "@/lib/finance-ops/server/close";
+import { autoMatchReceipts, closeView, loadReceipts } from "@/lib/finance-ops/server/close";
 import { latestBankBalance } from "@/lib/finance-ops/server/payments";
+import { cashSoFarForEvent } from "@/lib/finance-ops/server/cash";
+import { todayView } from "@/lib/finance-ops/server/today";
 import { istDayKey, shiftDayKey, weekdayOf } from "@/lib/hr-ops/calendar";
 import { SINCE_KEY } from "@/lib/finance-ops/server/receivables";
 import { askAboutItem, closeDay, explainReceipt, giveDate, importStatement, recordCall } from "./finance-ops-daily.actions";
@@ -131,7 +133,7 @@ describe("finance-ops: test 5, an unpaid balance is chased at 15, 7 and 3 days, 
 
       // 15 days before: the customer is reminded with the amount and the link; Finance must call.
       await tick(ist(shiftDayKey(E, -15), "10:30"));
-      let r = await reminders();
+      const r = await reminders();
       expect(r.map((x) => x.stage)).toEqual([15]);
       expect(Number(r[0].amount)).toBe(80000);
       expect(r[0].link).toMatch(new RegExp(`/pay/${inv.id}$`));
@@ -545,6 +547,56 @@ describe("finance-ops: vendor bill due dates (owner decision, 22 Dec)", () => {
       const i = await prisma.finChaseItem.findUniqueOrThrow({ where: { key: `BILL_NO_PROOF|${payout.id}|open` } });
       expect(i.mdAt).toEqual(ist(shiftDayKey(D, -2), "10:00"));
       expect(i.detail).toMatch(/Bill due/);
+    },
+    T,
+  );
+});
+
+describe("finance-ops: an older invoice, known only by its quotation (the quotation names the invoice, not the other way round)", () => {
+  /** An invoice with no booking and no quotation of its own; a quotation points at it. */
+  async function olderInvoice(eventDay: string, total = 60000) {
+    seq += 1;
+    const inv = await prisma.invoice.create({
+      data: { invoiceNumber: `INV-F3-${U}-${seq}`, status: "SENT", dueDate: new Date(`${eventDay}T00:00:00Z`), subtotal: total, totalAmount: total, balanceDue: total, contactId: ids.contact, createdById: ids.sales },
+    });
+    const quote = await prisma.salesQuotation.create({
+      data: { quoteNumber: `VG-Q-F3-${U}-${seq}`, status: "CONVERTED", inputsJson: {}, venueId: ids.venue, eventDate: new Date(`${eventDay}T12:00:00+05:30`), occasion: "Synthetic shower", invoiceId: inv.id, createdById: ids.sales },
+    });
+    return { inv, quote };
+  }
+
+  it(
+    "is counted in Finance: Today and chased",
+    async () => {
+      const E = shiftDayKey(today, 2);
+      const before = await todayView(new Date());
+      const { inv } = await olderInvoice(E);
+      await runFinanceOpsTick(new Date(), { liveTemplate: null });
+      const after = await todayView(new Date());
+      expect(after.collect.events - before.collect.events).toBe(1);
+      expect(after.collect.toCollect - before.collect.toCollect).toBe(60000);
+      const item = await prisma.finChaseItem.findFirst({ where: { entityId: inv.id } });
+      expect(item).toMatchObject({ rule: "BALANCE_3", status: "OPEN", eventDay: E });
+      expect(item!.detail).toMatch(/Synthetic shower at Synthetic Hall/);
+    },
+    T,
+  );
+
+  it(
+    "counts its cash with the event's other invoices, and names the event on its receipts",
+    async () => {
+      const { inv, quote } = await olderInvoice(shiftDayKey(today, 60));
+      seq += 1;
+      const second = await prisma.invoice.create({
+        data: { invoiceNumber: `INV-F3-${U}-${seq}`, status: "SENT", dueDate: new Date(), subtotal: 50000, totalAmount: 50000, balanceDue: 50000, contactId: ids.contact, createdById: ids.sales, salesQuotationId: quote.id },
+      });
+      const pay = (invoiceId: string, amount: number, n: number) =>
+        prisma.payment.create({ data: { amount, method: "CASH", status: "COMPLETED", paidAt: new Date(), invoiceId, receiptNumber: `RCT-F3-OLD-${U}-${n}` } });
+      const first = await pay(inv.id, 30000, 1);
+      await pay(second.id, 20000, 2);
+      expect(await cashSoFarForEvent(inv.id)).toBe(50000);
+      expect(await cashSoFarForEvent(second.id)).toBe(50000);
+      expect((await loadReceipts(today)).find((r) => r.id === first.id)?.label).toMatch(/Synthetic shower at Synthetic Hall/);
     },
     T,
   );
