@@ -52,6 +52,10 @@ export default async function MoneyAtAGlancePage({ searchParams }: { searchParam
                 </Link>
               </>
             )}
+            {" · "}
+            <Link href="/finance/accountability" className="text-primary underline-offset-4 hover:underline">
+              Who did what
+            </Link>
             {actor.isMd && (
               <>
                 {" · "}

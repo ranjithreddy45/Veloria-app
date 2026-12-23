@@ -15,7 +15,7 @@ import { finGuardMessage, isFinGuardError } from "@/lib/finance-ops/db-guards";
 import { writeHrOpsAudit } from "@/lib/hr-ops/server/context";
 import { istDayKey } from "@/lib/hr-ops/calendar";
 import { dateRefusal, RULE_DO } from "@/lib/finance-ops/chase";
-import { askPerson } from "@/lib/finance-ops/server/ask";
+import { askField, askPerson } from "@/lib/finance-ops/server/ask";
 import { autoMatchReceipts, closeView, linkReceipt, type ExplainKind } from "@/lib/finance-ops/server/close";
 import { importBankCsv } from "@/actions/finance-bank.actions";
 
@@ -113,7 +113,7 @@ export async function askAboutItem(input: { itemId: string; userId: string; note
       where: { id: item.id },
       data: { waitingForUserId: userId, waitingTaskId: asked.taskId, askedAt: new Date(), lastAction: "ASKED", lastActionAt: new Date(), lastActionById: actor.userId, lastActionNote: note },
     });
-    await writeHrOpsAudit({ entityType: "FinChaseItem", entityId: item.id, action: "ASKED", field: "waitingForUserId", newValue: userId, reason: note, actorId: actor.userId });
+    await writeHrOpsAudit({ entityType: "FinChaseItem", entityId: item.id, action: "ASKED", field: askField(asked.taskId), newValue: userId, reason: note, actorId: actor.userId });
     refresh();
     return ok({ taskId: asked.taskId });
   });
@@ -265,11 +265,13 @@ export async function explainReceipt(input: { kind: ExplainKind; refId: string; 
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return no("This was already explained today.");
       throw e;
     }
+    let askTaskId: string | null = null;
     if (askedUser) {
       const what = kind === "BANK_NO_RECEIPT" ? "Money arrived in the bank with no receipt. Whose payment is it?" : "A receipt was made but the money is not in the bank. Please check it.";
-      await askPerson({ askedById: actor.userId, userId: askedUser, title: what, detail: note ?? what, link: kind === "BANK_NO_RECEIPT" ? "/finance/daily-close" : "/invoices", entityId: refId });
+      const asked = await askPerson({ askedById: actor.userId, userId: askedUser, title: what, detail: note ?? what, link: kind === "BANK_NO_RECEIPT" ? "/finance/daily-close" : "/invoices", entityId: refId });
+      askTaskId = asked.taskId;
     }
-    await writeHrOpsAudit({ entityType: kind === "BANK_NO_RECEIPT" ? "FinBankTxn" : "Payment", entityId: refId, action: `EXPLAINED_${answer}`, newValue: slipRef ?? askedUser, reason: note, actorId: actor.userId });
+    await writeHrOpsAudit({ entityType: kind === "BANK_NO_RECEIPT" ? "FinBankTxn" : "Payment", entityId: refId, action: `EXPLAINED_${answer}`, field: askedUser ? askField(askTaskId) : null, newValue: slipRef ?? askedUser, reason: note, actorId: actor.userId });
     refresh();
     return ok(null);
   });

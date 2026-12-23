@@ -28,6 +28,13 @@ export interface AskInput {
   now?: Date;
 }
 
+/** The task an ask created, kept in the audit row so the accountability page knows when it was answered. */
+export const askField = (taskId: string | null) => (taskId ? `task:${taskId}` : "waitingForUserId");
+export const taskOfAsk = (field: string | null) => (field?.startsWith("task:") ? field.slice(5) : null);
+
+/** HR task states that mean the person has answered. */
+export const ANSWERED_TASK = ["SUBMITTED", "COMPLETED", "CANCELLED"] as const;
+
 /** Deadline: the end of the next Finance working day. */
 export async function askPerson(a: AskInput): Promise<{ taskId: string | null; dueAt: Date }> {
   const now = a.now ?? new Date();

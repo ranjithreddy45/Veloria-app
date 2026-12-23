@@ -15,6 +15,7 @@ import { finGate, type FinActor } from "@/lib/finance-ops/server/actor";
 import { loadPaymentRows } from "@/lib/finance-ops/server/payments";
 import { approvalRefusal, nextRunDay, rupees } from "@/lib/finance-ops/checks";
 import { finGuardMessage, isFinGuardError } from "@/lib/finance-ops/db-guards";
+import { refused } from "@/lib/finance-ops/server/refused";
 import { writeHrOpsAudit } from "@/lib/hr-ops/server/context";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -153,8 +154,8 @@ export async function submitRun(input: { runId: string }): Promise<Result<null>>
  */
 export async function approvePayments(input: { runId: string; payoutIds: string[] }): Promise<Result<{ approved: number; total: number }>> {
   return as(async (actor) => {
-    if (!actor.isMd) return no("Only the MD approves payments.");
     const runId = text(input?.runId, 64);
+    if (!actor.isMd) return refused(actor.userId, "FinPaymentRun", runId, "Only the MD approves payments.");
     const payoutIds = ids(input?.payoutIds);
     if (payoutIds.length === 0) return no("Pick at least one payment.");
 
@@ -263,8 +264,8 @@ export async function recordBankAccountCall(input: { accountId: string; note: st
  */
 export async function approveVendorBankAccount(input: { accountId: string }): Promise<Result<{ released: number }>> {
   return as(async (actor) => {
-    if (!actor.isMd) return no("Only the MD approves a new bank account.");
     const id = text(input?.accountId, 64);
+    if (!actor.isMd) return refused(actor.userId, "FinVendorBankAccount", id, "Only the MD approves a new bank account.");
     const res = await prisma.$transaction(
       async (tx) => {
         const acc = await tx.finVendorBankAccount.findUnique({ where: { id } });
@@ -318,8 +319,8 @@ export async function rejectVendorBankAccount(input: { accountId: string; reason
 
 export async function confirmVendorWork(input: { billId: string; note?: string }): Promise<Result<null>> {
   return as(async (actor) => {
-    if (!actor.isEventOps) return no("Only Event Operations confirms that a vendor's work was done.");
     const billId = text(input?.billId, 64);
+    if (!actor.isEventOps) return refused(actor.userId, "VendorBill", billId, "Only Event Operations confirms that a vendor's work was done.");
     const bill = await prisma.vendorBill.findUnique({ where: { id: billId }, select: { status: true, createdById: true } });
     if (!bill) return no("Bill not found.");
     if (bill.status !== "APPROVED") return no("Only an approved bill can be confirmed.");

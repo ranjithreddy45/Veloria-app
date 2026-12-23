@@ -28,6 +28,7 @@ import { isCollectibleInvoice } from "@/lib/finance/issued-invoices";
 import { formatKey, parsePaidOn } from "@/lib/finance/paid-on";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { cashLimitCheck } from "@/lib/finance-ops/server/cash";
+import { refused } from "@/lib/finance-ops/server/refused";
 import { receiptDateAllowed } from "@/lib/finance-ops/checks";
 import { istDateKey } from "@/lib/home/ist";
 import { fyForDate, periodForDate } from "@/lib/finance/ledger";
@@ -292,7 +293,7 @@ export async function recordPayment(data: {
     // Finance controls on (docs/finance-ops, lock 3, DECISIONS F5): a receipt is
     // dated the day it is recorded; bank matching shows when the money arrived.
     if (paidOn.backdated && !receiptDateAllowed(istDateKey(paidOn.date), String(data.method), new Date()) && (await isHrOpsFlagOn("finance_ops"))) {
-      return { success: false as const, error: "A receipt is dated the day it is recorded. Only cash counted after closing may take the previous working day." };
+      return refused(session.user.id as string, "Invoice", data.invoiceId, "A receipt is dated the day it is recorded. Only cash counted after closing may take the previous working day.");
     }
     const paidAt = paidOn.date;
 
@@ -350,7 +351,7 @@ export async function recordPayment(data: {
     // event never goes above ₹1,99,999 in total.
     if (data.method === "CASH" && (await isHrOpsFlagOn("finance_ops"))) {
       const refusal = await cashLimitCheck(invoice.id, data.amount);
-      if (refusal) return { success: false as const, error: refusal };
+      if (refusal) return refused(session.user.id as string, "Invoice", invoice.id, refusal);
     }
 
     const balancePaise = toPaise(Number(invoice.balanceDue));

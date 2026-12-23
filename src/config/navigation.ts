@@ -722,6 +722,8 @@ export const sidebarNavigation: NavItem[] = [
       { title: "Approve payments", href: "/finance/approve-payments", icon: "ShieldCheck", permissions: ["payouts:read"] },
       // finance-ops step 4: the MD's money screen (MD and Finance; the page says so to anyone else).
       { title: "Money at a glance", href: "/finance/money", icon: "Gauge", permissions: ["finance:read"] },
+      // Who holds what, who acted on time, and the full history (MD and Finance).
+      { title: "Accountability", href: "/finance/accountability", icon: "ClipboardList", permissions: ["finance:read"] },
       { title: "Payments due", href: "/finance/money/known-payments", icon: "CalendarRange", permissions: ["finance:read"] },
       { title: "Commissions", href: "/commissions", icon: "Percent", permissions: ["commissions:read"] },
       { title: "Payroll", href: "/finance/payroll", icon: "Banknote", permissions: ["finance:read"] },
@@ -1224,6 +1226,7 @@ export const FINANCE_OPS_HREFS = new Set([
   "/finance/approve-payments",
   "/finance/money",
   "/finance/money/known-payments",
+  "/finance/accountability",
   "/collections/events",
 ]);
 
