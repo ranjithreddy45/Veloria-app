@@ -53,13 +53,19 @@ const nextConfig: NextConfig = {
     // pm2) that cap is gone, and 4 MB was rejecting real uploads with 413
     // "Body exceeded 4mb limit". 12 MB covers a phone photo batch or a scan.
     serverActions: { bodySizeLimit: "12mb" },
-    // The VPS has 7.7 GB shared with four live app workers. An uncapped
-    // Turbopack build grew past 5 GB and was OOM-killed (4, 8 and 11 Dec 2026),
-    // so the deploy never swapped in. This target makes Turbopack evict its
-    // caches instead (slower build, same output). Override with
-    // TURBOPACK_MEMORY_LIMIT_MB if a machine has more room.
-    turbopackMemoryLimit:
-      (Number(process.env.TURBOPACK_MEMORY_LIMIT_MB) || 2560) * 1024 * 1024,
+    // The VPS has 7.7 GB shared with four live app workers and Postgres, and
+    // builds there were OOM-killed (4, 8, 11 and 23 Dec 2026; the last one held
+    // 6.5 GB, swap included). `turbopackMemoryLimit` does not help: Next 16.1.6
+    // accepts it and ignores it (`_memory_limit` in its turbopack_ctx.rs; a
+    // 100 MB cap measured the same peak as none). These two do. Measured on a
+    // 4-CPU GitHub runner: peak 7.0 GB -> 5.4 GB, about 25 s slower.
+    //
+    // Server source maps: nothing reads them in production (Node runs without
+    // --enable-source-maps, Sentry uploads none). Development keeps them.
+    ...(process.env.NODE_ENV === "production" ? { turbopackSourceMaps: false } : {}),
+    // One worker instead of three to prerender pages while the compiler still
+    // holds its memory. Read only by `next build`.
+    cpus: 1,
     optimizePackageImports: [
       "recharts",
       "lucide-react",
