@@ -113,7 +113,9 @@ describe("Finance accountability", () => {
       const item = await itemFor(inv.id);
       const before = (await loadAccountability(month, now())).people.reduce((n, p) => n + p.overdue, 0);
       // Far enough on that the deadline has passed.
-      const later = new Date(item.dueAt.getTime() + 3 * 86_400_000);
+      const later = new Date(Math.max(item.dueAt.getTime(), item.firstSeenAt.getTime()) + 5 * 86_400_000);
+      // Shown to Finance only now: not late yet, whatever its own deadline was.
+      expect((await loadAccountability(month, now())).held.find((x) => x.key === item.id)!.late).toBe(false);
       const view = await loadAccountability(month, later);
       const h = view.held.find((x) => x.key === item.id)!;
       expect(h.late).toBe(true);

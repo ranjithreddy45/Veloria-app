@@ -14,15 +14,22 @@ const act = (when: string, askedId?: string, doneAt?: string): Act => ({ itemId:
 describe("outcomeOf", () => {
   const now = at("2027-01-06T12:00");
   it("judges the first action, not when the customer pays", () => {
-    expect(outcomeOf(item(), [act("2027-01-04T15:00"), act("2027-01-06T11:00")], now)).toBe("ON_TIME");
-    expect(outcomeOf(item(), [act("2027-01-05T11:00")], now)).toBe("LATE");
+    expect(outcomeOf(item(), [act("2027-01-04T15:00"), act("2027-01-06T11:00")], now, cal)).toBe("ON_TIME");
+    expect(outcomeOf(item(), [act("2027-01-05T11:00")], now, cal)).toBe("LATE");
   });
   it("an untouched item is open until its deadline, then overdue", () => {
-    expect(outcomeOf(item(), [], at("2027-01-04T18:59"))).toBe("OPEN");
-    expect(outcomeOf(item(), [], now)).toBe("OVERDUE");
+    expect(outcomeOf(item(), [], at("2027-01-04T18:59"), cal)).toBe("OPEN");
+    expect(outcomeOf(item(), [], now, cal)).toBe("OVERDUE");
+  });
+  it("an item first shown after its deadline gets one working day, not a late mark", () => {
+    const old = item({ dueAt: at("2026-12-22T19:00"), firstSeenAt: at("2027-01-05T18:00") });
+    expect(outcomeOf(old, [], now, cal)).toBe("OPEN");
+    expect(holderOf(old, [], now, cal).due).toEqual(at("2027-01-06T18:00"));
+    expect(outcomeOf(old, [act("2027-01-06T17:00")], now, cal)).toBe("ON_TIME");
+    expect(outcomeOf(old, [], at("2027-01-06T18:01"), cal)).toBe("OVERDUE");
   });
   it("cleared by itself: in time counts, late counts as late, a cancelled booking is left out", () => {
-    const done = (when: string, how: string) => outcomeOf(item({ status: "RESOLVED", resolvedAt: at(when), resolvedHow: how }), [], now);
+    const done = (when: string, how: string) => outcomeOf(item({ status: "RESOLVED", resolvedAt: at(when), resolvedHow: how }), [], now, cal);
     expect(done("2027-01-04T16:00", "Paid")).toBe("ON_TIME");
     expect(done("2027-01-05T16:00", "Paid")).toBe("LATE");
     expect(done("2027-01-05T16:00", "Booking cancelled")).toBe("LEFT_OUT");

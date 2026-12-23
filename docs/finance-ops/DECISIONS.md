@@ -156,7 +156,7 @@ An advance has no bill or confirmed work yet, so it never goes into a normal run
 
 The owner asked for one place where everything Finance does can be seen. `/finance/accountability` is for the MD and Finance only. It reads what is already recorded: nobody types anything extra and there is no schema change.
 
-- **Judged on acting, not on being paid.** An item is on time when someone called, asked, gave a date, explained or closed it before its deadline. A cancelled booking is left out.
+- **Judged on acting, not on being paid.** An item is on time when someone called, asked, gave a date, explained or closed it before its deadline. A cancelled booking is left out. An item that first appears after its own deadline (an older invoice, or anything from before the controls began) gets one working day from when it was shown.
 - **Waiting counts against whoever caused it.** Time runs in working hours from the ask until that person finishes the task, is replaced by another ask, or the item is settled. The MD's time runs from a submitted run, a called bank account, a credit request, or an unpaid event reaching them, until they decide.
 - **An answered ask returns to Finance.** The item used to say "Waiting" for good, because nothing cleared it when the task was finished. The reminder run now does. The ask keeps its task id in the audit row (`task:<id>`).
 - **Blocked attempts are kept.** Refusals by the page's own checks are saved as `FIN_REFUSED` with the person and the record: a back-dated receipt, cash over the limit, the old approve button, a held payment, the one-step vendor payment, and anyone but the MD approving. The database locks still write `GUARD_REFUSED`. Being stopped is not counted as something done.

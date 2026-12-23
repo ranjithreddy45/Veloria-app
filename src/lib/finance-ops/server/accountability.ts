@@ -152,7 +152,7 @@ export async function loadAccountability(month: string, now: Date): Promise<Acco
     const row = slip(i);
     const a = acts.get(i.id) ?? [];
     if (inMonth(i.firstSeenAt)) {
-      const o = outcomeOf(row, a, now);
+      const o = outcomeOf(row, a, now, cal);
       const t = of(firstAct(a)?.byId ?? FINANCE);
       if (o === "ON_TIME") t.onTime++;
       else if (o === "LATE") t.late++;

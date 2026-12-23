@@ -46,16 +46,27 @@ export function firstAct(acts: readonly Act[]): Act | null {
   return [...acts].sort(byTime)[0] ?? null;
 }
 
+/**
+ * When Finance should have acted. An item that first appeared after its own
+ * deadline (an older invoice, or anything from before the controls began) gets
+ * one working day from the moment it was shown: nobody is late for something
+ * they were never given.
+ */
+export function deadlineOf(i: SlipRow, cal: WorkCalendar): Date {
+  return i.firstSeenAt < i.dueAt ? i.dueAt : addWorkingDays(cal, i.firstSeenAt, 1);
+}
+
 /** Did Finance act in time on this item? */
-export function outcomeOf(i: SlipRow, acts: readonly Act[], now: Date): Outcome {
+export function outcomeOf(i: SlipRow, acts: readonly Act[], now: Date, cal: WorkCalendar): Outcome {
+  const due = deadlineOf(i, cal);
   const first = firstAct(acts);
-  if (first) return first.at <= i.dueAt ? "ON_TIME" : "LATE";
+  if (first) return first.at <= due ? "ON_TIME" : "LATE";
   if (i.status !== "OPEN" && i.resolvedAt) {
     if (i.resolvedHow === "Booking cancelled") return "LEFT_OUT";
-    if (i.resolvedAt <= i.dueAt) return i.resolvedHow === "Moved on" ? "LEFT_OUT" : "ON_TIME";
+    if (i.resolvedAt <= due) return i.resolvedHow === "Moved on" ? "LEFT_OUT" : "ON_TIME";
     return "LATE";
   }
-  return now > i.dueAt ? "OVERDUE" : "OPEN";
+  return now > due ? "OVERDUE" : "OPEN";
 }
 
 export type Side = "PERSON" | "MD" | "FINANCE";
@@ -86,7 +97,7 @@ export function holderOf(i: SlipRow, acts: readonly Act[], now: Date, cal: WorkC
     return { side: "FINANCE", userId: null, since: i.firstSeenAt, due: workingWindow(cal, day)?.end ?? new Date(`${day}T23:59:59+05:30`) };
   }
   // Acted on, nothing promised: the customer's turn. Not late for Finance.
-  return { side: "FINANCE", userId: null, since: i.firstSeenAt, due: acts.length ? null : i.dueAt };
+  return { side: "FINANCE", userId: null, since: i.firstSeenAt, due: acts.length ? null : deadlineOf(i, cal) };
 }
 
 export interface Wait {
