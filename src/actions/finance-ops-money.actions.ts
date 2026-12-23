@@ -14,7 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { finGate, financeOpsOn, getFinActor, type FinActor } from "@/lib/finance-ops/server/actor";
 import { canSeeMoney, FINOPS_SETTING, loadEventCosts, loadFinEvents, loadMoney, loadMoneyDue, type MoneyData, type DueEventView } from "@/lib/finance-ops/server/money";
 import { DEFAULT_TARGETS, type Targets } from "@/lib/finance-ops/five-numbers";
-import { istDayKey } from "@/lib/hr-ops/calendar";
+import { istDayKey, shiftDayKey } from "@/lib/hr-ops/calendar";
 import { isRealDay } from "@/lib/finance-ops/chase";
 import { writeHrOpsAudit } from "@/lib/hr-ops/server/context";
 
@@ -125,8 +125,16 @@ export async function addDuePayment(input: { kind: string; label: string; amount
   });
 }
 
-/** Paid today. The day is never typed in, so it cannot be back-dated. */
-export async function markDuePaid(input: { id: string }): Promise<Result<{ paidKey: string }>> {
+/** How far back Finance can say a payment left the bank. */
+const BANK_DAY_LOOKBACK = 60;
+
+/**
+ * Marked paid today: that day is never typed in, so the on-time number cannot
+ * be back-dated. `bankDay` is the day the money left the bank (today when not
+ * given). It is used only for the bank figure, so a payment already in the
+ * statement is not taken off twice.
+ */
+export async function markDuePaid(input: { id: string; bankDay?: string }): Promise<Result<{ paidKey: string }>> {
   return as(async (actor) => {
     if (!actor.isFinance) return no("Only Finance marks a payment as paid.");
     const d = await prisma.finDuePayment.findUnique({ where: { id: text(input?.id, 40) } });
@@ -134,9 +142,13 @@ export async function markDuePaid(input: { id: string }): Promise<Result<{ paidK
     if (d.paidAt) return no("Already marked paid.");
     if (d.payoutId) return no("This is paid through its payout. It counts as paid when the payout is paid.");
     const now = new Date();
-    const r = await prisma.finDuePayment.updateMany({ where: { id: d.id, paidAt: null }, data: { paidAt: now, paidById: actor.userId } });
+    const todayKey = istDayKey(now);
+    const bankDay = input?.bankDay ? String(input.bankDay) : todayKey;
+    if (!isRealDay(bankDay) || bankDay > todayKey) return no("Pick the day the money left the bank (today or earlier).");
+    if (bankDay < shiftDayKey(todayKey, -BANK_DAY_LOOKBACK)) return no(`The day it left the bank can be at most ${BANK_DAY_LOOKBACK} days ago.`);
+    const r = await prisma.finDuePayment.updateMany({ where: { id: d.id, paidAt: null, payoutId: null }, data: { paidAt: now, bankPaidOn: new Date(`${bankDay}T00:00:00Z`), paidById: actor.userId } });
     if (r.count !== 1) return no("Already marked paid.");
-    await audit(actor, "FinDuePayment", d.id, "PAID", now.toISOString());
+    await audit(actor, "FinDuePayment", d.id, "PAID", { markedAt: now.toISOString(), leftBankOn: bankDay });
     refresh();
     return ok({ paidKey: istDayKey(now) });
   });
@@ -146,7 +158,9 @@ export async function markDuePaid(input: { id: string }): Promise<Result<{ paidK
  * Review fix 9: an owner payout recorded here as "due" and the payout raised to
  * pay it are the same money. Finance links the two, so it is counted once: as
  * the payout once that is approved or waiting for the MD, and as paid when the
- * payout is paid. Pass payoutId null to undo a wrong link.
+ * payout is paid. Pass payoutId null to undo a wrong link. The two must be the
+ * same amount, and a payout paid before this payment was recorded cannot pay it
+ * (last month's payout never covers this month's).
  */
 export async function linkDuePayout(input: { id: string; payoutId: string | null }): Promise<Result<{ id: string }>> {
   return as(async (actor) => {
@@ -158,9 +172,12 @@ export async function linkDuePayout(input: { id: string; payoutId: string | null
     if (d.kind !== "OWNER_PAYOUT") return no("Only an owner payout is paid through a payout.");
     const payoutId = input?.payoutId == null ? null : text(input.payoutId, 40);
     if (payoutId) {
-      const p = await prisma.payout.findUnique({ where: { id: payoutId }, select: { type: true, status: true } });
+      const p = await prisma.payout.findUnique({ where: { id: payoutId }, select: { type: true, status: true, amount: true, paidAt: true, paidOn: true } });
       if (!p || p.type !== "OWNER_PAYOUT") return no("Pick an owner payout.");
       if (p.status === "CANCELLED") return no("That payout is cancelled.");
+      if (!p.amount.equals(d.amount)) return no("The payout and this payment are different amounts. Record the payment again with the payout's amount, then link it.");
+      const paidDay = p.status !== "PAID" ? null : p.paidOn ? p.paidOn.toISOString().slice(0, 10) : p.paidAt ? istDayKey(p.paidAt) : null;
+      if (paidDay && paidDay < istDayKey(d.createdAt)) return no("That payout was paid before this payment was recorded, so it cannot be the one that pays it.");
       const taken = await prisma.finDuePayment.findFirst({ where: { payoutId, cancelledAt: null, id: { not: id } }, select: { id: true } });
       if (taken) return no("That payout is already linked to another payment.");
     }
@@ -257,7 +274,7 @@ export async function revokeCorporateCredit(input: { id: string; reason: string 
 // Close an event with its final cost (number 4)
 // ------------------------------------------------------------
 
-export async function closeEvent(input: { eventKey: string; note?: string }): Promise<Result<{ eventKey: string }>> {
+export async function closeEvent(input: { eventKey: string; note?: string; services?: Record<string, "SAME" | "SEPARATE"> }): Promise<Result<{ eventKey: string }>> {
   return as(async (actor) => {
     if (!actor.isFinance) return no("Only Finance closes an event.");
     const key = text(input?.eventKey, 80);
@@ -267,7 +284,14 @@ export async function closeEvent(input: { eventKey: string; note?: string }): Pr
     if (!event || !event.eventKey) return no("Event not found.");
     if (event.eventKey > todayKey) return no("An event can be closed once it has happened.");
     if (await prisma.finEventClose.findUnique({ where: { eventKey: key }, select: { id: true } })) return no("This event is already closed.");
-    const c = (await loadEventCosts(prisma, [event])).get(key)!;
+    // The cost is frozen here, so where a vendor's bill may or may not be for
+    // the service in their agreed rate, Finance says which.
+    const estimate = (await loadEventCosts(prisma, [event])).get(key)!;
+    const answers = input?.services ?? {};
+    const open = estimate.unclear.filter((u) => answers[u.vendorId] !== "SAME" && answers[u.vendorId] !== "SEPARATE");
+    if (open.length) return no(`Say if the bill and the agreed rate are the same service or separate ones: ${open.map((u) => u.vendorName).join(", ")}.`);
+    const separate = new Set(estimate.unclear.filter((u) => answers[u.vendorId] === "SEPARATE").map((u) => u.vendorId));
+    const c = separate.size ? (await loadEventCosts(prisma, [event], separate)).get(key)! : estimate;
     await prisma.finEventClose.create({
       data: {
         eventKey: key,
@@ -282,7 +306,7 @@ export async function closeEvent(input: { eventKey: string; note?: string }): Pr
         closedById: actor.userId,
       },
     });
-    await audit(actor, "FinEventClose", key, "CLOSED", { billed: event.billed, vendor: c.vendor, food: c.food, staff: c.staff, other: c.other });
+    await audit(actor, "FinEventClose", key, "CLOSED", { billed: event.billed, vendor: c.vendor, food: c.food, staff: c.staff, other: c.other, ...(estimate.unclear.length ? { services: estimate.unclear.map((u) => ({ vendorId: u.vendorId, agreed: u.agreed, billed: u.billed, answer: answers[u.vendorId] })) } : {}) });
     refresh();
     return ok({ eventKey: key });
   });

@@ -10,6 +10,7 @@
 
 import { istDayKey } from "@/lib/hr-ops/calendar";
 import { ensureFinanceOpsGuards } from "@/lib/finance-ops/db-guards";
+import { releaseEndedReceiptMatches } from "@/lib/finance-ops/server/close";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -140,7 +141,12 @@ export async function setHrOpsFlag(key: string, enabled: boolean): Promise<Resul
     await prisma.hrOpsSetting.upsert({ where: { key: FIN_CHASE_SINCE_KEY }, create: { key: FIN_CHASE_SINCE_KEY, value: today, updatedById: a.data.userId }, update: { value: today, updatedById: a.data.userId } });
     await prisma.hrOpsSetting.deleteMany({ where: { key: FIN_REMINDER_LIVE_SINCE_KEY } });
   }
-  await prisma.hrOpsFlag.upsert({ where: { key }, create: { key, enabled, updatedById: a.data.userId }, update: { enabled, updatedById: a.data.userId } });
+  const freed = await prisma.$transaction(async (tx) => {
+    await tx.hrOpsFlag.upsert({ where: { key }, create: { key, enabled, updatedById: a.data.userId }, update: { enabled, updatedById: a.data.userId } });
+    // Receipts cancelled while finance_ops was off kept their bank match: free it.
+    return key === HR_OPS_FLAGS.finance_ops && enabled && !before?.enabled ? releaseEndedReceiptMatches(tx) : 0;
+  });
+  if (freed) await writeHrOpsAudit({ entityType: "HrOpsFlag", entityId: key, action: "ENDED_MATCHES_RELEASED", newValue: freed, actorId: a.data.userId });
   await writeHrOpsAudit({ entityType: "HrOpsFlag", entityId: key, action: "FLAG_SET", field: "enabled", oldValue: before?.enabled ?? false, newValue: enabled, actorId: a.data.userId });
   refresh();
   return ok({ key, enabled });

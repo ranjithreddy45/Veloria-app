@@ -136,6 +136,12 @@ An advance has no bill or confirmed work yet, so it never goes into a normal run
 - With the switch on, bank import and matching, payment proofs, statement files and what a vendor was paid are for the MD and Finance only. The ledger reports are not gated yet: the owner decides whether the Auditor keeps them.
 - With the switch off the finance pages are not in the menu, and bank import, cancel and refund behave exactly as before.
 
+### F22. Four fixes before the switch goes on (23 Dec 2026)
+- **Bank figure.** A receipt whose money is already in the statement is not added again: it is matched to a line up to the statement date, or an open line has its amount. Receipts dated up to the statement take their own open lines first. Refunds made after the statement are taken off. When Finance marks a known payment paid, it also gives the day the money left the bank (`FinDuePayment.bankPaidOn`, up to 60 days back). Only the bank figure uses that day; the on-time number still uses the day it was marked.
+- **Owner payments.** A payment links only to an owner payout of exactly the same amount, and not to one paid before the payment was recorded.
+- **Event vendor cost.** A bill raised from an agreed line is compared with that line only. When a vendor has an unbilled agreed rate and also a bill that names no line, the estimate counts the larger. Finance must say "same service" or "separate services" before the event closes, and separate ones are added together. The answer is in the audit record.
+- **Bank lines.** When the switch goes on, receipts cancelled or refunded while it was off give their bank lines back. Lines reconciled by hand stay as they are.
+
 ### Open
 - Does the Auditor login keep the trial balance, balance sheet and investor pack while the switch is on?
 - Where the books are kept (owner not sure). Nothing waits on it.

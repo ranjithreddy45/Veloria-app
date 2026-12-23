@@ -143,6 +143,33 @@ export async function unmatchReceiptWithinTx(tx: Prisma.TransactionClient, payme
   if (entries.size) await tx.finBankTxn.updateMany({ where: { matchedEntryId: { in: [...entries.keys()] }, status: "MATCHED" }, data: { status: "UNMATCHED", matchedEntryId: null } });
 }
 
+/**
+ * Receipts cancelled or refunded while the finance_ops switch was off keep
+ * their match (with the switch off nothing here runs). Called when the switch
+ * goes on: forget those matches and free their bank lines, so the corrected
+ * receipts can take them. Lines reconciled by hand are left alone.
+ */
+export async function releaseEndedReceiptMatches(tx: Prisma.TransactionClient): Promise<number> {
+  const [ours, lines] = await Promise.all([
+    tx.finReceiptMatch.findMany({ select: { id: true, paymentId: true, bankTxnId: true } }),
+    tx.finBankTxn.findMany({ where: { status: "MATCHED", matchedEntryId: { not: null } }, select: { id: true, matchedEntryId: true } }),
+  ]);
+  // The receipt's entry may be reversed by now, so its status is not asked for.
+  const entries = lines.length
+    ? await tx.finJournalEntry.findMany({ where: { id: { in: [...new Set(lines.map((l) => l.matchedEntryId!))] }, sourceModule: "RECEIVABLE", sourceRefId: { not: null } }, select: { id: true, sourceRefId: true } })
+    : [];
+  const receiptOf = new Map(entries.map((e) => [e.id, e.sourceRefId!]));
+  const candidates = [...new Set([...ours.map((m) => m.paymentId), ...receiptOf.values()])];
+  if (!candidates.length) return 0;
+  const ended = new Set((await tx.payment.findMany({ where: { id: { in: candidates }, status: { in: ["CANCELLED", "REFUNDED", "FAILED"] } }, select: { id: true } })).map((p) => p.id));
+  if (!ended.size) return 0;
+  const gone = ours.filter((m) => ended.has(m.paymentId));
+  await tx.finReceiptMatch.deleteMany({ where: { id: { in: gone.map((m) => m.id) } } });
+  const free = [...gone.flatMap((m) => (m.bankTxnId ? [m.bankTxnId] : [])), ...lines.filter((l) => ended.has(receiptOf.get(l.matchedEntryId!) ?? "")).map((l) => l.id)];
+  if (free.length) await tx.finBankTxn.updateMany({ where: { id: { in: free }, status: "MATCHED" }, data: { status: "UNMATCHED", matchedEntryId: null } });
+  return ended.size;
+}
+
 /** Link one receipt to one bank line. False when either was taken in the meantime. */
 export async function linkReceipt(paymentId: string, bankTxnId: string | null, how: string, byId: string | null, note?: string | null): Promise<boolean> {
   try {

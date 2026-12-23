@@ -12569,7 +12569,8 @@ model FinDuePayment {
   venueId      String? // owner payouts: the property
   createdById  String
   createdAt    DateTime  @default(now())
-  paidAt       DateTime?
+  paidAt       DateTime? // when Finance marked it paid (what the on-time number uses)
+  bankPaidOn   DateTime? @db.Date // IST day the money left the bank, for the bank figure only
   paidById     String?
   cancelledAt  DateTime?
   cancelReason String?

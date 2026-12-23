@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
 import { canSeeMoney, loadMoney, VENDOR_BILL_DUE_DAYS, type MoneyData } from "@/lib/finance-ops/server/money";
 import { FIVE_NUMBERS } from "@/lib/finance-ops/five-numbers";
+import { istDayKey } from "@/lib/hr-ops/calendar";
 import { CancelDueButton, CloseEventButton, CreditForm, DuePaymentForm, LinkPayoutForm, MarkPaidButton, SettingsForm, UnlinkPayoutButton } from "../_components/money-actions";
 import { BackToGlance, bankSource, day, money, MoneyOff, monthTitle, NotForYou } from "../_components/money-bits";
 
@@ -95,7 +96,7 @@ function describe(view: View, d: MoneyData): string {
     case "events":
       return "Billed (before GST) minus vendor, food, staff and other direct cost. A vendor cost of 0 on a hall-only booking is correct. Owner's share and overheads are shown apart.";
     case "known-payments":
-      return "Taxes, rent, salaries, utilities and owner payouts going out. They feed the cash forecast and the paid-on-time number. Paid is recorded the day it is marked; it cannot be back-dated. A vendor bill's due date is set on the bill.";
+      return "Taxes, rent, salaries, utilities and owner payouts going out. They feed the cash forecast and the paid-on-time number. For the on-time number, paid is the day it is marked and cannot be back-dated. The day it left the bank only keeps the bank figure right. A vendor bill's due date is set on the bill.";
     case "settings":
       return "Only the MD edits these. Points per number are fixed by the spec: 30, 20, 20, 15 and 15.";
   }
@@ -255,7 +256,7 @@ function Profit({ d, canClose }: { d: MoneyData; canClose: boolean }) {
                 <TableRow key={e.key}>
                   <TableCell className="pl-5">{e.name}<span className="block text-meta text-muted-foreground">{e.venueName} · {day(e.eventKey)}</span></TableCell>
                   <TableCell className="text-right">Profit so far {money(e.profit)}</TableCell>
-                  <TableCell className="pr-5 text-right">{canClose ? <CloseEventButton eventKey={e.key} /> : "Finance closes it"}</TableCell>
+                  <TableCell className="pr-5 text-right">{canClose ? <CloseEventButton eventKey={e.key} unclear={e.unclear} /> : "Finance closes it"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -382,7 +383,7 @@ function Events({ d, venue, canClose }: { d: MoneyData; venue: string | null; ca
               <TableCell className="text-right">{money(e.other)}</TableCell>
               <TableCell className="text-right">{e.profit < 0 ? <span className="font-semibold text-destructive">{money(e.profit)} loss</span> : money(e.profit)}{e.margin != null ? <span className="block text-meta text-muted-foreground">{Math.round(e.margin)}%</span> : null}</TableCell>
               <TableCell className="text-right">{money(e.ownerShare)}</TableCell>
-              <TableCell className="pr-5 text-right">{e.closed ? `Final (${day(e.closedKey)})` : canClose ? <CloseEventButton eventKey={e.key} /> : "Estimate"}</TableCell>
+              <TableCell className="pr-5 text-right">{e.closed ? `Final (${day(e.closedKey)})` : canClose ? <CloseEventButton eventKey={e.key} unclear={e.unclear} /> : "Estimate"}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -408,7 +409,7 @@ async function KnownPayments({ canEdit, canPay }: { canEdit: boolean; canPay: bo
   });
   const payoutText = (p: (typeof ownerPayouts)[number]) => `${money(Number(p.amount))} · ${p.status.toLowerCase()} · ${p.description?.slice(0, 40) || p.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`;
   const payoutById = new Map(ownerPayouts.map((p) => [p.id, p]));
-  const linkable = ownerPayouts.filter((p) => p.status !== "CANCELLED" && !linkedIds.includes(p.id)).map((p) => ({ id: p.id, label: payoutText(p) }));
+  const linkable = ownerPayouts.filter((p) => p.status !== "CANCELLED" && !linkedIds.includes(p.id)).map((p) => ({ id: p.id, label: payoutText(p), amount: Number(p.amount) }));
   const unpaid = rows.filter((r) => !r.paidAt);
   const paid = rows.filter((r) => r.paidAt).slice(0, 50);
   const table = (list: typeof rows, pay: boolean) => (
@@ -430,8 +431,8 @@ async function KnownPayments({ canEdit, canPay }: { canEdit: boolean; canPay: bo
             <TableCell className="pr-5 text-right">
               {pay && (
                 <span className="inline-flex flex-wrap justify-end gap-2">
-                  {canPay && r.kind === "OWNER_PAYOUT" && (r.payoutId ? <UnlinkPayoutButton id={r.id} /> : <LinkPayoutForm id={r.id} options={linkable} />)}
-                  {canPay && !r.payoutId && <MarkPaidButton id={r.id} />}
+                  {canPay && r.kind === "OWNER_PAYOUT" && (r.payoutId ? <UnlinkPayoutButton id={r.id} /> : <LinkPayoutForm id={r.id} options={linkable.filter((o) => o.amount === Number(r.amount))} />)}
+                  {canPay && !r.payoutId && <MarkPaidButton id={r.id} today={istDayKey(new Date())} />}
                   {canEdit && <CancelDueButton id={r.id} />}
                 </span>
               )}
