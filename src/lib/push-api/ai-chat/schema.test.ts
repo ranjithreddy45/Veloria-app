@@ -13,6 +13,11 @@ describe("ai-chat: what the AI agent sends", () => {
     for (const phone of [undefined, "", "$MobileNumber", "not provided", "12345"]) {
       expect(parseAiChat({ phone, name: "Asha" }, NOW).ok).toBe(false);
     }
+    // AiSensy's doubled country code; a number that itself starts with 91 is left alone.
+    for (const phone of ["91919876543210", "+91919876543210"]) {
+      expect(parseAiChat({ phone }, NOW)).toMatchObject({ ok: true, value: { phone: "+919876543210" } });
+    }
+    expect(parseAiChat({ phone: "919187654321" }, NOW)).toMatchObject({ ok: true, value: { phone: "+919187654321" } });
     expect(parseAiChat({ phone: 919876543210 }, NOW)).toMatchObject({ ok: true, value: { phone: "+919876543210" } });
   });
 

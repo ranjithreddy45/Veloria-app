@@ -110,7 +110,8 @@ export function parseAiChat(
   now: Date = new Date(),
 ): { ok: true; value: AiChatPush } | { ok: false; fields: Record<string, string> } {
   const rawPhone = text(body.phone, 40);
-  const phone = rawPhone ? normalizePushPhone(rawPhone) : null;
+  // AiSensy puts 91 before $MobileNumber even when it already has it: 91 91 98765 43210.
+  const phone = rawPhone ? normalizePushPhone(rawPhone.replace(/^\+?91(?=91[6-9]\d{9}$)/, "")) : null;
   if (!phone) return { ok: false, fields: { phone: "A WhatsApp number with its country code is required" } };
 
   const eventDateText = text(body.event_date, 100);
