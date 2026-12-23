@@ -50,10 +50,17 @@ export function firstAct(acts: readonly Act[]): Act | null {
  * When Finance should have acted. An item that first appeared after its own
  * deadline (an older invoice, or anything from before the controls began) gets
  * one working day from the moment it was shown: nobody is late for something
- * they were never given.
+ * they were never given. A missed Daily close is the exception: it is only ever
+ * raised once 18:30 has passed, and everyone knows that deadline.
  */
 export function deadlineOf(i: SlipRow, cal: WorkCalendar): Date {
-  return i.firstSeenAt < i.dueAt ? i.dueAt : addWorkingDays(cal, i.firstSeenAt, 1);
+  return i.rule === "CLOSE_MISSING" || i.firstSeenAt < i.dueAt ? i.dueAt : addWorkingDays(cal, i.firstSeenAt, 1);
+}
+
+/** When an unpaid event reached the MD: never before it was first shown to anyone. */
+function reachedMdAt(i: SlipRow): Date | null {
+  if (i.rule !== "BALANCE_3" || !i.mdAt) return null;
+  return i.mdAt > i.firstSeenAt ? i.mdAt : i.firstSeenAt;
 }
 
 /** Did Finance act in time on this item? */
@@ -87,8 +94,9 @@ export function holderOf(i: SlipRow, acts: readonly Act[], now: Date, cal: WorkC
     return { side: "PERSON", userId: i.waitingForUserId, since, due: addWorkingDays(cal, since, 1) };
   }
   // The MD decides on an unpaid event close to its date (pay by a date, or allow).
-  if (i.rule === "BALANCE_3" && i.mdAt && i.mdAt <= now && !i.mdDecision) {
-    return { side: "MD", userId: null, since: i.mdAt, due: addWorkingDays(cal, i.mdAt, 1) };
+  const md = reachedMdAt(i);
+  if (md && md <= now && !i.mdDecision) {
+    return { side: "MD", userId: null, since: md, due: addWorkingDays(cal, md, 1) };
   }
   // The person asked has answered: back with Finance, one working day to act on it.
   if (i.taskDoneAt && !acts.some((a) => a.at > i.taskDoneAt!)) return { side: "FINANCE", userId: null, since: i.taskDoneAt, due: addWorkingDays(cal, i.taskDoneAt, 1) };
@@ -119,10 +127,11 @@ export function asksOf(i: SlipRow, acts: readonly Act[], now: Date, cal: WorkCal
 
 /** Working time an unpaid event waited for the MD's decision. */
 export function mdWaitOf(i: SlipRow, now: Date, cal: WorkCalendar): Wait | null {
-  if (i.rule !== "BALANCE_3" || !i.mdAt || i.mdAt > now) return null;
+  const md = reachedMdAt(i);
+  if (!md || md > now) return null;
   const end = i.mdDecidedAt ?? (i.status === "OPEN" ? null : i.resolvedAt);
-  if (end && end <= i.mdAt) return null;
-  return { userId: null, from: i.mdAt, over: !!end, minutes: workingMinutesBetween(cal, i.mdAt, end ?? now) };
+  if (end && end <= md) return null;
+  return { userId: null, from: md, over: !!end, minutes: workingMinutesBetween(cal, md, end ?? now) };
 }
 
 /** Working time in words: "3 days", "2 hours", "under an hour". A working day is 9 hours. */

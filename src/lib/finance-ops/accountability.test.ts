@@ -28,6 +28,11 @@ describe("outcomeOf", () => {
     expect(outcomeOf(old, [act("2027-01-06T17:00")], now, cal)).toBe("ON_TIME");
     expect(outcomeOf(old, [], at("2027-01-06T18:01"), cal)).toBe("OVERDUE");
   });
+  it("a missed Daily close is late from 18:30, with no extra day", () => {
+    const close = item({ rule: "CLOSE_MISSING", dueAt: at("2027-01-04T18:30"), firstSeenAt: at("2027-01-04T18:31") });
+    expect(outcomeOf(close, [act("2027-01-05T11:00")], now, cal)).toBe("LATE");
+    expect(outcomeOf(close, [], now, cal)).toBe("OVERDUE");
+  });
   it("cleared by itself: in time counts, late counts as late, a cancelled booking is left out", () => {
     const done = (when: string, how: string) => outcomeOf(item({ status: "RESOLVED", resolvedAt: at(when), resolvedHow: how }), [], now, cal);
     expect(done("2027-01-04T16:00", "Paid")).toBe("ON_TIME");
@@ -53,6 +58,15 @@ describe("holderOf", () => {
     expect(holderOf(item({ ...b, mdDecision: "ALLOWED" }), [], now, cal).side).toBe("FINANCE");
     // Other items only tell the MD; Finance still holds them.
     expect(holderOf(item({ mdAt: at("2027-01-05T10:00") }), [], now, cal).side).toBe("FINANCE");
+  });
+  it("the MD's clock starts when the item was shown, not before", () => {
+    const old = item({ rule: "BALANCE_3", mdAt: at("2027-01-05T10:00"), firstSeenAt: at("2027-01-05T19:15") });
+    const evening = at("2027-01-05T19:30");
+    expect(holderOf(old, [], evening, cal).side).toBe("MD");
+    expect(holderOf(old, [], evening, cal).since).toEqual(old.firstSeenAt);
+    expect(holderOf(old, [], evening, cal).due!.getTime()).toBeGreaterThan(at("2027-01-06T12:00").getTime());
+    expect(mdWaitOf(old, evening, cal)!.minutes).toBe(0);
+    expect(mdWaitOf(old, at("2027-01-06T12:00"), cal)!.minutes).toBe(120);
   });
   it("is not late for Finance after a call, and follows a promised date", () => {
     expect(holderOf(item(), [act("2027-01-04T15:00")], now, cal).due).toBeNull();
