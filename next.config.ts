@@ -18,7 +18,7 @@ const nextConfig: NextConfig = {
   // Production image optimization
   images: {
     // Serve photos as uploaded and keep the /_next/image resizer off (404).
-    // Only the two gallery pages use it. Revisit after the Next.js upgrade.
+    // Only the two gallery pages use it, and it is open to anyone when on.
     unoptimized: true,
     formats: ["image/avif", "image/webp"],
     remotePatterns: [
@@ -60,11 +60,9 @@ const nextConfig: NextConfig = {
     // short and the upload fails with a 500. Keep it above the limit just set.
     proxyClientMaxBodySize: "13mb",
     // The VPS has 7.7 GB shared with four live app workers and Postgres, and
-    // builds there were OOM-killed (4, 8, 11 and 23 Dec 2026; the last one held
-    // 6.5 GB, swap included). `turbopackMemoryLimit` does not help: Next 16.1.6
-    // accepts it and ignores it (`_memory_limit` in its turbopack_ctx.rs; a
-    // 100 MB cap measured the same peak as none). These two do. Measured on a
-    // 4-CPU GitHub runner: peak 7.0 GB -> 5.4 GB, about 25 s slower.
+    // builds there were OOM-killed on Next 16.1.6 (4, 8, 11 and 23 Dec 2026).
+    // Peak on a 4-CPU GitHub runner: 7.0 GB then, 5.5 GB with the two settings
+    // below, 3.4 GB with them on Next 16.5.3.
     //
     // Server source maps: nothing reads them in production (Node runs without
     // --enable-source-maps, Sentry uploads none). Development keeps them.
