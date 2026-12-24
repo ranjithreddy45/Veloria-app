@@ -53,6 +53,9 @@ const nextConfig: NextConfig = {
     // pm2) that cap is gone, and 4 MB was rejecting real uploads with 413
     // "Body exceeded 4mb limit". 12 MB covers a phone photo batch or a scan.
     serverActions: { bodySizeLimit: "12mb" },
+    // middleware.ts has its own cap, 10 MB by default. Past it the request is cut
+    // short and the upload fails with a 500. Keep it above the limit just set.
+    proxyClientMaxBodySize: "13mb",
     // The VPS has 7.7 GB shared with four live app workers and Postgres, and
     // builds there were OOM-killed (4, 8, 11 and 23 Dec 2026; the last one held
     // 6.5 GB, swap included). `turbopackMemoryLimit` does not help: Next 16.1.6
