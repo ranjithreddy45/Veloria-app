@@ -24,6 +24,7 @@ export const NEVER_FOLD_TOP_LEVEL = new Set<string>([
   "/dashboard", // Dashboard
   "/me/attendance", // My HR
   "/people/payroll", // Payroll
+  "/finance/accountability", // Finance controls
   "/finance", // Accounting
   "/finance/command-center", // Treasury & Planning
   "/invoices", // Billing

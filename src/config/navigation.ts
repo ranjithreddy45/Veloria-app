@@ -12,6 +12,8 @@ export interface NavItem {
   icon: string;
   permissions: string[];
   children?: NavItem[];
+  /** A group that starts open in the sidebar even when you are not on one of its pages. */
+  defaultOpen?: boolean;
 }
 
 export const sidebarNavigation: NavItem[] = [
@@ -664,6 +666,28 @@ export const sidebarNavigation: NavItem[] = [
   },
   // Finance split into focused sub-modules (banded under one "Finance" section
   // in the sidebar) so the long single dropdown is easy to scan.
+  // finance-ops (docs/finance-ops): the daily money screens in one group, first in
+  // the Finance band and open by default, so they aren't buried under Payables.
+  // The group leaves the menu while the `finance_ops` switch is off, and the pages
+  // themselves say who they are for.
+  {
+    title: "Finance controls",
+    href: "/finance/accountability",
+    icon: "ShieldCheck",
+    permissions: ["finance:read", "payouts:read"],
+    defaultOpen: true,
+    children: [
+      // Who holds what, who acted on time, and the full history (MD and Finance).
+      { title: "Accountability", href: "/finance/accountability", icon: "ClipboardList", permissions: ["finance:read"] },
+      { title: "Finance today", href: "/finance/today", icon: "CalendarCheck", permissions: ["payouts:read"] },
+      { title: "Daily close", href: "/finance/daily-close", icon: "Receipt", permissions: ["payouts:read"] },
+      { title: "Payment runs", href: "/finance/payment-runs", icon: "Wallet", permissions: ["payouts:read"] },
+      { title: "Approve payments", href: "/finance/approve-payments", icon: "ShieldCheck", permissions: ["payouts:read"] },
+      // The MD's money screen (MD and Finance; the page says so to anyone else).
+      { title: "Money at a glance", href: "/finance/money", icon: "Gauge", permissions: ["finance:read"] },
+      { title: "Payments due", href: "/finance/money/known-payments", icon: "CalendarRange", permissions: ["finance:read"] },
+    ],
+  },
   {
     title: "Accounting",
     href: "/finance",
@@ -715,16 +739,6 @@ export const sidebarNavigation: NavItem[] = [
       { title: "Vendor Bills", href: "/payouts/bills", icon: "Receipt", permissions: ["payouts:read"] },
       // Every vendor on a confirmed event, with quoted cost, paid and outstanding.
       { title: "Vendor Payments", href: "/payouts/vendor-payments", icon: "Wallet", permissions: ["payouts:read"] },
-      // finance-ops (docs/finance-ops): the pages say so when the switch is off.
-      { title: "Finance today", href: "/finance/today", icon: "CalendarCheck", permissions: ["payouts:read"] },
-      { title: "Daily close", href: "/finance/daily-close", icon: "Receipt", permissions: ["payouts:read"] },
-      { title: "Payment runs", href: "/finance/payment-runs", icon: "Wallet", permissions: ["payouts:read"] },
-      { title: "Approve payments", href: "/finance/approve-payments", icon: "ShieldCheck", permissions: ["payouts:read"] },
-      // finance-ops step 4: the MD's money screen (MD and Finance; the page says so to anyone else).
-      { title: "Money at a glance", href: "/finance/money", icon: "Gauge", permissions: ["finance:read"] },
-      // Who holds what, who acted on time, and the full history (MD and Finance).
-      { title: "Accountability", href: "/finance/accountability", icon: "ClipboardList", permissions: ["finance:read"] },
-      { title: "Payments due", href: "/finance/money/known-payments", icon: "CalendarRange", permissions: ["finance:read"] },
       { title: "Commissions", href: "/commissions", icon: "Percent", permissions: ["commissions:read"] },
       { title: "Payroll", href: "/finance/payroll", icon: "Banknote", permissions: ["finance:read"] },
       { title: "Fixed Assets", href: "/finance/assets", icon: "Boxes", permissions: ["finance:read"] },
@@ -1274,11 +1288,14 @@ export function applyHrOpsMenu(items: NavItem[], m: HrOpsMenu | null | undefined
     );
   }
   if (m?.financeOps === false) {
-    base = base.map((item) =>
-      item.children?.some((c) => FINANCE_OPS_HREFS.has(c.href))
-        ? { ...item, children: item.children.filter((c) => !FINANCE_OPS_HREFS.has(c.href)) }
-        : item
-    );
+    base = base
+      .map((item) =>
+        item.children?.some((c) => FINANCE_OPS_HREFS.has(c.href))
+          ? { ...item, children: item.children.filter((c) => !FINANCE_OPS_HREFS.has(c.href)) }
+          : item
+      )
+      // "Finance controls" holds nothing else, so the whole group goes with them.
+      .filter((item) => item.children?.length !== 0);
   }
   if (!m?.simpleHome) return base;
   return base.map((item) => {

@@ -146,5 +146,5 @@ Down: [migrations/step-4.down.sql](migrations/step-4.down.sql). It was rehearsed
 - Number 2 uses the bank line's import time for receipts matched in the bank module before step 3 was switched on.
 - One active credit per invoice is enforced by the actions, not by a database constraint.
 - Unpaid events 2 days out show on the MD's list with "Open invoice". The "pay by a date or allow" decision belongs to step 3's chasing.
-- The menu links ("Money at a glance", "Payments due" under Payables & Assets; "Money due on events" under Billing) are permission-based. Users who are not allowed see a plain "not for your role" page.
+- The menu links ("Money at a glance", "Payments due" under Finance controls; "Money due on events" under Billing) are permission-based. Users who are not allowed see a plain "not for your role" page.
 - Two event lists remain: `loadFinEvents` (`server/money.ts`, the five numbers and forecast) and step 3's `loadEventDues` (`server/receivables.ts`, the chasing). Both read credit through `approvedCreditDays` (`server/credit.ts`) and bill due dates through `billDueDay`, so they agree on those; merging the lists is left for later.

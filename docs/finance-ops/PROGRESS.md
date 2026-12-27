@@ -23,7 +23,7 @@ The up and down SQL (step-2, step-3, step-4 down files) was rehearsed on a copy 
 - **Changed bank details:** a new vendor bank account holds every unpaid payment to that vendor, approved ones included, until Finance records a call on the number already on file and the MD approves the account. Payments already approved then go back to the MD.
 - **Lock 3, receipts:** with the switch on, a receipt cannot be back-dated, edited or deleted, and can only be cancelled or refunded with a reason.
 - Every lock is enforced in the server actions and again by database triggers (`src/lib/finance-ops/db-guards.ts`), so a forgotten check or a direct API call cannot get round it.
-- Pages: `/finance/payment-runs` (Finance prepares runs, bank accounts; Event Operations confirms work) and `/finance/approve-payments` (MD). Both are in the menu under Payables & Assets.
+- Pages: `/finance/payment-runs` (Finance prepares runs, bank accounts; Event Operations confirms work) and `/finance/approve-payments` (MD). Both are in the menu under Finance controls, with the other finance-ops screens (F25).
 - Roles: HR-ops roles `FINANCE` and `EVENT_OPERATIONS` (granted in HR-ops settings). The CRM Finance role also counts as Finance (Finance can never approve). Event Operations needs the grant. While the switch is on, only the CEO can switch it off or grant these roles.
 
 ## Before switching it on (owner)
