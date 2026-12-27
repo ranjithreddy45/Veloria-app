@@ -8,15 +8,17 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { shortRupees } from "@/lib/finance-ops/checks";
 import { dayLabel } from "@/lib/finance-ops/forecast";
 import { HISTORY_GROUPS, pickMonth, type HistoryGroup } from "@/lib/finance-ops/accountability";
-import { loadAccountability, loadHistory, type HeldRow, type HistoryRow, type PersonRow } from "@/lib/finance-ops/server/accountability";
+import { loadAccountability, loadHistory, type HistoryRow, type PersonRow } from "@/lib/finance-ops/server/accountability";
 import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
 import { canSeeMoney } from "@/lib/finance-ops/server/money";
+import { loadDayTasks } from "@/lib/finance-ops/server/day-tasks";
+import { DayTasks } from "./_components/day-tasks";
 import { MoneyOff, monthTitle, NotForYou } from "../money/_components/money-bits";
 
 export const metadata = { title: "Finance accountability · Veloria Grand" };
 export const dynamic = "force-dynamic";
 
-type Search = { month?: string; person?: string; kind?: string; q?: string; page?: string };
+type Search = { day?: string; month?: string; person?: string; kind?: string; q?: string; page?: string };
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
 
 // Who holds what, who acted in time, and everything that was done, by whom and
@@ -31,18 +33,17 @@ export default async function FinanceAccountabilityPage({ searchParams }: { sear
   const month = pickMonth(one(raw.month), now);
   const kind = one(raw.kind);
   const f = { month, person: one(raw.person), group: kind && kind in HISTORY_GROUPS ? kind : undefined, text: one(raw.q), page: Number(one(raw.page) ?? 1) };
-  const [view, history] = await Promise.all([loadAccountability(month, now), loadHistory(f)]);
+  const [tasks, view, history] = await Promise.all([loadDayTasks(one(raw.day), now), loadAccountability(month, now), loadHistory(f)]);
 
   const current = pickMonth(undefined, now);
   const prev = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7);
-  const href = (over: Partial<Record<"month" | "person" | "kind" | "q" | "page", string>>) => {
+  const href = (over: Partial<Record<"day" | "month" | "person" | "kind" | "q" | "page", string>>) => {
     const p = new URLSearchParams();
-    const all = { month: month === current ? undefined : month, person: f.person, kind: f.group, q: f.text, ...over };
+    const all = { day: tasks.day === tasks.today ? undefined : tasks.day, month: month === current ? undefined : month, person: f.person, kind: f.group, q: f.text, ...over };
     for (const [k, v] of Object.entries(all)) if (v) p.set(k, v);
     const s = p.toString();
     return s ? `/finance/accountability?${s}` : "/finance/accountability";
   };
-  const late = view.held.filter((h) => h.late).length;
   const filtered = !!(f.person || f.group || f.text);
 
   return (
@@ -50,36 +51,26 @@ export default async function FinanceAccountabilityPage({ searchParams }: { sear
       <PageHeader
         eyebrow="Finance"
         title="Finance accountability"
-        description={`Who is holding what, who acted on time, and everything that was done. ${monthTitle(month)}.`}
-        actions={
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" asChild>
-              <Link href={href({ month: prev, page: undefined })}>Previous month</Link>
-            </Button>
-            {month !== current && (
-              <Button variant="outline" size="sm" asChild>
-                <Link href={href({ month: undefined, page: undefined })}>This month</Link>
-              </Button>
-            )}
-          </div>
-        }
+        description="What Finance has to do each day, what is done, who is holding what, and everything that was recorded."
       />
 
-      <Card>
-        <CardContent className="space-y-3 p-5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-title font-semibold">Who is holding what now</h2>
-            <span className="text-meta text-muted-foreground">
-              {view.held.length} open{late ? <span className="font-semibold text-destructive">, {late} late</span> : null}
-            </span>
-          </div>
-          {view.held.length === 0 ? <p className="text-body text-muted-foreground">Nothing is waiting on anyone.</p> : <Held rows={view.held} />}
-        </CardContent>
-      </Card>
+      <DayTasks v={tasks} hrefFor={(d) => `${href({ day: d })}#tasks`} />
 
-      <Card>
+      <Card id="people">
         <CardContent className="space-y-3 p-5">
-          <h2 className="text-title font-semibold">By person, {monthTitle(month)}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-title font-semibold">By person, {monthTitle(month)}</h2>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`${href({ month: prev, page: undefined })}#people`}>Previous month</Link>
+              </Button>
+              {month !== current && (
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`${href({ month: undefined, page: undefined })}#people`}>This month</Link>
+                </Button>
+              )}
+            </div>
+          </div>
           <People rows={view.people} hrefFor={(id) => href({ person: id, page: undefined })} />
           <p className="text-meta text-muted-foreground">
             On time means someone called, asked, gave a date, explained or closed the item before its deadline. It does not depend on when the customer pays. Time spent waiting for a person counts against that person, not Finance.
@@ -98,6 +89,7 @@ export default async function FinanceAccountabilityPage({ searchParams }: { sear
           </div>
           <form action="/finance/accountability" className="flex flex-wrap items-end gap-3">
             {month !== current && <input type="hidden" name="month" value={month} />}
+            {tasks.day !== tasks.today && <input type="hidden" name="day" value={tasks.day} />}
             <Pick name="person" label="Person" value={f.person} all="Everyone" options={history.people.map((p) => [p.id, p.name])} />
             <Pick name="kind" label="What" value={f.group} all="Everything" options={Object.entries(HISTORY_GROUPS)} />
             <label className="min-w-[200px] flex-1 space-y-1 text-meta font-medium">
@@ -131,54 +123,6 @@ export default async function FinanceAccountabilityPage({ searchParams }: { sear
 }
 
 const amount = (n: number | null) => (n == null ? null : shortRupees(n));
-
-function Held({ rows }: { rows: HeldRow[] }) {
-  const state = (r: HeldRow) => <span className={r.late ? "font-semibold text-destructive" : "text-muted-foreground"}>{r.state}</span>;
-  const title = (r: HeldRow) => (r.link ? <Link href={r.link} className="font-medium underline-offset-4 hover:underline">{r.title}</Link> : <span className="font-medium">{r.title}</span>);
-  return (
-    <>
-      <ul className="divide-y sm:hidden">
-        {rows.map((r) => (
-          <li key={r.key} className="space-y-1 py-3 text-body">
-            <div className="flex justify-between gap-3">
-              {title(r)}
-              {r.amount != null && <span className="font-semibold tabular-nums">{amount(r.amount)}</span>}
-            </div>
-            {r.detail && <p className="text-meta text-muted-foreground">{r.detail}</p>}
-            <p className="text-meta">
-              <span className="font-medium">{r.holder}</span> · {state(r)}
-            </p>
-          </li>
-        ))}
-      </ul>
-      <div className="hidden overflow-x-auto sm:block">
-        <Table className="min-w-[640px]">
-          <TableHeader>
-            <TableRow>
-              <TableHead>With</TableHead>
-              <TableHead className="w-1/2">What</TableHead>
-              <TableHead className="text-right">Amount</TableHead>
-              <TableHead className="text-right">Where it stands</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((r) => (
-              <TableRow key={r.key}>
-                <TableCell className="font-semibold">{r.holder}</TableCell>
-                <TableCell className="whitespace-normal">
-                  {title(r)}
-                  {r.detail && <span className="block text-meta text-muted-foreground">{r.detail}</span>}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{amount(r.amount) ?? "—"}</TableCell>
-                <TableCell className="text-right">{state(r)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </>
-  );
-}
 
 function People({ rows, hrefFor }: { rows: PersonRow[]; hrefFor: (id: string) => string }) {
   const name = (p: PersonRow) => (p.key.startsWith("team:") ? p.name : <Link href={`${hrefFor(p.key)}#history`} className="underline-offset-4 hover:underline">{p.name}</Link>);
@@ -219,7 +163,6 @@ function People({ rows, hrefFor }: { rows: PersonRow[]; hrefFor: (id: string) =>
             </p>
             <dl className="grid grid-cols-2 gap-2 text-body">
               <Pair label="Acted on time">{time(p)}</Pair>
-              <Pair label="Holding now">{p.holding}</Pair>
               <Pair label="Kept others waiting">{waited(p)}</Pair>
               <Pair label="Things done">{p.actions}</Pair>
             </dl>
@@ -232,7 +175,6 @@ function People({ rows, hrefFor }: { rows: PersonRow[]; hrefFor: (id: string) =>
             <TableRow>
               <TableHead>Person</TableHead>
               <TableHead className="text-right">Acted on time</TableHead>
-              <TableHead className="text-right">Holding now</TableHead>
               <TableHead className="text-right">Kept others waiting</TableHead>
               <TableHead className="text-right">Things done</TableHead>
             </TableRow>
@@ -245,7 +187,6 @@ function People({ rows, hrefFor }: { rows: PersonRow[]; hrefFor: (id: string) =>
                   <span className="block text-meta font-normal text-muted-foreground">{p.roles}</span>
                 </TableCell>
                 <TableCell className="text-right">{time(p)}</TableCell>
-                <TableCell className="text-right tabular-nums">{p.holding}</TableCell>
                 <TableCell className="text-right">{waited(p)}</TableCell>
                 <TableCell className="text-right tabular-nums">{p.actions}</TableCell>
               </TableRow>

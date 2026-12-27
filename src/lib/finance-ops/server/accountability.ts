@@ -12,8 +12,9 @@ import { addWorkingDays, istDayKey, workingMinutesBetween } from "@/lib/hr-ops/c
 import { runTitle } from "@/lib/finance-ops/checks";
 import {
   asksOf, describeEvent, firstAct, holderOf, mdWaitOf, monthRange, outcomeOf, workingTime,
-  type Act, type HistoryGroup, type SlipRow, type Wait,
+  type HistoryGroup, type SlipRow, type Wait,
 } from "@/lib/finance-ops/accountability";
+import type { DatedAct } from "@/lib/finance-ops/day-tasks";
 import { ANSWERED_TASK, taskOfAsk } from "./ask";
 import { chaseSince, financeCalendar, financeUserIds, mdUserIds } from "./receivables";
 import { quoteIdsForInvoices } from "./invoice-quote";
@@ -57,9 +58,13 @@ export interface AccountabilityView {
   people: PersonRow[];
 }
 
+const ACT_WORDS: Record<string, string> = {
+  CALLED: "Called the customer", ASKED: "Asked a colleague", DATE_GIVEN: "Gave a date", DATE_MOVED: "Moved the date", RESOLVED: "Settled it",
+  MATCHED_TO_BANK: "Matched it to the bank", EXPLAINED_ASK: "Asked a colleague",
+};
 const DONE_ACTIONS = ["CALLED", "ASKED", "DATE_GIVEN", "DATE_MOVED", "RESOLVED"];
 
-async function answeredTasks(ids: string[]): Promise<Map<string, Date>> {
+export async function answeredTasks(ids: string[]): Promise<Map<string, Date>> {
   if (!ids.length) return new Map();
   const rows = await prisma.hrTask.findMany({
     where: { id: { in: ids }, status: { in: [...ANSWERED_TASK] } },
@@ -69,8 +74,8 @@ async function answeredTasks(ids: string[]): Promise<Map<string, Date>> {
 }
 
 /** Everything anyone did about these items, from the audit log, the Daily close and the closes themselves. */
-async function loadActs(items: { id: string; rule: string; entityId: string; occurrence: string }[]): Promise<Map<string, Act[]>> {
-  const out = new Map<string, Act[]>(items.map((i) => [i.id, []]));
+export async function loadActs(items: { id: string; rule: string; entityId: string; occurrence: string }[]): Promise<Map<string, DatedAct[]>> {
+  const out = new Map<string, DatedAct[]>(items.map((i) => [i.id, []]));
   if (!items.length) return out;
   const byEntity = new Map<string, string[]>();
   for (const i of items) if (["RECEIPT_UNMATCHED", "BANK_UNMATCHED", "CASH_NOT_DEPOSITED"].includes(i.rule)) byEntity.set(i.entityId, [...(byEntity.get(i.entityId) ?? []), i.id]);
@@ -91,15 +96,15 @@ async function loadActs(items: { id: string; rule: string; entityId: string; occ
     const task = taskOfAsk(a.field);
     return { askedId: a.newValue, doneAt: task ? (done.get(task) ?? null) : null };
   };
-  for (const a of audit) out.get(a.entityId)?.push({ itemId: a.entityId, at: a.createdAt, byId: a.actorId, ...ask(a) });
+  for (const a of audit) out.get(a.entityId)?.push({ itemId: a.entityId, at: a.createdAt, byId: a.actorId, what: ACT_WORDS[a.action] ?? "Acted on it", date: a.action.startsWith("DATE_") ? (a.newValue?.slice(0, 10) ?? null) : null, ...ask(a) });
   for (const a of receiptAudit) {
     const targets = [...(byEntity.get(a.entityId) ?? []), ...(a.action === "MATCHED_TO_BANK" && a.newValue ? (byEntity.get(a.newValue) ?? []) : [])];
-    for (const id of targets) out.get(id)?.push({ itemId: id, at: a.createdAt, byId: a.actorId, ...ask(a) });
+    for (const id of targets) out.get(id)?.push({ itemId: id, at: a.createdAt, byId: a.actorId, what: ACT_WORDS[a.action] ?? "Explained it", ...ask(a) });
   }
   const closeBy = new Map(closes.map((c) => [c.dayKey, c]));
   for (const i of items) {
     const c = i.rule === "CLOSE_MISSING" ? closeBy.get(i.occurrence) : undefined;
-    if (c) out.get(i.id)!.push({ itemId: i.id, at: c.closedAt, byId: c.closedById });
+    if (c) out.get(i.id)!.push({ itemId: i.id, at: c.closedAt, byId: c.closedById, what: "Closed the day" });
   }
   return out;
 }
@@ -201,7 +206,7 @@ export async function loadAccountability(month: string, now: Date): Promise<Acco
   // ---- names, and how much each person did ----
   const eventOpsIds = eventOps.map((e) => e.userId);
   eventOpsIds.forEach(of);
-  const counts = await actionCounts(start, end);
+  const counts = await actionCounts(start, end, finance);
   for (const id of counts.keys()) of(id);
   const names = await namesOf([...tally.keys()].filter((k) => !k.startsWith("team:")));
   const nameOf = (k: string) => (k === "team:finance" ? "Finance team" : k === "team:md" ? "MD" : (names.get(k)?.name ?? "Someone"));
@@ -242,7 +247,7 @@ const activityWhere = (start: Date, end: Date): Prisma.ActivityLogWhereInput => 
   createdAt: { gte: start, lt: end },
   OR: [
     { entityType: "Payment", action: { in: ["created", "verified", "rejected_proof", "requested_cancellation", "cancelled", "rejected_cancellation", "refunded"] } },
-    { entityType: "Invoice", action: { in: ["requested_cancellation", "cancelled", "rejected_cancellation"] } },
+    { entityType: "Invoice", action: { in: ["created", "invoice_amounts_adjusted", "requested_cancellation", "cancelled", "rejected_cancellation"] } },
     { entityType: "Payout", action: { in: ["created", "updated"] } },
     { entityType: "VendorBill", action: "vendor_payment_recorded" },
   ],
@@ -261,10 +266,13 @@ interface LoggedEvent {
 
 const MAX_EVENTS = 5000;
 
-async function loadEvents(start: Date, end: Date, nameOf?: (id: string) => string): Promise<{ events: LoggedEvent[]; cut: boolean }> {
-  const [audit, activity] = await Promise.all([
+export async function loadEvents(start: Date, end: Date, nameOf?: (id: string) => string): Promise<{ events: LoggedEvent[]; cut: boolean }> {
+  const [audit, activity, bills, claims] = await Promise.all([
     prisma.hrOpsAuditEvent.findMany({ where: auditWhere(start, end), orderBy: { createdAt: "desc" }, take: MAX_EVENTS, select: { id: true, createdAt: true, actorId: true, entityType: true, entityId: true, action: true, oldValue: true, newValue: true, reason: true } }),
     prisma.activityLog.findMany({ where: activityWhere(start, end), orderBy: { createdAt: "desc" }, take: MAX_EVENTS, select: { id: true, createdAt: true, userId: true, entityType: true, entityId: true, action: true, changes: true } }),
+    // Neither writes to the logs above: read them from the records themselves.
+    prisma.vendorBill.findMany({ where: { approvedAt: { gte: start, lt: end } }, orderBy: { approvedAt: "desc" }, take: MAX_EVENTS, select: { id: true, approvedAt: true, approvedById: true } }),
+    prisma.hrClaimEvent.findMany({ where: { action: "PAID", createdAt: { gte: start, lt: end } }, orderBy: { createdAt: "desc" }, take: MAX_EVENTS, select: { id: true, claimId: true, actorId: true, createdAt: true } }),
   ]);
   const say = nameOf ?? (() => "someone");
   const events: LoggedEvent[] = [];
@@ -276,18 +284,22 @@ async function loadEvents(start: Date, end: Date, nameOf?: (id: string) => strin
     const c = (a.changes && typeof a.changes === "object" && !Array.isArray(a.changes) ? a.changes : {}) as Record<string, unknown>;
     // "Payout updated" carries what happened in its status.
     const action = a.entityType === "Payout" && a.action === "updated" ? String(c.status ?? "") : a.action;
-    const d = describeEvent({ entityType: a.entityType, action, oldValue: null, newValue: null, reason: typeof c.reason === "string" ? c.reason : null }, say);
+    const d = describeEvent({ entityType: a.entityType, action, oldValue: null, newValue: action === "invoice_amounts_adjusted" ? JSON.stringify(c) : null, reason: typeof c.reason === "string" ? c.reason : null }, say);
     if (d) events.push({ id: `l:${a.id}`, at: a.createdAt, byId: a.userId, entityType: a.entityType, entityId: a.entityId, ...d });
   }
+  for (const b of bills) events.push({ id: `b:${b.id}`, at: b.approvedAt!, byId: b.approvedById, entityType: "VendorBill", entityId: b.id, group: "payments", what: "Approved a vendor bill", note: null });
+  for (const c of claims) events.push({ id: `c:${c.id}`, at: c.createdAt, byId: c.actorId, entityType: "HrReimbursementClaim", entityId: c.claimId, group: "payments", what: "Paid a staff claim", note: null });
   events.sort((x, y) => y.at.getTime() - x.at.getTime());
-  return { events, cut: audit.length === MAX_EVENTS || activity.length === MAX_EVENTS };
+  return { events, cut: [audit, activity, bills, claims].some((l) => l.length === MAX_EVENTS) };
 }
 
 /** Things done this month, by person. What the system stopped is not something done. */
-async function actionCounts(start: Date, end: Date): Promise<Map<string, number>> {
+async function actionCounts(start: Date, end: Date, finance: readonly string[]): Promise<Map<string, number>> {
   const { events } = await loadEvents(start, end);
   const out = new Map<string, number>();
-  for (const e of events) if (e.byId && e.group !== "blocked") out.set(e.byId, (out.get(e.byId) ?? 0) + 1);
+  // Sales raises invoices too; that is their work, not Finance's.
+  const notFinance = (e: LoggedEvent) => e.what === "Raised an invoice" && !finance.includes(e.byId ?? "");
+  for (const e of events) if (e.byId && e.group !== "blocked" && !notFinance(e)) out.set(e.byId, (out.get(e.byId) ?? 0) + 1);
   return out;
 }
 
@@ -347,7 +359,7 @@ async function subjectsOf(events: LoggedEvent[]): Promise<Map<string, Subject>> 
   const out = new Map<string, Subject>();
   const put = (t: string, id: string, s: Subject) => out.set(`${t}|${id}`, s);
   const inv = { select: { id: true, invoiceNumber: true, salesQuotationId: true, booking: { select: { eventName: true, venue: { select: { name: true } } } } } } as const;
-  const [items, credits, payments, lines, payouts, runs, bills, dues, accounts, ownInvoices, closes, banks] = await Promise.all([
+  const [items, credits, payments, lines, payouts, runs, bills, dues, accounts, ownInvoices, closes, banks, claims] = await Promise.all([
     prisma.finChaseItem.findMany({ where: { id: { in: ids("FinChaseItem") } }, select: { id: true, title: true, detail: true, amount: true, link: true, entityType: true, entityId: true } }),
     prisma.finCorporateCredit.findMany({ where: { id: { in: ids("FinCorporateCredit") } }, select: { id: true, invoiceId: true, poNumber: true } }),
     prisma.payment.findMany({ where: { id: { in: ids("Payment") } }, select: { id: true, amount: true, receiptNumber: true, invoice: inv } }),
@@ -360,7 +372,9 @@ async function subjectsOf(events: LoggedEvent[]): Promise<Map<string, Subject>> 
     prisma.invoice.findMany({ where: { id: { in: ids("Invoice") } }, ...inv }),
     prisma.finEventClose.findMany({ where: { OR: [{ id: { in: ids("FinEventClose") } }, { eventKey: { in: ids("FinEventClose") } }] }, select: { id: true, eventKey: true } }),
     prisma.finBankAccount.findMany({ where: { id: { in: ids("FinBankStatement") } }, select: { id: true, name: true } }),
+    prisma.hrReimbursementClaim.findMany({ where: { id: { in: ids("HrReimbursementClaim") } }, select: { id: true, amount: true, paidAmount: true } }),
   ]);
+  for (const c of claims) put("HrReimbursementClaim", c.id, { label: "Staff claim", amount: num(c.paidAmount ?? c.amount) });
   const creditInvoices = credits.length ? await prisma.invoice.findMany({ where: { id: { in: uniq(credits.map((c) => c.invoiceId)) } }, ...inv }) : [];
   const vendors = accounts.length || bills.length ? await prisma.vendor.findMany({ where: { id: { in: uniq([...accounts, ...bills].map((a) => a.vendorId)) } }, select: { id: true, name: true } }) : [];
   const vendorName = new Map(vendors.map((v) => [v.id, v.name]));

@@ -8,6 +8,7 @@
 // ============================================================
 
 import { addWorkingDays, istDayKey, workingMinutesBetween, workingWindow, type WorkCalendar } from "@/lib/hr-ops/calendar";
+import { rupees } from "./checks";
 
 export interface SlipRow {
   id: string;
@@ -204,6 +205,8 @@ const WORDS: Record<string, [HistoryGroup, string]> = {
   "Payment.cancelled": ["receipts", "Cancelled a receipt"],
   "Payment.rejected_cancellation": ["receipts", "Turned down a receipt cancellation"],
   "Payment.refunded": ["receipts", "Refunded a receipt"],
+  "Invoice.created": ["receipts", "Raised an invoice"],
+  "Invoice.invoice_amounts_adjusted": ["receipts", "Changed an invoice's amounts"],
   "Invoice.requested_cancellation": ["receipts", "Asked to cancel an invoice"],
   "Invoice.cancelled": ["receipts", "Cancelled an invoice"],
   "Invoice.rejected_cancellation": ["receipts", "Turned down an invoice cancellation"],
@@ -286,11 +289,23 @@ export function describeEvent(e: RawEvent, nameOf: (id: string) => string): { gr
     case "DATE_MOVED":
     case "DUE_DATE_SET":
       return { group, what: `${what}${e.oldValue ? ` from ${dayWord(e.oldValue)}` : ""}${e.newValue ? ` to ${dayWord(e.newValue)}` : ""}`, note: e.reason };
+    case "invoice_amounts_adjusted":
+      return { group, what: amountsChanged(json(e.newValue)) ?? what, note: e.reason };
     case "CLOSED":
       return { group, what, note: e.entityType === "FinDailyClose" ? e.newValue : e.reason };
     default:
       return { group, what, note: e.reason };
   }
+}
+
+/** "Changed an invoice by hand: paid amount from ₹90,000 to ₹40,000". */
+function amountsChanged(v: Record<string, unknown> | null): string | null {
+  if (!v) return null;
+  const n = (k: string) => (typeof v[k] === "number" ? (v[k] as number) : null);
+  const part = (word: string, a: number | null, b: number | null) => (a != null && b != null && a !== b ? `${word} from ${rupees(a)} to ${rupees(b)}` : null);
+  const paid = part("paid amount", n("paidBefore"), n("paidAfter"));
+  const parts = [part("total", n("totalBefore"), n("totalAfter")), paid].filter(Boolean);
+  return parts.length ? `Changed an invoice by hand: ${parts.join(", ")}` : null;
 }
 
 function dayWord(v: string): string {
