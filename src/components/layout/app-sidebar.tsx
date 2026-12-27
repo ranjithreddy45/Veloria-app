@@ -306,7 +306,8 @@ const SECTIONS: Record<string, string> = {
   "/people/performance": "People",
   "/people/analytics": "People",
   "/packages": "Catalog",
-  // Finance split into 4 banded sub-modules (like People).
+  // Finance split into banded sub-modules (like People).
+  "/finance/accountability": "Finance",
   "/finance": "Finance",
   "/finance/command-center": "Finance",
   "/invoices": "Finance",
@@ -532,7 +533,7 @@ function SidebarCollapsibleItem({
   }
 
   return (
-    <Collapsible defaultOpen={isGroupActive} className="group/collapsible">
+    <Collapsible defaultOpen={isGroupActive || item.defaultOpen} className="group/collapsible">
       <SidebarMenuItem>
         <CollapsibleTrigger asChild>
           <SidebarMenuButton

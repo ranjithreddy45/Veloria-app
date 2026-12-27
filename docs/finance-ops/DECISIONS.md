@@ -161,3 +161,7 @@ The owner asked for one place where everything Finance does can be seen. `/finan
 - **An answered ask returns to Finance.** The item used to say "Waiting" for good, because nothing cleared it when the task was finished. The reminder run now does. The ask keeps its task id in the audit row (`task:<id>`).
 - **Blocked attempts are kept.** Refusals by the page's own checks are saved as `FIN_REFUSED` with the person and the record: a back-dated receipt, cash over the limit, the old approve button, a held payment, the one-step vendor payment, and anyone but the MD approving. The database locks still write `GUARD_REFUSED`. Being stopped is not counted as something done.
 - The history joins the audit log and the activity log, a month at a time, up to 5,000 records of each.
+
+### F25. Finance controls get their own menu group (owner, 27 Dec 2026)
+
+The owner could not find Accountability: it was the ninth of 14 rows in the closed "Payables & Assets" group, and search did not know it. The seven finance-ops screens now sit in "Finance controls", first in the Finance section and open by default, with Accountability first. Search finds each of them, for people whose role has the page's menu permission. With the switch off the whole group leaves the menu. Page access is unchanged.

@@ -35,6 +35,8 @@ import {
 } from "@/components/ui/command";
 import { globalSearch, type SearchResult } from "@/actions/search.actions";
 import { LEAD_OPS_PAGES_ENABLED, PROJECTS_MODULE_ENABLED } from "@/config/feature-flags";
+import { usePermissions } from "@/hooks/use-permissions";
+import type { Permission } from "@/lib/permissions";
 
 // ============================================================
 // Quick navigation entries (shown on the empty landing view)
@@ -73,7 +75,13 @@ const QUICK_ACTIONS = [
 // Matched instantly client-side (no network round-trip).
 // ============================================================
 
-type PageEntry = { label: string; href: string; keywords: string };
+type PageEntry = {
+  label: string;
+  href: string;
+  keywords: string;
+  /** Only offered to people with this permission (the same one as its menu row). */
+  permission?: Permission;
+};
 
 const PAGE_INDEX: PageEntry[] = [
   // Core
@@ -136,6 +144,14 @@ const PAGE_INDEX: PageEntry[] = [
         { label: "Projects Portfolio", href: "/projects/portfolio", keywords: "all projects dashboard" },
       ]
     : []),
+  // Finance controls (finance-ops)
+  { label: "Finance Accountability", href: "/finance/accountability", keywords: "who holds late on time responsible history controls", permission: "finance:read" },
+  { label: "Finance Today", href: "/finance/today", keywords: "collect chase unpaid due events controls", permission: "payouts:read" },
+  { label: "Daily Close", href: "/finance/daily-close", keywords: "finance bank statement import receipts cash deposit controls", permission: "payouts:read" },
+  { label: "Payment Runs", href: "/finance/payment-runs", keywords: "finance vendor bank account confirm work done controls", permission: "payouts:read" },
+  { label: "Approve Payments", href: "/finance/approve-payments", keywords: "finance md approval vendor payouts controls", permission: "payouts:read" },
+  { label: "Money at a Glance", href: "/finance/money", keywords: "finance bank balance forecast cash five numbers controls", permission: "finance:read" },
+  { label: "Payments Due", href: "/finance/money/known-payments", keywords: "finance tax rent salary utility upcoming controls", permission: "finance:read" },
   // Finance
   { label: "Finance", href: "/finance", keywords: "accounting gl ledger money" },
   { label: "Trial Balance", href: "/finance/trial-balance", keywords: "accounting tb gl report" },
@@ -171,10 +187,10 @@ const PAGE_INDEX: PageEntry[] = [
   { label: "Notifications", href: "/notifications", keywords: "alerts inbox" },
 ];
 
-function matchPages(query: string): PageEntry[] {
+function matchPages(query: string, allowed: (permission: Permission) => boolean): PageEntry[] {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return [];
-  const scored = PAGE_INDEX.map((p) => {
+  const scored = PAGE_INDEX.filter((p) => !p.permission || allowed(p.permission)).map((p) => {
     const hay = `${p.label} ${p.keywords} ${p.href}`.toLowerCase();
     const label = p.label.toLowerCase();
     const all = tokens.every((t) => hay.includes(t));
@@ -359,10 +375,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   }
 
   // Instant page/navigation matches (client-side, no network)
-  const pageMatches = React.useMemo(
-    () => (query.trim().length >= 1 ? matchPages(query) : []),
-    [query]
-  );
+  const { can } = usePermissions();
+  const pageMatches = query.trim().length >= 1 ? matchPages(query, can) : [];
 
   // Group + order search results by type
   const grouped = results.reduce<Record<string, SearchResult[]>>((acc, r) => {

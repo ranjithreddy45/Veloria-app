@@ -72,7 +72,7 @@ Tests 5 to 8 pass (`src/actions/finance-ops-step3.integration.test.ts`, 8 tests)
     | Receipt, but no money | "Ask who made it" / "Bank is delayed" |
 
   - "Close the day" stays off while anything is unexplained ("N left to explain"), and the server refuses too (test 8).
-- Both pages are in the menu next to the step-2 links (Payables & Assets). Finance and the MD only.
+- Both pages are in the menu next to the step-2 links (Finance controls). Finance and the MD only.
 
 ### Also from §7
 
