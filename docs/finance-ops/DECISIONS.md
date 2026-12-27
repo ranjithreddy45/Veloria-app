@@ -165,3 +165,18 @@ The owner asked for one place where everything Finance does can be seen. `/finan
 ### F25. Finance controls get their own menu group (owner, 27 Dec 2026)
 
 The owner could not find Accountability: it was the ninth of 14 rows in the closed "Payables & Assets" group, and search did not know it. The seven finance-ops screens now sit in "Finance controls", first in the Finance section and open by default, with Accountability first. Search finds each of them, for people whose role has the page's menu permission. With the switch off the whole group leaves the menu. Page access is unchanged.
+
+### F26. Finance's tasks, day by day, on Accountability (owner, 27 Dec 2026)
+
+The owner wanted to see everything Finance does each day, how much is done and pending, how important each task is and what it depends on. Accountability now opens with that day's list; nobody types anything extra.
+
+- **Where tasks come from:** the daily routine (bank statement, Daily close), the chasing items, payment runs, vendor bills, approved payments, known payments, vendor bank accounts, event closes, staff claims, cancellations and payment proofs, tasks given to Finance people, and records on their fix list.
+- **Every task is in exactly one place:** done, Finance to do, or waiting on others (the MD, Event Operations, a colleague or the customer). Late counts against whoever holds it, never the customer.
+- **Importance:** urgent = tax, salaries, a payment due by tomorrow, or an event about to start unpaid. Important = money or an event is held up. The rest is normal. The list says why.
+- **Dependency:** "Needs" is what the task waits for; "Holds up" is what waits for it.
+- **An earlier day shows how it stood that night.** It is rebuilt from the recorded dates, so a task done later does not change it. A Daily close never sent stays not done.
+- A bill waiting for approval has no deadline of its own, so it shows its age, not "late", unless it has a due date.
+- Sundays and holidays have no routine tasks; open items carry over.
+- "Holding now" left the By person table: the day's list counts more, and two different numbers on one page would mislead.
+- **History gaps closed:** invoice amounts changed by hand (from what to what, and the reason), invoices raised, vendor bills approved and staff claims paid are now in the history. Changing amounts by hand is still allowed; it is only shown.
+- No database change. Code: `src/lib/finance-ops/day-tasks.ts` (rules), `src/lib/finance-ops/server/day-tasks.ts` (loader).
