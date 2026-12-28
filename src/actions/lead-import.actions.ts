@@ -206,7 +206,6 @@ export async function importSalesLeads(
               const candidates = await tx.contact.findMany({
                 where: { AND: [{ deletedAt: null }, where] },
                 select: { id: true, email: true, phone: true },
-                take: 25,
               });
               const matched = matchesContactKey(candidates, null, phone);
               if (matched.length > 0) {

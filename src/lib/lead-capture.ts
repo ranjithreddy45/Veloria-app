@@ -349,9 +349,10 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
     if (cleanEmail || cleanPhone) {
       const where = coarseContactWhere(cleanEmail, cleanPhone);
       if (where) {
+        // No `take`: see coarseContactWhere. A cap here made a repeat customer a
+        // second contact whenever 25 others shared their last four digits.
         const candidates = await prisma.contact.findMany({
           where: { ...where, deletedAt: null },
-          take: 25,
         });
         const matched = matchesContactKey(candidates, cleanEmail, cleanPhone);
         // COUNTRY GUARD. matchesContactKey compares the LAST 10 DIGITS, which is
