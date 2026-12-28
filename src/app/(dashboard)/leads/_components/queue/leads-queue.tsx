@@ -418,14 +418,17 @@ function BulkActions({ ids, onDone }: { ids: string[]; onDone: () => void }) {
         open={deleteIds.length > 0}
         onOpenChange={(open) => !open && setDeleteIds([])}
         what={plural(deleteIds.length)}
-        onDelete={async (why) => {
-          const result = await bulkDeleteLeads({ ids: deleteIds, ...why });
+        onDelete={async (reason) => {
+          const result = await bulkDeleteLeads({ ids: deleteIds, ...reason });
           if (!result.success) {
             toast.error(result.error);
             return false;
           }
-          const { count, kept } = result.data;
-          toast.success(`Moved ${plural(count)} to Trash`, kept ? { description: `${plural(kept)} kept: they have a deal or a payment.` } : undefined);
+          const { count, kept, missedKept } = result.data;
+          const why = [kept ? `${plural(kept)} kept: they have a deal or a payment.` : null, missedKept].filter(Boolean).join(" ");
+          const extra = why ? { description: why, duration: 10000 } : undefined;
+          if (count > 0) toast.success(`Moved ${plural(count)} to Trash`, extra);
+          else toast.error("Nothing was deleted", extra);
           onDone();
           router.refresh();
           return true;

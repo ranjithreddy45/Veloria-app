@@ -112,6 +112,14 @@ describe("missed-call reply", () => {
     expect(m.calls).not.toHaveBeenCalled();
   });
 
+  it("gives the team 10 minutes to ring back before writing", async () => {
+    await sendMissedCallReplies(NOON_IST);
+    expect(m.calls.mock.calls[0]![0].where.createdAt).toEqual({
+      gte: new Date(NOON_IST.getTime() - 60 * 60_000),
+      lte: new Date(NOON_IST.getTime() - 10 * 60_000),
+    });
+  });
+
   it("replies once when one person rang three times", async () => {
     m.calls.mockResolvedValue([call(), call(), call()]);
     expect((await sendMissedCallReplies(NOON_IST)).sent).toBe(1);

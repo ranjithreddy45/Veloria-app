@@ -13,15 +13,15 @@ import { maskPhoneName } from "@/lib/crm/lead-name-mask";
 import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
 import { missedCallReplyMode } from "./mode";
 import { sendPreview } from "./preview.server";
-import { isKnownCustomer, MISSED_DISPOSITIONS, REPLY_ONCE_EVERY_MS, REPLY_WITHIN_MS } from "./missed-call-rules";
+import { isKnownCustomer, MISSED_DISPOSITIONS, REPLY_ONCE_EVERY_MS, REPLY_WAIT_MS, REPLY_WITHIN_MS } from "./missed-call-rules";
 
 // ============================================================
 // "Sorry we missed your call" (WhatsApp plan; owner's yes, 23 Dec 2026).
 //
 // A missed inbound call from a customer WE ALREADY KNOW gets one WhatsApp, and
-// the lead's owner gets a bell so the promised call back happens. Runs when
-// CallVibe reports the call (about 8 minutes after it, by its own delay) and
-// again from the 5-minute lane as a backstop.
+// the lead's owner gets a bell so the promised call back happens. The team gets
+// 10 minutes to ring back first, so it mostly goes out from the 5-minute lane;
+// a call CallVibe reports later than that is answered as soon as it arrives.
 //
 // Nobody is messaged when: we don't know them (missed-call-rules.ts), they are
 // a vendor / staff / marked number, we have already spoken since, the call is
@@ -62,7 +62,7 @@ export async function sendMissedCallReplies(now: Date = new Date()): Promise<Mis
   const calls = await prisma.callLog.findMany({
     where: {
       disposition: { in: [...MISSED_DISPOSITIONS] },
-      createdAt: { gte: new Date(now.getTime() - REPLY_WITHIN_MS), lte: now },
+      createdAt: { gte: new Date(now.getTime() - REPLY_WITHIN_MS), lte: new Date(now.getTime() - REPLY_WAIT_MS) },
       communication: { direction: CommunicationDirection.INBOUND },
     },
     orderBy: { createdAt: "desc" },

@@ -10,6 +10,12 @@ import { PHONE_LEAD_SOURCE } from "@/lib/crm/call-lead";
 
 /** Reply only while it still makes sense. CallVibe reports a missed call ~8 minutes late, sometimes hours. */
 export const REPLY_WITHIN_MS = 60 * 60 * 1000;
+/**
+ * Give the team this long to ring back first (owner, 28 Dec 2026). CallVibe
+ * reports our own call back late too, so an instant message went to someone we
+ * had already called 22 seconds after they rang.
+ */
+export const REPLY_WAIT_MS = 10 * 60 * 1000;
 /** One reply per number per this long, however often they ring. */
 export const REPLY_ONCE_EVERY_MS = 24 * 60 * 60 * 1000;
 

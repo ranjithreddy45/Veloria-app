@@ -28,6 +28,7 @@ import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf, reopen
 import { REASSIGN_DENIED } from "@/lib/crm/owner-rule";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
 import { filterContactIdsInScope, filterLeadIdsInScope } from "@/lib/crm-venue-leads/ids";
+import { missedCallersKeptText, missedCallersToKeep } from "@/lib/crm/missed-caller-guard";
 import { salesAccountabilityOn } from "@/lib/sales-ops/access.server";
 import { protectedFromDelete, trashLeads } from "@/lib/sales-ops/deletions.server";
 import { checkReason, DELETE_REASON_NEEDED, DELETE_REASONS } from "@/lib/sales-ops/rules";
@@ -407,7 +408,10 @@ export async function bulkAssignLeads(
 
 export async function bulkDeleteLeads(
   input: BulkDeleteInput & { reason?: string; note?: string }
-): Promise<{ success: true; data: { count: number; kept?: number } } | { success: false; error: string }> {
+): Promise<
+  // kept: leads with a deal or a payment. missedKept: why missed callers were left alone.
+  { success: true; data: { count: number; kept?: number; missedKept?: string } } | { success: false; error: string }
+> {
   try {
     const session = await auth();
     if (!session?.user?.id) {
@@ -424,18 +428,25 @@ export async function bulkDeleteLeads(
     }
 
     // Sales accountability: a reason, and never a lead with a deal or money on it.
-    if (await salesAccountabilityOn()) {
-      const why = checkReason(DELETE_REASONS, input, DELETE_REASON_NEEDED);
-      if (!why.ok) return { success: false as const, error: why.error };
-      const ids = [...new Set(parsed.data.ids)];
+    const accountable = await salesAccountabilityOn();
+    const why = accountable ? checkReason(DELETE_REASONS, input, DELETE_REASON_NEEDED) : null;
+    if (why && !why.ok) return { success: false as const, error: why.error };
+
+    // A caller we missed stays until someone calls back or says who it was.
+    const missed = await missedCallersToKeep(parsed.data.ids);
+    const missedKept = missed.size > 0 ? missedCallersKeptText(missed.size) : undefined;
+    const ids = [...new Set(parsed.data.ids)].filter((id) => !missed.has(id));
+    if (ids.length === 0) return { success: true as const, data: { count: 0, missedKept } };
+
+    if (why?.ok) {
       const keep = await protectedFromDelete(ids);
       const wanted = ids.filter((id) => !keep.has(id));
-      if (wanted.length === 0) return { success: false as const, error: "These leads have a deal or a payment, so they can't be deleted." };
+      if (wanted.length === 0 && !missedKept) return { success: false as const, error: "These leads have a deal or a payment, so they can't be deleted." };
       const gone = await trashLeads(wanted, why, { id: session.user.id, name: session.user.name });
       await Promise.all(gone.map((id) => logActivity({ action: "BULK_DELETE", entityType: "lead", entityId: id, userId: session.user.id })));
       revalidatePath("/leads");
       revalidatePath("/settings/trash");
-      return { success: true as const, data: { count: gone.length, kept: keep.size } };
+      return { success: true as const, data: { count: gone.length, kept: keep.size, missedKept } };
     }
 
     // Soft-delete (set deletedAt) rather than a hard deleteMany: leads are
@@ -443,12 +454,12 @@ export async function bulkDeleteLeads(
     // throws a constraint violation ("Failed to delete leads"). Soft-delete is
     // reversible from Trash and matches the single-row deleteLead path.
     const result = await prisma.lead.updateMany({
-      where: { id: { in: parsed.data.ids }, deletedAt: null },
+      where: { id: { in: ids }, deletedAt: null },
       data: { deletedAt: new Date() },
     });
 
     await Promise.all(
-      parsed.data.ids.map((id) =>
+      ids.map((id) =>
         logActivity({
           action: "BULK_DELETE",
           entityType: "lead",
@@ -460,7 +471,7 @@ export async function bulkDeleteLeads(
 
     revalidatePath("/leads");
     revalidatePath("/settings/trash");
-    return { success: true as const, data: { count: result.count } };
+    return { success: true as const, data: { count: result.count, missedKept } };
   } catch (error) {
     console.error("bulkDeleteLeads error:", error);
     return { success: false as const, error: "Failed to delete leads" };

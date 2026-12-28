@@ -52,7 +52,8 @@ for the Super Admin only, and the owner gets one email per wait.
 
 Known customer = they have a lead that did not come from a call, or someone
 marked the caller Customer, or their lead reached Qualified or later. Never sent
-when: the call is over an hour old, someone has spoken to them since, it is
+when: the call is under 10 minutes old (the team gets time to ring back) or
+over an hour old, someone has called or spoken to them since, it is
 outside 9 AM to 9 PM, or they were sent one in the last 24 hours.
 
 CallVibe reports a missed call about 8 minutes after it happens (median, 14 days
