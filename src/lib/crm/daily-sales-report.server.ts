@@ -11,7 +11,7 @@ import { venueKeysForLeads, NO_HALL, OUTSIDE_HALL } from "@/lib/crm/lead-hall.se
 import { istDayOfMonth, istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { istDateKey, istDayWindow, istHour } from "@/lib/home/ist";
 import { sumMonth } from "@/lib/crm/lead-team";
-import { targetPlan } from "@/lib/crm/target-plan";
+import { targetPlan, type TargetPlan } from "@/lib/crm/target-plan";
 import { SALES_TEAMS, salesTeamLabel } from "@/lib/crm/sales-team";
 import { NO_OWNER } from "@/lib/crm/lead-queue-params";
 import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
@@ -66,8 +66,44 @@ export interface ReportRunResult {
   failed: number;
 }
 
+/** A salesperson's month, with the id the report itself never prints. */
+export type SalesMonthPerson = ReportPerson & { id: string };
+
+/**
+ * The month so far, as the 7 PM report counts it: the team's target, today's
+ * numbers, and each person with a target. The Sales dashboard reads the same
+ * object, so what the owner sees at 9 AM is what the team is sent at 7 PM.
+ */
+export interface SalesMonth {
+  dayStart: Date;
+  dayEnd: Date;
+  monthStart: Date;
+  monthEnd: Date;
+  day: number;
+  days: number;
+  head: { id: string; name: string } | null;
+  /** Every advance this month; `closes` = each lead once, by its first-ever payment. */
+  monthAdvances: Advance[];
+  closes: Advance[];
+  todayCloses: Advance[];
+  leadsMonth: { id: string; createdAt: Date; assignedToId: string | null; salesTeam: string | null; preferredVenueId: string | null }[];
+  quotes: { approvedAt: Date | null; venueId: string | null; lead: { assignedToId: string | null; deletedAt: Date | null } | null }[];
+  wonNoPay: { id: string; assignedToId: string | null }[];
+  /** The whole team against the sum of the targets. Null = nobody has a target. */
+  whole: TargetPlan | null;
+  people: SalesMonthPerson[];
+  todayFor: (uid: string | null) => ReportToday;
+  isToday: (d: Date | null) => boolean;
+}
+
 /** Build today's report. Reads only. */
 export async function buildDailySalesReport(now: Date = new Date()): Promise<DailySalesReport> {
+  const { day, head, closes, leadsMonth, quotes, whole, people, todayFor, isToday, monthStart, monthEnd, dayStart } = await loadSalesMonth(now);
+  return finishDailySalesReport(now, { day, head, closes, leadsMonth, quotes, whole, people, todayFor, isToday, monthStart, monthEnd, dayStart });
+}
+
+/** The month's numbers, shared by the report and the Sales dashboard. Reads only. */
+export async function loadSalesMonth(now: Date = new Date()): Promise<SalesMonth> {
   const { start: dayStart, end: dayEnd } = istDayWindow(now);
   const { year, month } = istMonthOf(now);
   const { start: monthStart, end: monthEnd } = istMonthWindow(year, month);
@@ -130,8 +166,9 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
   const work = await workOf(withTarget.map((r) => r.id), monthStart, dayStart, now);
   const nameOf = new Map(users.map((u) => [u.id, u.name ?? u.email ?? "Unknown"]));
   const overdueOf = new Map(overdue.map((o) => [o.assignedToId, o._count._all]));
-  const people: ReportPerson[] = withTarget
+  const people: SalesMonthPerson[] = withTarget
     .map(({ id, p }) => ({
+      id,
       name: nameOf.get(id) ?? "Unknown",
       unit: p.unit,
       target: p.target,
@@ -150,6 +187,17 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     }))
     .sort((a, b) => b.pct - a.pct || b.achieved - a.achieved || b.bookedMonth - a.bookedMonth || a.name.localeCompare(b.name));
 
+  return { dayStart, dayEnd, monthStart, monthEnd, day, days, head, monthAdvances, closes, todayCloses, leadsMonth, quotes, wonNoPay, whole, people, todayFor, isToday };
+}
+
+/** The rest of the report: teams, venues, collections, and the sections that may be missing. */
+async function finishDailySalesReport(
+  now: Date,
+  { day, head, closes, leadsMonth, quotes, whole, people, todayFor, isToday, monthStart, monthEnd, dayStart }: Pick<
+    SalesMonth,
+    "day" | "head" | "closes" | "leadsMonth" | "quotes" | "whole" | "people" | "todayFor" | "isToday" | "monthStart" | "monthEnd" | "dayStart"
+  >,
+): Promise<DailySalesReport> {
   // ---- Each sales team ---------------------------------------------------
   const advLeadIds = [...new Set(closes.flatMap((a) => (a.leadId ? [a.leadId] : [])))];
   const advLeads = advLeadIds.length
