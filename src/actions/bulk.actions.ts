@@ -28,6 +28,7 @@ import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf, reopen
 import { REASSIGN_DENIED } from "@/lib/crm/owner-rule";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
 import { filterContactIdsInScope, filterLeadIdsInScope } from "@/lib/crm-venue-leads/ids";
+import { missedCallersKeptText, missedCallersToKeep } from "@/lib/crm/missed-caller-guard";
 
 // Roles a lead may be assigned to — mirrors ASSIGNABLE_ROLES in lead.actions.ts
 // so bulk-assign can't route leads to a deleted/disabled/non-sales user.
@@ -402,7 +403,7 @@ export async function bulkAssignLeads(
 
 export async function bulkDeleteLeads(
   input: BulkDeleteInput
-): Promise<{ success: true; data: { count: number } } | { success: false; error: string }> {
+): Promise<{ success: true; data: { count: number; keptReason: string | null } } | { success: false; error: string }> {
   try {
     const session = await auth();
     if (!session?.user?.id) {
@@ -418,17 +419,23 @@ export async function bulkDeleteLeads(
       return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation failed" };
     }
 
+    // A caller we missed stays until someone calls back or says who it was.
+    const kept = await missedCallersToKeep(parsed.data.ids);
+    const keptReason = kept.size > 0 ? missedCallersKeptText(kept.size) : null;
+    const ids = parsed.data.ids.filter((id) => !kept.has(id));
+    if (ids.length === 0) return { success: true as const, data: { count: 0, keptReason } };
+
     // Soft-delete (set deletedAt) rather than a hard deleteMany: leads are
     // referenced by deals/quotations/activities via FKs, so a hard delete
     // throws a constraint violation ("Failed to delete leads"). Soft-delete is
     // reversible from Trash and matches the single-row deleteLead path.
     const result = await prisma.lead.updateMany({
-      where: { id: { in: parsed.data.ids }, deletedAt: null },
+      where: { id: { in: ids }, deletedAt: null },
       data: { deletedAt: new Date() },
     });
 
     await Promise.all(
-      parsed.data.ids.map((id) =>
+      ids.map((id) =>
         logActivity({
           action: "BULK_DELETE",
           entityType: "lead",
@@ -440,7 +447,7 @@ export async function bulkDeleteLeads(
 
     revalidatePath("/leads");
     revalidatePath("/settings/trash");
-    return { success: true as const, data: { count: result.count } };
+    return { success: true as const, data: { count: result.count, keptReason } };
   } catch (error) {
     console.error("bulkDeleteLeads error:", error);
     return { success: false as const, error: "Failed to delete leads" };

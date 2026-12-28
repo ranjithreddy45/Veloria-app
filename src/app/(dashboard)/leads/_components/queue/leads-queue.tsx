@@ -392,7 +392,10 @@ function BulkActions({ ids, onDone }: { ids: string[]; onDone: () => void }) {
             onClick: async (picked: string[]) => {
               const result = await bulkDeleteLeads({ ids: picked });
               if (!result.success) return void toast.error(result.error);
-              toast.success(`Deleted ${plural(result.data.count)}`);
+              const { count, keptReason } = result.data;
+              const why = keptReason ? { description: keptReason, duration: 10000 } : undefined;
+              if (count > 0) toast.success(`Deleted ${plural(count)}`, why);
+              else toast.error("Nothing was deleted", why);
               onDone();
               router.refresh();
             },

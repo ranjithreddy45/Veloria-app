@@ -1,6 +1,7 @@
 "use server";
 
 import { isPhoneLead } from "@/lib/crm/call-lead";
+import { MISSED_CALLER_KEPT, missedCallersToKeep } from "@/lib/crm/missed-caller-guard";
 import { auth } from "@/../auth";
 import { effectiveDue, nextBusinessDayIst } from "@/lib/crm/follow-up-time";
 import { QUALIFYING_CALL, sortWorklist, worklistItem } from "@/lib/crm/lead-worklist";
@@ -1064,6 +1065,9 @@ export async function deleteLead(id: string) {
         error:
           "Cannot delete a lead that has been converted to a deal. Delete the deal first.",
       };
+    }
+    if ((await missedCallersToKeep([id])).has(id)) {
+      return { success: false as const, error: MISSED_CALLER_KEPT };
     }
 
     // Soft-delete: set deletedAt instead of removing the row.
