@@ -1,6 +1,6 @@
 import "server-only";
 import { advanceReachedAt } from "@/lib/crm/advances";
-import { closeToday, type CloseItem } from "@/lib/crm/close-today";
+import { CLOSE_LIST_SIZE, closeToday, type CloseItem } from "@/lib/crm/close-today";
 import { istDayOfMonth } from "@/lib/crm/ist-month";
 import { lastContacts } from "@/lib/crm/lead-queue.server";
 import { sumMonth } from "@/lib/crm/lead-team";
@@ -53,11 +53,45 @@ export async function loadSalesGame(viewerId: string, now: Date = new Date()): P
   };
 }
 
+/** One of the team's leads nearest to closing, with who holds it. */
+export interface TeamCloseLead extends CloseLead {
+  ownerId: string;
+  ownerName: string;
+  eventDate: Date | null;
+}
+
+/**
+ * The whole sales team's leads nearest to closing (the same rules as each
+ * person's "Close today", lib/crm/close-today), for the Sales dashboard. Only
+ * leads held by a salesperson. `size` = how many to list; `waiting` says how
+ * many qualified.
+ */
+export async function loadTeamClose(now: Date = new Date(), size = 8): Promise<{ items: TeamCloseLead[]; waiting: number; done: number }> {
+  const sales = await prisma.user.findMany({ where: { isActive: true, role: { in: ["SALES_EXEC", "SALES_HEAD"] } }, select: { id: true, name: true, email: true } });
+  const nameOf = new Map(sales.map((u) => [u.id, u.name ?? u.email ?? "Unnamed"]));
+  const close = await loadClose({ in: sales.map((u) => u.id) }, now, size);
+  if (!close) return { items: [], waiting: 0, done: 0 };
+  return {
+    ...close,
+    items: close.items.map((i) => ({ ...i, ownerId: i.ownerId ?? "", ownerName: i.ownerId ? (nameOf.get(i.ownerId) ?? "Unknown") : "Nobody" })),
+  };
+}
+
 async function loadCloseToday(userId: string, now: Date): Promise<SalesGame["close"]> {
+  const close = await loadClose(userId, now, CLOSE_LIST_SIZE);
+  // Drop the team-only fields (ownerId, eventDate) a person's own list never shows.
+  return close && { ...close, items: close.items.map(({ id, name, phone, quoteTotal, step, reasons, score }) => ({ id, name, phone, quoteTotal, step, reasons, score })) };
+}
+
+async function loadClose(
+  owner: string | { in: string[] },
+  now: Date,
+  size: number,
+): Promise<{ items: (CloseLead & { ownerId: string | null; eventDate: Date | null })[]; waiting: number; done: number } | null> {
   const leads = await prisma.lead.findMany({
-    where: { assignedToId: userId, deletedAt: null, status: { notIn: ["WON", "LOST"] } },
+    where: { assignedToId: owner, deletedAt: null, status: { notIn: ["WON", "LOST"] } },
     select: {
-      id: true, contactId: true, status: true, title: true, eventDate: true, followUpDate: true, lastTouchedAt: true,
+      id: true, contactId: true, status: true, title: true, eventDate: true, followUpDate: true, lastTouchedAt: true, assignedToId: true,
       contact: { select: { firstName: true, lastName: true, phone: true } },
     },
   });
@@ -92,13 +126,21 @@ async function loadCloseToday(userId: string, now: Date): Promise<SalesGame["clo
       };
     }),
     now,
+    size,
   );
   return {
     ...list,
     items: list.items.map((i) => {
       const l = byId.get(i.id)!;
       const q = quoteOf.get(i.id);
-      return { ...i, name: `${l.contact.firstName} ${l.contact.lastName ?? ""}`.trim() || l.title, phone: l.contact.phone, quoteTotal: q ? Number(q.grandTotal) : null };
+      return {
+        ...i,
+        name: `${l.contact.firstName} ${l.contact.lastName ?? ""}`.trim() || l.title,
+        phone: l.contact.phone,
+        quoteTotal: q ? Number(q.grandTotal) : null,
+        ownerId: l.assignedToId,
+        eventDate: l.eventDate,
+      };
     }),
   };
 }
