@@ -13,7 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { NotForYou } from "../money/_components/money-bits";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Percent } from "lucide-react";
 import { LineCostForm, PackageCostForm } from "./_components/cost-forms";
 
 export const metadata: Metadata = { title: "Costs & margin · Veloria Grand" };
@@ -41,7 +42,9 @@ function shiftMonth(month: string, by: number) {
 export default async function FinanceCostsPage({ searchParams }: { searchParams: Promise<{ month?: string | string[] }> }) {
   const session = await auth();
   if (!session?.user) redirect("/sign-in");
-  if (!sessionAllows(session, "finance:read")) return <NotForYou />;
+  if (!sessionAllows(session, "finance:read")) {
+    return <EmptyState icon={<Percent className="size-5" />} title="Only Finance and Admins see this" description="What each booking costs the company, and its margin, are for the team's finance side only." />;
+  }
   const raw = await searchParams;
   const today = istDayKey(new Date());
   const month = pickMonthKey(Array.isArray(raw.month) ? raw.month[0] : raw.month, today);
