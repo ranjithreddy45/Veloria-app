@@ -43,7 +43,11 @@ export function matchesContactKey<T extends { email?: string | null; phone?: str
 
 /** A coarse Prisma OR filter to NARROW the candidate set before exact JS match.
  *  Matches email case-insensitively + phone by its last 4 digits (cheap index-ish
- *  scan), then `matchesContactKey` does the precise comparison. */
+ *  scan), then `matchesContactKey` does the precise comparison.
+ *
+ *  NEVER put a `take` on the query that uses this. The digits can match anywhere
+ *  in the number, so "9198" is inside every "+91 98…" contact: a cap can leave
+ *  the right person out, and a second contact gets created for them. */
 export function coarseContactWhere(
   email?: string | null,
   phone?: string | null
