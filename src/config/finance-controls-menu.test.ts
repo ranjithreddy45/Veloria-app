@@ -19,13 +19,13 @@ describe("Finance controls menu group", () => {
   it("shows the owner every finance-ops screen, Accountability first, open by default", () => {
     const g = group("SUPER_ADMIN");
     expect(g?.children?.map((c) => c.title)).toEqual([
-      "Accountability", "Finance today", "Daily close", "Payment runs", "Approve payments", "Money at a glance", "Payments due",
+      "Accountability", "Finance today", "Daily close", "Payment runs", "Approve payments", "Money at a glance", "Payments due", "Costs & margin",
     ]);
     expect(g?.defaultOpen).toBe(true);
   });
 
   it("shows Finance the same screens", () => {
-    expect(group("FINANCE")?.children).toHaveLength(7);
+    expect(group("FINANCE")?.children).toHaveLength(8);
   });
 
   it("comes before Accounting", () => {

@@ -40,7 +40,11 @@ export function MoneyTiles({ month, collections, margin, monthName, from, to, ca
     // Five tiles need the width of a desktop: three across on a laptop, five from 1280px.
     <div className={margin ? "grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4 xl:grid-cols-5" : "grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4"}>
       {canOpenLeads ? <Link href={soldHref(from, to)} className={TILE} aria-label="Bookings closed this month: open them">{closed}</Link> : closed}
-      {marginTile && (canOpenLeads ? <Link href={soldHref(from, to)} className={TILE} aria-label="Margin this month: open the bookings it was worked out on">{marginTile}</Link> : marginTile)}
+      {marginTile && (
+        <Link href={`/finance/costs?month=${from.slice(0, 7)}`} className={TILE} aria-label="Margin this month: open each booking's margin and the costs still to record">
+          {marginTile}
+        </Link>
+      )}
       {collections && s && links && (
         <>
           <Link href={links.collected} className={TILE} aria-label="Collected this month: open the payments">

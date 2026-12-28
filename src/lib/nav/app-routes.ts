@@ -80,6 +80,7 @@ export const APP_ROUTES: readonly string[] = [
   "/finance/budgets",
   "/finance/cash-flow",
   "/finance/command-center",
+  "/finance/costs",
   "/finance/daily-close",
   "/finance/e-invoice",
   "/finance/money",
