@@ -320,6 +320,7 @@ export const APP_ROUTES: readonly string[] = [
   "/quotations",
   "/quotations/[id]",
   "/quotations/new",
+  "/quotations/removed",
   "/recruitment",
   "/recruitment/applications",
   "/recruitment/bgv",
