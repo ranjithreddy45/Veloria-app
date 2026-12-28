@@ -80,7 +80,7 @@ export default async function SalesDashboardPage() {
 
       {board && <MoneyHero board={board} monthName={monthName} from={from} to={to} viewerId={user.id} canOpenLeads={canOpenLeads} verdict={<Verdict data={data} canOpenLeads={canOpenLeads} canOpenCollections={canOpenCollections} viewerId={user.id} onDark />} />}
 
-      <MoneyTiles month={month} collections={collections} monthName={monthName} from={from} to={to} canOpenLeads={canOpenLeads} />
+      <MoneyTiles month={month} collections={collections} margin={data.margin} monthName={monthName} from={from} to={to} canOpenLeads={canOpenLeads} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
         <div className="flex min-w-0 flex-col gap-5 lg:gap-6">
