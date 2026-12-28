@@ -9,6 +9,8 @@ import { TargetBoard } from "@/components/crm/target-board";
 import { SalesGame } from "@/components/crm/sales-game";
 import { loadSalesGame } from "@/lib/crm/sales-game.server";
 import { loadTargetBoard } from "@/lib/crm/sales-targets.server";
+import { WeeklyClosures } from "@/components/crm/weekly-closures";
+import { loadWeeklyClosures } from "@/lib/crm/weekly-closures.server";
 import { FullDashboardView } from "./_components/full-dashboard-view";
 import { isVenueScopedRole } from "@/lib/roles";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
@@ -135,9 +137,14 @@ export default async function DashboardPage() {
           console.error("[SALES_GAME_ERROR]", e);
           return null;
         }),
+        // Everyone who sees the race sees who closed how many each week.
+        loadWeeklyClosures().catch((e) => {
+          console.error("[WEEKLY_CLOSURES_ERROR]", e);
+          return null;
+        }),
       ])
-    : Promise.resolve([null, null] as const);
-  const [[board, game], collections] = await Promise.all([targetsLoad, collectionsLoad]);
+    : Promise.resolve([null, null, null] as const);
+  const [[board, game, weekly], collections] = await Promise.all([targetsLoad, collectionsLoad]);
 
   // Every number opens its list (owner, 22 Dec 2026), only where this person
   // may open that list: each target's route permission, override-aware.
@@ -153,6 +160,7 @@ export default async function DashboardPage() {
     <React.Fragment key="targets">
       {board && <TargetBoard board={board} />}
       {game && <SalesGame game={game} />}
+      {weekly && viewerId && weekly.rows.length > 0 && <WeeklyClosures data={weekly} viewerId={viewerId} />}
       {collections && <CollectionsPanel data={collections} canOpenPage={sessionAllows(session, "invoices:read")} />}
     </React.Fragment>
   } />;
