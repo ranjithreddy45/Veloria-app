@@ -26,6 +26,7 @@ import {
 import { getLead } from "@/actions/lead.actions";
 import { leadOwnerOptions, leadVenueOptions } from "@/lib/crm-venue-leads/pickers";
 import { calculateLeadScoreWithBreakdown } from "@/lib/lead-scoring";
+import { RemoveQuotationButton } from "@/components/sales/remove-quotation-button";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -156,6 +157,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   // the lead page down: the steps then fall back to "couldn't load" notices
   // and every existing section still renders.
   const mayReadQuotes = hasPermission(role, "quotes:read");
+  const canRemoveQuotes = hasPermission(role, "quotes:delete");
   const [users, journeyData, packageOptions, categoryLabels, venueOptions] = await Promise.all([
     leadOwnerOptions(),
     loadLeadJourney(lead, { id: session?.user?.id ?? null, role: session?.user?.role ?? null }).catch(
@@ -878,9 +880,12 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                   </>
                 );
                 return inScope ? (
-                  <Link key={q.id} href={`/quotations/${q.id}`} className={rowClass}>
-                    {rowBody}
-                  </Link>
+                  <div key={q.id} className="flex items-center gap-2">
+                    <Link href={`/quotations/${q.id}`} className={cn(rowClass, "min-w-0 flex-1")}>
+                      {rowBody}
+                    </Link>
+                    {canRemoveQuotes && <RemoveQuotationButton id={q.id} quoteNumber={q.quoteNumber} compact />}
+                  </div>
                 ) : (
                   <div key={q.id} className={rowClass}>
                     {rowBody}

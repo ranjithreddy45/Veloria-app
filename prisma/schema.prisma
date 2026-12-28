@@ -12749,3 +12749,32 @@ model LeadWonUnpaid {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 }
+
+/// A quotation Finance or an admin took off because it was wrong. The whole
+/// record is kept in `snapshot`, so it can be put back exactly as it was.
+/// Plain refs on purpose: the quotation row itself is gone (lib/sales/quote-removal.server.ts).
+model RemovedQuotation {
+  id               String    @id @default(cuid())
+  quotationId      String
+  quoteNumber      String
+  leadId           String?
+  clientName       String?
+  grandTotal       Decimal   @default(0) @db.Decimal(12, 2)
+  status           String
+  /// A value from REMOVE_QUOTE_REASONS.
+  reason           String
+  note             String?   @db.Text
+  /// The unpaid invoice that was cancelled with it.
+  cancelledInvoice String?
+  snapshot         Json
+  removedById      String
+  removedByName    String?
+  removedAt        DateTime  @default(now())
+  restoredById     String?
+  restoredByName   String?
+  restoredAt       DateTime?
+
+  @@index([quotationId])
+  @@index([quoteNumber])
+  @@index([restoredAt, removedAt])
+}
