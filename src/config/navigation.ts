@@ -693,6 +693,8 @@ export const sidebarNavigation: NavItem[] = [
       // The MD's money screen (MD and Finance; the page says so to anyone else).
       { title: "Money at a glance", href: "/finance/money", icon: "Gauge", permissions: ["finance:read"] },
       { title: "Payments due", href: "/finance/money/known-payments", icon: "CalendarRange", permissions: ["finance:read"] },
+      // Margin on each booking sold this month and the costs still to record (Finance, Admins).
+      { title: "Costs & margin", href: "/finance/costs", icon: "Percent", permissions: ["finance:read"] },
     ],
   },
   {
@@ -1250,6 +1252,7 @@ export const FINANCE_OPS_HREFS = new Set([
   "/finance/money",
   "/finance/money/known-payments",
   "/finance/accountability",
+  "/finance/costs",
   "/collections/events",
 ]);
 

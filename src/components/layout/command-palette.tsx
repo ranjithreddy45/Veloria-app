@@ -146,6 +146,7 @@ const PAGE_INDEX: PageEntry[] = [
     : []),
   // Finance controls (finance-ops)
   { label: "Finance Accountability", href: "/finance/accountability", keywords: "who holds late on time responsible history controls", permission: "finance:read" },
+  { label: "Costs & Margin", href: "/finance/costs", keywords: "margin cost vendor price booking sold profit", permission: "finance:read" },
   { label: "Finance Today", href: "/finance/today", keywords: "collect chase unpaid due events controls", permission: "payouts:read" },
   { label: "Daily Close", href: "/finance/daily-close", keywords: "finance bank statement import receipts cash deposit controls", permission: "payouts:read" },
   { label: "Payment Runs", href: "/finance/payment-runs", keywords: "finance vendor bank account confirm work done controls", permission: "payouts:read" },

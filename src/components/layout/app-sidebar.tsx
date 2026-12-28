@@ -308,6 +308,7 @@ const SECTIONS: Record<string, string> = {
   "/packages": "Catalog",
   // Finance split into banded sub-modules (like People).
   "/finance/accountability": "Finance",
+  "/finance/costs": "Finance",
   "/finance": "Finance",
   "/finance/command-center": "Finance",
   "/invoices": "Finance",
