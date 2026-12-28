@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowUpRight, Check } from "lucide-react";
 import type { PipelineCounts } from "@/lib/crm/sales-dashboard.server";
 import { overdueHref, untouchedHref, wonHref, plural } from "@/lib/crm/sales-dashboard";
 import { shortRupees } from "@/components/finance/collections-parts";
+import { SOLID_CHIP } from "@/lib/ui/hues";
 import { cn } from "@/lib/utils";
 import { Panel } from "./panel";
 
@@ -73,14 +74,14 @@ export function AttentionCard({
           {rows.map((r) => (
             <li key={r.label}>
               <Link href={r.href} className="group -mx-2 flex items-center gap-3 rounded-xl px-2 py-2 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-primary/60">
-                <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full", r.n > 0 ? "bg-rose-500/12 text-rose-600 dark:text-rose-300" : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300")} aria-hidden>
+                <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl", r.n > 0 ? SOLID_CHIP.rose : SOLID_CHIP.emerald)} aria-hidden>
                   {r.n > 0 ? <AlertTriangle className="size-4" /> : <Check className="size-4" />}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-body font-semibold text-foreground">{r.label}</span>
                   <span className="block truncate text-meta text-muted-foreground">{r.why}</span>
                 </span>
-                <span className={cn("numeric shrink-0 text-lede font-bold tabular-nums", r.n > 0 ? "text-rose-600 dark:text-rose-300" : "text-muted-foreground")}>{r.text}</span>
+                <span className={cn("numeric shrink-0 text-title font-bold tabular-nums", r.n > 0 ? "text-rose-600 dark:text-rose-300" : "text-muted-foreground")}>{r.text}</span>
                 <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
               </Link>
             </li>

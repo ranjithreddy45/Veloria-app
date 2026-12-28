@@ -29,9 +29,9 @@ export function TodayPanel({ today, dayLabel, todayKey, collectedToday, canOpenL
         {items.map((i) => {
           const inner = (
             <>
-              <IconChip icon={i.icon} hue={i.hue} size="sm" tone="soft" />
+              <IconChip icon={i.icon} hue={i.hue} size="md" tone={i.quiet ? "soft" : "solid"} />
               <span className="min-w-0">
-                <span className={cn("numeric block text-lede font-bold leading-tight tabular-nums", i.quiet ? "text-muted-foreground" : "text-foreground")}>{i.value}</span>
+                <span className={cn("numeric block text-title font-bold leading-none tabular-nums", i.quiet ? "text-muted-foreground" : "text-foreground")}>{i.value}</span>
                 <span className="block text-meta leading-snug text-muted-foreground">{i.label}</span>
               </span>
             </>

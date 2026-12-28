@@ -12,9 +12,10 @@ import { shortRupees } from "@/components/finance/collections-parts";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { WeeklyClosures } from "@/components/crm/weekly-closures";
-import { MoneyBand } from "./_components/money-band";
+import { MoneyHero } from "./_components/money-hero";
+import { MoneyTiles } from "./_components/money-tiles";
 import { TodayPanel } from "./_components/today-panel";
-import { TeamRows } from "./_components/team-rows";
+import { TeamRace } from "./_components/team-race";
 import { AttentionCard } from "./_components/attention-card";
 import { CloseNext } from "./_components/close-next";
 import { SourcesCard } from "./_components/sources-card";
@@ -61,7 +62,7 @@ export default async function SalesDashboardPage() {
       <PageHeader
         eyebrow={`Sales · ${monthName}`}
         title="Sales dashboard"
-        description={<Verdict data={data} canOpenLeads={canOpenLeads} canOpenCollections={canOpenCollections} viewerId={user.id} />}
+        description={board ? "Money first, then the race, then what needs a push. Every figure opens its list." : <Verdict data={data} canOpenLeads={canOpenLeads} canOpenCollections={canOpenCollections} viewerId={user.id} />}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm"><Link href="/leads"><ListChecks className="size-3.5" aria-hidden />Leads</Link></Button>
@@ -77,10 +78,15 @@ export default async function SalesDashboardPage() {
         </span>
       </PageHeader>
 
-      <MoneyBand board={board} month={month} collections={collections} monthName={monthName} from={from} to={to} viewerId={user.id} canOpenLeads={canOpenLeads} />
+      {board && <MoneyHero board={board} monthName={monthName} from={from} to={to} viewerId={user.id} canOpenLeads={canOpenLeads} verdict={<Verdict data={data} canOpenLeads={canOpenLeads} canOpenCollections={canOpenCollections} viewerId={user.id} onDark />} />}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6">
-        <TeamRows month={month} headId={month.head?.id ?? null} from={from} to={to} viewerId={user.id} />
+      <MoneyTiles month={month} collections={collections} monthName={monthName} from={from} to={to} canOpenLeads={canOpenLeads} />
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
+        <div className="flex min-w-0 flex-col gap-5 lg:gap-6">
+          <TeamRace month={month} headId={month.head?.id ?? null} from={from} to={to} viewerId={user.id} />
+          {data.close && <CloseNext close={data.close} dayLabel={dayLabel} />}
+        </div>
         <div className="flex flex-col gap-5 lg:gap-6">
           <TodayPanel today={today} dayLabel={dayLabel} todayKey={todayKey} collectedToday={collections?.collectedToday ?? null} canOpenLeads={canOpenLeads} canOpenPayments={canOpenPayments} />
           <AttentionCard
@@ -93,21 +99,14 @@ export default async function SalesDashboardPage() {
             to={to}
             canOpenLeads={canOpenLeads}
             canOpenCollections={canOpenCollections}
-            className="flex-1"
           />
+          <SourcesCard sources={data.sources} total={month.leadsMonth.length} from={from} to={to} canOpenLeads={canOpenLeads} />
         </div>
       </div>
 
-      {(data.close || (data.weekly && data.weekly.rows.length > 0)) && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start lg:gap-6">
-          {data.close && <CloseNext close={data.close} dayLabel={dayLabel} />}
-          {data.weekly && data.weekly.rows.length > 0 && <WeeklyClosures data={data.weekly} viewerId={user.id} />}
-        </div>
-      )}
+      {data.weekly && data.weekly.rows.length > 0 && <WeeklyClosures data={data.weekly} viewerId={user.id} />}
 
       {collections && <CollectionsSection data={collections} canOpenPage={canOpenCollections} />}
-
-      <SourcesCard sources={data.sources} total={month.leadsMonth.length} from={from} to={to} canOpenLeads={canOpenLeads} />
     </div>
   );
 }
@@ -117,7 +116,7 @@ export default async function SalesDashboardPage() {
  * pace, how many people are below it, money overdue, and the follow-ups
  * waiting. Reads from the same blocks the cards below draw.
  */
-function Verdict({ data, canOpenLeads, canOpenCollections, viewerId }: { data: Awaited<ReturnType<typeof loadSalesDashboard>>; canOpenLeads: boolean; canOpenCollections: boolean; viewerId: string }) {
+function Verdict({ data, canOpenLeads, canOpenCollections, viewerId, onDark }: { data: Awaited<ReturnType<typeof loadSalesDashboard>>; canOpenLeads: boolean; canOpenCollections: boolean; viewerId: string; onDark?: boolean }) {
   const { board, month, collections, attention, pipeline, monthStartKey: from, monthEndKey: to } = data;
   const parts: { text: string; href: string | null; bad: boolean }[] = [];
   if (board) {
@@ -142,7 +141,7 @@ function Verdict({ data, canOpenLeads, canOpenCollections, viewerId }: { data: A
   return (
     <>
       {parts.map((p, i) => {
-        const cls = cn("font-semibold", p.bad ? "text-rose-600 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300");
+        const cls = cn("font-semibold", onDark ? (p.bad ? "text-rose-200" : "text-emerald-200") : p.bad ? "text-rose-600 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300");
         const text = i === 0 ? p.text.charAt(0).toUpperCase() + p.text.slice(1) : p.text;
         return (
           <span key={p.text}>

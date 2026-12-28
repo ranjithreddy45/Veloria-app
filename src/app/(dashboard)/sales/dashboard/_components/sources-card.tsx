@@ -28,9 +28,9 @@ export function SourcesCard({ sources, total, from, to, canOpenLeads }: { source
       {sources.length === 0 ? (
         <p className="text-body text-muted-foreground">No leads have come in this month yet.</p>
       ) : (
-        <ul className="grid grid-cols-1 gap-x-8 gap-y-2 sm:grid-cols-2">
-          {sources.slice(0, 10).map((s, i) => {
-            const row = "grid grid-cols-[7.5rem_1fr_auto] items-center gap-3 text-detail";
+        <ul className="grid grid-cols-1 gap-y-2">
+          {sources.slice(0, 8).map((s, i) => {
+            const row = "grid grid-cols-[6.5rem_1fr_auto] items-center gap-3 text-detail";
             const inner = (
               <>
                 <span className="truncate font-medium text-foreground">{s.label}</span>

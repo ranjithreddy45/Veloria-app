@@ -35,7 +35,7 @@ export function Panel({
       <CardContent className="flex min-w-0 flex-col gap-4 px-4 py-4 sm:px-5 sm:py-5">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <h2 className="flex min-w-0 items-center gap-2.5 text-copy font-bold tracking-[-0.01em] text-foreground">
-            <IconChip icon={icon} hue={hue} size="sm" tone="soft" />
+            <IconChip icon={icon} hue={hue} size="md" tone="soft" />
             <span className="truncate">{title}</span>
           </h2>
           {note && <div className="text-detail text-muted-foreground">{note}</div>}
