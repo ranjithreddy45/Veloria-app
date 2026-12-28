@@ -7,6 +7,9 @@ import { loadWeeklyClosures } from "@/lib/crm/weekly-closures.server";
 import type { WeeklyClosures } from "@/lib/crm/weekly-closures";
 import { loadCollections, type CollectionsData, type CollectionsUser } from "@/lib/finance/collections.server";
 import { accountabilityForReport } from "@/lib/sales-ops/board.server";
+import { loadSalesMargin } from "@/lib/finance/sales-margin.server";
+import type { MarginSummary } from "@/lib/finance/sales-margin";
+import { hasPermission } from "@/lib/permissions";
 import { leadsSales } from "@/lib/sales-ops/access.server";
 import { LEAD_SOURCE_LABELS } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
@@ -27,6 +30,8 @@ import { OPEN_STATUSES } from "@/lib/crm/sales-dashboard";
 //   - what waits for the Head of Sales: accountabilityForReport, only for the
 //     Head of Sales and management, and only while the switch is on
 //   - the leads nearest to closing: the same rules as "Close today"
+//   - margin on the month's closes: loadSalesMargin, only for viewers who hold
+//     finance:read (Finance, Admins, Super Admins); vendor cost is theirs to see
 // The pipeline counts (open, overdue, untouched, quoted) use the exact
 // conditions the leads page applies to `due=overdue` and `due=untouched`, so
 // each opens the list it counted. A block that fails is left out (null); the
@@ -66,6 +71,8 @@ export interface SalesDashboardData {
   attention: { waiting: number; acted: number; late: number; deleted: number } | null;
   /** The viewer leads sales: the Head of Sales or management. */
   leader: boolean;
+  /** Margin at quote on this month's closes. Only for finance:read viewers; null for everyone else. */
+  margin: MarginSummary | null;
 }
 
 type Viewer = CollectionsUser & { id: string; role: string };
@@ -79,7 +86,8 @@ const quiet = <T,>(label: string, p: Promise<T>): Promise<T | null> =>
 export async function loadSalesDashboard(viewer: Viewer, now: Date = new Date()): Promise<SalesDashboardData> {
   const month = await loadSalesMonth(now);
   const leader = await leadsSales(viewer).catch(() => false);
-  const [board, weekly, collections, pipeline, sources, close, attention] = await Promise.all([
+  const seesMargin = hasPermission(viewer.role, "finance:read");
+  const [board, weekly, collections, pipeline, sources, close, attention, margin] = await Promise.all([
     quiet("target board", loadTargetBoard(viewer, now)),
     quiet("weekly closures", loadWeeklyClosures(now)),
     quiet("collections", loadCollections(viewer, now)),
@@ -87,6 +95,7 @@ export async function loadSalesDashboard(viewer: Viewer, now: Date = new Date())
     quiet("sources", sourcesOfMonth(month)).then((s) => s ?? []),
     quiet("close list", loadTeamClose(now, 6)),
     leader ? quiet("accountability", accountabilityForReport(now)).then((a) => a ?? null) : Promise.resolve(null),
+    seesMargin ? quiet("margin", loadSalesMargin(month.closes)) : Promise.resolve(null),
   ]);
   const monthName = new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "Asia/Kolkata" }).format(now);
   const dayLabel = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" }).format(now).replace(",", "");
@@ -107,6 +116,7 @@ export async function loadSalesDashboard(viewer: Viewer, now: Date = new Date())
     close,
     attention,
     leader,
+    margin,
   };
 }
 
