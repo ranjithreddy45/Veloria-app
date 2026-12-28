@@ -28,6 +28,10 @@ import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf, reopen
 import { REASSIGN_DENIED } from "@/lib/crm/owner-rule";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
 import { filterContactIdsInScope, filterLeadIdsInScope } from "@/lib/crm-venue-leads/ids";
+import { salesAccountabilityOn } from "@/lib/sales-ops/access.server";
+import { protectedFromDelete, trashLeads } from "@/lib/sales-ops/deletions.server";
+import { checkReason, DELETE_REASON_NEEDED, DELETE_REASONS } from "@/lib/sales-ops/rules";
+import { salesStatusProblems, UNPAID_ONE_BY_ONE } from "@/lib/sales-ops/status-gate.server";
 
 // Roles a lead may be assigned to — mirrors ASSIGNABLE_ROLES in lead.actions.ts
 // so bulk-assign can't route leads to a deleted/disabled/non-sales user.
@@ -264,7 +268,8 @@ export async function bulkUpdateLeads(
     let fromStatus = new Map<string, string>();
     if (data.status !== undefined) {
       const { allowed } = await guardLeadStatusChangeMany(prisma, ids, data.status);
-      statusIds = allowed.map((a) => a.id);
+      const refused = await salesStatusProblems(allowed.map((a) => a.id), data.status);
+      statusIds = allowed.map((a) => a.id).filter((id) => !refused.has(id));
       stampsById = new Map(allowed.map((a) => [a.id, a.stamps]));
       fromStatus = new Map(allowed.map((a) => [a.id, a.from]));
     }
@@ -401,8 +406,8 @@ export async function bulkAssignLeads(
 // ============================================================
 
 export async function bulkDeleteLeads(
-  input: BulkDeleteInput
-): Promise<{ success: true; data: { count: number } } | { success: false; error: string }> {
+  input: BulkDeleteInput & { reason?: string; note?: string }
+): Promise<{ success: true; data: { count: number; kept?: number } } | { success: false; error: string }> {
   try {
     const session = await auth();
     if (!session?.user?.id) {
@@ -416,6 +421,21 @@ export async function bulkDeleteLeads(
     const parsed = bulkDeleteSchema.safeParse(input);
     if (!parsed.success) {
       return { success: false as const, error: parsed.error.issues[0]?.message ?? "Validation failed" };
+    }
+
+    // Sales accountability: a reason, and never a lead with a deal or money on it.
+    if (await salesAccountabilityOn()) {
+      const why = checkReason(DELETE_REASONS, input, DELETE_REASON_NEEDED);
+      if (!why.ok) return { success: false as const, error: why.error };
+      const ids = [...new Set(parsed.data.ids)];
+      const keep = await protectedFromDelete(ids);
+      const wanted = ids.filter((id) => !keep.has(id));
+      if (wanted.length === 0) return { success: false as const, error: "These leads have a deal or a payment, so they can't be deleted." };
+      const gone = await trashLeads(wanted, why, { id: session.user.id, name: session.user.name });
+      await Promise.all(gone.map((id) => logActivity({ action: "BULK_DELETE", entityType: "lead", entityId: id, userId: session.user.id })));
+      revalidatePath("/leads");
+      revalidatePath("/settings/trash");
+      return { success: true as const, data: { count: gone.length, kept: keep.size } };
     }
 
     // Soft-delete (set deletedAt) rather than a hard deleteMany: leads are
@@ -593,7 +613,12 @@ export async function bulkChangeLeadStatus(
     // refusing forty leads because one lacks a guest count would just push
     // people back to changing them one at a time — so the ineligible ones are
     // left alone and counted, and the caller says how many were skipped.
-    const guarded = await guardLeadStatusChangeMany(prisma, ids, status);
+    const ruled = await guardLeadStatusChangeMany(prisma, ids, status);
+    const refused = await salesStatusProblems(ruled.allowed.map((l) => l.id), status);
+    const guarded = {
+      allowed: ruled.allowed.filter((l) => !refused.has(l.id)),
+      blocked: [...ruled.blocked, ...[...refused].map(([id, why]) => ({ id, error: status === "WON" ? UNPAID_ONE_BY_ONE : why }))],
+    };
     const { blocked } = guarded;
     // Already Lost: its own reason stays as it was.
     const allowed = lost ? guarded.allowed.filter((l) => l.from !== "LOST") : guarded.allowed;

@@ -9,6 +9,7 @@ import { guardLeadStatusChange } from "@/lib/crm/lead-status";
 import { recordLeadChange } from "@/lib/crm/lead-history";
 import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf, reopenedLeadData } from "@/lib/crm/lost-reasons";
 import { stampsForStatus, WON_BOOKING_GAP } from "@/lib/marketing/lead-status-rules";
+import { salesStatusProblems, saveUnpaidReason, wonNeedsReason } from "@/lib/sales-ops/status-gate.server";
 import { wonBookingError, wonBookingLeadData, type WonBookingInput } from "@/lib/crm/won-booking";
 import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
@@ -549,6 +550,13 @@ export async function moveDeal(
     const oldOrder = deal.orderInStage;
     const isMovingStages = oldStageId !== newStageId;
 
+    // A quoted lead has a value; a Won lead has a payment or a reason (switch on only).
+    const mapped = isMovingStages && !newStage.isLostStage && !newStage.isWonStage ? openStageToLeadStatus(openIndex === -1 ? 0 : openIndex, openStages.length) : null;
+    const target = newStage.isWonStage ? "WON" : mapped && statusRank(mapped) > statusRank(deal.lead?.status) ? mapped : null;
+    const problem = target ? (await salesStatusProblems([deal.leadId], target, won?.unpaid)).get(deal.leadId) : undefined;
+    if (problem) return { success: false as const, error: problem };
+    const askedWhy = !!won?.unpaid && (await wonNeedsReason(deal.leadId));
+
     await prisma.$transaction(async (tx) => {
       if (isMovingStages) {
         // Decrement orderInStage for deals after the old position in the old stage
@@ -697,6 +705,8 @@ export async function moveDeal(
         await recomputeLeadScore(tx, deal.leadId, nextStatus);
       }
     });
+
+    if (askedWhy) await saveUnpaidReason(deal.leadId, won?.unpaid, { id: session.user.id as string, name: session.user.name });
 
     // When a deal is marked Won, raise an approval request for managerial
     // sign-off if it matches an active rule (e.g. value over a threshold).

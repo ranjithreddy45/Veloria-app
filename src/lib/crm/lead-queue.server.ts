@@ -1,5 +1,6 @@
 import "server-only";
 import { LeadSource, LeadStatus, type Prisma } from "@prisma/client";
+import { mayChangeTargets } from "@/lib/sales-ops/access.server";
 import { prisma } from "@/lib/prisma";
 import { serialize, type Serialized } from "@/lib/utils";
 import { canChangeLead, buildLeadListWhere, type LeadScope, type LeadViewer } from "@/lib/crm/lead-filters";
@@ -309,6 +310,8 @@ export interface LeadTeam {
   rows: TeamRow[];
   /** By person only: the Head of Sales, who leads the list with the team's numbers. */
   head: { id: string; name: string } | null;
+  /** May the viewer open Rules and targets? */
+  canSetUp: boolean;
 }
 
 export interface LeadQueueData {
@@ -348,7 +351,11 @@ async function loadTeam(viewer: LeadViewer, all: Placed[], p: LeadQueueParams, e
   const base = all.filter((l) => passes(l, p, "owner", "status", "show"));
   const numbers = (leads: Placed[]) => teamNumbers(leads.map((l) => ({ ...l, views: l.q.views })));
   const by = everyone ? p.by : null;
-  const [month, head] = await Promise.all([monthAgainstTarget(everyone ? null : viewer.id, now), by === "person" ? loadSalesHead() : null]);
+  const [month, head, canSetUp] = await Promise.all([
+    monthAgainstTarget(everyone ? null : viewer.id, now),
+    by === "person" ? loadSalesHead() : null,
+    everyone ? mayChangeTargets(viewer) : false,
+  ]);
 
   let rows: TeamRow[] = [];
   if (by === "person") {
@@ -381,7 +388,7 @@ async function loadTeam(viewer: LeadViewer, all: Placed[], p: LeadQueueParams, e
   }
   const last = (r: TeamRow) => (r.key === NO_OWNER || r.key === NO_HALL || r.key === OUTSIDE_HALL ? 1 : 0);
   rows.sort((a, b) => last(a) - last(b) || b.numbers.leads - a.numbers.leads || a.label.localeCompare(b.label));
-  return { by, total: numbers(base), month: everyone ? sumMonth(month.values()) : (month.get(viewer.id) ?? NO_MONTH), rows, head };
+  return { by, total: numbers(base), month: everyone ? sumMonth(month.values()) : (month.get(viewer.id) ?? NO_MONTH), rows, head, canSetUp };
 }
 
 export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, now: Date = new Date()): Promise<LeadQueueData> {

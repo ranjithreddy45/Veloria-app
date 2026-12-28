@@ -27,16 +27,7 @@ import { convertLeadToDeal, deleteLead } from "@/actions/lead.actions";
 import { useLeadStatusChange } from "@/components/crm/use-lead-status-change";
 import { DotAvatar } from "@/components/shared/dot-avatar";
 import { LeadSourcePill, LeadStatusPill } from "@/components/shared/status-pill";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { DeleteLeadsDialog, type DeleteWhy } from "@/components/crm/delete-leads-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -338,12 +329,13 @@ export function RowMenu({ lead }: { lead: LeadQueueRow }) {
   const ask = useAskAfterCall(lead);
   const [confirm, setConfirm] = React.useState(false);
 
-  async function remove() {
-    const result = await deleteLead(lead.id);
+  async function remove(why?: DeleteWhy) {
+    const result = await deleteLead(lead.id, why);
     if (result.success) {
-      toast.success("Lead deleted");
+      toast.success("Lead moved to Trash");
       router.refresh();
     } else toast.error(result.error);
+    return result.success;
   }
 
   async function convert() {
@@ -417,22 +409,7 @@ export function RowMenu({ lead }: { lead: LeadQueueRow }) {
         </DropdownMenuContent>
       </DropdownMenu>
       {/* Outside the menu: a dialog inside it would close along with the menu. */}
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete lead</AlertDialogTitle>
-            <AlertDialogDescription>
-              Delete <span className="font-medium">{lead.title}</span>? It will no longer appear in the list.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={remove} className="bg-destructive text-white hover:bg-destructive/90">
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteLeadsDialog open={confirm} onOpenChange={setConfirm} what={lead.title} onDelete={remove} />
     </>
   );
 }

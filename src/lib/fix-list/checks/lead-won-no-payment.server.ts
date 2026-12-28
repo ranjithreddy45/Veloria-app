@@ -12,6 +12,8 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { FIX_CHECK_LABELS } from "@/lib/fix-list/labels";
 import type { FixCandidate, FixCheck } from "@/lib/fix-list/types";
+import { salesAccountabilityOn } from "@/lib/sales-ops/access.server";
+import { unpaidReasonHolds } from "@/lib/sales-ops/rules";
 import { leadsWithPayment } from "./lead-payments.server";
 import { leadFixOwner } from "./lead-owner";
 import { activeUserIds, loadSalesHead } from "./people.server";
@@ -45,12 +47,17 @@ export const leadWonNoPayment: FixCheck = {
       return wonAt && since && since <= now ? [{ ...l, wonAt, since }] : [];
     });
     if (!due.length) return { candidates: [], skippedRecordIds: [] };
+    // Sales accountability: a reason that still holds is an answer, not something to fix.
+    const reasons = (await salesAccountabilityOn())
+      ? new Map((await prisma.leadWonUnpaid.findMany({ where: { leadId: { in: due.map((l) => l.id) } } })).map((r) => [r.leadId, r]))
+      : null;
     const active = await activeUserIds(due.map((l) => l.assignedToId));
     const head = (await loadSalesHead())?.id ?? null;
 
     const out: FixCandidate[] = [];
     const skipped: string[] = [];
     for (const l of due) {
+      if (reasons && unpaidReasonHolds(reasons.get(l.id), now)) continue;
       const owner = leadFixOwner(l.assignedToId, active, head);
       if (!owner) {
         skipped.push(l.id);

@@ -242,6 +242,8 @@ export interface DailySalesReport {
   fixList?: ReportFixListPerson[];
   /** Absent = the chat watch is not on, or it could not be loaded. */
   chats?: ReportChatsPerson[];
+  /** What waits for the Head of Sales. Absent = sales accountability is off, or it could not be loaded. */
+  accountability?: { waiting: number; acted: number; late: number; deleted: number };
 }
 
 /** ₹14.1 L / ₹1.2 Cr / ₹45,000. */
@@ -383,6 +385,12 @@ function pctCell(pct: number, expected: number | null): string {
   return `<span style="color:${color};font-weight:600">${pct}%</span>`;
 }
 
+/** "12 missed follow-ups waiting (3 over a day), 4 acted on today, 20 deleted leads to review." */
+export function accountabilityLine(a: { waiting: number; acted: number; late: number; deleted: number }): string {
+  const s = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  return `${s(a.waiting, "missed follow-up")} waiting${a.late ? ` (${a.late} over a day)` : ""}, ${a.acted} acted on today, ${s(a.deleted, "deleted lead")} to review.`;
+}
+
 export function reportEmailHtml(r: DailySalesReport, appUrl: string): string {
   const expected = r.team?.expectedPct ?? null;
   const team = r.team
@@ -446,6 +454,7 @@ ${h2("Today, person by person")}
 ${todayTable}
 <p style="font-size:12px;color:#64748b;margin:6px 0 0">Going cold = their open leads that nobody has called or noted in 7 days. Calls are counted from the phone system; a phone that is not connected shows 0.</p>
 ${list(attention, "#fef2f2", "#fecaca", "Needs attention")}
+${r.accountability ? list([accountabilityLine(r.accountability)], "#f8fafc", "#cbd5e1", r.head ? `For ${r.head}` : "For the Head of Sales") : ""}
 `;
 
   const collections = r.collections ? collectionsHtml(r.collections, list) : "";

@@ -27,6 +27,7 @@ vi.mock("@/../auth", () => ({ auth: vi.fn(async () => null) }));
 vi.mock("@/lib/permissions", () => ({ hasPermission: () => true }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ authorization: "Bearer cron" }) }));
 vi.mock("@/lib/cron-auth", () => ({ isValidCronSecret: () => true }));
+vi.mock("@/lib/sales-ops/access.server", () => ({ salesAccountabilityOn: async () => false }));
 
 import { purgeOldTrash } from "./trash.actions";
 
