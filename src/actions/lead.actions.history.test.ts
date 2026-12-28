@@ -21,6 +21,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: h.db }));
 vi.mock("@/../auth", () => ({ auth: async () => ({ user: { id: "head", name: "Head", role: "SALES_HEAD" } }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/permissions", () => ({ hasPermission: () => true }));
+vi.mock("@/lib/sales-ops/access.server", () => ({ salesAccountabilityOn: async () => false }));
 vi.mock("@/lib/activity-logger", () => ({ logActivity: vi.fn(async () => {}) }));
 vi.mock("@/lib/crm/lead-viewer", () => ({ leadViewer: async () => ({}), canViewLeadAsync: async () => true, canChangeLeadAsync: async () => true, NOT_YOUR_LEAD: "not yours" }));
 vi.mock("@/lib/crm/lead-assigned-notify", () => ({ scheduleLeadsAssignedNotify: vi.fn() }));

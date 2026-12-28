@@ -369,10 +369,18 @@ export async function deleteSalesLead(page: Page, leadUrl: string): Promise<void
   // Delete lives in the lead page's "More" menu (with AI Email, Convert, Edit).
   await visibleOnly(page.getByRole("button", { name: "More actions" })).click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog.getByText("Delete Lead")).toBeVisible();
-  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
-  await expectToast(page, "Lead deleted successfully");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("will move to Trash")).toBeVisible();
+  // Asks for a reason only while the sales_accountability switch is on.
+  const reason = dialog.getByRole("button", { name: "Test lead" });
+  const confirm = dialog.getByRole("button", { name: "Delete", exact: true });
+  // Delete stays disabled until the dialog knows whether a reason is needed.
+  await expect(async () => {
+    if (await reason.isVisible()) await reason.click();
+    await expect(confirm).toBeEnabled({ timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+  await confirm.click();
+  await expectToast(page, "Lead moved to Trash");
 }
 
 // ------------------------------------------------------------

@@ -1,4 +1,5 @@
 import "server-only";
+import { accountabilityForReport } from "@/lib/sales-ops/board.server";
 import { prisma } from "@/lib/prisma";
 import { sendEmail, isEmailConfigured } from "@/lib/email";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
@@ -188,6 +189,12 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     return undefined;
   });
 
+  // What waits for the Head of Sales (only while sales accountability is on).
+  const accountability = await accountabilityForReport(now).catch((e) => {
+    console.error("[DAILY_SALES_REPORT] sales accountability could not be loaded; sending without it", e);
+    return undefined;
+  });
+
   const fmtDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
   const fmtMonth = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", month: "long" });
   return {
@@ -212,6 +219,7 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     ...(collections ? { collections } : {}),
     ...(fixList ? { fixList } : {}),
     ...(chats ? { chats } : {}),
+    ...(accountability ? { accountability } : {}),
   };
 }
 

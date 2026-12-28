@@ -1,22 +1,13 @@
 "use client";
 
+import * as React from "react";
 import { useRouter } from "next/navigation";
 import { TrashIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { deleteLead } from "@/actions/lead.actions";
+import { DeleteLeadsDialog } from "@/components/crm/delete-leads-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 
 // ============================================================
 // LeadDeleteButton
@@ -34,49 +25,34 @@ interface LeadDeleteButtonProps {
 }
 
 export function LeadDeleteButton({ leadId, leadTitle, open, onOpenChange }: LeadDeleteButtonProps) {
-  const controlled = open !== undefined;
   const router = useRouter();
-
-  const handleDelete = async () => {
-    const result = await deleteLead(leadId);
-    if (result.success) {
-      toast.success("Lead deleted successfully");
-      router.push("/leads");
-      router.refresh();
-    } else {
-      toast.error(result.error);
-    }
-  };
+  const [own, setOwn] = React.useState(false);
+  const controlled = open !== undefined;
 
   return (
-    <AlertDialog {...(controlled ? { open, onOpenChange } : {})}>
+    <>
       {!controlled && (
-        <AlertDialogTrigger asChild>
-          <Button variant="outline" className="text-destructive">
-            <TrashIcon className="mr-2 size-4" />
-            Delete
-          </Button>
-        </AlertDialogTrigger>
+        <Button variant="outline" className="text-destructive" onClick={() => setOwn(true)}>
+          <TrashIcon className="mr-2 size-4" />
+          Delete
+        </Button>
       )}
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Delete Lead</AlertDialogTitle>
-          <AlertDialogDescription>
-            Are you sure you want to delete the lead{" "}
-            <span className="font-medium">{leadTitle}</span>? This action cannot
-            be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={handleDelete}
-            className="bg-destructive text-white hover:bg-destructive/90"
-          >
-            Delete
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      <DeleteLeadsDialog
+        open={controlled ? open : own}
+        onOpenChange={controlled ? (onOpenChange ?? (() => {})) : setOwn}
+        what={leadTitle}
+        onDelete={async (why) => {
+          const result = await deleteLead(leadId, why);
+          if (!result.success) {
+            toast.error(result.error);
+            return false;
+          }
+          toast.success("Lead moved to Trash");
+          router.push("/leads");
+          router.refresh();
+          return true;
+        }}
+      />
+    </>
   );
 }

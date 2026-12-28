@@ -3,7 +3,9 @@
 import * as React from "react";
 import { toast } from "sonner";
 import { Loader2, IndianRupee } from "lucide-react";
-import { updateLeadStatus } from "@/actions/lead.actions";
+import { updateLeadStatus, wonAsksForReason } from "@/actions/lead.actions";
+import { UnpaidFields } from "@/components/crm/unpaid-fields";
+import type { UnpaidAnswer } from "@/lib/sales-ops/rules";
 import type { WonBookingInput } from "@/lib/crm/won-booking";
 import {
   Dialog,
@@ -40,14 +42,24 @@ export function MarkWonDialog({ leadId, open, onOpenChange, onWon, submit }: Mar
   const [pending, setPending] = React.useState(false);
   const [bookingValue, setBookingValue] = React.useState("");
   const [guestCount, setGuestCount] = React.useState("");
+  // No payment recorded yet: the dialog asks why (sales accountability). The server decides either way.
+  const [asksWhy, setAsksWhy] = React.useState(false);
+  const [unpaid, setUnpaid] = React.useState<UnpaidAnswer>({ reason: "" });
 
   // Fresh fields every time it opens.
   React.useEffect(() => {
     if (open) {
       setBookingValue("");
       setGuestCount("");
+      setAsksWhy(false);
+      setUnpaid({ reason: "" });
+      let live = true;
+      wonAsksForReason(leadId).then((ask) => live && setAsksWhy(ask)).catch(() => {});
+      return () => {
+        live = false;
+      };
     }
-  }, [open]);
+  }, [open, leadId]);
 
   async function confirm() {
     const value = Number(bookingValue);
@@ -58,7 +70,7 @@ export function MarkWonDialog({ leadId, open, onOpenChange, onWon, submit }: Mar
     const guests = guestCount ? Number(guestCount) : undefined;
     setPending(true);
     try {
-      const booking: WonBookingInput = { bookingValue: value, guestCount: guests };
+      const booking: WonBookingInput = { bookingValue: value, guestCount: guests, ...(asksWhy ? { unpaid } : {}) };
       const res = submit
         ? await submit(booking)
         : await updateLeadStatus(leadId, "WON", booking);
@@ -79,7 +91,7 @@ export function MarkWonDialog({ leadId, open, onOpenChange, onWon, submit }: Mar
 
   return (
     <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
-      <DialogContent onClick={(e) => e.stopPropagation()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <DialogHeader>
           <DialogTitle>Mark this lead Won</DialogTitle>
           <DialogDescription>
@@ -91,7 +103,7 @@ export function MarkWonDialog({ leadId, open, onOpenChange, onWon, submit }: Mar
           className="space-y-4 py-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!pending && bookingValue) void confirm();
+            if (!pending && bookingValue && !(asksWhy && !unpaid.reason)) void confirm();
           }}
         >
           <div className="space-y-1.5">
@@ -119,6 +131,7 @@ export function MarkWonDialog({ leadId, open, onOpenChange, onWon, submit }: Mar
               onChange={(e) => setGuestCount(e.target.value.replace(/[^\d]/g, ""))}
             />
           </div>
+          {asksWhy && <UnpaidFields value={unpaid} onChange={setUnpaid} />}
           {/* Lets Enter submit; the visible button lives in the footer. */}
           <button type="submit" hidden aria-hidden tabIndex={-1} />
         </form>
@@ -126,7 +139,7 @@ export function MarkWonDialog({ leadId, open, onOpenChange, onWon, submit }: Mar
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
             Cancel
           </Button>
-          <Button onClick={confirm} disabled={pending || !bookingValue}>
+          <Button onClick={confirm} disabled={pending || !bookingValue || (asksWhy && !unpaid.reason)}>
             {pending && <Loader2 className="mr-2 size-4 animate-spin" />}
             Mark Won
           </Button>

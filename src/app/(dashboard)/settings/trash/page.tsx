@@ -27,7 +27,7 @@ export default async function TrashPage() {
             </span>
           </div>
         }
-        description="Deleted leads and contacts are recoverable for 30 days. After that they are permanently purged by a daily cron job, except the ones marked Hidden, kept."
+        description="Deleted leads and contacts are recoverable for 30 days. After that they are permanently purged by a daily cron job, except the ones marked Hidden, kept or Kept for review."
       />
 
       {items.length === 0 ? (

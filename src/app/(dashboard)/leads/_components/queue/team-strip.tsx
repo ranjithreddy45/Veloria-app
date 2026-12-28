@@ -46,7 +46,7 @@ export function TeamStrip({ data }: { data: LeadQueueData }) {
   const perms = useLeadPerms();
   const { team } = data;
   if (!data.manages || data.scope !== "all") return <OwnMonth month={team.month} />;
-  return <ManagerStrip data={data} canSetUp={perms.canAssign} />;
+  return <ManagerStrip data={data} canSetUp={perms.canAssign && team.canSetUp} />;
 }
 
 function OwnMonth({ month }: { month: TeamTarget }) {

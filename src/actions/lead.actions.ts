@@ -52,6 +52,10 @@ import { followUpStamp } from "@/lib/crm/lead-status";
 import { LOST_REASON_NEEDED, lostHistoryNote, lostLeadData, lostReasonOf, reopenedLeadData } from "@/lib/crm/lost-reasons";
 import { assignedAtPatch, callerVia, recordLeadChange, tryRecordLeadChange, type LeadCallerVia } from "@/lib/crm/lead-history";
 import { isVenueScopedRole } from "@/lib/roles";
+import { salesAccountabilityOn } from "@/lib/sales-ops/access.server";
+import { heldForReview, recordDeletion, trashLeads } from "@/lib/sales-ops/deletions.server";
+import { checkReason, DELETE_REASON_NEEDED, DELETE_REASONS, UNPAID_NEEDED, type UnpaidAnswer } from "@/lib/sales-ops/rules";
+import { salesStatusProblems, saveUnpaidReason, wonNeedsReason } from "@/lib/sales-ops/status-gate.server";
 // LeadStatus enum values matching Prisma schema
 type LeadStatus = "NEW" | "NOT_CONNECTED" | "CONTACT_NOT_CONNECTED" | "CONTACTED" | "QUALIFIED" | "PROPOSAL_SENT" | "NEGOTIATION" | "WON" | "LOST";
 
@@ -1035,7 +1039,7 @@ export async function updateLead(
 // Delete Lead
 // ============================================================
 
-export async function deleteLead(id: string) {
+export async function deleteLead(id: string, why?: { reason: string; note?: string }) {
   try {
     const session = await auth();
     if (!session?.user) {
@@ -1068,10 +1072,16 @@ export async function deleteLead(id: string) {
 
     // Soft-delete: set deletedAt instead of removing the row.
     // A cron job (or admin action) purges leads older than 30 days.
-    await prisma.lead.update({
-      where: { id },
-      data: { deletedAt: new Date() },
-    });
+    if (await salesAccountabilityOn()) {
+      const r = checkReason(DELETE_REASONS, why, DELETE_REASON_NEEDED);
+      if (!r.ok) return { success: false as const, error: r.error };
+      await trashLeads([id], r, { id: session.user.id as string, name: session.user.name });
+    } else {
+      await prisma.lead.update({
+        where: { id },
+        data: { deletedAt: new Date() },
+      });
+    }
 
     await logActivity({
       userId: session.user.id as string,
@@ -1141,9 +1151,15 @@ export async function deleteTestLeads(): Promise<{ success: true; deleted: numbe
   }
 
   // Never touch a test lead that was already converted to a deal.
-  const res = await prisma.lead.updateMany({
-    where: { deletedAt: null, title: { contains: "[TEST]" }, deal: { is: null } },
-    data: { deletedAt: new Date() },
+  const at = new Date();
+  const recorded = await salesAccountabilityOn();
+  const res = await prisma.$transaction(async (tx) => {
+    const r = await tx.lead.updateMany({
+      where: { deletedAt: null, title: { contains: "[TEST]" }, deal: { is: null } },
+      data: { deletedAt: at },
+    });
+    if (recorded) await recordDeletion(tx, at, { reason: "TEST", note: null }, { id: session.user.id as string, name: session.user.name });
+    return r;
   });
 
   await logActivity({
@@ -1175,6 +1191,10 @@ export async function restoreLead(id: string) {
     await prisma.lead.update({
       where: { id },
       data: { deletedAt: null },
+    });
+    await prisma.leadDeletion.updateMany({
+      where: { leadId: id, decision: null },
+      data: { decision: "RESTORED", decidedById: session.user.id, decidedByName: session.user.name ?? null, decidedAt: new Date() },
     });
 
     await logActivity({
@@ -1226,6 +1246,13 @@ export async function purgeLead(id: string) {
         success: false as const,
         error:
           "Cannot permanently delete a lead with a linked deal or quotation. Delete those first.",
+      };
+    }
+
+    if ((await salesAccountabilityOn()) && (await heldForReview([existing], new Date())).size > 0) {
+      return {
+        success: false as const,
+        error: "This deleted lead is kept until 30 days after the Head of Sales has reviewed it.",
       };
     }
 
@@ -1383,6 +1410,34 @@ export interface LeadStatusDetails {
   nextAt?: string;
 }
 
+/** Asked by the Won dialog when it opens: must it also ask why there is no payment? */
+export async function wonAsksForReason(leadId: string): Promise<boolean> {
+  const session = await auth();
+  if (!session?.user || !hasPermission(session.user.role, "leads:update")) return false;
+  return wonNeedsReason(String(leadId));
+}
+
+/** Say why a lead that is already Won has no payment yet. */
+export async function setWonUnpaidReason(leadId: string, answer: UnpaidAnswer) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id || !hasPermission(session.user.role, "leads:update")) return { success: false as const, error: "Unauthorized" };
+    if (!(await salesAccountabilityOn())) return { success: false as const, error: "This is switched off." };
+    const lead = await prisma.lead.findFirst({ where: { id: String(leadId), deletedAt: null, status: "WON" } });
+    if (!lead) return { success: false as const, error: "Lead not found" };
+    if (!(await canChangeLeadAsync(await leadViewer(session.user), lead))) return { success: false as const, error: NOT_YOUR_LEAD };
+    const wrong = await saveUnpaidReason(lead.id, answer, { id: session.user.id, name: session.user.name });
+    if (wrong) return { success: false as const, error: wrong };
+    await logActivity({ userId: session.user.id, action: "won_unpaid_reason_set", entityType: "Lead", entityId: lead.id, changes: { reason: answer.reason } });
+    revalidatePath(`/leads/${lead.id}`);
+    revalidatePath("/sales/accountability");
+    return { success: true as const };
+  } catch (error) {
+    console.error("[SET_WON_UNPAID_REASON_ERROR]", error);
+    return { success: false as const, error: "This could not be saved. Please try again." };
+  }
+}
+
 export async function updateLeadStatus(
   id: string,
   status: LeadStatus,
@@ -1455,6 +1510,11 @@ export async function updateLeadStatus(
     if (status === "LOST" && existing.status !== "LOST" && !lost) {
       return { success: false as const, error: LOST_REASON_NEEDED };
     }
+
+    // A quoted lead has a value; a Won lead has a payment or a reason (switch on only).
+    const problem = (await salesStatusProblems([id], status, won?.unpaid)).get(id);
+    if (problem) return { success: false as const, error: problem, needsUnpaidReason: problem === UNPAID_NEEDED };
+    const askedWhy = status === "WON" && !!won?.unpaid && (await wonNeedsReason(id));
 
     const isOpen = status !== "WON" && status !== "LOST";
     const nextAt = isOpen && details?.nextAt ? new Date(details.nextAt) : null;
@@ -1535,6 +1595,7 @@ export async function updateLeadStatus(
       entityType: "Lead",
       entityId: lead.id,
     });
+    if (askedWhy) await saveUnpaidReason(id, won?.unpaid, { id: session.user.id as string, name: session.user.name });
     if (won) {
       await logActivity({
         userId: session.user.id as string,

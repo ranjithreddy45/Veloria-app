@@ -13,6 +13,7 @@ import { releaseLapsedHolds } from "@/lib/holds/release-lapsed-holds";
 import { processDueCallVibePushJobs } from "@/lib/integrations/callvibe/push";
 import { processDueLeadAlerts } from "@/lib/crm/new-lead-alert";
 import { sendMissedFollowUpAlerts } from "@/lib/crm/follow-up-missed";
+import { refreshLeaderItems } from "@/lib/sales-ops/leader-items.server";
 import { retryDueNewLeadWhatsApps } from "@/lib/crm/new-lead-whatsapp";
 import { backfillLeadAreas } from "@/lib/crm/area-backfill";
 import { drainMetaLeadJobs } from "@/lib/meta/queue";
@@ -162,6 +163,13 @@ async function runFast() {
     results.missedFollowUps = await sendMissedFollowUpAlerts();
   } catch (e) {
     results.missedFollowUps = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
+    // The Head of Sales' list of missed follow-ups. Does nothing while the
+    // sales_accountability switch is off. Sends nothing.
+    results.salesLeaderItems = await refreshLeaderItems();
+  } catch (e) {
+    results.salesLeaderItems = `error: ${e instanceof Error ? e.message : "unknown"}`;
   }
   try {
     // Ask AiSensy who is waiting for a reply. First, so the sweep below sees

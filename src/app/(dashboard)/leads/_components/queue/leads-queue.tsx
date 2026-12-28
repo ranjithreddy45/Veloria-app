@@ -10,6 +10,7 @@ import { bulkChangeLeadStatus, bulkDeleteLeads } from "@/actions/bulk.actions";
 import { exportLeadQueue } from "@/actions/lead-queue.actions";
 import type { SavedViewData } from "@/actions/saved-view.actions";
 import { MarkLostDialog } from "@/components/crm/mark-lost-dialog";
+import { DeleteLeadsDialog } from "@/components/crm/delete-leads-dialog";
 import { MarkWonDialog } from "@/components/crm/mark-won-dialog";
 import { BulkActionBar, TagIcon, TrashIcon, type BulkAction } from "@/components/shared/bulk-action-bar";
 import { SavedViewSelector, type SavedViewState } from "@/components/shared/saved-view-selector";
@@ -336,6 +337,7 @@ function BulkActions({ ids, onDone }: { ids: string[]; onDone: () => void }) {
   const perms = useLeadPerms();
   const [wonId, setWonId] = React.useState<string | null>(null);
   const [lostIds, setLostIds] = React.useState<string[]>([]);
+  const [deleteIds, setDeleteIds] = React.useState<string[]>([]);
   const plural = (n: number) => `${n} lead${n === 1 ? "" : "s"}`;
 
   // Some leads can be refused (Qualified and Won need details on the lead), so
@@ -386,16 +388,7 @@ function BulkActions({ ids, onDone }: { ids: string[]; onDone: () => void }) {
             label: "Delete",
             icon: TrashIcon,
             variant: "destructive" as const,
-            requireConfirm: true,
-            confirmTitle: "Delete leads",
-            confirmDescription: `Delete ${plural(ids.length)}? They will no longer appear in the list.`,
-            onClick: async (picked: string[]) => {
-              const result = await bulkDeleteLeads({ ids: picked });
-              if (!result.success) return void toast.error(result.error);
-              toast.success(`Deleted ${plural(result.data.count)}`);
-              onDone();
-              router.refresh();
-            },
+            onClick: async (picked: string[]) => setDeleteIds(picked),
           },
         ]
       : []),
@@ -421,6 +414,23 @@ function BulkActions({ ids, onDone }: { ids: string[]; onDone: () => void }) {
           }}
         />
       )}
+      <DeleteLeadsDialog
+        open={deleteIds.length > 0}
+        onOpenChange={(open) => !open && setDeleteIds([])}
+        what={plural(deleteIds.length)}
+        onDelete={async (why) => {
+          const result = await bulkDeleteLeads({ ids: deleteIds, ...why });
+          if (!result.success) {
+            toast.error(result.error);
+            return false;
+          }
+          const { count, kept } = result.data;
+          toast.success(`Moved ${plural(count)} to Trash`, kept ? { description: `${plural(kept)} kept: they have a deal or a payment.` } : undefined);
+          onDone();
+          router.refresh();
+          return true;
+        }}
+      />
       <MarkLostDialog
         open={lostIds.length > 0}
         onOpenChange={(open) => !open && setLostIds([])}
