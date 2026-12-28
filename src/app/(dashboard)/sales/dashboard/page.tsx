@@ -1,34 +1,37 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight, CalendarDays } from "lucide-react";
+import { BarChart3, CalendarDays, HandCoins, ListChecks, ShieldCheck } from "lucide-react";
 import { redirect } from "next/navigation";
 import { auth } from "@/../auth";
 import { isVenueScopedRole } from "@/lib/roles";
 import { sessionAllows } from "@/lib/permission-claims";
 import { loadSalesDashboard } from "@/lib/crm/sales-dashboard.server";
-import { daysLeftText } from "@/lib/crm/sales-dashboard";
+import { daysLeftText, overdueHref, paceOf, plural, soldHref } from "@/lib/crm/sales-dashboard";
+import { pace as paceOfPerson } from "@/lib/crm/daily-sales-report";
+import { shortRupees } from "@/components/finance/collections-parts";
 import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
 import { WeeklyClosures } from "@/components/crm/weekly-closures";
-import { TargetHero } from "./_components/target-hero";
-import { MoneyTiles } from "./_components/money-tiles";
-import { TodayStrip } from "./_components/today-strip";
-import { TeamTable } from "./_components/team-table";
+import { MoneyBand } from "./_components/money-band";
+import { TodayPanel } from "./_components/today-panel";
+import { TeamRows } from "./_components/team-rows";
 import { AttentionCard } from "./_components/attention-card";
 import { CloseNext } from "./_components/close-next";
 import { SourcesCard } from "./_components/sources-card";
 import { CollectionsSection } from "./_components/collections-section";
+import { cn } from "@/lib/utils";
 
 // ============================================================
 // Sales dashboard: the screen the owner and the Head of Sales open first
-// thing. Money first (the target, what was sold, what came in, what is
-// late), then who is doing what, what needs a push, what is closest to
-// closing, and where the leads came from.
+// thing. One sentence says where the month stands; the band under it is the
+// month in money; then who is doing what, what needs a push, what is closest
+// to closing, closures by week, collections and where the leads came from.
 //
 // Nothing here is counted afresh. The target is the home page's target
 // board; sold = each lead once, by its first-ever payment (lib/crm/advances);
-// the team table is the 7 PM report's; collections are the Collections
-// panel's; the close list is each person's "Close today" rules, for the whole
-// team. Every figure opens the list it was counted from.
+// the team rows are the 7 PM report's; collections are the Collections
+// panel's; the close list is each person's "Close today" rules, for the
+// whole team. Every figure opens the list it was counted from.
 //
 // Sources, the funnel and loss reasons in full stay on Sales → Reports.
 // ============================================================
@@ -58,65 +61,97 @@ export default async function SalesDashboardPage() {
       <PageHeader
         eyebrow={`Sales · ${monthName}`}
         title="Sales dashboard"
-        description={`Day ${month.day} of ${month.days}. Money first, then who is doing what and what needs a push. Every figure opens its list.`}
+        description={<Verdict data={data} canOpenLeads={canOpenLeads} canOpenCollections={canOpenCollections} viewerId={user.id} />}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm"><Link href="/leads"><ListChecks className="size-3.5" aria-hidden />Leads</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href="/sales/reports"><BarChart3 className="size-3.5" aria-hidden />Reports</Link></Button>
+            {data.leader && <Button asChild variant="outline" size="sm"><Link href="/sales/accountability"><ShieldCheck className="size-3.5" aria-hidden />Accountability</Link></Button>}
+            {canOpenCollections && <Button asChild variant="outline" size="sm"><Link href="/collections"><HandCoins className="size-3.5" aria-hidden />Collections</Link></Button>}
+          </div>
+        }
       >
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card/70 px-3 py-1 text-detail font-semibold text-foreground surface-glass">
+        <span className="inline-flex items-center gap-1.5 text-detail font-medium text-muted-foreground">
           <CalendarDays className="size-3.5 text-emerald-600 dark:text-emerald-300" aria-hidden />
-          {dayLabel} · {daysLeftText(daysLeft)}
+          {dayLabel} · day {month.day} of {month.days} · {daysLeftText(daysLeft)}
         </span>
       </PageHeader>
 
-      {board && <TargetHero board={board} monthName={monthName} from={from} to={to} viewerId={user.id} />}
+      <MoneyBand board={board} month={month} collections={collections} monthName={monthName} from={from} to={to} viewerId={user.id} canOpenLeads={canOpenLeads} />
 
-      <MoneyTiles month={month} collections={collections} monthName={monthName} from={from} to={to} canOpenLeads={canOpenLeads} />
-
-      <TodayStrip today={today} dayLabel={dayLabel} todayKey={todayKey} collectedToday={collections?.collectedToday ?? null} canOpenLeads={canOpenLeads} canOpenPayments={canOpenPayments} />
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-6">
-        <TeamTable month={month} headId={month.head?.id ?? null} from={from} to={to} viewerId={user.id} />
-        <AttentionCard
-          pipeline={data.pipeline}
-          attention={data.attention}
-          wonUnpaid={wonUnpaid}
-          overdueMoney={collections?.summary.overdue ?? null}
-          overduePayments={collections?.summary.overdueSteps ?? null}
-          from={from}
-          to={to}
-          canOpenLeads={canOpenLeads}
-          canOpenCollections={canOpenCollections}
-        />
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6">
+        <TeamRows month={month} headId={month.head?.id ?? null} from={from} to={to} viewerId={user.id} />
+        <div className="flex flex-col gap-5 lg:gap-6">
+          <TodayPanel today={today} dayLabel={dayLabel} todayKey={todayKey} collectedToday={collections?.collectedToday ?? null} canOpenLeads={canOpenLeads} canOpenPayments={canOpenPayments} />
+          <AttentionCard
+            pipeline={data.pipeline}
+            attention={data.attention}
+            wonUnpaid={wonUnpaid}
+            overdueMoney={collections?.summary.overdue ?? null}
+            overduePayments={collections?.summary.overdueSteps ?? null}
+            from={from}
+            to={to}
+            canOpenLeads={canOpenLeads}
+            canOpenCollections={canOpenCollections}
+            className="flex-1"
+          />
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-6">
-        {data.close && <CloseNext close={data.close} dayLabel={dayLabel} />}
-        {data.weekly && data.weekly.rows.length > 0 && <WeeklyClosures data={data.weekly} viewerId={user.id} />}
-      </div>
+      {(data.close || (data.weekly && data.weekly.rows.length > 0)) && (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start lg:gap-6">
+          {data.close && <CloseNext close={data.close} dayLabel={dayLabel} />}
+          {data.weekly && data.weekly.rows.length > 0 && <WeeklyClosures data={data.weekly} viewerId={user.id} />}
+        </div>
+      )}
 
       {collections && <CollectionsSection data={collections} canOpenPage={canOpenCollections} />}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-6">
-        <SourcesCard sources={data.sources} total={month.leadsMonth.length} from={from} to={to} canOpenLeads={canOpenLeads} />
-        <nav aria-label="More on sales" className="flex flex-col justify-center gap-2 rounded-[22px] border border-dashed border-border px-5 py-5 text-body">
-          <p className="text-meta font-semibold uppercase tracking-[0.06em] text-muted-foreground">More</p>
-          <More href="/sales/reports" label="Reports" note="The funnel, sources over time, loss reasons, employee comparisons" />
-          <More href="/sales/teams" label="Teams" note="Wedding, Corporate and Social CRMs" />
-          {data.leader && <More href="/sales/accountability" label="Accountability" note="Missed follow-ups, deleted leads, Won without payment" />}
-          {canOpenCollections && <More href="/collections" label="Collections" note="Everything owed, by booking, person and venue" />}
-          <More href="/leads" label="Leads" note="The work queue" />
-        </nav>
-      </div>
+      <SourcesCard sources={data.sources} total={month.leadsMonth.length} from={from} to={to} canOpenLeads={canOpenLeads} />
     </div>
   );
 }
 
-function More({ href, label, note }: { href: string; label: string; note: string }) {
+/**
+ * One sentence on where the month stands, each phrase a link: the target's
+ * pace, how many people are below it, money overdue, and the follow-ups
+ * waiting. Reads from the same blocks the cards below draw.
+ */
+function Verdict({ data, canOpenLeads, canOpenCollections, viewerId }: { data: Awaited<ReturnType<typeof loadSalesDashboard>>; canOpenLeads: boolean; canOpenCollections: boolean; viewerId: string }) {
+  const { board, month, collections, attention, pipeline, monthStartKey: from, monthEndKey: to } = data;
+  const parts: { text: string; href: string | null; bad: boolean }[] = [];
+  if (board) {
+    const p = board.plan;
+    const pace = paceOf(p);
+    const unit = (n: number) => (p.unit === "value" ? shortRupees(n) : `${Math.ceil(n)} bookings`);
+    const href = canOpenLeads ? soldHref(from, to, board.team ? null : viewerId) : null;
+    if (pace === "done") parts.push({ text: "Target reached", href, bad: false });
+    else if (pace === "behind") parts.push({ text: `${unit(p.behind)} behind pace with ${plural(p.daysLeft, "day")} left`, href, bad: true });
+    else parts.push({ text: `On track for the target with ${plural(p.daysLeft, "day")} left`, href, bad: false });
+  }
+  const expected = month.whole?.expectedPct ?? null;
+  const below = month.people.filter((x) => paceOfPerson(x, expected) === "behind").length;
+  if (month.people.length > 1) parts.push({ text: below === 0 ? "nobody below pace" : `${below} of ${month.people.length} people below pace`, href: "#team", bad: below > 0 });
+  if (collections && canOpenCollections) {
+    const o = collections.summary.overdue;
+    parts.push({ text: o > 0 ? `${shortRupees(o)} overdue` : "no money overdue", href: "/collections#overdue", bad: o > 0 });
+  }
+  if (attention) parts.push({ text: attention.waiting > 0 ? `${plural(attention.waiting, "missed follow-up")} waiting` : "no missed follow-ups waiting", href: "/sales/accountability#missed", bad: attention.waiting > 0 });
+  else if (pipeline && canOpenLeads) parts.push({ text: pipeline.overdue > 0 ? `${plural(pipeline.overdue, "follow-up")} overdue` : "no follow-ups overdue", href: overdueHref(), bad: pipeline.overdue > 0 });
+  if (parts.length === 0) return <>Money first, then who is doing what and what needs a push. Every figure opens its list.</>;
   return (
-    <Link href={href} className="group flex items-center gap-3 rounded-xl px-2 py-1.5 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-primary/60">
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-foreground">{label}</span>
-        <span className="block truncate text-meta text-muted-foreground">{note}</span>
-      </span>
-      <ArrowUpRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden />
-    </Link>
+    <>
+      {parts.map((p, i) => {
+        const cls = cn("font-semibold", p.bad ? "text-rose-600 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300");
+        const text = i === 0 ? p.text.charAt(0).toUpperCase() + p.text.slice(1) : p.text;
+        return (
+          <span key={p.text}>
+            {i > 0 && (i === parts.length - 1 ? " and " : ", ")}
+            {p.href ? <Link href={p.href} className={cn(cls, "hover:underline")}>{text}</Link> : <span className={cls}>{text}</span>}
+          </span>
+        );
+      })}
+      .
+    </>
   );
 }

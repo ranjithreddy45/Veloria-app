@@ -85,7 +85,7 @@ export async function loadSalesDashboard(viewer: Viewer, now: Date = new Date())
     quiet("collections", loadCollections(viewer, now)),
     quiet("pipeline", pipelineCounts(now)),
     quiet("sources", sourcesOfMonth(month)).then((s) => s ?? []),
-    quiet("close list", loadTeamClose(now)),
+    quiet("close list", loadTeamClose(now, 6)),
     leader ? quiet("accountability", accountabilityForReport(now)).then((a) => a ?? null) : Promise.resolve(null),
   ]);
   const monthName = new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "Asia/Kolkata" }).format(now);

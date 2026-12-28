@@ -32,6 +32,7 @@ export function AttentionCard({
   to,
   canOpenLeads,
   canOpenCollections,
+  className,
 }: {
   pipeline: PipelineCounts | null;
   attention: { waiting: number; acted: number; late: number; deleted: number } | null;
@@ -42,6 +43,7 @@ export function AttentionCard({
   to: string;
   canOpenLeads: boolean;
   canOpenCollections: boolean;
+  className?: string;
 }) {
   const rows: Row[] = [];
   if (attention) {
@@ -63,7 +65,7 @@ export function AttentionCard({
   const bad = rows.filter((r) => r.n > 0);
 
   return (
-    <Panel icon={AlertTriangle} hue="rose" title="Needs a push" note={bad.length === 0 ? "All clear" : `${bad.length} of ${rows.length}`} id="attention">
+    <Panel icon={AlertTriangle} hue="rose" title="Needs a push" note={bad.length === 0 ? "All clear" : `${bad.length} of ${rows.length}`} id="attention" className={className}>
       {rows.length === 0 ? (
         <p className="text-body text-muted-foreground">Nothing to show for your role.</p>
       ) : (
