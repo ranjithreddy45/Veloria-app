@@ -28,6 +28,8 @@
 // serverless cron freeze can't drop the alert/ledger writes.
 // ============================================================
 
+import { loadSalesHead } from "@/lib/crm/sales-targets.server";
+import { salesAccountabilityOn } from "@/lib/sales-ops/access.server";
 import { Prisma } from "@prisma/client";
 import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 import type { SlaEscalationTier } from "@prisma/client";
@@ -189,6 +191,12 @@ export async function runSlaWarRoomEscalation(): Promise<SlaWarRoomEscalationRes
     adminIds = admins.map((a) => a.id);
     managerIds = managers.map((m) => m.id);
     if (managerIds.length === 0) managerIds = adminIds; // fallback
+    // Sales accountability: the Head of Sales is told once, as the manager.
+    const head = (await salesAccountabilityOn()) ? await loadSalesHead() : null;
+    if (head) {
+      managerIds = [head.id];
+      adminIds = adminIds.filter((id) => id !== head.id);
+    }
   } catch (e) {
     console.error("[runSlaWarRoomEscalation] recipient resolve error:", e);
   }

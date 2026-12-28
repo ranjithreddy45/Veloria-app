@@ -81,10 +81,34 @@ describe("missed callers and Delete", { timeout: 30_000 }, () => {
     const spoken = await leadFor(p.id);
     const res = await bulkDeleteLeads({ ids: [m.lead.id, lost.lead.id, spoken.id] });
     expect(res).toMatchObject({ success: true, data: { count: 1 } });
-    expect(res.success && res.data.keptReason).toContain("2 leads were kept");
+    expect(res.success && res.data.missedKept).toContain("2 leads were kept");
     expect(await Promise.all([m.lead.id, lost.lead.id, spoken.id].map(inTrash))).toEqual([false, false, true]);
     // The audit trail names only what was really deleted.
     expect(await prisma.activityLog.findMany({ where: { action: "BULK_DELETE", entityId: { in: [m.lead.id, lost.lead.id, spoken.id] } }, select: { entityId: true } })).toEqual([{ entityId: spoken.id }]);
+  });
+
+  it("holds with Sales accountability on, next to its own reason and deal rules", async () => {
+    const key = "sales_accountability";
+    const set = (enabled: boolean) => prisma.hrOpsFlag.upsert({ where: { key }, create: { key, enabled }, update: { enabled } });
+    const why = { reason: "TEST" };
+    await set(true);
+    try {
+      const m = await missed();
+      const plain = await leadFor((await person()).id);
+      const sold = await leadFor((await person()).id, { status: "WON" });
+      const stage = await prisma.pipelineStage.findFirstOrThrow();
+      await prisma.deal.create({ data: { title: `Guard ${U}`, leadId: sold.id, assignedToId: who.id, value: 1000, stageId: stage.id } });
+      expect(await deleteLead(m.lead.id, why)).toEqual({ success: false, error: MISSED_CALLER_KEPT });
+      expect(await bulkDeleteLeads({ ids: [m.lead.id, plain.id] })).toMatchObject({ success: false }); // still needs a reason
+      const res = await bulkDeleteLeads({ ids: [m.lead.id, plain.id, sold.id], ...why });
+      expect(res).toMatchObject({ success: true, data: { count: 1, kept: 1, missedKept: expect.stringContaining("1 lead was kept") } });
+      expect(await Promise.all([m.lead.id, plain.id, sold.id].map(inTrash))).toEqual([false, true, false]);
+      expect(await bulkDeleteLeads({ ids: [m.lead.id], ...why })).toMatchObject({ success: true, data: { count: 0 } });
+      expect(await prisma.leadDeletion.count({ where: { leadId: m.lead.id } })).toBe(0);
+    } finally {
+      await set(false);
+      await prisma.deal.deleteMany({ where: { title: `Guard ${U}` } });
+    }
   });
 
   it("a call back BEFORE the newest missed call does not count", async () => {

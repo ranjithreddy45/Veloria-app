@@ -1,5 +1,6 @@
 "use server";
 
+import { fillLeadValue } from "@/lib/sales-ops/status-gate.server";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
@@ -95,6 +96,7 @@ async function syncLeadFromQuotation(
     if (deal && value > 0) {
       await updateDeal(deal.id, { value });
     }
+    await fillLeadValue(leadId);
     // Advance the lead to PROPOSAL_SENT (no-op if already there or further).
     const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { status: true } });
     const FUNNEL_ORDER = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON"];

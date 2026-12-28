@@ -1,5 +1,6 @@
 "use server";
 
+import { fillLeadValue } from "@/lib/sales-ops/status-gate.server";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
@@ -32,6 +33,7 @@ async function syncLeadFromQuotation(
     const value = Number(grandTotal ?? 0);
     const deal = await prisma.deal.findUnique({ where: { leadId }, select: { id: true } });
     if (deal && value > 0) await updateDeal(deal.id, { value });
+    await fillLeadValue(leadId);
     const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { status: true } });
     const FUNNEL_ORDER = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON"];
     const cur = lead ? FUNNEL_ORDER.indexOf(lead.status) : -1;

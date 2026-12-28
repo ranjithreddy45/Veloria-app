@@ -7,6 +7,8 @@ import { waParam } from "@/lib/crm/lead-assigned-notify";
 import { effectiveDue, formatFollowUp } from "@/lib/crm/follow-up-time";
 import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
 import { INTERNAL_ROLES } from "@/lib/roles";
+import { loadSalesHead } from "@/lib/crm/sales-targets.server";
+import { salesAccountabilityOn } from "@/lib/sales-ops/access.server";
 
 // ============================================================
 // Missed follow-up alert.
@@ -363,8 +365,10 @@ function outcome(r: PromiseSettledResult<unknown>): string {
 }
 
 async function alertHeads(leads: MissedLead[], emailOn: boolean, template?: string): Promise<number> {
+  // Sales accountability: to the Head of Sales, not to everyone with the role.
+  const head = (await salesAccountabilityOn()) ? await loadSalesHead() : null;
   const heads = await prisma.user.findMany({
-    where: { isActive: true, role: "SALES_HEAD" },
+    where: head ? { id: head.id } : { isActive: true, role: "SALES_HEAD" },
     select: { id: true, email: true, name: true, phone: true },
   });
   let n = 0;

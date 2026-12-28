@@ -348,6 +348,8 @@ export const APP_ROUTES: readonly string[] = [
   "/resources/[resourceId]/edit",
   "/resources/new",
   "/reviews",
+  "/sales/accountability",
+  "/sales/accountability/deleted",
   "/sales/dashboard",
   "/sales/reports",
   "/sales/teams",

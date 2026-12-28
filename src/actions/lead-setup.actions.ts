@@ -9,6 +9,7 @@ import { loadLeadRules } from "@/lib/crm/lead-rules.server";
 import { targetsInForce, typedAmount } from "@/lib/crm/sales-targets.server";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { isManagement, mayChangeTargets, ONLY_SALES_LEADERS, salesAccountabilityOn } from "@/lib/sales-ops/access.server";
 
 // ============================================================
 // Leads page → Rules and targets. For whoever may assign leads (Sales Heads,
@@ -24,7 +25,14 @@ const MAX_VALUE = 10_000_000_000; // ₹1,000 crore a month: anything above is a
 
 async function manager() {
   const session = await auth();
-  return session?.user?.id && hasPermission(session.user.role, "leads:assign") ? session.user.id : null;
+  if (!session?.user?.id || !hasPermission(session.user.role, "leads:assign")) return null;
+  // Salespeople also hold the Sales Head role: nobody sets their own target.
+  return (await mayChangeTargets(session.user)) ? session.user.id : null;
+}
+
+/** May the viewer open Rules and targets? */
+export async function canChangeLeadSetup(): Promise<boolean> {
+  return (await manager()) !== null;
 }
 
 export interface LeadSetup {
@@ -38,7 +46,7 @@ export interface LeadSetup {
 }
 
 export async function getLeadSetup(): Promise<Result<LeadSetup>> {
-  if (!(await manager())) return { success: false, error: "Only a Sales Head or Admin can change these." };
+  if (!(await manager())) return { success: false, error: ONLY_SALES_LEADERS };
   try {
     const now = new Date();
     const { year, month } = istMonthOf(now);
@@ -86,7 +94,7 @@ export async function getLeadSetup(): Promise<Result<LeadSetup>> {
 
 export async function saveLeadRules(input: LeadRuleSet): Promise<Result<null>> {
   const userId = await manager();
-  if (!userId) return { success: false, error: "Only a Sales Head or Admin can change these." };
+  if (!userId) return { success: false, error: ONLY_SALES_LEADERS };
   const rules: LeadRuleSet = {
     staleNewHours: Number(input?.staleNewHours),
     staleOpenDays: Number(input?.staleOpenDays),
@@ -122,7 +130,9 @@ export async function saveLeadRules(input: LeadRuleSet): Promise<Result<null>> {
 /** Head of Sales: whose name the team's target carries. Null = nobody. */
 export async function saveSalesHead(userId: string | null): Promise<Result<null>> {
   const actorId = await manager();
-  if (!actorId) return { success: false, error: "Only a Sales Head or Admin can change these." };
+  if (!actorId) return { success: false, error: ONLY_SALES_LEADERS };
+  // Who answers for the team's target is management's decision.
+  if ((await salesAccountabilityOn()) && !isManagement((await auth())?.user)) return { success: false, error: "Only management can change the Head of Sales." };
   try {
     if (userId !== null && !(await prisma.user.count({ where: { id: String(userId), isActive: true, role: { in: HEAD_ROLES as never } } }))) {
       return { success: false, error: "The Head of Sales must be an active Sales Head or Admin." };
@@ -141,7 +151,7 @@ export async function saveSalesHead(userId: string | null): Promise<Result<null>
 /** Targets from this month on. Earlier months keep the targets they had. */
 export async function saveSalesTargets(input: { userId: string; bookings: number; value: number; achieved: number | null }[]): Promise<Result<null>> {
   const actorId = await manager();
-  if (!actorId) return { success: false, error: "Only a Sales Head or Admin can change these." };
+  if (!actorId) return { success: false, error: ONLY_SALES_LEADERS };
   const rows = (Array.isArray(input) ? input : []).slice(0, 200).map((r) => ({
     userId: String(r.userId),
     bookings: Number(r.bookings),

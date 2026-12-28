@@ -122,6 +122,13 @@ export const sidebarNavigation: NavItem[] = [
         permissions: ["leads:read"],
       },
       {
+        // Head of Sales and management only, while sales_accountability is on.
+        title: "Accountability",
+        href: "/sales/accountability",
+        icon: "ClipboardList",
+        permissions: ["leads:read"],
+      },
+      {
         title: "My Calendar",
         href: "/calendar",
         icon: "Calendar",
@@ -1228,6 +1235,8 @@ export interface HrOpsMenu {
   hideFixList?: boolean;
   /** Drop "WhatsApp Chats" while the chat watch is not on (chatWatchVisible in src/lib/front-desk/mode.ts). */
   hideWhatsAppChats?: boolean;
+  /** Is the viewer the Head of Sales or management, with `sales_accountability` on? Otherwise its page is dropped. */
+  salesAccountability?: boolean;
   /** The `finance_ops` switch. false drops its pages from the menu; absent leaves the menu alone. */
   financeOps?: boolean;
 }
@@ -1243,6 +1252,9 @@ export const FINANCE_OPS_HREFS = new Set([
   "/finance/accountability",
   "/collections/events",
 ]);
+
+/** Shown only when `HrOpsMenu.salesAccountability` is true. */
+export const SALES_ACCOUNTABILITY_HREF = "/sales/accountability";
 
 /** The fix list's sidebar entry (hidden by `HrOpsMenu.hideFixList`). */
 export const FIX_LIST_HREF = "/fix-list";
@@ -1284,6 +1296,13 @@ export function applyHrOpsMenu(items: NavItem[], m: HrOpsMenu | null | undefined
     base = base.map((item) =>
       item.children?.some((c) => c.href === WHATSAPP_CHATS_HREF)
         ? { ...item, children: item.children.filter((c) => c.href !== WHATSAPP_CHATS_HREF) }
+        : item
+    );
+  }
+  if (m?.salesAccountability === false) {
+    base = base.map((item) =>
+      item.children?.some((c) => c.href === SALES_ACCOUNTABILITY_HREF)
+        ? { ...item, children: item.children.filter((c) => c.href !== SALES_ACCOUNTABILITY_HREF) }
         : item
     );
   }

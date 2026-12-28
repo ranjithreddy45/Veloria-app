@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { hiddenToKeep } from "@/lib/crm/hidden-leads";
 import { hasPermission } from "@/lib/permissions";
 import { isValidCronSecret } from "@/lib/cron-auth";
+import { salesAccountabilityOn } from "@/lib/sales-ops/access.server";
+import { heldForReview } from "@/lib/sales-ops/deletions.server";
 
 /**
  * Authorize a caller for the destructive trash-purge operation. As a top-level
@@ -48,6 +50,8 @@ export interface TrashItem {
   daysLeft: number;
   /** Hidden on purpose: stays here, never purged. */
   kept?: boolean;
+  /** Kept until the Head of Sales has reviewed the deletion. */
+  held?: boolean;
 }
 
 const RETENTION_DAYS = 30;
@@ -97,6 +101,7 @@ export async function getTrash(): Promise<{
     ]);
 
     const keep = await hiddenToKeep(leads.map((l) => l.id));
+    const held = (await salesAccountabilityOn()) ? await heldForReview(leads, new Date()) : new Set<string>();
     const now = Date.now();
     const ms = 1000 * 60 * 60 * 24;
 
@@ -108,6 +113,7 @@ export async function getTrash(): Promise<{
           id: l.id,
           type: "lead",
           kept: keep.has(l.id),
+          held: held.has(l.id),
           title: l.title,
           subtitle: `${l.contact.firstName} ${l.contact.lastName}`.trim(),
           deletedAt: deletedAt.toISOString(),
@@ -199,6 +205,8 @@ export async function purgeOldTrash(): Promise<{
   const newlyKept: string[] = [];
   // Read before anything is deleted: if this fails, nothing is purged.
   const keep = await hiddenToKeep(oldLeads.map((l) => l.id));
+  // Sales accountability: nothing is erased until 30 days after its deletion was agreed.
+  if (await salesAccountabilityOn()) for (const id of await heldForReview(oldLeads, new Date())) keep.add(id);
   for (const lead of oldLeads) {
     if (keep.has(lead.id)) {
       skipped++;

@@ -1,5 +1,7 @@
 "use server";
 
+import { salesAccountabilityOn } from "@/lib/sales-ops/access.server";
+import { recordDeletion } from "@/lib/sales-ops/deletions.server";
 import { normalizeLeadSlot } from "@/schemas/lead.schema";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
@@ -160,6 +162,8 @@ export async function importSalesLeads(
     };
 
     const ownersGiven: LeadChange[] = [];
+    const replacedAt = new Date();
+    const recordWhy = opts.replaceExisting && (await salesAccountabilityOn());
     await prisma.$transaction(
       async (tx) => {
         if (opts.replaceExisting) {
@@ -173,9 +177,10 @@ export async function importSalesLeads(
               deal: { is: null },
               status: { notIn: ["WON", "LOST"] },
             },
-            data: { deletedAt: new Date() },
+            data: { deletedAt: replacedAt },
           });
           summary.replaced = del.count;
+          if (recordWhy) await recordDeletion(tx, replacedAt, { reason: "OTHER", note: "Replaced by an imported file" }, { id: session.user.id as string, name: session.user.name });
         }
 
         for (let i = 0; i < rows.length; i++) {

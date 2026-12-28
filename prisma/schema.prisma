@@ -12645,3 +12645,81 @@ model WhatsAppChatState {
   @@index([lastCustomerAt])
   @@index([waitKind, waitingSince])
 }
+
+// ============================================================
+// Sales accountability (behind the `sales_accountability` switch).
+// Plain ids, no relations: leads can be deleted, the record of who did what stays.
+// ============================================================
+
+/// One missed follow-up the Head of Sales has to act on. One per lead per follow-up time.
+model SalesLeaderItem {
+  id          String    @id @default(cuid())
+  leadId      String
+  /// The follow-up time that was missed, as stored on the lead then.
+  followUpAt  DateTime
+  /// When it fell due (a date with no time falls due at 6 PM).
+  dueAt       DateTime
+  /// Who held the lead when it was raised.
+  ownerId     String?
+  raisedAt    DateTime  @default(now())
+  /// Last time the Head of Sales or management did something about it.
+  lastActedAt DateTime?
+  clearedAt   DateTime?
+  /// CONTACTED | MOVED | CLOSED | DELETED
+  clearedHow  String?
+
+  actions SalesLeaderAction[]
+
+  @@unique([leadId, followUpAt])
+  @@index([clearedAt, raisedAt])
+}
+
+/// What was done about it. Rows are only ever added.
+model SalesLeaderAction {
+  id        String          @id @default(cuid())
+  itemId    String
+  item      SalesLeaderItem @relation(fields: [itemId], references: [id])
+  /// SPOKE | CALLED_CUSTOMER | OTHER
+  kind      String
+  note      String?         @db.Text
+  byId      String
+  byName    String?
+  createdAt DateTime        @default(now())
+
+  @@index([itemId])
+  @@index([createdAt])
+}
+
+/// Why a lead was deleted, and whether that was agreed. One row per deletion.
+model LeadDeletion {
+  id            String    @id @default(cuid())
+  leadId        String
+  /// A value from DELETE_REASONS, or null when it was deleted before reasons were asked for.
+  reason        String?
+  note          String?   @db.Text
+  deletedById   String?
+  deletedByName String?
+  deletedAt     DateTime
+  /// AGREED | RESTORED; null = waiting for review
+  decision      String?
+  decidedById   String?
+  decidedByName String?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([leadId, deletedAt])
+  @@index([decision, decidedAt])
+}
+
+/// Why a Won lead has no payment yet. One current answer per lead.
+model LeadWonUnpaid {
+  leadId     String    @id
+  /// A value from UNPAID_REASONS
+  reason     String
+  note       String?   @db.Text
+  expectedAt DateTime?
+  byId       String?
+  byName     String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
