@@ -15,6 +15,7 @@ import {
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
+import { PunchPhoto } from "../../_components/punch-details";
 import { reviewPunch, type FlaggedPunch, type AttendanceDecisionRow } from "@/actions/hr-attendance.actions";
 
 /** Format the punch date treating the ISO string as a UTC calendar day (records
@@ -69,11 +70,10 @@ function Photo({ src, label }: { src: string | null; label: string }) {
     );
   }
   return (
-    <a href={src} target="_blank" rel="noopener noreferrer" className="block" title={`Open ${label.toLowerCase()}`}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={label} className="size-20 rounded-lg border object-cover" />
+    <div>
+      <PunchPhoto src={src} label={label} />
       <span className="mt-1 block text-center text-meta text-muted-foreground">{label}</span>
-    </a>
+    </div>
   );
 }
 

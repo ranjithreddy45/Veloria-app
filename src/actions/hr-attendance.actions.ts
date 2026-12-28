@@ -811,6 +811,77 @@ export async function getAttendanceDecisionLog(days = 7): Promise<{ rows: Attend
 }
 
 // ============================================================
+// One day's punches: photo, time, place
+// ============================================================
+export interface PunchSide {
+  at: string;
+  photo: string | null;
+  siteName: string | null;
+  verified: boolean | null;
+  lat: number | null;
+  lng: number | null;
+  accuracyM: number | null;
+}
+export interface PunchDetailsData {
+  checkIn: PunchSide | null;
+  checkOut: PunchSide | null;
+  awayReason: string | null;
+  awayStatus: string | null;
+}
+
+/** What was captured on one day. My own day by default; someone else's needs hr:read. */
+export async function getPunchDetails(input: { day: string; employeeId?: string }): Promise<Result<PunchDetailsData | null>> {
+  const u = await requireUser();
+  if (!u?.id) return { success: false, error: "Not signed in." };
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(input?.day ?? "") ? new Date(`${input.day}T00:00:00.000Z`) : null;
+  if (!date || isNaN(date.getTime())) return { success: false, error: "Pick a valid day." };
+
+  let employeeId: string;
+  if (input.employeeId !== undefined) {
+    const mine = can(u.role, "hr:read") ? null : await myEmployee(u.id);
+    if (!can(u.role, "hr:read") && mine?.id !== input.employeeId) return { success: false, error: "You can only see your own attendance." };
+    employeeId = String(input.employeeId);
+  } else {
+    const emp = await myEmployee(u.id);
+    if (!emp) return { success: false, error: "Your account isn't linked to an employee record yet." };
+    employeeId = emp.id;
+  }
+
+  const r = await prisma.attendanceRecord.findUnique({
+    where: { employeeId_date: { employeeId, date } },
+    select: {
+      checkInAt: true, selfieUrl: true, siteId: true, locationVerified: true, checkInLat: true, checkInLng: true, checkInAccuracyM: true,
+      checkOutAt: true, checkOutSelfieUrl: true, checkOutSiteId: true, checkOutVerified: true, checkOutLat: true, checkOutLng: true, checkOutAccuracyM: true,
+      awayReason: true, awayStatus: true,
+    },
+  });
+  if (!r) return { success: true, data: null };
+  const siteIds = [r.siteId, r.checkOutSiteId].filter((x): x is string => !!x);
+  const sites = siteIds.length ? await prisma.attendanceSite.findMany({ where: { id: { in: siteIds } }, select: { id: true, name: true } }) : [];
+  const siteName = (id: string | null) => sites.find((s) => s.id === id)?.name ?? null;
+  return {
+    success: true,
+    data: {
+      checkIn: r.checkInAt ? {
+        at: r.checkInAt.toISOString(), photo: r.selfieUrl, siteName: siteName(r.siteId), verified: r.locationVerified,
+        lat: r.checkInLat, lng: r.checkInLng, accuracyM: r.checkInAccuracyM,
+      } : null,
+      checkOut: r.checkOutAt ? {
+        at: r.checkOutAt.toISOString(), photo: r.checkOutSelfieUrl, siteName: siteName(r.checkOutSiteId), verified: r.checkOutVerified,
+        lat: r.checkOutLat, lng: r.checkOutLng, accuracyM: r.checkOutAccuracyM,
+      } : null,
+      awayReason: r.awayReason, awayStatus: r.awayStatus,
+    },
+  };
+}
+
+/** Photos and anti-cheating marks: never sent with a list of days. */
+const PUNCH_PRIVATE_FIELDS = {
+  selfieUrl: true, checkOutSelfieUrl: true, checkInPhotoHash: true, checkOutPhotoHash: true,
+  checkInDeviceId: true, checkOutDeviceId: true,
+} as const;
+
+// ============================================================
 // My attendance (today + month)
 // ============================================================
 export async function getMyAttendance(year?: number, month?: number) {
@@ -826,9 +897,12 @@ export async function getMyAttendance(year?: number, month?: number) {
   const to = new Date(Date.UTC(y, m + 1, 0));
   const today = todayUtcMidnight();
 
+  // The photos (up to ~170 KB each) stay out of this list; getPunchDetails
+  // fetches them for one day.
+  const omit = PUNCH_PRIVATE_FIELDS;
   const [todayRec, monthRecs, siteRows, regularizations] = await Promise.all([
-    prisma.attendanceRecord.findUnique({ where: { employeeId_date: { employeeId: emp.id, date: today } } }),
-    prisma.attendanceRecord.findMany({ where: { employeeId: emp.id, date: { gte: from, lte: to } }, orderBy: { date: "desc" } }),
+    prisma.attendanceRecord.findUnique({ where: { employeeId_date: { employeeId: emp.id, date: today } }, omit }),
+    prisma.attendanceRecord.findMany({ where: { employeeId: emp.id, date: { gte: from, lte: to } }, omit, orderBy: { date: "desc" } }),
     prisma.attendanceSite.findMany({ select: { id: true, name: true, isActive: true, lat: true, lng: true } }),
     // My recent regularization requests (90 days) so I can see and cancel them.
     prisma.regularization.findMany({

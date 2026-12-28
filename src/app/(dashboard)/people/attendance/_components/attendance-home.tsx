@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { MapPin, LogIn, LogOut, Loader2, Clock, UserCog, CalendarClock } from "lucide-react";
+import { Camera, MapPin, LogIn, LogOut, Loader2, Clock, UserCog, CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,7 @@ import { formatDate } from "@/lib/utils";
 import { ATTENDANCE_STATUS_LABELS, ATTENDANCE_STATUS_HUE } from "@/lib/hr/constants";
 import { checkIn, checkOut, markAttendanceManually, startPunch } from "@/actions/hr-attendance.actions";
 import { PunchCameraDialog, type PunchSession } from "./punch-camera-dialog";
+import { PunchDetails, PunchDetailsDialog, type PunchDay } from "./punch-details";
 import { RegularizeDialog, MyRegularizations, type MyRegnRow } from "./regularize-dialog";
 
 interface Rec {
@@ -37,6 +38,10 @@ function fmtTime(iso: string | null) {
   if (!iso) return "—";
   return new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
 }
+/** The record's calendar day (stored at UTC midnight) as YYYY-MM-DD. */
+function dayOf(date: string | Date): string {
+  return new Date(date).toISOString().slice(0, 10);
+}
 function fmtDur(min: number) {
   if (!min) return "—";
   const h = Math.floor(min / 60), m = min % 60;
@@ -50,6 +55,7 @@ export function AttendanceHome({
   canMarkManually?: boolean; employees?: EmployeeOption[];
   regularizations?: MyRegnRow[];
 }) {
+  const [viewing, setViewing] = React.useState<PunchDay | null>(null);
   return (
     <div className="space-y-5">
       <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
@@ -97,7 +103,18 @@ export function AttendanceHome({
             <TableBody className="[&_td]:py-3.5">
               {records.map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell className="numeric text-detail whitespace-nowrap">{formatDate(r.date)}</TableCell>
+                  <TableCell className="numeric text-detail whitespace-nowrap">
+                    {r.checkInAt ? (
+                      <button
+                        type="button"
+                        onClick={() => setViewing({ day: dayOf(r.date) })}
+                        title="See the photo and place"
+                        className="inline-flex flex-col items-start gap-1 font-medium text-primary hover:underline sm:flex-row sm:items-center sm:gap-1.5"
+                      >
+                        {formatDate(r.date)} <Camera className="size-3.5" />
+                      </button>
+                    ) : formatDate(r.date)}
+                  </TableCell>
                   <TableCell className="numeric text-detail">{fmtTime(r.checkInAt)}</TableCell>
                   <TableCell className="numeric text-detail">{fmtTime(r.checkOutAt)}</TableCell>
                   <TableCell className="numeric text-right text-detail font-medium">{fmtDur(r.workedMinutes)}</TableCell>
@@ -115,6 +132,7 @@ export function AttendanceHome({
       </div>
 
       <MyRegularizations rows={regularizations} />
+      <PunchDetailsDialog target={viewing} onClose={() => setViewing(null)} />
     </div>
   );
 }
@@ -334,6 +352,12 @@ function CheckInCard({ today }: { today: Rec | null }) {
         </p>
       )}
       {msg && <p className="mt-1.5 text-detail text-muted-foreground">{msg}</p>}
+      {/* What was captured, so a punch never ends in an empty screen. */}
+      {today?.checkInAt && (
+        <div className="mt-4 border-t pt-4">
+          <PunchDetails day={dayOf(today.date)} version={`${new Date(today.checkInAt).getTime()}:${today.checkOutAt ? new Date(today.checkOutAt).getTime() : ""}`} />
+        </div>
+      )}
     </div>
   );
 }

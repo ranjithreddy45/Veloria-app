@@ -17,7 +17,7 @@ process.env.AUTH_SECRET ||= "test-only-secret";
 
 import { prisma } from "@/lib/prisma";
 import {
-  checkIn, checkOut, startPunch, reviewPunch, getFlaggedPunches,
+  checkIn, checkOut, startPunch, reviewPunch, getFlaggedPunches, getPunchDetails, getMyAttendance,
   requestRegularization, decideRegularization, getRegularizationQueue, markAttendanceManually,
 } from "./hr-attendance.actions";
 
@@ -120,6 +120,29 @@ run("photo + location punch", () => {
     const sb = await token(staffB);
     const again = await checkIn({ ...SITE, accuracyM: 15, selfieUrl: pic, token: sb.token!, deviceId: `dev-b-${U}` });
     expect(again).toMatchObject({ success: false, code: "PHOTO_REUSED" });
+  });
+
+  it("after the punch: the person and HR see the photo, time and place; a colleague doesn't", async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    as(staffA);
+    const mine = await getPunchDetails({ day });
+    expect(mine).toMatchObject({ success: true, data: { checkIn: { verified: true, siteName: `Guard HQ ${U}`, lat: SITE.lat }, checkOut: null } });
+    if (!mine.success) return;
+    expect(mine.data?.checkIn?.photo).toMatch(/^data:image\/jpeg/);
+    // The list of days carries no photos, hashes or device ids.
+    const list = await getMyAttendance();
+    if (!list || !list.linked) throw new Error("not linked");
+    expect(list.today?.checkInAt).toBeTruthy();
+    for (const k of ["selfieUrl", "checkOutSelfieUrl", "checkInPhotoHash", "checkInDeviceId"]) {
+      expect(list.today).not.toHaveProperty(k);
+      expect(list.records[0]).not.toHaveProperty(k);
+    }
+    as(hr1);
+    expect(await getPunchDetails({ day, employeeId: staffA.employeeId! })).toMatchObject({ success: true, data: { checkIn: { verified: true } } });
+    as(staffD);
+    expect(await getPunchDetails({ day, employeeId: staffA.employeeId! })).toMatchObject({ success: false });
+    expect(await getPunchDetails({ day })).toEqual({ success: true, data: null });
+    expect(await getPunchDetails({ day: "today" })).toMatchObject({ success: false });
   });
 
   it("one phone punching for a second person is flagged", async () => {

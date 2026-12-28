@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Users, CheckCircle2, CircleSlash, Home, Plane, AlertTriangle, Loader2, Search,
-  Download, Printer, Pencil, MapPin, ShieldOff,
+  Camera, Download, Printer, Pencil, MapPin, ShieldOff,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import {
   type DailyMuster, type MonthlyRegister, type MusterStatus,
 } from "@/actions/hr-attendance-register.actions";
 import { markAttendanceManually } from "@/actions/hr-attendance.actions";
+import { PunchDetailsDialog, type PunchDay } from "../../_components/punch-details";
 import { MAX_MUSTER_RANGE_DAYS, musterRangeDays } from "@/lib/hr/muster-range";
 
 const MONTHS = [
@@ -185,6 +186,7 @@ export function MusterView({
 // Daily muster
 // ============================================================
 function DayView({ initialDate, initial, canAdmin }: { initialDate: string; initial: DailyMuster | null; canAdmin: boolean }) {
+  const [viewing, setViewing] = React.useState<PunchDay | null>(null);
   // From → To range. Both start on the same day, which is the single-day
   // register exactly as it was before ranges existed.
   const [from, setFrom] = React.useState(initialDate);
@@ -357,6 +359,14 @@ function DayView({ initialDate, initial, canAdmin }: { initialDate: string; init
                     <TableCell>
                       <div className="font-medium">{r.name}</div>
                       <div className="font-mono text-meta text-muted-foreground">{r.empCode}</div>
+                      {r.checkInAt && (
+                        <Button
+                          type="button" variant="outline" size="sm" className="mt-1.5 h-7 gap-1.5 text-detail"
+                          onClick={() => setViewing({ day: r.date, employeeId: r.employeeId, name: r.name })}
+                        >
+                          <Camera className="size-3.5" /> Photo &amp; details
+                        </Button>
+                      )}
                     </TableCell>
                     <TableCell className="text-detail text-muted-foreground">{r.department ?? "—"}</TableCell>
                     <TableCell>
@@ -395,6 +405,7 @@ function DayView({ initialDate, initial, canAdmin }: { initialDate: string; init
           </Table>
         </div>
       )}
+      <PunchDetailsDialog target={viewing} onClose={() => setViewing(null)} />
     </div>
   );
 }
