@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/../auth";
 import { sessionAllows } from "@/lib/permission-claims";
+import { isStaffRole } from "@/lib/roles";
 import { istDayKey } from "@/lib/crm/ist-month";
 import { plural } from "@/lib/crm/sales-dashboard";
 import { pickMonthKey, type CostLine } from "@/lib/finance/sales-margin";
@@ -42,9 +43,13 @@ function shiftMonth(month: string, by: number) {
 export default async function FinanceCostsPage({ searchParams }: { searchParams: Promise<{ month?: string | string[] }> }) {
   const session = await auth();
   if (!session?.user) redirect("/sign-in");
-  if (!sessionAllows(session, "finance:read")) {
-    return <EmptyState icon={<Percent className="size-5" />} title="Only Finance and Admins see this" description="What each booking costs the company, and its margin, are for the team's finance side only." />;
+  // Owner, 29 Dec 2026: the margin is transparent inside the team, so every
+  // staff member may read this page. Recording a cost stays with Finance and
+  // the Admins (not the read-only Auditor), the same rule the actions apply.
+  if (!isStaffRole(session.user.role)) {
+    return <EmptyState icon={<Percent className="size-5" />} title="For the Veloria Grand team only" description="What each booking costs the company, and its margin, are shown to the team, never to customers or partners." />;
   }
+  const canEdit = sessionAllows(session, "finance:read") && session.user.role !== "AUDITOR";
   const raw = await searchParams;
   const today = istDayKey(new Date());
   const month = pickMonthKey(Array.isArray(raw.month) ? raw.month[0] : raw.month, today);
@@ -59,7 +64,7 @@ export default async function FinanceCostsPage({ searchParams }: { searchParams:
       <PageHeader
         eyebrow="Finance"
         title="Costs & margin"
-        description="What each booking sold this month earns after what it costs the company. A line with no cost makes the booking's margin unknown; record it here and the Sales dashboard's Margin tile picks it up. Customers never see any of this."
+        description={`What each booking sold this month earns after what it costs the company. A line with no cost makes the booking's margin unknown; ${canEdit ? "record it here" : "Finance records it here"} and the Sales dashboard's Margin tile picks it up. The whole team can see this; customers never do.`}
       />
 
       <Card>
@@ -95,7 +100,7 @@ export default async function FinanceCostsPage({ searchParams }: { searchParams:
             <div>
               <h2 className="text-title font-semibold">Packages with no cost</h2>
               <p className="text-body text-muted-foreground">
-                Active catalogue packages whose vendor price is blank. A price typed here costs every line that carries the package, on past quotes too, and is what new quotes freeze at approval.
+                Active catalogue packages whose vendor price is blank.{canEdit ? " A price typed here costs every line that carries the package, on past quotes too, and is what new quotes freeze at approval." : " Finance fills these in; each one costs every booking that carries the package."}
               </p>
             </div>
             <Table>
@@ -105,7 +110,7 @@ export default async function FinanceCostsPage({ searchParams }: { searchParams:
                   <TableHead>Vendor</TableHead>
                   <TableHead className="text-right">Customer price</TableHead>
                   <TableHead className="text-right">On quotes</TableHead>
-                  <TableHead>Cost per unit</TableHead>
+                  {canEdit && <TableHead>Cost per unit</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -122,9 +127,11 @@ export default async function FinanceCostsPage({ searchParams }: { searchParams:
                       {rupees(p.customerPrice)} <span className="text-meta text-muted-foreground">{p.priceUnit.replace("PER_", "per ").toLowerCase()}</span>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{p.quotes}</TableCell>
-                    <TableCell>
-                      <PackageCostForm id={p.id} name={p.name} />
-                    </TableCell>
+                    {canEdit && (
+                      <TableCell>
+                        <PackageCostForm id={p.id} name={p.name} />
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -142,7 +149,7 @@ export default async function FinanceCostsPage({ searchParams }: { searchParams:
           {view.rows.length === 0 ? (
             <p className="text-body text-muted-foreground">Nothing closed in this month.</p>
           ) : (
-            view.rows.map((r) => <BookingBlock key={r.invoiceId} r={r} />)
+            view.rows.map((r) => <BookingBlock key={r.invoiceId} r={r} canEdit={canEdit} />)
           )}
         </CardContent>
       </Card>
@@ -150,7 +157,7 @@ export default async function FinanceCostsPage({ searchParams }: { searchParams:
   );
 }
 
-function BookingBlock({ r }: { r: MonthMarginRow }) {
+function BookingBlock({ r, canEdit }: { r: MonthMarginRow; canEdit: boolean }) {
   const quoteId = r.quoteId;
   const known = r.cost != null && r.margin != null;
   const missing = r.lines.filter((l) => l.cost == null).length;
@@ -197,7 +204,7 @@ function BookingBlock({ r }: { r: MonthMarginRow }) {
               <TableHead>Line</TableHead>
               <TableHead className="text-right">Customer pays</TableHead>
               <TableHead className="text-right">Cost</TableHead>
-              <TableHead>Record a cost</TableHead>
+              {canEdit && <TableHead>Record a cost</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -214,9 +221,11 @@ function BookingBlock({ r }: { r: MonthMarginRow }) {
                     </>
                   )}
                 </TableCell>
-                <TableCell>
-                  <LineCostForm quotationId={quoteId} lineKey={l.key} label={l.label} current={l.cost} recorded={l.source === "finance"} />
-                </TableCell>
+                {canEdit && (
+                  <TableCell>
+                    <LineCostForm quotationId={quoteId} lineKey={l.key} label={l.label} current={l.cost} recorded={l.source === "finance"} />
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>

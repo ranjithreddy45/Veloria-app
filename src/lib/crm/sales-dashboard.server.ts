@@ -9,7 +9,7 @@ import { loadCollections, type CollectionsData, type CollectionsUser } from "@/l
 import { accountabilityForReport } from "@/lib/sales-ops/board.server";
 import { loadSalesMargin } from "@/lib/finance/sales-margin.server";
 import type { MarginSummary } from "@/lib/finance/sales-margin";
-import { hasPermission } from "@/lib/permissions";
+import { isStaffRole } from "@/lib/roles";
 import { leadsSales } from "@/lib/sales-ops/access.server";
 import { LEAD_SOURCE_LABELS } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
@@ -30,8 +30,9 @@ import { OPEN_STATUSES } from "@/lib/crm/sales-dashboard";
 //   - what waits for the Head of Sales: accountabilityForReport, only for the
 //     Head of Sales and management, and only while the switch is on
 //   - the leads nearest to closing: the same rules as "Close today"
-//   - margin on the month's closes: loadSalesMargin, only for viewers who hold
-//     finance:read (Finance, Admins, Super Admins); vendor cost is theirs to see
+//   - margin on the month's closes: loadSalesMargin, for every team member
+//     (owner, 29 Dec 2026: the margin is kept transparent inside the team;
+//     customers never see it, and only Finance records the costs)
 // The pipeline counts (open, overdue, untouched, quoted) use the exact
 // conditions the leads page applies to `due=overdue` and `due=untouched`, so
 // each opens the list it counted. A block that fails is left out (null); the
@@ -71,7 +72,7 @@ export interface SalesDashboardData {
   attention: { waiting: number; acted: number; late: number; deleted: number } | null;
   /** The viewer leads sales: the Head of Sales or management. */
   leader: boolean;
-  /** Margin at quote on this month's closes. Only for finance:read viewers; null for everyone else. */
+  /** Margin at quote on this month's closes. Every staff viewer; null only for a non-staff role. */
   margin: MarginSummary | null;
 }
 
@@ -86,7 +87,7 @@ const quiet = <T,>(label: string, p: Promise<T>): Promise<T | null> =>
 export async function loadSalesDashboard(viewer: Viewer, now: Date = new Date()): Promise<SalesDashboardData> {
   const month = await loadSalesMonth(now);
   const leader = await leadsSales(viewer).catch(() => false);
-  const seesMargin = hasPermission(viewer.role, "finance:read");
+  const seesMargin = isStaffRole(viewer.role);
   const [board, weekly, collections, pipeline, sources, close, attention, margin] = await Promise.all([
     quiet("target board", loadTargetBoard(viewer, now)),
     quiet("weekly closures", loadWeeklyClosures(now)),
