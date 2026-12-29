@@ -80,7 +80,8 @@ export default async function LeadsPage({
 
   // Scope and permission are what the server resolved, not what the address asked for.
   const { canViewAll, manages, scope, viewerTeam, teamFilter } = queue;
-  const filtersActive = QUEUE_FILTER_KEYS.some((k) => !!first(sp[k]));
+  const asked = (...keys: string[]) => keys.some((k) => !!first(sp[k]));
+  const filtersActive = asked(...QUEUE_FILTER_KEYS);
   const { total: totalLeads, pipelineValue } = queue.stats;
 
   // An empty list says whether there are leads elsewhere. "No leads" beside a
@@ -218,7 +219,11 @@ export default async function LeadsPage({
           }}
           numbers={
             <div className="space-y-2">
-              <LeadsStatStrip stats={queue.stats} />
+              <LeadsStatStrip
+                stats={queue.stats}
+                dates={asked("wonFrom", "wonTo") ? "closed" : asked("createdFrom", "createdTo") ? "came" : undefined}
+                onlySome={asked("wonFrom", "wonTo", "soldFrom", "soldTo", "status")}
+              />
               <WorkStrip />
             </div>
           }

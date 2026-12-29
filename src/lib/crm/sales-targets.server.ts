@@ -34,7 +34,7 @@ const closedAt = (a: Advance) => (a.leadId ? (a.leadFirstPaidAt ?? a.at) : a.at)
  * against their target: each lead once, in the month of its first-ever payment,
  * the same as the dashboard's "Sold this month" (closedLeads). `userId` null =
  * everyone. An amount a manager typed stands for everything up to then; later
- * closes add to it. `known` = advancesBetween for this month.
+ * closes add to it. Values are without GST (see Advance.value). `known` = advancesBetween for this month.
  */
 export async function monthAgainstTarget(userId: string | null, now: Date, known?: Advance[]): Promise<Map<string, TeamTarget>> {
   const { year, month } = istMonthOf(now);

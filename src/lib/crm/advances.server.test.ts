@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({ invoice: { findMany: vi.fn() }, salesQuotation: { findMany: vi.fn() } }));
 // The lead's own history (second findMany of each) defaults to the same rows.
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
-import { advancesBetween, closedLeads, type Advance } from "./advances.server";
+import { advancesBetween, beforeGst, closedLeads, type Advance } from "./advances.server";
 
 const start = new Date("2026-11-30T18:30:00Z");
 const end = new Date("2026-12-31T18:30:00Z");
@@ -16,6 +16,13 @@ it("credits the whole booking to the owner of the lead, whoever entered the paym
   db.invoice.findMany.mockResolvedValue([inv("a", 100_000, [[30_000, "2026-12-10"]])]);
   db.salesQuotation.findMany.mockResolvedValue([quote("a")]);
   expect(await advancesBetween(start, end)).toEqual([{ invoiceId: "a", leadId: "l-a", ownerId: "nay", value: 100_000, at: day("2026-12-10"), leadFirstPaidAt: day("2026-12-10") }]);
+});
+
+it("leaves GST out of the value: it goes to the government, not to anyone's target", async () => {
+  db.invoice.findMany.mockResolvedValue([inv("gst", 126_212.8, [[40_000, "2026-12-02"]], { cgstAmount: "9626.40", sgstAmount: "9626.40", igstAmount: "0" })]);
+  db.salesQuotation.findMany.mockResolvedValue([quote("gst")]);
+  expect((await advancesBetween(start, end))[0]!.value).toBe(106_960);
+  expect(beforeGst({ totalAmount: 118, cgstAmount: 0, sgstAmount: 0, igstAmount: 18 })).toBe(100);
 });
 
 it("leaves out a balance paid on last month's booking, an old event, and a hidden lead", async () => {

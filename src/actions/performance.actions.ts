@@ -7,8 +7,9 @@ import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
 import { INTERNAL_ROLES, isVenueScopedRole } from "@/lib/roles";
-import { wonInWhere } from "@/lib/crm/closed-days.server";
-import { istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
+import { wonInWhere, wonLeadsIn } from "@/lib/crm/closed-days.server";
+import { istDayKey, istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
+import { istDayWindow } from "@/lib/crm/lead-filters";
 
 // ============================================================
 // Types
@@ -18,6 +19,7 @@ export type TeamMemberPerformance = {
   userId: string;
   userName: string;
   role: string;
+  /** Booking records of any status, by the day they were entered. Not wins. */
   bookingsWon: number;
   revenueGenerated: number;
   leadsConverted: number;
@@ -61,8 +63,9 @@ export type IndividualMetrics = {
 function buildDateFilter(startDate?: string, endDate?: string) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const filter: any = {};
-  if (startDate) filter.gte = new Date(startDate);
-  if (endDate) filter.lte = new Date(endDate);
+  // A plain day is a whole India day.
+  if (startDate) filter.gte = istDayWindow(startDate)?.start ?? new Date(startDate);
+  if (endDate) filter.lte = istDayWindow(endDate)?.end ?? new Date(endDate);
   return Object.keys(filter).length > 0 ? filter : undefined;
 }
 
@@ -109,6 +112,7 @@ export async function getTeamPerformance(params?: {
         where: { deletedAt: null, ...(await wonInWhere(dateFilter)) },
         select: {
           assignedToId: true,
+          bookingValue: true,
           estimatedValue: true,
         },
       }),
@@ -135,7 +139,7 @@ export async function getTeamPerformance(params?: {
         },
         _count: { _all: true },
       }),
-      // Get bookings with invoices for revenue calculation
+      // Booking records, by the day they were entered
       prisma.booking.findMany({
         where: {
           ...(dateFilter ? { createdAt: dateFilter } : {}),
@@ -166,12 +170,12 @@ export async function getTeamPerformance(params?: {
       });
     }
 
-    // Count won leads and revenue from estimated values
+    // Won leads and their value: the booking value, else the estimate
     for (const lead of wonLeads) {
       if (lead.assignedToId && userMap.has(lead.assignedToId)) {
         const entry = userMap.get(lead.assignedToId)!;
         entry.leadsConverted += 1;
-        entry.revenueGenerated += Number(lead.estimatedValue ?? 0);
+        entry.revenueGenerated += Number(lead.bookingValue ?? lead.estimatedValue ?? 0);
       }
     }
 
@@ -373,8 +377,7 @@ export async function getLeaderboard(params?: {
 
     // Calculate date range based on period
     // India's month / quarter / year (the server clock is UTC).
-    const now = new Date();
-    const { month: istMonth, year: istYear } = istMonthOf(now);
+    const { month: istMonth, year: istYear } = istMonthOf();
     const startMonth =
       period === "month" ? istMonth : period === "quarter" ? Math.floor((istMonth - 1) / 3) * 3 + 1 : 1;
     const startDate = istMonthWindow(istYear, startMonth).start;
@@ -393,52 +396,13 @@ export async function getLeaderboard(params?: {
       userMetrics.set(u.id, 0);
     }
 
-    if (metric === "revenue") {
-      // Sum estimated value of leads WON in the period (by the day won; the
-      // last-edited date moved a win into whatever month it was touched).
-      const wonLeads = await prisma.lead.findMany({
-        where: {
-          deletedAt: null,
-          ...(await wonInWhere({ gte: startDate, lte: now })),
-        },
-        select: { assignedToId: true, estimatedValue: true },
-      });
-      for (const lead of wonLeads) {
-        if (lead.assignedToId && userMetrics.has(lead.assignedToId)) {
-          userMetrics.set(
-            lead.assignedToId,
-            (userMetrics.get(lead.assignedToId) ?? 0) +
-              Number(lead.estimatedValue ?? 0)
-          );
-        }
-      }
-    } else if (metric === "bookings") {
-      // Count bookings sold by each user
-      const bookings = await prisma.booking.findMany({
-        where: {
-          createdAt: { gte: startDate, lte: now },
-        },
-        select: { id: true },
-      });
-      for (const seller of (await bookingSellers(bookings.map((b) => b.id))).values()) {
-        if (userMetrics.has(seller)) userMetrics.set(seller, (userMetrics.get(seller) ?? 0) + 1);
-      }
-    } else {
-      // leads: count of leads WON in the period
-      const wonLeads = await prisma.lead.findMany({
-        where: {
-          deletedAt: null,
-          ...(await wonInWhere({ gte: startDate, lte: now })),
-        },
-        select: { assignedToId: true },
-      });
-      for (const lead of wonLeads) {
-        if (lead.assignedToId && userMetrics.has(lead.assignedToId)) {
-          userMetrics.set(
-            lead.assignedToId,
-            (userMetrics.get(lead.assignedToId) ?? 0) + 1
-          );
-        }
+    // Leads won, by the day they closed. A booked deal is a won lead, so
+    // "bookings" and "leads" are the same count. No upper limit: a closing day
+    // typed as today is stored as noon and must not wait until then.
+    for (const won of await wonLeadsIn({ gte: startDate })) {
+      const total = won.ownerId ? userMetrics.get(won.ownerId) : undefined;
+      if (won.ownerId && total !== undefined) {
+        userMetrics.set(won.ownerId, total + (metric === "revenue" ? won.value : 1));
       }
     }
 
@@ -661,8 +625,7 @@ export async function getDailyAccountabilityScorecard() {
     }
 
     const now = new Date();
-    const startOfDay = new Date(now);
-    startOfDay.setHours(0, 0, 0, 0);
+    const startOfDay = istDayWindow(istDayKey(now))!.start;
 
     const reps = await prisma.user.findMany({
       where: {

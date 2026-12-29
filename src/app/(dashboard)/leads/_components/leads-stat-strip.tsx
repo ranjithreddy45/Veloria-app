@@ -109,11 +109,11 @@ function CompactStat({
 }
 
 /** Counts for exactly the leads the list shows, across all its pages. */
-export function LeadsStatStrip({ stats }: { stats: LeadQueueStats }) {
+export function LeadsStatStrip({ stats, dates, onlySome }: { stats: LeadQueueStats; dates?: "came" | "closed"; /** A filter leaves lost leads out, so a win rate would always read 100%. */ onlySome?: boolean }) {
   // Win rate = won / closed. Open leads must not dilute it, and with no closed
   // leads there is no rate to show yet.
   const closed = stats.won + stats.lost;
-  const winRate = closed > 0 ? Math.round((stats.won / closed) * 100) : null;
+  const winRate = closed > 0 && !onlySome ? Math.round((stats.won / closed) * 100) : null;
 
   return (
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
@@ -137,7 +137,7 @@ export function LeadsStatStrip({ stats }: { stats: LeadQueueStats }) {
         hue="emerald"
         icon={<TrophyIcon className="size-4" />}
         pct={winRate ?? undefined}
-        sub={winRate === null ? "No closed leads yet" : `${winRate}% win rate`}
+        sub={dates === "closed" ? "Closed in these dates" : dates === "came" ? "Of these leads" : winRate !== null ? `${winRate}% win rate` : closed > 0 ? "In this list" : "No closed leads yet"}
       />
       <CompactStat
         label="Pipeline value"

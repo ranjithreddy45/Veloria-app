@@ -1,5 +1,6 @@
 import "server-only";
-import { closedDay, readClosedOn, type ClosedDay } from "@/lib/crm/closed-day";
+import { closedDay, noonOf, readClosedOn, type ClosedDay } from "@/lib/crm/closed-day";
+import { istDayKey } from "@/lib/crm/ist-month";
 import { leadsWithPayment } from "@/lib/fix-list/checks/lead-payments.server";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -62,4 +63,53 @@ export async function closedOnToSave(
     return { ok: false, error: "This lead closed on the day of its first payment. Only a manager can change that." };
   }
   return read;
+}
+
+/** One closed deal, for reports: who holds the lead, what it is worth, and the day it closed. */
+export interface WonLead {
+  id: string;
+  ownerId: string | null;
+  source: string;
+  contactId: string;
+  createdAt: Date;
+  /** The booking value typed when it was marked Won, else the estimate. */
+  value: number;
+  closedAt: Date;
+}
+
+/**
+ * The leads closed in a period, whenever they came in or were typed up. What a
+ * report should read when it says "won", "closed" or "booked" for some dates.
+ */
+export async function wonLeadsIn(range: DayRange, opts: { ownerIds?: readonly string[] | null } = {}): Promise<WonLead[]> {
+  const days = await closedDays();
+  const leads = await prisma.lead.findMany({
+    where: { id: { in: closedIn(days, range) }, ...(opts.ownerIds ? { assignedToId: { in: [...opts.ownerIds] } } : {}) },
+    select: { id: true, assignedToId: true, source: true, contactId: true, createdAt: true, bookingValue: true, estimatedValue: true },
+  });
+  return leads.map((l) => ({
+    id: l.id,
+    ownerId: l.assignedToId,
+    source: l.source,
+    contactId: l.contactId,
+    createdAt: l.createdAt,
+    value: Number(l.bookingValue ?? l.estimatedValue ?? 0),
+    closedAt: days.get(l.id)!.at,
+  }));
+}
+
+/**
+ * The closing day to save when a lead becomes Won and nobody picked a day.
+ * Undefined = leave it. A lead won once before keeps its first wonAt (Google
+ * Ads), so without this its second win would be dated by the first one.
+ */
+export async function closedOnForWin(
+  lead: { id: string; status: string; wonAt: Date | null; closedOn: Date | null; eventDate: Date | null },
+  now: Date = new Date(),
+): Promise<Date | null | undefined> {
+  if (lead.status === "WON" || (!lead.wonAt && !lead.closedOn)) return undefined;
+  if ((await leadsWithPayment()).has(lead.id)) return null; // the first payment dates it
+  const today = istDayKey(now);
+  const event = lead.eventDate ? istDayKey(lead.eventDate) : today;
+  return noonOf(event < today ? event : today);
 }

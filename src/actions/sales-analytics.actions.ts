@@ -8,6 +8,10 @@
 // Velos sales-score leaderboard. Filtered by {rangeKey,from,to,employeeIds}.
 // Additive: no schema change, reads existing data. Money = rupees.
 //
+// "Booking closed" = a lead closed in the range, credited to its owner and
+// worth its own value (closed-deals.server.ts), whenever the lead came in or
+// the booking was typed.
+//
 // TERMINOLOGY: "Enquiry" = Contact (nav → /contacts); "Lead" = Lead (nav →
 // /leads); an enquiry later becomes a lead. The `enquiries*` fields below are
 // historical misnomers — they all count LEAD rows, and are kept under those
@@ -17,7 +21,10 @@
 
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
+import { closedDealsIn, lostDaysIn } from "@/app/(dashboard)/sales/reports/_lib/closed-deals.server";
 import { bookingSellers } from "@/lib/crm/booking-seller.server";
+import { wonLeadsIn } from "@/lib/crm/closed-days.server";
+import { istDayKey } from "@/lib/crm/ist-month";
 import { hasPermission } from "@/lib/permissions";
 import { isVenueScopedRole } from "@/lib/roles";
 import { resolveBdRange, type BdRangeKey } from "@/lib/acq/analytics-range";
@@ -109,24 +116,23 @@ export async function getSalesAnalytics(params: SalesRangeParams): Promise<Resul
   const empSet = empIds ? new Set(empIds) : null;
 
   // Goal-gradient "beat last month": when viewing the current month, also fetch
-  // last month's confirmed-booking revenue so the UI can show the remaining gap.
+  // the value closed last month so the UI can show the remaining gap.
   // resolveBdRange("month") anchored 1ms before this month's IST start resolves
   // to the previous IST month window. Null for any other range.
   const prevMonthRange = range.key === "month" ? resolveBdRange("month", null, null, new Date(range.start.getTime() - 1)) : null;
 
-  const [leads, siteVisits, quotes, payLinks, payments, allConfirmed, allLostBookings, lostLeads, velos, lastMonthBookings, enquiriesCreated] = await Promise.all([
+  const [leads, siteVisits, quotes, payLinks, payments, closedDeals, lostDays, allLostBookings, lostLeads, velos, lastMonthDeals, enquiriesCreated] = await Promise.all([
     prisma.lead.findMany({ where: { deletedAt: null, createdAt: inRange, ...(empIds ? { assignedToId: { in: empIds } } : {}) }, select: { source: true, status: true, assignedToId: true, createdById: true } }),
     prisma.siteVisitBooking.findMany({ where: { status: "COMPLETED", completedAt: inRange, ...(empIds ? { assignedToId: { in: empIds } } : {}) }, select: { assignedToId: true } }),
     prisma.salesQuotation.findMany({ where: { status: "SENT", sentAt: inRange, ...(empIds ? { sentById: { in: empIds } } : {}) }, select: { sentById: true, createdById: true } }),
     prisma.quoteShareLink.findMany({ where: { paymentLinkUrl: { not: null }, createdAt: inRange, ...(empIds ? { createdById: { in: empIds } } : {}) }, select: { createdById: true } }),
     prisma.payment.findMany({ where: { status: "COMPLETED", paidAt: inRange }, select: { amount: true, invoice: { select: { id: true, bookingId: true } } } }),
-    prisma.booking.findMany({ where: { status: "CONFIRMED", createdAt: inRange }, select: { id: true, contactId: true, createdAt: true, totalAmount: true, decorCharges: true, otherServices: true } }),
+    closedDealsIn(inRange, empIds),
+    lostDaysIn(inRange, empIds),
     prisma.booking.findMany({ where: { status: "CANCELLED", updatedAt: inRange }, select: { id: true, totalAmount: true } }),
     prisma.lead.findMany({ where: { deletedAt: null, status: "LOST", updatedAt: inRange, ...(empIds ? { assignedToId: { in: empIds } } : {}) }, select: { lostReason: true, estimatedValue: true } }),
     prisma.velosLedger.findMany({ where: { awardedAt: inRange, ...(empIds ? { userId: { in: empIds } } : {}) }, select: { userId: true, points: true } }),
-    prevMonthRange
-      ? prisma.booking.findMany({ where: { status: "CONFIRMED", createdAt: { gte: prevMonthRange.start, lte: prevMonthRange.end } }, select: { id: true, totalAmount: true } })
-      : Promise.resolve(null),
+    prevMonthRange ? wonLeadsIn({ gte: prevMonthRange.start, lte: prevMonthRange.end }, { ownerIds: empIds }) : Promise.resolve(null),
     // True enquiry count = Contact rows (nav "Enquiry" → /contacts). Distinct from
     // `leads` above, which are Lead rows. NOTE: Contact has no creator/owner column,
     // so this honours the date range ONLY — the employee filter cannot be applied
@@ -137,15 +143,12 @@ export async function getSalesAnalytics(params: SalesRangeParams): Promise<Resul
 
   // Finance types most bookings in: the credit goes to who sold them.
   const sellers = await bookingSellers([
-    ...allConfirmed.map((b) => b.id),
     ...allLostBookings.map((b) => b.id),
-    ...(lastMonthBookings ?? []).map((b) => b.id),
     ...payments.flatMap((p) => p.invoice?.bookingId ?? []),
   ]);
   const inFilter = (id: string | undefined) => !empSet || (!!id && empSet.has(id));
-  const confirmed = allConfirmed.filter((b) => inFilter(sellers.get(b.id)));
   const lostBookings = allLostBookings.filter((b) => inFilter(sellers.get(b.id)));
-  const lastMonthRevenue: number | null = lastMonthBookings ? lastMonthBookings.filter((b) => inFilter(sellers.get(b.id))).reduce((n, b) => n + num(b.totalAmount), 0) : null;
+  const lastMonthRevenue: number | null = lastMonthDeals ? lastMonthDeals.reduce((n, d) => n + d.value, 0) : null;
 
   const rows = new Map<string, SalesEmployeeMetrics>();
   const ensure = (id: string | null | undefined): SalesEmployeeMetrics | null => {
@@ -195,15 +198,11 @@ export async function getSalesAnalytics(params: SalesRangeParams): Promise<Resul
   }
 
   let revenueBooked = 0, upsellTotal = 0;
-  const bookingContactIds: string[] = [];
-  const bookingCreatedAt: { contactId: string; createdAt: Date }[] = [];
-  for (const b of confirmed) {
-    const r = ensure(sellers.get(b.id));
-    revenueBooked += num(b.totalAmount);
-    const upsell = num(b.decorCharges) + num(b.otherServices);
-    upsellTotal += upsell;
-    if (r) { r.bookingsConfirmed++; r.upsellValue += upsell; r.revenue += num(b.totalAmount); }
-    if (b.contactId) { bookingContactIds.push(b.contactId); bookingCreatedAt.push({ contactId: b.contactId, createdAt: b.createdAt }); }
+  for (const d of closedDeals) {
+    const r = ensure(d.ownerId);
+    revenueBooked += d.value;
+    upsellTotal += d.upsell;
+    if (r) { r.bookingsConfirmed++; r.upsellValue += d.upsell; r.revenue += d.value; }
   }
 
   let lostValue = 0;
@@ -228,29 +227,15 @@ export async function getSalesAnalytics(params: SalesRangeParams): Promise<Resul
   }
   const employees = [...rows.values()].sort((x, y) => y.enquiriesTotal - x.enquiriesTotal);
 
-  // avg days enquiry → booking (join confirmed bookings to earliest lead for same contact)
-  let avgDaysEnquiryToBooking: number | null = null;
-  if (bookingContactIds.length) {
-    const relatedLeads = await prisma.lead.findMany({ where: { contactId: { in: bookingContactIds } }, select: { contactId: true, createdAt: true } });
-    const minLead = new Map<string, number>();
-    for (const l of relatedLeads) {
-      const t = l.createdAt.getTime();
-      const cur = minLead.get(l.contactId);
-      if (cur === undefined || t < cur) minLead.set(l.contactId, t);
-    }
-    const diffs: number[] = [];
-    for (const b of bookingCreatedAt) {
-      const lead = minLead.get(b.contactId);
-      if (lead !== undefined) { const d = (b.createdAt.getTime() - lead) / 86400000; if (d >= 0) diffs.push(d); }
-    }
-    if (diffs.length) avgDaysEnquiryToBooking = Math.round((diffs.reduce((s, d) => s + d, 0) / diffs.length) * 10) / 10;
-  }
+  // India days from the lead coming in to closing. A lead typed in after it closed has no such time.
+  const daysToClose = closedDeals.map((d) => (Date.parse(istDayKey(d.closedAt)) - Date.parse(istDayKey(d.createdAt))) / 86400000).filter((n) => n >= 0);
+  const avgDaysEnquiryToBooking = daysToClose.length ? Math.round((daysToClose.reduce((s, d) => s + d, 0) / daysToClose.length) * 10) / 10 : null;
 
   const sum = (f: (r: SalesEmployeeMetrics) => number) => employees.reduce((s, r) => s + f(r), 0);
   const totals = {
     enquiriesCold: sum((r) => r.enquiriesCold), enquiriesCampaign: sum((r) => r.enquiriesCampaign), enquiriesTotal: sum((r) => r.enquiriesTotal),
     siteVisits: sum((r) => r.siteVisits), quotationsSent: sum((r) => r.quotationsSent), paymentLinksSent: sum((r) => r.paymentLinksSent),
-    advanceCollected: advanceTotal, bookingsConfirmed: confirmed.length, bookingsLost: lostBookings.length,
+    advanceCollected: advanceTotal, bookingsConfirmed: closedDeals.length, bookingsLost: lostBookings.length,
     upsellValue: upsellTotal, salesScore: sum((r) => r.salesScore), revenueBooked, lostValue,
     // Two unambiguous headline counts. `enquiriesTotal`/`enquiriesCold`/
     // `enquiriesCampaign` above are Lead-derived (kept as-is: /sales/reports reads
@@ -267,16 +252,18 @@ export async function getSalesAnalytics(params: SalesRangeParams): Promise<Resul
     { key: "siteVisit", label: "Site Visit Done", count: siteVisits.length },
     { key: "quotation", label: "Quotation Sent", count: quotes.length },
     { key: "advance", label: "Advance Collected", count: advanceBookingIds.size },
-    { key: "confirmed", label: "Booking Confirmed", count: confirmed.length },
-    { key: "lost", label: "Lost", count: lostBookings.length + lostLeads.length },
+    { key: "confirmed", label: "Bookings Closed", count: closedDeals.length },
+    { key: "lost", label: "Lost or Cancelled", count: lostBookings.length + lostLeads.length },
   ];
 
   const leadSources = [...sourceCounts.entries()].map(([source, count]) => ({ source, label: SOURCE_LABEL[source] ?? source, count })).sort((a, b) => b.count - a.count);
   const lossReasons = [...lossReasonAgg.entries()].map(([reason, v]) => ({ reason, label: reason, count: v.count, value: v.value })).sort((a, b) => b.count - a.count);
   const leaderboard = [...employees].map((r) => ({ userId: r.userId, name: r.name, salesScore: r.salesScore })).sort((a, b) => b.salesScore - a.salesScore);
 
-  const enquiryToBooking = totals.enquiriesTotal ? totals.bookingsConfirmed / totals.enquiriesTotal : 0;
-  const closed = totals.bookingsConfirmed + totals.bookingsLost;
+  // Two different groups (closed in the range, arrived in the range), so it can
+  // pass 100%. The page says what is divided by what.
+  const enquiryToBooking = totals.enquiriesTotal ? totals.bookingsConfirmed / totals.enquiriesTotal : null;
+  const closed = totals.bookingsConfirmed + lostDays.length;
   const winRate = closed ? totals.bookingsConfirmed / closed : 0;
   const avgUpsellPerBooking = totals.bookingsConfirmed ? Math.round(totals.upsellValue / totals.bookingsConfirmed) : 0;
 

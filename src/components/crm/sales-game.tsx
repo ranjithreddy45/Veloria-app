@@ -72,7 +72,7 @@ function Race({ game }: { game: Game }) {
       <p className="mt-3 border-t border-border pt-3 text-detail text-muted-foreground">
         Ranked by share of each person&apos;s own target. Whole team:{" "}
         <Link href="/leads?scope=all&show=advance" className="font-semibold text-foreground hover:underline">{formatINR(Math.round(game.team.achieved))}</Link> of {formatINR(game.team.target)}.
-        A booking counts once, in the month its lead first pays an advance.
+        A booking counts once, in the month its lead first pays an advance. GST is not counted.
       </p>
     </section>
   );

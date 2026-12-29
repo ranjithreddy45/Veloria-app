@@ -254,7 +254,9 @@ export async function importSalesLeads(
           const allowed = validateLeadStatusChange(mapped, importFacts).ok;
           if (!allowed) summary.statusDowngraded = (summary.statusDowngraded ?? 0) + 1;
           const status = allowed ? mapped : "CONTACTED";
-          const stamps = stampsForStatus(status, {}, enquiry ?? new Date());
+          // The sheet has no closing day, and neither the enquiry day nor today is one:
+          // left empty, the first payment dates the win, or a person enters the day.
+          const { qualifiedAt } = stampsForStatus(status, {}, enquiry ?? new Date());
 
           const placement = scopedImportPlacement(resolveOwner(r.owner), resolveVenue(r.hall));
           const imported = await tx.lead.create({
@@ -265,7 +267,7 @@ export async function importSalesLeads(
               ...placement,
               ...(placement.assignedToId ? { assignedAt: new Date() } : {}),
               status: status as never,
-              ...stamps,
+              ...(qualifiedAt ? { qualifiedAt } : {}),
               ...(status === "WON" && importedValue ? { bookingValue: importedValue } : {}),
               source: "WALK_IN" as never,
               eventType: eventType ?? null,

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { awardVelos } from "@/lib/velos/award";
 import { VELOS_TUNING } from "@/lib/velos/config";
+import { wonLeadsIn } from "@/lib/crm/closed-days.server";
 import { isValidCronSecret } from "@/lib/cron-auth";
 import { INTERNAL_ROLES } from "@/lib/roles";
 
@@ -130,7 +131,7 @@ export async function seedStarterQuests(): Promise<Result<{ created: number }>> 
 
 // ============================================================
 // Slump-catch (B7) — nightly rule. Per user: if recent points are far below
-// their own 8-week baseline, OR they've had no win in N days, surface a small
+// their own 8-week baseline, OR (sales only) no lead of theirs closed in N days, surface a small
 // effort-based recovery quest so a dry stretch still produces wins.
 // ============================================================
 export async function runSlumpCatch(cronSecret?: string): Promise<{ created: number; checked: number }> {
@@ -142,8 +143,10 @@ export async function runSlumpCatch(cronSecret?: string): Promise<{ created: num
   // Active staff who have any ledger history.
   const users = await prisma.user.findMany({
     where: { isActive: true, role: { in: [...INTERNAL_ROLES] }, velosLedger: { some: {} } },
-    select: { id: true },
+    select: { id: true, role: true },
   });
+  const recentWins = await wonLeadsIn({ gte: new Date(now - VELOS_TUNING.SLUMP_DAYS * 86400000) });
+  const recentWinners = new Set(recentWins.map((w) => w.ownerId));
 
   let created = 0;
   for (const usr of users) {
@@ -153,7 +156,7 @@ export async function runSlumpCatch(cronSecret?: string): Promise<{ created: num
 
     const rows = await prisma.velosLedger.findMany({
       where: { userId: usr.id, awardedAt: { gte: eightWeeksAgo } },
-      select: { points: true, awardedAt: true, eventType: true },
+      select: { points: true, awardedAt: true },
     });
     if (rows.length === 0) continue;
 
@@ -167,10 +170,10 @@ export async function runSlumpCatch(cronSecret?: string): Promise<{ created: num
     const baseline = sums.length ? sums[Math.floor(sums.length / 2)] : 0;
     const last7 = rows.filter((r) => r.awardedAt >= sevenDaysAgo).reduce((s, r) => s + r.points, 0);
 
-    const lastClose = rows.filter((r) => r.eventType === "contract_signed").sort((a, b) => b.awardedAt.getTime() - a.awardedAt.getTime())[0];
-    const daysSinceClose = lastClose ? (now - lastClose.awardedAt.getTime()) / 86400000 : 999;
+    const isSales = usr.role === "SALES_EXEC" || usr.role === "SALES_HEAD";
+    const noRecentWin = isSales && !recentWinners.has(usr.id);
 
-    const slumping = (baseline > 0 && last7 < baseline * VELOS_TUNING.SLUMP_THRESHOLD) || daysSinceClose >= VELOS_TUNING.SLUMP_DAYS;
+    const slumping = (baseline > 0 && last7 < baseline * VELOS_TUNING.SLUMP_THRESHOLD) || noRecentWin;
     if (!slumping) continue;
 
     await prisma.quest.create({

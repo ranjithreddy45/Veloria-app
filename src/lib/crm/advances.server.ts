@@ -7,7 +7,10 @@ export interface Advance {
   leadId: string | null;
   /** The salesperson: whoever the lead belongs to. */
   ownerId: string | null;
-  /** The whole booking, not only the part paid. */
+  /**
+   * The whole booking, not only the part paid, WITHOUT GST: that part is passed
+   * on to the government, so it is nobody's sale (owner, 29 Dec 2026).
+   */
   value: number;
   at: Date;
   /**
@@ -33,6 +36,12 @@ export function closedLeads(advances: readonly Advance[], start: Date, end: Date
   return out;
 }
 
+/** An invoice's amount without its GST. */
+export function beforeGst(i: { totalAmount: unknown; cgstAmount: unknown; sgstAmount: unknown; igstAmount: unknown }): number {
+  const paise = (n: unknown) => Math.round(Number(n ?? 0) * 100);
+  return (paise(i.totalAmount) - paise(i.cgstAmount) - paise(i.sgstAmount) - paise(i.igstAmount)) / 100;
+}
+
 /** Bookings whose first payment came in between these times. Refunded or cancelled ones are not in it. */
 export async function advancesBetween(start: Date, end: Date): Promise<Advance[]> {
   const invoices = await prisma.invoice.findMany({
@@ -43,6 +52,9 @@ export async function advancesBetween(start: Date, end: Date): Promise<Advance[]
     select: {
       id: true,
       totalAmount: true,
+      cgstAmount: true,
+      sgstAmount: true,
+      igstAmount: true,
       salesQuotationId: true,
       booking: { select: { date: true } },
       payments: { where: { status: "COMPLETED" }, select: { amount: true, paidAt: true, createdAt: true } },
@@ -59,7 +71,7 @@ export async function advancesBetween(start: Date, end: Date): Promise<Advance[]
   const firstByLead = await leadsFirstPaid(quotes.flatMap((q) => (q.leadId ? [q.leadId] : [])));
 
   return invoices.flatMap((i) => {
-    const value = Number(i.totalAmount);
+    const value = beforeGst(i);
     if (!(value > 0)) return [];
     const at = firstPaidAt(i.payments);
     if (!at || at < start || at >= end) return [];

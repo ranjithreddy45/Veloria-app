@@ -12,12 +12,16 @@
 //     (ditto), notes, or any Decimal.
 //   • Results are counts, or day items carrying only slot / event type /
 //     guest count.
+//   • closedDays() looks at payments to date a win; only a count of the days
+//     it returns leaves this file.
 // Called from server components only; there is no client-callable action
 // that takes a venue id.
 // ============================================================
 
 import type { Prisma } from "@prisma/client";
 import { auth } from "@/../auth";
+import { closedDay } from "@/lib/crm/closed-day";
+import { closedDays } from "@/lib/crm/closed-days.server";
 import { prisma } from "@/lib/prisma";
 import { findLapsedHoldIds } from "@/lib/holds/release-lapsed-holds";
 import {
@@ -114,27 +118,40 @@ function venueLeads(venueIds: string[]): Prisma.LeadWhereInput {
  * elsewhere is never a conversion here. Quotation status CONVERTED is not used:
  * it means "advance invoice raised", which can stay unpaid, and one-tap
  * bookings never set it.
+ *
+ * Returned with the day the booking was confirmed (never later than the event),
+ * for leads nobody marked Won. Null = confirmed before that day was kept.
  */
-async function bookedLeadIds(venueIds: string[]): Promise<Set<string>> {
+async function bookedLeads(venueIds: string[]): Promise<Map<string, Date | null>> {
   const booked = await prisma.booking.findMany({
     where: { venueId: { in: venueIds }, status: { in: [...BOOKED] } },
-    select: { id: true, deal: { select: { leadId: true } } },
+    select: { id: true, date: true, confirmedAt: true, deal: { select: { leadId: true } } },
   });
+  const out = new Map<string, Date | null>();
+  if (booked.length === 0) return out;
   const ids = booked.map((b) => b.id);
-  const leadIds = new Set(booked.flatMap((b) => (b.deal?.leadId ? [b.deal.leadId] : [])));
-  if (ids.length === 0) return leadIds;
   const [quotes, holds] = await Promise.all([
-    prisma.salesQuotation.findMany({ where: { bookingId: { in: ids }, leadId: { not: null } }, select: { leadId: true } }),
-    prisma.publicHold.findMany({ where: { bookingId: { in: ids }, leadId: { not: null } }, select: { leadId: true } }),
+    prisma.salesQuotation.findMany({ where: { bookingId: { in: ids }, leadId: { not: null } }, select: { leadId: true, bookingId: true } }),
+    prisma.publicHold.findMany({ where: { bookingId: { in: ids }, leadId: { not: null } }, select: { leadId: true, bookingId: true } }),
   ]);
-  for (const q of quotes) if (q.leadId) leadIds.add(q.leadId);
-  for (const h of holds) if (h.leadId) leadIds.add(h.leadId);
-  return leadIds;
+  const day = new Map(booked.map((b) => [b.id, closedDay({ closedOn: null, firstPaidAt: null, wonAt: b.confirmedAt, eventDate: b.date })?.at ?? null]));
+  const add = (leadId: string | null | undefined, bookingId: string | null) => {
+    if (!leadId || !bookingId) return;
+    const at = day.get(bookingId) ?? null;
+    const had = out.get(leadId) ?? null;
+    out.set(leadId, had && (!at || had < at) ? had : at);
+  };
+  for (const b of booked) add(b.deal?.leadId, b.id);
+  for (const q of quotes) add(q.leadId, q.bookingId);
+  for (const h of holds) add(h.leadId, h.bookingId);
+  return out;
 }
 
 export interface VenueDashboard {
   leads: number;
+  /** Leads that closed in the period, whenever they came in. */
   converted: number;
+  /** Of the leads received in the period, how many are booked so far. */
   conversionPct: number;
   bookings: number;
   upcomingEvents: number;
@@ -157,19 +174,18 @@ export async function getVenueDashboard(
   const trendFrom = istMonthInstants(months[0].year, months[0].month).start;
   const trendFromDate = dbMonthDates(months[0].year, months[0].month).start;
 
-  const convertedIds = [...(await bookedLeadIds(venueIds))];
+  const booked = await bookedLeads(venueIds);
+  const convertedIds = [...booked.keys()];
   // A lead booked here is this venue's lead even if it never named the venue.
   const inScope: Prisma.LeadWhereInput = convertedIds.length
     ? { OR: [venueLeads(venueIds), { id: { in: convertedIds }, deletedAt: null }] }
     : venueLeads(venueIds);
 
-  const [leads, converted, bookings, upcomingEvents, heldRows, trendLeads, trendBookings] = await Promise.all([
+  const [leads, closed, convertedLeads, bookings, upcomingEvents, heldRows, trendLeads, trendBookings] = await Promise.all([
     prisma.lead.count({ where: { AND: [inScope, ...(createdAt ? [{ createdAt }] : [])] } }),
-    // Converted leads of this cohort; a converted lead is attributed to the
-    // venue by its booking even if it never named the venue.
-    convertedIds.length
-      ? prisma.lead.count({ where: { AND: [{ deletedAt: null }, { id: { in: convertedIds } }, ...(createdAt ? [{ createdAt }] : [])] } })
-      : Promise.resolve(0),
+    closedDays(convertedIds),
+    // id is used only to look up the closing day; it never leaves this function.
+    prisma.lead.findMany({ where: { id: { in: convertedIds }, deletedAt: null }, select: { id: true, createdAt: true } }),
     prisma.booking.count({ where: { venueId: { in: venueIds }, status: { in: [...BOOKED] }, ...(eventDate ? { date: eventDate } : {}) } }),
     prisma.booking.count({ where: { venueId: { in: venueIds }, status: { in: ["CONFIRMED", "IN_PROGRESS"] }, date: { gte: today } } }),
     // ids are used only to drop lapsed holds; they never leave this function.
@@ -177,10 +193,9 @@ export async function getVenueDashboard(
       where: { venueId: { in: venueIds }, status: { in: [...HELD] }, date: { gte: today } },
       select: { id: true, status: true, holdExpiresAt: true },
     }),
-    // id is used only to look up conversion; it never leaves this function.
     prisma.lead.findMany({
       where: { AND: [inScope, { createdAt: { gte: trendFrom } }] },
-      select: { id: true, createdAt: true },
+      select: { createdAt: true },
     }),
     prisma.booking.findMany({
       where: { venueId: { in: venueIds }, status: { in: [...BOOKED] }, date: { gte: trendFromDate } },
@@ -191,12 +206,21 @@ export async function getVenueDashboard(
   const lapsed = await findLapsedHoldIds(heldRows, now);
   const trend = months.map((m) => ({ key: m.key, label: m.label, leads: 0, converted: 0, bookings: 0 }));
   const byKey = new Map(trend.map((t) => [t.key, t]));
-  const convertedSet = new Set(convertedIds);
   for (const l of trendLeads) {
     const t = byKey.get(istMonthKey(l.createdAt));
-    if (!t) continue;
-    t.leads++;
-    if (convertedSet.has(l.id)) t.converted++;
+    if (t) t.leads++;
+  }
+  // A win counts in the month it closed. A lead with no known closing day
+  // counts only in "All time".
+  const inPeriod = (at: Date) => !range.from || !range.to || (at >= range.from && at < range.to);
+  let converted = 0;
+  let cohort = 0;
+  for (const l of convertedLeads) {
+    if (inPeriod(l.createdAt)) cohort++;
+    const at = closed.get(l.id)?.at ?? booked.get(l.id) ?? null;
+    if (at ? inPeriod(at) : !range.from) converted++;
+    const t = at ? byKey.get(istMonthKey(at)) : undefined;
+    if (t) t.converted++;
   }
   for (const b of trendBookings) {
     const t = byKey.get(dbDateKey(b.date).slice(0, 7));
@@ -206,7 +230,7 @@ export async function getVenueDashboard(
   return {
     leads,
     converted,
-    conversionPct: conversionPct(leads, converted),
+    conversionPct: conversionPct(leads, cohort),
     bookings,
     upcomingEvents,
     tentativeHolds: heldRows.filter((h) => !lapsed.has(h.id)).length,
@@ -285,7 +309,7 @@ export async function getVenueCalendar(venueIds: string[], venues: OwnerVenue[],
 
   // An open lead whose booking already exists (not cancelled, not a lapsed
   // hold) is shown once — as the booking — not again as an enquiry.
-  // Same three paths as bookedLeadIds: deal, quotation, public date hold.
+  // Same three paths as bookedLeads: deal, quotation, public date hold.
   const holds = leads.length
     ? await prisma.publicHold.findMany({
         where: { leadId: { in: leads.map((l) => l.id) }, bookingId: { not: null } },

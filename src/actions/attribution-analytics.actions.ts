@@ -4,10 +4,16 @@ import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
-import type {
-  AttributionBucket,
-  AttributionRangeParams,
-} from "@/schemas/attribution.schema";
+import {
+  addToTally,
+  attributionRange,
+  channelOf,
+  loadAttributionRows,
+  newTally,
+  type AttributionTally,
+  type AttributionView,
+} from "@/lib/marketing/reallocation-buckets";
+import type { AttributionRangeParams } from "@/schemas/attribution.schema";
 
 // ============================================================
 // Attribution Analytics — read-only rollups for the /marketing cockpit.
@@ -18,8 +24,12 @@ import type {
 //
 // Money: summed in Decimal, only converted to Number at the boundary, so no
 // float drift. Divide-by-zero guarded — CAC/ROAS return null (rendered "—")
-// when spend or won is 0. winRate = WON leads / total leads in the bucket
-// (matches the existing funnel semantics).
+// when spend or won is 0.
+//
+// With dates: leadCount is the leads that came in then; wonCount, bookedRevenue
+// and avgLtv are the leads that CLOSED then, whenever they came in. winRate is
+// always about the leads that came in (cameInWonCount / leadCount), so it is
+// not wonCount / leadCount for a date range.
 //
 // Gated by analytics:read (the cockpit RBAC) OR marketing:read.
 // ============================================================
@@ -34,85 +44,12 @@ function canRead(role: string): boolean {
   );
 }
 
-function rangeWhere(params?: RangeParams): Prisma.LeadAttributionWhereInput {
-  const where: Prisma.LeadAttributionWhereInput = {};
-  const createdAt: Prisma.DateTimeFilter = {};
-  if (params?.from) {
-    const d = new Date(params.from);
-    if (!Number.isNaN(d.getTime())) createdAt.gte = d;
-  }
-  if (params?.to) {
-    const d = new Date(params.to);
-    if (!Number.isNaN(d.getTime())) {
-      // inclusive end-of-day
-      d.setHours(23, 59, 59, 999);
-      createdAt.lte = d;
-    }
-  }
-  if (createdAt.gte || createdAt.lte) where.createdAt = createdAt;
-  return where;
-}
-
-// Shared loader: pulls attributions with the closed-loop fields we need.
-async function loadAttributions(params?: RangeParams) {
-  return prisma.leadAttribution.findMany({
-    where: rangeWhere(params),
-    select: {
-      id: true,
-      source: true,
-      utmSource: true,
-      bookedRevenue: true,
-      campaignId: true,
-      campaignRef: {
-        select: { id: true, name: true, channel: true, spendToDate: true },
-      },
-      lead: {
-        select: {
-          status: true,
-          source: true,
-          contact: { select: { totalRevenue: true } },
-        },
-      },
-    },
-  });
-}
-
-type LoadedAttribution = Awaited<ReturnType<typeof loadAttributions>>[number];
-
-interface Accumulator {
+interface Accumulator extends AttributionTally {
   label: string;
-  leadCount: number;
-  wonCount: number;
-  bookedRevenue: Prisma.Decimal;
-  ltvSum: Prisma.Decimal;
-  ltvCount: number;
 }
 
 function newAcc(label: string): Accumulator {
-  return {
-    label,
-    leadCount: 0,
-    wonCount: 0,
-    bookedRevenue: D0(),
-    ltvSum: D0(),
-    ltvCount: 0,
-  };
-}
-
-function accumulate(acc: Accumulator, a: LoadedAttribution): void {
-  acc.leadCount += 1;
-  const isWon = a.lead?.status === "WON";
-  if (isWon) {
-    acc.wonCount += 1;
-    if (a.bookedRevenue) {
-      acc.bookedRevenue = acc.bookedRevenue.add(a.bookedRevenue);
-    }
-    const ltv = a.lead?.contact?.totalRevenue;
-    if (ltv) {
-      acc.ltvSum = acc.ltvSum.add(ltv);
-      acc.ltvCount += 1;
-    }
-  }
+  return { label, ...newTally() };
 }
 
 function finalize(
@@ -124,7 +61,7 @@ function finalize(
   // so CAC/ROAS (which mix the two) would be wrong — suppress them (render "—")
   // rather than show a misleading ratio. They remain valid in the all-time view.
   rangeScoped = false
-): AttributionBucket {
+): AttributionView {
   const spendNum = spend.toNumber();
   const bookedNum = acc.bookedRevenue.toNumber();
   const cac = !rangeScoped && acc.wonCount > 0 && spendNum > 0 ? spendNum / acc.wonCount : null;
@@ -136,24 +73,14 @@ function finalize(
     label: acc.label,
     leadCount: acc.leadCount,
     wonCount: acc.wonCount,
-    winRate: acc.leadCount > 0 ? acc.wonCount / acc.leadCount : 0,
+    cameInWonCount: acc.cameInWonCount,
+    winRate: acc.leadCount > 0 ? acc.cameInWonCount / acc.leadCount : 0,
     bookedRevenue: bookedNum,
     spend: spendNum,
     cac: cac !== null ? Number(cac.toFixed(2)) : null,
     roas: roas !== null ? Number(roas.toFixed(2)) : null,
     avgLtv: avgLtv !== null ? Number(avgLtv.toFixed(2)) : null,
   };
-}
-
-// Best-available channel label for a row that has no linked campaign.
-function channelOf(a: LoadedAttribution): string {
-  return (
-    a.campaignRef?.channel ||
-    a.source ||
-    a.lead?.source ||
-    a.utmSource ||
-    "Direct / Unknown"
-  );
 }
 
 // ------------------------------------------------------------
@@ -170,8 +97,9 @@ export async function getChannelAttribution(params?: RangeParams) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    const range = attributionRange(params);
     const [attributions, campaigns] = await Promise.all([
-      loadAttributions(params),
+      loadAttributionRows(range),
       prisma.marketingCampaign.findMany({
         select: { channel: true, spendToDate: true },
       }),
@@ -193,7 +121,7 @@ export async function getChannelAttribution(params?: RangeParams) {
         acc = newAcc(key);
         accs.set(key, acc);
       }
-      accumulate(acc, a);
+      addToTally(acc, a);
     }
 
     // Ensure channels that have spend but no leads still surface.
@@ -201,9 +129,9 @@ export async function getChannelAttribution(params?: RangeParams) {
       if (!accs.has(channel)) accs.set(channel, newAcc(channel));
     }
 
-    const buckets: AttributionBucket[] = [];
+    const buckets: AttributionView[] = [];
     for (const [key, acc] of accs) {
-      buckets.push(finalize(key, acc, spendByChannel.get(key) ?? D0(), !!(params?.from || params?.to)));
+      buckets.push(finalize(key, acc, spendByChannel.get(key) ?? D0(), range !== null));
     }
     buckets.sort((a, b) => b.bookedRevenue - a.bookedRevenue);
 
@@ -228,8 +156,9 @@ export async function getCampaignAttribution(params?: RangeParams) {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
+    const range = attributionRange(params);
     const [attributions, campaigns] = await Promise.all([
-      loadAttributions(params),
+      loadAttributionRows(range),
       prisma.marketingCampaign.findMany({
         select: { id: true, name: true, channel: true, spendToDate: true },
       }),
@@ -254,7 +183,7 @@ export async function getCampaignAttribution(params?: RangeParams) {
         acc = newAcc(label);
         accs.set(key, acc);
       }
-      accumulate(acc, a);
+      addToTally(acc, a);
     }
 
     // Surface campaigns with spend but zero attributed leads.
@@ -264,9 +193,9 @@ export async function getCampaignAttribution(params?: RangeParams) {
       }
     }
 
-    const buckets: AttributionBucket[] = [];
+    const buckets: AttributionView[] = [];
     for (const [key, acc] of accs) {
-      buckets.push(finalize(key, acc, spendById.get(key) ?? D0(), !!(params?.from || params?.to)));
+      buckets.push(finalize(key, acc, spendById.get(key) ?? D0(), range !== null));
     }
     buckets.sort((a, b) => b.bookedRevenue - a.bookedRevenue);
 

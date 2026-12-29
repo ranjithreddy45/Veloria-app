@@ -265,7 +265,7 @@ export async function bulkUpdateLeads(
     // though no screen calls it today. Leads that cannot take the status keep
     // their current one; the rest of the payload still applies to all of them.
     let statusIds = ids;
-    let stampsById = new Map<string, { qualifiedAt?: Date; wonAt?: Date }>();
+    let stampsById = new Map<string, { qualifiedAt?: Date; wonAt?: Date; closedOn?: Date | null }>();
     let fromStatus = new Map<string, string>();
     if (data.status !== undefined) {
       const { allowed } = await guardLeadStatusChangeMany(prisma, ids, data.status);

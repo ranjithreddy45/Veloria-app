@@ -12,7 +12,7 @@ import { isKnownLeadArea } from "@/lib/crm/custom-areas.server";
 import { ownerChangeError, newLeadOwnerError } from "@/lib/crm/owner-rule";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
-import { closedOnToSave } from "@/lib/crm/closed-days.server";
+import { closedOnForWin, closedOnToSave } from "@/lib/crm/closed-days.server";
 import { istDayKey } from "@/lib/crm/ist-month";
 import { buildLeadListWhere, managesLeads, type LeadListFilters, type LeadScope } from "@/lib/crm/lead-filters";
 import { canChangeLeadAsync, canViewLeadAsync, leadViewer, NOT_YOUR_LEAD } from "@/lib/crm/lead-viewer";
@@ -1585,7 +1585,11 @@ export async function updateLeadStatus(
     const statusData: Prisma.LeadUncheckedUpdateInput = { status, score, ...stamps, ...reopened };
     if (won) {
       Object.assign(statusData, await wonBookingLeadData(prisma, id, existing.bookedAt, won));
-      statusData.closedOn = closing?.closedOn ?? null; // a day left from an earlier win must not date this one
+    }
+    if (status === "WON") {
+      // A day left from an earlier win must not date this one.
+      const closedOn = closing?.closedOn ?? (await closedOnForWin(existing));
+      if (closedOn !== undefined) statusData.closedOn = closedOn;
     }
     Object.assign(statusData, nextAt ? { followUpDate: nextAt } : followUpStamp(status, existing.followUpDate, new Date()));
     if (lost) Object.assign(statusData, lostLeadData(lost, existing.leadQuality));

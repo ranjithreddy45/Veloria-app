@@ -363,8 +363,9 @@ export function AnalyticsDashboard({
 
   const bookingKPIs: KPI[] = [
     {
-      label: "Total Bookings",
+      label: "Booking Records",
       value: bookings.totalBookings,
+      note: "Entered in these dates, any status",
       icon: <CalendarCheckIcon className="size-4" />,
     },
     {
@@ -596,13 +597,18 @@ export function AnalyticsDashboard({
         {/* Bookings Tab */}
         {/* ============================================================ */}
         <TabsContent value="bookings" className="space-y-4">
+          <p className="text-body text-muted-foreground">
+            These are booking records by the day they were entered, holds and
+            cancelled ones too. For deals closed, see Won Leads in the Pipeline
+            tab.
+          </p>
           <KPIGrid items={bookingKPIs} />
 
           <div className="grid gap-4 lg:grid-cols-2">
             {/* Bookings by Status */}
             <Card className={CARD}>
               <CardHeader>
-                <CardTitle>Bookings by Status</CardTitle>
+                <CardTitle>Booking Records by Status</CardTitle>
                 <CardDescription>
                   Distribution across booking statuses
                 </CardDescription>
@@ -658,8 +664,8 @@ export function AnalyticsDashboard({
             {/* Bookings by Month */}
             <Card className={CARD}>
               <CardHeader>
-                <CardTitle>Bookings by Month</CardTitle>
-                <CardDescription>Monthly booking volume</CardDescription>
+                <CardTitle>Booking Records by Month</CardTitle>
+                <CardDescription>By the month the record was entered</CardDescription>
               </CardHeader>
               <CardContent>
                 {bookings.bookingsByMonth.length > 0 ? (
@@ -673,7 +679,7 @@ export function AnalyticsDashboard({
                   <EmptyState
                     icon={<BarChart3Icon />}
                     title="No monthly volume"
-                    description="Booking counts chart by month as events are confirmed."
+                    description="Booking records show here by the month they were entered."
                     className="py-10"
                   />
                 )}
@@ -684,7 +690,7 @@ export function AnalyticsDashboard({
           {/* Bookings by Venue */}
           <Card className={CARD}>
             <CardHeader>
-              <CardTitle>Bookings by Venue</CardTitle>
+              <CardTitle>Booking Records by Venue</CardTitle>
               <CardDescription>Which halls carry the load</CardDescription>
             </CardHeader>
             <CardContent>
@@ -717,6 +723,7 @@ export function AnalyticsDashboard({
               {
                 label: "Total Leads",
                 value: funnel.reduce((sum, s) => sum + s.count, 0),
+                note: "Came in during these dates",
                 icon: <UsersIcon className="size-4" />,
               },
               {
@@ -724,11 +731,13 @@ export function AnalyticsDashboard({
                 // below follows the leads that came in during these dates.
                 label: "Won Leads",
                 value: wonCount ?? "–",
+                note: "Closed in these dates, whenever they came in",
                 icon: <TrendingUpIcon className="size-4" />,
               },
               {
                 label: "Lost Leads",
                 value: funnel.find((s) => s.stage === "LOST")?.count ?? 0,
+                note: "Of the leads that came in",
                 icon: <ArrowDownIcon className="size-4" />,
               },
               {
@@ -739,6 +748,7 @@ export function AnalyticsDashboard({
                   const total = won + lost;
                   return total > 0 ? `${((won / total) * 100).toFixed(1)}%` : "N/A";
                 })(),
+                note: "Of the leads that came in: won, out of won and lost",
                 icon: <PieChartIcon className="size-4" />,
               },
             ]}
@@ -753,7 +763,7 @@ export function AnalyticsDashboard({
               <CardHeader>
                 <CardTitle>Month over Month</CardTitle>
                 <CardDescription>
-                  Revenue, bookings, and leads trend
+                  Revenue, deals closed in the month, and new leads
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -767,10 +777,10 @@ export function AnalyticsDashboard({
                             Revenue
                           </TableHead>
                           <TableHead className={cn(TH, "text-right")}>
-                            Bookings
+                            Deals closed
                           </TableHead>
                           <TableHead className={cn(TH, "text-right")}>
-                            Leads
+                            New leads
                           </TableHead>
                         </TableRow>
                       </TableHeader>
@@ -807,7 +817,7 @@ export function AnalyticsDashboard({
                                 </div>
                               </TableCell>
                               <TableCell className="numeric text-right">
-                                {row.bookings.toLocaleString("en-IN")}
+                                {row.dealsClosed.toLocaleString("en-IN")}
                               </TableCell>
                               <TableCell className="numeric text-right">
                                 {row.leads.toLocaleString("en-IN")}
@@ -859,8 +869,9 @@ export function AnalyticsDashboard({
                 icon: <TrendingUpIcon className="size-4" />,
               },
               {
-                label: "Total Bookings (Top 10)",
+                label: "Booking Records (Top 10)",
                 value: topClients.reduce((s, c) => s + c.totalBookings, 0),
+                note: "All time, any status",
                 icon: <CalendarCheckIcon className="size-4" />,
               },
             ]}
@@ -883,7 +894,7 @@ export function AnalyticsDashboard({
                         <TableHead className={cn(TH, "w-10")}>#</TableHead>
                         <TableHead className={TH}>Client Name</TableHead>
                         <TableHead className={cn(TH, "text-right")}>
-                          Bookings
+                          Booking records
                         </TableHead>
                         <TableHead className={cn(TH, "text-right")}>
                           Total Spent

@@ -19,7 +19,7 @@ import { useNow } from "./now-context";
 import { useQueueNav } from "./use-queue-nav";
 
 /** What a number opens. Every one clears the three things the strip ignores, then sets its own. */
-type Open = { show?: QueueView; status?: string };
+type Open = { show?: QueueView; status?: string; closed?: boolean };
 const COLUMNS: { label: string; text: (n: TeamNumbers) => string; opens: Open; alarm?: (n: TeamNumbers) => boolean; title: string }[] = [
   { label: "New leads", text: (n) => num(n.leads), opens: {}, title: "Leads that came in during the dates chosen" },
   { label: "Uncontacted", text: (n) => num(n.uncontacted), opens: { show: "uncontacted" }, alarm: (n) => n.uncontacted > 0, title: "Nobody has called or messaged yet" },
@@ -27,8 +27,8 @@ const COLUMNS: { label: string; text: (n: TeamNumbers) => string; opens: Open; a
   { label: "Overdue", text: (n) => num(n.overdue), opens: { show: "overdue" }, alarm: (n) => n.overdue > 0, title: "Follow-ups that have passed" },
   { label: "Stale", text: (n) => num(n.stale), opens: { show: "stale" }, title: "Nothing has happened for too long" },
   { label: "Site visits", text: (n) => num(n.visits), opens: { show: "visited" }, title: "Leads with a site visit booked or done" },
-  { label: "Bookings", text: (n) => num(n.won), opens: { status: "WON" }, title: "Leads now marked Won" },
-  { label: "Conversion", text: (n) => (n.conversion === null ? "–" : `${n.conversion}%`), opens: { status: "WON" }, title: "Bookings out of these leads" },
+  { label: "Bookings", text: (n) => num(n.won), opens: { status: "WON", closed: true }, title: "Leads that closed in the dates chosen, whenever they came in" },
+  { label: "Of these, won", text: (n) => (n.conversion === null ? "–" : `${n.conversion}%`), opens: { status: "WON" }, title: "Of the leads that came in during these dates, how many are Won so far. Bookings goes by the day a lead closed, so the two can differ" },
 ];
 
 const num = (n: number) => n.toLocaleString("en-IN");
@@ -105,8 +105,12 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
   const by = sp.get("by");
 
   const today = istDayKey(now);
-  const from = sp.get("createdFrom") ?? "";
-  const to = sp.get("createdTo") ?? "";
+  // The closing dates are in use once Bookings is pressed, or when only Won leads are listed and no came-in date is set.
+  const byClosing = team.period?.closed || (sp.get("status") === "WON" && !sp.get("createdFrom") && !sp.get("createdTo"));
+  const from = sp.get("wonFrom") ?? sp.get("createdFrom") ?? "";
+  const to = sp.get("wonTo") ?? sp.get("createdTo") ?? "";
+  const dates = (from: string | null, to: string | null, closed: boolean) =>
+    closed ? { wonFrom: from, wonTo: to, createdFrom: null, createdTo: null } : { createdFrom: from, createdTo: to, wonFrom: null, wonTo: null };
   const startOf = (d: (typeof DATES)[number]["days"]) => (d === null ? "" : d === "month" ? `${today.slice(0, 7)}-01` : shiftDayKey(today, -d));
   // On the 1st, "Today" and "This month" are the same day: the first match is the one shown.
   const chosen = DATES.find((d) => from === startOf(d.days) && (to === "" || to === today))?.label;
@@ -116,6 +120,7 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
       owner: null,
       show: what.show ?? null,
       status: what.status ?? null,
+      ...(team.period && dates(team.period.from, team.period.to, !!what.closed)),
       ...(row ? { [by === "property" ? "venue" : "owner"]: row.key } : {}),
     });
     toList();
@@ -130,13 +135,14 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
   return (
     <section aria-label="Team numbers" className={cn("surface-glass overflow-hidden rounded-2xl border border-border", pending && "opacity-70")}>
       <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5">
-        <div role="group" aria-label="Leads that came in" className="-mx-1 flex min-w-0 max-w-full gap-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <span className="text-detail text-muted-foreground">{byClosing ? "Closed:" : "Came in:"}</span>
+        <div role="group" aria-label={byClosing ? "Leads that closed" : "Leads that came in"} className="-mx-1 flex min-w-0 max-w-full gap-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {DATES.map((d) => (
             <button
               key={d.label}
               type="button"
               aria-pressed={chosen === d.label}
-              onClick={() => go({ createdFrom: startOf(d.days) || null, createdTo: null })}
+              onClick={() => go(dates(startOf(d.days) || null, null, byClosing))}
               className={cn(
                 "h-9 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-detail font-medium transition-colors md:h-7",
                 chosen === d.label ? "bg-primary/12 text-primary" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
@@ -184,7 +190,7 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
         ))}
         <button
           type="button"
-          title="Everyone's bookings this month against the targets, each lead once by its first advance. Opens those leads"
+          title="Everyone's bookings this month against the targets, without GST: each lead once, by its first advance. Opens those leads"
           onClick={() => openMonth()}
           className="order-first flex min-w-32 flex-1 flex-col rounded-lg md:order-none px-2 py-1 text-left transition-colors hover:bg-muted/60"
         >
@@ -232,7 +238,7 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
               ))}
             </tbody>
           </table>
-          {team.rows.length === 0 && <p className="px-3 py-4 text-body text-muted-foreground">No leads came in during these dates.</p>}
+          {team.rows.length === 0 && <p className="px-3 py-4 text-body text-muted-foreground">No leads came in or closed during these dates.</p>}
         </div>
       )}
       {canSetUp && <LeadSetupDialog open={setup} onOpenChange={setSetup} />}

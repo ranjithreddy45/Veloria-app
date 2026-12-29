@@ -2,7 +2,7 @@
 
 import { auth } from "@/../auth";
 import { Prisma } from "@prisma/client";
-import { closedDays, closedOnToSave } from "@/lib/crm/closed-days.server";
+import { closedDays, closedOnForWin, closedOnToSave } from "@/lib/crm/closed-days.server";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 
@@ -693,6 +693,7 @@ export async function moveDeal(
           data: {
             status: nextStatus as Prisma.LeadUpdateInput["status"],
             ...guard.stamps,
+            ...(closedOn?.closedOn ? { closedOn: closedOn.closedOn } : {}), // the day picked in the Won box
             ...(lost
               ? lostLeadData(lost, deal.lead?.leadQuality)
               : won // already written with the booking, which then set the quality to Qualified
@@ -1377,8 +1378,9 @@ export async function convertDealToBooking(data: {
           // value of the conversion.
           const leadNow = await tx.lead.findUnique({
             where: { id: deal.leadId },
-            select: { status: true, bookingValue: true, qualifiedAt: true, wonAt: true },
+            select: { id: true, status: true, bookingValue: true, qualifiedAt: true, wonAt: true, closedOn: true, eventDate: true },
           });
+          const closedOn = leadNow ? await closedOnForWin(leadNow) : undefined;
           await tx.lead.update({
             where: { id: deal.leadId },
             data: {
@@ -1389,6 +1391,7 @@ export async function convertDealToBooking(data: {
                 qualifiedAt: leadNow?.qualifiedAt,
                 wonAt: leadNow?.wonAt,
               }),
+              ...(closedOn === undefined ? {} : { closedOn }),
             },
           });
           await recordLeadChange(tx, {

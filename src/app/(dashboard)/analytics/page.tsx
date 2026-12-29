@@ -99,7 +99,7 @@ export default async function AnalyticsPage() {
     <div className="space-y-6">
       <PageHeader
         aura
-        eyebrow={`Business Intelligence · ${bookingsData.totalBookings} bookings`}
+        eyebrow={`Business Intelligence · ${bookingsData.totalBookings} booking records`}
         icon={BarChart3}
         accent="gold"
         title="Analytics"

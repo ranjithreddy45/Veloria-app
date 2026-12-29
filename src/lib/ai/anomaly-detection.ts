@@ -5,6 +5,7 @@
 // leads, bookings, payments, and conversion rates.
 
 import { closedDays, closedIn } from "@/lib/crm/closed-days.server";
+import { istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { prisma } from "@/lib/prisma";
 import { chatCompletionWithSystem } from "@/lib/ai/openai-client";
 
@@ -39,20 +40,11 @@ function startOfWeek(weeksAgo: number): Date {
   return d;
 }
 
-function startOfMonth(monthsAgo: number): Date {
-  const d = new Date();
-  d.setMonth(d.getMonth() - monthsAgo);
-  d.setDate(1);
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-
-function endOfMonth(monthsAgo: number): Date {
-  const d = new Date();
-  d.setMonth(d.getMonth() - monthsAgo + 1);
-  d.setDate(0); // last day of previous month
-  d.setHours(23, 59, 59, 999);
-  return d;
+/** A whole India month, this many months back. */
+function monthRange(monthsAgo: number): { gte: Date; lt: Date } {
+  const { month, year } = istMonthOf();
+  const { start, end } = istMonthWindow(year, month - monthsAgo);
+  return { gte: start, lt: end };
 }
 
 function formatINR(value: number): string {
@@ -340,33 +332,32 @@ async function detectConversionRateDrops(): Promise<DetectedAnomaly[]> {
   const anomalies: DetectedAnomaly[] = [];
 
   try {
-    // Current month: leads created and deals won
-    const thisMonthStart = startOfMonth(0);
-    const thisMonthEnd = endOfMonth(0);
+    // Deals closed in the month (whenever the lead came in) for every new lead
+    // of that month. Two different groups of leads, so the text must say so.
+    const thisMonth = monthRange(0);
 
     const currentMonthLeads = await prisma.lead.count({
       where: {
         deletedAt: null,
-        createdAt: { gte: thisMonthStart, lte: thisMonthEnd },
+        createdAt: thisMonth,
       },
     });
 
     const closed = await closedDays();
-    const currentMonthDealsWon = closedIn(closed, { gte: thisMonthStart, lte: thisMonthEnd }).length;
+    const currentMonthDealsWon = closedIn(closed, thisMonth).length;
 
     const currentRate = currentMonthLeads > 0 ? currentMonthDealsWon / currentMonthLeads : 0;
 
     // Last 3 months average
     const monthlyRates: number[] = [];
     for (let m = 1; m <= 3; m++) {
-      const mStart = startOfMonth(m);
-      const mEnd = endOfMonth(m);
+      const range = monthRange(m);
 
       const leads = await prisma.lead.count({
-        where: { deletedAt: null, createdAt: { gte: mStart, lte: mEnd } },
+        where: { deletedAt: null, createdAt: range },
       });
 
-      const dealsWon = closedIn(closed, { gte: mStart, lte: mEnd }).length;
+      const dealsWon = closedIn(closed, range).length;
 
       if (leads > 0) {
         monthlyRates.push(dealsWon / leads);
@@ -386,8 +377,8 @@ async function detectConversionRateDrops(): Promise<DetectedAnomaly[]> {
         anomalies.push({
           type: "CONVERSION_RATE_DROP",
           severity: "HIGH",
-          title: "Conversion Rate Drop",
-          description: `This month's lead-to-deal conversion rate (${(currentRate * 100).toFixed(1)}%) is ${Math.abs(deviationPercent)}% below the 3-month average (${(avgRate * 100).toFixed(1)}%). Review lead quality, sales processes, and follow-up timelines.`,
+          title: "Fewer Deals Closed for the New Leads Coming In",
+          description: `${currentMonthDealsWon} deals closed this month against ${currentMonthLeads} new leads (${(currentRate * 100).toFixed(1)} for every 100 new leads). That is ${Math.abs(deviationPercent)}% below the average of the last 3 months (${(avgRate * 100).toFixed(1)}). The closed deals can be from leads that came in earlier. Review lead quality, sales processes, and follow-up timelines.`,
           metric: "monthly_conversion_rate",
           expectedValue: Math.round(avgRate * 10000) / 100, // as percentage
           actualValue: Math.round(currentRate * 10000) / 100,

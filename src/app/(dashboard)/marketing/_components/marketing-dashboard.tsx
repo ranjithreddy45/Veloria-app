@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { format } from "date-fns";
 import { toast } from "sonner";
 import {
   IndianRupeeIcon,
@@ -24,16 +25,18 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { dayKeyToDate } from "@/lib/crm/ist-month";
 import { formatINR } from "@/lib/utils";
 import {
   getChannelAttribution,
   getCampaignAttribution,
 } from "@/actions/attribution-analytics.actions";
-import type { AttributionBucket } from "@/schemas/attribution.schema";
+import type { AttributionView } from "@/lib/marketing/reallocation-buckets";
+import type { AttributionRangeParams } from "@/schemas/attribution.schema";
 
 interface MarketingDashboardProps {
-  initialChannels: AttributionBucket[];
-  initialCampaigns: AttributionBucket[];
+  initialChannels: AttributionView[];
+  initialCampaigns: AttributionView[];
 }
 
 function pct(n: number): string {
@@ -45,7 +48,16 @@ function num(n: number | null, suffix = ""): string {
   return `${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}${suffix}`;
 }
 
-function sum(buckets: AttributionBucket[], key: "spend" | "bookedRevenue" | "leadCount" | "wonCount"): number {
+function dayLabel(key: string): string {
+  return format(dayKeyToDate(key), "d MMM yyyy");
+}
+
+function rangeLabel({ from, to }: AttributionRangeParams): string {
+  if (from && to) return from === to ? dayLabel(from) : `${dayLabel(from)} to ${dayLabel(to)}`;
+  return from ? `from ${dayLabel(from)}` : `up to ${dayLabel(to!)}`;
+}
+
+function sum(buckets: AttributionView[], key: "spend" | "bookedRevenue" | "leadCount" | "wonCount" | "cameInWonCount"): number {
   return buckets.reduce((acc, b) => acc + (b[key] as number), 0);
 }
 
@@ -58,34 +70,37 @@ export function MarketingDashboard({
   const [from, setFrom] = React.useState("");
   const [to, setTo] = React.useState("");
   const [isPending, startTransition] = React.useTransition();
+  // The dates the figures on screen are for; null = all time.
+  const [applied, setApplied] = React.useState<AttributionRangeParams | null>(null);
 
-  function applyRange() {
-    const params = { from: from || undefined, to: to || undefined };
+  function load(range: AttributionRangeParams | null) {
     startTransition(async () => {
       const [chRes, cmRes] = await Promise.all([
-        getChannelAttribution(params),
-        getCampaignAttribution(params),
+        getChannelAttribution(range ?? undefined),
+        getCampaignAttribution(range ?? undefined),
       ]);
-      if (chRes.success) setChannels(chRes.data);
-      else toast.error(chRes.error ?? "Failed to load channel attribution");
-      if (cmRes.success) setCampaigns(cmRes.data);
-      else toast.error(cmRes.error ?? "Failed to load campaign attribution");
+      if (!chRes.success) {
+        toast.error(chRes.error ?? "Failed to load channel attribution");
+        return;
+      }
+      if (!cmRes.success) {
+        toast.error(cmRes.error ?? "Failed to load campaign attribution");
+        return;
+      }
+      setChannels(chRes.data);
+      setCampaigns(cmRes.data);
+      setApplied(range);
     });
+  }
+
+  function applyRange() {
+    load(from || to ? { from: from || undefined, to: to || undefined } : null);
   }
 
   function resetRange() {
     setFrom("");
     setTo("");
-    startTransition(async () => {
-      const [chRes, cmRes] = await Promise.all([
-        getChannelAttribution(),
-        getCampaignAttribution(),
-      ]);
-      if (chRes.success) setChannels(chRes.data);
-      else toast.error(chRes.error ?? "Failed to load channel attribution");
-      if (cmRes.success) setCampaigns(cmRes.data);
-      else toast.error(cmRes.error ?? "Failed to load campaign attribution");
-    });
+    load(null);
   }
 
   // Blended KPIs.
@@ -93,9 +108,11 @@ export function MarketingDashboard({
   const totalRevenue = sum(channels, "bookedRevenue");
   const totalLeads = sum(channels, "leadCount");
   const totalWon = sum(channels, "wonCount");
-  const blendedCac = totalWon > 0 && totalSpend > 0 ? totalSpend / totalWon : null;
-  const blendedRoas = totalSpend > 0 ? totalRevenue / totalSpend : null;
-  const winRate = totalLeads > 0 ? totalWon / totalLeads : 0;
+  const cameInWon = sum(channels, "cameInWonCount");
+  // Spend is a running total with no dates, so these two only hold for all time.
+  const blendedCac = !applied && totalWon > 0 && totalSpend > 0 ? totalSpend / totalWon : null;
+  const blendedRoas = !applied && totalSpend > 0 ? totalRevenue / totalSpend : null;
+  const winRate = totalLeads > 0 ? cameInWon / totalLeads : 0;
 
   return (
     <div className="space-y-6">
@@ -106,35 +123,39 @@ export function MarketingDashboard({
           value={formatINR(totalSpend)}
           accent="amber"
           icon={<IndianRupeeIcon />}
-          sub="Across all campaigns"
+          sub={applied ? "All campaigns, all time" : "Across all campaigns"}
         />
         <StatTile
           label="Booked revenue"
           value={formatINR(totalRevenue)}
           accent="emerald"
           icon={<TrendingUpIcon />}
-          sub="Attributed, won leads"
+          sub={applied ? `Leads closed on these dates: ${totalWon}` : "Attributed, won leads"}
         />
         <StatTile
           label="Blended CAC"
           value={blendedCac === null ? "—" : formatINR(blendedCac)}
           accent="rose"
           icon={<TargetIcon />}
-          sub="Spend ÷ won"
+          sub={applied ? "Shown for all time only" : "Spend ÷ won"}
         />
         <StatTile
           label="Blended ROAS"
           value={blendedRoas === null ? "—" : `${blendedRoas.toFixed(2)}×`}
           accent="gold"
           icon={<TrophyIcon />}
-          sub="Revenue ÷ spend"
+          sub={applied ? "Shown for all time only" : "Revenue ÷ spend"}
         />
         <StatTile
           label="Win rate"
-          value={pct(winRate)}
+          value={applied && totalLeads === 0 ? "—" : pct(winRate)}
           accent="blue"
           icon={<UsersIcon />}
-          sub={`${totalWon} won / ${totalLeads} leads`}
+          sub={
+            applied
+              ? `${cameInWon} won so far of the ${totalLeads} leads that came in then`
+              : `${totalWon} won / ${totalLeads} leads`
+          }
         />
       </div>
 
@@ -165,10 +186,21 @@ export function MarketingDashboard({
         <Button variant="ghost" onClick={resetRange} disabled={isPending}>
           Reset
         </Button>
-        <span className="ml-auto text-xs text-muted-foreground">
-          Win rate = WON leads ÷ total leads in bucket.
-        </span>
+        {!applied && (
+          <span className="ml-auto text-xs text-muted-foreground">
+            Win rate = WON leads ÷ total leads in bucket.
+          </span>
+        )}
       </div>
+
+      {applied && (
+        <p className="text-xs text-muted-foreground">
+          Showing {rangeLabel(applied)}. Won, Booked rev. and Avg LTV count the leads that closed on these dates,
+          whenever they came in. Leads and Win rate count the leads that came in on these dates, so Won ÷ Leads is not
+          the win rate. Spend is for all time. This page only has leads with a saved marketing source, so Won can be
+          lower here than on the Leads page.
+        </p>
+      )}
 
       {/* Per-channel table */}
       <Card>
@@ -176,7 +208,7 @@ export function MarketingDashboard({
           <CardTitle>By channel</CardTitle>
         </CardHeader>
         <CardContent>
-          <AttributionTable buckets={channels} emptyLabel="No channel data yet." />
+          <AttributionTable buckets={channels} ranged={applied !== null} emptyLabel="No channel data yet." />
         </CardContent>
       </Card>
 
@@ -191,6 +223,7 @@ export function MarketingDashboard({
         <CardContent>
           <AttributionTable
             buckets={campaigns}
+            ranged={applied !== null}
             emptyLabel="No campaigns linked yet. Create a campaign and set its UTM to attribute leads."
           />
         </CardContent>
@@ -201,9 +234,11 @@ export function MarketingDashboard({
 
 function AttributionTable({
   buckets,
+  ranged,
   emptyLabel,
 }: {
-  buckets: AttributionBucket[];
+  buckets: AttributionView[];
+  ranged: boolean;
   emptyLabel: string;
 }) {
   if (buckets.length === 0) {
@@ -233,7 +268,7 @@ function AttributionTable({
               <TableCell className="font-medium">{b.label}</TableCell>
               <TableCell className="text-right tabular-nums">{b.leadCount}</TableCell>
               <TableCell className="text-right tabular-nums">{b.wonCount}</TableCell>
-              <TableCell className="text-right tabular-nums">{pct(b.winRate)}</TableCell>
+              <TableCell className="text-right tabular-nums">{ranged && b.leadCount === 0 ? "—" : pct(b.winRate)}</TableCell>
               <TableCell className="text-right tabular-nums">{formatINR(b.spend)}</TableCell>
               <TableCell className="text-right tabular-nums">{formatINR(b.bookedRevenue)}</TableCell>
               <TableCell className="text-right tabular-nums">

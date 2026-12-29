@@ -6,7 +6,9 @@ import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
 import { isVenueScopedRole } from "@/lib/roles";
 import { subMonths, format, startOfMonth, endOfMonth } from "date-fns";
-import { wonInWhere } from "@/lib/crm/closed-days.server";
+import { wonInWhere, wonLeadsIn, type DayRange } from "@/lib/crm/closed-days.server";
+import { dayKeyToDate, istDayKey, istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
+import { istDayWindow } from "@/lib/crm/lead-filters";
 import { MONEY_REFUSED, moneyRefused } from "@/lib/finance-ops/server/actor";
 
 // ============================================================
@@ -45,7 +47,8 @@ export type VenueUtilizationData = {
 export type MonthOverMonthData = {
   month: string;
   revenue: number;
-  bookings: number;
+  /** Leads won, in the month they closed. */
+  dealsClosed: number;
   leads: number;
 }[];
 
@@ -62,6 +65,42 @@ export type CashflowData = {
   expenses: number;
   net: number;
 }[];
+
+// ============================================================
+// Dates (India days and months)
+// ============================================================
+
+/** The picked days, each a whole India day. A date left out = no limit on that side (All time). */
+function pickedRange(params?: { startDate?: string; endDate?: string }): DayRange {
+  const range: DayRange = {};
+  if (params?.startDate) range.gte = istDayWindow(params.startDate)?.start ?? new Date(params.startDate);
+  if (params?.endDate) range.lte = istDayWindow(params.endDate)?.end ?? new Date(params.endDate);
+  return range;
+}
+
+/**
+ * Totals per India month, with a row for every month of the period. "All time"
+ * starts at the first record, and never shows less than the last 12 months.
+ */
+function monthTotals(range: DayRange, items: { at: Date; amount: number }[]): { month: string; total: number }[] {
+  const now = new Date();
+  const start = range.gte ?? items.reduce((first, i) => (i.at < first ? i.at : first), subMonths(now, 12));
+  const end = range.lte ?? items.reduce((last, i) => (i.at > last ? i.at : last), now);
+  const lastKey = istDayKey(end).slice(0, 7);
+  const totals = new Map<string, number>();
+  let [year, month] = istDayKey(start).split("-").map(Number);
+  for (;;) {
+    const key = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
+    if (key > lastKey) break;
+    totals.set(key, 0);
+    if (++month > 12) [year, month] = [year + 1, 1];
+  }
+  for (const { at, amount } of items) {
+    const key = istDayKey(at).slice(0, 7);
+    totals.set(key, (totals.get(key) ?? 0) + amount);
+  }
+  return [...totals].map(([key, total]) => ({ month: format(dayKeyToDate(`${key}-01`), "MMM yyyy"), total }));
+}
 
 // ============================================================
 // Revenue Analytics
@@ -82,16 +121,12 @@ export async function getRevenueAnalytics(params?: {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
-    const now = new Date();
-    const start = params?.startDate
-      ? new Date(params.startDate)
-      : subMonths(now, 12);
-    const end = params?.endDate ? new Date(params.endDate) : now;
+    const range = pickedRange(params);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const paymentWhere: any = {
       status: "COMPLETED",
-      paidAt: { gte: start, lte: end },
+      paidAt: { not: null, ...range },
     };
 
     if (params?.venueId) {
@@ -119,21 +154,10 @@ export async function getRevenueAnalytics(params?: {
     });
 
     // Monthly revenue
-    const monthlyMap = new Map<string, number>();
-    let cursor = startOfMonth(start);
-    while (cursor <= end) {
-      monthlyMap.set(format(cursor, "MMM yyyy"), 0);
-      cursor = startOfMonth(subMonths(cursor, -1));
-    }
-    for (const p of payments) {
-      if (p.paidAt) {
-        const key = format(new Date(p.paidAt), "MMM yyyy");
-        monthlyMap.set(key, (monthlyMap.get(key) ?? 0) + Number(p.amount));
-      }
-    }
-    const monthlyRevenue = Array.from(monthlyMap.entries()).map(
-      ([month, revenue]) => ({ month, revenue })
-    );
+    const monthlyRevenue = monthTotals(
+      range,
+      payments.flatMap((p) => (p.paidAt ? [{ at: p.paidAt, amount: Number(p.amount) }] : [])),
+    ).map(({ month, total }) => ({ month, revenue: total }));
 
     // Revenue by venue
     const venueMap = new Map<string, number>();
@@ -188,7 +212,8 @@ export async function getRevenueAnalytics(params?: {
 }
 
 // ============================================================
-// Booking Analytics
+// Booking Analytics: booking RECORDS (every status) by the day they were
+// entered. Deals closed are won leads: getWonLeadCount.
 // ============================================================
 
 export async function getBookingAnalytics(params?: {
@@ -206,15 +231,11 @@ export async function getBookingAnalytics(params?: {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
-    const now = new Date();
-    const start = params?.startDate
-      ? new Date(params.startDate)
-      : subMonths(now, 12);
-    const end = params?.endDate ? new Date(params.endDate) : now;
+    const range = pickedRange(params);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const where: any = {
-      createdAt: { gte: start, lte: end },
+      createdAt: range,
     };
     if (params?.venueId) {
       where.venueId = params.venueId;
@@ -237,18 +258,8 @@ export async function getBookingAnalytics(params?: {
     }
 
     // By month
-    const monthMap = new Map<string, number>();
-    let cursor = startOfMonth(start);
-    while (cursor <= end) {
-      monthMap.set(format(cursor, "MMM yyyy"), 0);
-      cursor = startOfMonth(subMonths(cursor, -1));
-    }
-    for (const b of bookings) {
-      const key = format(new Date(b.createdAt), "MMM yyyy");
-      monthMap.set(key, (monthMap.get(key) ?? 0) + 1);
-    }
-    const bookingsByMonth = Array.from(monthMap.entries()).map(
-      ([month, count]) => ({ month, count })
+    const bookingsByMonth = monthTotals(range, bookings.map((b) => ({ at: b.createdAt, amount: 1 }))).map(
+      ({ month, total }) => ({ month, count: total }),
     );
 
     // By venue
@@ -293,7 +304,7 @@ export async function getBookingAnalytics(params?: {
  * Leads WON in the period, whenever they came in (owner, 21 Dec 2026: an
  * October lead closed in December is a December win). The funnel below is a
  * different question: how far the leads that came in during the period got.
- * Same period rules as the funnel (no dates = the last 12 months).
+ * Same period rules as the funnel (no dates = all time).
  */
 export async function getWonLeadCount(params?: { startDate?: string; endDate?: string }) {
   try {
@@ -304,10 +315,7 @@ export async function getWonLeadCount(params?: { startDate?: string; endDate?: s
     if (!hasPermission(session.user.role as string, "analytics:read") || isVenueScopedRole(session.user.role)) {
       return { success: false as const, error: "Insufficient permissions" };
     }
-    const now = new Date();
-    const start = params?.startDate ? new Date(params.startDate) : subMonths(now, 12);
-    const end = params?.endDate ? new Date(params.endDate) : now;
-    const count = await prisma.lead.count({ where: { deletedAt: null, ...(await wonInWhere({ gte: start, lte: end })) } });
+    const count = await prisma.lead.count({ where: { deletedAt: null, ...(await wonInWhere(pickedRange(params))) } });
     return { success: true as const, data: count };
   } catch (error) {
     console.error("[WON_LEAD_COUNT_ERROR]", error);
@@ -333,14 +341,10 @@ export async function getLeadConversionFunnel(params?: {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
-    const now = new Date();
-    const start = params?.startDate
-      ? new Date(params.startDate)
-      : subMonths(now, 12);
-    const end = params?.endDate ? new Date(params.endDate) : now;
+    const range = pickedRange(params);
 
     const leads = await prisma.lead.findMany({
-      where: { deletedAt: null, createdAt: { gte: start, lte: end } },
+      where: { deletedAt: null, createdAt: range },
       select: { status: true },
     });
 
@@ -468,28 +472,22 @@ export async function getMonthOverMonth() {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
-    const now = new Date();
+    const { month: thisMonth, year } = istMonthOf();
+    const windows = Array.from({ length: 12 }, (_, i) => istMonthWindow(year, thisMonth - 11 + i));
+    const won = await wonLeadsIn({ gte: windows[0].start, lt: windows[11].end });
     const months: MonthOverMonthData = [];
 
-    for (let i = 11; i >= 0; i--) {
-      const monthDate = subMonths(now, i);
-      const monthStart = startOfMonth(monthDate);
-      const monthEnd = endOfMonth(monthDate);
-      const label = format(monthStart, "MMM yyyy");
-
-      const [payments, bookingsCount, leadsCount] = await Promise.all([
+    for (const { start, end } of windows) {
+      const [payments, leadsCount] = await Promise.all([
         prisma.payment.findMany({
           where: {
             status: "COMPLETED",
-            paidAt: { gte: monthStart, lte: monthEnd },
+            paidAt: { gte: start, lt: end },
           },
           select: { amount: true },
         }),
-        prisma.booking.count({
-          where: { createdAt: { gte: monthStart, lte: monthEnd } },
-        }),
         prisma.lead.count({
-          where: { deletedAt: null, createdAt: { gte: monthStart, lte: monthEnd } },
+          where: { deletedAt: null, createdAt: { gte: start, lt: end } },
         }),
       ]);
 
@@ -499,9 +497,9 @@ export async function getMonthOverMonth() {
       );
 
       months.push({
-        month: label,
+        month: format(dayKeyToDate(istDayKey(start)), "MMM yyyy"),
         revenue,
-        bookings: bookingsCount,
+        dealsClosed: won.filter((w) => w.closedAt >= start && w.closedAt < end).length,
         leads: leadsCount,
       });
     }
