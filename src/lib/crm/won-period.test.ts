@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countWonIn, isWonIn, wonInWhere } from "./won-period";
+import { countWonIn, isWonIn } from "./won-period";
 
 // 1 Dec 2026 00:00 IST
 const DEC = new Date("2026-11-30T18:30:00Z");
@@ -32,10 +32,5 @@ describe("won in a period", () => {
     ];
     expect(countWonIn(leads, DEC)).toBe(2);
     expect(countWonIn(leads, null)).toBe(3);
-  });
-  it("builds the database filter", () => {
-    expect(wonInWhere({ gte: DEC })).toEqual({ status: "WON", wonAt: { gte: DEC } });
-    expect(wonInWhere(undefined)).toEqual({ status: "WON" });
-    expect(wonInWhere({})).toEqual({ status: "WON" });
   });
 });

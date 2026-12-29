@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { auth } from "@/../auth";
+import { wonInWhere } from "@/lib/crm/closed-days.server";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity-logger";
@@ -183,6 +184,8 @@ export async function getSalesTeamDashboard(input?: { team?: string; days?: numb
     const keys: string[] = only ? [only] : [...SALES_TEAMS.map((t) => t.key), UNSORTED];
     const teamWhere = (key: string) => ({ salesTeam: key === UNSORTED ? null : key });
 
+    const wonSince = await wonInWhere({ gte: since });
+
     const rows: TeamDashboardRow[] = [];
     for (const key of keys) {
       const base = { deletedAt: null, ...teamWhere(key) };
@@ -197,11 +200,11 @@ export async function getSalesTeamDashboard(input?: { team?: string; days?: numb
           select: { createdAt: true, firstRespondedAt: true },
         }),
         prisma.lead.findMany({
-          where: { ...base, wonAt: { gte: since } },
+          where: { ...base, ...wonSince },
           select: { bookingValue: true, estimatedValue: true },
         }),
         prisma.lead.groupBy({ by: ["assignedToId"], where: { ...base, status: OPEN }, _count: { _all: true } }),
-        prisma.lead.groupBy({ by: ["assignedToId"], where: { ...base, wonAt: { gte: since } }, _count: { _all: true } }),
+        prisma.lead.groupBy({ by: ["assignedToId"], where: { ...base, ...wonSince }, _count: { _all: true } }),
       ]);
       const mins = replied
         .map((r) => (r.firstRespondedAt!.getTime() - r.createdAt.getTime()) / 60_000)

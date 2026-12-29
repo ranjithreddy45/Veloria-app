@@ -4,6 +4,7 @@ import { mayChangeTargets } from "@/lib/sales-ops/access.server";
 import { prisma } from "@/lib/prisma";
 import { serialize, type Serialized } from "@/lib/utils";
 import { canChangeLead, buildLeadListWhere, type LeadScope, type LeadViewer } from "@/lib/crm/lead-filters";
+import { closedDays } from "@/lib/crm/closed-days.server";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
 import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
 import { hallsForLeads, NO_HALL, OUTSIDE_HALL, venueKeysForLeads } from "@/lib/crm/lead-hall.server";
@@ -92,18 +93,20 @@ type FullRow = Prisma.LeadGetPayload<{ select: typeof ROW }>;
 async function fullRows(placed: Placed[], viewer: LeadViewer) {
   const ids = placed.map((l) => l.id);
   if (ids.length === 0) return [];
-  const [rows, halls] = await Promise.all([
+  const wonIds = placed.filter((p) => p.status === "WON").map((p) => p.id);
+  const [rows, halls, closed] = await Promise.all([
     prisma.lead.findMany({ where: { id: { in: ids } }, select: ROW }),
     // A missing hall name must not cost the whole list.
     hallsForLeads(ids).catch((e: unknown) => {
       console.error("[LEAD_QUEUE_HALLS_ERROR]", e);
       return new Map<string, never>();
     }),
+    closedDays(wonIds),
   ]);
   const byId = new Map<string, FullRow>(rows.map((r) => [r.id, r]));
   return placed.flatMap((p) => {
     const row = byId.get(p.id);
-    return row ? [{ ...row, hall: halls.get(p.id) ?? null, group: p.q.group, action: p.q.action, staleSince: p.q.staleSince, goodFit: p.q.goodFit, canChange: canChangeLead(viewer, row) }] : [];
+    return row ? [{ ...row, hall: halls.get(p.id) ?? null, closedAt: closed.get(p.id)?.at ?? null, group: p.q.group, action: p.q.action, staleSince: p.q.staleSince, goodFit: p.q.goodFit, canChange: canChangeLead(viewer, row) }] : [];
   });
 }
 

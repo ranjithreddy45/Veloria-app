@@ -7,7 +7,7 @@ import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
 import { INTERNAL_ROLES, isVenueScopedRole } from "@/lib/roles";
-import { wonInWhere } from "@/lib/crm/won-period";
+import { wonInWhere } from "@/lib/crm/closed-days.server";
 import { istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 
 // ============================================================
@@ -106,7 +106,7 @@ export async function getTeamPerformance(params?: {
       // "Leads Won": leads WON in the period, whenever they came in — an
       // October lead closed in December is a December win (owner, 21 Dec 2026).
       prisma.lead.findMany({
-        where: { deletedAt: null, ...wonInWhere(dateFilter) },
+        where: { deletedAt: null, ...(await wonInWhere(dateFilter)) },
         select: {
           assignedToId: true,
           estimatedValue: true,
@@ -399,7 +399,7 @@ export async function getLeaderboard(params?: {
       const wonLeads = await prisma.lead.findMany({
         where: {
           deletedAt: null,
-          ...wonInWhere({ gte: startDate, lte: now }),
+          ...(await wonInWhere({ gte: startDate, lte: now })),
         },
         select: { assignedToId: true, estimatedValue: true },
       });
@@ -428,7 +428,7 @@ export async function getLeaderboard(params?: {
       const wonLeads = await prisma.lead.findMany({
         where: {
           deletedAt: null,
-          ...wonInWhere({ gte: startDate, lte: now }),
+          ...(await wonInWhere({ gte: startDate, lte: now })),
         },
         select: { assignedToId: true },
       });
@@ -724,7 +724,7 @@ export async function getDailyAccountabilityScorecard() {
           where: {
             deletedAt: null,
             assignedToId: { in: repIds },
-            ...wonInWhere({ gte: startOfDay }),
+            ...(await wonInWhere({ gte: startOfDay })),
           },
           _count: { _all: true },
         }),

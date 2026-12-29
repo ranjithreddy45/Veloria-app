@@ -48,15 +48,17 @@ describe("buildLeadListWhere — shared by the leads list AND the CSV export", (
     expect(w.createdAt!.gte!.getTime()).toBeLessThan(w.createdAt!.lte!.getTime());
   });
 
-  it("filters by the day won, India time, and only leads still Won", () => {
-    const w = buildLeadListWhere(
-      { scope: "all", wonFrom: "2026-12-01", wonTo: "2026-12-31" },
+  it("a won period matches the leads that closed in it, and only leads still Won", () => {
+    const { where } = buildLeadListWhere(
+      { scope: "all", wonFrom: "2026-12-01", wonTo: "2026-12-31", wonLeadIds: ["a", "b"] },
       MANAGER
-    ).where as { AND?: Array<{ status?: string; wonAt?: { gte?: Date; lte?: Date } }> };
-    const won = (w.AND ?? []).find((c) => c.wonAt);
-    expect(won?.status).toBe("WON");
-    expect(won?.wonAt?.gte?.toISOString()).toBe("2026-11-30T18:30:00.000Z"); // 1 Dec 00:00 IST
-    expect(won!.wonAt!.lte!.getTime()).toBeGreaterThan(new Date("2026-12-31T18:00:00Z").getTime());
+    );
+    expect(where.AND).toEqual([{ status: "WON", id: { in: ["a", "b"] } }]);
+  });
+
+  it("a won period that was never resolved shows nothing, never every lead", () => {
+    const { where } = buildLeadListWhere({ scope: "all", wonFrom: "2026-12-01" }, MANAGER);
+    expect(where.AND).toEqual([{ status: "WON", id: { in: [] } }]);
   });
 
   it("selects never-contacted leads for the untouched worklist", () => {

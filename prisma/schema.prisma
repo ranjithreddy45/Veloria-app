@@ -795,6 +795,10 @@ model Lead {
   // toggled later. qualifiedAt (below) is the same idea for QUALIFIED and is
   // reused rather than duplicated — it already means "first qualified at".
   wonAt               DateTime?
+  /// The day the customer really confirmed, when a person entered it (12 noon India time).
+  /// Null = worked out from the first payment, see src/lib/crm/closed-day.ts. wonAt stays the
+  /// moment Won was pressed: Google Ads is sent that one.
+  closedOn            DateTime?
   leadQuality         LeadQuality  @default(UNREVIEWED)
   qualityReason       String?
   qualifiedAt         DateTime?

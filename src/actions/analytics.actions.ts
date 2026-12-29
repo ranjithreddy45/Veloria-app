@@ -6,7 +6,7 @@ import { serialize } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
 import { isVenueScopedRole } from "@/lib/roles";
 import { subMonths, format, startOfMonth, endOfMonth } from "date-fns";
-import { wonInWhere } from "@/lib/crm/won-period";
+import { wonInWhere } from "@/lib/crm/closed-days.server";
 import { MONEY_REFUSED, moneyRefused } from "@/lib/finance-ops/server/actor";
 
 // ============================================================
@@ -307,7 +307,7 @@ export async function getWonLeadCount(params?: { startDate?: string; endDate?: s
     const now = new Date();
     const start = params?.startDate ? new Date(params.startDate) : subMonths(now, 12);
     const end = params?.endDate ? new Date(params.endDate) : now;
-    const count = await prisma.lead.count({ where: { deletedAt: null, ...wonInWhere({ gte: start, lte: end }) } });
+    const count = await prisma.lead.count({ where: { deletedAt: null, ...(await wonInWhere({ gte: start, lte: end })) } });
     return { success: true as const, data: count };
   } catch (error) {
     console.error("[WON_LEAD_COUNT_ERROR]", error);

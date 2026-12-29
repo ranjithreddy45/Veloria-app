@@ -258,9 +258,21 @@ export function StatusPicker({ lead }: { lead: LeadQueueRow }) {
     onSaved: () => router.refresh(),
   });
 
-  if (!canUpdate) return <LeadStatusPill status={lead.status} size="xs" />;
+  const closed =
+    shown === "WON" && lead.closedAt ? (
+      <span className="mt-0.5 block whitespace-nowrap text-meta text-muted-foreground" title="The day this lead closed">
+        {formatIstDate(new Date(lead.closedAt))}
+      </span>
+    ) : null;
+  if (!canUpdate)
+    return (
+      <div>
+        <LeadStatusPill status={lead.status} size="xs" />
+        {closed}
+      </div>
+    );
   return (
-    <>
+    <div>
       <Select value={shown} onValueChange={change} disabled={saving}>
         <SelectTrigger
           aria-label={`Change status of ${displayFor(lead).display.primary}`}
@@ -278,8 +290,9 @@ export function StatusPicker({ lead }: { lead: LeadQueueRow }) {
           ))}
         </SelectContent>
       </Select>
+      {closed}
       {dialogs}
-    </>
+    </div>
   );
 }
 

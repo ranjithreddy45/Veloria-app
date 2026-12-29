@@ -10,6 +10,7 @@ import { subMonths, format } from "date-fns";
 import { istDayWindow, istMonthWindow, istWeekWindow } from "@/lib/home/ist";
 import { getAvailabilityGrid, type VenueRow } from "@/actions/availability.actions";
 import { getLeaderboard } from "@/actions/velos.actions";
+import { closedDays } from "@/lib/crm/closed-days.server";
 import { countWonIn } from "@/lib/crm/won-period";
 import { advancesBetween, closedLeads, type Advance } from "@/lib/crm/advances.server";
 import { findLapsedHoldIds } from "@/lib/holds/release-lapsed-holds";
@@ -462,7 +463,7 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     // 6. Lead pipeline (with createdAt for the period picker)
     prisma.lead.findMany({
       where: { deletedAt: null },
-      select: { status: true, createdAt: true, wonAt: true },
+      select: { id: true, status: true, createdAt: true },
       take: 20000,
     }),
 
@@ -610,6 +611,10 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
   ] as const;
   const NOT_REACHED = new Set(["NOT_CONNECTED", "CONTACT_NOT_CONNECTED"]);
 
+  // Won counts by the day the lead closed, the same day the Leads page filters on.
+  const closedOnDay = await closedDays();
+  const closedLeadDays = leadPipelineRaw.map((l) => ({ status: l.status, wonAt: closedOnDay.get(l.id)?.at ?? null }));
+
   const leadPipeline = {} as DashboardFullData["leadPipeline"];
   for (const period of timePeriods) {
     const periodStart = periodStartOf(period);
@@ -625,7 +630,7 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
         s.stage === "NEW"
           ? totalLeads
           : s.stage === "WON"
-            ? countWonIn(leadPipelineRaw, periodStart)
+            ? countWonIn(closedLeadDays, periodStart)
             : s.statuses!.reduce((sum, st) => sum + (map.get(st) || 0), 0);
       return {
         stage: s.stage,

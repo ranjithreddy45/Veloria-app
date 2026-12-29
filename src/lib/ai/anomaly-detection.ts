@@ -4,6 +4,7 @@
 // Analyzes business metrics and detects anomalies across revenue,
 // leads, bookings, payments, and conversion rates.
 
+import { closedDays, closedIn } from "@/lib/crm/closed-days.server";
 import { prisma } from "@/lib/prisma";
 import { chatCompletionWithSystem } from "@/lib/ai/openai-client";
 
@@ -350,11 +351,8 @@ async function detectConversionRateDrops(): Promise<DetectedAnomaly[]> {
       },
     });
 
-    const currentMonthDealsWon = await prisma.deal.count({
-      where: {
-        wonDate: { gte: thisMonthStart, lte: thisMonthEnd },
-      },
-    });
+    const closed = await closedDays();
+    const currentMonthDealsWon = closedIn(closed, { gte: thisMonthStart, lte: thisMonthEnd }).length;
 
     const currentRate = currentMonthLeads > 0 ? currentMonthDealsWon / currentMonthLeads : 0;
 
@@ -368,9 +366,7 @@ async function detectConversionRateDrops(): Promise<DetectedAnomaly[]> {
         where: { deletedAt: null, createdAt: { gte: mStart, lte: mEnd } },
       });
 
-      const dealsWon = await prisma.deal.count({
-        where: { wonDate: { gte: mStart, lte: mEnd } },
-      });
+      const dealsWon = closedIn(closed, { gte: mStart, lte: mEnd }).length;
 
       if (leads > 0) {
         monthlyRates.push(dealsWon / leads);
