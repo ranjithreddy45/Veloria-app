@@ -85,7 +85,7 @@ export function MoneyTiles({ month, collections, margin, monthName, from, to, ca
 }
 
 /**
- * Finance's view of the month: margin at quote over the closes whose vendor
+ * The team's view of the month (every staff member sees it): margin at quote over the closes whose vendor
  * cost is fully known. A booking with a hall, food, decor or custom line, or a
  * package line with no vendor price, has no known cost and is left out.
  */

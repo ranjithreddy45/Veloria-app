@@ -693,7 +693,8 @@ export const sidebarNavigation: NavItem[] = [
       // The MD's money screen (MD and Finance; the page says so to anyone else).
       { title: "Money at a glance", href: "/finance/money", icon: "Gauge", permissions: ["finance:read"] },
       { title: "Payments due", href: "/finance/money/known-payments", icon: "CalendarRange", permissions: ["finance:read"] },
-      // Margin on each booking sold this month and the costs still to record (Finance, Admins).
+      // Margin on each booking sold this month and the costs still to record. Listed here for
+      // Finance; every team member reaches the same page from the Sales dashboard's Margin tile.
       { title: "Costs & margin", href: "/finance/costs", icon: "Percent", permissions: ["finance:read"] },
     ],
   },
