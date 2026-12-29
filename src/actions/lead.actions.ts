@@ -12,6 +12,8 @@ import { isKnownLeadArea } from "@/lib/crm/custom-areas.server";
 import { ownerChangeError, newLeadOwnerError } from "@/lib/crm/owner-rule";
 import { buildOccasionOptions } from "@/lib/crm/occasion";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
+import { closedOnForWin, closedOnToSave } from "@/lib/crm/closed-days.server";
+import { istDayKey } from "@/lib/crm/ist-month";
 import { buildLeadListWhere, managesLeads, type LeadListFilters, type LeadScope } from "@/lib/crm/lead-filters";
 import { canChangeLeadAsync, canViewLeadAsync, leadViewer, NOT_YOUR_LEAD } from "@/lib/crm/lead-viewer";
 import { venueScopeFor, leadScopeWhere, contactInScope } from "@/lib/crm-venue/scope";
@@ -1442,6 +1444,33 @@ export async function setWonUnpaidReason(leadId: string, answer: UnpaidAnswer) {
   }
 }
 
+/** Correct the day a Won lead closed ("YYYY-MM-DD"), or null to work it out from the payment again. */
+export async function setLeadClosedOn(leadId: string, day: string | null) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id || !hasPermission(session.user.role, "leads:update")) return { success: false as const, error: "Unauthorized" };
+    const lead = await prisma.lead.findFirst({ where: { id: String(leadId), deletedAt: null, status: "WON" } });
+    if (!lead) return { success: false as const, error: "Lead not found" };
+    if (!(await canChangeLeadAsync(await leadViewer(session.user), lead))) return { success: false as const, error: NOT_YOUR_LEAD };
+    const next = await closedOnToSave(lead, day, session.user.role);
+    if (!next.ok) return { success: false as const, error: next.error };
+    await prisma.lead.update({ where: { id: lead.id }, data: { closedOn: next.closedOn } });
+    await logActivity({
+      userId: session.user.id,
+      action: "closing_day_changed",
+      entityType: "Lead",
+      entityId: lead.id,
+      changes: { closedOn: { from: lead.closedOn ? istDayKey(lead.closedOn) : null, to: next.closedOn ? istDayKey(next.closedOn) : null } },
+    });
+    revalidatePath("/leads");
+    revalidatePath(`/leads/${lead.id}`);
+    return { success: true as const };
+  } catch (error) {
+    console.error("[SET_LEAD_CLOSED_ON_ERROR]", error);
+    return { success: false as const, error: "This could not be saved. Please try again." };
+  }
+}
+
 export async function updateLeadStatus(
   id: string,
   status: LeadStatus,
@@ -1477,6 +1506,9 @@ export async function updateLeadStatus(
       const bad = wonBookingError(won);
       if (bad) return { success: false as const, error: bad };
     }
+
+    const closing = won?.closedOn ? await closedOnToSave(existing, won.closedOn, session.user.role) : null;
+    if (closing && !closing.ok) return { success: false as const, error: closing.error };
 
     // A lead can't be marked Won without an owner (SCRM-004) — accountability for the close.
     if (status === "WON" && !existing.assignedToId) {
@@ -1554,6 +1586,11 @@ export async function updateLeadStatus(
     if (won) {
       Object.assign(statusData, await wonBookingLeadData(prisma, id, existing.bookedAt, won));
     }
+    if (status === "WON") {
+      // A day left from an earlier win must not date this one.
+      const closedOn = closing?.closedOn ?? (await closedOnForWin(existing));
+      if (closedOn !== undefined) statusData.closedOn = closedOn;
+    }
     Object.assign(statusData, nextAt ? { followUpDate: nextAt } : followUpStamp(status, existing.followUpDate, new Date()));
     if (lost) Object.assign(statusData, lostLeadData(lost, existing.leadQuality));
 
@@ -1606,7 +1643,7 @@ export async function updateLeadStatus(
         action: "lead_booking_set",
         entityType: "Lead",
         entityId: lead.id,
-        changes: { bookingValue: won.bookingValue, guestCount: won.guestCount ?? null },
+        changes: { bookingValue: won.bookingValue, guestCount: won.guestCount ?? null, ...(won.closedOn ? { closedOn: won.closedOn } : {}) },
       });
     }
 

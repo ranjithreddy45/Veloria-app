@@ -128,8 +128,9 @@ export function RevenueReports({ range }: RevenueReportsProps) {
           <CardContent className="p-6">
             <div className="flex items-start justify-between">
               <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Total Bookings</p>
+                <p className="text-sm font-medium text-muted-foreground">Bookings Entered</p>
                 <p className="text-2xl font-bold">{data.totalBookings}</p>
+                <p className="text-xs text-muted-foreground">Booking records of every status, by the day they were typed in</p>
               </div>
               <div className="flex size-10 items-center justify-center rounded-lg bg-blue-100">
                 <CalendarCheck className="size-5 text-blue-600" />

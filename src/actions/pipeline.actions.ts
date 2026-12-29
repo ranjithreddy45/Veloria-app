@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { Prisma } from "@prisma/client";
+import { closedDays, closedOnForWin, closedOnToSave } from "@/lib/crm/closed-days.server";
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 
@@ -208,8 +209,10 @@ export async function getPipelineStages(opts?: { team?: string | null }) {
       },
     });
 
-    // Reshape in memory — the contact now arrives via the lead include above,
-    // so there are zero extra round-trips here.
+    // "Won" on a card is the day the lead closed, as on the Leads page.
+    const closed = await closedDays(stages.flatMap((st) => st.deals.flatMap((d) => (d.wonDate ? [d.leadId] : []))));
+
+    // Reshape in memory — the contact now arrives via the lead include above.
     const stagesWithContacts = stages.map((stage) => ({
       ...stage,
       deals: stage.deals.map((deal) => {
@@ -218,6 +221,7 @@ export async function getPipelineStages(opts?: { team?: string | null }) {
           ...deal,
           lead: deal.lead ? leadRest : deal.lead,
           value: Number(deal.value),
+          wonDate: closed.get(deal.leadId)?.at ?? deal.wonDate,
           contact: contact ?? null,
           aiScore: deal.aiScore ?? null,
           aiScoreReason: deal.aiScoreReason ?? null,
@@ -498,7 +502,7 @@ export async function moveDeal(
 
     const deal = await prisma.deal.findUnique({
       where: { id: dealId },
-      select: { id: true, stageId: true, orderInStage: true, leadId: true, assignedToId: true, lead: { select: { assignedToId: true, status: true, leadQuality: true, qualityReason: true, lostReason: true } } },
+      select: { id: true, stageId: true, orderInStage: true, leadId: true, assignedToId: true, lead: { select: { id: true, eventDate: true, assignedToId: true, status: true, leadQuality: true, qualityReason: true, lostReason: true } } },
     });
 
     // CRM venue scope: only their deals (no-op for other roles).
@@ -520,6 +524,9 @@ export async function moveDeal(
       const bad = wonBookingError(won);
       if (bad) return { success: false as const, error: bad };
     }
+
+    const closedOn = won?.closedOn && deal.lead ? await closedOnToSave(deal.lead, won.closedOn, role) : null;
+    if (closedOn && !closedOn.ok) return { success: false as const, error: closedOn.error };
 
     // A lead that becomes Lost says why, here as everywhere else.
     const closing = newStage.isLostStage && deal.lead?.status !== "LOST";
@@ -673,7 +680,7 @@ export async function moveDeal(
           }
           await tx.lead.update({
             where: { id: deal.leadId },
-            data: { ...reopened, ...(await wonBookingLeadData(tx, deal.leadId, cur?.bookedAt ?? null, won)) },
+            data: { ...reopened, ...(await wonBookingLeadData(tx, deal.leadId, cur?.bookedAt ?? null, won)), closedOn: closedOn?.closedOn ?? null },
           });
         }
         // Dragging a card is a status change like any other. Won without a
@@ -686,6 +693,7 @@ export async function moveDeal(
           data: {
             status: nextStatus as Prisma.LeadUpdateInput["status"],
             ...guard.stamps,
+            ...(closedOn?.closedOn ? { closedOn: closedOn.closedOn } : {}), // the day picked in the Won box
             ...(lost
               ? lostLeadData(lost, deal.lead?.leadQuality)
               : won // already written with the booking, which then set the quality to Qualified
@@ -1370,8 +1378,9 @@ export async function convertDealToBooking(data: {
           // value of the conversion.
           const leadNow = await tx.lead.findUnique({
             where: { id: deal.leadId },
-            select: { status: true, bookingValue: true, qualifiedAt: true, wonAt: true },
+            select: { id: true, status: true, bookingValue: true, qualifiedAt: true, wonAt: true, closedOn: true, eventDate: true },
           });
+          const closedOn = leadNow ? await closedOnForWin(leadNow) : undefined;
           await tx.lead.update({
             where: { id: deal.leadId },
             data: {
@@ -1382,6 +1391,7 @@ export async function convertDealToBooking(data: {
                 qualifiedAt: leadNow?.qualifiedAt,
                 wonAt: leadNow?.wonAt,
               }),
+              ...(closedOn === undefined ? {} : { closedOn }),
             },
           });
           await recordLeadChange(tx, {

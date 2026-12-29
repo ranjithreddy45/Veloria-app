@@ -169,7 +169,7 @@ function BookingBlock({ r }: { r: MonthMarginRow }) {
             {known ? <Badge variant="secondary">Costed</Badge> : <Badge variant="destructive">{r.why === "NO_QUOTE" ? "No quotation" : r.why === "NO_LINES" ? "No priced lines" : `${plural(missing, "line")} without a cost`}</Badge>}
           </div>
           <p className="text-meta text-muted-foreground">
-            {r.owner ? `${r.owner} · ` : ""}closed {r.closedKey} · booking {shortRupees(r.value)}
+            {r.owner ? `${r.owner} · ` : ""}closed {r.closedKey} · booking {shortRupees(r.value)} before GST
             {r.quoteNumber ? ` · ${r.quoteNumber}` : ""}
           </p>
         </div>

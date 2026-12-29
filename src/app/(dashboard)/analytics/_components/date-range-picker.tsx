@@ -9,6 +9,7 @@ import {
   CardContent,
 } from "@/components/ui/card";
 import { CalendarIcon } from "lucide-react";
+import { istDayKey } from "@/lib/crm/ist-month";
 import { cn } from "@/lib/utils";
 
 // ============================================================
@@ -42,28 +43,28 @@ const PRESETS: { key: PresetKey; label: string }[] = [
 
 function getPresetRange(key: PresetKey): DateRange {
   const now = new Date();
-  const end = now.toISOString().split("T")[0];
+  const end = istDayKey(now);
 
   switch (key) {
     case "7d": {
       const start = new Date(now);
-      start.setDate(start.getDate() - 7);
-      return { startDate: start.toISOString().split("T")[0], endDate: end };
+      start.setDate(start.getDate() - 6); // today is a whole day too
+      return { startDate: istDayKey(start), endDate: end };
     }
     case "30d": {
       const start = new Date(now);
-      start.setDate(start.getDate() - 30);
-      return { startDate: start.toISOString().split("T")[0], endDate: end };
+      start.setDate(start.getDate() - 29);
+      return { startDate: istDayKey(start), endDate: end };
     }
     case "3m": {
       const start = new Date(now);
       start.setMonth(start.getMonth() - 3);
-      return { startDate: start.toISOString().split("T")[0], endDate: end };
+      return { startDate: istDayKey(start), endDate: end };
     }
     case "1y": {
       const start = new Date(now);
       start.setFullYear(start.getFullYear() - 1);
-      return { startDate: start.toISOString().split("T")[0], endDate: end };
+      return { startDate: istDayKey(start), endDate: end };
     }
     case "all":
       return { startDate: undefined, endDate: undefined };
@@ -76,7 +77,7 @@ export function detectActivePreset(range: DateRange): PresetKey | null {
   if (!range.startDate && !range.endDate) return "all";
 
   const now = new Date();
-  const end = now.toISOString().split("T")[0];
+  const end = istDayKey(now);
 
   for (const preset of PRESETS) {
     if (preset.key === "all") continue;

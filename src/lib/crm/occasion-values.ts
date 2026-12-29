@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { OCCASION_NONE, occasionKey, rawValuesForOccasion } from "@/lib/crm/occasion";
 import { istDayWindow, type LeadListFilters } from "@/lib/crm/lead-filters";
 import { advancesBetween, closedLeads } from "@/lib/crm/advances.server";
+import { closedDays, closedIn } from "@/lib/crm/closed-days.server";
 
 // Shared by the leads list (lead.actions) and the CSV export (export.actions):
 // an occasion filter must resolve to the same spellings in both, or the file
@@ -15,10 +16,19 @@ import { advancesBetween, closedLeads } from "@/lib/crm/advances.server";
  * whitespace-only values, which mean "not recorded" just as null does.
  */
 export async function withOccasionValues<T extends LeadListFilters | undefined>(params: T): Promise<T> {
-  // The sold period is resolved here too, so the list, its counts and the CSV
+  // The sold and won periods are resolved here too, so the list, its counts and the CSV
   // export all read the same leads (every caller goes through this function).
   const withSold = params && (params.soldFrom || params.soldTo) ? { ...params, soldLeadIds: await soldLeadIds(params.soldFrom, params.soldTo) } : params;
-  return resolveOccasion(withSold as T);
+  const withWon = withSold && (withSold.wonFrom || withSold.wonTo) ? { ...withSold, wonLeadIds: await wonLeadIds(withSold.wonFrom, withSold.wonTo) } : withSold;
+  return resolveOccasion(withWon as T);
+}
+
+/** Won leads that closed in an IST day range (inclusive, either end open). An unreadable day matches nothing. */
+export async function wonLeadIds(fromISO?: string, toISO?: string): Promise<string[]> {
+  const from = fromISO ? istDayWindow(fromISO) : null;
+  const to = toISO ? istDayWindow(toISO) : null;
+  if ((fromISO && !from) || (toISO && !to)) return [];
+  return closedIn(await closedDays(), { gte: from?.start, lte: to?.end });
 }
 
 /** The first sale on record: a sold period with no start begins here. */

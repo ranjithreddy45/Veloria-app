@@ -99,7 +99,7 @@ export function AutoIncentivePanel() {
             <Input type="number" min={0} value={perBookingBonus} onChange={(e) => setPerBookingBonus(+e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-detail">Revenue threshold ₹</Label>
+            <Label className="text-detail">Revenue threshold ₹, without GST</Label>
             <Input type="number" min={0} value={revenueThreshold} onChange={(e) => setRevenueThreshold(+e.target.value)} />
           </div>
           <div className="space-y-1.5">
@@ -121,7 +121,7 @@ export function AutoIncentivePanel() {
                     <th className="w-8 px-2 py-2"></th>
                     <th className="px-2 py-2 font-medium">Rep</th>
                     <th className="px-2 py-2 text-right font-medium">Bookings</th>
-                    <th className="px-2 py-2 text-right font-medium">Revenue</th>
+                    <th className="px-2 py-2 text-right font-medium">Revenue (without GST)</th>
                     <th className="px-2 py-2 text-right font-medium">Upsell</th>
                     <th className="px-2 py-2 text-right font-medium">Incentive</th>
                   </tr>

@@ -84,7 +84,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
               <p className="text-sm font-medium text-muted-foreground">Conversion Rate</p>
               <p className="text-2xl font-bold text-green-600">{data.conversionRate}%</p>
               <p className="text-xs text-muted-foreground">
-                {data.wonDeals} won / {data.wonDeals + data.lostDeals} decided
+                {data.wonDeals} won / {data.wonDeals + data.lostDeals} won or lost in this period
               </p>
             </div>
           </CardContent>
@@ -94,6 +94,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
             <div className="space-y-2">
               <p className="text-sm font-medium text-muted-foreground">Avg. Deal Value</p>
               <p className="text-2xl font-bold">{formatINR(data.averageDealValue)}</p>
+              <p className="text-xs text-muted-foreground">Open, won and lost deals together</p>
             </div>
           </CardContent>
         </Card>
@@ -102,6 +103,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
             <div className="space-y-2">
               <p className="text-sm font-medium text-muted-foreground">Pipeline Value</p>
               <p className="text-2xl font-bold">{formatINR(data.totalPipelineValue)}</p>
+              <p className="text-xs text-muted-foreground">Open, won and lost deals together</p>
             </div>
           </CardContent>
         </Card>
@@ -114,6 +116,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
                 <span className="text-muted-foreground">/</span>
                 <span className="text-2xl font-bold text-red-500">{data.lostDeals}</span>
               </div>
+              <p className="text-xs text-muted-foreground">By the day each deal closed or was lost</p>
             </div>
           </CardContent>
         </Card>
@@ -125,7 +128,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         <Card className="lg:col-span-7">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Deals by Pipeline Stage</CardTitle>
-            <p className="text-xs text-muted-foreground">Number of deals at each stage</p>
+            <p className="text-xs text-muted-foreground">Won by closing day, lost by the day lost, open deals by the day opened</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
             {data.dealsByStage.length > 0 ? (
@@ -152,7 +155,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         <Card className="lg:col-span-5">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Won vs Lost Deals</CardTitle>
-            <p className="text-xs text-muted-foreground">Conversion outcome distribution</p>
+            <p className="text-xs text-muted-foreground">By the day each deal closed or was lost</p>
           </CardHeader>
           <CardContent className="pb-4">
             {(data.wonDeals > 0 || data.lostDeals > 0) ? (
@@ -210,7 +213,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         <Card className="lg:col-span-7">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Pipeline Value by Stage</CardTitle>
-            <p className="text-xs text-muted-foreground">Revenue value at each pipeline stage</p>
+            <p className="text-xs text-muted-foreground">Value of the same deals at each stage</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
             {data.dealsByStage.length > 0 ? (
@@ -237,7 +240,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         <Card className="lg:col-span-5">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Leads by Source</CardTitle>
-            <p className="text-xs text-muted-foreground">Where your leads come from</p>
+            <p className="text-xs text-muted-foreground">Leads that came in during this period</p>
           </CardHeader>
           <CardContent className="pb-4">
             {data.leadsBySource.length > 0 ? (

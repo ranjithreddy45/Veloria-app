@@ -206,7 +206,7 @@ const CORPORATE_SALES: KraTemplate = {
     {
       ref: "A", title: "Revenue Generation — Bookings & Closings", focus: "PRIMARY", maxPoints: 40,
       kpis: [
-        { ref: "A1", name: "Total Corporate Revenue", metric: "All confirmed corporate bookings this month.", target: "₹30L / month", maxPoints: 25, source: "AUTO", autoKey: "revenue", autoUnit: "INR",
+        { ref: "A1", name: "Total Corporate Revenue", metric: "Corporate bookings closed this month (first payment received), without GST.", target: "₹30L / month", maxPoints: 25, source: "AUTO", autoKey: "revenue", autoUnit: "INR",
           score: { kind: "numericTiers", unit: "INR", tiers: [{ gte: L(30), points: 25 }, { gte: L(24), points: 20 }, { gte: L(18), points: 14 }, { gte: L(12), points: 8 }, { gte: 0, points: 0 }] } },
         { ref: "A2", name: "Confirmed Bookings (count + ticket)", metric: "≥15 signed AND avg ticket ≥₹1.8L.", target: "15 @ ≥₹1.8L", maxPoints: 10, source: "MANUAL", autoKey: "bookings_count", autoUnit: "COUNT",
           score: { kind: "manualBands", bands: [
@@ -253,7 +253,7 @@ const CORPORATE_SALES: KraTemplate = {
     {
       ref: "D", title: "Proposal, Upsell & Deal Value", focus: "REVENUE MIX", maxPoints: 10,
       kpis: [
-        { ref: "D1", name: "Proposal Conversion Rate", metric: "Proposals sent vs confirmed bookings.", target: "≥35%", maxPoints: 5, source: "AUTO", autoKey: "proposal_conversion", autoUnit: "PCT",
+        { ref: "D1", name: "Proposal Conversion Rate", metric: "Of the proposals sent this month, how many are booked so far.", target: "≥35%", maxPoints: 5, source: "AUTO", autoKey: "proposal_conversion", autoUnit: "PCT",
           score: { kind: "numericTiers", unit: "PCT", tiers: [{ gte: 50, points: 5 }, { gte: 35, points: 3 }, { gte: 25, points: 1 }, { gte: 0, points: 0 }] } },
         { ref: "D2", name: "Upsell Attachment Rate", metric: "% of bookings with ≥1 paid add-on.", target: "≥40%", maxPoints: 5, source: "MANUAL",
           score: { kind: "numericTiers", unit: "PCT", tiers: [{ gte: 60, points: 5 }, { gte: 40, points: 3 }, { gte: 25, points: 1 }, { gte: 0, points: 0 }] } },
@@ -280,8 +280,8 @@ const CORPORATE_SALES: KraTemplate = {
   gate: {
     description: "₹30L revenue AND 15 bookings AND 100% pre-event payment AND ≥85% defect-free events (ramp: M1=₹15L/8, M2=₹22.5L/12).",
     requires: [
-      { key: "revenue", label: "Confirmed revenue", unit: "INR", full: L(30), ramp: [L(15), L(22.5)] },
-      { key: "bookings_count", label: "Confirmed bookings", unit: "COUNT", full: 15, ramp: [8, 12] },
+      { key: "revenue", label: "Revenue closed (without GST)", unit: "INR", full: L(30), ramp: [L(15), L(22.5)] },
+      { key: "bookings_count", label: "Bookings closed", unit: "COUNT", full: 15, ramp: [8, 12] },
       { key: "payment_full_pct", label: "Pre-event payment collected", unit: "PCT", full: 100, ramp: [100, 100] },
       { key: "quality_defect_free_pct", label: "Defect-free events", unit: "PCT", full: 85, ramp: [85, 85] },
     ],
@@ -303,7 +303,7 @@ const INSIDE_SALES: KraTemplate = {
     {
       ref: "A", title: "Revenue Generation — Confirmed Bookings", focus: "PRIMARY", maxPoints: 35,
       kpis: [
-        { ref: "A1", name: "Total Revenue from Inbound Bookings", metric: "All signed agreements from inbound this month.", target: "₹30L / month", maxPoints: 22, source: "AUTO", autoKey: "revenue", autoUnit: "INR",
+        { ref: "A1", name: "Total Revenue from Inbound Bookings", metric: "Inbound bookings closed this month (first payment received), without GST.", target: "₹30L / month", maxPoints: 22, source: "AUTO", autoKey: "revenue", autoUnit: "INR",
           score: { kind: "numericTiers", unit: "INR", tiers: [{ gte: L(30), points: 22 }, { gte: L(24), points: 18 }, { gte: L(18), points: 12 }, { gte: L(12), points: 7 }, { gte: 0, points: 0 }] } },
         { ref: "A2", name: "Confirmed Bookings (count + ticket)", metric: "≥22 signed AND avg ticket ≥₹1.2L.", target: "22 @ ≥₹1.2L", maxPoints: 8, source: "MANUAL", autoKey: "bookings_count", autoUnit: "COUNT",
           score: { kind: "manualBands", bands: [
@@ -348,7 +348,7 @@ const INSIDE_SALES: KraTemplate = {
           score: { kind: "numericTiers", unit: "PCT", tiers: [{ gte: 55, points: 7 }, { gte: 40, points: 5 }, { gte: 25, points: 2 }, { gte: 0, points: 0 }] } },
         { ref: "C2", name: "Site Visit → Proposal Rate", metric: "% of visits with a proposal within 24 hrs.", target: "100% ≤24 hrs", maxPoints: 7, source: "MANUAL",
           score: { kind: "numericTiers", unit: "PCT", tiers: [{ gte: 100, points: 7 }, { gte: 85, points: 5 }, { gte: 70, points: 2 }, { gte: 0, points: 0 }] } },
-        { ref: "C3", name: "Proposal → Booking Rate", metric: "% of proposals that convert to bookings.", target: "≥45%", maxPoints: 6, source: "AUTO", autoKey: "proposal_conversion", autoUnit: "PCT",
+        { ref: "C3", name: "Proposal → Booking Rate", metric: "Of the proposals sent this month, how many are booked so far.", target: "≥45%", maxPoints: 6, source: "AUTO", autoKey: "proposal_conversion", autoUnit: "PCT",
           score: { kind: "numericTiers", unit: "PCT", tiers: [{ gte: 60, points: 6 }, { gte: 45, points: 4 }, { gte: 30, points: 2 }, { gte: 0, points: 0 }] } },
       ],
     },
@@ -357,7 +357,7 @@ const INSIDE_SALES: KraTemplate = {
       kpis: [
         { ref: "D1", name: "Upsell Attachment Rate", metric: "% of bookings with ≥1 paid add-on.", target: "≥50%", maxPoints: 5, source: "MANUAL",
           score: { kind: "numericTiers", unit: "PCT", tiers: [{ gte: 70, points: 5 }, { gte: 50, points: 3 }, { gte: 30, points: 1 }, { gte: 0, points: 0 }] } },
-        { ref: "D2", name: "Average Booking Value", metric: "Avg revenue per booking vs ₹1.35L benchmark.", target: "≥₹1.35L", maxPoints: 5, source: "AUTO", autoKey: "avg_ticket", autoUnit: "INR",
+        { ref: "D2", name: "Average Booking Value", metric: "Avg revenue per booking closed this month, without GST, vs ₹1.35L benchmark.", target: "≥₹1.35L", maxPoints: 5, source: "AUTO", autoKey: "avg_ticket", autoUnit: "INR",
           score: { kind: "numericTiers", unit: "INR", tiers: [{ gte: L(1.6), points: 5 }, { gte: L(1.35), points: 3 }, { gte: L(1), points: 1 }, { gte: 0, points: 0 }] } },
       ],
     },
@@ -388,8 +388,8 @@ const INSIDE_SALES: KraTemplate = {
   gate: {
     description: "₹30L revenue AND 22 bookings AND 100% pre-event payment AND ≥85% defect-free events (ramp: M1=₹15L/11, M2=₹22.5L/16).",
     requires: [
-      { key: "revenue", label: "Confirmed revenue", unit: "INR", full: L(30), ramp: [L(15), L(22.5)] },
-      { key: "bookings_count", label: "Confirmed bookings", unit: "COUNT", full: 22, ramp: [11, 16] },
+      { key: "revenue", label: "Revenue closed (without GST)", unit: "INR", full: L(30), ramp: [L(15), L(22.5)] },
+      { key: "bookings_count", label: "Bookings closed", unit: "COUNT", full: 22, ramp: [11, 16] },
       { key: "payment_full_pct", label: "Pre-event payment collected", unit: "PCT", full: 100, ramp: [100, 100] },
       { key: "quality_defect_free_pct", label: "Defect-free events", unit: "PCT", full: 85, ramp: [85, 85] },
     ],

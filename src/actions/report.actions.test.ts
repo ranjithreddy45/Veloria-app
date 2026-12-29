@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // ============================================================
 // Report money figures follow finance's two invoice rules
@@ -12,7 +12,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { db, authMock } = vi.hoisted(() => ({
   db: {
     booking: { findMany: vi.fn() },
-    contact: { findUnique: vi.fn() },
+    venue: { findMany: vi.fn() },
+    contact: { findUnique: vi.fn(), findMany: vi.fn() },
+    deal: { findMany: vi.fn() },
+    lead: { findMany: vi.fn() },
     invoice: { findMany: vi.fn() },
     payment: { findMany: vi.fn() },
     invoiceLineItem: { findMany: vi.fn() },
@@ -25,7 +28,17 @@ vi.mock("@/../auth", () => ({ auth: () => authMock() }));
 vi.mock("@/lib/permissions", () => ({ hasPermission: () => true }));
 
 import { NOT_ISSUED_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
-import { getClientLedger, getGSTReport, getRevenueBreakdownReport, getSettlementReport } from "./report.actions";
+import {
+  getBookingReport,
+  getBookingsBySourceReport,
+  getClientLedger,
+  getClientTypeReport,
+  getDepositReport,
+  getGSTReport,
+  getPipelineReport,
+  getRevenueBreakdownReport,
+  getSettlementReport,
+} from "./report.actions";
 
 beforeEach(() => {
   for (const table of Object.values(db)) for (const fn of Object.values(table)) fn.mockReset();
@@ -109,5 +122,82 @@ describe("revenue breakdown and GST reports", () => {
     expect([...NOT_ISSUED_INVOICE_STATUSES]).toEqual(notIssued.notIn);
     expect(db.invoiceLineItem.findMany.mock.calls[0][0].where.invoice.status).toEqual(notIssued);
     expect(db.invoice.findMany.mock.calls[0][0].where.status).toEqual(notIssued);
+  });
+});
+
+describe("wins count in the period they closed", () => {
+  // Came in September, closed 20 December. And one that closed in September but was typed up in December.
+  const LEADS = [
+    { id: "sep-dec", status: "WON", closedOn: null, wonAt: new Date("2026-12-20T06:00:00Z"), eventDate: null, assignedToId: "u1", source: "REFERRAL", contactId: "c1", createdAt: new Date("2026-09-10T06:00:00Z"), bookingValue: 500000, estimatedValue: 300000 },
+    { id: "today", status: "WON", closedOn: new Date("2026-12-29T06:30:00Z"), wonAt: new Date("2026-12-29T04:00:00Z"), eventDate: null, assignedToId: "u1", source: "WEBSITE", contactId: "c2", createdAt: new Date("2026-12-01T06:00:00Z"), bookingValue: null, estimatedValue: 100000 },
+    { id: "sep-sep", status: "WON", closedOn: new Date("2026-09-20T06:30:00Z"), wonAt: new Date("2026-12-21T06:00:00Z"), eventDate: null, assignedToId: "u1", source: "WEBSITE", contactId: "c1", createdAt: new Date("2026-12-21T06:00:00Z"), bookingValue: 900000, estimatedValue: null },
+  ];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-29T04:30:00Z")); // 10 am in India, before the noon a typed day is kept as
+    db.invoice.findMany.mockResolvedValue([]);
+    db.lead.findMany.mockImplementation(async ({ where }: { where: { id?: { in: string[] } } }) =>
+      LEADS.filter((l) => !where.id || where.id.in.includes(l.id)),
+    );
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("puts a September lead won in December in the last 30 days, on every tab", async () => {
+    db.deal.findMany.mockResolvedValue([
+      { value: 50000, stage: { name: "Lost", color: "red", isLostStage: true } },
+      { value: 150000, stage: { name: "Proposal", color: "blue", isLostStage: false } },
+    ]);
+    db.contact.findMany.mockResolvedValue([{ id: "c1", type: "CORPORATE" }, { id: "c2", type: "INDIVIDUAL" }]);
+
+    const [pipeline, sources, types] = await Promise.all([
+      getPipelineReport("30d"),
+      getBookingsBySourceReport("30d"),
+      getClientTypeReport("30d"),
+    ]);
+    if (!pipeline.success || !sources.success || !types.success) throw new Error("report failed");
+
+    expect(pipeline.data).toMatchObject({ wonDeals: 2, lostDeals: 1, conversionRate: 67, totalPipelineValue: 800000, averageDealValue: 200000 });
+    expect(pipeline.data.dealsByStage).toContainEqual(expect.objectContaining({ stage: "Won", count: 2, value: 600000 }));
+    const [open, lost] = db.deal.findMany.mock.calls[0][0].where.OR;
+    expect(Object.keys(open)).toContain("createdAt");
+    expect(Object.keys(lost)).toEqual(["stage", "lostDate"]);
+
+    expect(sources.data).toMatchObject({ totalDeals: 2, totalValue: 600000 });
+    expect(sources.data.sources).toContainEqual(expect.objectContaining({ source: "REFERRAL", count: 1, value: 500000 }));
+    expect(types.data.totalClients).toBe(2);
+    expect(types.data.types).toContainEqual(expect.objectContaining({ type: "CORPORATE", dealCount: 1, value: 500000 }));
+  });
+
+  it("lists an advance by the day the first payment came in", async () => {
+    const booking = (id: string, days: string[]) => ({
+      id,
+      eventName: id,
+      contact: { firstName: "Priya", lastName: "Sharma" },
+      invoices: days.map((d) => ({ payments: [{ amount: 1000, method: "UPI", paidAt: new Date(d) }] })),
+    });
+    db.booking.findMany.mockResolvedValue([
+      booking("first paid in December", ["2026-12-19T20:00:00Z", "2026-12-28T06:00:00Z"]),
+      booking("first paid in September", ["2026-12-20T06:00:00Z", "2026-09-05T06:00:00Z"]),
+    ]);
+
+    const res = await getDepositReport("30d");
+    if (!res.success) throw new Error(res.error);
+    // 1:30 am on 20 December in India.
+    expect(res.data.deposits.map((d) => [d.bookingId, d.paidAt])).toEqual([["first paid in December", "2026-12-20"]]);
+    expect(res.data.totalDeposits).toBe(1000);
+    expect(db.booking.findMany.mock.calls[0][0].where).not.toHaveProperty("createdAt");
+  });
+
+  it("puts a booking record in the India month it was typed in, oldest month first", async () => {
+    db.booking.findMany.mockResolvedValue([
+      { status: "HOLD", createdAt: new Date("2026-11-30T19:00:00Z"), venue: { name: "Hall" } }, // 12:30 am, 1 December
+      { status: "HOLD", createdAt: new Date("2026-11-30T18:00:00Z"), venue: { name: "Hall" } }, // 11:30 pm, 30 November
+    ]);
+    const res = await getBookingReport("30d");
+    if (!res.success) throw new Error(res.error);
+    expect(res.data.bookingsByMonth).toEqual([{ month: "Nov 2026", count: 1 }, { month: "Dec 2026", count: 1 }]);
   });
 });

@@ -1,5 +1,6 @@
 import "server-only";
 import { accountabilityForReport } from "@/lib/sales-ops/board.server";
+import { wonInWhere } from "@/lib/crm/closed-days.server";
 import { prisma } from "@/lib/prisma";
 import { sendEmail, isEmailConfigured } from "@/lib/email";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
@@ -329,13 +330,13 @@ async function collectionsFor(now: Date, monthStart: Date, monthEnd: Date, daySt
 }
 
 /**
- * Leads marked Won this month with no completed payment on any invoice raised
+ * Leads won this month (closing day, closed-day.ts) with no completed payment on any invoice raised
  * from their quotations. They are not closed; the report lists them so they get
  * a payment entered or their status corrected.
  */
 async function wonWithoutPayment(monthStart: Date, monthEnd: Date): Promise<{ id: string; assignedToId: string | null }[]> {
   const won = await prisma.lead.findMany({
-    where: { deletedAt: null, status: "WON", wonAt: { gte: monthStart, lt: monthEnd } },
+    where: { deletedAt: null, ...(await wonInWhere({ gte: monthStart, lt: monthEnd })) },
     select: { id: true, assignedToId: true },
   });
   if (won.length === 0) return [];

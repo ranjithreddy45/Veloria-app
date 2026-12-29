@@ -1,6 +1,6 @@
 import type OpenAI from "openai";
 import { prisma } from "@/lib/prisma";
-import { startOfDay, startOfWeek, startOfMonth, subMonths, startOfQuarter, endOfDay, endOfWeek, endOfMonth, endOfQuarter } from "date-fns";
+import { startOfDay, startOfMonth, subMonths, startOfQuarter, endOfMonth, endOfQuarter } from "date-fns";
 import { chatCompletionWithSystem } from "./openai-client";
 import { buildEmailSystemPrompt } from "./system-prompt";
 import { hasPermission, type Permission } from "@/lib/permissions";
@@ -13,6 +13,10 @@ import { scheduleAutoPushToCallVibe } from "@/lib/integrations/callvibe/push";
 import { enqueueNewLeadAlert } from "@/lib/crm/new-lead-alert";
 import { teamForEventType } from "@/lib/crm/sales-team";
 import { tryRecordLeadChange } from "@/lib/crm/lead-history";
+import { closedDays, wonInWhere } from "@/lib/crm/closed-days.server";
+import type { ClosedDay } from "@/lib/crm/closed-day";
+import { istDayKey, istMonthOf, istMonthWindow, shiftDayKey } from "@/lib/crm/ist-month";
+import { istDayWindow } from "@/lib/crm/lead-filters";
 
 // ============================================================
 // Tool execution context — who is asking, and from where
@@ -35,25 +39,42 @@ export interface ToolContext {
 // Date range helper
 // ============================================================
 
-function getDateRange(range?: string): { gte?: Date; lte?: Date } | undefined {
-  if (!range) return undefined;
-  const now = new Date();
+/** The first and last India day of a named period, or undefined for no period. */
+function getDayRange(range?: string): { from: string; to: string } | undefined {
+  const today = istDayKey(new Date());
+  const { month, year } = istMonthOf();
+  const months = (first: number, count: number) => ({
+    from: istDayKey(istMonthWindow(year, first).start),
+    to: shiftDayKey(istDayKey(istMonthWindow(year, first + count - 1).end), -1),
+  });
   switch (range) {
     case "today":
-      return { gte: startOfDay(now), lte: endOfDay(now) };
-    case "this_week":
-      return { gte: startOfWeek(now, { weekStartsOn: 1 }), lte: endOfWeek(now, { weekStartsOn: 1 }) };
-    case "this_month":
-      return { gte: startOfMonth(now), lte: endOfMonth(now) };
-    case "last_month": {
-      const lastMonth = subMonths(now, 1);
-      return { gte: startOfMonth(lastMonth), lte: endOfMonth(lastMonth) };
+      return { from: today, to: today };
+    case "this_week": {
+      const monday = shiftDayKey(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+      return { from: monday, to: shiftDayKey(monday, 6) };
     }
+    case "this_month":
+      return months(month, 1);
+    case "last_month":
+      return months(month - 1, 1);
     case "this_quarter":
-      return { gte: startOfQuarter(now), lte: endOfQuarter(now) };
+      return months(Math.floor((month - 1) / 3) * 3 + 1, 3);
     default:
       return undefined;
   }
+}
+
+/** The period from its first India midnight to the end of its last India day. */
+function getDateRange(range?: string): { gte: Date; lte: Date } | undefined {
+  const days = getDayRange(range);
+  return days && { gte: istDayWindow(days.from)!.start, lte: istDayWindow(days.to)!.end };
+}
+
+/** The closing day to show for a won lead, or null. */
+function closedOnKey(days: ReadonlyMap<string, ClosedDay>, leadId: string): string | null {
+  const day = days.get(leadId);
+  return day ? istDayKey(day.at) : null;
 }
 
 // ============================================================
@@ -65,7 +86,7 @@ export const CRM_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "getLeadsData",
-      description: "Get leads from the CRM with optional filters. Returns lead summaries including title, status, source, contact name, estimated value, score, and creation date.",
+      description: "Get leads from the CRM with optional filters. Use this with status WON for 'how many did we win / close / book'. 'count' and 'byStatus' cover every matching lead; 'leads' lists only the newest 25. Each lead has the day it came in (createdAt) and, when won, the day it closed (closedOn). Without status WON, byStatus says where the leads that came in during the dates stand now: its WON number is not the wins of that period.",
       parameters: {
         type: "object",
         properties: {
@@ -77,7 +98,7 @@ export const CRM_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
           dateRange: {
             type: "string",
             enum: ["today", "this_week", "this_month", "last_month", "this_quarter"],
-            description: "Filter by creation date range",
+            description: "With status WON: the day the lead closed, whenever it came in. Otherwise: the day the lead came in. India time.",
           },
           source: {
             type: "string",
@@ -92,7 +113,7 @@ export const CRM_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "getDealsData",
-      description: "Get deals from the sales pipeline with optional filters. Returns deal summaries including title, value, probability, stage, contact, and assigned user.",
+      description: "Get deals from the sales pipeline with optional filters. 'count' and 'pipelineTotal' cover every matching deal; 'deals' lists only the newest 25, with title, value, probability, stage, contact, assigned user and, when won, the day it closed (closedOn). Use the won stage for the value of deals won. For how many were won, use getLeadsData with status WON, because a won lead may have no deal here.",
       parameters: {
         type: "object",
         properties: {
@@ -103,7 +124,7 @@ export const CRM_TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
           dateRange: {
             type: "string",
             enum: ["today", "this_week", "this_month", "last_month", "this_quarter"],
-            description: "Filter by creation date range",
+            description: "With a won stage: the day the deal closed, whenever the lead came in. Otherwise: the day the deal was opened. India time.",
           },
         },
       },
@@ -441,18 +462,29 @@ async function getLeadsData(args: Record<string, unknown>): Promise<string> {
   const dateRange = getDateRange(args.dateRange as string | undefined);
 
   const where: Record<string, unknown> = { deletedAt: null };
-  if (args.status) where.status = args.status;
   if (args.source) where.source = args.source;
-  if (dateRange) where.createdAt = dateRange;
+  if (args.status === "WON") {
+    // A win belongs to the day it closed, not the day the lead came in.
+    Object.assign(where, await wonInWhere(dateRange));
+  } else {
+    if (args.status) where.status = args.status;
+    if (dateRange) where.createdAt = dateRange;
+  }
 
-  const leads = await prisma.lead.findMany({
-    where,
-    include: {
-      contact: { select: { firstName: true, lastName: true } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 25,
-  });
+  const [leads, groups] = await Promise.all([
+    prisma.lead.findMany({
+      where,
+      include: {
+        contact: { select: { firstName: true, lastName: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 25,
+    }),
+    prisma.lead.groupBy({ by: ["status"], where, _count: { _all: true } }),
+  ]);
+  const byStatus = Object.fromEntries(groups.map((g) => [g.status, g._count._all]));
+  const count = groups.reduce((sum, g) => sum + g._count._all, 0);
+  const closed = await closedDays(leads.filter((l) => l.status === "WON").map((l) => l.id));
 
   const summary = leads.map((l) => ({
     id: l.id,
@@ -461,36 +493,53 @@ async function getLeadsData(args: Record<string, unknown>): Promise<string> {
     source: l.source,
     contactName: `${l.contact.firstName} ${l.contact.lastName}`,
     estimatedValue: l.estimatedValue ? Number(l.estimatedValue) : null,
+    bookingValue: l.bookingValue ? Number(l.bookingValue) : null,
     score: l.score,
-    createdAt: l.createdAt.toISOString().split("T")[0],
+    createdAt: istDayKey(l.createdAt),
+    closedOn: closedOnKey(closed, l.id),
   }));
 
-  return JSON.stringify({ count: leads.length, leads: summary });
+  return JSON.stringify({ count, byStatus, leads: summary });
 }
 
 async function getDealsData(args: Record<string, unknown>): Promise<string> {
   const dateRange = getDateRange(args.dateRange as string | undefined);
 
   const where: Record<string, unknown> = { lead: { deletedAt: null } };
+  let wonStage = false;
   if (args.stage) {
-    where.stage = { name: { contains: args.stage as string, mode: "insensitive" } };
+    const stages = await prisma.pipelineStage.findMany({
+      where: { name: { contains: args.stage as string, mode: "insensitive" } },
+      select: { id: true, isWonStage: true },
+    });
+    where.stageId = { in: stages.map((s) => s.id) };
+    wonStage = stages.length > 0 && stages.every((s) => s.isWonStage);
   }
-  if (dateRange) where.createdAt = dateRange;
+  if (wonStage) {
+    // Won deals go by the day the lead closed, not the day the deal was opened.
+    where.lead = { deletedAt: null, ...(await wonInWhere(dateRange)) };
+  } else if (dateRange) {
+    where.createdAt = dateRange;
+  }
 
-  const deals = await prisma.deal.findMany({
-    where,
-    include: {
-      stage: { select: { name: true } },
-      lead: {
-        include: {
-          contact: { select: { firstName: true, lastName: true } },
+  const [deals, totals] = await Promise.all([
+    prisma.deal.findMany({
+      where,
+      include: {
+        stage: { select: { name: true } },
+        lead: {
+          include: {
+            contact: { select: { firstName: true, lastName: true } },
+          },
         },
+        assignedTo: { select: { name: true } },
       },
-      assignedTo: { select: { name: true } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 25,
-  });
+      orderBy: { createdAt: "desc" },
+      take: 25,
+    }),
+    prisma.deal.aggregate({ where, _count: { _all: true }, _sum: { value: true } }),
+  ]);
+  const closed = await closedDays(deals.filter((d) => d.lead.status === "WON").map((d) => d.leadId));
 
   const summary = deals.map((d) => ({
     id: d.id,
@@ -500,19 +549,19 @@ async function getDealsData(args: Record<string, unknown>): Promise<string> {
     stage: d.stage.name,
     contactName: `${d.lead.contact.firstName} ${d.lead.contact.lastName}`,
     assignedTo: d.assignedTo?.name ?? "Unassigned",
+    closedOn: closedOnKey(closed, d.leadId),
   }));
 
-  const pipelineTotal = summary.reduce((sum, d) => sum + d.value, 0);
-
-  return JSON.stringify({ count: deals.length, pipelineTotal, deals: summary });
+  return JSON.stringify({ count: totals._count._all, pipelineTotal: Number(totals._sum.value ?? 0), deals: summary });
 }
 
 async function getBookingsData(args: Record<string, unknown>): Promise<string> {
-  const dateRange = getDateRange(args.dateRange as string | undefined);
+  const days = getDayRange(args.dateRange as string | undefined);
 
   const where: Record<string, unknown> = {};
   if (args.status) where.status = args.status;
-  if (dateRange) where.date = dateRange;
+  // Booking.date is a plain day (@db.Date), so it is compared as UTC midnights.
+  if (days) where.date = { gte: new Date(`${days.from}T00:00:00Z`), lte: new Date(`${days.to}T00:00:00Z`) };
 
   const bookings = await prisma.booking.findMany({
     where,

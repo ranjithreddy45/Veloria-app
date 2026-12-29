@@ -7,6 +7,7 @@ import { updateLeadStatus, wonAsksForReason } from "@/actions/lead.actions";
 import { UnpaidFields } from "@/components/crm/unpaid-fields";
 import type { UnpaidAnswer } from "@/lib/sales-ops/rules";
 import type { WonBookingInput } from "@/lib/crm/won-booking";
+import { istDayKey } from "@/lib/crm/ist-month";
 import {
   Dialog,
   DialogContent,
@@ -42,6 +43,8 @@ export function MarkWonDialog({ leadId, open, onOpenChange, onWon, submit }: Mar
   const [pending, setPending] = React.useState(false);
   const [bookingValue, setBookingValue] = React.useState("");
   const [guestCount, setGuestCount] = React.useState("");
+  const [today, setToday] = React.useState("");
+  const [closedOn, setClosedOn] = React.useState("");
   // No payment recorded yet: the dialog asks why (sales accountability). The server decides either way.
   const [asksWhy, setAsksWhy] = React.useState(false);
   const [unpaid, setUnpaid] = React.useState<UnpaidAnswer>({ reason: "" });
@@ -51,6 +54,9 @@ export function MarkWonDialog({ leadId, open, onOpenChange, onWon, submit }: Mar
     if (open) {
       setBookingValue("");
       setGuestCount("");
+      const day = istDayKey(new Date());
+      setToday(day);
+      setClosedOn(day);
       setAsksWhy(false);
       setUnpaid({ reason: "" });
       let live = true;
@@ -70,7 +76,13 @@ export function MarkWonDialog({ leadId, open, onOpenChange, onWon, submit }: Mar
     const guests = guestCount ? Number(guestCount) : undefined;
     setPending(true);
     try {
-      const booking: WonBookingInput = { bookingValue: value, guestCount: guests, ...(asksWhy ? { unpaid } : {}) };
+      const booking: WonBookingInput = {
+        bookingValue: value,
+        guestCount: guests,
+        // Today is what happens anyway; only a different day is worth keeping.
+        ...(closedOn && closedOn !== today ? { closedOn } : {}),
+        ...(asksWhy ? { unpaid } : {}),
+      };
       const res = submit
         ? await submit(booking)
         : await updateLeadStatus(leadId, "WON", booking);
@@ -130,6 +142,20 @@ export function MarkWonDialog({ leadId, open, onOpenChange, onWon, submit }: Mar
               value={guestCount}
               onChange={(e) => setGuestCount(e.target.value.replace(/[^\d]/g, ""))}
             />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="won-closed-on">Which day did the customer confirm?</Label>
+            <Input
+              id="won-closed-on"
+              type="date"
+              max={today}
+              value={closedOn}
+              onChange={(e) => setClosedOn(e.target.value)}
+              aria-describedby="won-closed-on-help"
+            />
+            <p id="won-closed-on-help" className="text-detail text-muted-foreground">
+              If it was last month, pick that day. The win then counts in that month.
+            </p>
           </div>
           {asksWhy && <UnpaidFields value={unpaid} onChange={setUnpaid} />}
           {/* Lets Enter submit; the visible button lives in the footer. */}

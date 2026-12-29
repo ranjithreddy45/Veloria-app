@@ -134,7 +134,7 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
           <CardContent>
             <div className="text-2xl font-bold">{formatINR(totalRevenue)}</div>
             <p className="text-xs text-muted-foreground">
-              {MONEY_METRIC.BOOKED_VALUE.sub} · across {data.length} team members
+              {MONEY_METRIC.BOOKED_VALUE.sub} · all time, {data.length} team members
             </p>
           </CardContent>
         </Card>
@@ -142,7 +142,7 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">
-              Total Bookings
+              Booking Records
             </CardTitle>
             <UsersIcon className="size-4 text-muted-foreground" />
           </CardHeader>
@@ -151,7 +151,7 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
               {totalBookings.toLocaleString("en-IN")}
             </div>
             <p className="text-xs text-muted-foreground">
-              Bookings managed by team
+              All time, any status
             </p>
           </CardContent>
         </Card>
@@ -159,7 +159,7 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">
-              Leads Converted
+              Leads Won
             </CardTitle>
             <TrendingUpIcon className="size-4 text-muted-foreground" />
           </CardHeader>
@@ -168,7 +168,7 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
               {totalLeadsConverted.toLocaleString("en-IN")}
             </div>
             <p className="text-xs text-muted-foreground">
-              Won deals in period
+              All time
             </p>
           </CardContent>
         </Card>
@@ -183,7 +183,7 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
           <CardContent>
             <div className="text-2xl font-bold">{avgConversion}%</div>
             <p className="text-xs text-muted-foreground">
-              Team average
+              All time, won out of the leads each person has
             </p>
           </CardContent>
         </Card>
@@ -194,8 +194,8 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
         <CardHeader>
           <CardTitle>Team Performance</CardTitle>
           <CardDescription>
-            Performance metrics for each team member. Click column headers to
-            sort.
+            All-time figures for each team member. Conversion is leads won out
+            of all the leads the person has. Click column headers to sort.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -224,10 +224,10 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
                       asc={sortAsc}
                       onClick={() => handleSort("bookingsWon")}
                     >
-                      Bookings
+                      Booking records
                     </SortButton>
                   </th>
-                  <th className="hidden px-3 py-3 text-right md:table-cell" title="Leads won in these dates, whenever they came in">
+                  <th className="hidden px-3 py-3 text-right md:table-cell" title="Leads won, all time">
                     <SortButton
                       active={sortKey === "leadsConverted"}
                       asc={sortAsc}
@@ -245,7 +245,7 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
                       Avg Deal
                     </SortButton>
                   </th>
-                  <th className="px-3 py-3 text-right" title="Of the leads that came in during these dates, how many are Won">
+                  <th className="px-3 py-3 text-right" title="Of all the leads this person has, how many are Won">
                     <SortButton
                       active={sortKey === "conversionRate"}
                       asc={sortAsc}

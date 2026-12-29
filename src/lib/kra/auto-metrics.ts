@@ -5,6 +5,8 @@
 // than throwing. Manual KPIs are NOT computed here.
 // ============================================================
 
+import { advancesBetween, closedLeads } from "@/lib/crm/advances.server";
+import { istMonthWindow } from "@/lib/crm/ist-month";
 import { prisma } from "@/lib/prisma";
 import type { KraRole } from "./templates";
 
@@ -18,6 +20,13 @@ function monthRange(period: string): { start: Date; end: Date } {
 // Bookings considered "confirmed" (signed + advance) and beyond.
 const CONFIRMED_BOOKING = ["CONFIRMED", "IN_PROGRESS", "COMPLETED"] as const;
 
+/** The value of each lead this person closed in the India month, as in the sales target. */
+async function closedValues(employeeId: string, period: string): Promise<number[]> {
+  const [y, m] = period.split("-").map(Number);
+  const { start, end } = istMonthWindow(y, m);
+  return closedLeads(await advancesBetween(start, end), start, end).flatMap((a) => (a.ownerId === employeeId ? [a.value] : []));
+}
+
 async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   try { return await fn(); } catch { return fallback; }
 }
@@ -28,20 +37,13 @@ export async function resolveAutoMetrics(employeeId: string, role: KraRole, peri
   const m: AutoMetrics = {};
 
   if (role === "CORPORATE_SALES" || role === "INSIDE_SALES") {
-    // Revenue + booking count + avg ticket from bookings this rep confirmed.
-    const agg = await safe(
-      () => prisma.booking.aggregate({
-        where: { createdById: employeeId, status: { in: CONFIRMED_BOOKING as unknown as never }, createdAt: inMonth },
-        _sum: { totalAmount: true },
-        _count: { _all: true },
-      }),
-      null as null | { _sum: { totalAmount: unknown }; _count: { _all: number } },
-    );
-    const revenue = agg?._sum.totalAmount != null ? Number(agg._sum.totalAmount) : 0;
-    const count = agg?._count._all ?? 0;
+    // Revenue + booking count + avg ticket from the leads this rep closed.
+    const values = await safe<number[] | null>(() => closedValues(employeeId, period), null);
+    // Whole rupees: adding paise can land a hair under a tier.
+    const revenue = values ? Math.round(values.reduce((s, v) => s + v, 0)) : null;
     m.revenue = revenue;
-    m.bookings_count = count;
-    m.avg_ticket = count > 0 ? Math.round(revenue / count) : 0;
+    m.bookings_count = values?.length ?? null;
+    m.avg_ticket = values && revenue !== null ? (values.length > 0 ? Math.round(revenue / values.length) : 0) : null;
 
     // Outbound calls + meetings (Communication log).
     m.outbound_calls = await safe(() => prisma.communication.count({ where: { createdById: employeeId, type: "CALL", direction: "OUTBOUND", createdAt: inMonth } }), null);
@@ -57,9 +59,13 @@ export async function resolveAutoMetrics(employeeId: string, role: KraRole, peri
     // New accounts opened ≈ leads this rep created this month.
     m.new_accounts = await safe(() => prisma.lead.count({ where: { createdById: employeeId, createdAt: inMonth } }), null);
 
-    // Proposal conversion = quotations that became bookings / quotations sent.
+    // Proposal conversion = of the quotations sent this month, how many are booked so far.
+    // A quotation also holds a booking id while the slot is only on hold, or was cancelled.
     const sent = await safe(() => prisma.salesQuotation.count({ where: { createdById: employeeId, sentAt: inMonth } }), null);
-    const converted = await safe(() => prisma.salesQuotation.count({ where: { createdById: employeeId, sentAt: inMonth, OR: [{ status: "APPROVED" }, { bookingId: { not: null } }] } }), null);
+    const converted = await safe(async () => {
+      const quotes = await prisma.salesQuotation.findMany({ where: { createdById: employeeId, sentAt: inMonth, bookingId: { not: null } }, select: { bookingId: true } });
+      return prisma.booking.count({ where: { id: { in: quotes.flatMap((q) => q.bookingId ?? []) }, status: { in: [...CONFIRMED_BOOKING] } } });
+    }, null);
     m.proposal_conversion = sent && sent > 0 ? Math.min(100, Math.round(((converted ?? 0) / sent) * 100)) : 0;
 
     // Six Sigma quality: of the events this rep CLOSED OUT this month, how many

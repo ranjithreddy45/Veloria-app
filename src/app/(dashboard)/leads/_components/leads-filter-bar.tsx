@@ -408,7 +408,7 @@ export function LeadsFilterBar({
         onTo={(v) => push({ createdTo: v || null })}
       />
 
-      {/* Won period: the day the lead was won, whenever it came in */}
+      {/* Won period: the day the lead closed, whenever it came in or was marked Won */}
       <DateRangeField
         icon={<Trophy className="size-4 shrink-0 text-muted-foreground" />}
         label="Won"
@@ -417,6 +417,14 @@ export function LeadsFilterBar({
         onFrom={(v) => push({ wonFrom: v || null })}
         onTo={(v) => push({ wonTo: v || null })}
       />
+      {(wonFrom || wonTo) && (createdFrom || createdTo) && (
+        <p className="text-detail text-muted-foreground">
+          Only leads that also came in during the Created dates are shown.{" "}
+          <button type="button" className="font-medium text-primary hover:underline" onClick={() => push({ createdFrom: null, createdTo: null })}>
+            Show every lead won in this period
+          </button>
+        </p>
+      )}
     </>
   );
 

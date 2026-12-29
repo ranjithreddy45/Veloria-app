@@ -42,7 +42,7 @@ export function TargetBoard({ board }: { board: Board }) {
       </div>
 
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-4">
-        <Figure label="Achieved" value={amount(plan, plan.achieved)} note={`of ${amount(plan, plan.target)}`} title={exact(plan, plan.achieved)} href={achievedHref(who)} />
+        <Figure label="Achieved" value={amount(plan, plan.achieved)} note={`of ${amount(plan, plan.target)}${plan.unit === "value" ? ", without GST" : ""}`} title={exact(plan, plan.achieved)} href={achievedHref(who)} />
         <Figure label="Still to do" value={plan.toGo ? amount(plan, plan.toGo) : "Done"} note={plan.toGo ? `${100 - plan.pct}% of the target` : "Target reached"} title={exact(plan, plan.toGo)} strong href={openHref(who)} />
         <Figure
           href={openHref(who)}

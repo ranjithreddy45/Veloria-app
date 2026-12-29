@@ -81,13 +81,14 @@ export interface LeadListFilters {
   createdFrom?: string;
   createdTo?: string;
   /**
-   * Won period — IST yyyy-mm-dd, inclusive. Matches the day the lead was marked
-   * Won (Lead.wonAt), whenever it came in: an October lead closed in December
-   * is a December win (owner, 21 Dec 2026). Leads won before 5 Dec 2026 have no
-   * won date and so never match a won period.
+   * Won period — IST yyyy-mm-dd, inclusive. Matches the day the lead really
+   * closed (lib/crm/closed-day), whenever it came in and whenever someone got
+   * round to marking it Won (owner, 28 Dec 2026). The day depends on payments,
+   * so the action resolves the period to `wonLeadIds` (lib/crm/occasion-values).
    */
   wonFrom?: string;
   wonTo?: string;
+  wonLeadIds?: string[];
   /**
    * Sold period — IST yyyy-mm-dd, inclusive. A lead is sold in the month its
    * FIRST advance came in, each lead once (the 7 PM report's "closed" and the
@@ -393,13 +394,13 @@ export function buildLeadListWhere(
   const createdRange = istRangeFilter(filters?.createdFrom, filters?.createdTo);
   if (createdRange) where.createdAt = createdRange;
 
-  // Won period: the day it was won, not the day it came in. Only leads still
+  // Won period: the day it closed, not the day it came in. Only leads still
   // Won: one won and later marked Lost is not a win (same rule as every "won
-  // in a period" count, lib/crm/won-period). AND, so a status filter narrows it.
-  const wonRange = istRangeFilter(filters?.wonFrom, filters?.wonTo);
-  if (wonRange) {
+  // in a period" count, lib/crm/closed-days.server). AND, so a status filter
+  // narrows it. A period never resolved to ids matches nothing.
+  if (filters?.wonFrom || filters?.wonTo) {
     const existing: unknown[] = where.AND == null ? [] : Array.isArray(where.AND) ? where.AND : [where.AND];
-    where.AND = [...existing, { status: "WON", wonAt: wonRange }];
+    where.AND = [...existing, { status: "WON", id: { in: filters.wonLeadIds ?? [] } }];
   }
 
   // Sold period: resolved to lead ids by the action. A period whose ids were

@@ -445,12 +445,11 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ta
         </TileLink>
 
         {/* Sold = bookings whose first advance came in this month, each lead
-            once (owner, 22 Dec 2026): the 7 PM report's "closed" rule. The
-            target board's "Achieved" is different on purpose: every advance
-            received this month, plus amounts typed by hand. */}
+            once (owner, 22 Dec 2026), without GST: the 7 PM report's "closed" rule
+            and the target board's "Achieved", which adds amounts typed by hand. */}
         <TileLink href={canOpen.leads ? leadsHref(soldFromTo) : null}>
           <StatTile
-            label="Sold · this month"
+            label="Sold this month, without GST"
             value={breakAtGroups(formattedKpiCurrency(data.kpis.sold.amount))}
             accent="brand"
             icon={<Globe className="size-4" />}
@@ -644,7 +643,7 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ta
             <div className="flex items-center justify-center gap-5 text-meta font-medium">
               <TextLink href={canOpen.leads && chartData.length ? leadsHref({ soldFrom: monthDays(chartData[0]!.monthKey, today).from, soldTo: today }) : null} className="flex items-center gap-1.5 text-muted-foreground">
                 <span className="size-2 rounded-full bg-[#10b981] shadow-sm shadow-emerald-500/50 shrink-0" />
-                Sold (first advance)
+                Sold (first advance, without GST)
               </TextLink>
               <TextLink href={canOpen.payments && chartData.length ? `/payments?from=${monthDays(chartData[0]!.monthKey, today).from}&to=${today}` : null} className="flex items-center gap-1.5 text-muted-foreground">
                 <span className="size-2 rounded-full bg-[#a855f7] shadow-sm shadow-purple-500/50 shrink-0" />
@@ -695,7 +694,7 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ta
                       className={`transition-all duration-300 hover:opacity-90 ${canOpen.leads ? "cursor-pointer" : ""}`}
                       onClick={canOpen.leads ? () => router.push(stageHref(trap.stage, activeLeadPipeline.from)) : undefined}
                     >
-                      <title>{`${stg?.label || trap.stage}: ${stg?.count || 0} (${stg?.percentage || 0}%)`}</title>
+                      <title>{`${stg?.label || trap.stage}: ${stg?.count || 0}${trap.stage === "WON" ? "" : ` (${stg?.percentage || 0}%)`}`}</title>
                     </path>
                   );
                 })}
@@ -718,7 +717,8 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ta
                       {stg.count}
                     </span>
                     <span className="font-medium text-muted-foreground text-xs text-right font-mono min-w-[36px]">
-                      {stg.percentage}%
+                      {/* Won is not a share of these new leads: many came in earlier. */}
+                      {stg.stage === "WON" ? "" : `${stg.percentage}%`}
                     </span>
                   </div>
                 </TextLink>

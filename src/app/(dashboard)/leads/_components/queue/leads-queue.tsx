@@ -150,6 +150,19 @@ function Queue({
         <QuickFilters data={data} unassignedCount={unassignedCount} />
         <StatusTabs data={data} />
 
+        {sp.get("status") === "WON" && (sp.get("createdFrom") || sp.get("createdTo")) && !sp.get("wonFrom") && !sp.get("wonTo") && (
+          <p className="rounded-lg border border-border bg-card px-4 py-3 text-body">
+            These won leads came in during the dates you chose.{" "}
+            <button
+              type="button"
+              className="font-medium text-primary hover:underline"
+              onClick={() => go({ wonFrom: sp.get("createdFrom"), wonTo: sp.get("createdTo"), createdFrom: null, createdTo: null })}
+            >
+              Show the leads that closed in these dates
+            </button>
+          </p>
+        )}
+
         {data.truncated && (
           <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-body">
             There are more leads than this page can count. Narrow the filters to see the rest.

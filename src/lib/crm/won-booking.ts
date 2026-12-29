@@ -17,6 +17,8 @@ export interface WonBookingInput {
   guestCount?: number;
   /** Why there is no payment yet, when none is recorded (sales accountability). */
   unpaid?: UnpaidAnswer;
+  /** The day the customer confirmed (YYYY-MM-DD), when it was not today. */
+  closedOn?: string;
 }
 
 /** Decimal(12,2) ceiling — anything at or above this cannot be stored. */

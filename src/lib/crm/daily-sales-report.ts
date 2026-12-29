@@ -397,7 +397,7 @@ export function reportEmailHtml(r: DailySalesReport, appUrl: string): string {
     ? `<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:14px 16px;margin:12px 0">
 <div style="font-size:12px;color:#047857;text-transform:uppercase;letter-spacing:.04em">${esc(r.month)} team target${r.head ? ` · ${esc(r.head)}` : ""}</div>
 <div style="font-size:22px;font-weight:700;color:#0f172a;margin-top:4px">${esc(amount(r.team.unit, r.team.achieved))} <span style="font-size:14px;font-weight:400;color:#475569">of ${esc(amount(r.team.unit, r.team.target))}</span> · ${pctCell(r.team.pct, expected)}</div>
-<div style="font-size:13px;color:#334155;margin-top:6px">${esc(amount(r.team.unit, r.team.toGo))} to go · ${esc(amount(r.team.unit, Math.ceil(r.team.perDay)))} a day for ${r.team.daysLeft} day${r.team.daysLeft === 1 ? "" : "s"} · an even month would be at ${r.team.expectedPct}% today</div>
+<div style="font-size:13px;color:#334155;margin-top:6px">${esc(amount(r.team.unit, r.team.toGo))} to go · ${esc(amount(r.team.unit, Math.ceil(r.team.perDay)))} a day for ${r.team.daysLeft} day${r.team.daysLeft === 1 ? "" : "s"} · an even month would be at ${r.team.expectedPct}% today${r.team.unit === "value" ? " · GST not counted" : ""}</div>
 </div>`
     : `<p style="font-size:13px;color:#64748b">No team target is set for ${esc(r.month)}.</p>`;
 
@@ -463,12 +463,12 @@ ${r.accountability ? list([accountabilityLine(r.accountability)], "#f8fafc", "#c
   const chats = r.chats && r.chats.length > 0 ? chatsHtml(r.chats, appUrl) : "";
 
   const teams = table(
-    ["Team", "New leads today", `Leads in ${r.month}`, `Closed in ${r.month}`, "Closed value"],
+    ["Team", "New leads today", `Leads in ${r.month}`, `Closed in ${r.month}`, "Closed value (without GST)"],
     r.teams.map((t) => [esc(t.label), String(t.newLeadsToday), String(t.leadsMonth), String(t.advancesMonth), esc(rupees(t.valueMonth))]),
   );
 
   const venues = table(
-    ["Venue", "New leads today", `Leads in ${r.month}`, "Quotes approved", "Closed", "Closed value"],
+    ["Venue", "New leads today", `Leads in ${r.month}`, "Quotes approved", "Closed", "Closed value (without GST)"],
     r.venues.map((v) => [esc(v.name), String(v.newLeadsToday), String(v.leadsMonth), String(v.quotesMonth), String(v.advancesMonth), esc(rupees(v.valueMonth))]),
   );
 

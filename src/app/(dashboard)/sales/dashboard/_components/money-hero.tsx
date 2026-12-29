@@ -42,6 +42,7 @@ export function MoneyHero({ board, monthName, from, to, viewerId, canOpenLeads, 
           <div className="flex items-center gap-2 text-meta font-semibold uppercase tracking-[0.08em] text-white/70">
             <Target className="size-3.5 text-gold-bright" aria-hidden />
             {title}
+            {plan.unit === "value" && <span className="normal-case tracking-normal text-white/60">without GST</span>}
           </div>
           <Maybe href={sold} className="mt-2 block hover:underline" title={`${exact(plan, plan.achieved)} of ${exact(plan, plan.target)}`}>
             <span className="numeric text-display font-bold tracking-[-0.03em] text-white sm:text-[56px]">

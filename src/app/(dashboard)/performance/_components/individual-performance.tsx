@@ -180,7 +180,7 @@ export function IndividualPerformance({
               icon={
                 <CalendarIcon className="size-4 text-blue-500" />
               }
-              label="Bookings Managed"
+              label="Booking Records, All Time"
               value={metrics.bookingsManaged.toLocaleString("en-IN")}
               detail={<TrendIndicator value={metrics.bookingsManaged} suffix=" total" />}
             />

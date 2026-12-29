@@ -94,6 +94,8 @@ import { HandoverStep } from "./_components/handover-step";
 import { NextStepBar } from "./_components/next-step-bar";
 import { RequirementField } from "./_components/requirement-field";
 import { WonUnpaidCard } from "./_components/won-unpaid-card";
+import { ClosingDay } from "./_components/closing-day";
+import { closedDays } from "@/lib/crm/closed-days.server";
 import { unpaidOnLead } from "@/lib/sales-ops/status-gate.server";
 import { CallerTypeCard } from "./_components/caller-type-card";
 import { WaitingCustomerCard } from "./_components/waiting-customer-card";
@@ -274,6 +276,7 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
   const waiting = await openWaitFor(lead.id, lead.contactId).catch(() => null);
   // Won, and no payment recorded (null unless sales accountability is on).
   const unpaid = await unpaidOnLead(lead.id, lead.status).catch(() => null);
+  const closed = lead.status === "WON" ? ((await closedDays([lead.id])).get(lead.id) ?? null) : null;
 
   // Calculate score breakdown
   const scoreBreakdown = calculateLeadScoreWithBreakdown({
@@ -401,6 +404,17 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
               </li>
             ))}
           </ul>
+          {lead.status === "WON" && (
+            <div className="mt-1.5">
+              <ClosingDay
+                leadId={lead.id}
+                at={closed?.at.toISOString() ?? null}
+                from={closed?.from ?? null}
+                // Once money is recorded it decides the day; a manager may still overrule it.
+                canChange={canUpdate && (closed?.from !== "payment" || hasPermission(role, "leads:assign"))}
+              />
+            </div>
+          )}
         </div>
         <LeadQuickActions
           leadId={lead.id}

@@ -12,6 +12,8 @@ export interface KPI {
   value: string | number;
   change?: number;
   icon?: React.ReactNode;
+  /** What the figure counts, in a few plain words. */
+  note?: string;
 }
 
 interface KPIGridProps {
@@ -54,6 +56,9 @@ export function KPIGrid({ items, columns = 4, className }: KPIGridProps) {
               ? kpi.value.toLocaleString("en-IN")
               : kpi.value}
           </div>
+          {kpi.note && (
+            <p className="mt-2.5 text-detail text-muted-foreground">{kpi.note}</p>
+          )}
           {kpi.change !== undefined && (
             <p
               className={cn(
