@@ -60,15 +60,18 @@ export function LeadTableSimple({
 }) {
   const ids = rows.filter((r) => r.canChange).map((r) => r.id);
   const chosen = ids.filter((id) => selected.has(id)).length;
-  const th = "whitespace-nowrap px-3 py-2.5 font-medium";
-  const td = "px-3 py-3 align-middle";
+  // Widths follow this box, not the window: the side menu takes its share first.
+  // On a 1366px laptop the box is under 1000px, so everything tightens a step.
+  const th = "whitespace-nowrap px-2 py-2.5 font-medium @[1100px]:px-3";
+  const td = "px-2 py-3 align-middle @[1100px]:px-3";
 
   return (
+    <div className="@container">
     <div className="surface-glass overflow-x-auto rounded-[22px] border border-border">
       <table className="w-full border-collapse text-left text-detail">
         <thead>
           <tr className="border-b border-border bg-muted/30 text-meta font-medium text-muted-foreground">
-            <th scope="col" className="py-2.5 pl-4 pr-3 font-medium">
+            <th scope="col" className="py-2.5 pl-3 pr-2 font-medium @[1100px]:pl-4 @[1100px]:pr-3">
               <span className="flex items-center gap-3">
                 <Checkbox
                   checked={chosen === 0 ? false : chosen === ids.length ? true : "indeterminate"}
@@ -85,7 +88,7 @@ export function LeadTableSimple({
             <th scope="col" className={th}>Status</th>
             <th scope="col" className={th}>Next action</th>
             <th scope="col" className={th}>Owner</th>
-            <th scope="col" className={cn(th, "pr-4 text-right")}>Actions</th>
+            <th scope="col" className={cn(th, "text-right @[1100px]:pr-4")}>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -104,7 +107,7 @@ export function LeadTableSimple({
                   </tr>
                 )}
                 <tr className={cn("border-b border-border/60 last:border-0 hover:bg-muted/40", selected.has(lead.id) && "bg-primary/5")}>
-                  <td className="py-3 pl-4 pr-3">
+                  <td className="py-3 pl-3 pr-2 @[1100px]:pl-4 @[1100px]:pr-3">
                     <div className="flex items-center gap-3">
                       <Checkbox
                         checked={selected.has(lead.id)}
@@ -112,8 +115,10 @@ export function LeadTableSimple({
                         disabled={!lead.canChange}
                         aria-label={`Select ${display.primary}`}
                       />
-                      <DotAvatar seed={lead.contact.id} name={fullName || display.primary} size="md" />
-                      <div className="min-w-0 max-w-52 leading-tight">
+                      <span className="hidden @[1000px]:block">
+                        <DotAvatar seed={lead.contact.id} name={fullName || display.primary} size="md" />
+                      </span>
+                      <div className="min-w-0 max-w-36 leading-tight @[1100px]:max-w-44 @[1280px]:max-w-52">
                         <Link
                           href={`/leads/${lead.id}`}
                           data-morph={`lead-title-${lead.id}`}
@@ -133,7 +138,7 @@ export function LeadTableSimple({
                     </div>
                   </td>
                   <td className={td}>
-                    <div className="min-w-0 max-w-72 leading-tight">
+                    <div className="min-w-0 max-w-48 leading-tight @[1100px]:max-w-56 @[1280px]:max-w-72">
                       <p className="truncate text-body text-foreground/90">{wants || "No event details yet"}</p>
                       <p className="mt-0.5 flex items-center gap-1.5 text-detail text-muted-foreground">
                         <span className="truncate" title={propertyText(lead).full}>{where || "Venue not chosen"}</span>
@@ -142,21 +147,24 @@ export function LeadTableSimple({
                     </div>
                   </td>
                   <td className={td}>
-                    <StatusPicker lead={lead} />
+                    {/* "Contact not Connected" takes two lines on a small laptop rather than pushing the buttons off the edge. */}
+                    <div className="max-w-28 @max-[1100px]:[&_[title]]:whitespace-normal @max-[1100px]:[&_[title]]:text-left @max-[1100px]:[&_[title]]:leading-tight @max-[1100px]:[&_span:has(>[title])]:h-auto @max-[1100px]:[&_span:has(>[title])]:min-h-5 @max-[1100px]:[&_span:has(>[title])]:rounded-xl @max-[1100px]:[&_span:has(>[title])]:py-0.5 @[1100px]:max-w-none">
+                      <StatusPicker lead={lead} />
+                    </div>
                   </td>
                   <td className={td}>
                     <div className="flex flex-col items-start">
-                      <NextAction lead={lead} className="max-w-56" />
+                      <NextAction lead={lead} className="max-w-40 @[1100px]:max-w-48 @[1280px]:max-w-56" />
                       <LastLine lead={lead} />
                     </div>
                   </td>
                   <td className={td}>
                     <Owner lead={lead} />
                   </td>
-                  <td className="py-3 pl-3 pr-3">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <CallLink lead={lead} className="size-9 shrink-0 p-0" />
-                      <WhatsAppButton lead={lead} className="size-9 shrink-0 p-0" />
+                  <td className="py-3 pl-2 pr-2 @[1100px]:px-3">
+                    <div className="flex items-center justify-end gap-1 @[1100px]:gap-1.5">
+                      <CallLink lead={lead} className="size-8 shrink-0 p-0 @[1100px]:size-9" />
+                      <WhatsAppButton lead={lead} className="size-8 shrink-0 p-0 @[1100px]:size-9" />
                       <RowMenu lead={lead} />
                     </div>
                   </td>
@@ -166,6 +174,7 @@ export function LeadTableSimple({
           })}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }

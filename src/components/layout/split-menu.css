@@ -1,26 +1,26 @@
 /* ============================================================
    Split menu — the owner's "B · Split menu" (30 Dec 2026)
    ============================================================
-   A green strip of icons and a cream panel of pages. Only the menu is green;
-   the pages keep the app's plum. Colours and sizes are read off the owner's
-   design file. Everything hangs off .split-menu, so removing this file and the
+   A plum strip of icons and a cream panel of pages, in the app's own plum
+   (the owner asked for it in place of the design's green on 30 Dec 2026).
+   Sizes are read off the owner's design file. Everything hangs off .split-menu, so removing this file and the
    component undoes the look. */
 
 .split-menu {
-  --sm-rail-ink: rgb(221 241 235);
+  --sm-rail-ink: rgb(247 229 238);
   --sm-rail-gold: rgb(249 212 150);
-  --sm-tile-on-ink: rgb(16 61 52);
+  --sm-tile-on-ink: rgb(84 18 52);
   --sm-panel: rgb(255 253 245);
-  --sm-ink: rgb(19 62 55);
-  --sm-muted: rgb(89 105 99);
+  --sm-ink: rgb(66 20 45);
+  --sm-muted: rgb(114 95 104);
   --sm-line: rgb(233 228 211);
-  --sm-hover: rgb(19 62 55 / 0.07);
-  --sm-soft: rgb(226 240 232);
+  --sm-hover: rgb(66 20 45 / 0.07);
+  --sm-soft: rgb(247 233 240);
   --sm-row-on-ink: rgb(255 250 240);
-  --sm-row-on: linear-gradient(110deg, rgb(29 92 76), rgb(17 70 61));
+  --sm-row-on: linear-gradient(110deg, rgb(138 32 82), rgb(104 22 62));
   --sm-gold-ink: rgb(134 96 34);
-  /* Keyboard focus is the app's own outline (globals.css); here in the menu's green. */
-  --ring: rgb(29 92 76);
+  /* Keyboard focus is the app's own outline (globals.css); here in the menu's plum. */
+  --ring: rgb(138 32 82);
   display: flex;
   min-height: 0;
   flex: 1 1 0%;
@@ -28,15 +28,15 @@
 }
 
 .dark .split-menu {
-  --sm-panel: rgb(13 30 27);
-  --sm-ink: rgb(222 240 234);
-  --sm-muted: rgb(146 172 164);
+  --sm-panel: rgb(31 14 24);
+  --sm-ink: rgb(245 229 237);
+  --sm-muted: rgb(180 153 166);
   --sm-line: rgb(255 255 255 / 0.09);
   --sm-hover: rgb(255 255 255 / 0.07);
   --sm-soft: rgb(255 255 255 / 0.07);
-  --sm-row-on: linear-gradient(110deg, rgb(43 124 104), rgb(28 94 80));
+  --sm-row-on: linear-gradient(110deg, rgb(162 52 106), rgb(122 34 78));
   --sm-gold-ink: rgb(249 212 150);
-  --ring: rgb(125 201 178);
+  --ring: rgb(236 156 194);
 }
 
 /* On a phone the menu is a drawer. The shared drawer is 288px wide, which
@@ -55,11 +55,11 @@
   flex-direction: column;
   align-items: stretch;
   color: var(--sm-rail-ink);
-  /* Gold shows on the green strip; the panel's green would not. */
+  /* Gold shows on the plum strip; the panel's plum would not. */
   --ring: rgb(249 212 150);
   background-image:
-    radial-gradient(220% 39% at 20% 0%, rgb(30 102 88), transparent 78%),
-    linear-gradient(177deg, rgb(16 75 67), rgb(7 56 51) 68%, rgb(8 47 43));
+    radial-gradient(220% 39% at 20% 0%, rgb(152 42 94), transparent 78%),
+    linear-gradient(177deg, rgb(120 27 71), rgb(88 18 54) 68%, rgb(70 14 44));
   padding-top: max(var(--sat, 0px), 0px);
   padding-bottom: max(var(--sab, 0px), 0px);
 }
@@ -127,7 +127,7 @@
   color: var(--sm-tile-on-ink);
   font-weight: 680;
   letter-spacing: -0.03em;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 4px 14px rgb(6 33 34 / 0.2);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 4px 14px rgb(40 8 26 / 0.2);
 }
 
 /* The panel shows this area although you are on a page of another one. */
@@ -153,7 +153,7 @@
   border-radius: 999px;
   padding: 0 4px;
   background: rgb(249 212 150);
-  color: rgb(16 61 52);
+  color: rgb(84 18 52);
   font-size: 10px;
   font-weight: 700;
   line-height: 1;
@@ -306,7 +306,7 @@
   background-image: var(--sm-row-on);
   color: var(--sm-row-on-ink);
   font-weight: 650;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 4px 10px rgb(11 56 34 / 0.09);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 4px 10px rgb(70 14 44 / 0.09);
 }
 
 .sm-row-icon {
@@ -490,7 +490,7 @@
   justify-content: center;
   gap: 8px;
   padding: 34px 4px 14px;
-  background-image: linear-gradient(to top, rgb(6 33 34 / 0.78), transparent);
+  background-image: linear-gradient(to top, rgb(40 8 26 / 0.78), transparent);
   font-size: 12px;
   font-weight: 570;
 }
@@ -498,27 +498,27 @@
 /* ---- All apps -------------------------------------------------------- */
 
 .sm-apps {
-  --sm-ink: rgb(19 62 55);
-  --sm-muted: rgb(89 105 99);
+  --sm-ink: rgb(66 20 45);
+  --sm-muted: rgb(114 95 104);
   --sm-line: rgb(233 228 211);
-  --sm-hover: rgb(19 62 55 / 0.07);
-  --sm-soft: rgb(226 240 232);
+  --sm-hover: rgb(66 20 45 / 0.07);
+  --sm-soft: rgb(247 233 240);
   --sm-gold-ink: rgb(134 96 34);
-  --sm-row-on: linear-gradient(110deg, rgb(29 92 76), rgb(17 70 61));
+  --sm-row-on: linear-gradient(110deg, rgb(138 32 82), rgb(104 22 62));
   --sm-row-on-ink: rgb(255 250 240);
-  --ring: rgb(29 92 76);
+  --ring: rgb(138 32 82);
   color: var(--sm-ink);
 }
 
 .dark .sm-apps {
-  --sm-ink: rgb(222 240 234);
-  --sm-muted: rgb(146 172 164);
+  --sm-ink: rgb(245 229 237);
+  --sm-muted: rgb(180 153 166);
   --sm-line: rgb(255 255 255 / 0.1);
   --sm-hover: rgb(255 255 255 / 0.07);
   --sm-soft: rgb(255 255 255 / 0.07);
   --sm-gold-ink: rgb(249 212 150);
-  --sm-row-on: linear-gradient(110deg, rgb(43 124 104), rgb(28 94 80));
-  --ring: rgb(125 201 178);
+  --sm-row-on: linear-gradient(110deg, rgb(162 52 106), rgb(122 34 78));
+  --ring: rgb(236 156 194);
 }
 
 .sm-apps-title {
@@ -544,8 +544,8 @@
 }
 
 .sm-apps-search:focus-within {
-  border-color: rgb(29 92 76 / 0.7);
-  box-shadow: 0 0 0 3px rgb(29 92 76 / 0.14);
+  border-color: rgb(138 32 82 / 0.7);
+  box-shadow: 0 0 0 3px rgb(138 32 82 / 0.14);
 }
 
 /* The field around it shows the focus, so the input drops the app's own

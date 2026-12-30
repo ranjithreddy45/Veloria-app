@@ -429,7 +429,7 @@ export function SplitMenu({ hrOpsMenu }: { hrOpsMenu?: HrOpsMenu } = {}) {
                 <button type="button" className="sm-tile" aria-label={`${user?.name || "Your"} account`}>
                   <Avatar size="sm">
                     <AvatarImage src={user?.image || undefined} alt="" />
-                    <AvatarFallback className="bg-[rgb(253_241_209)] text-meta font-semibold text-[rgb(16_61_52)]">{initials}</AvatarFallback>
+                    <AvatarFallback className="bg-[rgb(253_241_209)] text-meta font-semibold text-[rgb(84_18_52)]">{initials}</AvatarFallback>
                   </Avatar>
                   <span className="max-w-full truncate px-1">{firstName}</span>
                 </button>
