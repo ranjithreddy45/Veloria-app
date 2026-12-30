@@ -467,6 +467,7 @@ model User {
   chatMemberships            ChatChannelMember[]        @relation("ChatMemberships")
   chatMessagesSent           ChatMessage[]              @relation("ChatMessagesSent")
   chatChannelsCreated        ChatChannel[]              @relation("ChatChannelCreatedBy")
+  staffPhoto                 StaffPhoto?
 
   @@index([email])
   @@index([role])
@@ -10634,6 +10635,21 @@ model StoredFile {
 
   @@index([ownerType, ownerId])
   @@index([createdAt])
+}
+
+/// A staff member's profile photo, one per login. The picture lives only here:
+/// User.image and Employee.photoUrl hold its short address
+/// (/api/staff-photo/<userId>?v=<version>), because User.image is copied into
+/// the sign-in cookie and a picture there would lock the person out.
+model StaffPhoto {
+  userId    String   @id
+  data      Bytes
+  mimeType  String
+  version   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // ============================================================

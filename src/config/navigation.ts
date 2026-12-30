@@ -519,6 +519,7 @@ export const sidebarNavigation: NavItem[] = [
     icon: "Contact",
     permissions: [],
     children: [
+      { title: "My profile", href: "/me/profile", icon: "Contact", permissions: [] },
       { title: "My Attendance", href: "/me/attendance", icon: "Clock", permissions: [] },
       { title: "My Leave", href: "/me/leave", icon: "CalendarCheck", permissions: [] },
       { title: "My Payslips", href: "/me/payslips", icon: "FileText", permissions: [] },

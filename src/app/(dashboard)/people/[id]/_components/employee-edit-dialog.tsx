@@ -23,6 +23,7 @@ import {
 import { updateEmployee, archiveEmployee } from "@/actions/hr-employee.actions";
 import { EMPLOYMENT_TYPE_LABELS, EMPLOYEE_STATUS_LABELS, GENDER_OPTIONS } from "@/lib/hr/constants";
 import { hasPermission } from "@/lib/permissions";
+import { isStaffPhotoUrl } from "@/lib/staff-photo/photo";
 
 type Lookup = { id: string; name: string; shortCode?: string | null };
 type ManagerLookup = { id: string; firstName: string; lastName: string; empCode: string };
@@ -112,7 +113,9 @@ export function EmployeeEditDialog({ employee, entities, verticals, departments,
     const res = await updateEmployee(employee.id, {
       firstName, lastName,
       gender: gender === NONE ? "" : gender,
-      dob, dateOfJoining, photoUrl,
+      dob, dateOfJoining,
+      // Only when changed here, so saving never undoes a photo added meanwhile.
+      photoUrl: photoUrl !== (employee.photoUrl ?? "") ? photoUrl : undefined,
       workEmail, personalEmail, phone, workLocation,
       siteIds: allSites ? [] : siteIds,
       attendanceAllSites: allSites,
@@ -157,7 +160,19 @@ export function EmployeeEditDialog({ employee, entities, verticals, departments,
           </F>
           <F label="Date of birth"><Input type="date" value={dob} onChange={(e) => setDob(e.target.value)} /></F>
           <F label="Date of joining"><Input type="date" value={dateOfJoining} onChange={(e) => setDateOfJoining(e.target.value)} /></F>
-          <F label="Photo URL"><Input value={photoUrl} onChange={(e) => setPhotoUrl(e.target.value)} placeholder="https://…" /></F>
+          {isStaffPhotoUrl(photoUrl) ? (
+            <div className="space-y-1.5">
+              <span className="block text-detail font-medium">Photo</span>
+              <div className="flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photoUrl} alt="" className="size-9 rounded-full border object-cover" />
+                <Button type="button" variant="outline" size="sm" onClick={() => setPhotoUrl("")}>Remove photo</Button>
+              </div>
+              <p className="text-meta text-muted-foreground">Added by this person. It is removed when you save.</p>
+            </div>
+          ) : (
+            <F label="Photo link (or they can add one in My profile)"><Input value={photoUrl} onChange={(e) => setPhotoUrl(e.target.value)} placeholder="https://…" /></F>
+          )}
 
           <F label="Work email"><Input value={workEmail} onChange={(e) => setWorkEmail(e.target.value)} /></F>
           <F label="Personal email"><Input value={personalEmail} onChange={(e) => setPersonalEmail(e.target.value)} /></F>
