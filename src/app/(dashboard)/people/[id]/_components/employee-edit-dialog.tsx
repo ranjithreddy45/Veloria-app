@@ -89,7 +89,10 @@ export function EmployeeEditDialog({ employee, entities, verticals, departments,
   const [gender, setGender] = React.useState(employee.gender ?? NONE);
   const [dob, setDob] = React.useState(toDateInput(employee.dob));
   const [dateOfJoining, setDateOfJoining] = React.useState(toDateInput(employee.dateOfJoining));
-  const [photoUrl, setPhotoUrl] = React.useState(employee.photoUrl ?? "");
+  // Only what HR changes here, and only while the box is open: saving other
+  // details must never take down a photo the person added themselves.
+  const [photoEdit, setPhotoEdit] = React.useState<string | null>(null);
+  const photoUrl = photoEdit ?? employee.photoUrl ?? "";
   const [workEmail, setWorkEmail] = React.useState(employee.workEmail ?? "");
   const [personalEmail, setPersonalEmail] = React.useState(employee.personalEmail ?? "");
   const [phone, setPhone] = React.useState(employee.phone ?? "");
@@ -114,8 +117,7 @@ export function EmployeeEditDialog({ employee, entities, verticals, departments,
       firstName, lastName,
       gender: gender === NONE ? "" : gender,
       dob, dateOfJoining,
-      // Only when changed here, so saving never undoes a photo added meanwhile.
-      photoUrl: photoUrl !== (employee.photoUrl ?? "") ? photoUrl : undefined,
+      photoUrl: photoEdit ?? undefined,
       workEmail, personalEmail, phone, workLocation,
       siteIds: allSites ? [] : siteIds,
       attendanceAllSites: allSites,
@@ -144,7 +146,7 @@ export function EmployeeEditDialog({ employee, entities, verticals, departments,
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(o) => { setPhotoEdit(null); setOpen(o); }}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm" className="gap-1.5"><Pencil className="size-3.5" /> Edit</Button>
       </DialogTrigger>
@@ -166,12 +168,18 @@ export function EmployeeEditDialog({ employee, entities, verticals, departments,
               <div className="flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={photoUrl} alt="" className="size-9 rounded-full border object-cover" />
-                <Button type="button" variant="outline" size="sm" onClick={() => setPhotoUrl("")}>Remove photo</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => setPhotoEdit("")}>Remove photo</Button>
               </div>
-              <p className="text-meta text-muted-foreground">Added by this person. It is removed when you save.</p>
+              <p className="text-meta text-muted-foreground">Added by this person in My profile.</p>
+            </div>
+          ) : photoEdit === "" && isStaffPhotoUrl(employee.photoUrl) ? (
+            <div className="space-y-1.5">
+              <span className="block text-detail font-medium">Photo</span>
+              <p className="text-body">The photo will be removed when you save.</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => setPhotoEdit(null)}>Keep the photo</Button>
             </div>
           ) : (
-            <F label="Photo link (or they can add one in My profile)"><Input value={photoUrl} onChange={(e) => setPhotoUrl(e.target.value)} placeholder="https://…" /></F>
+            <F label="Photo link (or they can add one in My profile)"><Input value={photoUrl} onChange={(e) => setPhotoEdit(e.target.value)} placeholder="https://…" /></F>
           )}
 
           <F label="Work email"><Input value={workEmail} onChange={(e) => setWorkEmail(e.target.value)} /></F>
@@ -251,7 +259,7 @@ export function EmployeeEditDialog({ employee, entities, verticals, departments,
         {error && <p className="text-sm text-destructive">{error}</p>}
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>
+          <Button variant="outline" onClick={() => { setPhotoEdit(null); setOpen(false); }} disabled={saving}>Cancel</Button>
           <Button onClick={handleSave} disabled={saving} className="gap-1.5">
             {saving && <Loader2 className="size-4 animate-spin" />} Save changes
           </Button>

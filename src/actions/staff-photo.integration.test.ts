@@ -15,7 +15,7 @@ vi.mock("@/lib/email", () => ({ sendEmail: vi.fn().mockResolvedValue(undefined) 
 import { prisma } from "@/lib/prisma";
 import { GET } from "@/app/api/staff-photo/[userId]/route";
 import { getMyProfile, removeMyPhoto, saveMyPhoto } from "./staff-photo.actions";
-import { linkEmployeeUser, updateEmployee } from "./hr-employee.actions";
+import { createEmployee, linkEmployeeUser, unlinkEmployeeUser, updateEmployee } from "./hr-employee.actions";
 
 const dbName = (process.env.DATABASE_URL ?? "").split("?")[0].split("/").pop() ?? "";
 const run = dbName.endsWith("_test") ? describe : describe.skip;
@@ -127,9 +127,28 @@ run("staff profile photo", () => {
     expect((await linkEmployeeUser(empB, b)).success).toBe(true);
     const url = (await prisma.employee.findUniqueOrThrow({ where: { id: empB } })).photoUrl;
     expect(url).toContain(`/api/staff-photo/${b}`);
+    // Unlinking takes the face off the record; HR's own web link would stay.
+    expect((await unlinkEmployeeUser(empB)).success).toBe(true);
+    expect((await prisma.employee.findUniqueOrThrow({ where: { id: empB } })).photoUrl).toBeNull();
+    expect(await prisma.staffPhoto.count({ where: { userId: b } })).toBe(1);
+    expect((await linkEmployeeUser(empB, b)).success).toBe(true);
     as(b);
     expect((await removeMyPhoto()).success).toBe(true);
     expect((await prisma.employee.findUniqueOrThrow({ where: { id: empB } })).photoUrl).toBeNull();
     expect((await fetchPhoto(b)).status).toBe(404);
+  });
+
+  it("a new employee record made for a login that has a photo starts with it", async () => {
+    const c = await user("c", "SALES_EXEC");
+    as(c);
+    expect((await saveMyPhoto(jpeg())).success).toBe(true);
+    as(hr, "SUPER_ADMIN");
+    const res = await createEmployee({ firstName: "Photo", lastName: "C", legalEntityId: entity, workEmail: `photo-c-${U}@t.local`, employmentType: "FULL_TIME" } as never);
+    if (!res.success) throw new Error(res.error);
+    const emp = await prisma.employee.findFirstOrThrow({ where: { userId: c } });
+    expect(emp.photoUrl).toContain(`/api/staff-photo/${c}?v=`);
+    await prisma.activityLog.deleteMany({ where: { OR: [{ userId: c }, { entityId: emp.id }] } });
+    await prisma.employee.delete({ where: { id: emp.id } });
+    await prisma.user.delete({ where: { id: c } });
   });
 });

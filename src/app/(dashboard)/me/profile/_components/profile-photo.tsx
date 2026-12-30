@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Camera, Loader2, Trash2 } from "lucide-react";
+import { Camera, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -43,6 +43,7 @@ export function ProfilePhoto({ name, image, subtitle }: { name: string; image: s
   const router = useRouter();
   const { update } = useSession();
   const input = React.useRef<HTMLInputElement>(null);
+  const camera = React.useRef<HTMLInputElement>(null);
   const drag = React.useRef<{ id: number; x: number; y: number } | null>(null);
   const [picked, setPicked] = React.useState<{ img: HTMLImageElement; url: string } | null>(null);
   const [view, setView] = React.useState<CropView | null>(null);
@@ -54,14 +55,16 @@ export function ProfilePhoto({ name, image, subtitle }: { name: string; image: s
 
   function close() {
     if (picked) URL.revokeObjectURL(picked.url);
+    drag.current = null;
     setPicked(null);
     setView(null);
     setError(null);
   }
 
   async function onPick(file: File | undefined) {
-    if (input.current) input.current.value = ""; // so the same photo can be picked again
+    for (const i of [input.current, camera.current]) if (i) i.value = ""; // so the same photo can be picked again
     if (!file) return;
+    setError(null);
     if (file.size > STAFF_PHOTO_MAX_PICK_BYTES) return void toast.error("That photo is over 30 MB. Please choose a smaller one.");
     try {
       const p = await openPhoto(file);
@@ -125,7 +128,11 @@ export function ProfilePhoto({ name, image, subtitle }: { name: string; image: s
         {subtitle && <p className="mt-0.5 text-body text-muted-foreground">{subtitle}</p>}
         <div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
           <Button type="button" onClick={() => input.current?.click()} disabled={busy}>
-            <Camera className="size-4" /> {image ? "Change photo" : "Add your photo"}
+            <ImagePlus className="size-4" /> {image ? "Change photo" : "Add your photo"}
+          </Button>
+          {/* Phones and tablets only: some open just the gallery for the button above. */}
+          <Button type="button" variant="outline" className="hidden pointer-coarse:inline-flex" onClick={() => camera.current?.click()} disabled={busy}>
+            <Camera className="size-4" /> Take a photo
           </Button>
           {image && (
             <Button type="button" variant="outline" onClick={() => setConfirmRemove(true)} disabled={busy}>
@@ -133,9 +140,10 @@ export function ProfilePhoto({ name, image, subtitle }: { name: string; image: s
             </Button>
           )}
         </div>
-        <p className="mt-3 text-detail text-muted-foreground">Only signed-in staff can see it. On a phone you can take one now or pick from your gallery.</p>
+        <p className="mt-3 text-detail text-muted-foreground">Only signed-in staff can see it.</p>
         {/* Naming the types makes an iPhone hand over a JPG instead of its own format. */}
         <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" aria-hidden tabIndex={-1} data-testid="photo-input" onChange={(e) => void onPick(e.target.files?.[0])} />
+        <input ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="user" className="hidden" aria-hidden tabIndex={-1} onChange={(e) => void onPick(e.target.files?.[0])} />
       </div>
 
       <Dialog open={!!picked} onOpenChange={(o) => !o && !busy && close()}>
@@ -218,7 +226,7 @@ export function ProfilePhoto({ name, image, subtitle }: { name: string; image: s
           </DialogHeader>
           {error && <p role="alert" className="text-body text-destructive">{error}</p>}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirmRemove(false)} disabled={busy}>Keep it</Button>
+            <Button type="button" variant="outline" onClick={() => { setConfirmRemove(false); setError(null); }} disabled={busy}>Keep it</Button>
             <Button type="button" variant="destructive" onClick={() => void remove()} disabled={busy}>
               {busy && <Loader2 className="size-4 animate-spin" />} Remove
             </Button>

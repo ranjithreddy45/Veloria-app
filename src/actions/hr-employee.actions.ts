@@ -381,10 +381,13 @@ export async function createEmployee(input: CreateEmployeeInput): Promise<Result
 
   try {
     const created = await prisma.$transaction(async (tx) => {
+      // A photo the person already added comes with their login.
+      const photo = autoUserId ? await tx.staffPhoto.findUnique({ where: { userId: autoUserId }, select: { version: true } }) : null;
       const emp = await tx.employee.create({
         data: {
           empCode,
           userId: autoUserId,
+          photoUrl: autoUserId && photo ? staffPhotoUrl(autoUserId, photo.version) : null,
           firstName: input.firstName.trim(),
           lastName: input.lastName.trim(),
           workEmail: input.workEmail?.trim() || null,
@@ -573,12 +576,14 @@ export async function unlinkEmployeeUser(employeeId: string): Promise<Result<{ i
   const u = await requireUser();
   if (!can(u?.role, "hr:admin")) return { success: false, error: "Not authorized." };
 
-  const emp = await prisma.employee.findFirst({ where: { id: employeeId, deletedAt: null }, select: { id: true, userId: true } });
+  const emp = await prisma.employee.findFirst({ where: { id: employeeId, deletedAt: null }, select: { id: true, userId: true, photoUrl: true } });
   if (!emp) return { success: false, error: "Employee not found." };
   if (!emp.userId) return { success: false, error: "This employee has no linked login." };
 
   await prisma.$transaction(async (tx) => {
-    await tx.employee.update({ where: { id: employeeId }, data: { userId: null } });
+    // An uploaded photo belongs to the login, so it leaves with it: a login
+    // linked by mistake must not leave its face on this record.
+    await tx.employee.update({ where: { id: employeeId }, data: { userId: null, ...(isStaffPhotoUrl(emp.photoUrl) ? { photoUrl: null } : {}) } });
     await hrAudit(tx, u!.id, { action: "EMPLOYEE_USER_UNLINKED", entityId: employeeId, changes: { userId: emp.userId } });
   });
 
