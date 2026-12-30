@@ -43,7 +43,7 @@ export const FIX_CHECK_LABELS: Readonly<Record<FixCheckKey, FixCheckLabel>> = {
   },
   attendance_away_unapproved: {
     title: "Away-from-office punches waiting for a decision",
-    howToFix: "Approve or reject the punch.",
+    howToFix: "Check with the person's manager, then approve or reject the punch.",
     short: "Away punch",
   },
   attendance_flag_unreviewed: {

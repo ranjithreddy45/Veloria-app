@@ -178,7 +178,7 @@ export function PunchCameraDialog({
     setBusy(false);
     if (res.success) {
       const verb = kind === "IN" ? "Checked in" : "Checked out";
-      onDone(res.data.awayPending ? `${verb}. You're away from the office, so your manager approves this day.` : `${verb} at the office ✓`);
+      onDone(res.data.awayPending ? `${verb}. You're away from the office, so HR approves this day after checking with your manager.` : `${verb} at the office ✓`);
       onOpenChange(false);
       return;
     }
@@ -231,7 +231,7 @@ export function PunchCameraDialog({
           <div className="space-y-2 rounded-xl bg-warning/10 p-3 ring-1 ring-inset ring-warning/25">
             <p className="text-body font-medium text-warning">You&apos;re not at your office location.</p>
             {away.why && <p className="text-detail text-muted-foreground">{away.why}</p>}
-            <Label htmlFor="away-reason" className="text-detail">Where are you, and why? Your manager approves this day.</Label>
+            <Label htmlFor="away-reason" className="text-detail">Where are you, and why? HR checks with your manager, then approves this day.</Label>
             <Textarea id="away-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Site visit at the Hosa Road hall for the Sharma wedding setup" />
             {reason.trim().length > 0 && reason.trim().length < minReason && (
               <p className="text-meta text-muted-foreground">A little more, please.</p>

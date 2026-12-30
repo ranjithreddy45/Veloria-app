@@ -255,7 +255,7 @@ export const processes: Process[] = [
       },
       {
         name: 'Attendance & leave', owner: 'Employee + manager',
-        description: 'Check in and check out with a live photo and your phone’s location switched on. Away from the office, give a reason and wait for HR to approve the day. Leave requests go up the reporting line for approval.',
+        description: 'Check in and check out with a live photo and your phone’s location switched on. Away from the office, give a reason. HR checks with your manager, then approves the day. Leave requests go up the reporting line for approval.',
       },
       {
         name: 'Performance', owner: 'Manager + HR',

@@ -29,7 +29,7 @@ export default async function FlaggedCheckinsPage() {
         accent="amber"
         eyebrow="Attendance"
         title="Attendance review"
-        description="Punches the system couldn't fully verify, punches away from the office waiting for approval, and days entered by hand. Look at the photos, then approve, reject or clear. Nobody decides their own."
+        description="Punches the system couldn't fully verify, punches away from the office waiting for approval, and days entered by hand. Look at the photos, check an away day with the person's manager, then approve, reject or clear. Nobody decides their own."
       />
       <FlaggedQueue punches={punches} canClear={canClear} />
       <section className="space-y-3">

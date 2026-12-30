@@ -124,6 +124,14 @@ function FlaggedCard({ punch, canClear }: { punch: FlaggedPunch; canClear: boole
             <span>{punch.flagReason ?? "Needs review."}</span>
           </div>
 
+          {away && (
+            <p className="text-body text-foreground">
+              {punch.managerName
+                ? <>Check with their manager, <span className="font-medium">{punch.managerName}</span>, before you decide.</>
+                : "No manager is set for this person. Check with someone who knows about the visit before you decide."}
+            </p>
+          )}
+
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-muted-foreground">
             <span>In: <span className="text-foreground">{fmtIstTime(punch.checkInAt)}</span></span>
             <span>Out: <span className="text-foreground">{fmtIstTime(punch.checkOutAt)}</span></span>
@@ -201,6 +209,8 @@ function FlaggedCard({ punch, canClear }: { punch: FlaggedPunch; canClear: boole
             <DialogDescription>
               {open === "REJECTED"
                 ? `${punch.name} on ${fmtUtcDate(punch.date)} will be marked absent. Say why; it is kept with the record.`
+                : away && punch.managerName
+                ? `Confirm you've checked with ${punch.managerName} and looked at ${punch.name}'s punch on ${fmtUtcDate(punch.date)}, including the photos.`
                 : `Confirm you've looked at ${punch.name}'s punch on ${fmtUtcDate(punch.date)}, including the photos.`}
             </DialogDescription>
           </DialogHeader>

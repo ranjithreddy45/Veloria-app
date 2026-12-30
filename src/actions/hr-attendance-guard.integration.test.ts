@@ -175,6 +175,7 @@ run("photo + location punch", () => {
     const list = await getFlaggedPunches();
     const card = list.find((p) => p.id === rec.id)!;
     expect(card.canDecide).toBe(true);
+    expect(card.managerName).toBe("Guard hr1"); // HR checks with them first
     expect(card.checkOutSelfieUrl).toMatch(/^data:image\/jpeg/);
     expect((await reviewPunch(rec.id, "REJECTED")).success).toBe(false); // a reason is required
     expect((await reviewPunch(rec.id, "REJECTED", "No site visit was booked that day")).success).toBe(true);
@@ -196,6 +197,7 @@ run("photo + location punch", () => {
     expect(await reviewPunch(rec.id, "APPROVED")).toMatchObject({ success: false, error: expect.stringMatching(/Management decides/) });
     const card = (await getFlaggedPunches()).find((p) => p.id === rec.id)!;
     expect(card.canDecide).toBe(false);
+    expect(card.managerName).toBeNull();
     as(mgmt);
     expect((await reviewPunch(rec.id, "APPROVED", "Confirmed with her")).success).toBe(true);
     const after = await prisma.attendanceRecord.findFirstOrThrow({ where: { id: rec.id } });

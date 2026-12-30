@@ -55,6 +55,8 @@ describe("guarded punch", () => {
   });
   it("outside asks for a reason, then records an away punch for approval", () => {
     expect(decideGuardedPunch({ hasPhoto: true, geo: outside, kind: "IN" })).toMatchObject({ ok: false, code: "AWAY_REASON_NEEDED", why: outside.reason });
+    // Owner, 31 Dec 2026: HR approves an away day after checking with the manager.
+    expect(decideGuardedPunch({ hasPhoto: true, geo: outside, kind: "IN" })).toMatchObject({ error: expect.stringMatching(/HR approves it after checking with your manager/) });
     expect(decideGuardedPunch({ hasPhoto: true, geo: outside, kind: "IN", awayReason: "short" })).toMatchObject({ ok: false, code: "AWAY_REASON_NEEDED" });
     const d = decideGuardedPunch({ hasPhoto: true, geo: outside, kind: "OUT", awayReason: "  Site visit at the Hosa Road hall  " });
     expect(d).toMatchObject({ ok: true, mode: "AWAY", awayReason: "Site visit at the Hosa Road hall" });

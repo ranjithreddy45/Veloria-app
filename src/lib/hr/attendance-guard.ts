@@ -94,7 +94,7 @@ export function decideGuardedPunch(input: {
   if (reason.length < MIN_AWAY_REASON) {
     return {
       ok: false, code: "AWAY_REASON_NEEDED", why,
-      error: "You're not at your office location. Say where you are and why; your manager approves it.",
+      error: "You're not at your office location. Say where you are and why; HR approves it after checking with your manager.",
     };
   }
   return {
