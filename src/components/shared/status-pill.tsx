@@ -179,6 +179,11 @@ const LEAD_SOURCE_LABEL: Record<string, string> = {
   OTHER: "Other",
 };
 
+/** The source in words, for places a coloured pill does not suit. */
+export function leadSourceLabel(source: string): string {
+  return LEAD_SOURCE_LABEL[source] ?? source;
+}
+
 export function LeadSourcePill({ source, size }: { source: string; size?: Size }) {
   return (
     <StatusPill

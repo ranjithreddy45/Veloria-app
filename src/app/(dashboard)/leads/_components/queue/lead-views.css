@@ -1,0 +1,29 @@
+/* Focus and Agenda views of the Leads page. Unlayered on purpose: these few
+   rules must not be reordered by Tailwind's layers. Page colours stay the
+   app's own (plum, --primary). */
+
+/* The lead's name card: the app's plum, with the venue photograph faint behind
+   it. Decoration only; nothing on it is data. */
+.lead-detail-banner {
+  background:
+    linear-gradient(100deg, oklch(0.3 0.09 352 / 0.96) 0%, oklch(0.36 0.11 352 / 0.9) 55%, oklch(0.36 0.11 352 / 0.55) 100%),
+    url("/dashboard/mission-palace.webp") right 35% / cover no-repeat,
+    oklch(0.3 0.09 352);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.08);
+}
+
+/* The Focus list keeps its own scroll, so the lead beside it stays in view. */
+@media (min-width: 1024px) {
+  .lead-focus-list {
+    max-height: calc(100dvh - 9rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .lead-focus-panel {
+    position: sticky;
+    top: 5rem;
+    max-height: calc(100dvh - 6rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}

@@ -20,7 +20,8 @@ import { buildOccasionOptions } from "@/lib/crm/occasion";
 import { campaignLabel } from "@/lib/crm/campaign-label";
 import { istAt, istDateKeyOf } from "@/lib/crm/follow-up-time";
 import { compareQueue, queueItem, QUEUE_VIEWS, type QueueGroup, type QueueItem, type QueueView } from "@/lib/crm/lead-queue";
-import { NO_OWNER, type LeadQueueParams } from "@/lib/crm/lead-queue-params";
+import { NO_OWNER, type LeadQueueParams, type QueueLayout } from "@/lib/crm/lead-queue-params";
+import { agendaDay, agendaStrip, type AgendaStrip } from "@/lib/crm/lead-agenda";
 
 // ============================================================
 // Loads one page of the Leads queue.
@@ -320,6 +321,12 @@ export interface LeadTeam {
 }
 
 export interface LeadQueueData {
+  /** The view drawn: what the address asked for, unless the switch for it is off. */
+  layout: QueueLayout;
+  /** Leads in the list the rows are a page of. Equal to `total`, except on the agenda, where it is one day's leads. */
+  listed: number;
+  /** Set for the agenda: the day shown, the days around it, and what has no day. */
+  agenda: AgendaStrip | null;
   rows: LeadQueueRow[];
   /** Set for the board: cards and true totals per status. */
   board: { status: string; total: number; rows: LeadQueueRow[] }[] | null;
@@ -448,9 +455,6 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
   const all = await placedLeads(where, now, rules);
   const matched = all.filter((l) => passes(l, p));
 
-  const pageCount = Math.max(1, Math.ceil(matched.length / p.rows));
-  const page = Math.min(p.page, pageCount);
-
   const stats: LeadQueueStats = { total: matched.length, hot: 0, won: 0, lost: 0, pipelineValue: 0 };
   for (const l of matched) {
     if (l.q.views.includes("hot")) stats.hot += 1;
@@ -466,6 +470,17 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
   for (const id of p.owners) ownerCounts[id] ??= 0;
 
   const ordered = await sorted(matched, p);
+  // The agenda lists one day: the leads whose next step is due on it, earliest first.
+  const steps = matched.map((l) => ({ l, dueAt: l.q.action?.dueAt ?? null, closed: CLOSED.has(l.status) }));
+  const agenda = p.layout === "agenda" ? agendaStrip(steps, { day: p.day, from: p.from }, now) : null;
+  const listed = agenda
+    ? steps
+        .filter((s) => agendaDay(s) === agenda.day)
+        .sort((a, b) => a.dueAt!.localeCompare(b.dueAt!) || a.l.id.localeCompare(b.l.id))
+        .map((s) => s.l)
+    : ordered;
+  const pageCount = Math.max(1, Math.ceil(listed.length / p.rows));
+  const page = Math.min(p.page, pageCount);
   // Names only for owners of leads this viewer can see, never for an id put in the address.
   const seen = new Set(all.map((l) => l.assignedToId));
   const ownerIds = Object.keys(ownerCounts).filter((id) => seen.has(id));
@@ -476,7 +491,7 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
   const occasions = new Map<string | null, number>();
   for (const l of forOccasions) if (passes(l, p)) occasions.set(l.eventType, (occasions.get(l.eventType) ?? 0) + 1);
   const [rows, board, owners, team] = await Promise.all([
-    p.layout === "list" ? fullRows(ordered.slice((page - 1) * p.rows, page * p.rows), viewer) : [],
+    p.layout === "board" ? [] : fullRows(listed.slice((page - 1) * p.rows, page * p.rows), viewer),
     p.layout === "board" ? boardColumns(ordered, viewer) : null,
     prisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, email: true, isActive: true } }),
     loadTeam(viewer, all, p, manages && scope === "all", now, rules),
@@ -484,6 +499,9 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
   const ownerName = new Map(owners.map((u) => [u.id, `${u.name ?? u.email}${u.isActive ? "" : " (left)"}`]));
 
   return {
+    layout: p.layout,
+    listed: listed.length,
+    agenda,
     rows: serialize(rows),
     board: board && serialize(board),
     total: matched.length,

@@ -11,6 +11,7 @@ import { leadCampaignOptions, leadQueueIds, loadLeadQueue, type LeadQueueData } 
 import { parseLeadQueueParams, type RawParams } from "@/lib/crm/lead-queue-params";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 
 type ExportRows = Extract<Awaited<ReturnType<typeof exportLeads>>, { success: true }>["data"]["rows"];
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -26,7 +27,10 @@ export async function getLeadQueue(raw: RawParams): Promise<Result<LeadQueueData
   try {
     const v = await viewer();
     if (!v) return { success: false, error: "You don't have access to leads." };
-    return { success: true, data: await loadLeadQueue(v, parseLeadQueueParams(raw)) };
+    const p = parseLeadQueueParams(raw);
+    // Focus and Agenda sit behind a switch. With it off, a link that asks for one opens the list.
+    if ((p.layout === "focus" || p.layout === "agenda") && !(await isHrOpsFlagOn("leads_views").catch(() => false))) p.layout = "list";
+    return { success: true, data: await loadLeadQueue(v, p) };
   } catch (e) {
     console.error("[LEAD_QUEUE_ERROR]", e);
     return { success: false, error: "The leads could not be loaded." };
@@ -110,5 +114,36 @@ export async function saveAfterCall(input: {
   } catch (e) {
     console.error("[SAVE_AFTER_CALL_ERROR]", e);
     return { success: false, error: "The call could not be saved. Please try again." };
+  }
+}
+
+/**
+ * Move a lead's next step from the Leads page. The same checks as the
+ * after-call form: your own lead, still open, a time the rules allow.
+ */
+export async function rescheduleLead(input: { leadId: string; nextAt: string }): Promise<Result<{ at: string }>> {
+  try {
+    const session = await auth();
+    if (!session?.user || !hasPermission(session.user.role, "leads:update")) {
+      return { success: false, error: "You don't have permission to update leads." };
+    }
+    const nextAt = new Date(input.nextAt);
+    const wrong = nextStepError(nextAt, new Date());
+    if (wrong) return { success: false, error: wrong };
+
+    const lead = await prisma.lead.findFirst({
+      where: { id: String(input.leadId), deletedAt: null },
+      select: { id: true, status: true, assignedToId: true, salesTeam: true, preferredVenueId: true, contactId: true },
+    });
+    if (!lead) return { success: false, error: "Lead not found" };
+    if (!(await canChangeLeadAsync(await leadViewer(session.user), lead))) return { success: false, error: NOT_YOUR_LEAD };
+    if (lead.status === "WON" || lead.status === "LOST") return { success: false, error: "This lead is already closed." };
+
+    const planned = await updateLead(lead.id, { followUpDate: nextAt });
+    if (!planned.success) return { success: false, error: planned.error };
+    return { success: true, data: { at: nextAt.toISOString() } };
+  } catch (e) {
+    console.error("[RESCHEDULE_LEAD_ERROR]", e);
+    return { success: false, error: "The next step could not be saved. Please try again." };
   }
 }
