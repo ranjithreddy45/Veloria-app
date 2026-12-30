@@ -742,6 +742,10 @@ export const sidebarNavigation: NavItem[] = [
     children: [
       { title: "Invoices", href: "/invoices", icon: "FileText", permissions: ["invoices:read"] },
       { title: "Payments", href: "/payments", icon: "CreditCard", permissions: ["payments:read"] },
+      // What is owed, when it falls due and by salesperson (owner, 30 Dec 2026: off the dashboard).
+      // Shown to the people the page itself lets in (collectionsScopeFor): Finance and management,
+      // and the sales team. The route still needs invoices:read.
+      { title: "Collections", href: "/collections", icon: "CalendarClock", permissions: ["finance:read", "quotes:create"] },
       // finance-ops step 4: property leads see money due on their own events (the page says so to other roles).
       { title: "Money due on events", href: "/collections/events", icon: "Wallet", permissions: ["invoices:read"] },
     ],
