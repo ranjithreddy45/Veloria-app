@@ -6,13 +6,17 @@ import { auth } from "@/../auth";
 import { isVenueScopedRole } from "@/lib/roles";
 import { sessionAllows } from "@/lib/permission-claims";
 import { loadSalesDashboard } from "@/lib/crm/sales-dashboard.server";
-import { daysLeftText, overdueHref, paceOf, plural, soldHref } from "@/lib/crm/sales-dashboard";
+import { dayGoal, daysLeftText, overdueHref, paceOf, plural, soldHref } from "@/lib/crm/sales-dashboard";
 import { pace as paceOfPerson } from "@/lib/crm/daily-sales-report";
 import { shortRupees } from "@/components/finance/collections-parts";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { WeeklyClosures } from "@/components/crm/weekly-closures";
-import { MoneyHero } from "./_components/money-hero";
+import { GamePlanPanel } from "@/components/crm/arena/game-plan";
+import { MissionHero } from "@/components/crm/arena/mission-hero";
+import { LatestWins, TeamQuests } from "@/components/crm/arena/team-quests";
+import { gameMoney, latestWins, teamQuests } from "@/lib/crm/dashboard-game";
+import { gamePlan, nextMoveOf, planListHref } from "@/lib/crm/game-plan";
 import { MoneyTiles } from "./_components/money-tiles";
 import { TodayPanel } from "./_components/today-panel";
 import { TeamRace } from "./_components/team-race";
@@ -24,15 +28,20 @@ import { cn } from "@/lib/utils";
 
 // ============================================================
 // Sales dashboard: the screen the owner and the Head of Sales open first
-// thing. One sentence says where the month stands; the band under it is the
-// month in money; then who is doing what, what needs a push, what is closest
-// to closing, closures by week, collections and where the leads came from.
+// thing. The target as a mission with four levels, with one sentence on
+// where the month stands; the game plan (what gets the team to the target);
+// the month in money; then the race with each person's next move, today's
+// goal, what needs a push, what is closest to closing, closures by week,
+// collections and where the leads came from.
 //
 // Nothing here is counted afresh. The target is the home page's target
 // board; sold = each lead once, by its first-ever payment (lib/crm/advances);
 // the team rows are the 7 PM report's; collections are the Collections
 // panel's; the close list is each person's "Close today" rules, for the
-// whole team. Every figure opens the list it was counted from.
+// whole team; the mission, the game plan, the quests and the latest wins are
+// the home page's (lib/crm/dashboard-game, lib/crm/game-plan), so the two
+// pages can never disagree. Every figure opens the list it was counted from.
+// The game layer only shows and suggests: it awards no points or pay.
 //
 // Sources, the funnel and loss reasons in full stay on Sales → Reports.
 // ============================================================
@@ -57,12 +66,21 @@ export default async function SalesDashboardPage() {
   const wonUnpaid = month.wonNoPay.length;
   const daysLeft = board?.plan.daysLeft ?? Math.max(0, month.days - month.day + 1);
 
+  // The game layer (30 Dec 2026), read off what the page already loaded.
+  const pipes = data.plan;
+  const plan = board && pipes ? gamePlan({ plan: board.plan, pipeline: pipes.all, each: board.bookings?.each ?? null, team: pipes.team, money: gameMoney }) : null;
+  const nameOf = new Map([...month.people, ...(board?.people ?? [])].map((p) => [p.id, p.name]));
+  const moves = pipes ? new Map(month.people.map((p) => [p.id, nextMoveOf(p, pipes.byOwner.get(p.id), gameMoney)])) : null;
+  const whole = month.whole;
+  const quests = whole && month.people.length > 0 ? teamQuests({ team: whole, racers: month.people, weekTotals: data.weekly?.totals ?? null, money: whole.unit === "value" ? gameMoney : (n) => plural(Math.ceil(n), "booking") }) : [];
+  const wins = month.people.length > 0 ? latestWins(data.weekly) : [];
+
   return (
     <div className="space-y-5 sm:space-y-6">
       <PageHeader
         eyebrow={`Sales · ${monthName}`}
         title="Sales dashboard"
-        description={board ? "Money first, then the race, then what needs a push. Every figure opens its list." : <Verdict data={data} canOpenLeads={canOpenLeads} canOpenCollections={canOpenCollections} viewerId={user.id} />}
+        description={board ? "The target, the plan to reach it, the race, then what needs a push. Every figure opens its list." : <Verdict data={data} canOpenLeads={canOpenLeads} canOpenCollections={canOpenCollections} viewerId={user.id} />}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm"><Link href="/leads"><ListChecks className="size-3.5" aria-hidden />Leads</Link></Button>
@@ -78,17 +96,27 @@ export default async function SalesDashboardPage() {
         </span>
       </PageHeader>
 
-      {board && <MoneyHero board={board} monthName={monthName} from={from} to={to} viewerId={user.id} canOpenLeads={canOpenLeads} verdict={<Verdict data={data} canOpenLeads={canOpenLeads} canOpenCollections={canOpenCollections} viewerId={user.id} onDark />} />}
+      {board && <MissionHero board={board} canOpenLeads={canOpenLeads} sentence={<Verdict data={data} canOpenLeads={canOpenLeads} canOpenCollections={canOpenCollections} viewerId={user.id} onDark />} />}
+
+      {plan && pipes && (
+        <GamePlanPanel
+          plan={plan}
+          team={pipes.team}
+          canOpenLeads={canOpenLeads}
+          listHref={(list) => planListHref(list, pipes.team ? pipes.owners : "mine")}
+          ownerName={(id) => (id ? (nameOf.get(id) ?? null) : null)}
+        />
+      )}
 
       <MoneyTiles month={month} collections={collections} margin={data.margin} monthName={monthName} from={from} to={to} canOpenLeads={canOpenLeads} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
         <div className="flex min-w-0 flex-col gap-5 lg:gap-6">
-          <TeamRace month={month} headId={month.head?.id ?? null} from={from} to={to} viewerId={user.id} />
+          <TeamRace month={month} headId={month.head?.id ?? null} from={from} to={to} viewerId={user.id} weekly={data.weekly} moves={moves} />
           {data.close && <CloseNext close={data.close} dayLabel={dayLabel} />}
         </div>
         <div className="flex flex-col gap-5 lg:gap-6">
-          <TodayPanel today={today} dayLabel={dayLabel} todayKey={todayKey} collectedToday={collections?.collectedToday ?? null} canOpenLeads={canOpenLeads} canOpenPayments={canOpenPayments} />
+          <TodayPanel today={today} dayLabel={dayLabel} todayKey={todayKey} collectedToday={collections?.collectedToday ?? null} canOpenLeads={canOpenLeads} canOpenPayments={canOpenPayments} goal={dayGoal(whole, today)} />
           <AttentionCard
             pipeline={data.pipeline}
             attention={data.attention}
@@ -100,6 +128,8 @@ export default async function SalesDashboardPage() {
             canOpenLeads={canOpenLeads}
             canOpenCollections={canOpenCollections}
           />
+          <TeamQuests quests={quests} />
+          <LatestWins wins={wins} today={todayKey} />
           <SourcesCard sources={data.sources} total={month.leadsMonth.length} from={from} to={to} canOpenLeads={canOpenLeads} />
         </div>
       </div>
@@ -122,7 +152,7 @@ function Verdict({ data, canOpenLeads, canOpenCollections, viewerId, onDark }: {
   if (board) {
     const p = board.plan;
     const pace = paceOf(p);
-    const unit = (n: number) => (p.unit === "value" ? shortRupees(n) : `${Math.ceil(n)} bookings`);
+    const unit = (n: number) => (p.unit === "value" ? gameMoney(n) : `${Math.ceil(n)} bookings`);
     const href = canOpenLeads ? soldHref(from, to, board.team ? null : viewerId) : null;
     if (pace === "done") parts.push({ text: "Target reached", href, bad: false });
     else if (pace === "behind") parts.push({ text: `${unit(p.behind)} behind pace with ${plural(p.daysLeft, "day")} left`, href, bad: true });

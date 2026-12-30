@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AlertCircle, Hourglass, Percent, Trophy, Wallet } from "lucide-react";
 import { StatTile } from "@/components/ui/stat-tile";
 import { collectionsLinks, shortRupees } from "@/components/finance/collections-parts";
+import { gameMoney } from "@/lib/crm/dashboard-game";
 import type { CollectionsData } from "@/lib/finance/collections.server";
 import type { SalesMonth } from "@/lib/crm/daily-sales-report.server";
 import type { MarginSummary } from "@/lib/finance/sales-margin";
@@ -31,7 +32,7 @@ export function MoneyTiles({ month, collections, margin, monthName, from, to, ca
       accent="gold"
       icon={<Trophy className="size-4" />}
       trend={month.todayCloses.length > 0 ? { tone: "up", text: `${month.todayCloses.length} today` } : undefined}
-      sub={`${shortRupees(soldValue)} in ${monthName} · each lead once, by its first payment`}
+      sub={`${gameMoney(soldValue)} in ${monthName} · each lead once, by its first payment`}
       className="h-full"
     />
   );

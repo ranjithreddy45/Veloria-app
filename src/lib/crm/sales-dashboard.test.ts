@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coldHref, daysLeftText, firstName, openHref, overdueHref, paceOf, plural, soldHref, untouchedHref, wonHref } from "./sales-dashboard";
+import { coldHref, dayGoal, daysLeftText, firstName, openHref, overdueHref, paceOf, plural, soldHref, untouchedHref, wonHref } from "./sales-dashboard";
 
 describe("sales dashboard links", () => {
   it("opens the sold list for a period, for everyone or one person", () => {
@@ -30,5 +30,25 @@ describe("pace words", () => {
     expect(plural(1, "booking")).toBe("1 booking");
     expect(plural(12, "booking")).toBe("12 bookings");
     expect(firstName("Nickson Walter Fernandes")).toBe("Nickson");
+  });
+});
+
+describe("dayGoal", () => {
+  it("shares what was left this morning over the days left, today included", () => {
+    // ₹50 left now and ₹10 closed today: ₹60 was left this morning, over 3 days.
+    expect(dayGoal({ unit: "value", toGo: 50, daysLeft: 3 }, { advances: 1, advanceValue: 10 })).toEqual({ unit: "value", done: 10, need: 20 });
+  });
+
+  it("counts bookings against a bookings target", () => {
+    expect(dayGoal({ unit: "bookings", toGo: 4, daysLeft: 2 }, { advances: 0, advanceValue: 0 })).toEqual({ unit: "bookings", done: 0, need: 2 });
+  });
+
+  it("has no goal without a target, or when nothing was left this morning", () => {
+    expect(dayGoal(null, { advances: 2, advanceValue: 900 })).toBeNull();
+    expect(dayGoal({ unit: "value", toGo: 0, daysLeft: 5 }, { advances: 0, advanceValue: 0 })).toBeNull();
+  });
+
+  it("keeps the goal the day the target is finished", () => {
+    expect(dayGoal({ unit: "value", toGo: 0, daysLeft: 1 }, { advances: 1, advanceValue: 30 })).toEqual({ unit: "value", done: 30, need: 30 });
   });
 });
