@@ -15,7 +15,7 @@ import { loadWeeklyClosures } from "@/lib/crm/weekly-closures.server";
 // Competitions (owner's design, 30 Dec 2026): the month's race and four
 // standings, all read off figures the app already counts: the race (share of
 // each person's own target), closures by week, and the Velos ledger.
-// Everyone is in automatically. No prize is attached to any of them; the
+// Everyone in the race is in automatically. No prize is attached to any of them; the
 // page only shows who leads.
 // ============================================================
 
@@ -35,6 +35,8 @@ export default async function CompetitionsPage() {
   const [game, weekly, board] = await Promise.all([loadSalesGame(user.id, now).catch(() => null), loadWeeklyClosures(now).catch(() => null), getLeaderboard().catch(() => ({ rows: [] }))]);
 
   const racers = game?.racers ?? [];
+  // The Velos board covers the whole company. These standings are the sales team's, so Rising Star keeps only the people in the month's race.
+  const inRace = new Set(racers.map((r) => r.id));
   // The weekly table merges two logins of one name into a row: find the viewer's row by id, else by name.
   const myRow = weeklyRowOf(weekly, { id: user.id, name: user.name })?.id ?? user.id;
   const weekRows = (weekly?.rows ?? []).filter((r) => r.id !== "nobody" && !r.left);
@@ -44,7 +46,7 @@ export default async function CompetitionsPage() {
     contestOf({ key: "revenue", title: "Revenue Champion", period: "Monthly", rule: "Share of your own target reached" }, racers.map((r) => ({ id: r.id, name: r.name, value: r.pct })), user.id, (v) => `${v}%`),
     contestOf({ key: "week", title: "Week’s Top Closer", period: "Weekly", rule: "Bookings closed this week" }, weekRows.map((r) => ({ id: r.id, name: r.name, value: r.counts[0] ?? 0 })), myRow, (v) => n(v, "booking")),
     contestOf({ key: "streak", title: "Consistency Champion", period: "Ongoing", rule: "Weeks in a row with a booking" }, weekRows.map((r) => ({ id: r.id, name: r.name, value: closingStreak(r.counts).weeks })), myRow, (v) => n(v, "week")),
-    contestOf({ key: "rising", title: "Rising Star", period: "Monthly", rule: "Velos gained over last month" }, board.rows.map((r) => ({ id: r.userId, name: r.name, value: r.delta })), user.id, (v) => `+${v.toLocaleString("en-IN")} V`),
+    contestOf({ key: "rising", title: "Rising Star", period: "Monthly", rule: "Sales team’s Velos gained over last month" }, board.rows.filter((r) => inRace.has(r.userId)).map((r) => ({ id: r.userId, name: r.name, value: r.delta })), user.id, (v) => `+${v.toLocaleString("en-IN")} V`),
   ];
   const leader = racers.find((r) => r.place === 1) ?? null;
 
@@ -119,7 +121,7 @@ export default async function CompetitionsPage() {
       </section>
 
       <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-4 text-detail text-muted-foreground">
-        <span>Everyone qualifies automatically. Ties share a place. These show who leads; no prize is attached to them.</span>
+        <span>Everyone in the month’s race qualifies automatically. Ties share a place. These show who leads; no prize is attached to them.</span>
         <Link href="/performance/leaderboard" className="inline-flex min-h-10 items-center gap-1.5 rounded-lg font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-primary/60">
           Full leaderboard
           <ArrowRight className="size-4" aria-hidden />

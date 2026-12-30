@@ -110,8 +110,9 @@ export interface TargetBoard {
  * What is left to do this month. A lead manager sees the team and each person;
  * a salesperson sees only their own. Null = nothing to aim at, so no panel.
  */
-export async function loadTargetBoard(viewer: { id: string; role: string }, now: Date = new Date()): Promise<TargetBoard | null> {
-  const team = managesLeads(viewer.role);
+export async function loadTargetBoard(viewer: { id: string; role: string }, now: Date = new Date(), opts: { team?: boolean } = {}): Promise<TargetBoard | null> {
+  // `opts.team` shows the team's month to someone who is not a lead manager (the Sales sprint, for people with no target of their own).
+  const team = opts.team ?? managesLeads(viewer.role);
   const { day, days } = istDayOfMonth(now);
   const { year, month } = istMonthOf(now);
   const { start, end } = istMonthWindow(year, month);
