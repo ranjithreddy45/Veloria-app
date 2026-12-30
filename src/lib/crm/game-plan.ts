@@ -184,6 +184,14 @@ export interface Push {
   line: string;
 }
 
+/** A person's strongest lever, read off their open leads: the first of these that applies. */
+function leverOf(unit: TargetPlan["unit"], p: Pipeline | undefined, money: (n: number) => string): { key: NextMove["key"]; text: string } {
+  if (p && p.quoted.count > 0) return { key: "advance", text: `${n(p.quoted.count, "quotation", "quotations")}${unit === "value" ? ` worth ${money(p.quoted.value)}` : ""} waiting for an advance${p.quiet.count > 0 ? `, ${p.quiet.count} gone quiet` : ""}.` };
+  if (p && p.toQuote.count > 0) return { key: "quote", text: `No quotation out. ${n(p.toQuote.count, "warm lead needs", "warm leads need")} one.` };
+  if (p && p.untouched > 0) return { key: "untouched", text: `No quotation out and no warm lead. ${n(p.untouched, "lead", "leads")} never contacted.` };
+  return { key: "none", text: "Nothing warm in hand: needs new leads, or a share of someone else's." };
+}
+
 /** For a manager: the people furthest from their target, each with their strongest lever. */
 export function whoNeedsAPush(people: readonly { id: string; name: string; plan: TargetPlan }[], byOwner: ReadonlyMap<string, Pipeline>, money: (n: number) => string, size = 3): Push[] {
   return people
@@ -191,15 +199,30 @@ export function whoNeedsAPush(people: readonly { id: string; name: string; plan:
     .sort((a, b) => a.plan.pct - b.plan.pct || b.plan.toGo - a.plan.toGo || a.name.localeCompare(b.name))
     .slice(0, size)
     .map((x) => {
-      const p = byOwner.get(x.id);
       const toGo = x.plan.unit === "value" ? money(x.plan.toGo) : n(Math.ceil(x.plan.toGo), "booking", "bookings");
-      let lever: string;
-      if (p && p.quoted.count > 0) lever = `${n(p.quoted.count, "quotation", "quotations")}${x.plan.unit === "value" ? ` worth ${money(p.quoted.value)}` : ""} waiting for an advance${p.quiet.count > 0 ? `, ${p.quiet.count} gone quiet` : ""}.`;
-      else if (p && p.toQuote.count > 0) lever = `No quotation out. ${n(p.toQuote.count, "warm lead needs", "warm leads need")} one.`;
-      else if (p && p.untouched > 0) lever = `No quotation out and no warm lead. ${n(p.untouched, "lead", "leads")} never contacted.`;
-      else lever = "Nothing warm in hand: needs new leads, or a share of someone else's.";
-      return { id: x.id, name: x.name, line: `${toGo} to go. ${lever}` };
+      return { id: x.id, name: x.name, line: `${toGo} to go. ${leverOf(x.plan.unit, byOwner.get(x.id), money).text}` };
     });
+}
+
+export interface NextMove {
+  /** done = the target is reached; none = nothing warm in hand. */
+  key: "advance" | "quote" | "untouched" | "none" | "done";
+  text: string;
+  /** How much of what is still to do their waiting quotations would cover, 0–100. Null = nothing left to do. */
+  cover: number | null;
+}
+
+/**
+ * One person's next move, for their lane in the race: the same lever "Who
+ * needs a push" names, with how far their waiting quotations would carry them.
+ */
+export function nextMoveOf(person: { unit: TargetPlan["unit"]; toGo: number }, p: Pipeline | undefined, money: (n: number) => string): NextMove {
+  if (person.toGo <= 0) {
+    const out = p?.quoted.count ?? 0;
+    return { key: "done", text: out > 0 ? `Target done. ${n(out, "quotation", "quotations")} still out: every advance now is extra.` : "Target done. Everything from here is extra.", cover: null };
+  }
+  const waiting = p ? (person.unit === "value" ? p.quoted.value : p.quoted.count) : 0;
+  return { ...leverOf(person.unit, p, money), cover: Math.min(100, Math.round((waiting / person.toGo) * 100)) };
 }
 
 /** The Leads page list behind a count: the same filter the count was made with. */

@@ -158,8 +158,9 @@ async function loadClose(
  * an advance, quiet ones, warm leads with no quotation, follow-ups past due
  * (lib/crm/game-plan). `all` is everyone together; `byOwner` each on their own.
  */
-export async function loadPipelines(ownerIds: string[], now: Date = new Date()): Promise<{ all: Pipeline; byOwner: Map<string, Pipeline> }> {
+export async function loadPipelines(ownerIds: string[], now: Date = new Date(), /** The people `all` adds up. Default: everyone asked for. */ allOf?: readonly string[]): Promise<{ all: Pipeline; byOwner: Map<string, Pipeline> }> {
   const leads = ownerIds.length === 0 ? [] : ((await openLeadFacts({ in: ownerIds })) ?? []).map((l) => ({ ...l, ownerId: l.assignedToId }));
   const byOwner = new Map(ownerIds.map((id) => [id, pipelineOf(leads.filter((l) => l.ownerId === id), now)]));
-  return { all: pipelineOf(leads, now), byOwner };
+  const team = allOf ? new Set(allOf) : null;
+  return { all: pipelineOf(team ? leads.filter((l) => l.ownerId !== null && team.has(l.ownerId)) : leads, now), byOwner };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { gamePlan, pipelineOf, planListHref, whoNeedsAPush, type OpenLead, type Pipeline } from "./game-plan";
+import { gamePlan, nextMoveOf, pipelineOf, planListHref, whoNeedsAPush, type OpenLead, type Pipeline } from "./game-plan";
 import type { TargetPlan } from "./target-plan";
 
 const NOW = new Date("2026-12-30T06:00:00Z"); // 11:30 in India
@@ -126,5 +126,34 @@ describe("planListHref", () => {
   it("opens the list the count was made from", () => {
     expect(planListHref("overdue", "mine")).toBe("/leads?scope=mine&due=overdue");
     expect(planListHref("untouched", ["a", "b"])).toBe("/leads?scope=all&due=untouched&owner=a,b");
+  });
+});
+
+describe("nextMoveOf", () => {
+  it("names the waiting quotations and how far they would carry the person", () => {
+    expect(nextMoveOf({ unit: "value", toGo: 1000 }, pipe({ quoted: { count: 2, value: 690, top: [] }, quiet: { count: 1, value: 200, top: [] } }), money)).toEqual({
+      key: "advance",
+      text: "2 quotations worth ₹690 waiting for an advance, 1 gone quiet.",
+      cover: 69,
+    });
+  });
+
+  it("never shows more than 100% cover", () => {
+    expect(nextMoveOf({ unit: "value", toGo: 100 }, pipe({ quoted: { count: 1, value: 900, top: [] } }), money).cover).toBe(100);
+  });
+
+  it("counts quotations, not rupees, against a bookings target", () => {
+    expect(nextMoveOf({ unit: "bookings", toGo: 4 }, pipe({ quoted: { count: 1, value: 900, top: [] } }), money)).toEqual({ key: "advance", text: "1 quotation waiting for an advance.", cover: 25 });
+  });
+
+  it("falls back to warm leads, then untouched leads, then nothing in hand", () => {
+    expect(nextMoveOf({ unit: "value", toGo: 500 }, pipe({ toQuote: { count: 1, top: [] }, untouched: 4 }), money)).toEqual({ key: "quote", text: "No quotation out. 1 warm lead needs one.", cover: 0 });
+    expect(nextMoveOf({ unit: "value", toGo: 500 }, pipe({ untouched: 4 }), money).key).toBe("untouched");
+    expect(nextMoveOf({ unit: "value", toGo: 500 }, undefined, money)).toEqual({ key: "none", text: "Nothing warm in hand: needs new leads, or a share of someone else's.", cover: 0 });
+  });
+
+  it("says the target is done, and that anything still out is extra", () => {
+    expect(nextMoveOf({ unit: "value", toGo: 0 }, pipe({ quoted: { count: 3, value: 900, top: [] } }), money)).toEqual({ key: "done", text: "Target done. 3 quotations still out: every advance now is extra.", cover: null });
+    expect(nextMoveOf({ unit: "value", toGo: 0 }, pipe(), money).text).toBe("Target done. Everything from here is extra.");
   });
 });

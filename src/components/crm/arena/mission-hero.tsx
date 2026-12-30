@@ -30,7 +30,7 @@ function verdict(plan: TargetPlan, team: boolean): string {
   return `${who} at ${plan.pct}% of the target and on track, ${left}.`;
 }
 
-export function MissionHero({ board, canOpenLeads, chase }: { board: TargetBoard; canOpenLeads: boolean; /** The viewer's own next step in the race, when they are in it. */ chase?: string | null }) {
+export function MissionHero({ board, canOpenLeads, chase, sentence }: { board: TargetBoard; canOpenLeads: boolean; /** The viewer's own next step in the race, when they are in it. */ chase?: string | null; /** In place of the one-line verdict: the Sales dashboard's sentence, each phrase a link. */ sentence?: React.ReactNode }) {
   const { plan, team, head } = board;
   const mine = !team || !!head?.isViewer;
   const who = team ? "team" : "mine";
@@ -73,7 +73,7 @@ export function MissionHero({ board, canOpenLeads, chase }: { board: TargetBoard
             </span>
           </Maybe>
 
-          <p className="mt-3 max-w-2xl text-copy font-medium leading-relaxed text-white/90">{verdict(plan, team && !mine)}</p>
+          <p className="mt-3 max-w-2xl text-copy font-medium leading-relaxed text-white/90 [&_a]:underline-offset-4 [&_a:hover]:underline">{sentence ?? verdict(plan, team && !mine)}</p>
 
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             {chase && (

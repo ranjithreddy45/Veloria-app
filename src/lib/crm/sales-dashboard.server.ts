@@ -1,7 +1,8 @@
 import "server-only";
 import { istDayKey } from "@/lib/crm/ist-month";
 import { loadSalesMonth, type SalesMonth } from "@/lib/crm/daily-sales-report.server";
-import { loadTeamClose, type TeamCloseLead } from "@/lib/crm/sales-game.server";
+import type { Pipeline } from "@/lib/crm/game-plan";
+import { loadPipelines, loadTeamClose, type TeamCloseLead } from "@/lib/crm/sales-game.server";
 import { loadTargetBoard, type TargetBoard } from "@/lib/crm/sales-targets.server";
 import { loadWeeklyClosures } from "@/lib/crm/weekly-closures.server";
 import type { WeeklyClosures } from "@/lib/crm/weekly-closures";
@@ -30,6 +31,8 @@ import { OPEN_STATUSES } from "@/lib/crm/sales-dashboard";
 //   - what waits for the Head of Sales: accountabilityForReport, only for the
 //     Head of Sales and management, and only while the switch is on
 //   - the leads nearest to closing: the same rules as "Close today"
+//   - the game plan and each person's next move: the home page's game plan
+//     (lib/crm/game-plan), over the same people, so both pages say the same
 //   - margin on the month's closes: loadSalesMargin, for every team member
 //     (owner, 29 Dec 2026: the margin is kept transparent inside the team;
 //     customers never see it, and only Finance records the costs)
@@ -72,6 +75,12 @@ export interface SalesDashboardData {
   attention: { waiting: number; acted: number; late: number; deleted: number } | null;
   /** The viewer leads sales: the Head of Sales or management. */
   leader: boolean;
+  /**
+   * The open leads the game plan is read from. `owners` = whose plan `all`
+   * is (the people with a target for a lead manager, else the viewer);
+   * `byOwner` also holds everyone in the race, for their next move.
+   */
+  plan: { team: boolean; owners: string[]; all: Pipeline; byOwner: Map<string, Pipeline> } | null;
   /** Margin at quote on this month's closes. Every staff viewer; null only for a non-staff role. */
   margin: MarginSummary | null;
 }
@@ -98,6 +107,10 @@ export async function loadSalesDashboard(viewer: Viewer, now: Date = new Date())
     leader ? quiet("accountability", accountabilityForReport(now)).then((a) => a ?? null) : Promise.resolve(null),
     seesMargin ? quiet("margin", loadSalesMargin(month.closes)) : Promise.resolve(null),
   ]);
+  const teamPlan = !!board?.team && board.people.length > 0;
+  const owners = teamPlan ? board!.people.map((x) => x.id) : board ? [viewer.id] : [];
+  const everyone = [...new Set([...owners, ...month.people.map((p) => p.id)])];
+  const pipes = everyone.length > 0 ? await quiet("game plan", loadPipelines(everyone, now, owners)) : null;
   const monthName = new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "Asia/Kolkata" }).format(now);
   const dayLabel = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" }).format(now).replace(",", "");
   return {
@@ -117,6 +130,7 @@ export async function loadSalesDashboard(viewer: Viewer, now: Date = new Date())
     close,
     attention,
     leader,
+    plan: pipes && { team: teamPlan, owners, ...pipes },
     margin,
   };
 }

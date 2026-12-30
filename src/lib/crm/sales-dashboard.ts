@@ -56,3 +56,19 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocal
 
 /** The first name, for a short line ("Nayana closed 2 today"). */
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+export interface DayGoal {
+  unit: "value" | "bookings";
+  /** Closed today. */
+  done: number;
+  /** What today had to bring: what was left this morning, shared over the days left. */
+  need: number;
+}
+
+/** Today's goal for the team, from the month's target. Null when there is no target or nothing was left this morning. */
+export function dayGoal(whole: { unit: "value" | "bookings"; toGo: number; daysLeft: number } | null, today: { advances: number; advanceValue: number }): DayGoal | null {
+  if (!whole) return null;
+  const done = whole.unit === "value" ? today.advanceValue : today.advances;
+  const need = (whole.toGo + done) / Math.max(1, whole.daysLeft);
+  return need > 0 ? { unit: whole.unit, done, need } : null;
+}
