@@ -8,7 +8,8 @@
 // area's pages. Shown in place of AppSidebar while the `split_menu` switch is
 // on. It draws the SAME filtered menu AppSidebar draws (switches, permissions,
 // venue scope), re-grouped by src/config/menu-areas.ts, so it offers exactly
-// the pages the old menu does. Pins are the same store as the old menu's.
+// the pages the old menu does. Its search also finds the pages hidden from
+// both (HIDDEN_MENU_HREFS). Pins are the same store as the old menu's.
 //
 // It sits inside the shared <Sidebar>, so the top bar's menu button, the
 // remembered open/closed state and the phone drawer all work unchanged:
@@ -25,6 +26,7 @@ import { useCurrentUser } from "@/hooks/use-current-user";
 import { usePermissions } from "@/hooks/use-permissions";
 import { sidebarNavigation, filterNavigationByPermissions, applyHrOpsMenu, type HrOpsMenu, type NavItem } from "@/config/navigation";
 import { blocksOf, buildMenuAreas, linksOf, pagesOf, placeOf, railAreas, searchPages, type MenuArea, type MenuAreaKey } from "@/config/menu-areas";
+import { HIDE_NOTHING } from "@/config/nav-more-tools";
 import { MAX_PINS, flattenPinnable, resolvePins } from "@/lib/workspace/pins";
 import { useWorkspacePins } from "@/lib/workspace/use-workspace-pins";
 import { Sidebar, useSidebar } from "@/components/ui/sidebar";
@@ -191,6 +193,7 @@ function AllApps({
   open,
   onOpenChange,
   areas,
+  searchAreas,
   pinned,
   activeHref,
   onNavigate,
@@ -199,6 +202,8 @@ function AllApps({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   areas: MenuArea[];
+  /** What search looks through: `areas` plus the pages hidden from the menu. */
+  searchAreas: MenuArea[];
   pinned: NavItem[];
   activeHref: string | null;
   onNavigate: (href: string) => void;
@@ -206,7 +211,7 @@ function AllApps({
 }) {
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState<MenuAreaKey | "all" | "pinned">("all");
-  const results = searchPages(areas, query);
+  const results = searchPages(searchAreas, query);
   const searching = query.trim().length > 0;
   const shown = cat === "all" || cat === "pinned" ? areas : areas.filter((a) => a.key === cat);
   const go = (href: string) => {
@@ -328,7 +333,10 @@ export function SplitMenu({ hrOpsMenu }: { hrOpsMenu?: HrOpsMenu } = {}) {
 
   const filtered = filterNavigationByPermissions(applyHrOpsMenu(sidebarNavigation, hrOpsMenu), permissions, user?.role);
   const areas = buildMenuAreas(filtered);
-  const place = placeOf(areas, currentPath);
+  const searchAreas = buildMenuAreas(filtered, HIDE_NOTHING);
+  // A page hidden from the menu still shows its area, and lights its own pin.
+  const pinPlace = placeOf(searchAreas, currentPath);
+  const place = placeOf(areas, currentPath) ?? pinPlace;
   const here = place?.area ?? null;
   const home = areas.find((a) => a.key === "home");
   const panelArea = areas.find((a) => a.key === (chosen ?? here ?? "home")) ?? areas[0];
@@ -470,7 +478,7 @@ export function SplitMenu({ hrOpsMenu }: { hrOpsMenu?: HrOpsMenu } = {}) {
                       <p className="sm-apps-label mt-1">Pinned by you</p>
                       <ul className="sm-list mb-3">
                         {pinnedItems.map((item) => (
-                          <PageRow key={`pin:${item.href}`} item={item} on={place?.href === item.href} onNavigate={handleNavigate} pin={pinFor(item)} />
+                          <PageRow key={`pin:${item.href}`} item={item} on={pinPlace?.href === item.href} onNavigate={handleNavigate} pin={pinFor(item)} />
                         ))}
                       </ul>
                     </>
@@ -507,7 +515,7 @@ export function SplitMenu({ hrOpsMenu }: { hrOpsMenu?: HrOpsMenu } = {}) {
       </div>
     </Sidebar>
     {/* Beside the sidebar, not inside it: on a phone the sidebar is a drawer that unmounts when it closes. */}
-    <AllApps open={appsOpen} onOpenChange={setAppsOpen} areas={areas} pinned={pinnedItems} activeHref={place?.href ?? null} onNavigate={handleNavigate} pinFor={pinFor} />
+    <AllApps open={appsOpen} onOpenChange={setAppsOpen} areas={areas} searchAreas={searchAreas} pinned={pinnedItems} activeHref={place?.href ?? null} onNavigate={handleNavigate} pinFor={pinFor} />
     </>
   );
 }

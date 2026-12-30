@@ -117,6 +117,84 @@ export const RARELY_USED_HREFS = new Set<string>([
   ...(FRANCHISE_MODULE_ENABLED ? ["/franchise/new"] : []),
 ]);
 
+/**
+ * Menu entries (by href) that are in no menu at all: not in the main list, not
+ * in "More tools", not in the split menu's panel or "All apps".
+ *
+ * Owner decision 31 Dec 2026: nobody opened these in December's server logs.
+ * Menu-only, like the list above: the pages, their data, their permissions and
+ * direct links are unchanged, a page someone pinned stays pinned, and search
+ * still finds them. Undo = empty this list; every entry then goes back to
+ * where it was, so leave the ones that are also in RARELY_USED_HREFS there.
+ */
+export const HIDDEN_MENU_HREFS: ReadonlySet<string> = new Set<string>([
+  // Engagement
+  "/crm/cadences",
+  "/crm/signals",
+  "/crm/sms",
+  "/whatsapp/catalog",
+  // Bookings
+  "/availability/sell-down",
+  // Supply Chain (the whole group)
+  "/procurement",
+  "/logistics",
+  // People performance (the whole group)
+  "/people/performance",
+  "/people/okr",
+  "/people/engagement",
+  "/people/lms",
+  // Marketing › Referrals
+  "/referrals/dashboard",
+  "/referrals/leaderboard",
+  "/referrals/partners",
+  "/referrals/rewards",
+  "/referrals/assets",
+  // Analytics
+  "/quality",
+  "/analytics/agents",
+  "/analytics/anomalies",
+  "/analytics/forecast",
+  "/competitors",
+  "/surveys",
+  "/reviews",
+  "/feedback",
+  // Analytics › Performance
+  "/performance/scores",
+  "/performance/badges",
+  "/performance/vendors",
+  "/performance/incentives",
+]);
+
+/** For the callers that need the whole menu (search): hide nothing. */
+export const HIDE_NOTHING: ReadonlySet<string> = new Set();
+
+/**
+ * The menu without the hidden pages. A top-level group's own href is only its
+ * key (its heading is not a link), so the group stays, href and all, while any
+ * of its pages is left, and goes when none is. A hidden page that has pages
+ * under it gives its place to the ones that are not hidden.
+ */
+export function withoutHidden(items: NavItem[], hidden: ReadonlySet<string> = HIDDEN_MENU_HREFS): NavItem[] {
+  if (hidden.size === 0) return items;
+  const visible = (item: NavItem): NavItem[] => {
+    if (!item.children?.length) return hidden.has(item.href) ? [] : [item];
+    const left = item.children.flatMap(visible);
+    if (hidden.has(item.href)) return left;
+    if (left.length === 0) return [{ ...item, children: undefined }];
+    return [sameItems(left, item.children) ? item : { ...item, children: left }];
+  };
+  return items.flatMap((top) => {
+    if (!top.children?.length) return visible(top);
+    const left = top.children.flatMap(visible);
+    if (left.length === 0) return [];
+    return [sameItems(left, top.children) ? top : { ...top, children: left }];
+  });
+}
+
+function sameItems(a: NavItem[], b: NavItem[]): boolean {
+  return a.length === b.length && a.every((item, i) => item === b[i]);
+}
+
 export interface MoreToolsSection {
   /** The main-menu group the entries came from, e.g. "Marketing". */
   section: string;
@@ -132,7 +210,8 @@ export interface FoldedNavigation {
 
 /**
  * Split an ALREADY permission-filtered menu into the main menu and the
- * "More tools" list. Pure; never adds an entry that is not in `items`.
+ * "More tools" list, leaving out HIDDEN_MENU_HREFS. Both menus are built from
+ * this. Pure; never adds an entry that is not in `items`.
  *
  * Only the rows the sidebar actually draws are considered: a top-level link,
  * or a direct child of a top-level group. A child that has its own children
@@ -142,11 +221,12 @@ export function foldRarelyUsed(
   items: NavItem[],
   rarelyUsed: ReadonlySet<string> = RARELY_USED_HREFS,
   neverFold: ReadonlySet<string> = NEVER_FOLD_TOP_LEVEL,
+  hidden: ReadonlySet<string> = HIDDEN_MENU_HREFS,
 ): FoldedNavigation {
   const main: NavItem[] = [];
   const more: MoreToolsSection[] = [];
 
-  for (const top of items) {
+  for (const top of withoutHidden(items, hidden)) {
     if (neverFold.has(top.href)) {
       main.push(top);
       continue;

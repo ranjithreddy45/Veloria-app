@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyHrOpsMenu, filterNavigationByPermissions, sidebarNavigation, type NavItem } from "@/config/navigation";
 import { AREA_OF_TOP, MENU_AREAS, RAIL_AREAS, blocksOf, buildMenuAreas, linksOf, pagesOf, placeOf, railAreas, searchPages } from "@/config/menu-areas";
+import { HIDDEN_MENU_HREFS } from "@/config/nav-more-tools";
 import { ROLE_PERMISSIONS } from "@/lib/permissions";
 import { SPRINT_TABS } from "@/lib/crm/sprint-extras";
 
@@ -12,11 +13,11 @@ function menuFor(role: string, sprint = true): NavItem[] {
   return filterNavigationByPermissions(applyHrOpsMenu(sidebarNavigation, { simpleHome: false, roles: [], isAdmin: false, salesSprint: sprint } as never), permissions, role);
 }
 
-/** Every page the old menu offers: a top-level page, a group's pages, and the pages under those. */
+/** Every page the old menu offers: a top-level page, a group's pages, and the pages under those, less the hidden ones. */
 function oldPages(items: NavItem[]): string[] {
   const out = new Set<string>();
   for (const top of items) for (const l of linksOf(top)) out.add(l.item.href);
-  return [...out].sort();
+  return [...out].filter((href) => !HIDDEN_MENU_HREFS.has(href)).sort();
 }
 
 describe("split menu areas", () => {
