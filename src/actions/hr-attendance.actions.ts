@@ -626,6 +626,8 @@ export interface FlaggedPunch {
   profilePhotoUrl: string | null;
   awayReason: string | null;
   awayStatus: string | null;
+  /** The reporting manager: HR checks an away day with them before deciding. */
+  managerName: string | null;
   markedBy: string | null;
   /** Whether this viewer may decide it, and if not, why (guard rules). */
   canDecide: boolean;
@@ -662,7 +664,7 @@ export async function getFlaggedPunches(limit = 200): Promise<FlaggedPunch[]> {
       where: { flagged: true, flagClearedAt: null },
       orderBy: [{ date: "desc" }, { checkInAt: "desc" }],
       take: Math.min(500, Math.max(1, limit)),
-      include: { employee: { select: { id: true, firstName: true, lastName: true, empCode: true, userId: true, photoUrl: true } } },
+      include: { employee: { select: { id: true, firstName: true, lastName: true, empCode: true, userId: true, photoUrl: true, reportingManager: { select: { firstName: true, lastName: true } } } } },
     }),
     prisma.attendanceSite.findMany({ select: { id: true, name: true } }),
   ]);
@@ -698,6 +700,9 @@ export async function getFlaggedPunches(limit = 200): Promise<FlaggedPunch[]> {
       profilePhotoUrl: r.employee.photoUrl,
       awayReason: r.awayReason,
       awayStatus: r.awayStatus,
+      managerName: r.employee.reportingManager
+        ? `${r.employee.reportingManager.firstName} ${r.employee.reportingManager.lastName}`.trim()
+        : null,
       markedBy: r.markedById ? markerName.get(r.markedById) ?? "someone" : null,
       canDecide: check.ok,
       cannotDecideWhy: check.ok ? null : check.error,

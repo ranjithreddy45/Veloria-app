@@ -890,7 +890,7 @@ The owner reported people, HR included, cheating on attendance. Production showe
 - Corrections averaged 14 per person a month, against a policy limit of 3 that was never enforced.
 
 Owner decisions (22 Dec):
-- **Away from the office:** the punch is allowed as a field visit, with a reason, and the manager approves the day.
+- **Away from the office:** the punch is allowed as a field visit, with a reason, and the manager approves the day. *Clarified by the owner on 31 Dec: HR approves it after checking with the person's manager.*
 - **Face check:** a photo is required and people review it. No automatic face matching, so no biometric data is processed.
 - **HR's own attendance** goes to Management.
 - **Corrections past the monthly limit** go to Management.
