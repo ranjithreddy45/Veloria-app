@@ -2,7 +2,7 @@
 // Sidebar Navigation Configuration
 // ============================================================
 
-import { LEAD_OPS_PAGES_ENABLED, PROJECTS_MODULE_ENABLED } from "@/config/feature-flags";
+import { FRANCHISE_MODULE_ENABLED, LEAD_OPS_PAGES_ENABLED, PROJECTS_MODULE_ENABLED, TEAM_CHAT_ENABLED } from "@/config/feature-flags";
 import { isVenueScopedRole } from "@/lib/roles";
 import { isCompanyWidePath } from "@/lib/crm-denials/routes";
 
@@ -42,12 +42,17 @@ export const sidebarNavigation: NavItem[] = [
     icon: "ListChecks",
     permissions: [],
   },
-  {
-    title: "Team Chat",
-    href: "/chat",
-    icon: "MessagesSquare",
-    permissions: ["dashboard:read"],
-  },
+  // Team Chat — behind TEAM_CHAT_ENABLED (see src/config/feature-flags.ts).
+  ...(TEAM_CHAT_ENABLED
+    ? [
+        {
+          title: "Team Chat",
+          href: "/chat",
+          icon: "MessagesSquare",
+          permissions: ["dashboard:read"],
+        } satisfies NavItem,
+      ]
+    : []),
   {
     title: "Playbook",
     href: "/playbook",
@@ -1015,26 +1020,31 @@ export const sidebarNavigation: NavItem[] = [
     icon: "Image",
     permissions: ["gallery:read"],
   },
-  {
-    title: "Franchise",
-    href: "/franchise",
-    icon: "Network",
-    permissions: ["franchise:read"],
-    children: [
-      {
-        title: "Partners",
-        href: "/franchise",
-        icon: "Store",
-        permissions: ["franchise:read"],
-      },
-      {
-        title: "New Partner",
-        href: "/franchise/new",
-        icon: "UserPlus",
-        permissions: ["franchise:onboard"],
-      },
-    ],
-  },
+  // Franchise — behind FRANCHISE_MODULE_ENABLED (see src/config/feature-flags.ts).
+  ...(FRANCHISE_MODULE_ENABLED
+    ? [
+        {
+          title: "Franchise",
+          href: "/franchise",
+          icon: "Network",
+          permissions: ["franchise:read"],
+          children: [
+            {
+              title: "Partners",
+              href: "/franchise",
+              icon: "Store",
+              permissions: ["franchise:read"],
+            },
+            {
+              title: "New Partner",
+              href: "/franchise/new",
+              icon: "UserPlus",
+              permissions: ["franchise:onboard"],
+            },
+          ],
+        } satisfies NavItem,
+      ]
+    : []),
   {
     title: "Settings",
     href: "/settings",

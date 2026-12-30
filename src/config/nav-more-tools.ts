@@ -18,6 +18,7 @@
 // count before adding to it.
 
 import type { NavItem } from "@/config/navigation";
+import { FRANCHISE_MODULE_ENABLED } from "@/config/feature-flags";
 
 /** Top-level menu groups that are never folded, by their href. */
 export const NEVER_FOLD_TOP_LEVEL = new Set<string>([
@@ -112,8 +113,8 @@ export const RARELY_USED_HREFS = new Set<string>([
   "/surveys",
   "/reviews",
   "/feedback",
-  // Franchise
-  "/franchise/new",
+  // Franchise — only while the module is in the menu (src/config/feature-flags.ts).
+  ...(FRANCHISE_MODULE_ENABLED ? ["/franchise/new"] : []),
 ]);
 
 export interface MoreToolsSection {

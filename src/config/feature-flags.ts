@@ -32,3 +32,23 @@ export const DEAL_CONTRACT_TAB_ENABLED = false;
  * true brings the module back exactly as it was.
  */
 export const PROJECTS_MODULE_ENABLED = false;
+
+/**
+ * Team Chat (/chat). Removed from the menu 2026-12-30 on the owner's request.
+ * It had 15 messages in all, the last one on 27 Sep 2026.
+ *
+ * The page 404s and the menu entry hides. Nothing is deleted: every channel
+ * and message stays in the database, and flipping this to true brings the
+ * page back exactly as it was. (WhatsApp Chats is a different page and stays.)
+ */
+export const TEAM_CHAT_ENABLED = false;
+
+/**
+ * The Franchise module (/franchise: partners, onboarding, revenue share).
+ * Removed from the menu 2026-12-30 on the owner's request; no partner had
+ * ever been added.
+ *
+ * Pages 404 and the menu band hides. Nothing is deleted, and flipping this to
+ * true brings the module back exactly as it was.
+ */
+export const FRANCHISE_MODULE_ENABLED = false;
