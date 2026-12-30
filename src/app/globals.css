@@ -648,6 +648,8 @@
 
 /* Top-performers race bar: grows from the left once, on first paint. */
 @keyframes race-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+/* The runner at the head of a race bar: starts at the left, ends where it is drawn. */
+@keyframes race-run { from { left: 0%; } }
 
 @keyframes fade-in-up {
   from { opacity: 0; transform: translateY(6px); }

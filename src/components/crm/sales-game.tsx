@@ -78,14 +78,16 @@ function Race({ game }: { game: Game }) {
   );
 }
 
-function chase(me: Racer, players: number): string {
+/** The viewer's own next step in the race, in one sentence. */
+export function chase(me: Racer, players: number): string {
   if (me.toPass) return `${formatINR(me.toPass.amount)} more in advance-paid bookings puts you ahead of ${me.toPass.name}.`;
   if (me.place === null) return "No advance yet this month. The first one puts you on the board.";
   if (me.pct >= 100) return "You are in front, with your target done.";
   return players > 1 ? `You are in front. ${formatINR(Math.ceil(me.target - me.achieved))} more completes your target.` : `${formatINR(Math.ceil(me.target - me.achieved))} more completes your target.`;
 }
 
-function CloseToday({ close }: { close: NonNullable<Game["close"]> }) {
+/** The viewer's own leads nearest to closing. */
+export function CloseToday({ close }: { close: NonNullable<Game["close"]> }) {
   const more = close.waiting - close.items.length;
   return (
     <section aria-label="Close today" className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5">
