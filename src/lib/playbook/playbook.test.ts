@@ -60,10 +60,10 @@ describe("playbook recording", () => {
   // list only when its new recording says what the step now says.
   it("leaves out the steps whose recording is out of date", () => {
     const spoken = cues.map((c) => c.key);
-    for (const key of ["bd/5", "bd/6", "projects/9", "sales/1", "sales/6", "sales/7", "finance/2", "hr/2", "hr/3"]) {
+    for (const key of ["bd/5", "bd/6", "projects/9", "sales/1", "sales/5", "sales/6", "sales/7", "finance/2", "finance/5", "hr/2", "hr/3", "hr/5"]) {
       expect(spoken).not.toContain(key);
     }
-    expect(spoken).toHaveLength(30);
+    expect(spoken).toHaveLength(27);
   });
 
   it("is a file staff sign-in protects", () => {

@@ -208,7 +208,7 @@ export const processes: Process[] = [
     id: 'finance', name: 'Finance', short: 'Finance', icon: Landmark,
     title: 'Financial records',
     summary: 'Record every payment and bill in the double-entry ledger.',
-    handoff: 'Sales, Procurement and Payroll feed the ledger automatically.',
+    handoff: 'Sales and Procurement feed the ledger automatically. Payroll is posted to it after each run is locked.',
     steps: [
       {
         name: 'Money in (receivables)', owner: 'Finance',
@@ -255,7 +255,7 @@ export const processes: Process[] = [
       },
       {
         name: 'Attendance & leave', owner: 'Employee + manager',
-        description: 'Check in and check out with a live photo and your phone’s location switched on. Away from the office, give a reason and wait for your manager’s approval. Leave requests go up the reporting line for approval.',
+        description: 'Check in and check out with a live photo and your phone’s location switched on. Away from the office, give a reason and wait for HR to approve the day. Leave requests go up the reporting line for approval.',
       },
       {
         name: 'Performance', owner: 'Manager + HR',

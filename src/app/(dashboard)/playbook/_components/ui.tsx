@@ -42,7 +42,16 @@ export function Modal({label, close, className='', children}: {
     const previous = document.activeElement
     element.showModal()
     element.querySelector<HTMLInputElement>('input[type="search"]')?.focus()
+    // The app's own search and assistant would open behind this panel, out of reach.
+    function holdShortcuts(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && ['k','j'].includes(event.key.toLowerCase())) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+    window.addEventListener('keydown',holdShortcuts,true)
     return () => {
+      window.removeEventListener('keydown',holdShortcuts,true)
       element.close()
       if (previous instanceof HTMLElement) previous.focus({preventScroll: true})
     }

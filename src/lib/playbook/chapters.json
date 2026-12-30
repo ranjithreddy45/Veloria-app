@@ -1,5 +1,5 @@
 {
-  "duration": 370.68,
+  "duration": 333.88,
   "steps": [
     {
       "key": "bd/1",
@@ -77,79 +77,64 @@
       "text": "Step four. The head of Sales reviews the prices and approves the quotation. The person who prepared the quote cannot approve it."
     },
     {
-      "key": "sales/5",
-      "start": 186.035,
-      "text": "Step five. The sales executive sends the approved quote by email or WhatsApp. The system locks the prices into the customer's PDF."
-    },
-    {
       "key": "sales/8",
-      "start": 196.31,
+      "start": 186.035,
       "text": "Step eight. Once the customer pays in full, the invoice becomes a tax invoice. Sales and Finance send the contract for electronic signature."
     },
     {
       "key": "ops/1",
-      "start": 206.865,
+      "start": 196.59,
       "text": "Event operations. Step one. Once a booking is confirmed, the system creates a banquet event order, or BEO, with a checklist for the event coordinator. This function sheet holds the running order, menu, décor and staffing notes."
     },
     {
       "key": "ops/2",
-      "start": 224.2,
+      "start": 213.925,
       "text": "Step two. The kitchen team plans dishes and quantities based on the expected guest count. Track actual food costs against the estimate."
     },
     {
       "key": "ops/3",
-      "start": 233.875,
+      "start": 223.6,
       "text": "Step three. Procurement raises purchase requests. Someone other than the requester must approve each one. Order the approved items and record the goods when they arrive. This automatically posts an entry to Finance."
     },
     {
       "key": "ops/4",
-      "start": 248.83,
+      "start": 238.555,
       "text": "Step four. Logistics dispatches equipment and supplies, tracks delivery, and records returns after the event. Stock decreases on dispatch and is restored on return. Stock can never fall below zero."
     },
     {
       "key": "ops/5",
-      "start": 263.325,
+      "start": 253.05,
       "text": "Step five. On event day, the coordinator runs the event with the teams and logs incidents on the event order as they happen."
     },
     {
       "key": "ops/6",
-      "start": 273.36,
+      "start": 263.085,
       "text": "Step six. The coordinator closes the event, finalises costs and requests feedback. Ratings of four stars or more go to a public review. Lower ratings stay private for follow-up."
     },
     {
       "key": "finance/1",
-      "start": 287.915,
+      "start": 277.64,
       "text": "Finance. Step one. Record revenue when an invoice is sent, and cash when a payment arrives. Each invoice or payment creates a single ledger entry. The system checks daily for missing entries and reposts them."
     },
     {
       "key": "finance/3",
-      "start": 302.95,
+      "start": 292.675,
       "text": "Step three. The Finance team calculates and pays sales commissions and venue owner payouts."
     },
     {
       "key": "finance/4",
-      "start": 309.825,
+      "start": 299.55,
       "text": "Step four. Import the bank statements and match transactions to ledger entries. Categorise unmatched lines. The system learns from previous entries and skips duplicate statement lines."
     },
     {
-      "key": "finance/5",
-      "start": 322.6,
-      "text": "Step five. Finance and Management prepare the trial balance, profit and loss statement, balance sheet, cash flow and tax reports from the ledger. Review any flagged anomalies."
-    },
-    {
       "key": "hr/1",
-      "start": 336.29,
+      "start": 312.325,
       "text": "People and human resources. Step one. Post openings, guide candidates through recruitment, organise interviews and make an offer."
     },
     {
       "key": "hr/4",
-      "start": 346.465,
+      "start": 322.5,
       "text": "Step four. Managers and human resources set and review goals and key result areas. Recognise good work and award Velos points."
-    },
-    {
-      "key": "hr/5",
-      "start": 357.85,
-      "text": "Step five. When an employee leaves, human resources completes the clearance checklist and records an exit interview. The system immediately revokes app access when offboarding is complete."
     }
   ]
 }

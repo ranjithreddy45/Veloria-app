@@ -170,6 +170,8 @@ export function useAudioGuide() {
     }
     function onPlay() {
       if (audio.paused) return
+      // A keyboard or headset Play key can resume the audio after the player is closed.
+      if (!current.current) { audio.pause(); return }
       setPlaying(true)
       setError('')
       window.clearInterval(timer)

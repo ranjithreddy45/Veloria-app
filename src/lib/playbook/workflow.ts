@@ -38,10 +38,10 @@ export const links: Handoff[] = [
   },
   {
     id: 'goods', label: 'Goods received', from: 'ops', to: 'finance', source: 3, destination: 2,
-    explanation: 'Procurement records the receipt of goods. This creates a finance entry automatically. Finance then manages vendor bills and payout approvals.',
+    explanation: 'Procurement records the receipt of goods. This creates a finance entry automatically. Finance then records the vendor bill and adds the payment to the payment run, which the MD approves.',
   },
   {
     id: 'payroll', label: 'Payroll', from: 'hr', to: 'finance',
-    explanation: 'Payroll feeds the general ledger automatically. People / HR supports staffing across all teams. Payroll is a ledger input with no separate step in this playbook.',
+    explanation: 'Post each payroll run to the general ledger from its page once it is locked. It does not post by itself. People / HR supports staffing across all teams. Payroll is a ledger input with no separate step in this playbook.',
   },
 ]
