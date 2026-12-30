@@ -30,6 +30,7 @@ import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn, formatINR } from "@/lib/utils";
 import { areaLabel } from "@/lib/crm/areas";
+import { deskEventType } from "@/lib/crm/lead-desk";
 import { formatEventDay } from "@/lib/sales/lead-journey";
 import { RequirementField, type RequirementFieldName } from "./requirement-field";
 
@@ -103,7 +104,7 @@ export function RequirementsSummary({
     /** Editable in place (with canEdit): the field and its raw value. */
     edit?: { field: RequirementFieldName; value: string | number | Date | null; display?: string | null };
   }[] = [
-    { icon: PartyPopperIcon, label: "Event type", value: eventType?.trim() || null, required: true },
+    { icon: PartyPopperIcon, label: "Event type", value: deskEventType(eventType), required: true },
     {
       icon: CalendarIcon,
       label: "Event date",

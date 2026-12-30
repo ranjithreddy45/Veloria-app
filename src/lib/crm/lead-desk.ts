@@ -113,3 +113,17 @@ export function deskInitials(name: string): string {
   const last = words.length > 1 ? words[words.length - 1]!.charAt(0) : (words[0]!.charAt(1) ?? "");
   return (first + last).toUpperCase();
 }
+
+/**
+ * The event type as the team wrote it. Leads hold free text ("Birthday Party",
+ * "Wedding + Reception", "Sangeet / Mehendi / Haldi"), so the words are left
+ * alone; only the first letter is raised ("other" -> "Other"). A value with no
+ * small letters at all is a code, not writing ("CORPORATE_EVENT"), and is
+ * turned into words.
+ */
+export function deskEventType(raw: string | null | undefined): string | null {
+  const text = (raw ?? "").trim();
+  if (!text) return null;
+  const words = /\p{Ll}/u.test(text) ? text : text.toLowerCase().replace(/_+/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

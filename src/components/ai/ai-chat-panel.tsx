@@ -31,6 +31,7 @@ import {
   Pie,
   Legend,
 } from "recharts";
+import { OPEN_AI_CHAT_EVENT } from "./ai-chat-events";
 
 // ============================================================
 // Derive the record the user is looking at from the URL, so the
@@ -236,6 +237,13 @@ export function AIChatPanel() {
     }
   }, [open]);
 
+  // Opened from elsewhere (the profile menu on a phone, see ai-chat-events.ts).
+  useEffect(() => {
+    const openFromOutside = () => setOpen(true);
+    window.addEventListener(OPEN_AI_CHAT_EVENT, openFromOutside);
+    return () => window.removeEventListener(OPEN_AI_CHAT_EVENT, openFromOutside);
+  }, []);
+
   // Keyboard shortcut: Cmd+J / Ctrl+J to toggle
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -411,10 +419,13 @@ export function AIChatPanel() {
 
   return (
     <>
-      {/* Floating trigger button */}
+      {/* Floating trigger button, from a tablet up. On a phone it covered the
+          right edge of the page under it (a link, a time, an edit pencil), and
+          at the foot of a page there was no scrolling out from under it. There
+          the assistant opens from the profile menu in the header instead. */}
       <Button
         onClick={() => setOpen(true)}
-        className="fixed bottom-[calc(5.75rem+max(var(--sab),0px))] right-4 z-50 h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all duration-200 bg-primary hover:bg-primary/90 sm:bottom-[calc(1.5rem+max(var(--sab),0px))] sm:right-6"
+        className="fixed bottom-[calc(1.5rem+max(var(--sab),0px))] right-6 z-50 h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all duration-200 bg-primary hover:bg-primary/90 max-sm:hidden"
         size="icon"
         aria-label="Open Veloria AI Assistant"
       >
