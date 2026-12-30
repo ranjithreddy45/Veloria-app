@@ -79,7 +79,7 @@ export function AttentionCard({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-body font-semibold text-foreground">{r.label}</span>
-                  <span className="block truncate text-meta text-muted-foreground">{r.why}</span>
+                  <span className="block text-meta text-muted-foreground max-sm:line-clamp-2 sm:truncate">{r.why}</span>
                 </span>
                 <span className={cn("numeric shrink-0 text-title font-bold tabular-nums", r.n > 0 ? "text-rose-600 dark:text-rose-300" : "text-muted-foreground")}>{r.text}</span>
                 <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />

@@ -103,7 +103,7 @@ export function GamePlanPanel({
                             </span>
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-copy font-semibold text-foreground">{l.name}</span>
-                              <span className="block truncate text-detail text-muted-foreground">
+                              <span className="block text-detail text-muted-foreground max-sm:line-clamp-2 sm:truncate">
                                 {holder ? `${firstName(holder)} · ` : ""}
                                 {l.note}
                               </span>
