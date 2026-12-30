@@ -108,7 +108,9 @@ interface FullDashboardViewProps {
    * they follow who may see whose bookings and match the Collections panel.
    */
   collections: CollectionsData | null;
-  /** This month's sales target, for people who have one to meet. */
+  /** The month's mission (the target as a game), above the tiles. */
+  hero?: React.ReactNode;
+  /** The race, quests, closures and collections, under the tiles. */
   targets?: React.ReactNode;
 }
 
@@ -210,7 +212,7 @@ function formatDateLabel(isoDate: string) {
 const WIDGET_PERIODS: readonly string[] = ["This Month", "This Quarter", "This Year", "All Time"];
 const isISODay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-export function FullDashboardView({ data, quickActions, canOpen, collections, targets }: FullDashboardViewProps) {
+export function FullDashboardView({ data, quickActions, canOpen, collections, hero, targets }: FullDashboardViewProps) {
   const router = useRouter();
   const today = data.days.today;
   // Every picker here is a period or a day: kept for the rest of the day only,
@@ -412,6 +414,8 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ta
             each pill's chip is its destination's module chip. */}
         <QuickActions hub actions={quickActions} className={HUB_ROW} />
       </header>
+
+      {hero}
 
       {/* ============================================================ */}
       {/* 2. TOP METRICS BAND: 5 KPI tiles in a row (the shared StatTile) */}

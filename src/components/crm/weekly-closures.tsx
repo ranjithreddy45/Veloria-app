@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CalendarRange, X } from "lucide-react";
+import { CalendarRange, Flame, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { closingStreak, streakText } from "@/lib/crm/dashboard-game";
 import { shiftDayKey } from "@/lib/crm/ist-month";
 import type { WeeklyClosures as Data } from "@/lib/crm/weekly-closures";
 import { cn } from "@/lib/utils";
@@ -79,6 +80,12 @@ export function WeeklyClosures({ data, viewerId }: { data: Data; viewerId: strin
                 <th scope="row" className={cn(name, "max-w-32 font-medium sm:max-w-56")}>
                   <span className="block truncate" title={r.name}>{r.name}</span>
                   {(r.left || r.id === viewerId) && <span className="block text-meta font-normal text-muted-foreground">{r.left ? "Left" : "You"}</span>}
+                  {!r.left && streakText(closingStreak(r.counts)) && (
+                    <span className="mt-0.5 inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-orange-500/12 px-1.5 py-0.5 text-meta font-semibold text-orange-700 dark:text-orange-300">
+                      <Flame className="size-3" aria-hidden />
+                      {streakText(closingStreak(r.counts))}
+                    </span>
+                  )}
                 </th>
                 <td className="px-1.5 py-1.5 text-center">{cell(r.total, { row: r.id, week: null }, r.name, true)}</td>
                 {weeks.map((w, i) => (

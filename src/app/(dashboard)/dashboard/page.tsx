@@ -5,9 +5,16 @@ import { getDashboardFullData } from "@/actions/dashboard-full.actions";
 import { hasPermission } from "@/lib/permissions";
 import { sessionAllows, visibleActions } from "@/lib/permission-claims";
 import type { HubActionSpec } from "@/components/ui/quick-actions";
-import { TargetBoard } from "@/components/crm/target-board";
-import { SalesGame } from "@/components/crm/sales-game";
-import { loadSalesGame } from "@/lib/crm/sales-game.server";
+import { ArenaCelebration } from "@/components/crm/arena/arena-celebration";
+import { GamePlanPanel } from "@/components/crm/arena/game-plan";
+import { MissionHero } from "@/components/crm/arena/mission-hero";
+import { RaceArena } from "@/components/crm/arena/race-arena";
+import { LatestWins, TeamQuests, TeamRecords } from "@/components/crm/arena/team-quests";
+import { chase, CloseToday } from "@/components/crm/sales-game";
+import { gameMoney, latestWins, levelOf, teamQuests, teamRecords } from "@/lib/crm/dashboard-game";
+import { gamePlan, planListHref, whoNeedsAPush } from "@/lib/crm/game-plan";
+import { istDayKey, istMonthOf } from "@/lib/crm/ist-month";
+import { loadPipelines, loadSalesGame } from "@/lib/crm/sales-game.server";
 import { loadTargetBoard } from "@/lib/crm/sales-targets.server";
 import { WeeklyClosures } from "@/components/crm/weekly-closures";
 import { loadWeeklyClosures } from "@/lib/crm/weekly-closures.server";
@@ -156,12 +163,80 @@ export default async function DashboardPage() {
     performance: sessionAllows(session, "performance:read"),
   };
 
-  return <FullDashboardView data={fullData} quickActions={quickActions} canOpen={canOpen} collections={collections} targets={
-    <React.Fragment key="targets">
-      {board && <TargetBoard board={board} />}
-      {game && <SalesGame game={game} />}
-      {weekly && viewerId && weekly.rows.length > 0 && <WeeklyClosures data={weekly} viewerId={viewerId} />}
-      {collections && <CollectionsPanel data={collections} canOpenPage={sessionAllows(session, "invoices:read")} />}
-    </React.Fragment>
-  } />;
+  // The game layer (30 Dec 2026): the target as a mission with levels, the race
+  // with a podium, quests the team shares and the newest closures. All of it
+  // is read off the three loads above (lib/crm/dashboard-game); nothing is
+  // counted afresh, and nothing here awards points or pay.
+  const racers = game?.racers ?? [];
+  const me = racers.find((r) => r.id === viewerId) ?? null;
+  const quests = game && racers.length > 0 ? teamQuests({ team: game.team, racers, weekTotals: weekly?.totals ?? null, money: gameMoney }) : [];
+  const wins = racers.length > 0 ? latestWins(weekly) : [];
+  const now = new Date();
+  const { year, month } = istMonthOf(now);
+  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+  const records = game && racers.length > 0 ? teamRecords(weekly, { key: monthKey, name: game.month }) : [];
+  const side = !!game?.close || quests.length > 0 || wins.length > 0 || records.length > 0;
+
+  // The game plan: what to do next to reach the target, read off the open
+  // leads (lib/crm/game-plan). A manager gets the team's, a salesperson their
+  // own. It only suggests; it changes nothing.
+  const teamPlan = !!board?.team && board.people.length > 0;
+  const planOwners = teamPlan ? board!.people.map((x) => x.id) : viewerId && board ? [viewerId] : [];
+  const pipelines = board && planOwners.length > 0 ? await loadPipelines(planOwners, now) : null;
+  const plan = board && pipelines ? gamePlan({ plan: board.plan, pipeline: pipelines.all, each: board.bookings?.each ?? null, team: teamPlan, money: gameMoney }) : null;
+  const nameOf = new Map(board?.people.map((x) => [x.id, x.name]) ?? []);
+
+  return (
+    <FullDashboardView
+      data={fullData}
+      quickActions={quickActions}
+      canOpen={canOpen}
+      collections={collections}
+      hero={
+        board && (
+          <React.Fragment key="hero">
+            <MissionHero board={board} canOpenLeads={canOpenLeads} chase={me && game ? chase(me, racers.length) : null} />
+            {plan && pipelines && (
+              <GamePlanPanel
+                plan={plan}
+                team={teamPlan}
+                canOpenLeads={canOpenLeads}
+                listHref={(list) => planListHref(list, teamPlan ? planOwners : "mine")}
+                ownerName={(id) => (id ? (nameOf.get(id) ?? null) : null)}
+                pushes={teamPlan ? whoNeedsAPush(board.people, pipelines.byOwner, gameMoney) : undefined}
+              />
+            )}
+          </React.Fragment>
+        )
+      }
+      targets={
+        <React.Fragment key="targets">
+          {game && (racers.length > 0 || game.close) && (
+            <div className={side && racers.length > 0 ? "grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]" : "grid grid-cols-1 gap-5"}>
+              {racers.length > 0 && <RaceArena game={game} board={board} weekly={weekly} />}
+              {side && (
+                <div className="flex min-w-0 flex-col gap-5">
+                  {game.close && <CloseToday close={game.close} />}
+                  <TeamQuests quests={quests} />
+                  <LatestWins wins={wins} today={istDayKey(now)} />
+                  <TeamRecords records={records} viewerName={me?.name ?? null} />
+                </div>
+              )}
+            </div>
+          )}
+          {weekly && viewerId && weekly.rows.length > 0 && <WeeklyClosures data={weekly} viewerId={viewerId} />}
+          {collections && <CollectionsPanel data={collections} canOpenPage={sessionAllows(session, "invoices:read")} />}
+          {game && (board || racers.length > 0) && (
+            <ArenaCelebration
+              month={monthKey}
+              monthName={game.month}
+              level={board ? levelOf(board.plan.achieved, board.plan.target).reached : 0}
+              mine={!!board && (!board.team || !!board.head?.isViewer)}
+              done={racers.filter((r) => r.pct >= 100).map((r) => ({ id: r.id, name: r.name, me: r.id === viewerId }))}
+            />
+          )}
+        </React.Fragment>
+      }
+    />
+  );
 }
