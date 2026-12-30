@@ -108,14 +108,19 @@ export function MissionHero({
               <span>{plan.unit === "value" ? "Without GST" : "Bookings"}</span>
               {head && (
                 <>
-                  <span aria-hidden>·</span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Crown className="size-3.5 text-gold-bright" aria-hidden />
-                    {head.isViewer ? "The whole team's target is yours" : (
-                      <>
-                        Head of Sales: <span className="font-semibold text-white">{head.name}</span>
-                      </>
-                    )}
+                  <span className="hidden sm:inline" aria-hidden>·</span>
+                  {/* On a phone this takes its own line. The words are one run of
+                      text, so a long name wraps like a sentence: "Head of" and
+                      "Sales:" never stack beside it. */}
+                  <span className="flex basis-full items-start gap-1.5 sm:basis-auto">
+                    <Crown className="mt-0.5 size-3.5 shrink-0 text-gold-bright" aria-hidden />
+                    <span>
+                      {head.isViewer ? "The whole team's target is yours" : (
+                        <>
+                          Head of Sales: <span className="font-semibold text-white">{head.name}</span>
+                        </>
+                      )}
+                    </span>
                   </span>
                 </>
               )}
