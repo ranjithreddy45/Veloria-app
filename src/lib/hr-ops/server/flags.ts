@@ -24,6 +24,7 @@ export const HR_OPS_FLAGS = {
   sales_sprint: "sales_sprint",
   split_menu: "split_menu",
   leads_views: "leads_views",
+  lead_desk: "lead_desk",
 } as const;
 export type HrOpsFlagKey = (typeof HR_OPS_FLAGS)[keyof typeof HR_OPS_FLAGS];
 
@@ -43,8 +44,9 @@ export const HR_OPS_FLAG_LABEL: Record<HrOpsFlagKey, string> = {
   finance_ops: "Finance controls (docs/finance-ops): every payment goes through a Monday/Thursday run that only the MD approves, a vendor is paid only with an approved order, a bill and Event Operations' confirmation, a changed bank account holds the vendor's payments, and receipts cannot be edited, deleted or back-dated",
   sales_accountability: "Sales accountability: missed follow-ups go to the Head of Sales with a daily list, only the Head of Sales and management change targets, deleted leads need a reason and are kept until reviewed, and Won leads need a payment or a reason",
   sales_sprint: "Sales sprint (Sales → Sales sprint): the level the team is chasing today, a \"what if we close…\" sum over the open quotations, and three deals to focus on. It only shows and suggests; it awards nothing",
-  split_menu: "New menu for the whole team app: a green strip of areas (Sales & leads, Bookings, Finance and so on) with a panel of that area's pages, and an \"All apps\" window with search. Off = the old side menu. It only changes the menu: every person still sees exactly the pages they could open before",
+  split_menu: "New menu for the whole team app: a plum strip of areas (Sales & leads, Bookings, Finance and so on) with a panel of that area's pages, and an \"All apps\" window with search. Off = the old side menu. It only changes the menu: every person still sees exactly the pages they could open before",
   leads_views: "Leads page: two more ways to look at the same leads, beside List and Board. Focus = the list with the chosen lead beside it, to call, note and move to the next one without opening each lead. Agenda = leads by the day and time of their next step. Off = List and Board only. It changes nothing about who sees or may change a lead",
+  lead_desk: "Lead page as a sales desk: one lead in tabs. Overview shows what is due, a place to log the call and set the next follow-up, the payment still to collect, and Next lead. The 8 steps move to the Booking tab; calls, notes, timeline and scores keep their own tabs. Off = the long lead page. It changes nothing about who sees or may change a lead",
 };
 
 export async function isHrOpsFlagOn(key: HrOpsFlagKey): Promise<boolean> {

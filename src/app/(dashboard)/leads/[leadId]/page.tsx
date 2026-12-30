@@ -107,6 +107,15 @@ import { planCallerWelcome } from "@/lib/crm/caller-welcome";
 import { LeadScoreCard } from "./_components/lead-score-card";
 import { CompactEmpty } from "./_components/compact-empty";
 import { leadDisplay } from "../_components/lead-display-title";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
+import { areaLabel } from "@/lib/crm/areas";
+import { effectiveDue } from "@/lib/crm/follow-up-time";
+import { deskMoney, deskOverdue, deskQueuePlace, deskTabFrom } from "@/lib/crm/lead-desk";
+import { myDueFollowUps } from "@/lib/crm/lead-desk.server";
+import { leadViewer } from "@/lib/crm/lead-viewer";
+import { salesTeamLabel } from "@/lib/crm/sales-team";
+import { BOOKING_ADVANCE_PCT } from "@/lib/sales/quotation-calc";
+import { LeadDesk } from "./_components/desk/lead-desk";
 
 export const metadata: Metadata = { title: "Lead Details" };
 
@@ -116,9 +125,10 @@ export const metadata: Metadata = { title: "Lead Details" };
 
 interface LeadDetailPageProps {
   params: Promise<{ leadId: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
+export default async function LeadDetailPage({ params, searchParams }: LeadDetailPageProps) {
   const { leadId } = await params;
   const session = await auth();
   const role = session?.user?.role ?? "";
@@ -362,21 +372,10 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
     text: `Created ${format(new Date(lead.createdAt), "dd MMM yyyy")}${createdBy ? ` by ${createdBy}` : ""}`,
   });
 
-  return (
-    <div className="space-y-6">
-      {/* Header: title with the status beside it (a selector for editors), one
-          line of key facts, then ONE action row (primary, everyday actions,
-          "More"). Team and ad quality are properties: they sit in the strip
-          below with follow-up / owner / area. */}
-      <div className="space-y-3">
-        <div>
-          <PageHeader
-            icon={UserPlusIcon}
-            accent="blue"
-            eyebrow="CRM · Lead"
-            title={titleDisplay.primary}
-            morphId={`lead-title-${lead.id}`}
-            help={
+  // ---- The page's sections, each built once. The long page and the sales desk
+  // (the lead_desk switch) place the same pieces; neither changes what a piece does.
+
+  const statusControl =
               canUpdate ? (
                 <LeadStatusSelect
                   leadId={lead.id}
@@ -387,25 +386,10 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                 />
               ) : (
                 <StatusBadge status={lead.status} colorMap={LEAD_STATUS_COLORS} />
-              )
-            }
-          />
-          {/* Key facts: wraps between facts, never inside one. */}
-          <ul
-            className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body text-muted-foreground sm:text-copy"
-            aria-label="Key facts"
-          >
-            {keyFacts.map((f) => (
-              <li key={f.key} className="inline-flex min-w-0 items-center gap-1.5">
-                <f.icon className="size-3.5 shrink-0 text-muted-foreground/80" aria-hidden />
-                <span className={cn("break-words", f.strong && "font-medium text-foreground/90", f.numeric && "numeric")}>
-                  {f.text}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {lead.status === "WON" && (
-            <div className="mt-1.5">
+              );
+
+  const closingDay =
+    lead.status === "WON" ? (
               <ClosingDay
                 leadId={lead.id}
                 at={closed?.at.toISOString() ?? null}
@@ -413,9 +397,10 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                 // Once money is recorded it decides the day; a manager may still overrule it.
                 canChange={canUpdate && (closed?.from !== "payment" || hasPermission(role, "leads:assign"))}
               />
-            </div>
-          )}
-        </div>
+    ) : null;
+
+  const quickActions = (
+    <>
         <LeadQuickActions
           leadId={lead.id}
           leadTitle={lead.title}
@@ -439,8 +424,11 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
           canConvert={canConvert && !lead.deal}
           canDelete={canDelete}
         />
-      </div>
+    </>
+  );
 
+  const notices = (
+    <>
       {!result.mayChange && hasPermission(role, "leads:update") && (
         <p className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-body text-muted-foreground" role="note">
           {lead.assignedTo?.name
@@ -457,7 +445,11 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
 
       {/* A call nobody has identified yet: ask before anything is sent. */}
       {callerWelcome && <CallerTypeCard leadId={lead.id} welcome={callerWelcome} />}
+    </>
+  );
 
+  const propertiesCard = (
+    <>
       {/* Follow-up, owner and area: always in view (reps change the follow-up
           many times a day), never inside a collapsed step. Sales team and ad
           quality (properties, not actions) sit on the row under them, editors
@@ -491,7 +483,11 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
           )}
         </CardContent>
       </Card>
+    </>
+  );
 
+  const stepper = (
+    <>
       {/* The lead's journey: 8 numbered steps. Never locked: every step can be
           opened; status (done / current / not started) comes from real data and
           "current" is the first step that isn't done. Click a stage to jump.
@@ -524,10 +520,11 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
           Lead details, requirements and quotations are shown below; refresh the page to load the other steps.
         </StepNotice>
       )}
+    </>
+  );
 
-      <div className="space-y-4">
-        {/* Step 1: Lead Details (the former Lead Information + Contact cards) */}
-        <LeadStepSection step={stepOf("details")} icon={<UserIcon />} defaultOpen={journeyFailed || undefined}>
+  const leadInfo = (
+    <>
           <div>
             <p className="mb-3 text-meta font-medium uppercase tracking-wide text-muted-foreground">
               Lead Information
@@ -656,7 +653,11 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
             </>
           )}
           </div>
+    </>
+  );
 
+  const contactCard = (
+    <>
           {/* Contact Info */}
           <div className="rounded-xl border p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
@@ -704,6 +705,15 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
               </div>
             </div>
           </div>
+    </>
+  );
+
+  const stepCards = (
+    <>
+        {/* Step 1: Lead Details (the former Lead Information + Contact cards) */}
+        <LeadStepSection step={stepOf("details")} icon={<UserIcon />} defaultOpen={journeyFailed || undefined}>
+          {leadInfo}
+          {contactCard}
         </LeadStepSection>
 
         {/* Step 2: Requirements */}
@@ -975,37 +985,45 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
             loadFailed
           )}
         </LeadStepSection>
-      </div>
+    </>
+  );
 
-      {/* Activity & insights: everything that isn't a step, unchanged. */}
-      <section aria-labelledby="lead-activity-heading" className="space-y-4">
-        <h2
-          id="lead-activity-heading"
-          className="flex items-center gap-2 text-copy font-semibold tracking-[-0.01em]"
-        >
-          <ActivityIcon className="size-4 text-muted-foreground" />
-          Activity &amp; insights
-        </h2>
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="space-y-6 lg:col-span-2">
+  const callsCard = (
+    <>
             {/* Every call with this lead and what the AI took from it — the
                 Engagement call log, but for this one lead. */}
             <LeadCallInsights
               data={callsResult.success ? callsResult.data : null}
               error={callsResult.success ? undefined : callsResult.error}
             />
+    </>
+  );
 
+  const notesCard = (
+    <>
             {/* Notes & call log, multiple entries per user; kept as written.
                 "Log call / note" at the top of the page jumps here. */}
             <div id="lead-notes" className="scroll-mt-24">
               <CrmNotesPanel leadId={lead.id} canWrite={canUpdate} />
             </div>
+    </>
+  );
 
+  const timelineCard = (
+    <>
             <LeadTimelineCard events={timeline} />
+    </>
+  );
 
+  const visitsCard = (
+    <>
             {/* Site visits / tastings booked for this lead */}
             <LeadSiteVisits leadId={lead.id} />
+    </>
+  );
 
+  const imagesCard = (
+    <>
             {/* Images (a short card with a one-row empty state when there are none) */}
             <Card className={lead.images && lead.images.length > 0 ? undefined : "gap-3 py-4"}>
               <CardHeader>
@@ -1043,7 +1061,11 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                 )}
               </CardContent>
             </Card>
+    </>
+  );
 
+  const dealCard = (
+    <>
             {/* Deal Info (if converted) */}
             {lead.deal && (
               <Card>
@@ -1066,10 +1088,11 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                 </CardContent>
               </Card>
             )}
-          </div>
+    </>
+  );
 
-          {/* Right Column - Score */}
-          <div className="space-y-6">
+  const aiCard = (
+    <>
             {/* AI Score Card */}
             <AIScoreCard
               leadId={lead.id}
@@ -1077,13 +1100,25 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
               aiScoreReason={lead.aiScoreReason ?? null}
               aiScoredAt={lead.aiScoredAt ?? null}
             />
+    </>
+  );
 
+  const suggestionsCard = (
+    <>
             {/* Smart Suggestions */}
             <SmartSuggestions entityType="lead" entityId={lead.id} />
+    </>
+  );
 
+  const scoreCard = (
+    <>
             {/* Score Card: applied factors listed, the rest behind "Show all factors" */}
             <LeadScoreCard total={scoreBreakdown.total} factors={scoreBreakdown.factors} />
+    </>
+  );
 
+  const keyDatesCard = (
+    <>
             {/* Quick Info: a compact two-column list (it was four full rows). */}
             <Card className="gap-3 py-4">
               <CardHeader>
@@ -1114,6 +1149,181 @@ export default async function LeadDetailPage({ params }: LeadDetailPageProps) {
                 </dl>
               </CardContent>
             </Card>
+    </>
+  );
+
+  // ---- The sales desk: the same pieces, in tabs (lead_desk switch, off by default).
+  // A switch that cannot be read means the long page, as before.
+  const deskOn = await isHrOpsFlagOn("lead_desk").catch(() => false);
+  if (deskOn) {
+    const tab = deskTabFrom((await searchParams)?.tab);
+    // "Next lead" walks this person's own due follow-ups; nobody else's.
+    const dueIds = hasPermission(role, "leads:update")
+      ? await leadViewer({ id: session?.user?.id, role })
+          .then((viewer) => myDueFollowUps(viewer))
+          .catch((e: unknown): string[] => {
+            console.error("[LEAD_DESK_QUEUE]", leadId, e);
+            return [];
+          })
+      : [];
+    const calls = callsResult.success ? callsResult.data : null;
+    // The newest call the AI could read, else the open next steps from the calls.
+    const readCall = calls?.calls.find((c) => c.connected && !!c.summary && !!c.score) ?? null;
+    // Failing that, the newest call someone wrote up by hand.
+    const writtenCall = timeline?.find((e) => e.kind === "call" && !!e.detail) ?? null;
+    const lastCall = readCall
+      ? { text: readCall.summary!, at: readCall.at }
+      : writtenCall
+        ? { text: writtenCall.detail!, at: new Date(writtenCall.at).toISOString() }
+        : null;
+    // The same two figures Step 7 shows ("paid of total"). Without them (no
+    // access to invoices, or another venue's) the payment card stays away.
+    const money = inv && payTotal != null ? deskMoney(payTotal, inv.paid, BOOKING_ADVANCE_PCT) : null;
+    const quoteLink = existingQuote && existingQuoteVisible ? existingQuote : null;
+    return (
+      <LeadDesk
+        leadId={lead.id}
+        name={titleDisplay.primary}
+        contact={{ id: lead.contact.id, name: contactName, phone: lead.contact.phone ?? null, email: lead.contact.email ?? null }}
+        status={lead.status}
+        statusControl={statusControl}
+        closingDay={closingDay}
+        actions={quickActions}
+        canUpdate={canUpdate}
+        notices={
+          <>
+            {journeyFailed && (
+              <StepNotice tone="warning" title="The step tracker couldn't load">
+                Lead details, requirements and quotations are in the Booking tab; refresh the page to load the other steps.
+              </StepNotice>
+            )}
+            {notices}
+          </>
+        }
+        initialTab={tab}
+        queue={dueIds.length ? deskQueuePlace(dueIds, lead.id) : null}
+        followUp={{
+          at: lead.followUpDate ? new Date(lead.followUpDate).toISOString() : null,
+          overdue: deskOverdue(lead.followUpDate ? effectiveDue(new Date(lead.followUpDate)) : null),
+        }}
+        nextAction={result.mayChange ? nextAction : null}
+        nextInline={
+          nextAction?.focusField === "slot" && canUpdate ? (
+            <RequirementField leadId={lead.id} field="slot" value={lead.slot ?? null} compact />
+          ) : null
+        }
+        lastCall={lastCall}
+        recent={timeline}
+        event={{
+          type: lead.eventType ?? null,
+          day: eventDay,
+          guests: lead.guestCount ?? null,
+          slot: lead.slot ?? null,
+          menu: lead.vegNonVeg?.trim() || null,
+          venue: lead.preferredVenue?.name ?? null,
+          area: areaLabel(lead.area) ?? (lead.area?.trim() || null),
+        }}
+        money={money}
+        moneyNote={{
+          slotHeld: !!journeyData?.payment?.slotBlock?.blocked,
+          quoteHref: quoteLink ? `/quotations/${quoteLink.id}` : null,
+          quoteNumber: quoteLink?.quoteNumber ?? null,
+          newQuoteHref: canQuote && !existingQuote && lead.status !== "LOST" ? `/quotations/new?leadId=${lead.id}` : null,
+        }}
+        owner={{
+          name: lead.assignedTo?.name ?? null,
+          source: LEAD_SOURCE_LABELS[lead.source] ?? lead.source,
+          team: lead.salesTeam ? salesTeamLabel(lead.salesTeam) : null,
+          campaign: campaignName,
+        }}
+        steps={steps}
+        stepsLoaded={!journeyFailed}
+        stepCards={stepCards}
+        callCount={calls?.total ?? 0}
+        callsCard={callsCard}
+        notesCard={notesCard}
+        timelineCard={timelineCard}
+        visitsCard={visitsCard}
+        imagesCard={imagesCard}
+        dealCard={dealCard}
+        aiCard={aiCard}
+        suggestionsCard={suggestionsCard}
+        scoreCard={scoreCard}
+        keyDatesCard={keyDatesCard}
+        propertiesCard={propertiesCard}
+        leadInfo={leadInfo}
+        contactCard={contactCard}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header: title with the status beside it (a selector for editors), one
+          line of key facts, then ONE action row (primary, everyday actions,
+          "More"). Team and ad quality are properties: they sit in the strip
+          below with follow-up / owner / area. */}
+      <div className="space-y-3">
+        <div>
+          <PageHeader
+            icon={UserPlusIcon}
+            accent="blue"
+            eyebrow="CRM · Lead"
+            title={titleDisplay.primary}
+            morphId={`lead-title-${lead.id}`}
+            help={statusControl}
+          />
+          {/* Key facts: wraps between facts, never inside one. */}
+          <ul
+            className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body text-muted-foreground sm:text-copy"
+            aria-label="Key facts"
+          >
+            {keyFacts.map((f) => (
+              <li key={f.key} className="inline-flex min-w-0 items-center gap-1.5">
+                <f.icon className="size-3.5 shrink-0 text-muted-foreground/80" aria-hidden />
+                <span className={cn("break-words", f.strong && "font-medium text-foreground/90", f.numeric && "numeric")}>
+                  {f.text}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {closingDay && <div className="mt-1.5">{closingDay}</div>}
+        </div>
+        {quickActions}
+      </div>
+
+      {notices}
+      {propertiesCard}
+      {stepper}
+      <div className="space-y-4">
+        {stepCards}
+      </div>
+
+      {/* Activity & insights: everything that isn't a step, unchanged. */}
+      <section aria-labelledby="lead-activity-heading" className="space-y-4">
+        <h2
+          id="lead-activity-heading"
+          className="flex items-center gap-2 text-copy font-semibold tracking-[-0.01em]"
+        >
+          <ActivityIcon className="size-4 text-muted-foreground" />
+          Activity &amp; insights
+        </h2>
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="space-y-6 lg:col-span-2">
+            {callsCard}
+            {notesCard}
+            {timelineCard}
+            {visitsCard}
+            {imagesCard}
+            {dealCard}
+          </div>
+
+          {/* Right Column - Score */}
+          <div className="space-y-6">
+            {aiCard}
+            {suggestionsCard}
+            {scoreCard}
+            {keyDatesCard}
           </div>
         </div>
       </section>
