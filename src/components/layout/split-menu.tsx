@@ -18,7 +18,7 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, ChevronRight, Gem, LayoutGrid, LogOut, PanelLeftClose, Search, Smartphone, Star, X } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Gem, LayoutGrid, LogOut, PanelLeftClose, Search, Smartphone, Star, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import "./split-menu.css";
 import { signOutSafely } from "@/lib/client-auth";
@@ -448,6 +448,12 @@ export function SplitMenu({ hrOpsMenu }: { hrOpsMenu?: HrOpsMenu } = {}) {
                   <span className="block truncate text-detail font-normal text-muted-foreground">{ROLE_LABELS[user?.role || ""] || "Team member"}</span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem asChild className="cursor-pointer">
+                  <Link href="/me/profile" onClick={() => handleNavigate("/me/profile")}>
+                    <UserRound className="size-4" aria-hidden />
+                    {user?.image ? "My profile" : "Add your photo"}
+                  </Link>
+                </DropdownMenuItem>
                 <DropdownMenuItem className="cursor-pointer" onSelect={() => signOutSafely("/sign-in")}>
                   <LogOut className="size-4" aria-hidden />
                   Sign out

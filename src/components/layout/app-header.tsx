@@ -6,6 +6,7 @@ import Link from "next/link";
 import { signOutSafely } from "@/lib/client-auth";
 import {
   Search,
+  Bell,
   User,
   Settings,
   LogOut,
@@ -427,8 +428,14 @@ export function AppHeader() {
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem asChild>
-                <Link href="/notifications" className="cursor-pointer">
+                <Link href="/me/profile" className="cursor-pointer">
                   <User className="mr-2 size-4" />
+                  {user?.image ? "My profile" : "Add your photo"}
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/notifications" className="cursor-pointer">
+                  <Bell className="mr-2 size-4" />
                   Notifications
                 </Link>
               </DropdownMenuItem>
