@@ -24,6 +24,7 @@ import { OCCASION_NONE, occasionKey, occasionLabel } from "@/lib/crm/occasion";
 
 export type DashboardFullData = {
   user: {
+    id: string;
     name: string;
     role: string;
   };
@@ -125,6 +126,16 @@ export type DashboardFullData = {
     actionLabel: string;
     actionHref: string;
     actionType: "respond" | "reminder" | "review";
+    /** The customer the row is about, where there is one. */
+    name?: string;
+    /** Who holds the lead (first-response rows), so the row can say whose move it is. */
+    ownerId?: string | null;
+    ownerName?: string | null;
+    /** Whole days past the deadline (first-response rows). */
+    daysLate?: number;
+    /** Quotation rows: the total, with GST, and who raised it. */
+    amount?: number;
+    raisedBy?: string | null;
   }>;
 
   // 6. Today's Events
@@ -482,7 +493,7 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
         title: true,
         firstContactDue: true,
         contact: { select: { firstName: true, lastName: true } },
-        assignedTo: { select: { name: true } },
+        assignedTo: { select: { id: true, name: true } },
       },
     }),
 
@@ -697,6 +708,10 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
       actionLabel: "Respond now",
       actionHref: `/leads/${l.id}`,
       actionType: "respond",
+      name: clientName,
+      ownerId: l.assignedTo?.id ?? null,
+      ownerName: l.assignedTo?.name ?? null,
+      daysLate: daysOverdue,
     });
   }
   for (const q of pendingQuoteApprovals) {
@@ -708,6 +723,9 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
       actionLabel: "Review",
       actionHref: `/approvals/quotes`,
       actionType: "review",
+      name: q.clientName ?? undefined,
+      amount: Number(q.grandTotal),
+      raisedBy: q.submittedBy?.name ?? null,
     });
   }
 
@@ -742,6 +760,7 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
 
   return serialize({
     user: {
+      id: session.user.id,
       name: userName,
       role,
     },

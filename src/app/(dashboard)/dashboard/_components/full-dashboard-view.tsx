@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import {
-  TrendingUp,
   Wallet,
   Globe,
   AlertCircle,
@@ -12,6 +11,13 @@ import {
   ChevronRight,
   ChevronLeft,
   ChevronDown,
+  ArrowUpRight,
+  BellRing,
+  Clock,
+  FileText,
+  Percent,
+  PhoneCall,
+  type LucideIcon,
 } from "lucide-react";
 import {
   AreaChart,
@@ -29,10 +35,11 @@ import type { DashboardFullData } from "@/actions/dashboard-full.actions";
 import { getHallOccupancyForDate, getEventsForDate } from "@/actions/dashboard-full.actions";
 import { format, addDays, parseISO } from "date-fns";
 import { QuickActions, type HubActionSpec } from "@/components/ui/quick-actions";
-import { StatTile, type StatTileTrend } from "@/components/ui/stat-tile";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { useRouter } from "next/navigation";
 import type { CollectionsData } from "@/lib/finance/collections.server";
+import { gameMoney } from "@/lib/crm/dashboard-game";
+import type { MarginSummary } from "@/lib/finance/sales-margin";
 import { formatINR } from "@/lib/utils";
 
 // ============================================================
@@ -80,18 +87,6 @@ export interface DashboardLinks {
   performance: boolean;
 }
 
-/** A whole tile that opens its list; keeps the tile's look. */
-const TILE_LINK = "block h-full rounded-[22px] outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-primary/60";
-function TileLink({ href, children }: { href: string | null; children: React.ReactNode }) {
-  return href ? (
-    <Link href={href} className={TILE_LINK}>
-      {children}
-    </Link>
-  ) : (
-    <>{children}</>
-  );
-}
-
 interface FullDashboardViewProps {
   data: DashboardFullData;
   /**
@@ -110,19 +105,14 @@ interface FullDashboardViewProps {
   collections: CollectionsData | null;
   /** The month's mission (the target as a game), above the tiles. */
   hero?: React.ReactNode;
-  /** The race, quests, closures and collections, under the tiles. */
+  /** The game plan and who needs a push: the left column under the tiles. */
+  plan?: React.ReactNode;
+  /** More for the right column, under Needs you now and Events (a salesperson's "Close today"). */
+  side?: React.ReactNode;
+  /** The race, quests, closures and collections, under the plan. */
   targets?: React.ReactNode;
-}
-
-/**
- * A month-over-month change as a tile trend line. The arrow follows the sign,
- * and so does the text ("+12%", "−8%"): the arrow is decorative (aria-hidden),
- * so the words alone must say which way the figure moved.
- */
-function changeTrend(changePercent: number): StatTileTrend {
-  const tone = changePercent > 0 ? "up" : changePercent < 0 ? "down" : "neutral";
-  const sign = changePercent > 0 ? "+" : changePercent < 0 ? "−" : ""; // U+2212 minus sign
-  return { text: `${sign}${Math.abs(changePercent)}% vs last month`, tone };
+  /** Margin on the month's bookings; null = this person does not see it. */
+  margin?: MarginSummary | null;
 }
 
 // The hub's pill row: every pill stays a visible pill at every width, and the
@@ -135,7 +125,6 @@ const HUB_ROW = "py-1 xl:justify-end";
 // The month the cash KPI covers: the current month in IST, which is the window
 // getDashboardFullData sums. Derived from the data's own timestamp so the
 // server render and the client hydrate agree.
-const IST_MONTH = new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "Asia/Kolkata" });
 const IST_HOUR = new Intl.DateTimeFormat("en-IN", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kolkata" });
 
 /** The greeting for the hour in IST; it used to say "Good afternoon" at any hour. */
@@ -146,32 +135,139 @@ function greetingFor(asOf: string) {
   return "Good evening";
 }
 
-// The KPI tiles keep the dashboard card's own 16px padding at every width
-// (StatTile's default steps up to 20px from sm), so a lakh figure fits a tile
-// in the five-across row at 1280px.
-const KPI_TILE = "sm:p-4";
+/** The tile row is as many across as there are tiles, from xl. */
+const KPI_COLS: Readonly<Record<number, string>> = { 4: "xl:grid-cols-4", 5: "xl:grid-cols-5", 6: "xl:grid-cols-6" };
+
+/** Events listed before "All N events". */
+const EVENTS_SHOWN = 6;
+
+const EVENT_TONE: Readonly<Record<DashboardFullData["todaysEvents"][number]["statusTone"], string>> = {
+  success: "border-emerald-500/30 bg-emerald-500/14 text-emerald-800 dark:text-emerald-300",
+  info: "border-blue-500/30 bg-blue-500/14 text-blue-800 dark:text-blue-300",
+  neutral: "border-border bg-muted text-muted-foreground",
+  warning: "border-amber-500/30 bg-amber-500/16 text-amber-800 dark:text-amber-300",
+};
+
+// Each tile carries its own colour: a filled icon chip, a soft wash of the same
+// hue from the top left, and a tinted edge. The figures stay in ink.
+const KPI_HUE: Readonly<Record<string, { chip: string; line: string; wash: string }>> = {
+  emerald: { chip: "bg-emerald-600 text-white", line: "text-emerald-500", wash: "border-emerald-500/25 from-emerald-500/14" },
+  brand: { chip: "bg-primary text-primary-foreground", line: "text-primary", wash: "border-primary/25 from-primary/12" },
+  teal: { chip: "bg-teal-600 text-white", line: "text-teal-500", wash: "border-teal-500/25 from-teal-500/14" },
+  rose: { chip: "bg-rose-600 text-white", line: "text-rose-500", wash: "border-rose-500/25 from-rose-500/14" },
+  blue: { chip: "bg-blue-600 text-white", line: "text-blue-500", wash: "border-blue-500/25 from-blue-500/14" },
+  indigo: { chip: "bg-indigo-600 text-white", line: "text-indigo-500", wash: "border-indigo-500/25 from-indigo-500/14" },
+};
 
 /**
- * A money figure that may wrap only after a digit-group comma. The approved
- * KPI row is five across from lg, and with the 256px sidebar and lg:px-8 a
- * tile is only 96px wide inside at 1024px (147px at 1279px), narrower than a
- * lakh figure at the tile's size until about 1240-1279px. StatTile never
- * truncates a value (a clipped figure is a wrong number), so the figure wraps
- * there; the <wbr> after each comma makes it wrap as "₹12,45," / "000" rather
- * than in the middle of a digit group.
+ * One figure of the month. The value is short ("₹27.2 L"); `exact` is the whole
+ * figure, in the tooltip. `spark` is a real series (the last twelve months);
+ * a tile with no stored history shows no line rather than a drawn one.
  */
-function breakAtGroups(figure: string): React.ReactNode {
-  const groups = figure.split(",");
-  return groups.map((group, i) => (
-    <React.Fragment key={i}>
-      {group}
-      {i < groups.length - 1 && (
-        <>
-          ,<wbr />
-        </>
-      )}
-    </React.Fragment>
-  ));
+function Kpi({
+  href,
+  hue,
+  icon: Icon,
+  label,
+  value,
+  exact,
+  spark,
+  change,
+  foot,
+  footTone,
+}: {
+  href: string | null;
+  hue: keyof typeof KPI_HUE;
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  exact?: string;
+  spark?: number[];
+  /** Change on last month, in percent. */
+  change?: number;
+  foot: string;
+  footTone?: "bad";
+}) {
+  const look = KPI_HUE[hue]!;
+  const body = (
+    <>
+      <span className="flex items-center gap-2.5">
+        <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl shadow-sm ${look.chip}`} aria-hidden>
+          <Icon className="size-[18px]" />
+        </span>
+        <span className="min-w-0 text-detail font-semibold leading-snug text-muted-foreground">{label}</span>
+      </span>
+      <span className="mt-3 flex items-end justify-between gap-2">
+        <span className="numeric whitespace-nowrap text-[26px] font-bold leading-none tracking-[-0.02em] text-foreground" title={exact}>
+          {value}
+        </span>
+        {spark && spark.some((v) => v > 0) && <Sparkline values={spark} className={look.line} />}
+      </span>
+      <span className="mt-2.5 flex min-h-5 flex-wrap items-center gap-x-1.5 gap-y-1 text-detail">
+        {change !== undefined && (
+          <span
+            className={`numeric rounded-md px-1.5 py-0.5 font-bold ${change > 0 ? "bg-emerald-500/14 text-emerald-800 dark:text-emerald-300" : change < 0 ? "bg-rose-500/14 text-rose-800 dark:text-rose-300" : "bg-muted text-muted-foreground"}`}
+          >
+            {change > 0 ? "+" : change < 0 ? "−" : ""}
+            {Math.abs(change)}%
+          </span>
+        )}
+        <span className={footTone === "bad" ? "font-semibold text-rose-700 dark:text-rose-300" : "text-muted-foreground"}>{foot}</span>
+      </span>
+    </>
+  );
+  const cls = `flex h-full min-w-0 flex-col rounded-2xl border bg-card bg-gradient-to-br ${look.wash} via-transparent to-transparent p-3.5 shadow-card sm:p-4`;
+  return href ? (
+    <Link href={href} className={`${cls} outline-none transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-primary/60`}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+/** A small line of the last twelve months. Decorative: the figures are in "More numbers". */
+function Sparkline({ values, className }: { values: number[]; className: string }) {
+  const W = 56;
+  const H = 24;
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const span = max - min || 1;
+  const pts = values.map((v, i) => `${((i / Math.max(1, values.length - 1)) * W).toFixed(1)},${(H - 2 - ((v - min) / span) * (H - 4)).toFixed(1)}`).join(" ");
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className={`shrink-0 ${className}`} aria-hidden>
+      <title>Last 12 months</title>
+      <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+const late = (days: number | undefined) => (days ? `${days} ${days === 1 ? "day" : "days"} late` : "late");
+
+/**
+ * How one "Needs you now" row reads for this viewer. The verb says what the
+ * button does for them: only the lead's holder is told to respond; anyone else
+ * opens the lead, and the line says whose move it is. Nothing is sent.
+ */
+function attentionRow(item: DashboardFullData["attentionItems"][number], viewerId: string): { icon: LucideIcon; chip: string; title: string; sub: string; verb: string } {
+  if (item.actionType === "respond") {
+    const chip = "bg-rose-500/14 text-rose-700 dark:text-rose-300";
+    const title = item.name ?? item.title;
+    if (item.ownerId && item.ownerId === viewerId) return { icon: PhoneCall, chip, title, sub: `Your lead · first response ${late(item.daysLate)}`, verb: "Respond" };
+    if (item.ownerName) return { icon: PhoneCall, chip, title, sub: `${first(item.ownerName)} has not responded · ${late(item.daysLate)}`, verb: "Open lead" };
+    return { icon: PhoneCall, chip, title, sub: `Nobody holds this lead · ${late(item.daysLate)}`, verb: "Assign" };
+  }
+  if (item.actionType === "review") {
+    return {
+      icon: FileText,
+      chip: "bg-indigo-500/14 text-indigo-700 dark:text-indigo-300",
+      title: item.name ?? item.title,
+      sub: item.amount !== undefined ? `Quotation to approve · ${formatINR(item.amount)}${item.raisedBy ? ` · from ${first(item.raisedBy)}` : ""}` : item.subtitle,
+      verb: "Review",
+    };
+  }
+  return { icon: Clock, chip: "bg-amber-500/16 text-amber-700 dark:text-amber-300", title: item.title, sub: item.subtitle, verb: item.actionLabel };
 }
 
 const FUNNEL_TRAPEZOIDS = [
@@ -212,7 +308,7 @@ function formatDateLabel(isoDate: string) {
 const WIDGET_PERIODS: readonly string[] = ["This Month", "This Quarter", "This Year", "All Time"];
 const isISODay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 
-export function FullDashboardView({ data, quickActions, canOpen, collections, hero, targets }: FullDashboardViewProps) {
+export function FullDashboardView({ data, quickActions, canOpen, collections, hero, plan, side, targets, margin = null }: FullDashboardViewProps) {
   const router = useRouter();
   const today = data.days.today;
   // Every picker here is a period or a day: kept for the rest of the day only,
@@ -246,6 +342,8 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, he
     accept: isISODay,
   });
   const [eventsList, setEventsList] = useState(data.todaysEvents);
+  // The slower numbers at the foot of the page stay closed until asked for.
+  const [moreOpen, setMoreOpen] = useRememberedState<boolean>("full-dashboard:more-open", false, { accept: (v) => typeof v === "boolean" });
   const [isEventsLoading, setIsEventsLoading] = useState(false);
 
   const handleOccupancyDateChange = async (newDateISO: string) => {
@@ -360,8 +458,8 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, he
     ...overdueRows.slice(0, 2).map((r) => ({
       id: `due-${r.invoiceId}-${r.dueKey}`,
       badge: "URGENT" as const,
-      title: `${formatINR(r.unpaid)} overdue${r.customer ? ` from ${r.customer}` : ""}`,
-      subtitle: `${r.invoiceNumber} · ${r.step} · ${r.daysOverdue} ${r.daysOverdue === 1 ? "day" : "days"} late`,
+      title: `${formatINR(r.unpaid)} overdue`,
+      subtitle: `${r.customer ?? r.invoiceNumber} · ${r.step} · ${r.daysOverdue} ${r.daysOverdue === 1 ? "day" : "days"} late`,
       actionLabel: "Follow up",
       actionHref: `/invoices/${r.invoiceId}`,
       actionType: "reminder" as const,
@@ -386,6 +484,7 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, he
       ? leadsHref({ status: "WON", wonFrom: from, wonTo: from ? today : null })
       : leadsHref({ createdFrom: from, createdTo: from ? today : null, status: stage === "NEW" ? null : STAGE_STATUSES[stage] });
   const breached = data.kpis.openLeads.breachedCount;
+  const kpiCount = 4 + (margin ? 1 : 0) + (overdue ? 1 : 0);
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -418,467 +517,214 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, he
       {hero}
 
       {/* ============================================================ */}
-      {/* 2. TOP METRICS BAND: 5 KPI tiles in a row (the shared StatTile) */}
+      {/* 2. The month in six figures. Money is short here (the exact rupees */}
+      {/*    are in each tile's tooltip and on the list it opens).           */}
       {/* ============================================================ */}
-      {/* The approved grid: five across from lg, as on the original dashboard
-          (owner decision 8). The tiles are narrow at the low end of lg: 96px
-          inside at 1024px, 124px at about 1166px, 147px at 1279px. Measured
-          in Chromium with Geist:
-          - Money values wrap at a digit-group comma (breakAtGroups) below
-            about 1240-1279px, instead of being cut off.
-          - Below about 1166px the tiles show no icon chip. StatTile (R12)
-            keeps the label whole: never `truncate`, never a word broken
-            mid-word, at least 80px wide. That plus the gap and the 36px chip
-            needs 124px, so the chip wraps onto the label band's clipped
-            second line. The original card kept its chip there by truncating
-            the label ("CASH C…"). "COLLECTED" alone is 70px, so no
-            label-plus-chip layout that R12 allows fits the cash tile at
-            1024px. Keeping the chip at these widths is an owner call: a
-            smaller chip or truncated labels at lg only, or chipless tiles
-            from 1024px to about 1166px as now. */}
-      <section className={`grid grid-cols-1 gap-3.5 sm:grid-cols-2 ${overdue ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
-        <TileLink href={canOpen.payments ? `/payments?from=${data.days.monthStart}&to=${today}` : null}>
-          <StatTile
-            label={`Cash collected · ${IST_MONTH.format(new Date(data.asOf))}`}
-            value={breakAtGroups(formattedKpiCurrency(data.kpis.cashCollected.amount))}
-            accent="emerald"
-            icon={<Wallet className="size-4" />}
-            trend={changeTrend(data.kpis.cashCollected.changePercent)}
-            className={`h-full ${KPI_TILE}`}
-          />
-        </TileLink>
-
+      <section aria-label="This month in figures" className={`grid grid-cols-2 gap-3 lg:grid-cols-3 ${KPI_COLS[kpiCount] ?? "xl:grid-cols-4"}`}>
+        <Kpi
+          href={canOpen.payments ? `/payments?from=${data.days.monthStart}&to=${today}` : null}
+          hue="emerald"
+          icon={Wallet}
+          label="Cash collected"
+          value={gameMoney(data.kpis.cashCollected.amount)}
+          exact={formattedKpiCurrency(data.kpis.cashCollected.amount)}
+          spark={data.revenueTrend.map((m) => m.collected)}
+          change={data.kpis.cashCollected.changePercent}
+          foot="vs last month"
+        />
         {/* Sold = bookings whose first advance came in this month, each lead
             once (owner, 22 Dec 2026), without GST: the 7 PM report's "closed" rule
             and the target board's "Achieved", which adds amounts typed by hand. */}
-        <TileLink href={canOpen.leads ? leadsHref(soldFromTo) : null}>
-          <StatTile
-            label="Sold this month, without GST"
-            value={breakAtGroups(formattedKpiCurrency(data.kpis.sold.amount))}
-            accent="brand"
-            icon={<Globe className="size-4" />}
-            trend={{
-              ...changeTrend(data.kpis.sold.changePercent),
-              text: `${data.kpis.sold.count} ${data.kpis.sold.count === 1 ? "booking" : "bookings"}${data.kpis.sold.noLead ? ` (${data.kpis.sold.noLead} without a lead)` : ""} · ${changeTrend(data.kpis.sold.changePercent).text}`,
-            }}
-            className={`h-full ${KPI_TILE}`}
+        <Kpi
+          href={canOpen.leads ? leadsHref(soldFromTo) : null}
+          hue="brand"
+          icon={Globe}
+          label="Sold, without GST"
+          value={gameMoney(data.kpis.sold.amount)}
+          exact={formattedKpiCurrency(data.kpis.sold.amount)}
+          spark={data.revenueTrend.map((m) => m.sold)}
+          change={data.kpis.sold.changePercent}
+          foot={`${data.kpis.sold.count} ${data.kpis.sold.count === 1 ? "booking" : "bookings"}${data.kpis.sold.noLead ? ` (${data.kpis.sold.noLead} without a lead)` : ""}`}
+        />
+        {/* Margin (owner, 19 Dec 2026: margin, not revenue): what is left of
+            the month's bookings after vendor and hall cost, over the bookings
+            whose cost is fully known. The same figure as the Sales dashboard. */}
+        {margin && (
+          <Kpi
+            href={`/finance/costs?month=${data.days.monthStart.slice(0, 7)}`}
+            hue="teal"
+            icon={Percent}
+            label="Margin"
+            value={margin.costed === 0 ? "—" : gameMoney(margin.margin)}
+            exact={margin.costed === 0 ? undefined : `${formattedKpiCurrency(margin.margin)} on ${formattedKpiCurrency(margin.revenue)}, before GST`}
+            foot={
+              margin.costed === 0
+                ? margin.bookings === 0
+                  ? "Nothing closed yet"
+                  : `No full cost on any of the ${margin.bookings} ${margin.bookings === 1 ? "booking" : "bookings"}`
+                : `${margin.pct ?? 0}% margin${margin.bookings > margin.costed ? ` · ${margin.bookings - margin.costed} of ${margin.bookings} have no cost yet` : " · every booking costed"}`
+            }
           />
-        </TileLink>
-
-        {overdue && (
-          <TileLink href={canOpen.collections ? "/collections#overdue" : null}>
-            <StatTile
-              label="Overdue"
-              value={breakAtGroups(formattedKpiCurrency(overdue.overdue))}
-              accent="rose"
-              icon={<AlertCircle className="size-4" />}
-              trend={{
-                text: `${overdue.overdueSteps} ${overdue.overdueSteps === 1 ? "payment" : "payments"} overdue`,
-                tone: "neutral",
-              }}
-              className={`h-full ${KPI_TILE}`}
-            />
-          </TileLink>
         )}
-
+        {overdue && (
+          <Kpi
+            href={canOpen.collections ? "/collections#overdue" : null}
+            hue="rose"
+            icon={AlertCircle}
+            label="Overdue"
+            value={gameMoney(overdue.overdue)}
+            exact={formattedKpiCurrency(overdue.overdue)}
+            foot={`${overdue.overdueSteps} ${overdue.overdueSteps === 1 ? "payment" : "payments"} overdue`}
+            footTone={overdue.overdueSteps > 0 ? "bad" : undefined}
+          />
+        )}
         {/* The tile opens the open leads; its bottom line opens the ones past
             the first-response deadline (two links, never one inside the other). */}
         <div className="relative h-full">
-          <TileLink href={canOpen.leads ? leadsHref({ status: OPEN_STATUSES }) : null}>
-            <StatTile
-              label="Open leads"
-              value={data.kpis.openLeads.count}
-              accent="blue"
-              icon={<Users className="size-4" />}
-              trend={canOpen.leads && breached > 0 ? undefined : { text: breached === 0 ? "None past response deadline" : `${breached} past deadline`, tone: "neutral" }}
-              className={`h-full ${KPI_TILE}`}
-            />
-          </TileLink>
+          <Kpi
+            href={canOpen.leads ? leadsHref({ status: OPEN_STATUSES }) : null}
+            hue="blue"
+            icon={Users}
+            label="Open leads"
+            value={data.kpis.openLeads.count.toLocaleString("en-IN")}
+            foot={canOpen.leads && breached > 0 ? "\u00a0" : breached === 0 ? "None past response deadline" : `${breached} past deadline`}
+            footTone={breached > 0 ? "bad" : undefined}
+          />
           {canOpen.leads && breached > 0 && (
-            <Link
-              href={leadsHref({ due: "late" })}
-              className="absolute bottom-3 left-4 z-10 text-detail font-medium text-muted-foreground underline-offset-2 hover:text-primary hover:underline sm:bottom-4"
-            >
+            <Link href={leadsHref({ due: "late" })} className="absolute bottom-2 left-3 z-10 inline-flex min-h-8 items-center rounded-md px-1 text-detail font-semibold text-rose-700 underline-offset-2 hover:underline dark:text-rose-300">
               {breached} past deadline
             </Link>
           )}
         </div>
-
-        <TileLink href={canOpen.bookings ? `/bookings/calendar?date=${today}` : null}>
-          <StatTile
-            label="Events this week"
-            value={data.kpis.eventsThisWeek.total}
-            accent="indigo"
-            icon={<CalendarCheck className="size-4" />}
-            trend={{
-              text: `${data.kpis.eventsThisWeek.todayCount} today · ${data.kpis.eventsThisWeek.upcomingCount} upcoming`,
-              tone: "neutral",
-            }}
-            className={`h-full ${KPI_TILE}`}
-          />
-        </TileLink>
+        <Kpi
+          href={canOpen.bookings ? `/bookings/calendar?date=${today}` : null}
+          hue="indigo"
+          icon={CalendarCheck}
+          label="Events this week"
+          value={data.kpis.eventsThisWeek.total.toLocaleString("en-IN")}
+          foot={`${data.kpis.eventsThisWeek.todayCount} today · ${data.kpis.eventsThisWeek.upcomingCount} upcoming`}
+        />
       </section>
 
-      {targets}
-
       {/* ============================================================ */}
-      {/* 3. MIDDLE ANALYTICS BAND: Revenue Trend | Lead Pipeline | Bookings Type */}
+      {/* 3. What to do: the game plan on the left; what is waiting on  */}
+      {/*    this person, and today's events, on the right.             */}
       {/* ============================================================ */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Card 1: Revenue Trend (5 cols) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-border bg-card p-5 lg:col-span-5">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <h2 className="text-sm sm:text-base font-bold text-foreground tracking-tight">Sold &amp; collected</h2>
-
-            <div className="relative shrink-0">
-              <select
-                value={timeRange}
-                onChange={(e) => setTimeRange(e.target.value)}
-                className="no-ring appearance-none rounded-xl border border-border bg-background/80 pl-2 pr-6 py-1 text-meta font-medium text-foreground outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 ring-0 cursor-pointer shadow-sm hover:bg-muted/90 transition-colors whitespace-nowrap"
-              >
-                <option value="Last 12 Months" className="bg-background text-foreground">Last 12 Months</option>
-                <option value="This Year" className="bg-background text-foreground">This Year</option>
-                <option value="Last 6 Months" className="bg-background text-foreground">Last 6 Months</option>
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
+      <section className={plan ? "grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,400px)] xl:items-start" : "grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start"}>
+        {plan && <div className="flex min-w-0 flex-col gap-5">{plan}</div>}
+        <div className={plan ? "flex min-w-0 flex-col gap-5" : "contents"}>
+          {/* Needs you now */}
+          <div className="flex min-w-0 flex-col rounded-2xl border border-border bg-card p-4 sm:p-5">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2.5 text-copy font-bold text-foreground">
+                <span className="flex size-9 items-center justify-center rounded-xl bg-rose-500/14 text-rose-700 dark:text-rose-300" aria-hidden>
+                  <BellRing className="size-[18px]" />
+                </span>
+                Needs you now
+                {attentionItems.length > 0 && <span className="numeric rounded-full bg-rose-500/14 px-2 py-0.5 text-detail font-bold text-rose-800 dark:text-rose-300">{attentionItems.length}</span>}
+              </h2>
+              <Link href="/my-work" className="inline-flex min-h-10 items-center gap-1 text-body font-semibold text-primary hover:underline">
+                View all
+                <ArrowUpRight className="size-4" aria-hidden />
+              </Link>
             </div>
-          </div>
-
-          <div className="h-72 sm:h-[305px] w-full my-auto">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="bookedGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
-                  </linearGradient>
-                  <linearGradient id="collectedGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#a855f7" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#a855f7" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="#ffffff" strokeOpacity={0.06} vertical={true} horizontal={true} />
-                <XAxis dataKey="month" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} dy={4} />
-                <YAxis
-                  stroke="#64748b"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                  tickFormatter={(val) => (val === 0 ? "0" : `₹${Math.round(val / 100000)}L`)}
-                />
-                <Tooltip
-                  cursor={{ stroke: "#10b981", strokeWidth: 1.5, strokeDasharray: "3 3" }}
-                  content={({ active, payload }) => {
-                    if (active && payload && payload.length) {
-                      const item = payload[0].payload as { month: string; monthKey: string; sold: number; collected: number };
-                      const y = item.monthKey ? item.monthKey.split("-")[0] : new Date().getFullYear().toString();
-                      const formattedMonthYear = `${item.month} ${y}`;
-                      return (
-                        <div className="rounded-xl border border-border bg-card/95 p-3.5 text-xs text-foreground shadow-2xl backdrop-blur-md min-w-[170px]">
-                          <p className="font-semibold text-muted-foreground mb-2 border-b border-border pb-1.5">{formattedMonthYear}</p>
-                          <div className="flex items-center justify-between gap-5 py-1">
-                            <span className="flex items-center gap-2 text-muted-foreground font-medium">
-                              <span className="size-2.5 rounded-full bg-[#10b981] shadow-sm shadow-emerald-500/50" />
-                              Sold
-                            </span>
-                            <span className="font-bold text-foreground font-mono">
-                              {formattedKpiCurrency(item.sold)}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-5 py-1">
-                            <span className="flex items-center gap-2 text-muted-foreground font-medium">
-                              <span className="size-2.5 rounded-full bg-[#a855f7] shadow-sm shadow-purple-500/50" />
-                              Collected
-                            </span>
-                            <span className="font-bold text-foreground font-mono">
-                              {formattedKpiCurrency(item.collected)}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    }
-                    return null;
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="sold"
-                  name="Sold"
-                  stroke="#10b981"
-                  strokeWidth={2.5}
-                  fillOpacity={1}
-                  fill="url(#bookedGrad)"
-                  dot={{ r: 3.5, fill: "#10b981", stroke: "#090d16", strokeWidth: 1.5 }}
-                  activeDot={{
-                    r: 7,
-                    fill: "#10b981",
-                    stroke: "#ffffff",
-                    strokeWidth: 2,
-                    cursor: canOpen.leads ? "pointer" : undefined,
-                    // recharts passes the hovered point as the second argument
-                    onClick: (_: unknown, point: unknown) => openSoldMonth((point as { payload?: { monthKey?: string } } | undefined)?.payload?.monthKey),
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="collected"
-                  name="Cash Collected"
-                  stroke="#a855f7"
-                  strokeWidth={2.5}
-                  fillOpacity={1}
-                  fill="url(#collectedGrad)"
-                  dot={{ r: 3.5, fill: "#a855f7", stroke: "#090d16", strokeWidth: 1.5 }}
-                  activeDot={{
-                    r: 7,
-                    fill: "#a855f7",
-                    stroke: "#ffffff",
-                    strokeWidth: 2,
-                    cursor: canOpen.payments ? "pointer" : undefined,
-                    // recharts passes the hovered point as the second argument
-                    onClick: (_: unknown, point: unknown) => openCashMonth((point as { payload?: { monthKey?: string } } | undefined)?.payload?.monthKey),
-                  }}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* Bottom Legend */}
-          <div className="mt-1 flex flex-col items-center gap-1 pt-1 border-t border-border/50">
-            <div className="flex items-center justify-center gap-5 text-meta font-medium">
-              <TextLink href={canOpen.leads && chartData.length ? leadsHref({ soldFrom: monthDays(chartData[0]!.monthKey, today).from, soldTo: today }) : null} className="flex items-center gap-1.5 text-muted-foreground">
-                <span className="size-2 rounded-full bg-[#10b981] shadow-sm shadow-emerald-500/50 shrink-0" />
-                Sold (first advance, without GST)
-              </TextLink>
-              <TextLink href={canOpen.payments && chartData.length ? `/payments?from=${monthDays(chartData[0]!.monthKey, today).from}&to=${today}` : null} className="flex items-center gap-1.5 text-muted-foreground">
-                <span className="size-2 rounded-full bg-[#a855f7] shadow-sm shadow-purple-500/50 shrink-0" />
-                Cash collected
-              </TextLink>
-            </div>
-            {(canOpen.leads || canOpen.payments) && <p className="text-meta text-muted-foreground">Click a point to open that month&apos;s list.</p>}
-          </div>
-        </div>
-
-        {/* Card 2: Lead Pipeline (4 cols) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-border bg-card p-5 lg:col-span-4">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h2 className="text-base font-bold text-foreground">Lead Pipeline</h2>
-            <div className="relative">
-              <select
-                value={pipelinePeriod}
-                onChange={(e) => setPipelinePeriod(e.target.value as any)}
-                className="no-ring appearance-none rounded-xl border border-border bg-background/80 pl-3 pr-7 py-1 text-xs font-medium text-foreground outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 ring-0 cursor-pointer shadow-sm hover:bg-muted/90 transition-colors"
-              >
-                <option value="This Month" className="bg-background text-foreground">This Month</option>
-                <option value="This Quarter" className="bg-background text-foreground">This Quarter</option>
-                <option value="This Year" className="bg-background text-foreground">This Year</option>
-                <option value="All Time" className="bg-background text-foreground">All Time</option>
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 my-auto py-2">
-            {/* Left Side: Tapered 3D Funnel Graphic */}
-            <div className="relative w-32 sm:w-36 shrink-0 flex items-center justify-center">
-              <svg viewBox="0 0 140 186" className="w-full h-auto max-h-[240px] overflow-visible">
-                <defs>
-                  <filter id="funnelShadow" x="-20%" y="-10%" width="140%" height="140%">
-                    <feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#000000" floodOpacity="0.45" />
-                  </filter>
-                </defs>
-                {FUNNEL_TRAPEZOIDS.map((trap, idx) => {
-                  const stg = activeLeadPipeline.stages[idx];
-                  const color = stg?.color || trap.defaultColor;
+            {attentionItems.length === 0 ? (
+              <p className="py-6 text-center text-body text-muted-foreground">Nothing is waiting on you right now.</p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-border/60">
+                {attentionItems.map((item) => {
+                  const row = attentionRow(item, data.user.id);
+                  const Icon = row.icon;
                   return (
-                    <path
-                      key={trap.stage}
-                      d={trap.path}
-                      fill={color}
-                      filter="url(#funnelShadow)"
-                      className={`transition-all duration-300 hover:opacity-90 ${canOpen.leads ? "cursor-pointer" : ""}`}
-                      onClick={canOpen.leads ? () => router.push(stageHref(trap.stage, activeLeadPipeline.from)) : undefined}
-                    >
-                      <title>{`${stg?.label || trap.stage}: ${stg?.count || 0}${trap.stage === "WON" ? "" : ` (${stg?.percentage || 0}%)`}`}</title>
-                    </path>
+                    <li key={item.id} className="flex min-h-14 items-center gap-3 py-2">
+                      <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${row.chip}`} aria-hidden>
+                        <Icon className="size-[18px]" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="numeric block truncate text-copy font-semibold text-foreground" title={row.title}>
+                          {row.title}
+                        </span>
+                        <span className="numeric line-clamp-2 text-detail leading-snug text-muted-foreground" title={row.sub}>
+                          {row.sub}
+                        </span>
+                      </span>
+                      <Link
+                        href={item.actionHref}
+                        className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-xl border border-border bg-background px-3 text-body font-semibold text-primary shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                      >
+                        {row.verb}
+                      </Link>
+                    </li>
                   );
                 })}
-              </svg>
-            </div>
-
-            {/* Right Side: Stage Rows */}
-            <div className="flex flex-col justify-between h-[230px] w-full min-w-0 pl-2">
-              {activeLeadPipeline.stages.map((stg) => (
-                <TextLink
-                  key={stg.stage}
-                  href={canOpen.leads ? stageHref(stg.stage, activeLeadPipeline.from) : null}
-                  className="flex items-center justify-between gap-2 text-xs py-1 rounded-md -mx-1 px-1"
-                >
-                  <span className="flex-1 min-w-0 font-medium text-muted-foreground text-xs sm:text-sm truncate">
-                    {stg.label}
-                  </span>
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <span className="font-bold text-foreground text-xs sm:text-sm text-right font-mono min-w-[28px]">
-                      {stg.count}
-                    </span>
-                    <span className="font-medium text-muted-foreground text-xs text-right font-mono min-w-[36px]">
-                      {/* Won is not a share of these new leads: many came in earlier. */}
-                      {stg.stage === "WON" ? "" : `${stg.percentage}%`}
-                    </span>
-                  </div>
-                </TextLink>
-              ))}
-            </div>
-          </div>
-          <p className="mt-2 text-meta text-muted-foreground">
-            New leads is every lead that came in this period; each row below counts those that got at least that far.{" "}
-            <TextLink href={canOpen.leads ? leadsHref({ createdFrom: activeLeadPipeline.from, createdTo: activeLeadPipeline.from ? today : null, status: "LOST" }) : null} className="font-medium text-foreground">
-              {activeLeadPipeline.lost} lost
-            </TextLink>
-            {" · "}
-            <TextLink href={canOpen.leads ? leadsHref({ createdFrom: activeLeadPipeline.from, createdTo: activeLeadPipeline.from ? today : null, status: "NOT_CONNECTED,CONTACT_NOT_CONNECTED" }) : null} className="font-medium text-foreground">
-              {activeLeadPipeline.notReached} not reached
-            </TextLink>
-            . Won counts leads won in this period, whenever they came in.
-          </p>
-        </div>
-
-        {/* Card 3: Bookings by Event Type (3 cols) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-border bg-card p-5 lg:col-span-3">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <h2 className="text-base font-bold text-foreground">Sold by Event Type</h2>
-            <div className="relative">
-              <select
-                value={eventTypePeriod}
-                onChange={(e) => setEventTypePeriod(e.target.value as any)}
-                className="no-ring appearance-none rounded-xl border border-border bg-background/80 pl-3 pr-7 py-1 text-xs font-medium text-muted-foreground outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 ring-0 cursor-pointer"
-              >
-                <option value="This Month" className="bg-background text-foreground">This Month</option>
-                <option value="This Quarter" className="bg-background text-foreground">This Quarter</option>
-                <option value="This Year" className="bg-background text-foreground">This Year</option>
-                <option value="All Time" className="bg-background text-foreground">All Time</option>
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
-            </div>
-          </div>
-
-          <div className="flex flex-col items-center justify-center my-auto w-full">
-            {/* Donut Chart on Top */}
-            <div className="relative size-40 shrink-0 my-1">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={activeBookingsByType.types}
-                    dataKey="count"
-                    nameKey="type"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={46}
-                    outerRadius={66}
-                    paddingAngle={3}
-                  >
-                    {activeBookingsByType.types.map((entry, index) => (
-                      <Cell
-                        key={`cell-${index}`}
-                        fill={entry.fill}
-                        stroke="transparent"
-                        cursor={canOpen.leads ? "pointer" : undefined}
-                        onClick={canOpen.leads ? () => router.push(typeHref(entry.key)) : undefined}
-                      />
-                    ))}
-                  </Pie>
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
-                <span className="text-xl font-bold text-foreground font-mono">{activeBookingsByType.total}</span>
-                <span className="text-meta text-muted-foreground font-medium">Sold bookings</span>
-              </div>
-            </div>
-
-            {/* Legend List Below Chart */}
-            <div className="flex flex-col gap-1 w-full mt-2 max-h-48 overflow-y-auto pr-1">
-              {activeBookingsByType.types.map((t) => (
-                <TextLink key={t.key} href={canOpen.leads ? typeHref(t.key) : null} className="flex items-center justify-between text-xs py-1 border-b border-border/50 last:border-0">
-                  <span className="flex items-center gap-2 text-muted-foreground font-medium text-xs truncate min-w-0">
-                    <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: t.fill }} />
-                    {t.type}
-                  </span>
-                  <span className="font-semibold text-foreground text-xs whitespace-nowrap shrink-0 font-mono ml-2">
-                    {t.count} <span className="text-meta text-muted-foreground font-normal">({t.percentage}%)</span>
-                  </span>
-                </TextLink>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ============================================================ */}
-      {/* 4. LOWER MIDDLE BAND: Needs You Now | Today's Events | Hall Occupancy */}
-      {/* ============================================================ */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Needs You Now (4 cols) */}
-        <div className="flex flex-col rounded-2xl border border-border bg-card p-5 h-[380px] lg:col-span-4">
-          <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-foreground">Needs You Now</h2>
-              <span className="flex items-center gap-1 text-meta font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full ring-1 ring-emerald-500/20">
-                <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Live
-              </span>
-            </div>
-            <Link
-              href="/my-work"
-              className="text-detail font-semibold text-purple-400 hover:text-purple-300 transition-colors"
-            >
-              View all ({attentionItems.length})
-            </Link>
-          </div>
-
-          <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-3 flex flex-col gap-2.5 mt-1">
-            {attentionItems.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-6 text-center">No urgent attention items right now 🎉</p>
-            ) : (
-              attentionItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between gap-2.5 rounded-xl border border-border/50 bg-muted/40 dark:bg-muted/30 p-2.5 transition-all hover:bg-muted/60 dark:hover:bg-muted/50 shrink-0 w-full"
-                >
-                  <div className="flex-1 min-w-0 flex flex-col gap-1">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className={`text-meta font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md shrink-0 ${item.badge === "URGENT"
-                          ? "bg-rose-500/20 text-rose-400 border border-rose-500/30"
-                          : "bg-amber-500/20 text-amber-400 border border-amber-500/30"
-                          }`}
-                      >
-                        {item.badge}
-                      </span>
-                      <span className="text-xs font-medium text-foreground truncate min-w-0 flex-1">{item.title}</span>
-                    </div>
-                    <span className="text-meta text-muted-foreground truncate min-w-0">{item.subtitle}</span>
-                  </div>
-
-                  <Link
-                    href={item.actionHref}
-                    className="shrink-0 rounded-xl bg-gradient-to-r from-pink-600 to-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-md transition-transform hover:scale-105 active:scale-95 whitespace-nowrap"
-                  >
-                    {item.actionLabel}
-                  </Link>
-                </div>
-              ))
+              </ul>
             )}
           </div>
-        </div>
 
-        {/* Today's Events (4 cols) */}
-        <div className="flex flex-col rounded-2xl border border-border bg-card p-5 h-[380px] lg:col-span-4">
-          <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
-            <h2 className="text-base font-bold text-foreground shrink-0">Events</h2>
-            <div className="flex items-center gap-2 shrink-0">
+          {/* Events of one day */}
+          <div className="flex min-w-0 flex-col rounded-2xl border border-border bg-card p-4 sm:p-5">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2.5 text-copy font-bold text-foreground">
+                <span className="flex size-9 items-center justify-center rounded-xl bg-indigo-500/14 text-indigo-700 dark:text-indigo-300" aria-hidden>
+                  <CalendarCheck className="size-[18px]" />
+                </span>
+                Events
+              </h2>
+              <div className="relative flex items-center rounded-xl border border-border bg-background text-body font-semibold text-foreground shadow-sm">
+                <button type="button" onClick={handlePrevEventsDate} className="flex size-10 items-center justify-center rounded-l-xl text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/60" aria-label="Previous day">
+                  <ChevronLeft className="size-4" />
+                </button>
+                <div className="relative flex min-h-10 items-center px-1.5">
+                  <span className="whitespace-nowrap">{formatDateLabel(eventsDate)}</span>
+                  <input type="date" value={eventsDate} onChange={(e) => e.target.value && handleEventsDateChange(e.target.value)} className="absolute inset-0 z-20 h-full w-full cursor-pointer opacity-0 outline-none no-ring" title="Choose date" aria-label="Choose a day" />
+                </div>
+                <button type="button" onClick={handleNextEventsDate} className="flex size-10 items-center justify-center rounded-r-xl text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/60" aria-label="Next day">
+                  <ChevronRight className="size-4" />
+                </button>
+              </div>
+            </div>
+            <div className={isEventsLoading ? "opacity-40 transition-opacity" : ""}>
+              {eventsList.length === 0 ? (
+                <p className="py-6 text-center text-body text-muted-foreground">No events on {formatDateLabel(eventsDate).toLowerCase() === "today" ? "today's calendar" : formatDateLabel(eventsDate)}.</p>
+              ) : (
+                <ul className="flex flex-col divide-y divide-border/60">
+                  {eventsList.slice(0, EVENTS_SHOWN).map((evt) => (
+                    <li key={evt.id}>
+                      <MaybeLink
+                        href={(evt.href.startsWith("/leads/") ? canOpen.leads : canOpen.bookings) ? evt.href : null}
+                        className="-mx-2 flex min-h-14 items-center gap-3 rounded-lg px-2 py-2 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-primary/60"
+                      >
+                        <span className="numeric flex w-[68px] shrink-0 flex-col items-center justify-center rounded-xl bg-emerald-500/12 px-1.5 py-1.5 text-center text-detail font-bold leading-tight text-emerald-800 dark:text-emerald-300">{evt.formattedTime}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-copy font-semibold text-foreground">{evt.eventName}</span>
+                          <span className="block truncate text-detail text-muted-foreground">{evt.hall}</span>
+                          <span className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-detail font-semibold ${EVENT_TONE[evt.statusTone]}`}>{evt.statusBadgeText}</span>
+                        </span>
+                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                      </MaybeLink>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {canOpen.bookings && (
+              <div className="mt-2 border-t border-border/60 pt-2">
+                <Link href={`/bookings/calendar?date=${eventsDate}`} className="inline-flex min-h-10 items-center gap-1 text-body font-semibold text-primary hover:underline">
+                  {eventsList.length > EVENTS_SHOWN ? `All ${eventsList.length} events` : "All events"}
+                  <ArrowUpRight className="size-4" aria-hidden />
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* Hall occupancy of one day */}
+          <div className="flex max-h-[380px] min-w-0 flex-col rounded-2xl border border-border bg-card p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
+              <h2 className="shrink-0 text-copy font-bold text-foreground">Hall occupancy</h2>
               <div className="relative flex items-center gap-1.5 text-xs font-medium text-foreground bg-muted/80 px-2.5 py-1 rounded-full border border-border hover:border-purple-500/40 transition-colors shadow-sm shrink-0 whitespace-nowrap">
                 <button
                   type="button"
-                  onClick={handlePrevEventsDate}
+                  onClick={handlePrevOccupancyDate}
                   className="no-ring outline-none hover:text-foreground p-0.5 rounded-full hover:bg-accent text-muted-foreground transition-colors z-10 cursor-pointer"
                   title="Previous day"
                 >
@@ -886,11 +732,11 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, he
                 </button>
 
                 <div className="relative flex items-center px-1 font-semibold text-foreground whitespace-nowrap">
-                  <span className="whitespace-nowrap">{formatDateLabel(eventsDate)}</span>
+                  <span className="whitespace-nowrap">{formatDateLabel(occupancyDate)}</span>
                   <input
                     type="date"
-                    value={eventsDate}
-                    onChange={(e) => e.target.value && handleEventsDateChange(e.target.value)}
+                    value={occupancyDate}
+                    onChange={(e) => e.target.value && handleOccupancyDateChange(e.target.value)}
                     className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-20 outline-none no-ring"
                     title="Choose date"
                   />
@@ -898,323 +744,414 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, he
 
                 <button
                   type="button"
-                  onClick={handleNextEventsDate}
+                  onClick={handleNextOccupancyDate}
                   className="no-ring outline-none hover:text-foreground p-0.5 rounded-full hover:bg-accent text-muted-foreground transition-colors z-10 cursor-pointer"
                   title="Next day"
                 >
                   <ChevronRight className="size-3.5" />
                 </button>
               </div>
-
-              {canOpen.bookings && (
-                <Link
-                  href={`/bookings/calendar?date=${eventsDate}`}
-                  className="text-detail font-semibold text-purple-400 hover:text-purple-300 transition-colors shrink-0 whitespace-nowrap"
-                >
-                  View all
-                </Link>
-              )}
             </div>
-          </div>
 
-          <div className={`custom-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-3 flex flex-col gap-2.5 mt-1 ${isEventsLoading ? "opacity-40 transition-opacity" : ""}`}>
-            {eventsList.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-6 text-center">No events scheduled for {formatDateLabel(eventsDate)}</p>
-            ) : (
-              eventsList.map((evt) => (
-                <MaybeLink
-                  key={evt.id}
-                  href={(evt.href.startsWith("/leads/") ? canOpen.leads : canOpen.bookings) ? evt.href : null}
-                  className="flex items-center justify-between gap-2.5 rounded-xl border border-border/50 bg-muted/40 dark:bg-muted/30 p-2.5 shrink-0 w-full hover:bg-muted/60 dark:hover:bg-muted/50 transition-colors"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <span className="text-xs font-bold text-emerald-400 shrink-0">{evt.formattedTime}</span>
-                    <div className="flex flex-col min-w-0 flex-1">
-                      <span className="text-xs font-bold text-foreground truncate min-w-0">{evt.eventName}</span>
-                      <span className="text-meta text-muted-foreground truncate min-w-0">{evt.hall}</span>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`shrink-0 text-meta font-semibold px-2 py-0.5 rounded-full border ${evt.statusTone === "success"
-                      ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                      : evt.statusTone === "info"
-                        ? "bg-blue-500/15 text-blue-400 border-blue-500/30"
-                        : evt.statusTone === "neutral"
-                          ? "bg-muted text-muted-foreground border-border"
-                          : "bg-amber-500/15 text-amber-400 border-amber-500/30"
-                      }`}
-                  >
-                    {evt.statusBadgeText}
-                  </span>
-                </MaybeLink>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Hall Occupancy (4 cols) */}
-        <div className="flex flex-col rounded-2xl border border-border bg-card p-5 h-[380px] lg:col-span-4">
-          <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
-            <h2 className="text-base font-bold text-foreground shrink-0">Hall Occupancy</h2>
-            <div className="relative flex items-center gap-1.5 text-xs font-medium text-foreground bg-muted/80 px-2.5 py-1 rounded-full border border-border hover:border-purple-500/40 transition-colors shadow-sm shrink-0 whitespace-nowrap">
-              <button
-                type="button"
-                onClick={handlePrevOccupancyDate}
-                className="no-ring outline-none hover:text-foreground p-0.5 rounded-full hover:bg-accent text-muted-foreground transition-colors z-10 cursor-pointer"
-                title="Previous day"
-              >
-                <ChevronLeft className="size-3.5" />
-              </button>
-
-              <div className="relative flex items-center px-1 font-semibold text-foreground whitespace-nowrap">
-                <span className="whitespace-nowrap">{formatDateLabel(occupancyDate)}</span>
-                <input
-                  type="date"
-                  value={occupancyDate}
-                  onChange={(e) => e.target.value && handleOccupancyDateChange(e.target.value)}
-                  className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-20 outline-none no-ring"
-                  title="Choose date"
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={handleNextOccupancyDate}
-                className="no-ring outline-none hover:text-foreground p-0.5 rounded-full hover:bg-accent text-muted-foreground transition-colors z-10 cursor-pointer"
-                title="Next day"
-              >
-                <ChevronRight className="size-3.5" />
-              </button>
-            </div>
-          </div>
-
-          <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-2 w-full mt-1">
-            <table className="w-full text-left text-xs text-muted-foreground">
-              <thead className="sticky top-0 bg-card z-10">
-                <tr className="border-b border-border text-meta font-semibold uppercase tracking-wider text-muted-foreground">
-                  <th className="py-2 pr-2">Hall</th>
-                  <th className="py-2 px-1">Morning</th>
-                  <th className="py-2 px-1">Evening</th>
-                  <th className="py-2 pl-1">Full Day</th>
-                </tr>
-              </thead>
-              <tbody className={`divide-y divide-white/5 ${isOccupancyLoading ? "opacity-40 transition-opacity" : ""}`}>
-                {occupancyList.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="py-4 text-center text-muted-foreground">
-                      No active venues found
-                    </td>
+            <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-2 w-full mt-1">
+              <table className="w-full text-left text-xs text-muted-foreground">
+                <thead className="sticky top-0 bg-card z-10">
+                  <tr className="border-b border-border text-meta font-semibold uppercase tracking-wider text-muted-foreground">
+                    <th className="py-2 pr-2">Hall</th>
+                    <th className="py-2 px-1">Morning</th>
+                    <th className="py-2 px-1">Evening</th>
+                    <th className="py-2 pl-1">Full Day</th>
                   </tr>
-                ) : (
-                  occupancyList.map((h) => (
-                    <tr key={h.venueId} className="hover:bg-muted/30">
-                      <td className="py-2.5 pr-2 font-medium text-foreground truncate max-w-[100px]">
-                        <TextLink href={canOpen.bookings ? `/bookings/calendar?date=${occupancyDate}&venue=${h.venueId}` : null} className="truncate">
-                          {h.venueName}
-                        </TextLink>
-                      </td>
-                      <td className="py-2.5 px-1">
-                        <HallCellLink cell={h.morning} hue="emerald" freeHref={canOpen.bookings ? `/bookings/calendar?date=${occupancyDate}&venue=${h.venueId}` : null} canOpenBookings={canOpen.bookings} canOpenLeads={canOpen.leads} />
-                      </td>
-                      <td className="py-2.5 px-1">
-                        <HallCellLink cell={h.evening} hue="purple" freeHref={canOpen.bookings ? `/bookings/calendar?date=${occupancyDate}&venue=${h.venueId}` : null} canOpenBookings={canOpen.bookings} canOpenLeads={canOpen.leads} />
-                      </td>
-                      <td className="py-2.5 pl-1">
-                        <HallCellLink cell={h.fullDay} hue="amber" freeHref={canOpen.bookings ? `/bookings/calendar?date=${occupancyDate}&venue=${h.venueId}` : null} canOpenBookings={canOpen.bookings} canOpenLeads={canOpen.leads} />
+                </thead>
+                <tbody className={`divide-y divide-white/5 ${isOccupancyLoading ? "opacity-40 transition-opacity" : ""}`}>
+                  {occupancyList.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-4 text-center text-muted-foreground">
+                        No active venues found
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    occupancyList.map((h) => (
+                      <tr key={h.venueId} className="hover:bg-muted/30">
+                        <td className="max-w-[150px] py-2.5 pr-2 font-medium leading-snug text-foreground">
+                          <TextLink href={canOpen.bookings ? `/bookings/calendar?date=${occupancyDate}&venue=${h.venueId}` : null} className="break-words">
+                            {h.venueName}
+                          </TextLink>
+                        </td>
+                        <td className="py-2.5 px-1">
+                          <HallCellLink cell={h.morning} hue="emerald" freeHref={canOpen.bookings ? `/bookings/calendar?date=${occupancyDate}&venue=${h.venueId}` : null} canOpenBookings={canOpen.bookings} canOpenLeads={canOpen.leads} />
+                        </td>
+                        <td className="py-2.5 px-1">
+                          <HallCellLink cell={h.evening} hue="purple" freeHref={canOpen.bookings ? `/bookings/calendar?date=${occupancyDate}&venue=${h.venueId}` : null} canOpenBookings={canOpen.bookings} canOpenLeads={canOpen.leads} />
+                        </td>
+                        <td className="py-2.5 pl-1">
+                          <HallCellLink cell={h.fullDay} hue="amber" freeHref={canOpen.bookings ? `/bookings/calendar?date=${occupancyDate}&venue=${h.venueId}` : null} canOpenBookings={canOpen.bookings} canOpenLeads={canOpen.leads} />
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
 
+          {side}
+        </div>
       </section>
 
+      {targets}
+
       {/* ============================================================ */}
-      {/* 5. BOTTOM BAND: Team Performance (Velos) | Overdue Invoices | Pending Payment Proofs */}
+      {/* 5. The slower numbers: closed until asked for, so the page    */}
+      {/*    ends at Collections on a normal day (remembered per person).*/}
       {/* ============================================================ */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Card 1: Team Performance Velos (5 cols) */}
-        <div className="flex flex-col rounded-2xl border border-border bg-card p-5 h-[200px] lg:col-span-5">
-          <div className="flex items-center justify-between gap-2 mb-4 shrink-0">
-            <h2 className="text-base font-bold text-foreground">Team Performance (Velos)</h2>
-            {canOpen.performance && (
-              <Link
-                href="/performance/velos"
-                className="text-detail font-semibold text-purple-400 hover:text-purple-300 transition-colors shrink-0"
-              >
-                View leaderboard
-              </Link>
-            )}
-          </div>
+      <section id="more-numbers" aria-label="More numbers" className="flex scroll-mt-24 flex-col gap-5">
+        <button
+          type="button"
+          onClick={() => setMoreOpen(!moreOpen)}
+          aria-expanded={moreOpen}
+          className="flex min-h-14 w-full items-center justify-between gap-4 rounded-2xl border border-border bg-card px-4 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary/60 sm:px-5"
+        >
+          <span className="min-w-0">
+            <span className="block text-copy font-bold text-foreground">{moreOpen ? "Hide the other numbers" : "More numbers"}</span>
+            <span className="block text-body text-muted-foreground">
+              Sold and collected by month · Lead pipeline · Sold by event type · Payment proofs
+              {data.pendingPaymentProofs.length > 0 && <b className="font-semibold text-foreground"> ({data.pendingPaymentProofs.length} waiting)</b>}
+            </span>
+          </span>
+          <ChevronDown className={`size-5 shrink-0 text-muted-foreground transition-transform ${moreOpen ? "rotate-180" : ""}`} aria-hidden />
+        </button>
 
-          <div className="flex-1 min-h-0 flex items-center w-full overflow-hidden">
-            {data.velosLeaderboard.length === 0 ? (
-              <p className="text-xs text-muted-foreground mx-auto">No leaderboard activity yet</p>
-            ) : (
-              (() => {
-                const winner = data.velosLeaderboard[0];
-                const others = data.velosLeaderboard.slice(1, 5);
-                return (
-                  <div className="flex items-center gap-4 w-full">
-                    {/* Left Side: #1 Featured Leader */}
-                    {winner && (
-                      <MaybeLink href={canOpen.performance ? "/performance/velos" : null} className="flex items-center gap-3 shrink-0 rounded-lg hover:bg-muted/40">
-                        {/* Avatar with gold ring */}
-                        <div className="relative shrink-0">
-                          <div className="size-14 rounded-full bg-gradient-to-tr from-amber-500 via-yellow-400 to-amber-200 p-[2.5px] shadow-lg shadow-amber-500/40">
-                            {winner.image ? (
-                              <img src={winner.image} alt={winner.name} className="size-full rounded-full object-cover" />
-                            ) : (
-                              <div className="size-full rounded-full bg-background flex items-center justify-center text-sm font-black text-amber-300 uppercase">
-                                {winner.name.substring(0, 2)}
+        {moreOpen && (
+          <>
+          <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            {/* Card 1: Revenue Trend (5 cols) */}
+            <div className="flex flex-col justify-between rounded-2xl border border-border bg-card p-5 lg:col-span-5">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h2 className="text-sm sm:text-base font-bold text-foreground tracking-tight">Sold &amp; collected</h2>
+
+                <div className="relative shrink-0">
+                  <select
+                    value={timeRange}
+                    onChange={(e) => setTimeRange(e.target.value)}
+                    className="no-ring appearance-none rounded-xl border border-border bg-background/80 pl-2 pr-6 py-1 text-meta font-medium text-foreground outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 ring-0 cursor-pointer shadow-sm hover:bg-muted/90 transition-colors whitespace-nowrap"
+                  >
+                    <option value="Last 12 Months" className="bg-background text-foreground">Last 12 Months</option>
+                    <option value="This Year" className="bg-background text-foreground">This Year</option>
+                    <option value="Last 6 Months" className="bg-background text-foreground">Last 6 Months</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
+                </div>
+              </div>
+
+              <div className="h-72 sm:h-[305px] w-full my-auto">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="bookedGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
+                      </linearGradient>
+                      <linearGradient id="collectedGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#a855f7" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#a855f7" stopOpacity={0.0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid stroke="#ffffff" strokeOpacity={0.06} vertical={true} horizontal={true} />
+                    <XAxis dataKey="month" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} dy={4} />
+                    <YAxis
+                      stroke="#64748b"
+                      fontSize={11}
+                      tickLine={false}
+                      axisLine={false}
+                      tickFormatter={(val) => (val === 0 ? "0" : `₹${Math.round(val / 100000)}L`)}
+                    />
+                    <Tooltip
+                      cursor={{ stroke: "#10b981", strokeWidth: 1.5, strokeDasharray: "3 3" }}
+                      content={({ active, payload }) => {
+                        if (active && payload && payload.length) {
+                          const item = payload[0].payload as { month: string; monthKey: string; sold: number; collected: number };
+                          const y = item.monthKey ? item.monthKey.split("-")[0] : new Date().getFullYear().toString();
+                          const formattedMonthYear = `${item.month} ${y}`;
+                          return (
+                            <div className="rounded-xl border border-border bg-card/95 p-3.5 text-xs text-foreground shadow-2xl backdrop-blur-md min-w-[170px]">
+                              <p className="font-semibold text-muted-foreground mb-2 border-b border-border pb-1.5">{formattedMonthYear}</p>
+                              <div className="flex items-center justify-between gap-5 py-1">
+                                <span className="flex items-center gap-2 text-muted-foreground font-medium">
+                                  <span className="size-2.5 rounded-full bg-[#10b981] shadow-sm shadow-emerald-500/50" />
+                                  Sold
+                                </span>
+                                <span className="font-bold text-foreground font-mono">
+                                  {formattedKpiCurrency(item.sold)}
+                                </span>
                               </div>
-                            )}
-                          </div>
-                        </div>
-                        {/* Info */}
-                        <div className="flex flex-col gap-0.5">
-                          <span className="text-meta font-extrabold text-amber-400 tracking-wider leading-none">#1</span>
-                          <span className="text-sm font-bold text-foreground leading-tight whitespace-nowrap">{winner.name}</span>
-                          <span className="text-sm font-extrabold text-emerald-400 flex items-center gap-1 font-mono whitespace-nowrap">
-                            {winner.points.toLocaleString("en-IN")} pts
-                            <TrendingUp className="size-3.5 text-emerald-400 shrink-0" />
-                          </span>
-                        </div>
-                      </MaybeLink>
-                    )}
-
-                    {/* Divider */}
-                    <div className="h-14 w-px bg-border shrink-0" />
-
-                    {/* Right Side: Ranks #2 to #5 — equal flex columns */}
-                    <div className="flex flex-1 items-center justify-around gap-2 min-w-0">
-                      {others.map((user) => {
-                        const badgeColors =
-                          user.rank === 2
-                            ? "bg-blue-600 text-white"
-                            : user.rank === 3
-                              ? "bg-amber-700 text-amber-100"
-                              : "bg-slate-700 text-white";
-
-                        return (
-                          <MaybeLink key={user.userId} href={canOpen.performance ? "/performance/velos" : null} className="flex flex-col items-center text-center gap-1 flex-1 min-w-0 rounded-lg hover:bg-muted/40">
-                            {/* Avatar */}
-                            <div className="relative shrink-0">
-                              <div className="size-11 rounded-full bg-muted border border-border flex items-center justify-center overflow-hidden shadow-md">
-                                {user.image ? (
-                                  <img src={user.image} alt={user.name} className="size-full object-cover" />
-                                ) : (
-                                  <span className="text-xs font-bold text-foreground uppercase">
-                                    {user.name.substring(0, 2)}
-                                  </span>
-                                )}
+                              <div className="flex items-center justify-between gap-5 py-1">
+                                <span className="flex items-center gap-2 text-muted-foreground font-medium">
+                                  <span className="size-2.5 rounded-full bg-[#a855f7] shadow-sm shadow-purple-500/50" />
+                                  Collected
+                                </span>
+                                <span className="font-bold text-foreground font-mono">
+                                  {formattedKpiCurrency(item.collected)}
+                                </span>
                               </div>
-                              {/* Rank badge — bottom-left of avatar */}
-                              <span className={`absolute -bottom-1 -left-0.5 flex items-center justify-center text-meta leading-none font-extrabold min-w-5 h-4 px-1 rounded-full shadow ${badgeColors}`}>
-                                #{user.rank}
-                              </span>
                             </div>
-                            {/* Name */}
-                            <span className="text-meta font-semibold text-foreground whitespace-nowrap">
-                              {user.name.split(" ")[0]}
-                            </span>
-                            {/* Points */}
-                            <span className="text-meta tracking-normal font-bold text-muted-foreground font-mono whitespace-nowrap">
-                              {user.points.toLocaleString("en-IN")} pts
-                            </span>
-                          </MaybeLink>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })()
-            )}
-          </div>
-        </div>
+                          );
+                        }
+                        return null;
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="sold"
+                      name="Sold"
+                      stroke="#10b981"
+                      strokeWidth={2.5}
+                      fillOpacity={1}
+                      fill="url(#bookedGrad)"
+                      dot={{ r: 3.5, fill: "#10b981", stroke: "#090d16", strokeWidth: 1.5 }}
+                      activeDot={{
+                        r: 7,
+                        fill: "#10b981",
+                        stroke: "#ffffff",
+                        strokeWidth: 2,
+                        cursor: canOpen.leads ? "pointer" : undefined,
+                        // recharts passes the hovered point as the second argument
+                        onClick: (_: unknown, point: unknown) => openSoldMonth((point as { payload?: { monthKey?: string } } | undefined)?.payload?.monthKey),
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="collected"
+                      name="Cash Collected"
+                      stroke="#a855f7"
+                      strokeWidth={2.5}
+                      fillOpacity={1}
+                      fill="url(#collectedGrad)"
+                      dot={{ r: 3.5, fill: "#a855f7", stroke: "#090d16", strokeWidth: 1.5 }}
+                      activeDot={{
+                        r: 7,
+                        fill: "#a855f7",
+                        stroke: "#ffffff",
+                        strokeWidth: 2,
+                        cursor: canOpen.payments ? "pointer" : undefined,
+                        // recharts passes the hovered point as the second argument
+                        onClick: (_: unknown, point: unknown) => openCashMonth((point as { payload?: { monthKey?: string } } | undefined)?.payload?.monthKey),
+                      }}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
 
-        {/* Card 2: Receivables & Overdue Invoices (4 cols) */}
-        {collections && (
-        <div className="flex flex-col rounded-2xl border border-border bg-card p-5 h-[200px] lg:col-span-4">
-          <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
-            <h2 className="text-base font-bold text-foreground">Overdue payments</h2>
-            {canOpen.collections && (
-              <Link
-                href="/collections#overdue"
-                className="text-detail font-semibold text-purple-400 hover:text-purple-300 transition-colors"
-              >
-                View all ({overdueRows.length})
-              </Link>
-            )}
-          </div>
+              {/* Bottom Legend */}
+              <div className="mt-1 flex flex-col items-center gap-1 pt-1 border-t border-border/50">
+                <div className="flex items-center justify-center gap-5 text-meta font-medium">
+                  <TextLink href={canOpen.leads && chartData.length ? leadsHref({ soldFrom: monthDays(chartData[0]!.monthKey, today).from, soldTo: today }) : null} className="flex items-center gap-1.5 text-muted-foreground">
+                    <span className="size-2 rounded-full bg-[#10b981] shadow-sm shadow-emerald-500/50 shrink-0" />
+                    Sold (first advance, without GST)
+                  </TextLink>
+                  <TextLink href={canOpen.payments && chartData.length ? `/payments?from=${monthDays(chartData[0]!.monthKey, today).from}&to=${today}` : null} className="flex items-center gap-1.5 text-muted-foreground">
+                    <span className="size-2 rounded-full bg-[#a855f7] shadow-sm shadow-purple-500/50 shrink-0" />
+                    Cash collected
+                  </TextLink>
+                </div>
+                {(canOpen.leads || canOpen.payments) && <p className="text-meta text-muted-foreground">Click a point to open that month&apos;s list.</p>}
+              </div>
+            </div>
 
-          <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-3 flex flex-col gap-2 mt-1">
-            {overdueRows.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-4 text-center">Nothing is overdue 👍</p>
-            ) : (
-              overdueRows.slice(0, 5).map((r) => (
-                <Link
-                  key={`${r.invoiceId}:${r.dueKey}`}
-                  href={`/invoices/${r.invoiceId}`}
-                  className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-border/50 last:border-0 shrink-0 w-full rounded-md hover:bg-muted/40"
-                >
-                  <div className="flex-1 min-w-0 flex items-center gap-2">
-                    <span className="font-bold text-foreground shrink-0">{formatCurrency(r.unpaid)}</span>
-                    <span className="text-muted-foreground truncate min-w-0 flex-1">{r.customer ?? r.invoiceNumber}</span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-meta text-muted-foreground whitespace-nowrap">{r.invoiceNumber}</span>
-                    <span className="px-2 py-0.5 rounded-full text-meta font-semibold bg-rose-500/20 text-rose-400 border border-rose-500/30 whitespace-nowrap">
-                      {r.daysOverdue} {r.daysOverdue === 1 ? "day" : "days"} late
-                    </span>
-                  </div>
-                </Link>
-              ))
-            )}
-          </div>
-        </div>
-        )}
+            {/* Card 2: Lead Pipeline (4 cols) */}
+            <div className="flex flex-col justify-between rounded-2xl border border-border bg-card p-5 lg:col-span-4">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <h2 className="text-base font-bold text-foreground">Lead Pipeline</h2>
+                <div className="relative">
+                  <select
+                    value={pipelinePeriod}
+                    onChange={(e) => setPipelinePeriod(e.target.value as any)}
+                    className="no-ring appearance-none rounded-xl border border-border bg-background/80 pl-3 pr-7 py-1 text-xs font-medium text-foreground outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 ring-0 cursor-pointer shadow-sm hover:bg-muted/90 transition-colors"
+                  >
+                    <option value="This Month" className="bg-background text-foreground">This Month</option>
+                    <option value="This Quarter" className="bg-background text-foreground">This Quarter</option>
+                    <option value="This Year" className="bg-background text-foreground">This Year</option>
+                    <option value="All Time" className="bg-background text-foreground">All Time</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                </div>
+              </div>
 
-        <div className="flex flex-col rounded-2xl border border-border bg-card p-5 h-[200px] lg:col-span-3">
-          <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
-            <h2 className="text-base font-bold text-foreground">Pending Payment Proofs</h2>
-            <Link
-              href="/payments"
-              className="text-detail font-semibold text-purple-400 hover:text-purple-300 transition-colors"
-            >
-              View all ({data.pendingPaymentProofs.length})
-            </Link>
-          </div>
+              <div className="flex items-center justify-between gap-3 my-auto py-2">
+                {/* Left Side: Tapered 3D Funnel Graphic */}
+                <div className="relative w-32 sm:w-36 shrink-0 flex items-center justify-center">
+                  <svg viewBox="0 0 140 186" className="w-full h-auto max-h-[240px] overflow-visible">
+                    <defs>
+                      <filter id="funnelShadow" x="-20%" y="-10%" width="140%" height="140%">
+                        <feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#000000" floodOpacity="0.45" />
+                      </filter>
+                    </defs>
+                    {FUNNEL_TRAPEZOIDS.map((trap, idx) => {
+                      const stg = activeLeadPipeline.stages[idx];
+                      const color = stg?.color || trap.defaultColor;
+                      return (
+                        <path
+                          key={trap.stage}
+                          d={trap.path}
+                          fill={color}
+                          filter="url(#funnelShadow)"
+                          className={`transition-all duration-300 hover:opacity-90 ${canOpen.leads ? "cursor-pointer" : ""}`}
+                          onClick={canOpen.leads ? () => router.push(stageHref(trap.stage, activeLeadPipeline.from)) : undefined}
+                        >
+                          <title>{`${stg?.label || trap.stage}: ${stg?.count || 0}${trap.stage === "WON" ? "" : ` (${stg?.percentage || 0}%)`}`}</title>
+                        </path>
+                      );
+                    })}
+                  </svg>
+                </div>
 
-          <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-3 flex flex-col gap-2 mt-1">
-            {data.pendingPaymentProofs.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-4 text-center">All payment proofs verified 👍</p>
-            ) : (
-              data.pendingPaymentProofs.map((proof) => (
-                <div key={proof.id} className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-border/50 last:border-0 shrink-0 w-full">
-                  <div className="flex-1 min-w-0 flex flex-col">
-                    <span className="font-bold text-foreground truncate min-w-0">{proof.clientName}</span>
-                    <span className="text-meta text-muted-foreground truncate min-w-0">{proof.uploadedAgo}</span>
-                  </div>
-
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="font-bold text-emerald-400 whitespace-nowrap">{formatCurrency(proof.amount)}</span>
-                    <Link
-                      href="/payments"
-                      className="rounded-xl bg-rose-600/80 hover:bg-rose-600 px-3 py-1 text-xs font-semibold text-white shadow transition-all whitespace-nowrap"
+                {/* Right Side: Stage Rows */}
+                <div className="flex flex-col justify-between h-[230px] w-full min-w-0 pl-2">
+                  {activeLeadPipeline.stages.map((stg) => (
+                    <TextLink
+                      key={stg.stage}
+                      href={canOpen.leads ? stageHref(stg.stage, activeLeadPipeline.from) : null}
+                      className="flex items-center justify-between gap-2 text-xs py-1 rounded-md -mx-1 px-1"
                     >
-                      Verify
-                    </Link>
+                      <span className="flex-1 min-w-0 font-medium text-muted-foreground text-xs sm:text-sm truncate">
+                        {stg.label}
+                      </span>
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <span className="font-bold text-foreground text-xs sm:text-sm text-right font-mono min-w-[28px]">
+                          {stg.count}
+                        </span>
+                        <span className="font-medium text-muted-foreground text-xs text-right font-mono min-w-[36px]">
+                          {/* Won is not a share of these new leads: many came in earlier. */}
+                          {stg.stage === "WON" ? "" : `${stg.percentage}%`}
+                        </span>
+                      </div>
+                    </TextLink>
+                  ))}
+                </div>
+              </div>
+              <p className="mt-2 text-meta text-muted-foreground">
+                New leads is every lead that came in this period; each row below counts those that got at least that far.{" "}
+                <TextLink href={canOpen.leads ? leadsHref({ createdFrom: activeLeadPipeline.from, createdTo: activeLeadPipeline.from ? today : null, status: "LOST" }) : null} className="font-medium text-foreground">
+                  {activeLeadPipeline.lost} lost
+                </TextLink>
+                {" · "}
+                <TextLink href={canOpen.leads ? leadsHref({ createdFrom: activeLeadPipeline.from, createdTo: activeLeadPipeline.from ? today : null, status: "NOT_CONNECTED,CONTACT_NOT_CONNECTED" }) : null} className="font-medium text-foreground">
+                  {activeLeadPipeline.notReached} not reached
+                </TextLink>
+                . Won counts leads won in this period, whenever they came in.
+              </p>
+            </div>
+
+            {/* Card 3: Bookings by Event Type (3 cols) */}
+            <div className="flex flex-col justify-between rounded-2xl border border-border bg-card p-5 lg:col-span-3">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h2 className="text-base font-bold text-foreground">Sold by Event Type</h2>
+                <div className="relative">
+                  <select
+                    value={eventTypePeriod}
+                    onChange={(e) => setEventTypePeriod(e.target.value as any)}
+                    className="no-ring appearance-none rounded-xl border border-border bg-background/80 pl-3 pr-7 py-1 text-xs font-medium text-muted-foreground outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 ring-0 cursor-pointer"
+                  >
+                    <option value="This Month" className="bg-background text-foreground">This Month</option>
+                    <option value="This Quarter" className="bg-background text-foreground">This Quarter</option>
+                    <option value="This Year" className="bg-background text-foreground">This Year</option>
+                    <option value="All Time" className="bg-background text-foreground">All Time</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 size-3 text-muted-foreground" />
+                </div>
+              </div>
+
+              <div className="flex flex-col items-center justify-center my-auto w-full">
+                {/* Donut Chart on Top */}
+                <div className="relative size-40 shrink-0 my-1">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={activeBookingsByType.types}
+                        dataKey="count"
+                        nameKey="type"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={46}
+                        outerRadius={66}
+                        paddingAngle={3}
+                      >
+                        {activeBookingsByType.types.map((entry, index) => (
+                          <Cell
+                            key={`cell-${index}`}
+                            fill={entry.fill}
+                            stroke="transparent"
+                            cursor={canOpen.leads ? "pointer" : undefined}
+                            onClick={canOpen.leads ? () => router.push(typeHref(entry.key)) : undefined}
+                          />
+                        ))}
+                      </Pie>
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
+                    <span className="text-xl font-bold text-foreground font-mono">{activeBookingsByType.total}</span>
+                    <span className="text-meta text-muted-foreground font-medium">Sold bookings</span>
                   </div>
                 </div>
-              ))
-            )}
-          </div>
-        </div>
+
+                {/* Legend List Below Chart */}
+                <div className="flex flex-col gap-1 w-full mt-2 max-h-48 overflow-y-auto pr-1">
+                  {activeBookingsByType.types.map((t) => (
+                    <TextLink key={t.key} href={canOpen.leads ? typeHref(t.key) : null} className="flex items-center justify-between text-xs py-1 border-b border-border/50 last:border-0">
+                      <span className="flex items-center gap-2 text-muted-foreground font-medium text-xs truncate min-w-0">
+                        <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: t.fill }} />
+                        {t.type}
+                      </span>
+                      <span className="font-semibold text-foreground text-xs whitespace-nowrap shrink-0 font-mono ml-2">
+                        {t.count} <span className="text-meta text-muted-foreground font-normal">({t.percentage}%)</span>
+                      </span>
+                    </TextLink>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+
+            <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <div className="flex flex-col rounded-2xl border border-border bg-card p-5 max-h-[380px] lg:col-span-12">
+              <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
+                <h2 className="text-base font-bold text-foreground">Pending Payment Proofs</h2>
+                <Link
+                  href="/payments"
+                  className="text-detail font-semibold text-purple-400 hover:text-purple-300 transition-colors"
+                >
+                  View all ({data.pendingPaymentProofs.length})
+                </Link>
+              </div>
+
+              <div className="custom-scrollbar flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-3 flex flex-col gap-2 mt-1">
+                {data.pendingPaymentProofs.length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-4 text-center">All payment proofs verified 👍</p>
+                ) : (
+                  data.pendingPaymentProofs.map((proof) => (
+                    <div key={proof.id} className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-border/50 last:border-0 shrink-0 w-full">
+                      <div className="flex-1 min-w-0 flex flex-col">
+                        <span className="font-bold text-foreground truncate min-w-0">{proof.clientName}</span>
+                        <span className="text-meta text-muted-foreground truncate min-w-0">{proof.uploadedAgo}</span>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="font-bold text-emerald-400 whitespace-nowrap">{formatCurrency(proof.amount)}</span>
+                        <Link
+                          href="/payments"
+                          className="rounded-xl bg-rose-600/80 hover:bg-rose-600 px-3 py-1 text-xs font-semibold text-white shadow transition-all whitespace-nowrap"
+                        >
+                          Verify
+                        </Link>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+            </section>
+          </>
+        )}
       </section>
     </div>
   );

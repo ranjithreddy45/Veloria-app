@@ -1,8 +1,9 @@
 import "server-only";
 import { advanceReachedAt } from "@/lib/crm/advances";
 import { CLOSE_LIST_SIZE, closeToday, type CloseItem } from "@/lib/crm/close-today";
-import { pipelineOf, type Pipeline } from "@/lib/crm/game-plan";
-import { istDayOfMonth } from "@/lib/crm/ist-month";
+import { wonWithoutPayment } from "@/lib/crm/daily-sales-report.server";
+import { pipelineOf, type OpenLead, type Pipeline } from "@/lib/crm/game-plan";
+import { istDayOfMonth, istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { lastContacts } from "@/lib/crm/lead-queue.server";
 import { sumMonth } from "@/lib/crm/lead-team";
 import { rankRace, type Racer } from "@/lib/crm/sales-race";
@@ -154,12 +155,52 @@ async function loadClose(
 }
 
 /**
- * What these people have in hand to reach the target: quotations waiting for
- * an advance, quiet ones, warm leads with no quotation, follow-ups past due
- * (lib/crm/game-plan). `all` is everyone together; `byOwner` each on their own.
+ * These people's leads marked Won this month with no payment recorded (the
+ * 7 PM report's rule, so the count is the report's "won, unpaid"), each with
+ * its quotation without GST. They are not open leads, so the open-lead read
+ * above never sees them; the game plan puts collecting them first.
+ */
+async function wonUnpaidFacts(ownerIds: string[], now: Date): Promise<OpenLead[]> {
+  const { year, month } = istMonthOf(now);
+  const { start, end } = istMonthWindow(year, month);
+  const owners = new Set(ownerIds);
+  const ids = (await wonWithoutPayment(start, end)).filter((l) => l.assignedToId !== null && owners.has(l.assignedToId)).map((l) => l.id);
+  if (ids.length === 0) return [];
+  const [leads, quotes] = await Promise.all([
+    prisma.lead.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, eventDate: true, assignedToId: true, lastTouchedAt: true, contact: { select: { firstName: true, lastName: true } } } }),
+    prisma.salesQuotation.findMany({
+      where: { leadId: { in: ids }, status: { in: ["APPROVED", "SENT", "CONVERTED"] }, supersededById: null },
+      orderBy: { createdAt: "asc" },
+      select: { leadId: true, grandTotal: true, taxAmount: true },
+    }),
+  ]);
+  const quoteOf = new Map(quotes.map((q) => [q.leadId, q]));
+  return leads.map((l) => {
+    const q = quoteOf.get(l.id);
+    return {
+      id: l.id,
+      name: `${l.contact.firstName} ${l.contact.lastName ?? ""}`.trim() || l.title,
+      ownerId: l.assignedToId,
+      status: "WON",
+      eventDate: l.eventDate,
+      followUpDate: null,
+      lastTouchedAt: l.lastTouchedAt,
+      lastContactAt: l.lastTouchedAt,
+      quoteValue: q ? Math.max(0, Number(q.grandTotal) - Number(q.taxAmount)) : null,
+    };
+  });
+}
+
+/**
+ * What these people have in hand to reach the target: leads marked Won with
+ * no payment, quotations waiting for an advance, quiet ones, warm leads with
+ * no quotation, follow-ups past due (lib/crm/game-plan). `all` is everyone
+ * together; `byOwner` each on their own.
  */
 export async function loadPipelines(ownerIds: string[], now: Date = new Date(), /** The people `all` adds up. Default: everyone asked for. */ allOf?: readonly string[]): Promise<{ all: Pipeline; byOwner: Map<string, Pipeline> }> {
-  const leads = ownerIds.length === 0 ? [] : ((await openLeadFacts({ in: ownerIds })) ?? []).map((l) => ({ ...l, ownerId: l.assignedToId }));
+  if (ownerIds.length === 0) return { all: pipelineOf([], now), byOwner: new Map() };
+  const [open, won] = await Promise.all([openLeadFacts({ in: ownerIds }), wonUnpaidFacts(ownerIds, now)]);
+  const leads: OpenLead[] = [...(open ?? []).map((l) => ({ ...l, ownerId: l.assignedToId })), ...won];
   const byOwner = new Map(ownerIds.map((id) => [id, pipelineOf(leads.filter((l) => l.ownerId === id), now)]));
   const team = allOf ? new Set(allOf) : null;
   return { all: pipelineOf(team ? leads.filter((l) => l.ownerId !== null && team.has(l.ownerId)) : leads, now), byOwner };

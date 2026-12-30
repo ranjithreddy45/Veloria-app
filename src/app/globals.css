@@ -434,12 +434,10 @@
 
 /* Thicker, more opaque material for the sidebar chrome. */
 @utility bg-material-sidebar {
-  background-color: oklch(0.978 0.0015 286 / 80%);
+  /* The sidebar token at 80%: the same colour as before, and it follows the theme. */
+  background-color: color-mix(in oklab, var(--sidebar) 80%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
-}
-.dark .bg-material-sidebar {
-  background-color: oklch(0.185 0.003 286 / 80%);
 }
 
 /* Large-title — the premium display moment: Fraunces with optical sizing.
@@ -512,12 +510,10 @@
 
 /* Glass topbar — blur over scrolling content, hairline border */
 @utility topbar-glass {
-  background-color: oklch(0.968 0.0015 286 / 72%);
+  /* The page ground at 72%: the same colour as before, and it follows the theme. */
+  background-color: color-mix(in oklab, var(--background) 72%, transparent);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   backdrop-filter: blur(20px) saturate(180%);
-}
-.dark .topbar-glass {
-  background-color: oklch(0.16 0.003 286 / 72%);
 }
 
 /* Focus ring with brand color glow */
@@ -1189,4 +1185,112 @@ select.no-ring:focus-visible {
     animation-duration: 1s !important;
     animation-iteration-count: infinite !important;
   }
+}
+
+/* ============================================================
+   Plum workspace (owner's design, 30 Dec 2026).
+   The team app only: every rule hangs off `.workspace-ground`, the class on
+   the dashboard layout, so the customer app, the public pages and sign-in
+   keep their own colours and typeface. The tokens are set on <body> (not on
+   the layout's element) because menus, dialogs and toasts mount on <body>.
+   To undo the whole look, delete this block and the <style> line in
+   src/app/(dashboard)/layout.tsx.
+
+   Light: warm paper ground washed with rose, lilac and gold; frosted white
+   cards; plum ink for actions.
+   Dark: plum-black ground with plum and violet glows; raised plum-grey cards;
+   orchid for actions.
+   The owner asked for it "a bit colourful" (30 Dec), so the ground keeps its
+   colour washes and the cards stay glass: never flatten these to one colour.
+   The coloured module chips, charts and status colours are not touched.
+   ============================================================ */
+body:has(.workspace-ground) {
+  --brand-sans: var(--workspace-sans), -apple-system, "SF Pro Text", system-ui, ui-sans-serif, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--brand-sans);
+  letter-spacing: -0.005em;
+
+  --background: #faf8f7;
+  --foreground: #28232a;
+  --card: #ffffff;
+  --card-foreground: #28232a;
+  --popover: #ffffff;
+  --popover-foreground: #28232a;
+  --primary: #821d4c;            /* white on it: 9.4:1 */
+  --primary-foreground: #ffffff;
+  --secondary: #f4eff1;
+  --secondary-foreground: #28232a;
+  --muted: #f4eff1;
+  --muted-foreground: #6f6872;   /* 5.4:1 on white, 5.1:1 on the ground */
+  --accent: #f8eaf1;
+  --accent-foreground: #28232a;
+  --border: #ebe6e7;
+  --input: #ded6da;
+  --ring: #821d4c;
+  --chart-1: #821d4c;
+  --sidebar: #fffafb;
+  --sidebar-foreground: #4b434d;
+  --sidebar-primary: #821d4c;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f8eaf1;
+  --sidebar-accent-foreground: #28232a;
+  --sidebar-border: #ebe6e7;
+  --sidebar-ring: #821d4c;
+  --glass-fill: oklch(1 0 0 / 80%);
+  --glass-edge: oklch(1 0 0 / 75%);
+  --glass-drop: 0 1px 1px oklch(0.3 0.06 352 / 5%), 0 18px 44px -24px oklch(0.38 0.13 352 / 34%);
+}
+.dark body:has(.workspace-ground) {
+  --background: #161218;
+  --foreground: #f9f2f5;
+  --card: #211b23;
+  --card-foreground: #f9f2f5;
+  --popover: #2b232c;
+  --popover-foreground: #f9f2f5;
+  --primary: #f299bd;            /* dark ink on it: 8.6:1 */
+  --primary-foreground: #2c0b1d;
+  --secondary: #2b232c;
+  --secondary-foreground: #f9f2f5;
+  --muted: #2b232c;
+  --muted-foreground: #c1afbc;
+  --accent: #48263a;
+  --accent-foreground: #f9f2f5;
+  --border: #40333e;
+  --input: #4c3d49;
+  --ring: #f299bd;
+  --chart-1: #f299bd;
+  --sidebar: #211b23;
+  --sidebar-foreground: #dccfd7;
+  --sidebar-primary: #f299bd;
+  --sidebar-primary-foreground: #2c0b1d;
+  --sidebar-accent: #48263a;
+  --sidebar-accent-foreground: #f9f2f5;
+  --sidebar-border: #40333e;
+  --sidebar-ring: #f299bd;
+  --glass-fill: oklch(0.25 0.022 335 / 74%);
+  --glass-edge: oklch(1 0 0 / 10%);
+  --glass-drop: 0 1px 1px oklch(0 0 0 / 30%), 0 22px 50px -26px oklch(0 0 0 / 80%);
+}
+/* `font-sans` is compiled with the old stack written out, so it is pointed at the
+ * team app's face here. Outside the team app nothing changes. */
+body:has(.workspace-ground) .font-sans {
+  font-family: var(--brand-sans);
+}
+/* The ground: the design's warm paper, with the colour kept. Rose from the top
+ * left, lilac from the top right, gold from below, so the glass cards have
+ * something to sit on. */
+.workspace-ground {
+  background:
+    radial-gradient(1100px 720px at 4% -8%, oklch(0.9 0.07 352), transparent 62%),
+    radial-gradient(900px 700px at 100% -4%, oklch(0.91 0.055 300), transparent 58%),
+    radial-gradient(900px 620px at 62% 112%, oklch(0.93 0.07 82), transparent 62%),
+    #faf6f4;
+  background-attachment: fixed;
+}
+.dark .workspace-ground {
+  background:
+    radial-gradient(1100px 720px at 4% -8%, oklch(0.3 0.09 352), transparent 62%),
+    radial-gradient(900px 700px at 100% -4%, oklch(0.26 0.07 300), transparent 58%),
+    radial-gradient(900px 620px at 62% 112%, oklch(0.24 0.045 70), transparent 62%),
+    #161218;
+  background-attachment: fixed;
 }

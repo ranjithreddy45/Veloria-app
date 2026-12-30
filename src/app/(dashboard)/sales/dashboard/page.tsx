@@ -103,7 +103,7 @@ export default async function SalesDashboardPage() {
           plan={plan}
           team={pipes.team}
           canOpenLeads={canOpenLeads}
-          listHref={(list) => planListHref(list, pipes.team ? pipes.owners : "mine")}
+          listHref={(list) => planListHref(list, pipes.team ? pipes.owners : "mine", { from, to: todayKey })}
           ownerName={(id) => (id ? (nameOf.get(id) ?? null) : null)}
         />
       )}
