@@ -91,6 +91,11 @@ type ActionSpecFields = {
   primary?: boolean;
   /** Use this module's chip instead of the one resolved from `href`. */
   module?: ModuleKey;
+  /**
+   * Hide the pill on a phone (below 640px). The page must then offer the same
+   * action in its More menu there, or it is lost on a phone.
+   */
+  foldOnPhone?: boolean;
 };
 
 /** A landing-page action: a verb label. */
@@ -131,6 +136,8 @@ const LIST =
 // `flex` so a fragment of several buttons in one slot still lines up in a
 // row; `empty:hidden` so a slot whose component rendered nothing leaves no gap.
 const ITEM = "flex shrink-0 items-center gap-2 empty:hidden";
+// A pill that the page also offers in its More menu on a phone.
+const ITEM_FOLDED = "flex shrink-0 items-center gap-2 empty:hidden max-sm:hidden";
 
 // A pill whose destination belongs to no module (rare: the hub, an external
 // link) gets a neutral chip.
@@ -428,7 +435,7 @@ export function QuickActions(props: QuickActionsProps) {
         </li>
       ))}
       {actions.map((action, i) => (
-        <li key={`${action.href}|${action.label}`} className={ITEM}>
+        <li key={`${action.href}|${action.label}`} className={action.foldOnPhone ? ITEM_FOLDED : ITEM}>
           <PillLink action={action} hintId={hintIds[i]} hub={hub} />
         </li>
       ))}

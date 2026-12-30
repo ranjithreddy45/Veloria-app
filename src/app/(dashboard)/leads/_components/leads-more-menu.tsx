@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2 as Loader2Icon, PhoneOff as PhoneOffIcon, RefreshCw as RefreshCwIcon, Trash2 as Trash2Icon } from "lucide-react";
+import { Loader2 as Loader2Icon, PhoneOff as PhoneOffIcon, RefreshCw as RefreshCwIcon, Trash2 as Trash2Icon, Upload as UploadIcon } from "lucide-react";
 
 import { deleteTestLeads, runLeadEngagementRepair } from "@/actions/lead.actions";
 import { PageMoreMenuTrigger } from "@/components/ui/quick-actions";
@@ -53,9 +53,11 @@ interface LeadsMoreMenuProps {
   canDeleteLeads: boolean;
   /** How many "[TEST]" leads exist. The cleanup item shows only while there are some. */
   testLeadCount: number;
+  /** The header shows an Import pill: on a phone the pill is hidden and Import is offered here. */
+  canImport: boolean;
 }
 
-export function LeadsMoreMenu({ canViewAll, canDeleteLeads, testLeadCount }: LeadsMoreMenuProps) {
+export function LeadsMoreMenu({ canViewAll, canDeleteLeads, testLeadCount, canImport }: LeadsMoreMenuProps) {
   const router = useRouter();
   const triggerRef = React.useRef<HTMLButtonElement>(null);
 
@@ -121,6 +123,14 @@ export function LeadsMoreMenu({ canViewAll, canDeleteLeads, testLeadCount }: Lea
             }
           }}
         >
+          {canImport && (
+            <DropdownMenuItem asChild className="sm:hidden">
+              <Link href="/leads/import">
+                <UploadIcon />
+                Import leads
+              </Link>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem asChild>
             <Link href="/leads/not-customers">
               <PhoneOffIcon />

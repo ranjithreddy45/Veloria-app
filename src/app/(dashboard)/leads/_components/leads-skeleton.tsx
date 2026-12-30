@@ -19,8 +19,9 @@ export function LeadsSkeleton() {
   if ((pathname ?? "").replace(/\/+$/, "") !== "/leads") return <ListSkeleton />;
 
   return (
-    <div className="space-y-4">
-      <PageHeaderSkeleton actions={2} eyebrowLines={2} />
+    <div className="space-y-2 sm:space-y-4">
+      {/* The eyebrow is one line at every width: on a phone it is the count alone. */}
+      <PageHeaderSkeleton actions={2} />
       <div className="flex flex-col gap-3">
         <div className="hidden h-[75px] gap-2 md:grid md:grid-cols-4">
           {Array.from({ length: 4 }, (_, i) => (

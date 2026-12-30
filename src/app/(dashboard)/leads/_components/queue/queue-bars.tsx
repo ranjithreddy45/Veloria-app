@@ -4,6 +4,7 @@ import * as React from "react";
 import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useCancelTimerOnLeave } from "@/hooks/use-cancel-timer-on-leave";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { isQueueView, QUEUE_CHIPS, QUEUE_VIEW_LABEL } from "@/lib/crm/lead-queue";
 import { QUEUE_FILTER_KEYS } from "@/lib/crm/lead-queue-params";
 import type { LeadQueueData } from "@/lib/crm/lead-queue.server";
@@ -19,6 +20,7 @@ export function QueueSearch({ className }: { className?: string }) {
   const { sp, go } = useQueueNav();
   const applied = sp.get("q") ?? "";
   const [draft, setDraft] = React.useState(applied);
+  const phone = useIsMobile();
   // The search can be changed from elsewhere (Clear filters, the back button).
   // Our own search coming back must not overwrite what is being typed.
   const sent = React.useRef(applied);
@@ -58,7 +60,8 @@ export function QueueSearch({ className }: { className?: string }) {
           window.clearTimeout(timer.current);
           timer.current = window.setTimeout(() => apply(v), 400);
         }}
-        placeholder="Search name, phone or email"
+        // A phone has room for two words beside Filters and the view button.
+        placeholder={phone ? "Search leads" : "Search name, phone or email"}
         aria-label="Search leads by name, phone or email"
         enterKeyHint="search"
         className="h-9 pl-9 pr-9"
