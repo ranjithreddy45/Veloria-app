@@ -106,6 +106,7 @@ const PAGE_INDEX: PageEntry[] = [
   { label: "Site Visits", href: "/site-visits", keywords: "venue tour walkthrough visit booking appointment" },
   { label: "Invoices", href: "/invoices", keywords: "billing receivables ar" },
   { label: "Payments", href: "/payments", keywords: "receipts collections razorpay" },
+  { label: "Collections", href: "/collections", keywords: "overdue due dates owed outstanding late payments by salesperson", permission: "invoices:read" },
   { label: "Contracts", href: "/contracts", keywords: "agreements signed" },
   { label: "Tasks", href: "/tasks", keywords: "todo work assignments ops" },
   { label: "Approvals", href: "/approvals", keywords: "maker checker sign off pending" },
