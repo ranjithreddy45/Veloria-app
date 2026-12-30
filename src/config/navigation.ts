@@ -14,6 +14,8 @@ export interface NavItem {
   children?: NavItem[];
   /** A group that starts open in the sidebar even when you are not on one of its pages. */
   defaultOpen?: boolean;
+  /** Hidden from anyone holding one of these: for an entry those people already have inside a group. */
+  unlessPermissions?: string[];
 }
 
 export const sidebarNavigation: NavItem[] = [
@@ -51,6 +53,17 @@ export const sidebarNavigation: NavItem[] = [
     href: "/playbook",
     icon: "Workflow",
     permissions: ["dashboard:read"],
+  },
+  // Sales sprint for everyone (owner, 30 Dec 2026: "Open Sales sprint to all
+  // staff"). People who can open leads already have it under Sales CRM, so
+  // this top-level entry is only for those who cannot. Dropped with the
+  // other one while the `sales_sprint` switch is off.
+  {
+    title: "Sales sprint",
+    href: "/sales/sprint",
+    icon: "Zap",
+    permissions: [],
+    unlessPermissions: ["leads:read"],
   },
   {
     title: "BD CRM",
@@ -1273,7 +1286,7 @@ export const FINANCE_OPS_HREFS = new Set([
 /** Shown only when `HrOpsMenu.salesAccountability` is true. */
 export const SALES_ACCOUNTABILITY_HREF = "/sales/accountability";
 
-/** Shown unless `HrOpsMenu.salesSprint` is false. */
+/** Shown unless `HrOpsMenu.salesSprint` is false. In the menu twice: under Sales CRM, and at the top for people without leads. */
 export const SALES_SPRINT_HREF = "/sales/sprint";
 
 /** The fix list's sidebar entry (hidden by `HrOpsMenu.hideFixList`). */
@@ -1327,11 +1340,13 @@ export function applyHrOpsMenu(items: NavItem[], m: HrOpsMenu | null | undefined
     );
   }
   if (m?.salesSprint === false) {
-    base = base.map((item) =>
-      item.children?.some((c) => c.href === SALES_SPRINT_HREF)
-        ? { ...item, children: item.children.filter((c) => c.href !== SALES_SPRINT_HREF) }
-        : item
-    );
+    base = base
+      .filter((item) => item.href !== SALES_SPRINT_HREF)
+      .map((item) =>
+        item.children?.some((c) => c.href === SALES_SPRINT_HREF)
+          ? { ...item, children: item.children.filter((c) => c.href !== SALES_SPRINT_HREF) }
+          : item
+      );
   }
   if (m?.financeOps === false) {
     base = base
@@ -1374,6 +1389,7 @@ export function filterNavigationByPermissions(
       item.permissions.length === 0 ||
       item.permissions.some((p) => userPermissions.includes(p))
     )
+    .filter((item) => !item.unlessPermissions?.some((p) => userPermissions.includes(p)))
     .filter((item) => !(hideCompanyWide && !item.children && item.href && isCompanyWidePath(item.href)))
     .map((item) => ({
       ...item,
