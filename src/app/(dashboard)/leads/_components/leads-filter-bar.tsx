@@ -98,6 +98,7 @@ const PANEL_KEYS = QUEUE_FILTER_KEYS.filter((k) => k !== "q" && k !== "show" && 
 const DUE_LABEL: Record<string, string> = {
   overdue: "Follow-up overdue",
   untouched: "Never contacted",
+  waiting: "Reply or follow-up due",
   late: "Past first-response deadline",
 };
 

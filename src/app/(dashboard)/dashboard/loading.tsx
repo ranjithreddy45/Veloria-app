@@ -1,38 +1,46 @@
-import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Mirrors the home layout (header, four tiles, 8/4 band) so nothing jumps when
-// the real page streams in.
+const CARD = "rounded-[22px] border border-border bg-card p-4 sm:p-6";
+
+// The Overview tab in outline (heading, tabs, target + figures, needs attention
+// + events), so nothing jumps when the real page streams in.
 export default function DashboardLoading() {
   return (
-    <div className="mx-auto flex max-w-[1500px] flex-col gap-[18px]" aria-busy="true" aria-label="Loading your home">
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-3 w-48" />
-        <Skeleton className="h-9 w-full max-w-[520px]" />
-        <Skeleton className="h-4 w-full max-w-[420px]" />
+    <div className="flex w-full min-w-0 flex-col gap-5" aria-busy="true" aria-label="Loading your dashboard">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-1 basis-64">
+          <Skeleton className="h-4 w-36" />
+          <Skeleton className="mt-2 h-9 w-full max-w-[420px] sm:h-11" />
+        </div>
+        <div className="flex gap-2.5">
+          <Skeleton className="h-11 w-[72px] rounded-xl sm:w-40" />
+          <Skeleton className="h-11 w-32 rounded-xl" />
+        </div>
       </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Card key={i} className="gap-2 p-[18px]">
-            <Skeleton className="h-3 w-28" />
-            <Skeleton className="h-9 w-24" />
-            <Skeleton className="h-3 w-36" />
-          </Card>
+      <div className="flex h-12 items-center gap-5 border-b border-border">
+        {["w-16", "w-10", "w-14", "w-16", "w-12"].map((w, i) => (
+          <Skeleton key={i} className={`h-4 ${w}`} />
         ))}
       </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Card className="gap-3 p-[18px] lg:col-span-8">
-          <Skeleton className="h-5 w-40" />
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-[68px] w-full rounded-[15px]" />
-          ))}
-        </Card>
-        <Card className="gap-3 p-[18px] lg:col-span-4">
-          <Skeleton className="h-5 w-44" />
-          <Skeleton className="h-32 w-full rounded-[13px]" />
-        </Card>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <Skeleton className="h-[264px] rounded-[22px] lg:col-span-5" />
+        <Skeleton className="order-last h-[264px] rounded-[22px] lg:order-none lg:col-span-7" />
+        <div className={`${CARD} lg:col-span-7`}>
+          <Skeleton className="h-5 w-36" />
+          <div className="mt-5 flex flex-col gap-2.5">
+            {Array.from({ length: 5 }, (_, i) => (
+              <Skeleton key={i} className="h-[54px] w-full rounded-xl" />
+            ))}
+          </div>
+        </div>
+        <div className={`${CARD} lg:col-span-5`}>
+          <Skeleton className="h-5 w-24" />
+          <div className="mt-5 flex flex-col gap-2.5">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} className="h-[68px] w-full rounded-xl" />
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );

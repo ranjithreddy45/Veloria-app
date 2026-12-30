@@ -7,7 +7,7 @@ import { isStaffRole, isVenueScopedRole } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { serialize, type Serialized } from "@/lib/utils";
 import { subMonths, format } from "date-fns";
-import { istDayWindow, istMonthWindow, istWeekWindow } from "@/lib/home/ist";
+import { istDateOnly, istDayWindow, istMonthWindow, istWeekWindow } from "@/lib/home/ist";
 import { getAvailabilityGrid, type VenueRow } from "@/actions/availability.actions";
 import { getLeaderboard } from "@/actions/velos.actions";
 import { closedDays } from "@/lib/crm/closed-days.server";
@@ -117,26 +117,8 @@ export type DashboardFullData = {
     }
   >;
 
-  // 5. Needs You Now (Attention Feed)
-  attentionItems: Array<{
-    id: string;
-    badge: "URGENT" | "TODAY" | "WARNING";
-    title: string;
-    subtitle: string;
-    actionLabel: string;
-    actionHref: string;
-    actionType: "respond" | "reminder" | "review";
-    /** The customer the row is about, where there is one. */
-    name?: string;
-    /** Who holds the lead (first-response rows), so the row can say whose move it is. */
-    ownerId?: string | null;
-    ownerName?: string | null;
-    /** Whole days past the deadline (first-response rows). */
-    daysLate?: number;
-    /** Quotation rows: the total, with GST, and who raised it. */
-    amount?: number;
-    raisedBy?: string | null;
-  }>;
+  // 5. Events on each day of this week (Monday first)
+  weekDays: WeekDay[];
 
   // 6. Today's Events
   todaysEvents: Array<{
@@ -177,6 +159,9 @@ export type DashboardFullData = {
     receiptUrl: string | null;
   }>;
 };
+
+/** One India day and how many events it has. */
+export type WeekDay = { key: string; count: number };
 
 /** One slot of the hall grid. WON = sold, slot not blocked yet (leadId set). */
 export type HallCell = { status: string; label: string | null; bookingId: string | null; leadId?: string | null };
@@ -263,6 +248,30 @@ const safeWonEvents = (start: Date, end: Date) =>
 async function withoutLapsed<T extends { id: string; status: string; holdExpiresAt: Date | null }>(rows: T[]): Promise<T[]> {
   const lapsed = await findLapsedHoldIds(rows);
   return lapsed.size ? rows.filter((r) => !lapsed.has(r.id)) : rows;
+}
+
+/**
+ * The bookings that are events between these India midnights. Booking.date is a
+ * calendar date, so the bounds are turned into dates first: compared as they
+ * are, India's midnight is still the day before in UTC, and every booking would
+ * land one day late.
+ */
+const bookingsIn = (start: Date, end: Date) =>
+  prisma.booking
+    .findMany({
+      where: { status: { in: [...EVENT_BOOKING_STATUSES] }, date: { gte: istDateOnly(start), lt: istDateOnly(end) } },
+      select: { id: true, status: true, holdExpiresAt: true, date: true },
+    })
+    .then(withoutLapsed);
+
+/** Seven India days from `start`, each with its events: bookings, plus won leads with no slot blocked. */
+function weekDaysOf(start: Date, bookings: readonly { date: Date }[], won: readonly WonEvent[]): WeekDay[] {
+  const counts = new Map<string, number>();
+  for (const d of [...bookings.map((b) => b.date), ...won.map((e) => e.eventDate)]) counts.set(dayOf(d), (counts.get(dayOf(d)) ?? 0) + 1);
+  return Array.from({ length: 7 }, (_, i) => {
+    const key = dayOf(new Date(start.getTime() + i * 24 * 60 * 60 * 1000));
+    return { key, count: counts.get(key) ?? 0 };
+  });
 }
 
 const SLOT_TIME: Record<string, string> = { MORNING: "09:00 AM", AFTERNOON: "12:00 PM", EVENING: "05:00 PM", FULL_DAY: "09:00 AM" };
@@ -427,8 +436,6 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     weekWonEvents,
     last12MonthsPayments,
     leadPipelineRaw,
-    slaBreachedLeads,
-    pendingQuoteApprovals,
     todaysEventsList,
     availabilityGridRes,
     leaderboardRes,
@@ -456,12 +463,7 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     }),
 
     // 4. Events today & this week: bookings, plus sold events with no slot blocked
-    prisma.booking
-      .findMany({
-        where: { status: { in: [...EVENT_BOOKING_STATUSES] }, date: { gte: week.start, lt: week.end } },
-        select: { id: true, status: true, holdExpiresAt: true, date: true },
-      })
-      .then(withoutLapsed),
+    bookingsIn(week.start, week.end),
     safeWonEvents(week.start, week.end),
 
     // 5. Cash by month for the trend
@@ -478,44 +480,11 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
       take: 20000,
     }),
 
-    // 7. Needs You Now: SLA breaches
-    prisma.lead.findMany({
-      where: {
-        deletedAt: null,
-        status: { in: SLA_WATCHED_STATUSES },
-        firstRespondedAt: null,
-        firstContactDue: { not: null, lt: now },
-      },
-      orderBy: { firstContactDue: "asc" },
-      take: 3,
-      select: {
-        id: true,
-        title: true,
-        firstContactDue: true,
-        contact: { select: { firstName: true, lastName: true } },
-        assignedTo: { select: { id: true, name: true } },
-      },
-    }),
-
-    // Pending Quote Approvals
-    prisma.salesQuotation.findMany({
-      where: { status: "PENDING_APPROVAL" },
-      orderBy: { submittedAt: "asc" },
-      take: 3,
-      select: {
-        id: true,
-        quoteNumber: true,
-        clientName: true,
-        grandTotal: true,
-        submittedBy: { select: { name: true } },
-      },
-    }),
-
     // 8. Today's events (bookings; sold events without a booking are added below)
     prisma.booking.findMany({
       where: {
         status: { in: [...EVENT_BOOKING_STATUSES] },
-        date: { gte: day.start, lt: day.end },
+        date: istDateOnly(now),
       },
       orderBy: [{ timeSlot: "asc" }, { bookingNumber: "asc" }],
       take: 20,
@@ -693,42 +662,6 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     bookingsByType[period] = { total, from: periodStart ? dayOf(periodStart) : null, types };
   }
 
-  // ---- Needs You Now ----
-  // Overdue payments are added by the page from the Collections figures,
-  // which follow who may see whose bookings.
-  const attentionItems: DashboardFullData["attentionItems"] = [];
-  for (const l of slaBreachedLeads) {
-    const clientName = `${l.contact?.firstName ?? ""} ${l.contact?.lastName ?? ""}`.trim() || "Lead";
-    const daysOverdue = Math.max(1, Math.floor((now.getTime() - new Date(l.firstContactDue!).getTime()) / (1000 * 60 * 60 * 24)));
-    attentionItems.push({
-      id: `sla-${l.id}`,
-      badge: "URGENT",
-      title: `${clientName} has waited ${daysOverdue} days past the first-response deadline`,
-      subtitle: `Assigned to ${l.assignedTo?.name ?? "Unassigned"}`,
-      actionLabel: "Respond now",
-      actionHref: `/leads/${l.id}`,
-      actionType: "respond",
-      name: clientName,
-      ownerId: l.assignedTo?.id ?? null,
-      ownerName: l.assignedTo?.name ?? null,
-      daysLate: daysOverdue,
-    });
-  }
-  for (const q of pendingQuoteApprovals) {
-    attentionItems.push({
-      id: `quote-${q.id}`,
-      badge: "TODAY",
-      title: `Quotation ${q.quoteNumber} is waiting for your approval`,
-      subtitle: `${q.clientName} · ₹${Number(q.grandTotal).toLocaleString("en-IN")} · raised by ${q.submittedBy?.name ?? "Rep"}`,
-      actionLabel: "Review",
-      actionHref: `/approvals/quotes`,
-      actionType: "review",
-      name: q.clientName ?? undefined,
-      amount: Number(q.grandTotal),
-      raisedBy: q.submittedBy?.name ?? null,
-    });
-  }
-
   // ---- Today's events and hall grid: bookings plus sold events with no slot blocked ----
   const formattedEvents = [...(await withoutLapsed(todaysEventsList)).map(bookingRow), ...wonToday.map(wonEventRow)];
   const hallOccupancy = availabilityGridRes.success && availabilityGridRes.data ? hallRows(availabilityGridRes.data, wonToday) : [];
@@ -798,7 +731,7 @@ export async function getDashboardFullData(): Promise<Serialized<DashboardFullDa
     revenueTrend,
     leadPipeline,
     bookingsByType,
-    attentionItems,
+    weekDays: weekDaysOf(week.start, weekBookings, weekWonEvents),
     todaysEvents: formattedEvents,
     hallOccupancy,
     velosLeaderboard,
@@ -836,18 +769,11 @@ export async function getEventsForDate(dateISO: string) {
   const bounds = dayBounds(dateISO);
   if (!bounds) return { success: false, error: "Invalid date" };
 
-  const [y, m, d] = dateISO.split("-").map(Number) as [number, number, number];
-  const utcDateStart = new Date(Date.UTC(y, m - 1, d));
-  const utcDateEnd = new Date(Date.UTC(y, m - 1, d + 1));
-
   const [events, won] = await Promise.all([
     prisma.booking.findMany({
       where: {
         status: { in: [...EVENT_BOOKING_STATUSES] },
-        OR: [
-          { date: { gte: bounds.start, lt: bounds.end } },
-          { date: { gte: utcDateStart, lt: utcDateEnd } },
-        ],
+        date: istDateOnly(bounds.start),
       },
       orderBy: [{ timeSlot: "asc" }, { bookingNumber: "asc" }],
       take: 20,
@@ -869,4 +795,26 @@ export async function getEventsForDate(dateISO: string) {
 
   const formattedEvents: DashboardFullData["todaysEvents"] = [...(await withoutLapsed(events)).map(bookingRow), ...won.map(wonEventRow)];
   return { success: true, data: serialize(formattedEvents) };
+}
+
+/** One day for the dashboard: its events, its week, and its halls (none for a role that may not see hall bookings). */
+export async function getDashboardDay(dateISO: string) {
+  const [events, week, halls] = await Promise.all([getEventsForDate(dateISO), getEventWeek(dateISO), getHallOccupancyForDate(dateISO)]);
+  if (!events.success || !events.data || !week.success) return { success: false as const, error: "Could not load that day" };
+  return { success: true as const, data: { events: events.data, week: week.data, halls: halls.success && halls.data ? halls.data : [] } };
+}
+
+/** The week (Monday first) holding this day, with how many events each day has. */
+export async function getEventWeek(dateISO: string): Promise<{ success: true; data: WeekDay[] } | { success: false; error: string }> {
+  const session = await auth();
+  const role = session?.user?.role;
+  // The same gate as getEventsForDate.
+  if (!session?.user?.id || !role || !isStaffRole(role) || !hasPermission(role, "dashboard:read") || isVenueScopedRole(role)) {
+    return { success: false, error: "Unauthorized" };
+  }
+  const bounds = dayBounds(dateISO);
+  if (!bounds) return { success: false, error: "Invalid date" };
+  const week = istWeekWindow(bounds.start);
+  const [bookings, won] = await Promise.all([bookingsIn(week.start, week.end), safeWonEvents(week.start, week.end)]);
+  return { success: true, data: weekDaysOf(week.start, bookings, won) };
 }

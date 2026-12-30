@@ -7,7 +7,6 @@ import { sessionAllows, visibleActions } from "@/lib/permission-claims";
 import type { HubActionSpec } from "@/components/ui/quick-actions";
 import { ArenaCelebration } from "@/components/crm/arena/arena-celebration";
 import { GamePlanPanel, PushPanel } from "@/components/crm/arena/game-plan";
-import { MissionHero } from "@/components/crm/arena/mission-hero";
 import { RaceArena } from "@/components/crm/arena/race-arena";
 import { LatestWins, TeamQuests, TeamRecords } from "@/components/crm/arena/team-quests";
 import { chase, CloseToday } from "@/components/crm/sales-game";
@@ -18,7 +17,12 @@ import { loadPipelines, loadSalesGame } from "@/lib/crm/sales-game.server";
 import { loadTargetBoard } from "@/lib/crm/sales-targets.server";
 import { WeeklyClosures } from "@/components/crm/weekly-closures";
 import { loadWeeklyClosures } from "@/lib/crm/weekly-closures.server";
+import { maskPhoneName } from "@/lib/crm/lead-name-mask";
+import { loadFollowUpHolders, loadFollowUps, loadWaitingApprovals } from "@/lib/home/needs-attention.server";
+import type { AttentionRow } from "@/lib/home/needs-attention";
+import type { AttentionData } from "./_components/attention-list";
 import { FullDashboardView } from "./_components/full-dashboard-view";
+import { SalesTools, VelosCard } from "./_components/team-cards";
 import { isStaffRole, isVenueScopedRole } from "@/lib/roles";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
 import { getCrmHomeData } from "@/lib/crm-venue/home-data";
@@ -164,7 +168,20 @@ export default async function DashboardPage() {
         return null;
       })
     : Promise.resolve(null);
-  const [[board, game, weekly], collections, margin] = await Promise.all([targetsLoad, collectionsLoad, marginLoad]);
+  // Needs attention: follow-ups for whoever may open leads, quotations for
+  // whoever may approve them (the approvals list's own rule). A failure only hides that kind.
+  const canApprove = sessionAllows(session, "quotes:approve");
+  const safely = <T,>(tag: string, load: Promise<T>) =>
+    load.catch((e) => {
+      console.error(tag, e);
+      return null;
+    });
+  const attentionLoad = Promise.all([
+    canOpenLeads ? safely("[DASHBOARD_FOLLOWUPS_ERROR]", loadFollowUps(null, now)) : null,
+    canOpenLeads ? safely("[DASHBOARD_HOLDERS_ERROR]", loadFollowUpHolders(now)) : null,
+    canApprove ? safely("[DASHBOARD_APPROVALS_ERROR]", loadWaitingApprovals()) : null,
+  ]);
+  const [[board, game, weekly], collections, margin, [everyone, holders, approvals]] = await Promise.all([targetsLoad, collectionsLoad, marginLoad, attentionLoad]);
 
   // Every number opens its list (owner, 22 Dec 2026), only where this person
   // may open that list: each target's route permission, override-aware.
@@ -174,6 +191,7 @@ export default async function DashboardPage() {
     collections: sessionAllows(session, "invoices:read"),
     bookings: sessionAllows(session, "bookings:read"),
     performance: sessionAllows(session, "performance:read"),
+    approvals: canApprove,
   };
 
   // The game layer (30 Dec 2026): the target as a mission with levels, the race
@@ -201,6 +219,45 @@ export default async function DashboardPage() {
   const plan = board && pipelines ? gamePlan({ plan: board.plan, pipeline: pipelines.all, each: board.bookings?.each ?? null, team: teamPlan, money: gameMoney }) : null;
   const nameOf = new Map(board?.people.map((x) => [x.id, x.name]) ?? []);
 
+  // Needs attention opens on a salesperson's own list, on everyone's for a
+  // manager; the picker changes it.
+  const payments: AttentionRow[] | null =
+    collections?.overdue.map((r) => ({
+      id: `due-${r.invoiceId}-${r.dueKey}-${r.step}`,
+      kind: "payment" as const,
+      name: maskPhoneName(r.customer ?? r.invoiceNumber),
+      what: `${r.step} overdue`,
+      ownerId: r.ownerId,
+      ownerName: r.ownerName,
+      dueKey: r.dueKey,
+      amount: r.unpaid,
+      href: `/invoices/${r.invoiceId}`,
+    })) ?? null;
+  const people = new Map<string, string>(holders?.map((h) => [h.id, h.name]) ?? []);
+  for (const r of [...(payments ?? []), ...(approvals?.rows ?? [])]) if (r.ownerId && r.ownerName && !people.has(r.ownerId)) people.set(r.ownerId, r.ownerName);
+  const startWith = canOpenLeads && role === "SALES_EXEC" && viewerId && !board?.team ? viewerId : null;
+  if (startWith) people.set(startWith, fullData.user.name);
+  const attention: AttentionData = {
+    // Their own list, or none at all: never the team's under "Only mine".
+    followups: startWith && everyone ? await safely("[DASHBOARD_FOLLOWUPS_ERROR]", loadFollowUps(startWith, now)) : everyone,
+    payments,
+    paymentsOf: collections?.scope === "own" ? (viewerId ?? null) : null,
+    approvals,
+    unavailable: (canOpenLeads && !everyone) || (canApprove && !approvals),
+    people: [...people].map(([id, name]) => ({ id, name })),
+    startWith,
+  };
+
+  const hasRace = !!game && racers.length > 0;
+  const hasClosures = !!weekly && !!viewerId && weekly.rows.length > 0;
+  const teamSections = [
+    ["tools", "Sales tools"],
+    hasRace && ["race", `${game.month} race`],
+    trio.length > 0 && ["game", "Quests, wins and records"],
+    hasClosures && ["closures", "Closures by week"],
+    fullData.velosLeaderboard.length > 0 && ["velos", "Velos leaders"],
+  ].filter(Boolean) as [string, string][];
+
   return (
     <FullDashboardView
       data={fullData}
@@ -208,42 +265,64 @@ export default async function DashboardPage() {
       canOpen={canOpen}
       collections={collections}
       margin={margin}
-      hero={board && <MissionHero board={board} canOpenLeads={canOpenLeads} chase={me && game ? chase(me, racers.length) : null} raceHref={racers.length > 0 ? "#race" : undefined} />}
-      plan={
-        board &&
-        plan &&
-        pipelines && (
-          <React.Fragment key="plan">
-            <GamePlanPanel
-              layout="list"
-              plan={plan}
-              team={teamPlan}
-              canOpenLeads={canOpenLeads}
-              listHref={(list) => planListHref(list, teamPlan ? planOwners : "mine", { from: fullData.days.monthStart, to: fullData.days.today })}
-              ownerName={(id) => (id ? (nameOf.get(id) ?? null) : null)}
-            />
-            {teamPlan && <PushPanel pushes={whoNeedsAPush(board.people, pipelines.byOwner, gameMoney)} canOpenLeads={canOpenLeads} />}
+      attention={attention}
+      target={
+        board && {
+          month: game?.month ?? new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "Asia/Kolkata" }).format(now),
+          plan: board.plan,
+          team: board.team,
+          chase: me && game ? chase(me, racers.length) : null,
+          bookingsLeft: board.bookings?.count ?? null,
+        }
+      }
+      sales={
+        (plan || game?.close) && (
+          <React.Fragment key="sales">
+            {board && plan && pipelines && (
+              <GamePlanPanel
+                plan={plan}
+                team={teamPlan}
+                canOpenLeads={canOpenLeads}
+                listHref={(list) => planListHref(list, teamPlan ? planOwners : "mine", { from: fullData.days.monthStart, to: fullData.days.today })}
+                ownerName={(id) => (id ? (nameOf.get(id) ?? null) : null)}
+              />
+            )}
+            {board && teamPlan && pipelines && <PushPanel pushes={whoNeedsAPush(board.people, pipelines.byOwner, gameMoney)} canOpenLeads={canOpenLeads} />}
+            {game?.close && <CloseToday close={game.close} />}
           </React.Fragment>
         )
       }
-      side={game?.close && <CloseToday close={game.close} />}
-      targets={
-        <React.Fragment key="targets">
-          {game && racers.length > 0 && <RaceArena game={game} board={board} weekly={weekly} split />}
-          {trio.length > 0 && <div className={trio.length >= 3 ? "grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3" : trio.length === 2 ? "grid grid-cols-1 gap-5 md:grid-cols-2" : "grid grid-cols-1 gap-5"}>{trio}</div>}
-          {weekly && viewerId && weekly.rows.length > 0 && <WeeklyClosures data={weekly} viewerId={viewerId} />}
-          {collections && <CollectionsPanel data={collections} canOpenPage={sessionAllows(session, "invoices:read")} />}
-          {game && (board || racers.length > 0) && (
-            <ArenaCelebration
-              month={monthKey}
-              monthName={game.month}
-              level={board ? levelOf(board.plan.achieved, board.plan.target).reached : 0}
-              mine={!!board && (!board.team || !!board.head?.isViewer)}
-              done={racers.filter((r) => r.pct >= 100).map((r) => ({ id: r.id, name: r.name, me: r.id === viewerId }))}
-            />
-          )}
-        </React.Fragment>
+      money={collections && <CollectionsPanel data={collections} canOpenPage={sessionAllows(session, "invoices:read")} />}
+      team={
+        canOpenLeads && (
+          <React.Fragment key="team">
+            <SalesTools />
+            {game && hasRace && (
+              <div className="[&>#race]:scroll-mt-24">
+                <RaceArena game={game} board={board} weekly={weekly} split />
+              </div>
+            )}
+            {trio.length > 0 && <div id="game" className={trio.length >= 3 ? "grid scroll-mt-24 grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3" : trio.length === 2 ? "grid scroll-mt-24 grid-cols-1 gap-5 md:grid-cols-2" : "grid scroll-mt-24 grid-cols-1 gap-5"}>{trio}</div>}
+            {weekly && viewerId && hasClosures && (
+              <div id="closures" className="scroll-mt-24">
+                <WeeklyClosures data={weekly} viewerId={viewerId} />
+              </div>
+            )}
+            <VelosCard rows={fullData.velosLeaderboard} viewerId={fullData.user.id} canOpen={canOpen.performance} />
+          </React.Fragment>
+        )
       }
-    />
+      teamSections={teamSections}
+    >
+      {game && (board || racers.length > 0) && (
+        <ArenaCelebration
+          month={monthKey}
+          monthName={game.month}
+          level={board ? levelOf(board.plan.achieved, board.plan.target).reached : 0}
+          mine={!!board && (!board.team || !!board.head?.isViewer)}
+          done={racers.filter((r) => r.pct >= 100).map((r) => ({ id: r.id, name: r.name, me: r.id === viewerId }))}
+        />
+      )}
+    </FullDashboardView>
   );
 }

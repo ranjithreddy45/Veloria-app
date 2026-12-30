@@ -178,43 +178,26 @@ test.describe("header geometry · 390", () => {
     expect(rows.length, "routes measured at 390px").toBeGreaterThan(1);
   });
 
-  // The /dashboard hub is left out of the walk above (it has no module chip),
-  // but its pill row gets a phone check of its own. It is the one exception to
-  // R10's two-row limit: the owner chose to have all five hub pills wrap
-  // rather than fold some into a menu, and five pills take three rows at
-  // 390px. Every pill must still be on screen, inside the gutters.
-  test("the /dashboard hub's pills wrap to at most three rows, inside the gutters", async ({ page }) => {
+  // /dashboard is left out of the walk above: it has its own heading, two
+  // buttons and five tabs (option A, 31 Dec 2026) instead of a pill row. On a
+  // phone every tab must be on screen, inside the gutters, and must open.
+  test("the /dashboard tabs fit a phone and each one opens", async ({ page }) => {
     test.slow();
-    const g = await openAndMeasure(page, "/dashboard");
-    if (!g) return;
-    await test.info().attach("header-geometry-390-dashboard.json", {
-      body: JSON.stringify(g, null, 2),
-      contentType: "application/json",
-    });
-
-    expect(g.lists.length, "/dashboard: rendered \"Page actions\" lists").toBe(1);
-    const pills = g.lists[0].pills;
-    // The shared session is the seeded SUPER_ADMIN, who can open all five
-    // destinations: on a phone all five stay visible pills, none in a menu.
-    expect(pills.map((p) => p.label), "/dashboard: visible hub pills").toHaveLength(5);
-
-    // A new row starts when a pill's top is clearly below the current row's
-    // (more than half a pill), so sub-pixel differences never count as rows.
-    let rows = 0;
-    let rowTop = -Infinity;
-    for (const top of pills.map((p) => p.box.top).sort((a, b) => a - b)) {
-      if (top > rowTop + 20) {
-        rows += 1;
-        rowTop = top;
-      }
+    await page.goto("/dashboard");
+    const tabs = page.getByRole("tablist", { name: "Dashboard" }).getByRole("tab");
+    // The shared session is the seeded SUPER_ADMIN, who has all five.
+    await expect(tabs).toHaveCount(5);
+    for (const tab of await tabs.all()) {
+      const box = await tab.boundingBox();
+      const label = (await tab.innerText()).trim();
+      expect(box, `/dashboard: "${label}" is on screen`).not.toBeNull();
+      expect.soft(box!.x, `/dashboard: "${label}" starts left of the ${GUTTER}px gutter`).toBeGreaterThanOrEqual(GUTTER - SAME_X);
+      expect.soft(box!.x + box!.width, `/dashboard: "${label}" ends past ${RIGHT_LIMIT}px`).toBeLessThanOrEqual(RIGHT_LIMIT + SAME_X);
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tabpanel")).toHaveCount(1);
     }
-    expect(rows, `/dashboard: hub rows at 390px (${pills.map((p) => p.label).join(", ")})`).toBeLessThanOrEqual(3);
-
-    for (const pill of pills) {
-      expect.soft(pill.box.left, `/dashboard: "${pill.label}" starts at ${px(pill.box.left)}, left of the ${GUTTER}px gutter`).toBeGreaterThanOrEqual(GUTTER - SAME_X);
-      expect.soft(pill.box.right, `/dashboard: "${pill.label}" ends at ${px(pill.box.right)}, past ${RIGHT_LIMIT}px`).toBeLessThanOrEqual(RIGHT_LIMIT + SAME_X);
-      expect.soft(pill.clippedBy, `/dashboard: "${pill.label}" is clipped by an ancestor`).toBeNull();
-    }
+    await expect(page).toHaveURL(/tab=team/);
   });
 });
 
