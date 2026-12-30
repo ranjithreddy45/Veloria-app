@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { hasPermission } from "@/lib/permissions";
 import {
   BD_PDF_STAFF_PERMISSION,
@@ -13,6 +13,14 @@ import {
   type ContractPdfAccessInput,
   type ProjectionPdfAccessInput,
 } from "./pdf-access";
+
+// These pin what each role holds when BD CRM is open to its team. While
+// BD_CRM_ADMINS_ONLY is on, only admins get in (bd-admins-only.test.ts); this
+// file keeps the rules that switching it off gives back.
+vi.mock("@/config/feature-flags", async (original) => ({
+  ...(await original<typeof import("@/config/feature-flags")>()),
+  BD_CRM_ADMINS_ONLY: false,
+}));
 
 // ============================================================
 // Who may open the BD owner printouts. Pure: no database, no session.

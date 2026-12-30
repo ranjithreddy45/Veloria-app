@@ -26,6 +26,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { hasPermission } from "@/lib/permissions";
+import { bdCrmClosedTo } from "@/lib/acq/rbac";
 
 /** The permission the team's /bd pages require (ROUTE_PERMISSIONS in src/lib/permissions.ts). */
 export const BD_PDF_STAFF_PERMISSION = "owners:read";
@@ -102,6 +103,8 @@ export function shareTokenParam(raw: string | null | undefined): string | null {
 export function staffMayReadBdDocuments(viewer: BdPdfViewer | null): boolean {
   if (!viewer?.role || EXTERNAL_ROLES.has(viewer.role)) return false;
   if (ADMIN_ROLES.has(viewer.role)) return true;
+  // BD CRM for admins only: an old session's permission list does not open it.
+  if (bdCrmClosedTo(viewer.role)) return false;
   const perms = viewer.perms;
   return perms
     ? perms.includes(BD_PDF_STAFF_PERMISSION)

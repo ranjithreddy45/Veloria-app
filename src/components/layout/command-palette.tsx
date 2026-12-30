@@ -133,10 +133,10 @@ const PAGE_INDEX: PageEntry[] = [
   { label: "Velos", href: "/performance/velos", keywords: "points rewards leaderboard gamification streak" },
   { label: "KRA Scorecards", href: "/performance/kra", keywords: "kpi targets monthly scoring" },
   // BD CRM
-  { label: "BD Leads", href: "/bd/leads", keywords: "acquisition business development properties" },
-  { label: "BD Deals", href: "/bd/deals", keywords: "acquisition pipeline contracts" },
-  { label: "BD Properties", href: "/bd/properties", keywords: "acquisition halls venues" },
-  { label: "Hall Owners", href: "/owners", keywords: "b2b property owners landlords" },
+  { label: "BD Leads", href: "/bd/leads", keywords: "acquisition business development properties", permission: "owners:read" },
+  { label: "BD Deals", href: "/bd/deals", keywords: "acquisition pipeline contracts", permission: "owners:read" },
+  { label: "BD Properties", href: "/bd/properties", keywords: "acquisition halls venues", permission: "owners:read" },
+  { label: "Hall Owners", href: "/owners", keywords: "b2b property owners landlords", permission: "owners:read" },
   // Projects
   // Projects — behind PROJECTS_MODULE_ENABLED (feature-flags.ts).
   ...(PROJECTS_MODULE_ENABLED

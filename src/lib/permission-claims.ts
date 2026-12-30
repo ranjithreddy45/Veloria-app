@@ -20,6 +20,7 @@
 // Pure functions, no I/O, edge- and client-safe: the only import is the static
 // matrix that middleware itself uses.
 
+import { bdCrmClosedTo, isBdCrmPermission } from "@/lib/acq/rbac";
 import { hasPermission, routePermission, type Permission } from "@/lib/permissions";
 
 /**
@@ -68,6 +69,8 @@ export function claimsAllow(
 ): boolean {
   if (!role) return false;
   if (role === "SUPER_ADMIN" || role === "ADMIN") return true;
+  // BD CRM for admins only: neither an old session's list nor an override opens it.
+  if (bdCrmClosedTo(role) && isBdCrmPermission(required)) return false;
 
   let allowed: boolean;
   const legacy = claims?.perms;
