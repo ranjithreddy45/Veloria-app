@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { deskHeadline, deskInitials, deskMoney, deskOverdue, deskQueuePlace, deskTabFrom, isDeskTab } from "./lead-desk";
+import { deskEventType, deskHeadline, deskInitials, deskMoney, deskOverdue, deskQueuePlace, deskTabFrom, isDeskTab } from "./lead-desk";
 
 describe("deskTabFrom", () => {
   it("opens Overview unless the address names a tab", () => {
@@ -100,5 +100,29 @@ describe("deskOverdue", () => {
     expect(deskOverdue(new Date("2026-12-30T10:00:00.000Z"), now)).toBe(false);
     expect(deskOverdue(new Date("2026-12-31T04:00:00.000Z"), now)).toBe(false);
     expect(deskOverdue(null, now)).toBe(false);
+  });
+});
+
+describe("deskEventType", () => {
+  it("leaves the team's own wording alone", () => {
+    expect(deskEventType("Birthday Party")).toBe("Birthday Party");
+    expect(deskEventType("Wedding + Reception")).toBe("Wedding + Reception");
+    expect(deskEventType("Sangeet / Mehendi / Haldi")).toBe("Sangeet / Mehendi / Haldi");
+    expect(deskEventType("Conference / town hall (corporate)")).toBe("Conference / town hall (corporate)");
+  });
+
+  it("raises only the first letter of a value typed in small letters", () => {
+    expect(deskEventType("other")).toBe("Other");
+    expect(deskEventType("  birthday celebration ")).toBe("Birthday celebration");
+  });
+
+  it("turns a code into words", () => {
+    expect(deskEventType("RECEPTION")).toBe("Reception");
+    expect(deskEventType("CORPORATE_EVENT")).toBe("Corporate event");
+  });
+
+  it("has nothing to show for an empty value", () => {
+    expect(deskEventType(null)).toBeNull();
+    expect(deskEventType("   ")).toBeNull();
   });
 });

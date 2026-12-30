@@ -34,6 +34,8 @@ import { AvailabilityToggle } from "@/components/availability/availability-toggl
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { cn } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
+import { usePermissions } from "@/hooks/use-permissions";
+import { OPEN_AI_CHAT_EVENT } from "@/components/ai/ai-chat-events";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { BackButton } from "@/components/layout/back-button";
 import { Separator } from "@/components/ui/separator";
@@ -158,6 +160,10 @@ export function AppHeader() {
   const [mounted, setMounted] = React.useState(false);
 
   React.useEffect(() => setMounted(true), []);
+
+  const { permissions } = usePermissions();
+  const canUseAssistant = permissions.includes("ai:use");
+  const assistantPicked = React.useRef(false);
 
   return (
     // At 375px the eleven controls that live here used to add up to ~500px and
@@ -393,7 +399,21 @@ export function AppHeader() {
               </Avatar>
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-56" align="end" sideOffset={8}>
+          <DropdownMenuContent
+            className="w-56"
+            align="end"
+            sideOffset={8}
+            onCloseAutoFocus={(e) => {
+              // The assistant is a sheet. A menu hands focus back to its
+              // button as it closes, and a sheet opened before that takes it
+              // for "focus left me" and closes again, so it is opened here,
+              // once the menu has finished closing.
+              if (!assistantPicked.current) return;
+              assistantPicked.current = false;
+              e.preventDefault();
+              window.dispatchEvent(new Event(OPEN_AI_CHAT_EVENT));
+            }}
+          >
             <DropdownMenuLabel className="font-normal">
               <div className="flex flex-col space-y-1">
                 <p className="text-sm font-medium leading-none">
@@ -438,6 +458,15 @@ export function AppHeader() {
                 the same 375px. */}
             <DropdownMenuSeparator className="sm:hidden" />
             <DropdownMenuGroup className="sm:hidden">
+              {/* The assistant's floating button is not shown on a phone (it
+                  covered the page under it); this is its way in there. Same
+                  gate as the button: ai-chat-wrapper.tsx. */}
+              {canUseAssistant && (
+                <DropdownMenuItem className="cursor-pointer" onSelect={() => (assistantPicked.current = true)}>
+                  <Sparkles className="mr-2 size-4" />
+                  Veloria AI Assistant
+                </DropdownMenuItem>
+              )}
               {/* The availability chip is hidden on phones, and sales roles have
                   no Settings menu: this is their way to go Online / Away. */}
               {user?.role && hasPermission(user.role, "leads:read") && (

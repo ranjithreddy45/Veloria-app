@@ -4,12 +4,16 @@
 // LeadQuickActions — the lead page's ONE action row, under the title.
 // ------------------------------------------------------------
 // It used to be eleven equally loud controls in two rows. Now:
-//   1. the primary: "Create Quotation" (full width on a phone, first);
+//   1. the primary: "Create Quotation" (first; on a phone it shares its row
+//      with "More");
 //   2. the everyday actions as normal buttons: Send to CallVibe, Send Email,
 //      Schedule, Schedule site visit (and Macros, which only renders when
 //      macros exist);
 //   3. "More": AI Email, Convert to Deal, Edit, then Delete, separated and
 //      destructive.
+// On a phone the four everyday actions of (2) move inside "More" as well: as a
+// row of buttons they took most of the first screen, and the follow-up, which
+// is what a salesperson opens the lead for, started below it.
 // Status lives next to the title; sales team and ad quality are properties
 // and live in the strip with follow-up / owner / area.
 //
@@ -29,10 +33,12 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  CalendarPlusIcon,
   FileTextIcon,
   GitBranchPlusIcon,
   Loader2Icon,
   MailIcon,
+  MapPinIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PhoneIcon,
@@ -87,7 +93,7 @@ interface LeadQuickActionsProps {
   canDelete: boolean;
 }
 
-type PendingDialog = "ai-email" | "delete" | null;
+type PendingDialog = "ai-email" | "delete" | "schedule" | "site-visit" | null;
 
 export function LeadQuickActions({
   leadId,
@@ -108,6 +114,8 @@ export function LeadQuickActions({
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const pending = React.useRef<PendingDialog>(null);
   const aiEmailHost = React.useRef<HTMLSpanElement>(null);
+  const scheduleHost = React.useRef<HTMLSpanElement>(null);
+  const siteVisitHost = React.useRef<HTMLSpanElement>(null);
   const moreTrigger = React.useRef<HTMLButtonElement>(null);
 
   // The delete dialog has no trigger of its own (it opens from "More"), so
@@ -181,15 +189,20 @@ export function LeadQuickActions({
     e.preventDefault();
     if (which === "delete") setDeleteOpen(true);
     if (which === "ai-email") aiEmailHost.current?.querySelector("button")?.click();
+    // The two schedule dialogs own their trigger buttons. On a phone those
+    // buttons are not shown, and are pressed from here instead.
+    if (which === "schedule") scheduleHost.current?.querySelector("button")?.click();
+    if (which === "site-visit") siteVisitHost.current?.querySelector("button")?.click();
   }
 
   const busy = converting || sending;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {/* A quote this viewer can't open (another venue): no button; Step 5 explains. */}
+      {/* A quote this viewer can't open (another venue): no button; Step 5 explains.
+          On a phone the button grows to fill the row and "More" sits beside it. */}
       {canQuote && existingQuote?.visible !== false && (
-        <Button size="sm" asChild className="h-10 w-full pointer-coarse:min-h-11 sm:h-8 sm:w-auto">
+        <Button size="sm" asChild className="h-10 max-sm:flex-1 pointer-coarse:min-h-11 sm:h-8">
           {existingQuote ? (
             <Link href={`/quotations/${existingQuote.id}`}>
               <FileTextIcon className="size-4" />
@@ -205,27 +218,33 @@ export function LeadQuickActions({
       )}
 
       {canSendToCallVibe && (
-        <Button size="sm" variant="outline" onClick={handleSendToCallVibe} disabled={sending}>
+        <Button size="sm" variant="outline" className="max-sm:hidden" onClick={handleSendToCallVibe} disabled={sending}>
           {sending ? <Loader2Icon className="size-4 animate-spin" /> : <PhoneIcon className="size-4" />}
           Send to CallVibe
         </Button>
       )}
-      <Button size="sm" variant="outline" onClick={handleSendEmail}>
+      <Button size="sm" variant="outline" className="max-sm:hidden" onClick={handleSendEmail}>
         <MailIcon className="size-4" />
         Send Email
       </Button>
+      {/* `contents`: from a tablet up the wrapper has no box, so each button is
+          placed in the row exactly as before. */}
       {canUpdate && (
-        <ScheduleTaskDialog leadId={leadId} />
+        <span ref={scheduleHost} className="hidden sm:contents">
+          <ScheduleTaskDialog leadId={leadId} />
+        </span>
       )}
       {canUpdate && (
-        <ScheduleSiteVisitDialog
-          leadId={leadId}
-          customerName={contact.name}
-          customerPhone={contact.phone ?? ""}
-          customerEmail={contact.email ?? ""}
-          preferredVenueId={preferredVenueId}
-          defaultHostId={assignedToId}
-        />
+        <span ref={siteVisitHost} className="hidden sm:contents">
+          <ScheduleSiteVisitDialog
+            leadId={leadId}
+            customerName={contact.name}
+            customerPhone={contact.phone ?? ""}
+            customerEmail={contact.email ?? ""}
+            preferredVenueId={preferredVenueId}
+            defaultHostId={assignedToId}
+          />
+        </span>
       )}
       {/* Renders nothing unless macros exist for leads. */}
       <MacroButton entityType="LEAD" entityId={leadId} />
@@ -238,6 +257,30 @@ export function LeadQuickActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52" onCloseAutoFocus={openPendingDialog}>
+          {/* Phone only: the everyday actions, which are buttons from a tablet up. */}
+          {canSendToCallVibe && (
+            <DropdownMenuItem className="sm:hidden" onSelect={handleSendToCallVibe} disabled={sending}>
+              {sending ? <Loader2Icon className="animate-spin" /> : <PhoneIcon />}
+              Send to CallVibe
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem className="sm:hidden" onSelect={handleSendEmail}>
+            <MailIcon />
+            Send Email
+          </DropdownMenuItem>
+          {canUpdate && (
+            <DropdownMenuItem className="sm:hidden" onSelect={() => (pending.current = "schedule")}>
+              <CalendarPlusIcon />
+              Schedule
+            </DropdownMenuItem>
+          )}
+          {canUpdate && (
+            <DropdownMenuItem className="sm:hidden" onSelect={() => (pending.current = "site-visit")}>
+              <MapPinIcon />
+              Schedule site visit
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator className="sm:hidden" />
           <DropdownMenuItem onSelect={() => (pending.current = "ai-email")}>
             <SparklesIcon />
             AI Email

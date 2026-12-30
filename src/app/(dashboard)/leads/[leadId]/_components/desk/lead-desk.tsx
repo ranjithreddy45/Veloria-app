@@ -38,8 +38,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { DotAvatar } from "@/components/shared/dot-avatar";
 import { formatFollowUp } from "@/lib/crm/follow-up-time";
-import { deskHeadline, deskInitials, type DeskMoney, type DeskQueuePlace, type DeskTab } from "@/lib/crm/lead-desk";
-import { titleCase } from "@/lib/crm/lead-status-label";
+import { deskEventType, deskHeadline, deskInitials, type DeskMoney, type DeskQueuePlace, type DeskTab } from "@/lib/crm/lead-desk";
 import type { TimelineEvent, TimelineKind } from "@/lib/crm/lead-timeline";
 import type { NextLeadAction } from "@/lib/sales/lead-journey";
 import type { JourneyStep } from "@/lib/sales/lead-journey.types";
@@ -320,7 +319,7 @@ function EventCard({ p }: { p: LeadDeskProps }) {
             <Pencil className="size-4 text-[oklch(0.3_0.09_352)]" aria-hidden />
           </a>
         ) : null}
-        <p className="font-serif text-title font-semibold leading-tight">{e.type ? titleCase(e.type) : "Event not chosen yet"}</p>
+        <p className="font-serif text-title font-semibold leading-tight">{deskEventType(e.type) ?? "Event not chosen yet"}</p>
         <p className="mt-1 flex items-center gap-1.5 text-detail text-white/90">
           <MapPin className="size-3.5 shrink-0" aria-hidden />
           {place || "Venue not chosen"}
