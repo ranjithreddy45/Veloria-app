@@ -23,6 +23,8 @@ import {
 } from "@/lib/otp";
 import { getEffectivePermissions } from "@/lib/rbac";
 import { ROLE_PERMISSIONS } from "@/lib/permissions";
+import { isStaffRole } from "@/lib/roles";
+import { cookieSafeImage } from "@/lib/staff-photo/photo";
 import {
   consumeVerifiedChallenge,
   isTwoFactorEnabled,
@@ -111,6 +113,7 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
 
       if (user) {
         token.id = user.id as string;
+        token.picture = cookieSafeImage(token.picture);
         const role = (user as { role?: string }).role;
         (token as { role?: unknown }).role = role;
         await bakePerms(role);
@@ -139,7 +142,7 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
         try {
           const dbUser = await prisma.user.findUnique({
             where: { id: token.id as string },
-            select: { isActive: true, role: true },
+            select: { isActive: true, role: true, image: true },
           });
           if (!dbUser || !dbUser.isActive) {
             // Force sign-out: strip identity so server checks treat as logged out.
@@ -151,6 +154,8 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
             return token;
           }
           (token as { role?: unknown }).role = dbUser.role;
+          // A new or removed profile photo shows without signing in again.
+          if (isStaffRole(dbUser.role)) token.picture = cookieSafeImage(dbUser.image);
           await bakePerms(dbUser.role);
           await refreshTwoFactor(token.id as string);
           (token as { checkedAt?: number }).checkedAt = Date.now();

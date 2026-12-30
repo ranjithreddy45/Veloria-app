@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
+import { cookieSafeImage, isStaffPhotoUrl, staffPhotoUrl } from "@/lib/staff-photo/photo";
 import {
   LEGAL_ENTITY_SEED,
   BUSINESS_VERTICAL_SEED,
@@ -380,10 +381,13 @@ export async function createEmployee(input: CreateEmployeeInput): Promise<Result
 
   try {
     const created = await prisma.$transaction(async (tx) => {
+      // A photo the person already added comes with their login.
+      const photo = autoUserId ? await tx.staffPhoto.findUnique({ where: { userId: autoUserId }, select: { version: true } }) : null;
       const emp = await tx.employee.create({
         data: {
           empCode,
           userId: autoUserId,
+          photoUrl: autoUserId && photo ? staffPhotoUrl(autoUserId, photo.version) : null,
           firstName: input.firstName.trim(),
           lastName: input.lastName.trim(),
           workEmail: input.workEmail?.trim() || null,
@@ -547,7 +551,12 @@ export async function linkEmployeeUser(employeeId: string, userId: string): Prom
 
   try {
     await prisma.$transaction(async (tx) => {
-      await tx.employee.update({ where: { id: employeeId }, data: { userId } });
+      // A photo the person already added comes with their login.
+      const photo = await tx.staffPhoto.findUnique({ where: { userId }, select: { version: true } });
+      await tx.employee.update({
+        where: { id: employeeId },
+        data: { userId, ...(photo ? { photoUrl: staffPhotoUrl(userId, photo.version) } : {}) },
+      });
       await hrAudit(tx, u!.id, { action: "EMPLOYEE_USER_LINKED", entityId: employeeId, changes: { userId, email: user.email } });
     });
   } catch (err) {
@@ -567,12 +576,14 @@ export async function unlinkEmployeeUser(employeeId: string): Promise<Result<{ i
   const u = await requireUser();
   if (!can(u?.role, "hr:admin")) return { success: false, error: "Not authorized." };
 
-  const emp = await prisma.employee.findFirst({ where: { id: employeeId, deletedAt: null }, select: { id: true, userId: true } });
+  const emp = await prisma.employee.findFirst({ where: { id: employeeId, deletedAt: null }, select: { id: true, userId: true, photoUrl: true } });
   if (!emp) return { success: false, error: "Employee not found." };
   if (!emp.userId) return { success: false, error: "This employee has no linked login." };
 
   await prisma.$transaction(async (tx) => {
-    await tx.employee.update({ where: { id: employeeId }, data: { userId: null } });
+    // An uploaded photo belongs to the login, so it leaves with it: a login
+    // linked by mistake must not leave its face on this record.
+    await tx.employee.update({ where: { id: employeeId }, data: { userId: null, ...(isStaffPhotoUrl(emp.photoUrl) ? { photoUrl: null } : {}) } });
     await hrAudit(tx, u!.id, { action: "EMPLOYEE_USER_UNLINKED", entityId: employeeId, changes: { userId: emp.userId } });
   });
 
@@ -645,7 +656,11 @@ export async function updateEmployee(id: string, input: UpdateEmployeeInput): Pr
   if (input.phone !== undefined) data.phone = input.phone?.trim() || null;
   if (input.gender !== undefined) data.gender = input.gender || null;
   if (input.dob !== undefined) data.dob = input.dob ? new Date(input.dob) : null;
-  if (input.photoUrl !== undefined) data.photoUrl = input.photoUrl?.trim() || null;
+  // An uploaded photo's own address is never written back from this form: only
+  // the upload itself sets it. HR may clear it, or put a web link in its place.
+  const newPhotoUrl = input.photoUrl === undefined || isStaffPhotoUrl(input.photoUrl.trim()) ? undefined : input.photoUrl.trim() || null;
+  const photoChanged = newPhotoUrl !== undefined && newPhotoUrl !== existing.photoUrl;
+  if (photoChanged) data.photoUrl = newPhotoUrl;
   if (input.workLocation !== undefined) data.workLocation = input.workLocation?.trim() || null;
   if (input.siteIds !== undefined) data.siteIds = { set: input.siteIds };
   if (input.attendanceAllSites !== undefined) data.attendanceAllSites = input.attendanceAllSites;
@@ -666,6 +681,11 @@ export async function updateEmployee(id: string, input: UpdateEmployeeInput): Pr
   try {
     await prisma.$transaction(async (tx) => {
       await tx.employee.update({ where: { id }, data });
+      // The person's login shows the same photo in the menus and lists.
+      if (photoChanged && existing.userId) {
+        await tx.staffPhoto.deleteMany({ where: { userId: existing.userId } });
+        await tx.user.update({ where: { id: existing.userId }, data: { image: cookieSafeImage(newPhotoUrl) } });
+      }
       await hrAudit(tx, u!.id, { action: "EMPLOYEE_UPDATED", entityId: id, changes: input as Prisma.InputJsonValue });
     });
   } catch (err) {
