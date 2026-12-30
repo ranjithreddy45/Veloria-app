@@ -5,6 +5,7 @@ import { homeForRole, isExternalRole, isStaffRole } from "@/lib/roles";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { getHrOpsMenu } from "@/lib/hr-ops/server/menu";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { seesSalesAccountability } from "@/lib/sales-ops/access.server";
 import { chatWatchVisible } from "@/lib/front-desk/mode";
 import { fixListHiddenInMenu } from "@/lib/fix-list/page-data.server";
@@ -50,12 +51,14 @@ export default async function DashboardLayout({
   // HR-ops short menu switch + admin flag, read once here (never in the client sidebar).
   // Fix list: hidden from the menu while FIX_LIST_MODE is not "on", except for
   // admins / management (src/lib/fix-list/page-data.server.ts).
-  const [hrOpsMenuBase, hideFixList, salesAccountability] = await Promise.all([
+  const [hrOpsMenuBase, hideFixList, salesAccountability, salesSprint] = await Promise.all([
     getHrOpsMenu(session.user),
     fixListHiddenInMenu(session.user),
     seesSalesAccountability(session.user),
+    // The menu must never break the page: a failed read hides the entry.
+    isHrOpsFlagOn("sales_sprint").catch(() => false),
   ]);
-  const hrOpsMenu = { ...hrOpsMenuBase, hideFixList, hideWhatsAppChats: !chatWatchVisible(session.user.role), salesAccountability };
+  const hrOpsMenu = { ...hrOpsMenuBase, hideFixList, hideWhatsAppChats: !chatWatchVisible(session.user.role), salesAccountability, salesSprint };
 
   return (
     // Lists remember each person's filters until they clear them (view-memory).

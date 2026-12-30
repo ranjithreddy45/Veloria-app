@@ -109,6 +109,13 @@ export const sidebarNavigation: NavItem[] = [
         permissions: ["leads:read"],
       },
       {
+        // Today's short version of the month. Dropped while the `sales_sprint` switch is off.
+        title: "Sales sprint",
+        href: "/sales/sprint",
+        icon: "Zap",
+        permissions: ["leads:read"],
+      },
+      {
         // One CRM per team: Wedding / Corporate / Social side by side.
         title: "Team Dashboard",
         href: "/sales/teams",
@@ -1242,6 +1249,8 @@ export interface HrOpsMenu {
   salesAccountability?: boolean;
   /** The `finance_ops` switch. false drops its pages from the menu; absent leaves the menu alone. */
   financeOps?: boolean;
+  /** The `sales_sprint` switch. false drops its page from the menu; absent leaves the menu alone. */
+  salesSprint?: boolean;
 }
 
 /** Pages that only work while the `finance_ops` switch is on. */
@@ -1259,6 +1268,9 @@ export const FINANCE_OPS_HREFS = new Set([
 
 /** Shown only when `HrOpsMenu.salesAccountability` is true. */
 export const SALES_ACCOUNTABILITY_HREF = "/sales/accountability";
+
+/** Shown unless `HrOpsMenu.salesSprint` is false. */
+export const SALES_SPRINT_HREF = "/sales/sprint";
 
 /** The fix list's sidebar entry (hidden by `HrOpsMenu.hideFixList`). */
 export const FIX_LIST_HREF = "/fix-list";
@@ -1307,6 +1319,13 @@ export function applyHrOpsMenu(items: NavItem[], m: HrOpsMenu | null | undefined
     base = base.map((item) =>
       item.children?.some((c) => c.href === SALES_ACCOUNTABILITY_HREF)
         ? { ...item, children: item.children.filter((c) => c.href !== SALES_ACCOUNTABILITY_HREF) }
+        : item
+    );
+  }
+  if (m?.salesSprint === false) {
+    base = base.map((item) =>
+      item.children?.some((c) => c.href === SALES_SPRINT_HREF)
+        ? { ...item, children: item.children.filter((c) => c.href !== SALES_SPRINT_HREF) }
         : item
     );
   }
