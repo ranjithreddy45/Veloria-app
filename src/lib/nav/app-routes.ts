@@ -354,6 +354,7 @@ export const APP_ROUTES: readonly string[] = [
   "/sales/accountability/deleted",
   "/sales/dashboard",
   "/sales/reports",
+  "/sales/sprint",
   "/sales/teams",
   "/settings",
   "/settings/activity-log",

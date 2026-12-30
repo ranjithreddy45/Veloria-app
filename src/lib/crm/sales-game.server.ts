@@ -197,11 +197,11 @@ async function wonUnpaidFacts(ownerIds: string[], now: Date): Promise<OpenLead[]
  * no quotation, follow-ups past due (lib/crm/game-plan). `all` is everyone
  * together; `byOwner` each on their own.
  */
-export async function loadPipelines(ownerIds: string[], now: Date = new Date(), /** The people `all` adds up. Default: everyone asked for. */ allOf?: readonly string[]): Promise<{ all: Pipeline; byOwner: Map<string, Pipeline> }> {
+export async function loadPipelines(ownerIds: string[], now: Date = new Date(), /** The people `all` adds up. Default: everyone asked for. */ allOf?: readonly string[], /** How many leads each list of `all` names (the sprint's calculator wants more than the plan's three). */ size = 3): Promise<{ all: Pipeline; byOwner: Map<string, Pipeline> }> {
   if (ownerIds.length === 0) return { all: pipelineOf([], now), byOwner: new Map() };
   const [open, won] = await Promise.all([openLeadFacts({ in: ownerIds }), wonUnpaidFacts(ownerIds, now)]);
   const leads: OpenLead[] = [...(open ?? []).map((l) => ({ ...l, ownerId: l.assignedToId })), ...won];
   const byOwner = new Map(ownerIds.map((id) => [id, pipelineOf(leads.filter((l) => l.ownerId === id), now)]));
   const team = allOf ? new Set(allOf) : null;
-  return { all: pipelineOf(team ? leads.filter((l) => l.ownerId !== null && team.has(l.ownerId)) : leads, now), byOwner };
+  return { all: pipelineOf(team ? leads.filter((l) => l.ownerId !== null && team.has(l.ownerId)) : leads, now, size), byOwner };
 }

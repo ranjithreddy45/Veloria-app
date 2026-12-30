@@ -21,6 +21,7 @@ export const HR_OPS_FLAGS = {
   attendance_guard: "attendance_guard",
   finance_ops: "finance_ops",
   sales_accountability: "sales_accountability",
+  sales_sprint: "sales_sprint",
 } as const;
 export type HrOpsFlagKey = (typeof HR_OPS_FLAGS)[keyof typeof HR_OPS_FLAGS];
 
@@ -39,6 +40,7 @@ export const HR_OPS_FLAG_LABEL: Record<HrOpsFlagKey, string> = {
   attendance_guard: "Attendance with photo and location: a live photo and an on-site location to punch, a reason and a manager's approval when away, nobody approves their own attendance, and corrections past the monthly limit go to Management",
   finance_ops: "Finance controls (docs/finance-ops): every payment goes through a Monday/Thursday run that only the MD approves, a vendor is paid only with an approved order, a bill and Event Operations' confirmation, a changed bank account holds the vendor's payments, and receipts cannot be edited, deleted or back-dated",
   sales_accountability: "Sales accountability: missed follow-ups go to the Head of Sales with a daily list, only the Head of Sales and management change targets, deleted leads need a reason and are kept until reviewed, and Won leads need a payment or a reason",
+  sales_sprint: "Sales sprint (Sales → Sales sprint): the level the team is chasing today, a \"what if we close…\" sum over the open quotations, and three deals to focus on. It only shows and suggests; it awards nothing",
 };
 
 export async function isHrOpsFlagOn(key: HrOpsFlagKey): Promise<boolean> {
