@@ -21,6 +21,7 @@ export interface OpenLead {
   id: string;
   name: string;
   ownerId: string | null;
+  /** An open status, or "WON" for a lead marked Won with no payment recorded. */
   status: string;
   eventDate: Date | null;
   followUpDate: Date | null;
@@ -42,6 +43,11 @@ export interface PlanLead {
 }
 
 export interface Pipeline {
+  /**
+   * Marked Won this month with no payment recorded: not closed, not counted
+   * (the 7 PM report's "won, unpaid"). Their quotations count as waiting too.
+   */
+  won: { count: number; value: number; top: PlanLead[] };
   /** Quotation given, advance not in yet. */
   quoted: { count: number; value: number; top: PlanLead[] };
   /** Of those, the ones with no contact for QUIET_DAYS or more. */
@@ -58,6 +64,7 @@ const days = (from: Date, to: Date) => Math.round((Date.parse(istDayKey(to)) - D
 const eventNote = (n: number) => (n === 0 ? "Event is today" : n === 1 ? "Event is tomorrow" : `Event in ${n} days`);
 
 export function pipelineOf(leads: readonly OpenLead[], now: Date, size = 3): Pipeline {
+  const won: PlanLead[] = [];
   const quoted: PlanLead[] = [];
   const quiet: PlanLead[] = [];
   const toQuote: (PlanLead & { toEvent: number | null })[] = [];
@@ -65,6 +72,10 @@ export function pipelineOf(leads: readonly OpenLead[], now: Date, size = 3): Pip
   let untouched = 0;
 
   for (const l of leads) {
+    if (l.status === "WON") {
+      won.push({ id: l.id, name: l.name, ownerId: l.ownerId, value: l.quoteValue, note: "Marked Won, no payment recorded" });
+      continue;
+    }
     if (OPEN.includes(l.status)) {
       if (l.followUpDate && l.followUpDate < now) overdue += 1;
       if (!l.lastTouchedAt) untouched += 1;
@@ -85,6 +96,7 @@ export function pipelineOf(leads: readonly OpenLead[], now: Date, size = 3): Pip
   const sum = (xs: PlanLead[]) => xs.reduce((s, x) => s + (x.value ?? 0), 0);
   toQuote.sort((a, b) => (a.toEvent ?? Infinity) - (b.toEvent ?? Infinity) || a.id.localeCompare(b.id));
   return {
+    won: { count: won.length, value: sum(won), top: [...won].sort(byValue).slice(0, size) },
     quoted: { count: quoted.length, value: sum(quoted), top: [...quoted].sort(byValue).slice(0, size) },
     quiet: { count: quiet.length, value: sum(quiet), top: [...quiet].sort(byValue).slice(0, size) },
     toQuote: { count: toQuote.length, top: toQuote.slice(0, size).map((x) => ({ id: x.id, name: x.name, ownerId: x.ownerId, value: x.value, note: x.note })) },
@@ -93,13 +105,18 @@ export function pipelineOf(leads: readonly OpenLead[], now: Date, size = 3): Pip
   };
 }
 
+/** won = this month's Won list, where the leads with no payment are. */
+export type PlanList = "overdue" | "untouched" | "won";
+
 export interface Move {
-  key: "advance" | "quiet" | "quote" | "overdue" | "untouched";
+  key: "won" | "advance" | "quiet" | "quote" | "overdue" | "untouched";
   title: string;
   detail: string;
   leads: PlanLead[];
+  /** How many leads the move covers (`leads` holds only the first few). */
+  count: number;
   /** The Leads page list behind the count, where one exists. */
-  list: "overdue" | "untouched" | null;
+  list: PlanList | null;
 }
 
 export interface GamePlan {
@@ -118,10 +135,12 @@ const n = (count: number, one: string, many: string) => `${count.toLocaleString(
 export function gamePlan(input: { plan: TargetPlan; pipeline: Pipeline; each: number | null; team: boolean; money: (n: number) => string }): GamePlan {
   const { plan, pipeline: p, each, team, money } = input;
   const value = plan.unit === "value";
-  const waiting = value ? p.quoted.value : p.quoted.count;
+  // Quotations with no advance yet: on open leads, and on leads already marked Won.
+  const out = { count: p.quoted.count + p.won.count, value: p.quoted.value + p.won.value };
+  const waiting = value ? out.value : out.count;
   const amount = (x: number) => (value ? money(x) : n(Math.ceil(x), "booking", "bookings"));
   /** "4 quotations worth ₹11.2 L are" */
-  const quotes = `${n(p.quoted.count, "quotation", "quotations")}${value ? ` worth ${money(p.quoted.value)}` : ""} ${p.quoted.count === 1 ? "is" : "are"}`;
+  const quotes = `${n(out.count, "quotation", "quotations")}${value ? ` worth ${money(out.value)}` : ""} ${out.count === 1 ? "is" : "are"}`;
   /** What a gap takes: "is about 23 more bookings at this month's average of ₹1.8 L: that needs new quotations". */
   const takes = (gap: number) => (value && each && each > 0 ? `is about ${n(Math.ceil(gap / each), "more booking", "more bookings")} at this month's average of ${money(each)}: that needs new quotations` : "needs new quotations");
 
@@ -129,8 +148,8 @@ export function gamePlan(input: { plan: TargetPlan; pipeline: Pipeline; each: nu
   let cover: number | null;
   if (plan.toGo <= 0) {
     cover = null;
-    headline = p.quoted.count > 0 ? `Target done. ${quotes} still waiting for an advance: every one that closes now is extra.` : "Target done. Keep the follow-ups moving so next month starts with quotations already out.";
-  } else if (p.quoted.count === 0) {
+    headline = out.count > 0 ? `Target done. ${quotes} still waiting for an advance: every one that closes now is extra.` : "Target done. Keep the follow-ups moving so next month starts with quotations already out.";
+  } else if (out.count === 0) {
     cover = 0;
     headline = `No quotation is waiting for an advance. The ${amount(plan.toGo)} still to do ${takes(plan.toGo)}.`;
   } else if (waiting >= plan.toGo) {
@@ -142,12 +161,23 @@ export function gamePlan(input: { plan: TargetPlan; pipeline: Pipeline; each: nu
   }
 
   const moves: Move[] = [];
+  if (p.won.count > 0) {
+    moves.push({
+      key: "won",
+      title: `Collect the advance on ${n(p.won.count, "lead", "leads")} marked Won`,
+      detail: `Marked Won this month, with no payment recorded${value && p.won.value > 0 ? `: ${money(p.won.value)} quoted` : ""}. Nothing counts until the advance is in.`,
+      leads: p.won.top,
+      count: p.won.count,
+      list: "won",
+    });
+  }
   if (p.quoted.count > 0) {
     moves.push({
       key: "advance",
       title: `Ask for the advance on ${n(p.quoted.count, "quotation", "quotations")}`,
       detail: value ? `${money(p.quoted.value)} is already quoted. An advance today counts today. Start with the biggest.` : "Each advance is a booking on the board. Start with the nearest event.",
       leads: p.quoted.top,
+      count: p.quoted.count,
       list: null,
     });
   }
@@ -157,6 +187,7 @@ export function gamePlan(input: { plan: TargetPlan; pipeline: Pipeline; each: nu
       title: `Call back ${n(p.quiet.count, "quotation", "quotations")} gone quiet`,
       detail: `No call, message or note for ${QUIET_DAYS} days or more${value ? `: ${money(p.quiet.value)} going cold` : ""}. One call each ${team ? "from whoever holds the lead" : "today"}.`,
       leads: p.quiet.top,
+      count: p.quiet.count,
       list: null,
     });
   }
@@ -166,14 +197,15 @@ export function gamePlan(input: { plan: TargetPlan; pipeline: Pipeline; each: nu
       title: `Give a quotation to ${n(p.toQuote.count, "warm lead", "warm leads")}`,
       detail: "Interested, or the event is within 90 days, and no quotation yet. No quotation means no advance.",
       leads: p.toQuote.top,
+      count: p.toQuote.count,
       list: null,
     });
   }
   if (p.overdue > 0) {
-    moves.push({ key: "overdue", title: `Clear ${n(p.overdue, "follow-up", "follow-ups")} past due`, detail: "A promised call that did not happen is how a warm lead goes to another hall.", leads: [], list: "overdue" });
+    moves.push({ key: "overdue", title: `Clear ${n(p.overdue, "follow-up", "follow-ups")} past due`, detail: "A promised call that did not happen is how a warm lead goes to another hall.", leads: [], count: p.overdue, list: "overdue" });
   }
   if (p.untouched > 0) {
-    moves.push({ key: "untouched", title: `Contact ${n(p.untouched, "lead", "leads")} never spoken to`, detail: "These are next month's quotations. A first call today starts them.", leads: [], list: "untouched" });
+    moves.push({ key: "untouched", title: `Contact ${n(p.untouched, "lead", "leads")} never spoken to`, detail: "These are next month's quotations. A first call today starts them.", leads: [], count: p.untouched, list: "untouched" });
   }
   return { headline, cover, moves };
 }
@@ -186,6 +218,10 @@ export interface Push {
 
 /** A person's strongest lever, read off their open leads: the first of these that applies. */
 function leverOf(unit: TargetPlan["unit"], p: Pipeline | undefined, money: (n: number) => string): { key: NextMove["key"]; text: string } {
+  if (p && p.won.count > 0) {
+    const also = p.quoted.count > 0 ? ` ${n(p.quoted.count, "more quotation", "more quotations")}${unit === "value" ? ` worth ${money(p.quoted.value)}` : ""} waiting.` : "";
+    return { key: "won", text: `${n(p.won.count, "lead", "leads")} marked Won with no payment${unit === "value" && p.won.value > 0 ? `, ${money(p.won.value)} quoted` : ""}: collect the advance.${also}` };
+  }
   if (p && p.quoted.count > 0) return { key: "advance", text: `${n(p.quoted.count, "quotation", "quotations")}${unit === "value" ? ` worth ${money(p.quoted.value)}` : ""} waiting for an advance${p.quiet.count > 0 ? `, ${p.quiet.count} gone quiet` : ""}.` };
   if (p && p.toQuote.count > 0) return { key: "quote", text: `No quotation out. ${n(p.toQuote.count, "warm lead needs", "warm leads need")} one.` };
   if (p && p.untouched > 0) return { key: "untouched", text: `No quotation out and no warm lead. ${n(p.untouched, "lead", "leads")} never contacted.` };
@@ -206,7 +242,7 @@ export function whoNeedsAPush(people: readonly { id: string; name: string; plan:
 
 export interface NextMove {
   /** done = the target is reached; none = nothing warm in hand. */
-  key: "advance" | "quote" | "untouched" | "none" | "done";
+  key: "won" | "advance" | "quote" | "untouched" | "none" | "done";
   text: string;
   /** How much of what is still to do their waiting quotations would cover, 0–100. Null = nothing left to do. */
   cover: number | null;
@@ -218,14 +254,18 @@ export interface NextMove {
  */
 export function nextMoveOf(person: { unit: TargetPlan["unit"]; toGo: number }, p: Pipeline | undefined, money: (n: number) => string): NextMove {
   if (person.toGo <= 0) {
-    const out = p?.quoted.count ?? 0;
+    const out = (p?.quoted.count ?? 0) + (p?.won.count ?? 0);
     return { key: "done", text: out > 0 ? `Target done. ${n(out, "quotation", "quotations")} still out: every advance now is extra.` : "Target done. Everything from here is extra.", cover: null };
   }
-  const waiting = p ? (person.unit === "value" ? p.quoted.value : p.quoted.count) : 0;
+  const waiting = p ? (person.unit === "value" ? p.quoted.value + p.won.value : p.quoted.count + p.won.count) : 0;
   return { ...leverOf(person.unit, p, money), cover: Math.min(100, Math.round((waiting / person.toGo) * 100)) };
 }
 
-/** The Leads page list behind a count: the same filter the count was made with. */
-export function planListHref(list: "overdue" | "untouched", owners: "mine" | readonly string[]): string {
-  return owners === "mine" ? `/leads?scope=mine&due=${list}` : `/leads?scope=all&due=${list}&owner=${owners.map(encodeURIComponent).join(",")}`;
+/**
+ * The Leads page list behind a count: the same filter the count was made with.
+ * `month` = the India month's first day and today, for the Won list.
+ */
+export function planListHref(list: PlanList, owners: "mine" | readonly string[], month?: { from: string; to: string }): string {
+  const filter = list === "won" ? `wonFrom=${month?.from ?? ""}&wonTo=${month?.to ?? ""}` : `due=${list}`;
+  return owners === "mine" ? `/leads?scope=mine&${filter}` : `/leads?scope=all&${filter}&owner=${owners.map(encodeURIComponent).join(",")}`;
 }

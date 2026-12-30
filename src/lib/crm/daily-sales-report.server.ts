@@ -334,7 +334,7 @@ async function collectionsFor(now: Date, monthStart: Date, monthEnd: Date, daySt
  * from their quotations. They are not closed; the report lists them so they get
  * a payment entered or their status corrected.
  */
-async function wonWithoutPayment(monthStart: Date, monthEnd: Date): Promise<{ id: string; assignedToId: string | null }[]> {
+export async function wonWithoutPayment(monthStart: Date, monthEnd: Date): Promise<{ id: string; assignedToId: string | null }[]> {
   const won = await prisma.lead.findMany({
     where: { deletedAt: null, ...(await wonInWhere({ gte: monthStart, lt: monthEnd })) },
     select: { id: true, assignedToId: true },

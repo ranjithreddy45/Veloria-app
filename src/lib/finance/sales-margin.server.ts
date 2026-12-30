@@ -66,6 +66,13 @@ export async function loadSalesMargin(closes: readonly Advance[]): Promise<Margi
   return summarizeMargin(closes.map((c) => rowOf(pick(c), packages)));
 }
 
+/** The home dashboard's tile: the same summary, over one India month ("yyyy-MM"). */
+export async function loadMarginSummary(month: string): Promise<MarginSummary> {
+  const [y, m] = month.split("-").map(Number);
+  const { start, end } = istMonthWindow(y!, m!);
+  return loadSalesMargin(closedLeads(await advancesBetween(start, end), start, end));
+}
+
 export interface MonthMarginRow extends MarginRow {
   invoiceId: string;
   leadId: string | null;

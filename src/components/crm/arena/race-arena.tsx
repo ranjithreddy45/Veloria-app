@@ -21,7 +21,7 @@ import { cn, formatINR } from "@/lib/utils";
 // Every lane opens that person's bookings.
 // ============================================================
 
-export function RaceArena({ game, board, weekly }: { game: SalesGame; board: TargetBoard | null; weekly: WeeklyClosures | null }) {
+export function RaceArena({ game, board, weekly, split }: { game: SalesGame; board: TargetBoard | null; weekly: WeeklyClosures | null; /** Podium beside the lanes on a wide screen (a full-width panel). */ split?: boolean }) {
   const { racers, viewerId } = game;
   const laneOf = lanePicker(racers);
   // A lead manager has everyone's plan; a salesperson only their own.
@@ -30,16 +30,18 @@ export function RaceArena({ game, board, weekly }: { game: SalesGame; board: Tar
 
   return (
     <Panel icon={Trophy} hue="gold" title={`${game.month} race`} note="Ranked by share of each person's own target" id="race">
-      <Podium steps={podium} viewerId={viewerId} laneOf={laneOf} hrefOf={achievedHref} amount={(r) => `${gameMoney(r.achieved)} of ${gameMoney(r.target)}`} exact={(r) => `${formatINR(Math.round(r.achieved))} of ${formatINR(r.target)}`} />
+      <div className={split ? "grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:items-center xl:gap-6" : "flex flex-col gap-4"}>
+        <Podium steps={podium} viewerId={viewerId} laneOf={laneOf} hrefOf={achievedHref} amount={(r) => `${gameMoney(r.achieved)} of ${gameMoney(r.target)}`} exact={(r) => `${formatINR(Math.round(r.achieved))} of ${formatINR(r.target)}`} />
 
-      {/* The lanes */}
-      <ol className="flex flex-col gap-1" aria-label="Everyone in the race">
-        {racers.map((r) => (
-          <li key={r.id}>
-            <LaneRow r={r} lane={laneOf(r.id)} me={r.id === viewerId} plan={planOf(r.id)} streak={streakText(closingStreak(weeklyRowOf(weekly, r)?.counts ?? []))} />
-          </li>
-        ))}
-      </ol>
+        {/* The lanes */}
+        <ol className="flex flex-col gap-1" aria-label="Everyone in the race">
+          {racers.map((r) => (
+            <li key={r.id}>
+              <LaneRow r={r} lane={laneOf(r.id)} me={r.id === viewerId} plan={planOf(r.id)} streak={streakText(closingStreak(weeklyRowOf(weekly, r)?.counts ?? []))} />
+            </li>
+          ))}
+        </ol>
+      </div>
 
       <p className="border-t border-border pt-3 text-detail text-muted-foreground">
         Whole team:{" "}

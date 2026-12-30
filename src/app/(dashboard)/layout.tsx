@@ -1,3 +1,4 @@
+import { DM_Sans } from "next/font/google";
 import { redirect } from "next/navigation";
 import { auth } from "@/../auth";
 import { homeForRole, isExternalRole, isStaffRole } from "@/lib/roles";
@@ -16,6 +17,13 @@ import { MotionRuntime } from "@/components/motion/motion-runtime";
 import { SoundRuntime } from "@/components/motion/sound-runtime";
 import { ViewMemoryProvider } from "@/components/view-memory/view-memory-provider";
 import { UrlFilterMemory } from "@/components/view-memory/url-filter-memory";
+
+// The team app's typeface (owner's design, 30 Dec 2026): DM Sans, self-hosted by
+// next/font and loaded only on these pages. The customer app, the public pages
+// and sign-in keep their own. The family is handed to the page as a variable on
+// <body> (globals.css, "Plum workspace"), because menus and dialogs mount on
+// <body>, outside this layout's own element.
+const dmSans = DM_Sans({ subsets: ["latin"], display: "swap" });
 
 export default async function DashboardLayout({
   children,
@@ -53,6 +61,7 @@ export default async function DashboardLayout({
     // Lists remember each person's filters until they clear them (view-memory).
     <ViewMemoryProvider userId={session.user.id}>
     <SidebarProvider className="workspace-ground">
+      <style>{`body:has(.workspace-ground){--workspace-sans:${dmSans.style.fontFamily}}`}</style>
       <UrlFilterMemory />
       <SessionRevalidator />
       <MotionRuntime />

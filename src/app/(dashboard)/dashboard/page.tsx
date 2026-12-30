@@ -6,7 +6,7 @@ import { hasPermission } from "@/lib/permissions";
 import { sessionAllows, visibleActions } from "@/lib/permission-claims";
 import type { HubActionSpec } from "@/components/ui/quick-actions";
 import { ArenaCelebration } from "@/components/crm/arena/arena-celebration";
-import { GamePlanPanel } from "@/components/crm/arena/game-plan";
+import { GamePlanPanel, PushPanel } from "@/components/crm/arena/game-plan";
 import { MissionHero } from "@/components/crm/arena/mission-hero";
 import { RaceArena } from "@/components/crm/arena/race-arena";
 import { LatestWins, TeamQuests, TeamRecords } from "@/components/crm/arena/team-quests";
@@ -19,12 +19,13 @@ import { loadTargetBoard } from "@/lib/crm/sales-targets.server";
 import { WeeklyClosures } from "@/components/crm/weekly-closures";
 import { loadWeeklyClosures } from "@/lib/crm/weekly-closures.server";
 import { FullDashboardView } from "./_components/full-dashboard-view";
-import { isVenueScopedRole } from "@/lib/roles";
+import { isStaffRole, isVenueScopedRole } from "@/lib/roles";
 import { venueScopeFor } from "@/lib/crm-venue/scope";
 import { getCrmHomeData } from "@/lib/crm-venue/home-data";
 import { CrmHome } from "@/components/crm-venue/crm-home";
 import { loadCollections } from "@/lib/finance/collections.server";
 import { CollectionsPanel } from "./_components/collections-panel";
+import { loadMarginSummary } from "@/lib/finance/sales-margin.server";
 
 export const metadata: Metadata = { title: "Dashboard · Veloria Grand" };
 
@@ -151,7 +152,19 @@ export default async function DashboardPage() {
         }),
       ])
     : Promise.resolve([null, null, null] as const);
-  const [[board, game, weekly], collections] = await Promise.all([targetsLoad, collectionsLoad]);
+  const now = new Date();
+  const { year, month } = istMonthOf(now);
+  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
+  // Margin on the month's bookings (owner, 19 Dec 2026: margin, not revenue;
+  // 29 Dec: open to the whole team, never to a customer). The Sales
+  // dashboard's figure; a failure only hides the tile.
+  const marginLoad = isStaffRole(role)
+    ? loadMarginSummary(monthKey).catch((e) => {
+        console.error("[DASHBOARD_MARGIN_ERROR]", e);
+        return null;
+      })
+    : Promise.resolve(null);
+  const [[board, game, weekly], collections, margin] = await Promise.all([targetsLoad, collectionsLoad, marginLoad]);
 
   // Every number opens its list (owner, 22 Dec 2026), only where this person
   // may open that list: each target's route permission, override-aware.
@@ -171,11 +184,13 @@ export default async function DashboardPage() {
   const me = racers.find((r) => r.id === viewerId) ?? null;
   const quests = game && racers.length > 0 ? teamQuests({ team: game.team, racers, weekTotals: weekly?.totals ?? null, money: gameMoney }) : [];
   const wins = racers.length > 0 ? latestWins(weekly) : [];
-  const now = new Date();
-  const { year, month } = istMonthOf(now);
-  const monthKey = `${year}-${String(month).padStart(2, "0")}`;
   const records = game && racers.length > 0 ? teamRecords(weekly, { key: monthKey, name: game.month }) : [];
-  const side = !!game?.close || quests.length > 0 || wins.length > 0 || records.length > 0;
+  // Quests, wins and records sit three across under the race; only the ones with something to show.
+  const trio = [
+    quests.length > 0 && <TeamQuests key="quests" quests={quests} />,
+    wins.length > 0 && <LatestWins key="wins" wins={wins} today={istDayKey(now)} />,
+    records.length > 0 && <TeamRecords key="records" records={records} viewerName={me?.name ?? null} />,
+  ].filter(Boolean);
 
   // The game plan: what to do next to reach the target, read off the open
   // leads (lib/crm/game-plan). A manager gets the team's, a salesperson their
@@ -192,38 +207,30 @@ export default async function DashboardPage() {
       quickActions={quickActions}
       canOpen={canOpen}
       collections={collections}
-      hero={
-        board && (
-          <React.Fragment key="hero">
-            <MissionHero board={board} canOpenLeads={canOpenLeads} chase={me && game ? chase(me, racers.length) : null} />
-            {plan && pipelines && (
-              <GamePlanPanel
-                plan={plan}
-                team={teamPlan}
-                canOpenLeads={canOpenLeads}
-                listHref={(list) => planListHref(list, teamPlan ? planOwners : "mine")}
-                ownerName={(id) => (id ? (nameOf.get(id) ?? null) : null)}
-                pushes={teamPlan ? whoNeedsAPush(board.people, pipelines.byOwner, gameMoney) : undefined}
-              />
-            )}
+      margin={margin}
+      hero={board && <MissionHero board={board} canOpenLeads={canOpenLeads} chase={me && game ? chase(me, racers.length) : null} raceHref={racers.length > 0 ? "#race" : undefined} />}
+      plan={
+        board &&
+        plan &&
+        pipelines && (
+          <React.Fragment key="plan">
+            <GamePlanPanel
+              layout="list"
+              plan={plan}
+              team={teamPlan}
+              canOpenLeads={canOpenLeads}
+              listHref={(list) => planListHref(list, teamPlan ? planOwners : "mine", { from: fullData.days.monthStart, to: fullData.days.today })}
+              ownerName={(id) => (id ? (nameOf.get(id) ?? null) : null)}
+            />
+            {teamPlan && <PushPanel pushes={whoNeedsAPush(board.people, pipelines.byOwner, gameMoney)} canOpenLeads={canOpenLeads} />}
           </React.Fragment>
         )
       }
+      side={game?.close && <CloseToday close={game.close} />}
       targets={
         <React.Fragment key="targets">
-          {game && (racers.length > 0 || game.close) && (
-            <div className={side && racers.length > 0 ? "grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]" : "grid grid-cols-1 gap-5"}>
-              {racers.length > 0 && <RaceArena game={game} board={board} weekly={weekly} />}
-              {side && (
-                <div className="flex min-w-0 flex-col gap-5">
-                  {game.close && <CloseToday close={game.close} />}
-                  <TeamQuests quests={quests} />
-                  <LatestWins wins={wins} today={istDayKey(now)} />
-                  <TeamRecords records={records} viewerName={me?.name ?? null} />
-                </div>
-              )}
-            </div>
-          )}
+          {game && racers.length > 0 && <RaceArena game={game} board={board} weekly={weekly} split />}
+          {trio.length > 0 && <div className={trio.length >= 3 ? "grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3" : trio.length === 2 ? "grid grid-cols-1 gap-5 md:grid-cols-2" : "grid grid-cols-1 gap-5"}>{trio}</div>}
           {weekly && viewerId && weekly.rows.length > 0 && <WeeklyClosures data={weekly} viewerId={viewerId} />}
           {collections && <CollectionsPanel data={collections} canOpenPage={sessionAllows(session, "invoices:read")} />}
           {game && (board || racers.length > 0) && (

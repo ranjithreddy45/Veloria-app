@@ -50,11 +50,11 @@ describe("pipelineOf", () => {
     expect(p.untouched).toBe(1);
   });
   it("is empty for nobody", () => {
-    expect(pipelineOf([], NOW)).toEqual({ quoted: { count: 0, value: 0, top: [] }, quiet: { count: 0, value: 0, top: [] }, toQuote: { count: 0, top: [] }, overdue: 0, untouched: 0 });
+    expect(pipelineOf([], NOW)).toEqual({ won: { count: 0, value: 0, top: [] }, quoted: { count: 0, value: 0, top: [] }, quiet: { count: 0, value: 0, top: [] }, toQuote: { count: 0, top: [] }, overdue: 0, untouched: 0 });
   });
 });
 
-const pipe = (over: Partial<Pipeline> = {}): Pipeline => ({ quoted: { count: 0, value: 0, top: [] }, quiet: { count: 0, value: 0, top: [] }, toQuote: { count: 0, top: [] }, overdue: 0, untouched: 0, ...over });
+const pipe = (over: Partial<Pipeline> = {}): Pipeline => ({ won: { count: 0, value: 0, top: [] }, quoted: { count: 0, value: 0, top: [] }, quiet: { count: 0, value: 0, top: [] }, toQuote: { count: 0, top: [] }, overdue: 0, untouched: 0, ...over });
 
 describe("gamePlan", () => {
   it("says how far the waiting quotations go, and what the rest needs", () => {
@@ -155,5 +155,51 @@ describe("nextMoveOf", () => {
   it("says the target is done, and that anything still out is extra", () => {
     expect(nextMoveOf({ unit: "value", toGo: 0 }, pipe({ quoted: { count: 3, value: 900, top: [] } }), money)).toEqual({ key: "done", text: "Target done. 3 quotations still out: every advance now is extra.", cover: null });
     expect(nextMoveOf({ unit: "value", toGo: 0 }, pipe(), money).text).toBe("Target done. Everything from here is extra.");
+  });
+});
+
+describe("leads marked Won with no payment", () => {
+  const leads = [
+    lead("w1", { status: "WON", quoteValue: 400, followUpDate: day(-9), lastTouchedAt: null }),
+    lead("w2", { status: "WON", quoteValue: null, eventDate: day(-2) }),
+    lead("q1", { quoteValue: 300 }),
+  ];
+  const p = pipelineOf(leads, NOW);
+
+  it("keeps them in their own bucket, out of every open-lead count", () => {
+    expect(p.won).toEqual({
+      count: 2,
+      value: 400,
+      top: [
+        { id: "w1", name: "Lead w1", ownerId: "u1", value: 400, note: "Marked Won, no payment recorded" },
+        { id: "w2", name: "Lead w2", ownerId: "u1", value: null, note: "Marked Won, no payment recorded" },
+      ],
+    });
+    expect(p.quoted.count).toBe(1);
+    expect(p.overdue).toBe(0);
+    expect(p.untouched).toBe(0);
+  });
+
+  it("makes collecting them the first move, and counts their quotations as waiting", () => {
+    const g = gamePlan({ plan: plan({ toGo: 1000 }), pipeline: p, each: 100, team: false, money });
+    expect(g.moves[0]).toMatchObject({ key: "won", title: "Collect the advance on 2 leads marked Won", list: "won" });
+    expect(g.moves[0]!.detail).toBe("Marked Won this month, with no payment recorded: ₹400 quoted. Nothing counts until the advance is in.");
+    expect(g.moves[1]!.key).toBe("advance");
+    expect(g.cover).toBe(70);
+    expect(g.headline).toContain("3 quotations worth ₹700 are waiting for an advance");
+  });
+
+  it("is the lever named for that person", () => {
+    expect(nextMoveOf({ unit: "value", toGo: 1000 }, p, money)).toEqual({
+      key: "won",
+      text: "2 leads marked Won with no payment, ₹400 quoted: collect the advance. 1 more quotation worth ₹300 waiting.",
+      cover: 70,
+    });
+    expect(nextMoveOf({ unit: "value", toGo: 1000 }, pipe({ won: { count: 1, value: 0, top: [] } }), money).text).toBe("1 lead marked Won with no payment: collect the advance.");
+  });
+
+  it("opens this month's Won list", () => {
+    expect(planListHref("won", "mine", { from: "2026-12-01", to: "2026-12-30" })).toBe("/leads?scope=mine&wonFrom=2026-12-01&wonTo=2026-12-30");
+    expect(planListHref("won", ["a", "b"], { from: "2026-12-01", to: "2026-12-30" })).toBe("/leads?scope=all&wonFrom=2026-12-01&wonTo=2026-12-30&owner=a,b");
   });
 });
