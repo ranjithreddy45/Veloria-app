@@ -11,7 +11,7 @@
 // the old menu would not.
 
 import type { NavItem } from "@/config/navigation";
-import { foldRarelyUsed } from "@/config/nav-more-tools";
+import { HIDDEN_MENU_HREFS, foldRarelyUsed } from "@/config/nav-more-tools";
 import { SPRINT_TABS } from "@/lib/crm/sprint-extras";
 
 /** Widths the layout gives the shared sidebar: the strip and the panel together, and the strip alone (the "closed" menu). */
@@ -154,8 +154,10 @@ export function pagesOf(area: MenuArea): NavItem[] {
  * The Sales sprint's six pages become the "Sales team" area whenever the
  * filtered menu offers the sprint at all, and its row leaves the other areas,
  * so it is not listed twice.
+ *
+ * `hidden` pages are left out. Search passes HIDE_NOTHING so it still finds them.
  */
-export function buildMenuAreas(filtered: NavItem[]): MenuArea[] {
+export function buildMenuAreas(filtered: NavItem[], hidden: ReadonlySet<string> = HIDDEN_MENU_HREFS): MenuArea[] {
   const sprint = filtered.some((t) => t.href === SPRINT_HREF || t.children?.some((c) => c.href === SPRINT_HREF));
   const withoutSprint = sprint
     ? filtered
@@ -174,7 +176,7 @@ export function buildMenuAreas(filtered: NavItem[]): MenuArea[] {
   }
 
   const byKey = new Map<MenuAreaKey, MenuArea>(MENU_AREAS.map((a) => [a.key, { ...a, items: [], more: [] }]));
-  const { main, more } = foldRarelyUsed(withoutSprint);
+  const { main, more } = foldRarelyUsed(withoutSprint, undefined, undefined, hidden);
   for (const top of main) byKey.get(areaOfTitle.get(top.title) ?? "home")!.items.push(top);
   for (const section of more) byKey.get(areaOfTitle.get(section.section) ?? "home")!.more.push(...section.items);
   if (sprint) {
