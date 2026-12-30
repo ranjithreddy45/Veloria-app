@@ -6,8 +6,8 @@
 // decides which; null never reaches here.
 //
 // Owner, 30 Dec 2026: the due-date bars, the late-money bands and the
-// by-salesperson table are off the dashboard. They live on /collections, which
-// has its own menu entry under Billing.
+// by-salesperson table are off the dashboard, and off the Sales dashboard. They
+// live on /collections, which has its own menu entry under Billing.
 // ============================================================
 
 import Link from "next/link";

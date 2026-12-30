@@ -23,7 +23,6 @@ import { TeamRace } from "./_components/team-race";
 import { AttentionCard } from "./_components/attention-card";
 import { CloseNext } from "./_components/close-next";
 import { SourcesCard } from "./_components/sources-card";
-import { CollectionsSection } from "./_components/collections-section";
 import { cn } from "@/lib/utils";
 
 // ============================================================
@@ -31,13 +30,14 @@ import { cn } from "@/lib/utils";
 // thing. The target as a mission with four levels, with one sentence on
 // where the month stands; the game plan (what gets the team to the target);
 // the month in money; then the race with each person's next move, today's
-// goal, what needs a push, what is closest to closing, closures by week,
-// collections and where the leads came from.
+// goal, what needs a push, what is closest to closing, closures by week and
+// where the leads came from. When the money is due, how late it is and the
+// by-salesperson table are on /collections only (owner, 30 Dec 2026).
 //
 // Nothing here is counted afresh. The target is the home page's target
 // board; sold = each lead once, by its first-ever payment (lib/crm/advances);
-// the team rows are the 7 PM report's; collections are the Collections
-// panel's; the close list is each person's "Close today" rules, for the
+// the team rows are the 7 PM report's; the cash tiles are the Collections
+// page's; the close list is each person's "Close today" rules, for the
 // whole team; the mission, the game plan, the quests and the latest wins are
 // the home page's (lib/crm/dashboard-game, lib/crm/game-plan), so the two
 // pages can never disagree. Every figure opens the list it was counted from.
@@ -135,8 +135,6 @@ export default async function SalesDashboardPage() {
       </div>
 
       {data.weekly && data.weekly.rows.length > 0 && <WeeklyClosures data={data.weekly} viewerId={user.id} />}
-
-      {collections && <CollectionsSection data={collections} canOpenPage={canOpenCollections} />}
     </div>
   );
 }
