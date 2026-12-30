@@ -1,0 +1,30 @@
+/* The lead page as a sales desk. Colours come from the app's own tokens; the
+   one picture is the palace already used on the dashboard and the Leads page. */
+
+.lead-desk-event {
+  background:
+    linear-gradient(180deg, oklch(0.3 0.09 352 / 0.55) 0%, oklch(0.26 0.08 352 / 0.92) 100%),
+    url("/dashboard/mission-palace.webp") center 40% / cover no-repeat,
+    oklch(0.3 0.09 352);
+}
+
+/* The tab bar scrolls sideways on a phone without showing a scrollbar. */
+.lead-desk-tabs {
+  scrollbar-width: none;
+}
+.lead-desk-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* A hidden tab stays out of the way even where a child sets its own display. */
+[data-desk-panel][hidden] {
+  display: none !important;
+}
+
+/* The step list stays in view while the step beside it is worked on. */
+@media (min-width: 1024px) {
+  .lead-desk-rail {
+    position: sticky;
+    top: 5.5rem;
+  }
+}

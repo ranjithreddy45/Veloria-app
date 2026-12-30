@@ -56,6 +56,12 @@ export function CrmNotesPanel({
   }, [leadId, inquiryId]);
 
   useEffect(() => { load(); }, [load]);
+  // Another part of the page saved a call or note (the lead desk's composer).
+  useEffect(() => {
+    const again = () => void load();
+    window.addEventListener("crm-notes:changed", again);
+    return () => window.removeEventListener("crm-notes:changed", again);
+  }, [load]);
 
   async function add() {
     const body = draft.trim();
