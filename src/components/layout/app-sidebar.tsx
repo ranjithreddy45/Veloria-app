@@ -158,6 +158,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const iconMap: Record<string, LucideIcon> = {
   BookOpen,
+  Gem,
   UserCheck,
   CheckCircle2,
   LayoutDashboard,
@@ -254,7 +255,7 @@ const iconMap: Record<string, LucideIcon> = {
 // <Icon/>: a capitalised local picked at render time reads to React's compiler
 // lint as "component created during render" (react-hooks/static-components).
 // The map lookup returns a stable module-level component, so nothing remounts.
-function NavIcon({ name, ...props }: { name: string } & React.ComponentProps<LucideIcon>) {
+export function NavIcon({ name, ...props }: { name: string } & React.ComponentProps<LucideIcon>) {
   return React.createElement(iconMap[name] || LayoutDashboard, props);
 }
 
@@ -328,7 +329,7 @@ const SECTIONS: Record<string, string> = {
 // Role display map
 // ============================================================
 
-const ROLE_LABELS: Record<string, string> = {
+export const ROLE_LABELS: Record<string, string> = {
   SUPER_ADMIN: "Super Admin",
   ADMIN: "Admin",
   SALES_EXEC: "Sales Executive",

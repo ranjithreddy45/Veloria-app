@@ -1,9 +1,12 @@
+import type { CSSProperties } from "react";
 import { DM_Sans } from "next/font/google";
 import { redirect } from "next/navigation";
 import { auth } from "@/../auth";
 import { homeForRole, isExternalRole, isStaffRole } from "@/lib/roles";
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { SplitMenu } from "@/components/layout/split-menu";
+import { SPLIT_MENU_WIDTH, SPLIT_MENU_WIDTH_CLOSED } from "@/config/menu-areas";
 import { getHrOpsMenu } from "@/lib/hr-ops/server/menu";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { seesSalesAccountability } from "@/lib/sales-ops/access.server";
@@ -51,19 +54,24 @@ export default async function DashboardLayout({
   // HR-ops short menu switch + admin flag, read once here (never in the client sidebar).
   // Fix list: hidden from the menu while FIX_LIST_MODE is not "on", except for
   // admins / management (src/lib/fix-list/page-data.server.ts).
-  const [hrOpsMenuBase, hideFixList, salesAccountability, salesSprint] = await Promise.all([
+  const [hrOpsMenuBase, hideFixList, salesAccountability, salesSprint, splitMenu] = await Promise.all([
     getHrOpsMenu(session.user),
     fixListHiddenInMenu(session.user),
     seesSalesAccountability(session.user),
     // The menu must never break the page: a failed read hides the entry.
     isHrOpsFlagOn("sales_sprint").catch(() => false),
+    // The new menu (owner's "B · Split menu"). A failed read keeps the old menu.
+    isHrOpsFlagOn("split_menu").catch(() => false),
   ]);
   const hrOpsMenu = { ...hrOpsMenuBase, hideFixList, hideWhatsAppChats: !chatWatchVisible(session.user.role), salesAccountability, salesSprint };
 
   return (
     // Lists remember each person's filters until they clear them (view-memory).
     <ViewMemoryProvider userId={session.user.id}>
-    <SidebarProvider className="workspace-ground">
+    <SidebarProvider
+      className="workspace-ground"
+      style={splitMenu ? ({ "--sidebar-width": SPLIT_MENU_WIDTH, "--sidebar-width-icon": SPLIT_MENU_WIDTH_CLOSED } as CSSProperties) : undefined}
+    >
       <style>{`body:has(.workspace-ground){--workspace-sans:${dmSans.style.fontFamily}}`}</style>
       <UrlFilterMemory />
       <SessionRevalidator />
@@ -73,7 +81,7 @@ export default async function DashboardLayout({
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
-      <AppSidebar hrOpsMenu={hrOpsMenu} />
+      {splitMenu ? <SplitMenu hrOpsMenu={hrOpsMenu} /> : <AppSidebar hrOpsMenu={hrOpsMenu} />}
       <SidebarInset className="bg-transparent">
         <AppHeader />
         {/* Two-factor: bounces a Google/WhatsApp session that still owes a code
