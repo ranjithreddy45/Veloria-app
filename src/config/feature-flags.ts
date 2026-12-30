@@ -52,3 +52,22 @@ export const TEAM_CHAT_ENABLED = false;
  * true brings the module back exactly as it was.
  */
 export const FRANCHISE_MODULE_ENABLED = false;
+
+/**
+ * BD CRM (/bd and /owners: BD leads, deals, contracts, properties and hall
+ * owners) for admins only. Set 2026-12-30 on the owner's request: "Disable BD
+ * CRM to everyone except to admins."
+ *
+ * While true, only Super Admin and Admin can open BD CRM or use any of its
+ * actions. For every other role the menu entries hide, the pages answer
+ * "not authorized", BD records leave the search box, BD PDFs refuse, and BD
+ * alerts (new lead, follow-up due, contract reminders) are not delivered,
+ * because they would point at a page the person cannot open. A role override
+ * in Settings cannot hand it back.
+ *
+ * Nothing is deleted and no one's role changes: every BD lead, deal, contract
+ * and owner stays as it is, still assigned to whoever held it, and links
+ * already sent to hall owners (contract and projection PDFs) keep working.
+ * Flipping this to false restores each role's BD access exactly as it was.
+ */
+export const BD_CRM_ADMINS_ONLY = true;

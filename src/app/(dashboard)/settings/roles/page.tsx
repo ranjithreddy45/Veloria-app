@@ -4,6 +4,7 @@ import { getRolePermissionMatrix } from "@/actions/rbac.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { RolesPermissionsMatrix } from "./_components/roles-matrix";
 import { acqMatrixForDisplay } from "@/lib/acq/rbac";
+import { BD_CRM_ADMINS_ONLY } from "@/config/feature-flags";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "Roles & Permissions" };
@@ -42,6 +43,12 @@ export default async function RolesPage() {
             BD permissions are governed in code, not via the toggles above. Super Admin &amp;
             Admin always have full BD access. This view is read-only.
           </p>
+          {BD_CRM_ADMINS_ONLY && (
+            <p className="text-sm font-medium">
+              BD CRM is open to Super Admin and Admin only. No other role can open it, and the
+              &ldquo;owners&rdquo; toggles above have no effect while this is so.
+            </p>
+          )}
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto">
@@ -58,6 +65,7 @@ export default async function RolesPage() {
                     <td className="py-2 pr-4 font-medium">{row.label}</td>
                     <td className="py-2">
                       <div className="flex flex-wrap gap-1.5">
+                        {row.roles.length === 0 && <span className="text-muted-foreground text-xs">Admins only</span>}
                         {row.roles.map((r) => (
                           <span
                             key={r}

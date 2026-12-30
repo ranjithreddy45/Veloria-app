@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { routePermission, hasPermission } from "@/lib/permissions";
 import { INTERNAL_ROLES } from "@/lib/roles";
 import { isDeniedForVenueScopedRole } from "@/lib/crm-denials/routes";
+import { bdCrmClosedTo, isBdCrmPath } from "@/lib/acq/rbac";
 
 /**
  * Use the edge-safe authConfig (no Prisma, no bcryptjs) for middleware.
@@ -141,6 +142,12 @@ export default auth((req) => {
   if (isInternalRoute) {
     if (!user) return signInRedirect();
     if (!role || !(INTERNAL_ROLES as readonly string[]).includes(role)) {
+      return NextResponse.redirect(new URL("/not-authorized", nextUrl));
+    }
+    // BD CRM for admins only (BD_CRM_ADMINS_ONLY in feature-flags.ts). Checked
+    // on the address itself, so neither an old session's permission list nor
+    // a role override in Settings opens it. Never true for an admin.
+    if (bdCrmClosedTo(role) && isBdCrmPath(pathname)) {
       return NextResponse.redirect(new URL("/not-authorized", nextUrl));
     }
     // Per-route permission enforcement. SUPER_ADMIN / ADMIN bypass everything;

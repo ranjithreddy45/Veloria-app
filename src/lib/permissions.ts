@@ -1,3 +1,6 @@
+import { BD_CRM_ADMINS_ONLY } from "@/config/feature-flags";
+import { bdCrmClosedTo, isBdCrmPermission } from "@/lib/acq/rbac";
+
 // ============================================================
 // Permission Definitions
 // ============================================================
@@ -1320,6 +1323,18 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     "marketing:read",
   ],
 };
+
+// BD CRM for admins only (BD_CRM_ADMINS_ONLY, feature-flags.ts): while that is
+// on, no other role holds an owners:* permission. Taken away here, once, so
+// the menu, the route guard and every hasPermission() check agree. The lists
+// above stay as written, which is what switching it off gives back.
+if (BD_CRM_ADMINS_ONLY) {
+  for (const role of Object.keys(ROLE_PERMISSIONS)) {
+    if (bdCrmClosedTo(role)) {
+      ROLE_PERMISSIONS[role] = ROLE_PERMISSIONS[role].filter((p) => !isBdCrmPermission(p));
+    }
+  }
+}
 
 // ============================================================
 // Route → required permission (enforced in middleware, edge-safe).

@@ -6,6 +6,13 @@ const authMock = vi.fn();
 vi.mock("@/../auth", () => ({ auth: () => authMock() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/email", () => ({ sendEmail: vi.fn().mockResolvedValue({ success: true }) }));
+// The lifecycle below is driven by a BD Head, as it is when BD CRM is open to
+// its team. While BD_CRM_ADMINS_ONLY is on only admins get in
+// (src/lib/acq/bd-admins-only.test.ts); this keeps the rules it gives back.
+vi.mock("@/config/feature-flags", async (original) => ({
+  ...(await original<typeof import("@/config/feature-flags")>()),
+  BD_CRM_ADMINS_ONLY: false,
+}));
 
 import { prisma } from "@/lib/prisma";
 import {
