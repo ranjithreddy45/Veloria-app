@@ -9,6 +9,7 @@ import { coldHref, openHref, overdueHref, quotedHref, soldHref, untouchedHref, w
 import type { WeeklyClosures } from "@/lib/crm/weekly-closures";
 import { cn, formatINR } from "@/lib/utils";
 import { Panel } from "./panel";
+import { RACE_FOLDED_ROW, RaceFold } from "./race-fold";
 
 // ============================================================
 // The race: a podium for the first three, then one lane a salesperson, in the
@@ -53,6 +54,8 @@ export function TeamRace({
   // The report's order is the ranking; a step stays open until someone has closed a booking.
   const step = (i: number) => (people[i] && people[i]!.achieved > 0 ? { ...people[i]!, place: i + 1 } : null);
   const sold = (id: string) => soldHref(from, to, id);
+  // On a phone a lane is a third of a screen: the first three and your own stay, the rest fold.
+  const folded = (p: SalesMonthPerson, i: number) => i >= 3 && p.id !== viewerId;
 
   return (
     <Panel icon={Flag} hue="gold" title="The race" note={month.whole ? `Everyone: ${month.whole.pct}% of ${month.whole.unit === "value" ? gameMoney(month.whole.target) : `${month.whole.target} bookings`}` : "Each lead once, by its first payment"} id="team">
@@ -61,9 +64,10 @@ export function TeamRace({
       ) : (
         <>
           {people.length > 1 && <Podium steps={[step(0), step(1), step(2)]} viewerId={viewerId} laneOf={laneOf} hrefOf={sold} amount={(p) => `${amount(p, p.achieved)} of ${amount(p, p.target)}`} exact={exact} />}
+          <RaceFold more={people.filter((p, i) => folded(p, i)).length}>
           <ol className="flex flex-col gap-1" aria-label="Everyone in the race">
             {people.map((p, i) => (
-              <li key={p.id}>
+              <li key={p.id} className={folded(p, i) ? RACE_FOLDED_ROW : undefined}>
                 <LaneRow
                   p={p}
                   place={p.achieved > 0 ? i + 1 : null}
@@ -80,12 +84,13 @@ export function TeamRace({
               </li>
             ))}
           </ol>
+          </RaceFold>
         </>
       )}
       {people.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-3 text-detail text-muted-foreground">
           <span className="tabular-nums">
-            <b className="font-bold text-foreground">Everyone</b> · <Link href={soldHref(from, to)} className="hover:underline"><b className="font-semibold text-foreground">{month.closes.length}</b>{" "}closed · {gameMoney(soldValue)}</Link> · <b className="font-semibold text-foreground">{sum("engagedToday")}</b> worked today · {sum("calls")} calls
+            <b className="font-bold text-foreground">Everyone</b> · <Link href={soldHref(from, to)} className="hover:underline"><span><b className="font-semibold text-foreground">{month.closes.length}</b> closed · {gameMoney(soldValue)}</span></Link> · <b className="font-semibold text-foreground">{sum("engagedToday")}</b> worked today · {sum("calls")} calls
           </span>
           <span className="flex flex-wrap gap-1.5">
             {sum("overdue") > 0 && <Link href={overdueHref()} className="rounded-md bg-rose-500/12 px-1.5 py-0.5 text-meta font-semibold text-rose-700 hover:ring-2 hover:ring-rose-400/50 dark:text-rose-300">{sum("overdue")} overdue</Link>}
@@ -157,7 +162,7 @@ function LaneRow({ p, place, lane, tag, me, pace, tick, from, to, streak, move }
             <b className="font-semibold text-foreground">{p.bookedMonth}</b> closed ·{" "}
             <b className={cn("font-semibold", p.engagedToday > 0 ? "text-foreground" : "text-rose-600 dark:text-rose-300")}>{p.engagedToday}</b> worked today ·{" "}
             {p.calls} {p.calls === 1 ? "call" : "calls"} ·{" "}
-            <Link href={quotedHref(p.id)} className="hover:underline" title="Quotations approved this month; opens their leads waiting for an answer"><b className="font-semibold text-foreground">{p.quotesMonth}</b>{" "}quoted</Link>
+            <Link href={quotedHref(p.id)} className="hover:underline" title="Quotations approved this month; opens their leads waiting for an answer"><span><b className="font-semibold text-foreground">{p.quotesMonth}</b> quoted</span></Link>
             {p.toGo > 0 && <span className={cn(pace === "behind" && "text-rose-600 dark:text-rose-300")}> · {amount(p, p.toGo)} to go</span>}
           </span>
           <span className="flex flex-wrap gap-1.5">

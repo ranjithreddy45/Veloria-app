@@ -65,17 +65,17 @@ function GoalBar({ goal, href }: { goal: DayGoal; href: string | null }) {
       <span className="flex items-center justify-between gap-3">
         <span className="flex items-center gap-1.5 text-meta font-semibold uppercase tracking-[0.06em] text-muted-foreground">
           {hit ? <Check className="size-3.5 text-emerald-600 dark:text-emerald-300" aria-hidden /> : <Target className="size-3.5 text-gold" aria-hidden />}
-          Today&apos;s goal
+          Team goal today
         </span>
         <span className="numeric text-detail tabular-nums text-muted-foreground">
           <b className="text-body font-bold text-foreground">{show(goal.done)}</b> of {show(goal.need)}
         </span>
       </span>
-      <span className="relative mt-2 block h-2.5 overflow-hidden rounded-full bg-foreground/8" role="img" aria-label={`${pct}% of today's goal`}>
+      <span className="relative mt-2 block h-2.5 overflow-hidden rounded-full bg-foreground/8" role="img" aria-label={`${pct}% of the team's goal today`}>
         <span className={cn("absolute inset-y-0 left-0 origin-left rounded-full animate-[race-grow_1.1s_cubic-bezier(0.22,1,0.36,1)_both]", hit ? "bg-[linear-gradient(90deg,oklch(0.66_0.14_78),oklch(0.86_0.14_88))]" : "bg-[linear-gradient(90deg,oklch(0.55_0.13_160),oklch(0.72_0.16_160))]")} style={{ width: `${pct}%` }} />
       </span>
       <span className="mt-1.5 block text-meta leading-snug text-muted-foreground">
-        {hit ? "Today's share of the target is in. Everything more today pulls the month forward." : `${show(goal.need - goal.done)} more in advance-paid bookings today keeps the month on course.`}
+        {hit ? "The team's share of the target for today is in. Everything more today pulls the month forward." : `${show(goal.need - goal.done)} more in advance-paid bookings today, across the team, keeps the month on course.`}
       </span>
     </>
   );

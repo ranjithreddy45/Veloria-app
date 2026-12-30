@@ -32,7 +32,7 @@ export function CloseNext({ close, dayLabel }: { close: { items: TeamCloseLead[]
                   {l.step}
                   {l.quoteTotal !== null && <span className="tabular-nums">, {formatINR(Math.round(l.quoteTotal))}</span>}
                 </p>
-                <p className="truncate text-meta text-muted-foreground">{l.reasons.join(" · ")}</p>
+                <p className="text-meta text-muted-foreground max-sm:line-clamp-2 sm:truncate">{l.reasons.join(" · ")}</p>
               </div>
               {l.phone && (
                 <Button asChild variant="outline" size="sm" className="shrink-0">
