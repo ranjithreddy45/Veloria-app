@@ -1,0 +1,155 @@
+{
+  "duration": 370.68,
+  "steps": [
+    {
+      "key": "bd/1",
+      "start": 0.0,
+      "text": "Business development. Step one. When a venue owner gets in touch, the business development executive records the enquiry, contacts the owner, and adds the property details to the lead."
+    },
+    {
+      "key": "bd/2",
+      "start": 13.675,
+      "text": "Step two. Qualify the property. Check the venue’s capacity, the owner’s interest in the management model, their willingness to renovate, and whether photos are ready. All four checks must pass before the lead can become a deal."
+    },
+    {
+      "key": "bd/3",
+      "start": 29.38,
+      "text": "Step three. Evaluate the venue. Rate its capacity, parking, kitchen, rooms, condition, location, and audiovisual facilities. To proceed, you need a score of at least seventy, strong ratings in the key areas, and at least eight photos attached to the evaluation."
+    },
+    {
+      "key": "bd/4",
+      "start": 50.205,
+      "text": "Step four. Propose and negotiate. The executive and the head of business development agree on the management or franchise model, fees and contract term with the owner. Terms below the pricing floor need approval from a department head who didn't prepare the proposal."
+    },
+    {
+      "key": "projects/1",
+      "start": 66.6,
+      "text": "Projects. Step one. At handoff, the project manager accepts the signed deal and venue details from business development, then sets up the property's readiness checklist."
+    },
+    {
+      "key": "projects/2",
+      "start": 78.565,
+      "text": "Step two. Survey the site and document where the venue falls short of Veloria Grand standards."
+    },
+    {
+      "key": "projects/3",
+      "start": 87.1,
+      "text": "Step three. The head of Projects estimates the cost of the fit-out and prepares the timeline. Work can begin only when the capital expenditure and the owner's approval are both in place."
+    },
+    {
+      "key": "projects/4",
+      "start": 100.475,
+      "text": "Step four. The project team and vendors carry out the fit-out in work packages. Use purchase orders to track the budget, and finish every package before the quality check."
+    },
+    {
+      "key": "projects/5",
+      "start": 111.73,
+      "text": "Step five. For internal quality control, the project manager inspects the work, records issues and arranges fixes. Resolve all critical and major issues before moving on."
+    },
+    {
+      "key": "projects/6",
+      "start": 122.125,
+      "text": "Step six. Operations audits the venue against operating standards. Every critical item must pass. Check that all outstanding issues have been fixed and verified as closed."
+    },
+    {
+      "key": "projects/7",
+      "start": 133.9,
+      "text": "Step seven. The head of Projects gets senior sign-off confirming the venue is ready for handover."
+    },
+    {
+      "key": "projects/8",
+      "start": 141.255,
+      "text": "Step eight. Prepare the handover report. Both Operations and Management must acknowledge it before the venue can go live."
+    },
+    {
+      "key": "sales/2",
+      "start": 150.07,
+      "text": "Sales. Step two. The sales executive calls to check the event type, preferred date, guest count and budget. Once the lead qualifies, the system creates a deal in the sales pipeline."
+    },
+    {
+      "key": "sales/3",
+      "start": 163.785,
+      "text": "Step three. Build the quotation. Use the calculator to price food per plate, décor, audiovisual equipment and seating. Apply taxes before submitting the quote for review."
+    },
+    {
+      "key": "sales/4",
+      "start": 176.3,
+      "text": "Step four. The head of Sales reviews the prices and approves the quotation. The person who prepared the quote cannot approve it."
+    },
+    {
+      "key": "sales/5",
+      "start": 186.035,
+      "text": "Step five. The sales executive sends the approved quote by email or WhatsApp. The system locks the prices into the customer's PDF."
+    },
+    {
+      "key": "sales/8",
+      "start": 196.31,
+      "text": "Step eight. Once the customer pays in full, the invoice becomes a tax invoice. Sales and Finance send the contract for electronic signature."
+    },
+    {
+      "key": "ops/1",
+      "start": 206.865,
+      "text": "Event operations. Step one. Once a booking is confirmed, the system creates a banquet event order, or BEO, with a checklist for the event coordinator. This function sheet holds the running order, menu, décor and staffing notes."
+    },
+    {
+      "key": "ops/2",
+      "start": 224.2,
+      "text": "Step two. The kitchen team plans dishes and quantities based on the expected guest count. Track actual food costs against the estimate."
+    },
+    {
+      "key": "ops/3",
+      "start": 233.875,
+      "text": "Step three. Procurement raises purchase requests. Someone other than the requester must approve each one. Order the approved items and record the goods when they arrive. This automatically posts an entry to Finance."
+    },
+    {
+      "key": "ops/4",
+      "start": 248.83,
+      "text": "Step four. Logistics dispatches equipment and supplies, tracks delivery, and records returns after the event. Stock decreases on dispatch and is restored on return. Stock can never fall below zero."
+    },
+    {
+      "key": "ops/5",
+      "start": 263.325,
+      "text": "Step five. On event day, the coordinator runs the event with the teams and logs incidents on the event order as they happen."
+    },
+    {
+      "key": "ops/6",
+      "start": 273.36,
+      "text": "Step six. The coordinator closes the event, finalises costs and requests feedback. Ratings of four stars or more go to a public review. Lower ratings stay private for follow-up."
+    },
+    {
+      "key": "finance/1",
+      "start": 287.915,
+      "text": "Finance. Step one. Record revenue when an invoice is sent, and cash when a payment arrives. Each invoice or payment creates a single ledger entry. The system checks daily for missing entries and reposts them."
+    },
+    {
+      "key": "finance/3",
+      "start": 302.95,
+      "text": "Step three. The Finance team calculates and pays sales commissions and venue owner payouts."
+    },
+    {
+      "key": "finance/4",
+      "start": 309.825,
+      "text": "Step four. Import the bank statements and match transactions to ledger entries. Categorise unmatched lines. The system learns from previous entries and skips duplicate statement lines."
+    },
+    {
+      "key": "finance/5",
+      "start": 322.6,
+      "text": "Step five. Finance and Management prepare the trial balance, profit and loss statement, balance sheet, cash flow and tax reports from the ledger. Review any flagged anomalies."
+    },
+    {
+      "key": "hr/1",
+      "start": 336.29,
+      "text": "People and human resources. Step one. Post openings, guide candidates through recruitment, organise interviews and make an offer."
+    },
+    {
+      "key": "hr/4",
+      "start": 346.465,
+      "text": "Step four. Managers and human resources set and review goals and key result areas. Recognise good work and award Velos points."
+    },
+    {
+      "key": "hr/5",
+      "start": 357.85,
+      "text": "Step five. When an employee leaves, human resources completes the clearance checklist and records an exit interview. The system immediately revokes app access when offboarding is complete."
+    }
+  ]
+}
