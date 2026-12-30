@@ -83,12 +83,12 @@ function MonthCell({ month, wide }: { month: TeamTarget | null; wide?: boolean }
   const pct = (typed || (month.partTyped && month.targetValue > 0) ? null : targetPct(month.bookings, month.targetBookings)) ?? targetPct(month.value, month.targetValue);
   const count = `${num(month.bookings)}${month.targetBookings ? ` of ${num(month.targetBookings)}` : ""} ${month.bookings === 1 && !month.targetBookings ? "booking" : "bookings"}`;
   return (
-    <span className={cn("flex min-w-0 gap-x-3", wide ? "flex-wrap items-center" : "flex-col")}>
+    <span className={cn("flex min-w-0 gap-x-3", wide ? "flex-wrap items-center max-sm:contents" : "flex-col")}>
       <span className="whitespace-nowrap font-semibold tabular-nums" title={formatINR(month.value)}>
         {compactINR(month.value)}
         {month.targetValue > 0 && <span className="font-normal text-muted-foreground"> of {compactINR(month.targetValue)}</span>}
       </span>
-      {pct !== null && <Progress value={pct} className={cn("h-1.5", wide ? "w-28" : "my-0.5 w-24")} aria-label={`${pct}% of target`} />}
+      {pct !== null && <Progress value={pct} className={cn("h-1.5", wide ? "w-28 max-sm:w-16" : "my-0.5 w-24")} aria-label={`${pct}% of target`} />}
       <span className="whitespace-nowrap text-meta tabular-nums text-muted-foreground">{typed ? `Entered ${dayLabel(month.enteredAt!)} + new bookings` : byHand ? "Some entered by hand" : count}</span>
     </span>
   );

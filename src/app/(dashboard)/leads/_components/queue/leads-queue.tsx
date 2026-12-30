@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, ChevronLeft, ChevronRight, Columns3, Download, LayoutList, ListChecks, Loader2, PanelRight, SlidersVertical, Sparkles, SquareKanban, type LucideIcon } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Columns3, Download, LayoutList, ListChecks, Loader2, PanelRight, SlidersVertical, Sparkles, SquareKanban, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { aiScoreAllLeads } from "@/actions/ai.actions";
@@ -54,10 +54,10 @@ import { QueueNavProvider, useQueueNav } from "./use-queue-nav";
 
 /** The ways to look at the same leads. Focus and Agenda sit behind the leads_views switch. */
 const VIEWS: { value: QueueLayout; label: string; phone: string; icon: LucideIcon }[] = [
-  { value: "focus", label: "Focus", phone: "Work one lead at a time", icon: PanelRight },
-  { value: "agenda", label: "Agenda", phone: "Show by day", icon: CalendarDays },
-  { value: "list", label: "List", phone: "Show as a list", icon: LayoutList },
-  { value: "board", label: "Board", phone: "Show as a board", icon: SquareKanban },
+  { value: "focus", label: "Focus", phone: "Focus: one lead at a time", icon: PanelRight },
+  { value: "agenda", label: "Agenda", phone: "Agenda: by day", icon: CalendarDays },
+  { value: "list", label: "List", phone: "List", icon: LayoutList },
+  { value: "board", label: "Board", phone: "Board: by stage", icon: SquareKanban },
 ];
 
 /** What a saved view stores and puts back. */
@@ -174,7 +174,8 @@ function Queue({
 
         <TeamStrip data={data} />
 
-        <div id="lead-list" className="scroll-mt-20" />
+        {/* An empty anchor still takes a gap; a phone gets that space back. */}
+        <div id="lead-list" className="scroll-mt-20 max-sm:-mb-3" />
         <LeadsFilterBar
           {...bar}
           counts={data}
@@ -328,6 +329,7 @@ function ListTools({
   const { sp } = useQueueNav();
   const router = useRouter();
   const views = VIEWS.filter((v) => moreViews || v.value === "list" || v.value === "board");
+  const current = VIEWS.find((v) => v.value === layout) ?? VIEWS[2];
   const [busy, setBusy] = React.useState<"export" | "score" | null>(null);
 
   async function exportCsv() {
@@ -396,16 +398,24 @@ function ListTools({
       </DropdownMenu>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon" className="size-9" aria-label="List tools" title="Tools" disabled={busy !== null}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <SlidersVertical className="size-4" />}
+          {/* Phone: the button names the view in use, so the other views are found. Laptop: the view tabs sit beside it. */}
+          <Button variant="outline" size="icon" className="size-9 pointer-coarse:min-w-11 max-sm:w-auto max-sm:gap-1.5 max-sm:px-2.5" title="Tools" disabled={busy !== null}>
+            {busy ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <>
+                <SlidersVertical className="size-4 max-sm:hidden" />
+                <current.icon className="size-4 sm:hidden" />
+              </>
+            )}
+            <span className="sr-only max-sm:hidden">List tools</span>
+            <span className="text-detail font-medium sm:hidden">{current.label}</span>
+            <span className="sr-only sm:hidden"> view. Change view, list tools</span>
+            <ChevronDown className="size-3.5 text-muted-foreground sm:hidden" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
-          {layout === "list" && (
-            <DropdownMenuItem className="md:hidden" onSelect={() => onSelecting(!selecting)}>
-              <ListChecks className="mr-2 size-3.5" /> {selecting ? "Stop selecting" : "Select leads"}
-            </DropdownMenuItem>
-          )}
+        <DropdownMenuContent align="end" className="w-52 max-sm:w-56">
+          <DropdownMenuLabel className="sm:hidden">Change view</DropdownMenuLabel>
           {views
             .filter((v) => v.value !== layout)
             .map((v) => (
@@ -413,6 +423,12 @@ function ListTools({
                 <v.icon className="mr-2 size-3.5" /> {v.phone}
               </DropdownMenuItem>
             ))}
+          <DropdownMenuSeparator className="sm:hidden" />
+          {layout === "list" && (
+            <DropdownMenuItem className="md:hidden" onSelect={() => onSelecting(!selecting)}>
+              <ListChecks className="mr-2 size-3.5" /> {selecting ? "Stop selecting" : "Select leads"}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={() => void exportCsv()}>
             <Download className="mr-2 size-3.5" /> Export this list
           </DropdownMenuItem>

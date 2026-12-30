@@ -107,7 +107,7 @@ function NowLine() {
   const now = useNow();
   return (
     <li aria-hidden className="flex items-center gap-2 overflow-hidden px-3 md:px-4">
-      <span className="w-[4.25rem] shrink-0 whitespace-nowrap text-meta font-semibold text-primary md:w-[4.75rem]">Now · {formatIstTime(now)}</span>
+      <span className="min-w-[4.25rem] shrink-0 whitespace-nowrap text-meta font-semibold text-primary md:min-w-[4.75rem]">Now · {formatIstTime(now)}</span>
       <span className="size-1.5 shrink-0 rounded-full bg-primary" />
       <span className="h-px flex-1 bg-primary/50" />
     </li>

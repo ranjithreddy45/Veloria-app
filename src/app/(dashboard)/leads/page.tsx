@@ -130,11 +130,14 @@ export default async function LeadsPage({
       hint: "Upload a CSV",
       permission: "leads:create",
       when: staticLeadsCreate,
+      // On a phone Import sits in the More menu (LeadsMoreMenu canImport).
+      foldOnPhone: true,
     },
   ]);
   // The empty states offer "New lead" under exactly the same decision as the
   // pill, so the two can never disagree.
   const canCreateLeads = actions.some((a) => a.href === "/leads/new");
+  const canImportLeads = actions.some((a) => a.href === "/leads/import");
 
   const fmtCurrency = (n: number) => {
     if (n >= 10000000) return `₹${(n / 10000000).toFixed(2)} Cr`;
@@ -146,10 +149,13 @@ export default async function LeadsPage({
   return (
     // space-y-4 (was 6) and a tighter inner rhythm below: together with the
     // compact KPI strip and the merged toolbar rows, the first lead row now
-    // lands on the first screen of a laptop.
-    <div className="space-y-4">
+    // lands on the first screen of a laptop. A phone gets a tighter top still.
+    <div className="space-y-2 sm:space-y-4">
       <PageHeader
         title="Leads"
+        // Phone: the actions sit beside the title (Import folds into More there),
+        // so the first leads are on the first screen. They wrap below if they do not fit.
+        className="max-sm:flex-row max-sm:flex-wrap max-sm:items-end max-sm:justify-between max-sm:gap-x-3 max-sm:gap-y-2"
         help={
           <HelpHint title="What is a Lead?">
             <p>
@@ -172,8 +178,9 @@ export default async function LeadsPage({
         }
         eyebrow={
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>CRM · Pipeline</span>
-            <span className="h-3 w-px bg-border" />
+            {/* Phone: the count alone. The pipeline value is in the figures under the list. */}
+            <span className="max-sm:hidden">CRM · Pipeline</span>
+            <span className="h-3 w-px bg-border max-sm:hidden" />
             <span className="text-foreground/80">
               <span className="font-semibold numeric">{totalLeads}</span>{" "}
               {scope === "team"
@@ -187,8 +194,8 @@ export default async function LeadsPage({
             </span>
             {pipelineValue > 0 && (
               <>
-                <span className="h-3 w-px bg-border" />
-                <span className="text-foreground/80">
+                <span className="h-3 w-px bg-border max-sm:hidden" />
+                <span className="text-foreground/80 max-sm:hidden">
                   <span className="font-semibold numeric">{fmtCurrency(pipelineValue)}</span> pipeline value
                 </span>
               </>
@@ -203,6 +210,7 @@ export default async function LeadsPage({
                 canViewAll={manages}
                 canDeleteLeads={canDeleteLeads}
                 testLeadCount={testLeadCount}
+                canImport={canImportLeads}
               />
             }
           />
