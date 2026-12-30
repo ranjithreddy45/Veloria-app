@@ -64,7 +64,8 @@ export function QueueSearch({ className }: { className?: string }) {
         placeholder={phone ? "Search leads" : "Search name, phone or email"}
         aria-label="Search leads by name, phone or email"
         enterKeyHint="search"
-        className="h-9 pl-9 pr-9"
+        // The right padding is the clear button's room; an empty box gives it to the hint.
+        className={draft ? "h-9 pl-9 pr-9" : "h-9 pl-9 pr-3"}
       />
       {draft && (
         <button
