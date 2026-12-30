@@ -146,7 +146,7 @@ describe("pages hidden from the menu", () => {
   it("the split menu's search still finds them, and knows their area", () => {
     const all = buildMenuAreas(owner, HIDE_NOTHING);
     expect(searchPages(all, "procurement").map((r) => r.item.href)).toContain("/procurement");
-    expect(placeOf(all, "/reviews")).toEqual({ area: "insights", href: "/reviews" });
+    expect(placeOf(all, "/surveys")).toEqual({ area: "insights", href: "/surveys" });
   });
 
   it("an empty list hides nothing (the undo switch)", () => {

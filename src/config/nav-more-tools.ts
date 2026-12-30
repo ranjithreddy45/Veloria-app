@@ -126,6 +126,9 @@ export const RARELY_USED_HREFS = new Set<string>([
  * direct links are unchanged, a page someone pinned stays pinned, and search
  * still finds them. Undo = empty this list; every entry then goes back to
  * where it was, so leave the ones that are also in RARELY_USED_HREFS there.
+ *
+ * Not on it, though also unopened: /reviews (customer reviews wait there for
+ * approval) and /feedback (private low ratings). Neither alerts anyone.
  */
 export const HIDDEN_MENU_HREFS: ReadonlySet<string> = new Set<string>([
   // Engagement
@@ -156,8 +159,6 @@ export const HIDDEN_MENU_HREFS: ReadonlySet<string> = new Set<string>([
   "/analytics/forecast",
   "/competitors",
   "/surveys",
-  "/reviews",
-  "/feedback",
   // Analytics › Performance
   "/performance/scores",
   "/performance/badges",
