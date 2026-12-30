@@ -18,6 +18,7 @@ import { isVenueScopedRole } from "@/lib/roles";
 const DENIED_PREFIXES = [
   "/sales/dashboard", // company sales dashboard: revenue, advance, per-rep figures
   "/sales/reports", // same engine, report form
+  "/sales/sprint", // the month's race and every salesperson's figures (its pages refuse the CRM too)
   "/sales/teams", // every sales team's pipeline
   "/analytics", // BI, budgets and forecasts (/analytics/budget, /analytics/forecast, ...)
   "/reports", // company reports, GST report, any client's ledger
