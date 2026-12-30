@@ -111,6 +111,8 @@ export interface LeadListFilters {
    *   "late"      — past the first-response deadline and never answered (the
    *                 dashboard's "past deadline": SLA_WATCHED_STATUSES, no first
    *                 response, firstContactDue passed)
+   *   "waiting"   — "late" or "overdue", each lead once (the dashboard's
+   *                 Needs attention › Follow-ups)
    * These exist so the strip's numbers and the links behind them resolve to the
    * SAME set. A counter that opens a different list than it counted is the
    * silent-mismatch bug this codebase keeps producing.
@@ -361,6 +363,20 @@ export function buildLeadListWhere(
     where.status = statuses.length === 0 ? { in: watched } : open.length === 1 ? open[0] : { in: open };
     where.firstRespondedAt = null;
     where.firstContactDue = { not: null, lt: new Date() };
+  }
+
+  if (filters?.due === "waiting") {
+    const now = new Date();
+    const existing: unknown[] = where.AND == null ? [] : Array.isArray(where.AND) ? where.AND : [where.AND];
+    where.AND = [
+      ...existing,
+      {
+        OR: [
+          { status: { in: SLA_WATCHED_STATUSES }, firstRespondedAt: null, firstContactDue: { not: null, lt: now } },
+          { status: { in: OPEN_STATUSES }, followUpDate: { not: null, lt: now } },
+        ],
+      },
+    ];
   }
 
   const channel = filters?.enquirySource?.trim();
