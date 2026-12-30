@@ -6,6 +6,9 @@ import { getTestLeadsCount, getUnassignedLeadsCount } from "@/actions/lead.actio
 import { getLeadQueue } from "@/actions/lead-queue.actions";
 import { getVenues } from "@/actions/booking.actions";
 import { auth } from "@/../auth";
+import { cookies } from "next/headers";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
+import { LEAD_VIEW_COOKIE, openingLeadView, rememberedLeadView } from "@/lib/crm/lead-view-memory";
 import { venueScopeFor, SCOPED_USERS_SEE_ALL_LEADS } from "@/lib/crm-venue/scope";
 import { prisma } from "@/lib/prisma";
 import { isVenueScopedRole } from "@/lib/roles";
@@ -51,10 +54,17 @@ export default async function LeadsPage({
   const venueScope = await venueScopeFor(session?.user);
   // Every value is checked again on the server, including `scope`, which falls
   // back to "mine" unless the viewer really holds the manager permission.
-  const raw: RawParams =
+  const filtered: RawParams =
     venueScope.scoped && !SCOPED_USERS_SEE_ALL_LEADS
       ? { ...sp, venue: clampVenueFilter(venueScope, first(sp.venue)) }
       : sp;
+  // Focus and Agenda sit behind a switch (off = List and Board only). An
+  // address that names no view opens on the one this person used last.
+  const moreViews = await isHrOpsFlagOn("leads_views").catch(() => false);
+  const remembered = rememberedLeadView((await cookies()).get(LEAD_VIEW_COOKIE)?.value, session?.user?.id);
+  const raw: RawParams = first(sp.layout)
+    ? filtered
+    : { ...filtered, layout: openingLeadView(remembered, { show: !!first(sp.show), moreViews }) };
 
   const [queueResult, testCountResult, unassignedResult, venuesResult, stranded] = await Promise.all([
     getLeadQueue(raw),
@@ -206,6 +216,7 @@ export default async function LeadsPage({
         )}
         <LeadsQueue
           data={queue}
+          moreViews={moreViews}
           unassignedCount={unassignedCount}
           bar={{
             canViewAll,

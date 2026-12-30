@@ -184,7 +184,7 @@ export const LEAD_COLUMNS: readonly Column[] = [
 
 export const BASE_COLUMNS = LEAD_COLUMNS.filter((c) => c.base).map((c) => c.id);
 
-function SortHeader({ label, by, descFirst }: { label: string; by: QueueSortColumn; descFirst?: boolean }) {
+export function SortHeader({ label, by, descFirst }: { label: string; by: QueueSortColumn; descFirst?: boolean }) {
   const { sp, go } = useQueueNav();
   const sort = parseQueueSort(sp.get("sort") ?? undefined);
   const active = sort.by === by && "desc" in sort ? sort : null;

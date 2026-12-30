@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Columns3, Download, LayoutList, ListChecks, Loader2, SlidersVertical, Sparkles, SquareKanban } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Columns3, Download, LayoutList, ListChecks, Loader2, PanelRight, SlidersVertical, Sparkles, SquareKanban, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { aiScoreAllLeads } from "@/actions/ai.actions";
@@ -21,15 +21,19 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ViewTabs } from "@/components/ui/view-tabs";
+import { useCurrentUser } from "@/hooks/use-current-user";
 import { useLeadPerms } from "@/hooks/use-lead-perms";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { QUEUE_GROUP_LABEL } from "@/lib/crm/lead-queue";
-import { parseQueueSort, QUEUE_FILTER_KEYS, ROWS_OPTIONS } from "@/lib/crm/lead-queue-params";
+import { parseQueueSort, QUEUE_FILTER_KEYS, ROWS_OPTIONS, type QueueLayout } from "@/lib/crm/lead-queue-params";
+import { LEAD_VIEW_COOKIE, leadViewCookieValue, openingLeadView, rememberedLeadView } from "@/lib/crm/lead-view-memory";
 import type { LeadQueueData } from "@/lib/crm/lead-queue.server";
 import { downloadCSV, toCSV } from "@/lib/csv-export";
 import { WON_BOOKING_GAP } from "@/lib/marketing/lead-status-rules";
@@ -37,13 +41,24 @@ import { cn } from "@/lib/utils";
 import { BulkAssignPopover } from "../bulk-assign-popover";
 import { LeadsFilterBar, type LeadsFilterBarProps } from "../leads-filter-bar";
 import { AfterCallProvider } from "./after-call";
+import { LeadAgenda } from "./lead-agenda";
 import { LeadBoard } from "./lead-board";
 import { LeadCard } from "./lead-card";
+import { LeadFocus } from "./lead-focus";
 import { BASE_COLUMNS, LEAD_COLUMNS, LeadTable } from "./lead-table";
+import { LeadTableSimple } from "./lead-table-simple";
 import { NowProvider } from "./now-context";
 import { QuickFilters, StatusTabs } from "./queue-bars";
 import { TeamStrip } from "./team-strip";
 import { QueueNavProvider, useQueueNav } from "./use-queue-nav";
+
+/** The ways to look at the same leads. Focus and Agenda sit behind the leads_views switch. */
+const VIEWS: { value: QueueLayout; label: string; phone: string; icon: LucideIcon }[] = [
+  { value: "focus", label: "Focus", phone: "Work one lead at a time", icon: PanelRight },
+  { value: "agenda", label: "Agenda", phone: "Show by day", icon: CalendarDays },
+  { value: "list", label: "List", phone: "Show as a list", icon: LayoutList },
+  { value: "board", label: "Board", phone: "Show as a board", icon: SquareKanban },
+];
 
 /** What a saved view stores and puts back. */
 const VIEW_KEYS = [...QUEUE_FILTER_KEYS, "scope", "team", "sort"] as const;
@@ -56,6 +71,8 @@ type LeadsQueueProps = {
   /** The figures: above the list on a laptop, below it on a phone. */
   numbers: React.ReactNode;
   empty: React.ReactNode;
+  /** The leads_views switch: Focus and Agenda are offered beside List and Board. */
+  moreViews: boolean;
 };
 
 export function LeadsQueue(props: LeadsQueueProps) {
@@ -76,9 +93,13 @@ function Queue({
   bar,
   numbers,
   empty,
+  moreViews,
 }: LeadsQueueProps) {
   const { sp, current, go, pending } = useQueueNav();
   const [columns, setColumns] = useRememberedState<string[]>("lead-queue:columns", BASE_COLUMNS);
+  // With the leads_views switch on, the list opens as the simple six-column table; the full one is under Columns.
+  const [table, setTable] = useRememberedState<"simple" | "full">("lead-queue:table", "simple");
+  const simple = moreViews && table === "simple";
   const [selecting, setSelecting] = React.useState(false);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
 
@@ -95,6 +116,32 @@ function Queue({
     });
 
   const board = data.board;
+  const layout = data.layout;
+  const { user } = useCurrentUser();
+  const userId = user?.id ?? null;
+
+  /** Picking a view opens it and remembers it for next time. */
+  const pickView = React.useCallback(
+    (next: QueueLayout) => {
+      if (userId) document.cookie = `${LEAD_VIEW_COOKIE}=${encodeURIComponent(leadViewCookieValue(userId, next))}; path=/; max-age=31536000; samesite=lax`;
+      // The day belongs to the Agenda; a page number to the list it was on.
+      go({ layout: next, day: null, from: null });
+    },
+    [go, userId],
+  );
+
+  // The server opens the remembered view itself. This covers the one case it
+  // can't: a copy of the page kept from before the view was last changed.
+  React.useEffect(() => {
+    if (!userId || current().has("layout")) return;
+    const cookie = document.cookie.split("; ").find((c) => c.startsWith(`${LEAD_VIEW_COOKIE}=`));
+    const remembered = rememberedLeadView(cookie ? decodeURIComponent(cookie.slice(LEAD_VIEW_COOKIE.length + 1)) : null, userId);
+    const want = openingLeadView(remembered, { show: current().has("show"), moreViews });
+    if (want !== layout) go({ layout: want }, "replace");
+    // Once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
   const inTodoOrder = parseQueueSort(sp.get("sort") ?? undefined).by === "todo";
   const groupCounts = inTodoOrder ? data.groupCounts : null;
 
@@ -137,7 +184,11 @@ function Queue({
               <ListTools
                 columns={columns}
                 onColumns={setColumns}
-                board={!!board}
+                layout={layout}
+                moreViews={moreViews}
+                table={simple ? "simple" : "full"}
+                onTable={setTable}
+                onView={pickView}
                 selecting={selecting}
                 onSelecting={(on) => {
                   setSelecting(on);
@@ -174,6 +225,16 @@ function Queue({
             empty
           ) : board ? (
             <LeadBoard board={board} />
+          ) : layout === "focus" ? (
+            <>
+              <LeadFocus data={data} groupCounts={groupCounts} />
+              <Pager data={data} />
+            </>
+          ) : layout === "agenda" ? (
+            <>
+              <LeadAgenda data={data} />
+              {data.listed > 0 && <Pager data={data} />}
+            </>
           ) : (
             <>
               <ul className="space-y-2 md:hidden">
@@ -190,7 +251,11 @@ function Queue({
                 ))}
               </ul>
               <div className="hidden md:block">
-                <LeadTable rows={data.rows} visible={columns} groupCounts={groupCounts} selected={selected} onSelect={select} />
+                {simple ? (
+                  <LeadTableSimple rows={data.rows} groupCounts={groupCounts} selected={selected} onSelect={select} />
+                ) : (
+                  <LeadTable rows={data.rows} visible={columns} groupCounts={groupCounts} selected={selected} onSelect={select} />
+                )}
               </div>
               <Pager data={data} />
             </>
@@ -213,7 +278,7 @@ function Pager({ data }: { data: LeadQueueData }) {
   return (
     <nav aria-label="Pages of leads" className="mt-3 flex flex-wrap items-center justify-between gap-2 text-detail text-muted-foreground">
       <span className="tabular-nums">
-        {from.toLocaleString("en-IN")}–{to.toLocaleString("en-IN")} of {data.total.toLocaleString("en-IN")}
+        {from.toLocaleString("en-IN")}–{to.toLocaleString("en-IN")} of {data.listed.toLocaleString("en-IN")}
       </span>
       <div className="flex items-center gap-2">
         <Select value={String(data.rowsPerPage)} onValueChange={(v) => go({ rows: v === String(ROWS_OPTIONS[0]) ? null : v })}>
@@ -242,18 +307,27 @@ function Pager({ data }: { data: LeadQueueData }) {
 function ListTools({
   columns,
   onColumns,
-  board,
+  layout,
+  moreViews,
+  table,
+  onTable,
+  onView,
   selecting,
   onSelecting,
 }: {
+  table: "simple" | "full";
+  onTable: (next: "simple" | "full") => void;
   columns: string[];
   onColumns: (next: string[]) => void;
-  board: boolean;
+  layout: QueueLayout;
+  moreViews: boolean;
+  onView: (next: QueueLayout) => void;
   selecting: boolean;
   onSelecting: (on: boolean) => void;
 }) {
-  const { sp, go } = useQueueNav();
+  const { sp } = useQueueNav();
   const router = useRouter();
+  const views = VIEWS.filter((v) => moreViews || v.value === "list" || v.value === "board");
   const [busy, setBusy] = React.useState<"export" | "score" | null>(null);
 
   async function exportCsv() {
@@ -290,13 +364,23 @@ function ListTools({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon" className="hidden size-9 md:inline-flex" aria-label="Choose columns" title="Columns">
+          <Button variant="outline" size="icon" className={cn("hidden size-9", layout === "list" && "md:inline-flex")} aria-label="Choose columns" title="Columns">
             <Columns3 className="size-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="max-h-96 w-52 overflow-y-auto">
-          <DropdownMenuLabel>Show columns</DropdownMenuLabel>
-          {LEAD_COLUMNS.map((c) => (
+          {moreViews && (
+            <>
+              <DropdownMenuLabel>Table</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={table} onValueChange={(v) => onTable(v === "full" ? "full" : "simple")}>
+                <DropdownMenuRadioItem value="simple" onSelect={(e) => e.preventDefault()}>Simple</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="full" onSelect={(e) => e.preventDefault()}>All columns</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              {table === "full" && <DropdownMenuSeparator />}
+            </>
+          )}
+          {table === "full" && <DropdownMenuLabel>Show columns</DropdownMenuLabel>}
+          {table === "full" && LEAD_COLUMNS.map((c) => (
             <DropdownMenuCheckboxItem
               key={c.id}
               checked={columns.includes(c.id)}
@@ -306,8 +390,8 @@ function ListTools({
               {c.label}
             </DropdownMenuCheckboxItem>
           ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => onColumns(BASE_COLUMNS)}>Back to the standard columns</DropdownMenuItem>
+          {table === "full" && <DropdownMenuSeparator />}
+          {table === "full" && <DropdownMenuItem onSelect={() => onColumns(BASE_COLUMNS)}>Back to the standard columns</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu>
@@ -317,13 +401,18 @@ function ListTools({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem className="md:hidden" onSelect={() => onSelecting(!selecting)}>
-            <ListChecks className="mr-2 size-3.5" /> {selecting ? "Stop selecting" : "Select leads"}
-          </DropdownMenuItem>
-          <DropdownMenuItem className="sm:hidden" onSelect={() => go({ layout: board ? null : "board" })}>
-            {board ? <LayoutList className="mr-2 size-3.5" /> : <SquareKanban className="mr-2 size-3.5" />}
-            {board ? "Show as a list" : "Show as a board"}
-          </DropdownMenuItem>
+          {layout === "list" && (
+            <DropdownMenuItem className="md:hidden" onSelect={() => onSelecting(!selecting)}>
+              <ListChecks className="mr-2 size-3.5" /> {selecting ? "Stop selecting" : "Select leads"}
+            </DropdownMenuItem>
+          )}
+          {views
+            .filter((v) => v.value !== layout)
+            .map((v) => (
+              <DropdownMenuItem key={v.value} className="sm:hidden" onSelect={() => onView(v.value)}>
+                <v.icon className="mr-2 size-3.5" /> {v.phone}
+              </DropdownMenuItem>
+            ))}
           <DropdownMenuItem onSelect={() => void exportCsv()}>
             <Download className="mr-2 size-3.5" /> Export this list
           </DropdownMenuItem>
@@ -334,12 +423,9 @@ function ListTools({
       </DropdownMenu>
       <ViewTabs
         className="hidden sm:inline-flex"
-        value={board ? "board" : "list"}
-        onValueChange={(v) => go({ layout: v === "board" ? "board" : null })}
-        options={[
-          { value: "list", label: "List", icon: LayoutList },
-          { value: "board", label: "Board", icon: SquareKanban },
-        ]}
+        value={layout}
+        onValueChange={onView}
+        options={views}
       />
     </>
   );
