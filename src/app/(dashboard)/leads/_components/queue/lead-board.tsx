@@ -55,7 +55,7 @@ function BoardCard({ lead }: { lead: LeadQueueRow }) {
         </div>
       </div>
       <div className="my-3 flex items-center justify-between gap-2">
-        <EventCell lead={lead} className="[&_img]:hidden" />
+        <EventCell lead={lead} className="[&_[data-event-picture]]:hidden" />
         {money && <strong className="shrink-0 text-[13px] font-bold tabular-nums text-primary">{money}</strong>}
       </div>
       <div className="flex items-center justify-between gap-2">

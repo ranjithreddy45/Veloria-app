@@ -41,6 +41,7 @@ describe("guestLabel", () => {
   it("prefers the band as answered", () => {
     expect(guestLabel({ guestBand: "800–1,200", guestCount: 800 })).toBe("800–1,200 guests");
     expect(guestLabel({ guestBand: "under_50", guestCount: 49 })).toBe("under 50 guests");
+    expect(guestLabel({ guestBand: "100-200 Guests" })).toBe("100-200 Guests");
   });
   it("falls back to the count, then nothing", () => {
     expect(guestLabel({ guestBand: null, guestCount: 250 })).toBe("250 guests");

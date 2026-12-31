@@ -84,7 +84,7 @@ export function LeadCard({
       </div>
 
       <div className="flex items-center justify-between gap-2 py-[13px]">
-        <EventCell lead={lead} className="flex-1 gap-2 [&_img]:size-[34px]" />
+        <EventCell lead={lead} className="flex-1 gap-2 [&_[data-event-picture]]:size-[34px]" />
         <NextAction lead={lead} variant="plain" className="w-[42%] shrink-0" />
       </div>
 

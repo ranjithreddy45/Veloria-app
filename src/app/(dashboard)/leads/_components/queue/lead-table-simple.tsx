@@ -165,7 +165,7 @@ export function LeadTableSimple({
                       </div>
                     </td>
                     <td className={cell}>
-                      <EventCell lead={lead} facts={facts} className="@max-[900px]:[&_img]:hidden" />
+                      <EventCell lead={lead} facts={facts} className="@max-[900px]:[&_[data-event-picture]]:hidden" />
                     </td>
                     <td className={cell}>
                       <StatusPicker lead={lead} variant="soft" />

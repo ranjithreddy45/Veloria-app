@@ -1,9 +1,12 @@
+import { CalendarDays } from "lucide-react";
+
 import { formatIstDate } from "@/lib/crm/follow-up-time";
 import { cn } from "@/lib/utils";
 
 // ============================================================
 // The small picture beside a lead's event. It shows the KIND of event, never
 // the hall, so it is hidden from screen readers and says nothing on its own.
+// An event nobody has recorded gets a plain calendar, never a guess.
 // ============================================================
 
 /** Event types are free text, so the first matching word group wins: "Wedding Reception" is a reception. */
@@ -19,16 +22,29 @@ const KINDS: [RegExp, number][] = [
   [/^other$/, 5],
 ];
 
-export function eventPictureIndex(eventType: string | null | undefined): number {
+export function eventPictureIndex(eventType: string | null | undefined): number | null {
   const t = (eventType ?? "").trim().toLowerCase();
-  return KINDS.find(([re]) => re.test(t))?.[1] ?? 0;
+  return KINDS.find(([re]) => re.test(t))?.[1] ?? null;
 }
 
 export function EventPicture({ eventType, className }: { eventType: string | null | undefined; className?: string }) {
+  const picture = eventPictureIndex(eventType);
+  if (picture === null) {
+    return (
+      <span
+        data-event-picture
+        aria-hidden
+        className={cn("grid size-[39px] shrink-0 place-items-center rounded-[9px] bg-primary/[0.07] text-primary/60 ring-1 ring-inset ring-black/5 dark:bg-primary/15 dark:text-primary/80", className)}
+      >
+        <CalendarDays className="size-[18px]" strokeWidth={1.8} />
+      </span>
+    );
+  }
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={`/leads/event-${eventPictureIndex(eventType)}.webp`}
+      data-event-picture
+      src={`/leads/event-${picture}.webp`}
       alt=""
       aria-hidden
       width={39}
