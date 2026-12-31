@@ -4,9 +4,8 @@
 
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { hasPermission } from "@/lib/permissions";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
-import { DEFAULT_CORRECTIONS_PER_MONTH } from "../attendance-guard";
+import { DEFAULT_CORRECTIONS_PER_MONTH, roleApprovesAttendance } from "../attendance-guard";
 
 /** HrOpsSetting key: employee ids the photo + location punch applies to. Empty = everyone. */
 export const GUARD_PILOT_KEY = "attendance.guardPilot";
@@ -50,7 +49,7 @@ export async function isManagementUser(userId: string): Promise<boolean> {
 export async function isAttendanceApproverUser(userId: string | null | undefined): Promise<boolean> {
   if (!userId) return false;
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-  if (u && (hasPermission(u.role, "hr:approve") || hasPermission(u.role, "hr:admin"))) return true;
+  if (u && roleApprovesAttendance(u.role)) return true;
   const g = await prisma.hrOpsRoleGrant.findFirst({
     where: { userId, revokedAt: null, role: { in: [...HR_WORK, ...MANAGEMENT] } },
     select: { id: true },
