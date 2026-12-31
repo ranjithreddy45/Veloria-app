@@ -121,14 +121,17 @@ export const RARELY_USED_HREFS = new Set<string>([
  * Menu entries (by href) that are in no menu at all: not in the main list, not
  * in "More tools", not in the split menu's panel or "All apps".
  *
- * Owner decision 31 Dec 2026: nobody opened these in December's server logs.
+ * Owner decisions 31 Dec 2026: nobody opened the first batch in December's
+ * server logs; the second batch ("opened 0-2 times") is marked below.
  * Menu-only, like the list above: the pages, their data, their permissions and
  * direct links are unchanged, a page someone pinned stays pinned, and search
  * still finds them. Undo = empty this list; every entry then goes back to
  * where it was, so leave the ones that are also in RARELY_USED_HREFS there.
  *
  * Not on it, though also unopened: /reviews (customer reviews wait there for
- * approval) and /feedback (private low ratings). Neither alerts anyone.
+ * approval) and /feedback (private low ratings). Neither alerts anyone. Nor
+ * are job applications, the HR help desk, change requests and support tickets:
+ * hardly opened, but someone may be waiting in them.
  */
 export const HIDDEN_MENU_HREFS: ReadonlySet<string> = new Set<string>([
   // Engagement
@@ -164,6 +167,39 @@ export const HIDDEN_MENU_HREFS: ReadonlySet<string> = new Set<string>([
   "/performance/badges",
   "/performance/vendors",
   "/performance/incentives",
+
+  // ---- Second batch, 31 Dec 2026: opened 0-2 times in a month ----
+  // Recruitment
+  "/recruitment",
+  "/recruitment/offers",
+  "/recruitment/bgv",
+  // People, Time & Attendance, HR Admin
+  "/people/org",
+  "/people/timesheets",
+  "/people/analytics",
+  // Catalog
+  "/pricing/yield",
+  "/pricing/demand",
+  "/inventory",
+  "/rentals",
+  // Marketing
+  "/campaigns",
+  "/marketing/winback",
+  "/loyalty",
+  "/referrals",
+  // Analytics
+  "/marketing/campaigns",
+  "/reports/marketing-attribution",
+  "/marketing/brochures",
+  "/analytics",
+  "/analytics/budget",
+  // Settings (the Settings page still has a tile for those it lists)
+  "/settings/integrations/ota",
+  "/settings/referral-rules",
+  "/settings/whatsapp-catalog",
+  "/settings/macros",
+  "/settings/scoring-rules",
+  "/settings/webforms",
 ]);
 
 /** For the callers that need the whole menu (search): hide nothing. */

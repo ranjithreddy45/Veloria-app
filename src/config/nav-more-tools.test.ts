@@ -130,10 +130,37 @@ describe("pages hidden from the menu", () => {
     expect(headings).not.toContain("Supply Chain");
     expect(headings).not.toContain("Performance");
     expect(main.find((m) => m.title === "Engagement")?.children?.map((c) => c.href)).toEqual(["/crm/inbox", "/crm/calls"]);
-    // Performance and Referrals stay as pages, with what is left under them.
+    // Performance stays as a page, with what is left under it. Recruitment, HR
+    // Admin and Marketing keep their other pages though their own address is hidden.
     const split = splitMenu(owner);
-    for (const href of ["/performance", "/performance/kra", "/performance/velos", "/performance/leaderboard", "/referrals"]) {
+    for (const href of ["/performance", "/performance/kra", "/performance/velos", "/performance/leaderboard", "/recruitment/jobs", "/people/reports", "/accounts"]) {
       expect(split.has(href), href).toBe(true);
+    }
+  });
+
+  it("pages where something may be waiting stay in the menu", () => {
+    const split = splitMenu(owner);
+    for (const href of ["/reviews", "/feedback", "/recruitment/applications", "/people/helpdesk", "/people/requests", "/support"]) {
+      expect(HIDDEN_MENU_HREFS.has(href), href).toBe(false);
+      expect(split.has(href), href).toBe(true);
+    }
+  });
+
+  it("five pages that were listed twice have one row each, and everyone who could see them still can", () => {
+    // [address, who could open the copy that was removed]
+    const once: [string, string][] = [
+      ["/bookings", "bookings:read"],
+      ["/people/handbook", "dashboard:read"],
+      ["/settings/notifications", "dashboard:read"],
+      ["/settings/rep-availability", "leads:read"],
+      ["/hr-ops/recruitment", "hr:read"],
+    ];
+    const count = (nav: NavItem[], href: string) => rows(nav).filter((h) => h === href).length;
+    for (const [href, permission] of once) {
+      expect(count(sidebarNavigation, href), href).toBe(1);
+      for (const role of Object.keys(ROLE_PERMISSIONS)) {
+        if (ROLE_PERMISSIONS[role].includes(permission)) expect(count(menuFor(role), href), `${role} ${href}`).toBe(1);
+      }
     }
   });
 

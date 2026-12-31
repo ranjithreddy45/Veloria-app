@@ -392,13 +392,6 @@ export const sidebarNavigation: NavItem[] = [
     permissions: ["tasks:read", "vendors:read", "resources:read", "staff:read", "bookings:read"],
     children: [
       {
-        // CR-001: same Bookings dataset, second entry point under Operations.
-        title: "Bookings / Event List",
-        href: "/bookings",
-        icon: "CalendarCheck",
-        permissions: ["bookings:read"],
-      },
-      {
         title: "Tasks",
         href: "/tasks",
         icon: "CheckSquare",
@@ -499,7 +492,6 @@ export const sidebarNavigation: NavItem[] = [
       { title: "HR tasks", href: "/hr-ops/tasks", icon: "ClipboardList", permissions: ["hr:read"] },
       { title: "HR checklists", href: "/hr-ops/checklists", icon: "ListChecks", permissions: ["hr:read"] },
       { title: "End-of-day report", href: "/hr-ops/eod", icon: "NotebookPen", permissions: ["hr:read"] },
-      { title: "Recruitment accountability", href: "/hr-ops/recruitment", icon: "Briefcase", permissions: ["hr:read"] },
       { title: "New-employee reviews", href: "/hr-ops/reviews", icon: "UserCheck", permissions: ["hr:read"] },
       { title: "HR scorecard", href: "/hr-ops/scorecard", icon: "Gauge", permissions: ["hr:read"] },
       { title: "Integrity review", href: "/hr-ops/integrity", icon: "ShieldCheck", permissions: ["hr:read"] },
@@ -551,14 +543,15 @@ export const sidebarNavigation: NavItem[] = [
       // The handbook is for everyone. Its route is open (dashboard:read
       // override in permissions.ts) but it used to be linked only from the
       // hr:read-gated People section, so ordinary staff never saw it exist.
+      // This is its only row: the People copy went on 31 Dec 2026 (listed twice).
       { title: "Employee Handbook", href: "/people/handbook", icon: "BookOpen", permissions: [] },
       { title: "Help Desk", href: "/me/helpdesk", icon: "MessageCircle", permissions: [] },
       // Self-service two-factor enrolment. Lives under /me so every staff role
       // can reach it (the /settings tree is settings:read-gated in middleware).
       { title: "Security & 2FA", href: "/me/security", icon: "ShieldCheck", permissions: [] },
       // Own email switches (e.g. Employee Punch-ins). The route is open to all
-      // staff (dashboard:read override in permissions.ts); the Settings menu
-      // that also lists it is hidden from most roles.
+      // staff (dashboard:read override in permissions.ts); the Settings menu is
+      // hidden from most roles, so this is its only row.
       { title: "My Notifications", href: "/settings/notifications", icon: "Bell", permissions: [] },
       // Online / Busy / Away for lead routing. The header chip is hidden on
       // phones and sales roles have no Settings menu.
@@ -576,9 +569,6 @@ export const sidebarNavigation: NavItem[] = [
       { title: "Org Chart", href: "/people/org", icon: "Network", permissions: ["hr:read"] },
       { title: "Joining & Exits", href: "/people/lifecycle", icon: "UserPlus", permissions: ["hr:read"] },
       { title: "Documents", href: "/people/documents", icon: "FileText", permissions: ["hr:read"] },
-      // Readable by ALL staff (route override in permissions.ts) — a handbook
-      // that only HR can open defeats its purpose.
-      { title: "Employee Handbook", href: "/people/handbook", icon: "FileText", permissions: ["dashboard:read"] },
     ],
   },
   {
@@ -1159,12 +1149,6 @@ export const sidebarNavigation: NavItem[] = [
         permissions: ["emergency:read"],
       },
       {
-        title: "Notifications",
-        href: "/settings/notifications",
-        icon: "Bell",
-        permissions: ["dashboard:read"],
-      },
-      {
         title: "Activity Log",
         href: "/settings/activity-log",
         icon: "History",
@@ -1203,12 +1187,6 @@ export const sidebarNavigation: NavItem[] = [
         href: "/settings/sales-teams",
         icon: "Users",
         permissions: ["leads:assign"],
-      },
-      {
-        title: "Rep Availability",
-        href: "/settings/rep-availability",
-        icon: "UserCog",
-        permissions: ["leads:read"],
       },
       {
         title: "WhatsApp Auto-Catalog",
