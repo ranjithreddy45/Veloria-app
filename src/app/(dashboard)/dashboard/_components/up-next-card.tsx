@@ -73,6 +73,29 @@ export function UpNextCard({
   // More are waiting than were loaded: after the last one, the arrow opens the full list.
   const onward = at >= rows.length - 1 && count > rows.length ? (moreHref ?? null) : null;
 
+  // One pager, drawn in one of two places: beside the due line on a phone, beside the buttons from a tablet up.
+  const pager = (place: string) =>
+    rows.length > 1 && (
+      <div className={`flex shrink-0 items-center gap-0.5 rounded-full border border-white/25 bg-black/35 px-1 backdrop-blur-sm ${place}`}>
+        <button type="button" aria-label="Previous" disabled={at === 0} onClick={() => setIndex(at - 1)} className={STEP}>
+          <ChevronLeft className="size-4" aria-hidden />
+        </button>
+        <p className="numeric min-w-[3.5rem] whitespace-nowrap text-center text-body font-semibold" aria-live="polite">
+          <span className="sr-only">Item </span>
+          {at + 1} / {count.toLocaleString("en-IN")}
+        </p>
+        {onward ? (
+          <Link href={onward} aria-label="Open the full list" title="Open the full list" className={STEP}>
+            <ChevronRight className="size-4" aria-hidden />
+          </Link>
+        ) : (
+          <button type="button" aria-label="Next" disabled={at >= rows.length - 1} onClick={() => setIndex(at + 1)} className={STEP}>
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
+        )}
+      </div>
+    );
+
   return (
     <section
       id="upnext"
@@ -103,22 +126,30 @@ export function UpNextCard({
         <h2 className="large-title mt-3 line-clamp-2 text-[30px] leading-tight text-white [overflow-wrap:anywhere] sm:text-[38px]">{r ? r.name : "You are up to date"}</h2>
 
         {r ? (
-          <p className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-copy font-medium text-white/95">
-            <span className="min-w-0 [overflow-wrap:anywhere]">{r.what}</span>
-            {r.amount !== null && (
-              <>
-                <span aria-hidden className="text-white/60">·</span>
-                <span className="numeric whitespace-nowrap">{formatINR(Math.round(r.amount))}</span>
-              </>
+          <>
+            <p className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-copy font-medium text-white/95">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{r.what}</span>
+              {r.amount !== null && (
+                <>
+                  <span aria-hidden className="text-white/60">·</span>
+                  <span className="numeric whitespace-nowrap">{formatINR(Math.round(r.amount))}</span>
+                </>
+              )}
+              {r.dueKey && (
+                <>
+                  <span aria-hidden className="text-white/60 max-sm:hidden">·</span>
+                  <span className={cn("numeric whitespace-nowrap max-sm:hidden", late ? "text-gold-bright" : "text-white/95")}>{dueLine(r.dueKey, today)}</span>
+                </>
+              )}
+            </p>
+            {/* On a phone the day has its own line, and the pager shares it. */}
+            {(r.dueKey || rows.length > 1) && (
+              <div className="mt-1 flex min-h-6 items-center justify-between gap-3 text-copy font-medium sm:hidden">
+                <span className={cn("numeric whitespace-nowrap", late ? "text-gold-bright" : "text-white/95")}>{r.dueKey ? dueLine(r.dueKey, today) : ""}</span>
+                {pager("")}
+              </div>
             )}
-            {r.dueKey && (
-              <>
-                <span aria-hidden className="text-white/60 max-sm:hidden">·</span>
-                {/* On a phone the day sits on its own line. */}
-                <span className={cn("numeric whitespace-nowrap max-sm:basis-full", late ? "text-gold-bright" : "text-white/95")}>{dueLine(r.dueKey, today)}</span>
-              </>
-            )}
-          </p>
+          </>
         ) : (
           <p className="mt-2 text-copy font-medium text-white/95">Nothing is waiting for you right now.</p>
         )}
@@ -149,26 +180,7 @@ export function UpNextCard({
           )}
         </div>
 
-        {rows.length > 1 && (
-          <div className="ml-auto flex shrink-0 items-center gap-0.5 rounded-full border border-white/25 bg-black/35 px-1 backdrop-blur-sm">
-            <button type="button" aria-label="Previous" disabled={at === 0} onClick={() => setIndex(at - 1)} className={STEP}>
-              <ChevronLeft className="size-4" aria-hidden />
-            </button>
-            <p className="numeric min-w-[3.5rem] whitespace-nowrap text-center text-body font-semibold" aria-live="polite">
-              <span className="sr-only">Item </span>
-              {at + 1} / {count.toLocaleString("en-IN")}
-            </p>
-            {onward ? (
-              <Link href={onward} aria-label="Open the full list" title="Open the full list" className={STEP}>
-                <ChevronRight className="size-4" aria-hidden />
-              </Link>
-            ) : (
-              <button type="button" aria-label="Next" disabled={at >= rows.length - 1} onClick={() => setIndex(at + 1)} className={STEP}>
-                <ChevronRight className="size-4" aria-hidden />
-              </button>
-            )}
-          </div>
-        )}
+        {pager("ml-auto max-sm:hidden")}
       </div>
     </section>
   );

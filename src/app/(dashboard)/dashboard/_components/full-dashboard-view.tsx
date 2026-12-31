@@ -34,7 +34,7 @@ import { UpNextCard } from "./up-next-card";
 // Overview follows the owner's Combined layout (Focus + Performance, 31 Dec
 // 2026): the next thing to do, the target with sold and collected, the work
 // queue, the race's first three, the day's schedule, then the month's figures
-// in one strip. On a phone the queue comes straight after "Up next".
+// in one strip. On a phone the target comes straight after "Up next".
 //
 // The open tab is in the address (?tab=sales), so Back returns to it and it can
 // be sent to someone. A tab this person has nothing in is not shown.
@@ -228,24 +228,24 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ma
       </div>
 
       <Panel value="overview">
-        {/* On a phone: up next, the queue, the target, the race, the schedule, the figures. */}
+        {/* On a phone, in the page's own order: up next, the target, the queue, the race, the schedule, the figures. */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {hasQueue && (
             <div className="grid min-w-0 lg:col-span-7">
               <UpNextCard className="h-full" rows={upNext.rows} total={upNext.total} viewerId={data.user.id} today={data.days.today} canOpenLeads={canOpen.leads} moreHref={canOpen.leads && attention.followups ? leadsHref({ due: "waiting", owner: attention.startWith }) : null} />
             </div>
           )}
-          <div className={cn("grid min-w-0 max-lg:order-3", hasQueue ? "lg:col-span-5" : "lg:col-span-12")}>
+          <div className={cn("grid min-w-0", hasQueue ? "lg:col-span-5" : "lg:col-span-12")}>
             <TargetTrendCard className="h-full" target={target} data={data} canOpen={canOpen} onPlan={target && canOpen.leads && sales ? () => open("sales", "plan") : undefined} />
           </div>
-          <div className="min-w-0 max-lg:order-2 lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <AttentionList data={attention} viewerId={data.user.id} today={data.days.today} />
           </div>
-          <div className="flex min-w-0 flex-col gap-5 max-lg:order-4 lg:col-span-5">
+          <div className="flex min-w-0 flex-col gap-5 lg:col-span-5">
             {hasRace && <RaceMini racers={racers} velos={data.velosLeaderboard} viewerId={data.user.id} canOpen={canOpen} onStandings={() => open("team", teamSections.some(([id]) => id === "race") ? "race" : "velos")} />}
             <EventsCard value={eventDay} canOpen={canOpen} limit={3} title="Schedule" picker slots={quickActions.some((a) => a.href === "/availability")} className="flex-1" />
           </div>
-          <Figures data={data} collections={collections} margin={margin} canOpen={canOpen} row className="max-lg:order-5 lg:col-span-12" />
+          <Figures data={data} collections={collections} margin={margin} canOpen={canOpen} row className="lg:col-span-12" />
         </div>
       </Panel>
 

@@ -164,7 +164,7 @@ export function AttentionList({ data, viewerId, today }: { data: AttentionData; 
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-copy font-semibold text-foreground">{r.name}</span>
-                      <span className="block truncate text-body text-muted-foreground">{[who, r.what].filter(Boolean).join(" · ")}</span>
+                      <span className="block text-body text-muted-foreground max-sm:line-clamp-2 sm:truncate">{[who, r.kind === "followup" ? r.what.replace(/ · follow-up due$/, "") : r.what].filter(Boolean).join(" · ")}</span>
                     </span>
                     <span className="numeric shrink-0 text-right text-body font-medium">
                       {r.amount !== null && <span className="block text-foreground">{formatINR(Math.round(r.amount))}</span>}
