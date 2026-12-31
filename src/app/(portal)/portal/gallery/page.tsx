@@ -35,7 +35,7 @@ export default async function PortalGalleryPage() {
 
   return (
     <div className="space-y-10">
-      <PageHeader
+      <PageHeader classic
         eyebrow="Your account"
         title="My Gallery"
         description="The moments our team captured on the day, kept safe for you to revisit."

@@ -26,13 +26,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Select,
   SelectContent,
@@ -236,7 +231,7 @@ export function CurrencyManager({ currencies }: CurrencyManagerProps) {
           </div>
           <Button size="sm" onClick={handleOpenAdd}>
             <Plus className="size-4" />
-            Add Currency
+            Add currency
           </Button>
         </CardHeader>
 
@@ -249,9 +244,9 @@ export function CurrencyManager({ currencies }: CurrencyManagerProps) {
                   <TableHead>Name</TableHead>
                   <TableHead className="w-[80px]">Symbol</TableHead>
                   <TableHead className="w-[220px]">
-                    Exchange Rate (1 unit = X INR)
+                    Exchange rate (1 unit = X INR)
                   </TableHead>
-                  <TableHead className="w-[150px]">Last Updated</TableHead>
+                  <TableHead className="w-[150px]">Last updated</TableHead>
                   <TableHead className="w-[120px] text-right">
                     Actions
                   </TableHead>
@@ -452,7 +447,7 @@ export function CurrencyManager({ currencies }: CurrencyManagerProps) {
       {/* Currency Conversion Calculator */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Currency Converter</CardTitle>
+          <CardTitle className="text-lg">Currency converter</CardTitle>
           <CardDescription>
             Quickly convert amounts between configured currencies.
           </CardDescription>

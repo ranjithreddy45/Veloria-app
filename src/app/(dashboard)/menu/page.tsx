@@ -4,8 +4,8 @@ import { PlusIcon } from "lucide-react";
 
 import { getMenuItems } from "@/actions/menu.actions";
 import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
 import { MenuItemsTable } from "./_components/menu-items-table";
 
 export const metadata: Metadata = { title: "Menu Items" };
@@ -22,16 +22,14 @@ export default async function MenuPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Menu Items"
+        title="Menu items"
         help={<PageHelp id="menu" />}
         description="Manage your catering menu catalog."
       >
-        <Button asChild>
-          <Link href="/menu/new">
-            <PlusIcon className="mr-2 size-4" />
-            New Item
-          </Link>
-        </Button>
+        <Link href="/menu/new" className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" />
+          New item
+        </Link>
       </PageHeader>
       <MenuItemsTable data={items} />
     </div>

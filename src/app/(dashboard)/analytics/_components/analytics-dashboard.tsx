@@ -13,14 +13,10 @@ import {
   PieChartIcon,
 } from "lucide-react";
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
@@ -102,8 +98,8 @@ function getUtilizationColor(percent: number) {
 }
 
 // Shared chrome so every panel on this page reads as one system.
-const CARD = "surface-glass rounded-[22px]";
-const TH = "h-9 text-meta font-medium uppercase tracking-wide text-muted-foreground";
+const CARD = "rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]";
+const TH = "h-9 text-[12px] font-semibold text-muted-foreground";
 
 // ============================================================
 // Simple Bar Chart Component
@@ -186,7 +182,7 @@ function TrendChart({
     <div className={cn("w-full", className)}>
       {/* Peak reference — gives the bars a scale to read against */}
       <div className="mb-2 flex items-baseline justify-between">
-        <span className="text-meta uppercase tracking-wide text-muted-foreground">
+        <span className="text-[12px] font-semibold text-muted-foreground">
           Peak
         </span>
         <span className="numeric text-detail text-muted-foreground">
@@ -336,22 +332,22 @@ export function AnalyticsDashboard({
 
   const revenueKPIs: KPI[] = [
     {
-      label: "Total Revenue",
+      label: "Total revenue",
       value: formatINR(revenue.totalRevenue),
       icon: <IndianRupeeIcon className="size-4" />,
     },
     {
-      label: "Avg. Booking Value",
+      label: "Avg. booking value",
       value: formatINR(revenue.averageBookingValue),
       icon: <TrendingUpIcon className="size-4" />,
     },
     {
-      label: "Revenue Sources",
+      label: "Revenue sources",
       value: revenue.revenueByVenue.length,
       icon: <BuildingIcon className="size-4" />,
     },
     {
-      label: "Event Types",
+      label: "Event types",
       value: revenue.revenueByEventType.length,
       icon: <PieChartIcon className="size-4" />,
     },
@@ -363,7 +359,7 @@ export function AnalyticsDashboard({
 
   const bookingKPIs: KPI[] = [
     {
-      label: "Booking Records",
+      label: "Booking records",
       value: bookings.totalBookings,
       note: "Entered in these dates, any status",
       icon: <CalendarCheckIcon className="size-4" />,
@@ -379,7 +375,7 @@ export function AnalyticsDashboard({
       icon: <CalendarCheckIcon className="size-4" />,
     },
     {
-      label: "Avg. Guest Count",
+      label: "Avg. guest count",
       value: bookings.averageGuestCount,
       icon: <UsersIcon className="size-4" />,
     },
@@ -400,28 +396,28 @@ export function AnalyticsDashboard({
 
       {/* Tabs */}
       <Tabs defaultValue="revenue" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="revenue">
+        <ListTabsList className="md:px-0">
+          <ListTabsTrigger value="revenue">
             <IndianRupeeIcon className="mr-1.5 size-3.5" />
             Revenue
-          </TabsTrigger>
-          <TabsTrigger value="bookings">
+          </ListTabsTrigger>
+          <ListTabsTrigger value="bookings">
             <CalendarCheckIcon className="mr-1.5 size-3.5" />
             Bookings
-          </TabsTrigger>
-          <TabsTrigger value="pipeline">
+          </ListTabsTrigger>
+          <ListTabsTrigger value="pipeline">
             <BarChart3Icon className="mr-1.5 size-3.5" />
             Pipeline
-          </TabsTrigger>
-          <TabsTrigger value="clients">
+          </ListTabsTrigger>
+          <ListTabsTrigger value="clients">
             <UsersIcon className="mr-1.5 size-3.5" />
             Clients
-          </TabsTrigger>
-          <TabsTrigger value="venues">
+          </ListTabsTrigger>
+          <ListTabsTrigger value="venues">
             <BuildingIcon className="mr-1.5 size-3.5" />
             Venues
-          </TabsTrigger>
-        </TabsList>
+          </ListTabsTrigger>
+        </ListTabsList>
 
         {/* ============================================================ */}
         {/* Revenue Tab */}
@@ -433,7 +429,7 @@ export function AnalyticsDashboard({
             {/* Monthly Revenue Trend */}
             <Card className={CARD}>
               <CardHeader>
-                <CardTitle>Monthly Revenue</CardTitle>
+                <CardTitle>Monthly revenue</CardTitle>
                 <CardDescription>Revenue trend over time</CardDescription>
               </CardHeader>
               <CardContent>
@@ -542,7 +538,7 @@ export function AnalyticsDashboard({
             {/* Revenue by Venue */}
             <Card className={CARD}>
               <CardHeader>
-                <CardTitle>Revenue by Venue</CardTitle>
+                <CardTitle>Revenue by venue</CardTitle>
                 <CardDescription>Where the money is earned</CardDescription>
               </CardHeader>
               <CardContent>
@@ -568,7 +564,7 @@ export function AnalyticsDashboard({
             {/* Revenue by Event Type */}
             <Card className={CARD}>
               <CardHeader>
-                <CardTitle>Revenue by Event Type</CardTitle>
+                <CardTitle>Revenue by event type</CardTitle>
                 <CardDescription>Which occasions pay best</CardDescription>
               </CardHeader>
               <CardContent>
@@ -608,7 +604,7 @@ export function AnalyticsDashboard({
             {/* Bookings by Status */}
             <Card className={CARD}>
               <CardHeader>
-                <CardTitle>Booking Records by Status</CardTitle>
+                <CardTitle>Booking records by status</CardTitle>
                 <CardDescription>
                   Distribution across booking statuses
                 </CardDescription>
@@ -664,7 +660,7 @@ export function AnalyticsDashboard({
             {/* Bookings by Month */}
             <Card className={CARD}>
               <CardHeader>
-                <CardTitle>Booking Records by Month</CardTitle>
+                <CardTitle>Booking records by month</CardTitle>
                 <CardDescription>By the month the record was entered</CardDescription>
               </CardHeader>
               <CardContent>
@@ -690,7 +686,7 @@ export function AnalyticsDashboard({
           {/* Bookings by Venue */}
           <Card className={CARD}>
             <CardHeader>
-              <CardTitle>Booking Records by Venue</CardTitle>
+              <CardTitle>Booking records by venue</CardTitle>
               <CardDescription>Which halls carry the load</CardDescription>
             </CardHeader>
             <CardContent>
@@ -721,7 +717,7 @@ export function AnalyticsDashboard({
           <KPIGrid
             items={[
               {
-                label: "Total Leads",
+                label: "Total leads",
                 value: funnel.reduce((sum, s) => sum + s.count, 0),
                 note: "Came in during these dates",
                 icon: <UsersIcon className="size-4" />,
@@ -729,19 +725,19 @@ export function AnalyticsDashboard({
               {
                 // Won in these dates, whenever the lead came in. The funnel
                 // below follows the leads that came in during these dates.
-                label: "Won Leads",
+                label: "Won leads",
                 value: wonCount ?? "–",
                 note: "Closed in these dates, whenever they came in",
                 icon: <TrendingUpIcon className="size-4" />,
               },
               {
-                label: "Lost Leads",
+                label: "Lost leads",
                 value: funnel.find((s) => s.stage === "LOST")?.count ?? 0,
                 note: "Of the leads that came in",
                 icon: <ArrowDownIcon className="size-4" />,
               },
               {
-                label: "Win Rate",
+                label: "Win rate",
                 value: (() => {
                   const won = funnel.find((s) => s.stage === "WON")?.count ?? 0;
                   const lost = funnel.find((s) => s.stage === "LOST")?.count ?? 0;
@@ -761,7 +757,7 @@ export function AnalyticsDashboard({
             {/* Month over Month */}
             <Card className={CARD}>
               <CardHeader>
-                <CardTitle>Month over Month</CardTitle>
+                <CardTitle>Month over month</CardTitle>
                 <CardDescription>
                   Revenue, deals closed in the month, and new leads
                 </CardDescription>
@@ -848,17 +844,17 @@ export function AnalyticsDashboard({
           <KPIGrid
             items={[
               {
-                label: "Top Clients",
+                label: "Top clients",
                 value: topClients.length,
                 icon: <UsersIcon className="size-4" />,
               },
               {
-                label: "Highest Spender",
+                label: "Highest spender",
                 value: topClients.length > 0 ? formatINR(topClients[0].totalSpent) : "--",
                 icon: <IndianRupeeIcon className="size-4" />,
               },
               {
-                label: "Avg. Client Value",
+                label: "Avg. client value",
                 value:
                   topClients.length > 0
                     ? formatINR(
@@ -869,7 +865,7 @@ export function AnalyticsDashboard({
                 icon: <TrendingUpIcon className="size-4" />,
               },
               {
-                label: "Booking Records (Top 10)",
+                label: "Booking records (top 10)",
                 value: topClients.reduce((s, c) => s + c.totalBookings, 0),
                 note: "All time, any status",
                 icon: <CalendarCheckIcon className="size-4" />,
@@ -880,7 +876,7 @@ export function AnalyticsDashboard({
 
           <Card className={CARD}>
             <CardHeader>
-              <CardTitle>Top Clients by Revenue</CardTitle>
+              <CardTitle>Top clients by revenue</CardTitle>
               <CardDescription>
                 Clients ranked by total amount spent
               </CardDescription>
@@ -892,15 +888,15 @@ export function AnalyticsDashboard({
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
                         <TableHead className={cn(TH, "w-10")}>#</TableHead>
-                        <TableHead className={TH}>Client Name</TableHead>
+                        <TableHead className={TH}>Client name</TableHead>
                         <TableHead className={cn(TH, "text-right")}>
                           Booking records
                         </TableHead>
                         <TableHead className={cn(TH, "text-right")}>
-                          Total Spent
+                          Total spent
                         </TableHead>
                         <TableHead className={cn(TH, "text-right")}>
-                          Avg. per Booking
+                          Avg. per booking
                         </TableHead>
                       </TableRow>
                     </TableHeader>
@@ -946,7 +942,7 @@ export function AnalyticsDashboard({
           {topClients.length > 0 && (
             <Card className={CARD}>
               <CardHeader>
-                <CardTitle>Client Lifetime Value</CardTitle>
+                <CardTitle>Client lifetime value</CardTitle>
                 <CardDescription>
                   Visual comparison of top client spending
                 </CardDescription>
@@ -974,12 +970,12 @@ export function AnalyticsDashboard({
           <KPIGrid
             items={[
               {
-                label: "Active Venues",
+                label: "Active venues",
                 value: utilization.length,
                 icon: <BuildingIcon className="size-4" />,
               },
               {
-                label: "Avg. Utilization",
+                label: "Avg. utilization",
                 value:
                   utilization.length > 0
                     ? `${Math.round(
@@ -990,7 +986,7 @@ export function AnalyticsDashboard({
                 icon: <BarChart3Icon className="size-4" />,
               },
               {
-                label: "Most Booked",
+                label: "Most booked",
                 value:
                   utilization.length > 0
                     ? utilization.reduce((best, v) =>
@@ -1000,7 +996,7 @@ export function AnalyticsDashboard({
                 icon: <TrendingUpIcon className="size-4" />,
               },
               {
-                label: "Total Venue Bookings",
+                label: "Total venue bookings",
                 value: utilization.reduce((s, v) => s + v.totalBookings, 0),
                 icon: <CalendarCheckIcon className="size-4" />,
               },
@@ -1011,7 +1007,7 @@ export function AnalyticsDashboard({
           {/* Utilization Heatmap */}
           <Card className={CARD}>
             <CardHeader>
-              <CardTitle>Venue Utilization</CardTitle>
+              <CardTitle>Venue utilization</CardTitle>
               <CardDescription>
                 Booking utilization for the current month
               </CardDescription>
@@ -1096,7 +1092,7 @@ export function AnalyticsDashboard({
           {/* Bookings per Venue */}
           <Card className={CARD}>
             <CardHeader>
-              <CardTitle>Bookings per Venue</CardTitle>
+              <CardTitle>Bookings per venue</CardTitle>
               <CardDescription>Ranked by total events held</CardDescription>
             </CardHeader>
             <CardContent>

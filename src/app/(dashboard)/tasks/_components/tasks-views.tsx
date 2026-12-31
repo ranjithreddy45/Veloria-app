@@ -2,6 +2,7 @@
 
 import { LayoutList, KanbanIcon } from "lucide-react";
 
+import { ListBody, ListCard, ListTab, ListTabs } from "@/components/ui/list-card";
 import { ViewTabs } from "@/components/ui/view-tabs";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { TaskList } from "./task-list";
@@ -9,9 +10,10 @@ import { TasksBoardView } from "./tasks-board-view";
 import type { TaskItem } from "./task-board";
 
 // ============================================================
-// TasksViews — ClickUp-style List / Board switcher for the Tasks module.
-// List (default) keeps the existing table untouched; Board is a read-only
-// KanbanBoard over the SAME already-fetched tasks. View-layer only.
+// TasksViews: the one list card of the Tasks page.
+// Its tab row carries the task count and, at the right end, the List / Board
+// switch (as on Leads). List is the table; Board is a read-only KanbanBoard
+// over the SAME already-fetched tasks. View-layer only.
 // ============================================================
 
 type View = "list" | "board";
@@ -25,10 +27,12 @@ export function TasksViews({ tasks }: TasksViewsProps) {
     accept: (v) => v === "list" || v === "board",
   });
 
-  return (
-    <div className="flex h-full flex-col">
-      <div className="mb-4">
+  const tabs = (
+    <ListTabs
+      label="Tasks"
+      end={
         <ViewTabs
+          variant="segment"
           value={view}
           onValueChange={setView}
           options={[
@@ -36,17 +40,22 @@ export function TasksViews({ tasks }: TasksViewsProps) {
             { value: "board", label: "Board", icon: KanbanIcon },
           ]}
         />
-      </div>
+      }
+    >
+      <ListTab active count={tasks.length}>
+        All tasks
+      </ListTab>
+    </ListTabs>
+  );
 
-      {view === "list" ? (
-        <div className="flex-1 overflow-y-auto pb-4">
-          <TaskList tasks={tasks} />
-        </div>
-      ) : (
-        <div className="flex-1 overflow-hidden">
-          <TasksBoardView tasks={tasks} />
-        </div>
-      )}
-    </div>
+  if (view === "list") return <TaskList tasks={tasks} tabs={tabs} />;
+
+  return (
+    <ListCard>
+      {tabs}
+      <ListBody className="py-4 md:border-t-0 md:p-[18px]">
+        <TasksBoardView tasks={tasks} />
+      </ListBody>
+    </ListCard>
   );
 }

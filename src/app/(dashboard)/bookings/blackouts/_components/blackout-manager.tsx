@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { pickedDayToUtc, utcDayToLocal } from "../../_components/picked-day";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Types
@@ -132,10 +133,10 @@ export function BlackoutManager({ blackouts, venues }: BlackoutManagerProps) {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       {/* Existing blackouts */}
-      <div className="overflow-x-auto surface-glass rounded-[22px]">
+      <div className={`overflow-x-auto ${LOOK_CARD}`}>
         <table className="w-full min-w-[480px] border-collapse text-body">
           <thead>
-            <tr className="border-b border-border bg-muted/40 text-left text-meta font-medium uppercase tracking-wide text-muted-foreground">
+            <tr className="border-b border-border bg-muted/40 text-left text-meta font-medium text-muted-foreground">
               <th className="px-3 py-2 font-medium">Venue</th>
               <th className="px-3 py-2 font-medium">Date</th>
               <th className="px-3 py-2 font-medium">Slot</th>
@@ -196,7 +197,7 @@ export function BlackoutManager({ blackouts, venues }: BlackoutManagerProps) {
       {/* Block a date form */}
       <form
         onSubmit={handleCreate}
-        className="h-fit space-y-4 surface-glass rounded-[22px] p-5 text-body"
+        className={`h-fit space-y-4 ${LOOK_CARD} p-5 text-body`}
       >
         <div className="text-body font-semibold tracking-[-0.01em] text-foreground">
           Block a date

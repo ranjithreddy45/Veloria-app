@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { CardContent, CardHeader } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { ListSkeleton } from "@/components/shared/list-skeleton";
 
 // ============================================================
@@ -27,18 +28,17 @@ import { ListSkeleton } from "@/components/shared/list-skeleton";
 
 export default function Loading() {
   const pathname = (usePathname() ?? "").replace(/\/+$/, "");
-  return pathname === "/bd/leads" ? <ListSkeleton headerActions={1} /> : <LeadDetailSkeleton />;
+  return pathname === "/bd/leads" ? <ListSkeleton headerActions={1} headerEyebrow /> : <LeadDetailSkeleton />;
 }
 
 // ============================================================
 // LeadDetailSkeleton: a BD lead's page while it loads.
 // ------------------------------------------------------------
 // The lead's header (LeadDetail, [leadId]/_components/lead-detail.tsx) is
-// bespoke, not PageHeader: a "Back to Leads" link, then the title row (module
-// chip, a 27px text-title h1, the status pill) dropped 6px from sm up so the
-// title's first line centres on the chip. The generic PageHeaderSkeleton puts
-// its title box under a 16px eyebrow placeholder, at 24px, which is 8px or
-// more above where this h1 lands. So this skeleton repeats the header's own
+// bespoke, not PageHeader: a "Back to Leads" link, then the title row (the
+// h1 in the look's title type, then the status pill). The generic
+// PageHeaderSkeleton has no back link above its title box, so its title sits
+// well above where this h1 lands. So this skeleton repeats the header's own
 // wrappers and classes instead, and draws the back link itself: the link is
 // static (the same text and href on every lead), and rendering the real one
 // makes the title row start exactly where it will, whatever the font's line
@@ -64,11 +64,10 @@ function LeadDetailSkeleton() {
         </Link>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
-            <div className="flex items-start gap-2.5">
-              <Skeleton className="mr-1 hidden size-10 shrink-0 rounded-xl sm:block" />
-              <div className="flex flex-wrap items-center gap-2 sm:pt-1.5">
-                {/* The h1's 27px line box. */}
-                <Skeleton data-skeleton-part="title" className="h-7 w-56 max-w-full rounded-lg" />
+            <div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                {/* The h1's line box: 29px type on a phone, 35px from sm up. */}
+                <Skeleton data-skeleton-part="title" className="h-[30px] w-56 max-w-full rounded-lg sm:h-[37px]" />
                 <Skeleton className="h-5 w-16 rounded-full" />
               </div>
             </div>

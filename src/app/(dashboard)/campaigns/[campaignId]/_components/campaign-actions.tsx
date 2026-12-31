@@ -131,13 +131,13 @@ export function CampaignActions({ campaignId, status }: CampaignActionsProps) {
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Schedule Campaign</DialogTitle>
+                <DialogTitle>Schedule campaign</DialogTitle>
                 <DialogDescription>
                   Choose when this campaign should be sent.
                 </DialogDescription>
               </DialogHeader>
               <div className="py-4">
-                <Label htmlFor="scheduleDate">Send Date & Time</Label>
+                <Label htmlFor="scheduleDate">Send date & time</Label>
                 <Input
                   id="scheduleDate"
                   type="datetime-local"
@@ -174,12 +174,12 @@ export function CampaignActions({ campaignId, status }: CampaignActionsProps) {
               ) : (
                 <SendIcon className="mr-2 size-4" />
               )}
-              Send Now
+              Send now
             </Button>
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Send Campaign</AlertDialogTitle>
+              <AlertDialogTitle>Send campaign</AlertDialogTitle>
               <AlertDialogDescription>
                 Are you sure you want to send this campaign now? This action
                 cannot be undone.
@@ -188,7 +188,7 @@ export function CampaignActions({ campaignId, status }: CampaignActionsProps) {
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction onClick={handleSend}>
-                Send Campaign
+                Send campaign
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -205,7 +205,7 @@ export function CampaignActions({ campaignId, status }: CampaignActionsProps) {
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Cancel Campaign</AlertDialogTitle>
+              <AlertDialogTitle>Cancel campaign</AlertDialogTitle>
               <AlertDialogDescription>
                 Are you sure you want to cancel this campaign? This action cannot
                 be undone.
@@ -217,7 +217,7 @@ export function CampaignActions({ campaignId, status }: CampaignActionsProps) {
                 onClick={handleCancel}
                 className="bg-destructive text-white hover:bg-destructive/90"
               >
-                Cancel Campaign
+                Cancel campaign
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

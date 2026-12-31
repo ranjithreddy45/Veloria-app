@@ -15,8 +15,7 @@ export default async function SellDownPage() {
     <div className="space-y-5">
       <PageHeader
         aura
-        eyebrow="Sales · Capacity"
-        title="Sell-Down Board"
+        title="Sell-down board"
         description="Upcoming low-occupancy venue slots paired with matching open leads to chase. Fill perishable peak-date inventory before it expires — reps act via the usual lead, quote and booking flows."
       />
       <SellDownBoard initial={initial} unauthorized={!res.success} />

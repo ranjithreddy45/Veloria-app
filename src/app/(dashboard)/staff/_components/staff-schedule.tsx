@@ -42,7 +42,6 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { SHIFT_STATUS_COLORS } from "@/lib/constants";
@@ -52,6 +51,8 @@ import {
   updateShift,
   deleteShift,
 } from "@/actions/staff.actions";
+import { ListCard, ListToolbar, listToolClass } from "@/components/ui/list-card";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Types
@@ -136,18 +137,18 @@ function CreateShiftDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
-          <PlusIcon className="mr-2 size-4" />
-          Add Shift
-        </Button>
+        <button type="button" className={`${LOOK_BUTTON_MAIN} md:h-[38px]`}>
+          <PlusIcon className="size-4" />
+          Add shift
+        </button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Create New Shift</DialogTitle>
+          <DialogTitle>Create new shift</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="staffId">Staff Member</Label>
+            <Label htmlFor="staffId">Staff member</Label>
             <Select name="staffId" required>
               <SelectTrigger>
                 <SelectValue placeholder="Select staff member" />
@@ -169,7 +170,7 @@ function CreateShiftDialog({
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="startTime">Start Time</Label>
+              <Label htmlFor="startTime">Start time</Label>
               <Input
                 type="time"
                 name="startTime"
@@ -177,7 +178,7 @@ function CreateShiftDialog({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="endTime">End Time</Label>
+              <Label htmlFor="endTime">End time</Label>
               <Input
                 type="time"
                 name="endTime"
@@ -307,7 +308,7 @@ function ShiftCard({ shift }: { shift: ShiftData }) {
                 size="icon-xs"
                 onClick={() => handleStatusChange("CHECKED_IN")}
                 disabled={loading}
-                title="Check In"
+                title="Check in"
               >
                 <LogInIcon className="size-4 text-blue-600" />
               </Button>
@@ -318,7 +319,7 @@ function ShiftCard({ shift }: { shift: ShiftData }) {
                 size="icon-xs"
                 onClick={() => handleStatusChange("COMPLETED")}
                 disabled={loading}
-                title="Mark Completed"
+                title="Mark completed"
               >
                 <CheckCircleIcon className="size-4 text-green-600" />
               </Button>
@@ -329,7 +330,7 @@ function ShiftCard({ shift }: { shift: ShiftData }) {
                 size="icon-xs"
                 onClick={() => handleStatusChange("ABSENT")}
                 disabled={loading}
-                title="Mark Absent"
+                title="Mark absent"
               >
                 <XCircleIcon className="size-4 text-red-600" />
               </Button>
@@ -343,7 +344,7 @@ function ShiftCard({ shift }: { shift: ShiftData }) {
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Delete Shift</AlertDialogTitle>
+                    <AlertDialogTitle>Delete shift</AlertDialogTitle>
                     <AlertDialogDescription>
                       Are you sure you want to delete this shift for{" "}
                       <span className="font-medium">
@@ -399,37 +400,40 @@ export function StaffSchedule({ shifts, staffProfiles }: StaffScheduleProps) {
   const sortedDates = Object.keys(groupedByDate).sort();
 
   return (
-    <div className="space-y-6">
-      {/* Toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <Select value={filterStaffId} onValueChange={setFilterStaffId}>
-            <SelectTrigger className="w-[200px]">
-              <SelectValue placeholder="All staff" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Staff</SelectItem>
-              {staffProfiles.map((sp) => (
-                <SelectItem key={sp.id} value={sp.id}>
-                  {sp.user.name || sp.user.email || "Unknown"}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <div className="flex items-center gap-2">
-            <Badge variant="secondary" className="text-xs">
+    <ListCard>
+      {/* Toolbar: who, how many, and the page's main action */}
+      <ListToolbar
+        end={
+          <>
+            <span className="text-[12.5px] tabular-nums text-muted-foreground">
               {filteredShifts.length} shift{filteredShifts.length !== 1 ? "s" : ""}
-            </Badge>
-          </div>
-        </div>
+            </span>
+            <CreateShiftDialog staffProfiles={staffProfiles} />
+          </>
+        }
+      >
+        <Select value={filterStaffId} onValueChange={setFilterStaffId}>
+          <SelectTrigger
+            aria-label="Staff member"
+            className={listToolClass(filterStaffId !== "all", "w-auto min-w-44 justify-between data-[size=default]:h-10 md:data-[size=default]:h-[38px]")}
+          >
+            <SelectValue placeholder="All staff" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All staff</SelectItem>
+            {staffProfiles.map((sp) => (
+              <SelectItem key={sp.id} value={sp.id}>
+                {sp.user.name || sp.user.email || "Unknown"}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </ListToolbar>
 
-        <CreateShiftDialog staffProfiles={staffProfiles} />
-      </div>
-
+      <div className="border-t border-border pt-4 md:p-[18px]">
       {/* Schedule Grid */}
       {sortedDates.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-12 text-center">
+        <div className="p-12 text-center">
           <ClockIcon className="mx-auto size-12 text-muted-foreground/40" />
           <h3 className="mt-4 text-lg font-semibold">No shifts found</h3>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -440,7 +444,7 @@ export function StaffSchedule({ shifts, staffProfiles }: StaffScheduleProps) {
         <div className="space-y-6">
           {sortedDates.map((date) => (
             <div key={date}>
-              <h3 className="mb-3 text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+              <h3 className="mb-3 text-sm font-semibold text-muted-foreground">
                 {formatDate(date)}
               </h3>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -452,6 +456,7 @@ export function StaffSchedule({ shifts, staffProfiles }: StaffScheduleProps) {
           ))}
         </div>
       )}
-    </div>
+      </div>
+    </ListCard>
   );
 }

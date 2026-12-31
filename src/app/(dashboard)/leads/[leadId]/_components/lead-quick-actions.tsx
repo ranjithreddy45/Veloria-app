@@ -48,6 +48,7 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -62,6 +63,16 @@ import { convertLeadToDeal } from "@/actions/lead.actions";
 import { sendLeadToCallVibe } from "@/actions/callvibe.actions";
 import { ScheduleSiteVisitDialog } from "./schedule-site-visit-dialog";
 import { LeadDeleteButton } from "./lead-delete-button";
+
+// The look (src/lib/ui/workspace-look.ts), used when the page passes `look`:
+// 40px buttons with 10px corners, the quotation button in the plum gradient,
+// the rest white with a border. The sales desk does not pass it and keeps its
+// own smaller row. The two schedule dialogs and Macros draw their own trigger
+// buttons (shared components), so their wrapper sizes them to match.
+const LOOK_MAIN = `${LOOK_BUTTON_MAIN} max-sm:flex-1 pointer-coarse:min-h-11`;
+const LOOK_PLAIN = `${LOOK_BUTTON} pointer-coarse:min-h-11`;
+const LOOK_INNER =
+  "[&>button]:h-10 [&>button]:rounded-[10px] [&>button]:bg-card [&>button]:px-[15px] [&>button]:text-[13px] [&>button]:font-semibold [&>button]:gap-2 [&>button>svg]:size-4";
 
 // Tap targets: globals.css already gives every <button> and menu trigger a
 // 44px minimum on touch screens (pointer: coarse). A link styled as a button
@@ -91,6 +102,8 @@ interface LeadQuickActionsProps {
   canConvert: boolean;
   /** leads:delete */
   canDelete: boolean;
+  /** Draw the row in the app's page look (40px buttons). Off on the sales desk. */
+  look?: boolean;
 }
 
 type PendingDialog = "ai-email" | "delete" | "schedule" | "site-visit" | null;
@@ -107,6 +120,7 @@ export function LeadQuickActions({
   canSendToCallVibe,
   canConvert,
   canDelete,
+  look = false,
 }: LeadQuickActionsProps) {
   const router = useRouter();
   const [converting, setConverting] = React.useState(false);
@@ -202,6 +216,15 @@ export function LeadQuickActions({
       {/* A quote this viewer can't open (another venue): no button; Step 5 explains.
           On a phone the button grows to fill the row and "More" sits beside it. */}
       {canQuote && existingQuote?.visible !== false && (
+        look ? (
+          <Link
+            href={existingQuote ? `/quotations/${existingQuote.id}` : `/quotations/new?leadId=${leadId}`}
+            className={LOOK_MAIN}
+          >
+            <FileTextIcon className="size-4" aria-hidden />
+            {existingQuote ? `Open ${existingQuote.quoteNumber}` : "Create quotation"}
+          </Link>
+        ) : (
         <Button size="sm" asChild className="h-10 max-sm:flex-1 pointer-coarse:min-h-11 sm:h-8">
           {existingQuote ? (
             <Link href={`/quotations/${existingQuote.id}`}>
@@ -211,31 +234,45 @@ export function LeadQuickActions({
           ) : (
             <Link href={`/quotations/new?leadId=${leadId}`}>
               <FileTextIcon className="size-4" />
-              Create Quotation
+              Create quotation
             </Link>
           )}
         </Button>
+        )
       )}
 
-      {canSendToCallVibe && (
-        <Button size="sm" variant="outline" className="max-sm:hidden" onClick={handleSendToCallVibe} disabled={sending}>
-          {sending ? <Loader2Icon className="size-4 animate-spin" /> : <PhoneIcon className="size-4" />}
-          Send to CallVibe
+      {canSendToCallVibe &&
+        (look ? (
+          <button type="button" className={`${LOOK_PLAIN} max-sm:hidden`} onClick={handleSendToCallVibe} disabled={sending}>
+            {sending ? <Loader2Icon className="size-4 animate-spin" /> : <PhoneIcon className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />}
+            Send to CallVibe
+          </button>
+        ) : (
+          <Button size="sm" variant="outline" className="max-sm:hidden" onClick={handleSendToCallVibe} disabled={sending}>
+            {sending ? <Loader2Icon className="size-4 animate-spin" /> : <PhoneIcon className="size-4" />}
+            Send to CallVibe
+          </Button>
+        ))}
+      {look ? (
+        <button type="button" className={`${LOOK_PLAIN} max-sm:hidden`} onClick={handleSendEmail}>
+          <MailIcon className="size-4 text-sky-600 dark:text-sky-400" aria-hidden />
+          Send email
+        </button>
+      ) : (
+        <Button size="sm" variant="outline" className="max-sm:hidden" onClick={handleSendEmail}>
+          <MailIcon className="size-4" />
+          Send email
         </Button>
       )}
-      <Button size="sm" variant="outline" className="max-sm:hidden" onClick={handleSendEmail}>
-        <MailIcon className="size-4" />
-        Send Email
-      </Button>
       {/* `contents`: from a tablet up the wrapper has no box, so each button is
           placed in the row exactly as before. */}
       {canUpdate && (
-        <span ref={scheduleHost} className="hidden sm:contents">
+        <span ref={scheduleHost} className={look ? `hidden sm:contents ${LOOK_INNER}` : "hidden sm:contents"}>
           <ScheduleTaskDialog leadId={leadId} />
         </span>
       )}
       {canUpdate && (
-        <span ref={siteVisitHost} className="hidden sm:contents">
+        <span ref={siteVisitHost} className={look ? `hidden sm:contents ${LOOK_INNER}` : "hidden sm:contents"}>
           <ScheduleSiteVisitDialog
             leadId={leadId}
             customerName={contact.name}
@@ -247,14 +284,23 @@ export function LeadQuickActions({
         </span>
       )}
       {/* Renders nothing unless macros exist for leads. */}
-      <MacroButton entityType="LEAD" entityId={leadId} />
+      <span className={look ? `contents ${LOOK_INNER}` : "contents"}>
+        <MacroButton entityType="LEAD" entityId={leadId} />
+      </span>
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button ref={moreTrigger} size="sm" variant="outline" aria-label="More actions">
-            {busy ? <Loader2Icon className="size-4 animate-spin" /> : <MoreHorizontalIcon className="size-4" />}
-            More
-          </Button>
+          {look ? (
+            <button ref={moreTrigger} type="button" className={LOOK_PLAIN} aria-label="More actions">
+              {busy ? <Loader2Icon className="size-4 animate-spin" /> : <MoreHorizontalIcon className="size-4" />}
+              More
+            </button>
+          ) : (
+            <Button ref={moreTrigger} size="sm" variant="outline" aria-label="More actions">
+              {busy ? <Loader2Icon className="size-4 animate-spin" /> : <MoreHorizontalIcon className="size-4" />}
+              More
+            </Button>
+          )}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52" onCloseAutoFocus={openPendingDialog}>
           {/* Phone only: the everyday actions, which are buttons from a tablet up. */}
@@ -266,7 +312,7 @@ export function LeadQuickActions({
           )}
           <DropdownMenuItem className="sm:hidden" onSelect={handleSendEmail}>
             <MailIcon />
-            Send Email
+            Send email
           </DropdownMenuItem>
           {canUpdate && (
             <DropdownMenuItem className="sm:hidden" onSelect={() => (pending.current = "schedule")}>
@@ -283,12 +329,12 @@ export function LeadQuickActions({
           <DropdownMenuSeparator className="sm:hidden" />
           <DropdownMenuItem onSelect={() => (pending.current = "ai-email")}>
             <SparklesIcon />
-            AI Email
+            AI email
           </DropdownMenuItem>
           {canConvert && (
             <DropdownMenuItem onSelect={handleConvert} disabled={converting}>
               {converting ? <Loader2Icon className="animate-spin" /> : <GitBranchPlusIcon />}
-              Convert to Deal
+              Convert to deal
             </DropdownMenuItem>
           )}
           {canUpdate && (

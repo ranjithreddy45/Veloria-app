@@ -4,12 +4,8 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Table,
   TableHeader,
@@ -106,7 +102,7 @@ export default async function ReferralPartnerDetailPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Referral Partner"
+        eyebrow="Referral partner"
         title={partner.name}
         description={`Code ${partner.code} · ${partner.type}`}
       />
@@ -232,7 +228,7 @@ export default async function ReferralPartnerDetailPage({
 
 function StatCard({ label, value }: { label: string; value: string }) {
   return (
-    <div className="surface-glass rounded-[22px] p-4">
+    <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-4">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="mt-1 text-2xl font-bold tabular-nums">{value}</p>
     </div>

@@ -68,7 +68,7 @@ export function OwnerCalendarView({
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <PageHeader classic
         eyebrow={scope.preview ? "Owner preview · Calendar" : "Calendar"}
         title={title}
         description="What is booked, held and being asked about, date by date."

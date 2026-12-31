@@ -8,7 +8,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { ApprovalQueue } from "./_components/approval-queue";
 import { PendingQuoteApprovals } from "./_components/pending-quote-approvals";
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
+import { ListBody, ListCard, ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 
 export const metadata: Metadata = { title: "My Approvals" };
@@ -32,49 +33,46 @@ export default async function ApprovalsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow="Governance · Decisions"
-        title="My Approvals"
+        title="My approvals"
         help={<PageHelp id="approvals" />}
         description="Review and manage approval requests assigned to you."
       />
 
+      {/* ONE list card: the status tabs, then that tab's rows. */}
       <RememberedTabs
         name="approvals:status-tab"
         values={["pending", "approved", "rejected", "all"]}
         defaultValue="pending"
-        className="space-y-4"
       >
-        <TabsList>
-          <TabsTrigger value="pending" className="gap-1.5">
-            Pending
-            {pending.length + pendingQuotes.length > 0 && (
-              <span className="ml-1 rounded-full bg-warning/10 px-2 py-0.5 text-xs font-semibold tabular-nums text-warning">
-                {pending.length + pendingQuotes.length}
-              </span>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="approved">Approved</TabsTrigger>
-          <TabsTrigger value="rejected">Rejected</TabsTrigger>
-          <TabsTrigger value="all">All</TabsTrigger>
-        </TabsList>
+        <ListCard>
+          <ListTabsList aria-label="Approvals by status">
+            <ListTabsTrigger value="pending" count={pending.length + pendingQuotes.length}>
+              Pending
+            </ListTabsTrigger>
+            <ListTabsTrigger value="approved">Approved</ListTabsTrigger>
+            <ListTabsTrigger value="rejected">Rejected</ListTabsTrigger>
+            <ListTabsTrigger value="all">All</ListTabsTrigger>
+          </ListTabsList>
 
-        <TabsContent value="pending" className="space-y-4">
-          <PendingQuoteApprovals quotes={pendingQuotes} />
-          <ApprovalQueue requests={pending} showActions />
-        </TabsContent>
+          <ListBody className="md:border-t-0">
+            <TabsContent value="pending">
+              <PendingQuoteApprovals quotes={pendingQuotes} />
+              <ApprovalQueue requests={pending} showActions hideEmpty={pendingQuotes.length > 0} />
+            </TabsContent>
 
-        <TabsContent value="approved">
-          <ApprovalQueue requests={approved} showActions={false} />
-        </TabsContent>
+            <TabsContent value="approved">
+              <ApprovalQueue requests={approved} showActions={false} />
+            </TabsContent>
 
-        <TabsContent value="rejected">
-          <ApprovalQueue requests={rejected} showActions={false} />
-        </TabsContent>
+            <TabsContent value="rejected">
+              <ApprovalQueue requests={rejected} showActions={false} />
+            </TabsContent>
 
-        <TabsContent value="all">
-          <ApprovalQueue requests={all} showActions={false} />
-        </TabsContent>
+            <TabsContent value="all">
+              <ApprovalQueue requests={all} showActions={false} />
+            </TabsContent>
+          </ListBody>
+        </ListCard>
       </RememberedTabs>
     </div>
   );

@@ -16,7 +16,6 @@ import {
   updateRatePlan,
 } from "@/actions/pricing.actions";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -42,6 +41,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Types
@@ -124,7 +124,7 @@ export function RatePlanForm({ plan, venues }: RatePlanFormProps) {
         {/* Section 1: Plan Details */}
         <Card>
           <CardHeader>
-            <CardTitle>Plan Details</CardTitle>
+            <CardTitle>Plan details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -132,7 +132,7 @@ export function RatePlanForm({ plan, venues }: RatePlanFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Plan Name *</FormLabel>
+                  <FormLabel>Plan name *</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="e.g., Standard Plan, Premium Weekday"
@@ -206,7 +206,7 @@ export function RatePlanForm({ plan, venues }: RatePlanFormProps) {
               name="baseRate"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Base Rate (INR) *</FormLabel>
+                  <FormLabel>Base rate (INR) *</FormLabel>
                   <FormControl>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
@@ -237,7 +237,7 @@ export function RatePlanForm({ plan, venues }: RatePlanFormProps) {
               name="perGuestRate"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Per Guest Rate (INR) *</FormLabel>
+                  <FormLabel>Per guest rate (INR) *</FormLabel>
                   <FormControl>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
@@ -278,7 +278,7 @@ export function RatePlanForm({ plan, venues }: RatePlanFormProps) {
               render={({ field }) => (
                 <FormItem className="flex items-center justify-between rounded-lg border p-4 dark:border-zinc-800">
                   <div className="space-y-0.5">
-                    <FormLabel className="text-base">Default Plan</FormLabel>
+                    <FormLabel className="text-base">Default plan</FormLabel>
                     <FormDescription>
                       Make this the default rate plan for the selected venue
                     </FormDescription>
@@ -317,19 +317,15 @@ export function RatePlanForm({ plan, venues }: RatePlanFormProps) {
 
         {/* Actions */}
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={isPending}>
+          <button type="submit" disabled={isPending} className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}>
             {isPending && (
-              <Loader2Icon className="mr-2 size-4 animate-spin" />
+              <Loader2Icon className="size-4 animate-spin" />
             )}
-            {isEditing ? "Update Plan" : "Create Plan"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
-          >
+            {isEditing ? "Update plan" : "Create plan"}
+          </button>
+          <button type="button" onClick={() => router.back()} className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}>
             Cancel
-          </Button>
+          </button>
         </div>
       </form>
     </Form>

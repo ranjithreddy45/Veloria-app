@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatINR } from "@/lib/utils";
 import type { TopAccountRow } from "@/actions/finance-cockpit.actions";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 interface TopExpensesProps {
   fy: string;
@@ -16,7 +17,7 @@ interface TopExpensesProps {
 
 export function TopExpenses({ fy, rows }: TopExpensesProps) {
   return (
-    <Card>
+    <Card className={CARD_LOOK}>
       <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
         <CardTitle className="flex items-center gap-2 text-body font-semibold tracking-[-0.01em]">
           <span className="flex size-7 items-center justify-center rounded-lg bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300">

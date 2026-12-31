@@ -7,6 +7,7 @@ import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { getFlaggedPunches, getAttendanceDecisionLog } from "@/actions/hr-attendance.actions";
 import { FlaggedQueue, DecisionLog } from "./_components/flagged-queue";
+import { LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Attendance review" };
 
@@ -27,13 +28,12 @@ export default async function FlaggedCheckinsPage() {
       <PageHeader
         icon={ShieldAlert}
         accent="amber"
-        eyebrow="Attendance"
         title="Attendance review"
-        description="Punches the system couldn't fully verify, punches away from the office waiting for approval, and days entered by hand. Look at the photos, check an away day with the person's manager, then approve, reject or clear. Nobody decides their own."
+        description="Punches the system couldn't verify, punches away from the office waiting for approval, and days entered by hand. Look at the photos, check an away day with the person's manager, then approve, reject or clear. Nobody decides their own."
       />
       <FlaggedQueue punches={punches} canClear={canClear} />
       <section className="space-y-3">
-        <h2 className="text-copy font-semibold">Who decided what (last 7 days)</h2>
+        <h2 className={LOOK_CARD_TITLE}>Who decided what (last 7 days)</h2>
         <DecisionLog rows={log.rows} byDecider={log.byDecider} />
       </section>
     </div>

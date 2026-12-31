@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { PieChart } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card } from "@/components/ui/card";
 import { StatTile } from "@/components/ui/stat-tile";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -15,6 +14,7 @@ import type { EmployeeStatus } from "@prisma/client";
 import { guardEmployeeReports } from "../_components/guard";
 import { ReportFilterBar } from "../_components/report-filter-bar";
 import { ReportExportButton } from "../_components/report-export-button";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Classification Report" };
 
@@ -64,7 +64,6 @@ export default async function ClassificationReport({ searchParams }: PageProps) 
       <PageHeader
         icon={PieChart}
         accent="amber"
-        eyebrow="People · Reports"
         title="Classification"
         description="Headcount pivoted by department, designation, branch and status. Filters narrow the population before counting."
       >
@@ -78,7 +77,7 @@ export default async function ClassificationReport({ searchParams }: PageProps) 
         designations={lookups.designations}
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Total headcount" value={total} accent="gold" />
         <StatTile label="Departments" value={byDepartment.length} accent="blue" />
         <StatTile label="Designations" value={byDesignation.length} accent="teal" />
@@ -87,8 +86,8 @@ export default async function ClassificationReport({ searchParams }: PageProps) 
 
       <div className="grid gap-3 lg:grid-cols-2">
         {dimensions.map((d) => (
-          <Card key={d.title} className="overflow-hidden p-0">
-            <div className="border-b px-4 py-2.5 text-sm font-semibold">By {d.title.toLowerCase()}</div>
+          <div key={d.title} className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 overflow-hidden p-0`}>
+            <div className={`border-b border-border px-4 py-3 ${LOOK_CARD_TITLE}`}>By {d.title.toLowerCase()}</div>
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
@@ -119,7 +118,7 @@ export default async function ClassificationReport({ searchParams }: PageProps) 
                 </TableBody>
               </Table>
             </div>
-          </Card>
+          </div>
         ))}
       </div>
     </div>

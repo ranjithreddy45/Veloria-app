@@ -4,7 +4,7 @@ import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { listToolClass } from "@/components/ui/list-card";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { getEmployees } from "@/actions/hr-employee.actions";
 import { EMPLOYEE_STATUS_LABELS } from "@/lib/hr/constants";
@@ -101,19 +101,13 @@ export function DirectoryExportButton() {
   }
 
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="h-8 text-xs"
-      onClick={handleExport}
-      disabled={busy}
-    >
+    <button type="button" className={listToolClass()} onClick={handleExport} disabled={busy}>
       {busy ? (
-        <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+        <Loader2 className="size-4 animate-spin" aria-hidden />
       ) : (
-        <Download className="mr-1.5 size-3.5" />
+        <Download className="size-4 text-emerald-600" aria-hidden />
       )}
       {busy ? "Exporting…" : "Export CSV"}
-    </Button>
+    </button>
   );
 }

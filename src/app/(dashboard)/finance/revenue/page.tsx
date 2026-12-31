@@ -27,8 +27,7 @@ export default async function FinanceRevenuePage() {
         icon={TrendingUpIcon}
         accent="gold"
         aura
-        eyebrow="Finance · Revenue Automation"
-        title="Revenue Automation"
+        title="Revenue automation"
         description="Turn confirmed contracts into invoices and track vendor payout statements — all read-derived, nothing posts to the ledger."
       />
       <RevenueWorkspace uninvoiced={uninvoiced} statements={statements} />

@@ -6,7 +6,8 @@ import { toast } from "sonner";
 
 import { reviewDeletedLeads } from "@/actions/sales-accountability.actions";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Checkbox } from "@/components/ui/checkbox";
 
 export interface ReviewRow {

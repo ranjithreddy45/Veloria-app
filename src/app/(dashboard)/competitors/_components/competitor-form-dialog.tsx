@@ -273,7 +273,7 @@ export function CompetitorFormDialog({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="comp-price">Price Range</Label>
+              <Label htmlFor="comp-price">Price range</Label>
               <Select
                 value={priceRange || "__none__"}
                 onValueChange={(v) => setPriceRange(v === "__none__" ? "" : v)}
@@ -301,7 +301,7 @@ export function CompetitorFormDialog({
 
           {/* Venue Types */}
           <div className="space-y-2">
-            <Label>Venue Types</Label>
+            <Label>Venue types</Label>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
               {VENUE_TYPE_OPTIONS.map((type) => (
                 <label

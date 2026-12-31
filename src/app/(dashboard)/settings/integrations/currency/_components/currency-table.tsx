@@ -13,13 +13,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Dialog,
   DialogContent,
@@ -41,15 +36,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import {
-  Plus,
-  Pencil,
-  Trash2,
-  Check,
-  X,
-  Loader2,
-  RefreshCw,
-} from "lucide-react";
+import { Plus, Trash2, Check, X, Loader2, RefreshCw } from "lucide-react";
 import {
   createCurrency,
   deleteCurrency,
@@ -207,12 +194,12 @@ export function CurrencyTable({ initialCurrencies }: CurrencyTableProps) {
           <DialogTrigger asChild>
             <Button size="sm">
               <Plus className="size-4" />
-              Add Currency
+              Add currency
             </Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Add New Currency</DialogTitle>
+              <DialogTitle>Add new currency</DialogTitle>
               <DialogDescription>
                 Add a new currency with its exchange rate relative to INR.
               </DialogDescription>
@@ -301,9 +288,9 @@ export function CurrencyTable({ initialCurrencies }: CurrencyTableProps) {
                 <TableHead>Name</TableHead>
                 <TableHead className="w-[80px]">Symbol</TableHead>
                 <TableHead className="w-[200px]">
-                  Exchange Rate (1 unit = X INR)
+                  Exchange rate (1 unit = X INR)
                 </TableHead>
-                <TableHead className="w-[150px]">Last Updated</TableHead>
+                <TableHead className="w-[150px]">Last updated</TableHead>
                 <TableHead className="w-[120px] text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>

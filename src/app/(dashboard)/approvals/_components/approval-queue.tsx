@@ -18,12 +18,8 @@ import {
   type ApprovalRequestData,
 } from "@/actions/approval.actions";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
+import { listToolClass } from "@/components/ui/list-card";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -57,6 +53,8 @@ interface ApprovalQueueProps {
   requests: ApprovalRequestData[];
   showActions?: boolean;
   onRefresh?: () => void;
+  /** Draw nothing when the list is empty (the page shows something else above it). */
+  hideEmpty?: boolean;
 }
 
 // ============================================================
@@ -67,6 +65,7 @@ export function ApprovalQueue({
   requests: initialRequests,
   showActions = true,
   onRefresh,
+  hideEmpty = false,
 }: ApprovalQueueProps) {
   const [requests, setRequests] = React.useState(initialRequests);
   const [loadingId, setLoadingId] = React.useState<string | null>(null);
@@ -120,19 +119,19 @@ export function ApprovalQueue({
   }
 
   if (requests.length === 0) {
+    if (hideEmpty) return null;
     return (
-      <div className="rounded-[22px] border border-dashed bg-card/40">
-        <EmptyState
-          icon={<InboxIcon className="size-5" />}
-          title="No approval requests"
-          description="Nothing in this view right now — requests routed to you will appear here."
-        />
-      </div>
+      <EmptyState
+        icon={<InboxIcon className="size-5" />}
+        title="No approval requests"
+        description="Nothing in this view right now. Requests routed to you will appear here."
+      />
     );
   }
 
+  // Rows of the page's one list card (the card itself is drawn by the page).
   return (
-    <div className="space-y-3 animate-stagger-1">
+    <ul className="divide-y divide-border">
       {requests.map((request) => {
         const chain = request.rule.approverChain;
         const chainLength = chain.length;
@@ -144,10 +143,9 @@ export function ApprovalQueue({
         const isLoading = loadingId === request.id;
 
         return (
-          <Card key={request.id} className="hover-lift">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between gap-4">
-                <div className="min-w-0 flex-1">
+          <li key={request.id} className="py-3.5 transition-colors hover:bg-muted/40 md:px-5">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+                <div className="min-w-0 flex-1 basis-64">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Badge
                       variant="outline"
@@ -161,7 +159,7 @@ export function ApprovalQueue({
                     </Badge>
                     <Link
                       href={`/approvals/${request.id}`}
-                      className="font-medium text-sm hover:underline truncate"
+                      className="truncate text-sm font-semibold text-foreground hover:underline"
                     >
                       {getEntityLabel(request)}
                     </Link>
@@ -187,41 +185,39 @@ export function ApprovalQueue({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:shrink-0">
                   {showActions && request.status === "PENDING_APPROVAL" && (
                     <>
                       {/* Quick Approve */}
-                      <Button
-                        variant="ghost"
-                        size="sm"
+                      <button
+                        type="button"
                         onClick={() => handleApprove(request.id)}
                         disabled={isLoading}
-                        title="Approve"
-                        className="text-success hover:text-success hover:bg-success/10"
+                        className={listToolClass(false, "disabled:pointer-events-none disabled:opacity-50")}
                       >
                         {isLoading ? (
                           <Loader2Icon className="size-4 animate-spin" />
                         ) : (
-                          <CheckCircle2Icon className="size-4" />
+                          <CheckCircle2Icon className="size-4 text-success" />
                         )}
-                      </Button>
+                        Approve
+                      </button>
 
                       {/* Quick Reject */}
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="sm"
+                          <button
+                            type="button"
                             disabled={isLoading}
-                            title="Reject"
-                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                            className={listToolClass(false, "disabled:pointer-events-none disabled:opacity-50")}
                           >
-                            <XCircleIcon className="size-4" />
-                          </Button>
+                            <XCircleIcon className="size-4 text-destructive" />
+                            Reject
+                          </button>
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                           <AlertDialogHeader>
-                            <AlertDialogTitle>Reject Approval</AlertDialogTitle>
+                            <AlertDialogTitle>Reject approval</AlertDialogTitle>
                             <AlertDialogDescription>
                               Please provide a reason for rejecting this request. This
                               action cannot be undone.
@@ -251,17 +247,15 @@ export function ApprovalQueue({
                   )}
 
                   {/* View Detail */}
-                  <Button variant="ghost" size="sm" asChild>
-                    <Link href={`/approvals/${request.id}`}>
-                      <EyeIcon className="size-4" />
-                    </Link>
-                  </Button>
+                  <Link href={`/approvals/${request.id}`} className={listToolClass()}>
+                    <EyeIcon className="size-4 text-muted-foreground" aria-hidden />
+                    Open
+                  </Link>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }

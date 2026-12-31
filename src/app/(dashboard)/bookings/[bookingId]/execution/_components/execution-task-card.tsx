@@ -160,12 +160,12 @@ export function ExecutionTaskCard({ task, bookingId }: ExecutionTaskCardProps) {
                 </span>
               )}
               {task.requiresApproval && (
-                <span className="text-violet-500 text-xs" title="Requires Approval">
+                <span className="text-violet-500 text-xs" title="Requires approval">
                   <ShieldCheckIcon className="inline size-3.5" />
                 </span>
               )}
               {task.requiresProof && (
-                <span className="text-blue-500 text-xs" title="Requires Proof">
+                <span className="text-blue-500 text-xs" title="Requires proof">
                   <CameraIcon className="inline size-3.5" />
                 </span>
               )}
@@ -289,7 +289,7 @@ export function ExecutionTaskCard({ task, bookingId }: ExecutionTaskCardProps) {
       <Dialog open={blockDialogOpen} onOpenChange={setBlockDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Block Task</DialogTitle>
+            <DialogTitle>Block task</DialogTitle>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <p className="text-sm text-muted-foreground">
@@ -321,7 +321,7 @@ export function ExecutionTaskCard({ task, bookingId }: ExecutionTaskCardProps) {
               {isPending && (
                 <Loader2Icon className="mr-1 size-4 animate-spin" />
               )}
-              Block Task
+              Block task
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/layout/page-header";
-import { MessageSquareText } from "lucide-react";
 import { listChannels, listChatUsers } from "@/actions/chat.actions";
 import { ChatClient } from "./_components/chat-client";
 
@@ -13,7 +12,7 @@ export default async function ChatPage() {
   if (!channelsRes.success) {
     return (
       <div className="space-y-6">
-        <PageHeader icon={MessageSquareText} accent="pink" eyebrow="Team" title="Team Chat" description="" />
+        <PageHeader title="Team chat" />
         <p className="text-sm text-muted-foreground">{channelsRes.error}</p>
       </div>
     );
@@ -22,10 +21,7 @@ export default async function ChatPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        icon={MessageSquareText}
-        accent="pink"
-        eyebrow="Team"
-        title="Team Chat"
+        title="Team chat"
         description="Message teammates one-to-one or in channels."
       />
       <ChatClient

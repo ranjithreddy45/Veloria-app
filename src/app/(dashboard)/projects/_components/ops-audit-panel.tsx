@@ -25,6 +25,7 @@ import {
 } from "./checklist-kit";
 import { auditTone, countByTone, type ChecklistTone } from "@/lib/projects/ui";
 import { setOpsAuditItem, completeOpsAudit } from "@/actions/projects.actions";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 const AUDIT_OPTIONS: SegmentOption[] = [
   { value: "PENDING", label: "Pending", tone: "pending" },
@@ -62,7 +63,7 @@ export function OpsAuditPanel({
   // ---- Locked state: audit not yet requested ----
   if (items.length === 0) {
     return (
-      <div className="surface-glass rounded-[22px]">
+      <div className={`${LOOK_CARD}`}>
         <EmptyState
           tone="warning"
           icon={<Lock className="size-5" />}

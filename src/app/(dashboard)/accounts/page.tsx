@@ -18,7 +18,7 @@ import {
 } from "./_components/account-worklist";
 
 export const metadata: Metadata = {
-  title: "Corporate Accounts",
+  title: "Corporate accounts",
 };
 
 // ============================================================
@@ -48,12 +48,12 @@ export default async function AccountsPage() {
     <div className="space-y-6">
       <PageHeader
         aura
-        eyebrow={`Sales · ${stats.total} ${stats.total === 1 ? "account" : "accounts"}`}
-        title="Corporate Accounts"
+        eyebrow={`${stats.total} ${stats.total === 1 ? "account" : "accounts"}`}
+        title="Corporate accounts"
         description="Farm corporate relationships: re-engage on a quarterly cadence, lock multi-event pricing, and grow lifetime value."
       />
 
-      <div className="grid grid-cols-1 gap-4 animate-stagger-1 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 animate-stagger-1 lg:grid-cols-4">
         <StatTile
           label="Key accounts"
           value={stats.byTier.KEY}

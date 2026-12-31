@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
-import { ShieldAlert } from "lucide-react";
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
@@ -36,11 +35,7 @@ export default async function AnomaliesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow="Analytics · Signals"
-        icon={ShieldAlert}
-        accent="rose"
-        title="Anomaly Detection"
+        title="Anomaly detection"
         description="AI-powered alerts that surface unusual movement in your business metrics before it costs you."
       />
       <AnomalyDashboard

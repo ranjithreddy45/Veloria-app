@@ -110,7 +110,7 @@ function ActionsCell({ resource }: { resource: Resource }) {
 
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Resource</AlertDialogTitle>
+          <AlertDialogTitle>Delete resource</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete{" "}
             <span className="font-medium">{resource.name}</span>? This action
@@ -175,7 +175,7 @@ const columns: ColumnDef<Resource>[] = [
   {
     accessorKey: "hourlyRate",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Hourly Rate" />
+      <DataTableColumnHeader column={column} title="Hourly rate" />
     ),
     cell: ({ row }) => {
       const rate = row.getValue("hourlyRate") as number | null;

@@ -13,7 +13,7 @@ export default async function PipelineSettingsPage() {
   return (
     <div className="max-w-3xl space-y-6">
       <PageHeader
-        title="Pipeline Stages"
+        title="Pipeline stages"
         help={<PageHelp id="pipeline-stages" />}
         description="Manage the stages in your sales pipeline. Reorder, rename, or adjust colors."
       />

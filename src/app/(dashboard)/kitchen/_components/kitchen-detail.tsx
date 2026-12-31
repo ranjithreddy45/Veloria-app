@@ -31,7 +31,7 @@ import {
 import { StatTile } from "@/components/ui/stat-tile";
 import { StatusPill } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ModuleChip } from "@/components/layout/module-chip";
+import { LOOK_TITLE } from "@/lib/ui/workspace-look";
 import { cn, formatINR } from "@/lib/utils";
 import {
   type KitchenPlanDTO,
@@ -81,7 +81,7 @@ export function KitchenDetail({
               href={`/beo/${plan.beoId}`}
               className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground"
             >
-              View Function Sheet (BEO)
+              View function sheet (BEO)
             </Link>
           )}
         </div>
@@ -150,16 +150,9 @@ function Header({
     <Card>
       <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1">
-          {/* The module chip leads the title row, as in PageHeader (top-aligned,
-              14px to the title, hidden below sm). The h1 is a 28px text-xl
-              line, so from sm up it is dropped 6px (a margin, so the h1's box
-              starts where its text does) to centre on the 40px chip. */}
-          <div className="flex min-w-0 items-start gap-2.5">
-            <ModuleChip className="mr-1" />
-            <h1 className="min-w-0 truncate text-xl font-medium tracking-[-0.01em] sm:mt-1.5">
-              {plan.eventName ?? "Untitled event"}
-            </h1>
-          </div>
+          {/* The heading, as on every record page: the event name in the
+              look's title type. No module square. */}
+          <h1 className={`${LOOK_TITLE} sm:text-[29px]`}>{plan.eventName ?? "Untitled event"}</h1>
           <p className="text-sm text-muted-foreground">
             {fmtEventDate(plan.eventDate)}
           </p>

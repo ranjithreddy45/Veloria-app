@@ -5,10 +5,11 @@ import type { EodReportView } from "@/actions/hr-ops-eod.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
 import { EodSnapshotView } from "./eod-snapshot";
 import { EodCorrectionForm } from "./eod-forms";
+import { LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 /** A submitted (locked) report, with its appended corrections. */
 export function EodReportCard({ r, showName }: { r: EodReportView; showName?: boolean }) {
-  const text = (label: string, v: string | null) => (v ? <div className="space-y-1"><div className="text-meta uppercase tracking-wide text-muted-foreground">{label}</div><p className="whitespace-pre-wrap text-body">{v}</p></div> : null);
+  const text = (label: string, v: string | null) => (v ? <div className="space-y-1"><div className={LOOK_LABEL}>{label}</div><p className="whitespace-pre-wrap text-body">{v}</p></div> : null);
   return (
     <Card>
       <CardHeader>
@@ -25,9 +26,9 @@ export function EodReportCard({ r, showName }: { r: EodReportView; showName?: bo
         {text("Other work the CRM doesn\u2019t show", r.otherWork)}
         {r.appendices.length > 0 && (
           <div className="space-y-2">
-            <div className="text-meta uppercase tracking-wide text-muted-foreground">Corrections</div>
+            <div className={LOOK_LABEL}>Corrections</div>
             <ul className="space-y-2">
-              {r.appendices.map((a) => <li key={a.id} className="rounded-lg border p-2 text-body"><p className="whitespace-pre-wrap">{a.note}</p><div className="text-meta text-muted-foreground">{a.by} · {fmtIst(a.at)}</div></li>)}
+              {r.appendices.map((a) => <li key={a.id} className="rounded-[12px] border border-border px-3 py-2 text-body"><p className="whitespace-pre-wrap">{a.note}</p><div className="text-meta text-muted-foreground">{a.by} · {fmtIst(a.at)}</div></li>)}
             </ul>
           </div>
         )}

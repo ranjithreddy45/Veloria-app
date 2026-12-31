@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Table,
   TableBody,
@@ -35,21 +34,17 @@ export default async function SocialPostsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Social Posts"
+        title="Social posts"
         description="Manage your social media post drafts, scheduled, and published posts."
       >
         <div className="flex items-center gap-2">
-          <Link href="/settings/integrations/social">
-            <Button variant="outline" size="sm">
-              <ArrowLeft className="mr-2 size-4" />
-              Back
-            </Button>
+          <Link href="/settings/integrations/social" className={LOOK_BUTTON}>
+            <ArrowLeft className="size-4" aria-hidden />
+            Back
           </Link>
-          <Link href="/settings/integrations/social/posts/new">
-            <Button size="sm">
-              <Plus className="mr-2 size-4" />
-              New Post
-            </Button>
+          <Link href="/settings/integrations/social/posts/new" className={LOOK_BUTTON_MAIN}>
+            <Plus className="size-4" aria-hidden />
+            New post
           </Link>
         </div>
       </PageHeader>
@@ -64,7 +59,7 @@ export default async function SocialPostsPage() {
               <Link href="/settings/integrations/social/posts/new">
                 <Button size="sm" className="mt-4">
                   <Plus className="mr-2 size-4" />
-                  Create Post
+                  Create post
                 </Button>
               </Link>
             </div>

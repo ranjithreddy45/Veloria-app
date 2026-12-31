@@ -10,7 +10,6 @@ import { vendorSchema, type VendorInput } from "@/schemas/vendor.schema";
 import { createVendor, updateVendor } from "@/actions/vendor.actions";
 import { VENDOR_CATEGORY_LABELS } from "@/lib/constants";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -34,6 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // VendorForm Props
@@ -69,7 +69,7 @@ const statusOptions = [
   { value: "ACTIVE", label: "Active" },
   { value: "INACTIVE", label: "Inactive" },
   { value: "BLACKLISTED", label: "Blacklisted" },
-  { value: "PENDING_APPROVAL", label: "Pending Approval" },
+  { value: "PENDING_APPROVAL", label: "Pending approval" },
 ];
 
 // ============================================================
@@ -132,7 +132,7 @@ export function VendorForm({ vendor }: VendorFormProps) {
         {/* Basic Information */}
         <Card>
           <CardHeader>
-            <CardTitle>Basic Information</CardTitle>
+            <CardTitle>Basic information</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -140,7 +140,7 @@ export function VendorForm({ vendor }: VendorFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Vendor Name *</FormLabel>
+                  <FormLabel>Vendor name *</FormLabel>
                   <FormControl>
                     <Input placeholder="Vendor name" {...field} />
                   </FormControl>
@@ -221,7 +221,7 @@ export function VendorForm({ vendor }: VendorFormProps) {
         {/* Contact Information */}
         <Card>
           <CardHeader>
-            <CardTitle>Contact Information</CardTitle>
+            <CardTitle>Contact information</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -286,7 +286,7 @@ export function VendorForm({ vendor }: VendorFormProps) {
         {/* Address & Additional */}
         <Card>
           <CardHeader>
-            <CardTitle>Address & Additional Details</CardTitle>
+            <CardTitle>Address & additional details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4">
             <FormField
@@ -335,17 +335,14 @@ export function VendorForm({ vendor }: VendorFormProps) {
 
         {/* Actions */}
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={isPending}>
-            {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
-            {isEditing ? "Update Vendor" : "Create Vendor"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
+          <button type="submit" className={LOOK_BUTTON_MAIN} disabled={isPending}>
+            {isPending && <Loader2Icon className="size-4 animate-spin" />}
+            {isEditing ? "Update vendor" : "Create vendor"}
+          </button>
+          <button type="button" className={LOOK_BUTTON} onClick={() => router.back()}
           >
             Cancel
-          </Button>
+          </button>
         </div>
       </form>
     </Form>

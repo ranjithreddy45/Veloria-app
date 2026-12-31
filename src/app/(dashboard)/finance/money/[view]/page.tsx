@@ -11,6 +11,7 @@ import { FIVE_NUMBERS } from "@/lib/finance-ops/five-numbers";
 import { istDayKey } from "@/lib/hr-ops/calendar";
 import { CancelDueButton, CloseEventButton, CreditForm, DuePaymentForm, LinkPayoutForm, MarkPaidButton, SettingsForm, UnlinkPayoutButton } from "../_components/money-actions";
 import { BackToGlance, bankSource, day, money, MoneyOff, monthTitle, NotForYou } from "../_components/money-bits";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Money records · Veloria Grand" };
@@ -58,7 +59,7 @@ export default async function MoneyRecordsPage({ params, searchParams }: { param
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <BackToGlance month={d.month} />
-      <PageHeader eyebrow={`Finance · ${monthTitle(d.month)}`} title={TITLE[view]} description={describe(view, d)} />
+      <PageHeader eyebrow={monthTitle(d.month)} title={TITLE[view]} description={describe(view, d)} />
       {d.trial && ["paid", "matched", "on-time", "profit", "close"].includes(view) && <Badge variant="warning">Trial month: numbers shown, not used for ratings</Badge>}
       {view === "paid" && <Paid d={d} canRecord={actor.isFinance} />}
       {view === "matched" && <Matched d={d} />}
@@ -104,7 +105,7 @@ function describe(view: View, d: MoneyData): string {
 
 function Shell({ children, empty }: { children: React.ReactNode; empty?: string | false }) {
   return (
-    <Card>
+    <Card className={CARD_LOOK}>
       <CardContent className="overflow-x-auto p-0">{empty ? <p className="p-5 text-body text-muted-foreground">{empty}</p> : children}</CardContent>
     </Card>
   );
@@ -142,7 +143,7 @@ function Paid({ d, canRecord }: { d: MoneyData; canRecord: boolean }) {
         </Table>
       </Shell>
       {canRecord && (
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardContent className="space-y-3 p-5">
             <h2 className="text-body font-semibold">Corporate purchase order with credit</h2>
             <p className="text-meta text-muted-foreground">Finance records the PO and the credit date. It counts once the MD approves it, for the chasing and for this number.</p>
@@ -271,7 +272,7 @@ function Close({ d }: { d: MoneyData }) {
   const c = d.records.closed;
   const o = c.outcome;
   return (
-    <Card>
+    <Card className={CARD_LOOK}>
       <CardContent className="space-y-2 p-5 text-body">
         <p>Month being closed: <b>{monthTitle(c.closingMonth)}</b></p>
         <p>Due by: <b>{day(o.dueKey)}</b></p>
@@ -308,7 +309,7 @@ function ForecastView({ d }: { d: MoneyData }) {
   );
   return (
     <div className="space-y-6">
-      <Card>
+      <Card className={CARD_LOOK}>
         <CardContent className="grid gap-2 p-5 text-body sm:grid-cols-2">
           <p>Bank today: <b>{money(f.bank)}</b>{d.bank ? ` (${bankSource(d.bank).replace(/\.$/, "")})` : " — import a bank statement"}{d.bank && !d.bank.certain ? ". The last lines of that day do not add up: check the balance against the statement." : ""}</p>
           <p>Coming in by {day(f.endKey)}: <b>{money(f.comingIn)}</b></p>
@@ -445,7 +446,7 @@ async function KnownPayments({ canEdit, canPay }: { canEdit: boolean; canPay: bo
   return (
     <div className="space-y-6">
       {canEdit && (
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardContent className="p-5">
             <DuePaymentForm />
           </CardContent>

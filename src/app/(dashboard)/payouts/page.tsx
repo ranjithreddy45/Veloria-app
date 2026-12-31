@@ -15,6 +15,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { Button } from "@/components/ui/button";
 import { PayoutsView } from "./_components/payouts-view";
 import { formatINR } from "@/lib/utils";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata = {
   title: "Payouts",
@@ -51,6 +52,7 @@ export default async function PayoutsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        className={HEAD_BUTTONS}
         aura
         icon={WalletIcon}
         accent="teal"
@@ -58,32 +60,30 @@ export default async function PayoutsPage() {
         help={<PageHelp id="payouts" />}
         eyebrow={
           <span>
-            FINANCE · <span className="numeric">{totalCount}</span> payout
-            {totalCount === 1 ? "" : "s"} ·{" "}
-            <span className="numeric">{formatINR(totalAmount)}</span> total ·{" "}
-            <span className="numeric">{formatINR(totalPending)}</span> pending
+            <span className="numeric">{totalCount}</span> payout
+            {totalCount === 1 ? "" : "s"}
           </span>
         }
         description="Manage vendor payments, owner payouts, and commissions."
       >
-        <Button asChild variant="outline" className="hover-lift">
+        <Button asChild variant="outline">
           <Link href="/payouts/vendor-payments">
             <HandCoinsIcon className="mr-2 size-4" />
-            Vendor Payments
+            Vendor payments
           </Link>
         </Button>
-        <Button asChild className="hover-lift">
+        <Button asChild>
           <Link href="/payouts/new">
             <PlusIcon className="mr-2 size-4" />
-            Create Payout
+            Create payout
           </Link>
         </Button>
       </PageHeader>
 
       {/* Stat strip */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile
-          label="Total Payouts"
+          label="Total payouts"
           value={<span className="numeric">{formatINR(totalAmount)}</span>}
           accent="indigo"
           icon={<IndianRupeeIcon className="size-4" />}

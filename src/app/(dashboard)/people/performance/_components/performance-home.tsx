@@ -14,14 +14,15 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 import {
   addGoal, updateGoal, deleteGoal, submitReview, createCycle, setCycleStatus,
 } from "@/actions/hr-performance.actions";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 interface Cycle { id: string; name: string; status: string; startDate: string; endDate: string; ratingMax: number }
 interface Goal { id: string; title: string; description: string | null; weight: number; status: string; selfRating: number | null; managerRating: number | null }
@@ -43,18 +44,18 @@ export function PerformanceHome({
 
   return (
     <RememberedTabs name="performance-home:tab" defaultValue="mine" values={canAdmin ? ["mine", "team", "cycles"] : ["mine", "team"]}>
-      <TabsList className={TAB_LIST_SCROLL}>
-        <TabsTrigger value="mine" className="gap-1.5"><Target className="size-3.5" /> My appraisal</TabsTrigger>
-        <TabsTrigger value="team" className="gap-1.5"><Users className="size-3.5" /> Team reviews{reviewQueue.filter((r) => !r.reviewed).length ? ` (${reviewQueue.filter((r) => !r.reviewed).length})` : ""}</TabsTrigger>
-        {canAdmin && <TabsTrigger value="cycles" className="gap-1.5"><Settings2 className="size-3.5" /> Cycles</TabsTrigger>}
-      </TabsList>
+      <ListTabsList className="md:px-0">
+        <ListTabsTrigger value="mine" className="gap-1.5"><Target className="size-3.5" /> My appraisal</ListTabsTrigger>
+        <ListTabsTrigger value="team" className="gap-1.5"><Users className="size-3.5" /> Team reviews{reviewQueue.filter((r) => !r.reviewed).length ? ` (${reviewQueue.filter((r) => !r.reviewed).length})` : ""}</ListTabsTrigger>
+        {canAdmin && <ListTabsTrigger value="cycles" className="gap-1.5"><Settings2 className="size-3.5" /> Cycles</ListTabsTrigger>}
+      </ListTabsList>
 
       {/* MY APPRAISAL */}
       <TabsContent value="mine" className="space-y-4">
         {!cycle ? (
-          <div className="rounded-[22px] border border-dashed bg-card/40 p-10 text-center text-body text-muted-foreground">No active appraisal cycle right now.</div>
+          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No active appraisal cycle right now.</div>
         ) : !employeeId ? (
-          <div className="rounded-[22px] border border-dashed bg-card/40 p-10 text-center text-body text-muted-foreground">Your account isn’t linked to an employee record.</div>
+          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">Your account isn’t linked to an employee record.</div>
         ) : (
           <>
             <div className="flex items-center justify-between">
@@ -63,8 +64,8 @@ export function PerformanceHome({
               </div>
               <AddGoalDialog employeeId={employeeId} cycleId={cycle.id} />
             </div>
-            <div className="surface-glass rounded-[22px]">
-              <div className="border-b px-4 py-2.5 text-body font-semibold">Goals / KRAs</div>
+            <div className={LOOK_CARD}>
+              <div className={`border-b border-border px-4 py-3 ${LOOK_CARD_TITLE}`}>Goals / KRAs</div>
               {goals.length === 0 ? (
                 <div className="p-8 text-center text-sm text-muted-foreground">No goals yet. Add your KRAs for this cycle.</div>
               ) : (
@@ -75,8 +76,8 @@ export function PerformanceHome({
             </div>
             <SelfReviewCard cycleId={cycle.id} employeeId={employeeId} ratingMax={ratingMax} existing={selfReview} />
             {mgrReview?.status === "SUBMITTED" && (
-              <div className="surface-glass rounded-[22px] p-4">
-                <h3 className="mb-2 flex items-center gap-1.5 text-body font-semibold"><Star className="size-4 text-[#C9A96E]" /> Manager review</h3>
+              <div className={`${LOOK_CARD} p-4`}>
+                <h3 className={`${LOOK_CARD_TITLE} mb-2 flex items-center gap-1.5`}><Star className="size-4 text-[#C9A96E]" /> Manager review</h3>
                 <p className="text-body">Overall rating: <span className="font-semibold tabular-nums">{mgrReview.rating ?? "—"}/{ratingMax}</span></p>
                 {mgrReview.strengths && <p className="mt-1.5 text-body"><span className="text-muted-foreground">Strengths: </span>{mgrReview.strengths}</p>}
                 {mgrReview.improvements && <p className="mt-1 text-body"><span className="text-muted-foreground">To improve: </span>{mgrReview.improvements}</p>}
@@ -90,12 +91,12 @@ export function PerformanceHome({
       {/* TEAM REVIEWS (manager) */}
       <TabsContent value="team" className="space-y-3">
         {!reviewCycleId ? (
-          <div className="rounded-[22px] border border-dashed bg-card/40 p-10 text-center text-body text-muted-foreground">No active cycle.</div>
+          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No active cycle.</div>
         ) : reviewQueue.length === 0 ? (
-          <div className="rounded-[22px] border border-dashed bg-card/40 p-10 text-center text-body text-muted-foreground">You have no direct reports to review.</div>
+          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">You have no direct reports to review.</div>
         ) : (
           reviewQueue.map((r) => (
-            <div key={r.id} className="flex items-center justify-between surface-glass rounded-[22px] p-4">
+            <div key={r.id} className={`${LOOK_CARD} flex items-center justify-between p-4`}>
               <div>
                 <Link href={`/people/${r.id}`} className="font-medium hover:underline">{r.firstName} {r.lastName}</Link>
                 <span className="ml-2 text-detail text-muted-foreground">{r.empCode}</span>
@@ -113,7 +114,7 @@ export function PerformanceHome({
         <TabsContent value="cycles" className="space-y-3">
           <div className="flex justify-end"><CreateCycleDialog /></div>
           {cycles.length === 0 ? (
-            <div className="rounded-[22px] border border-dashed bg-card/40 p-10 text-center text-body text-muted-foreground">No appraisal cycles yet.</div>
+            <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No appraisal cycles yet.</div>
           ) : (
             <div className="space-y-2.5">
               {cycles.map((c) => <CycleRow key={c.id} cycle={c} />)}
@@ -218,8 +219,8 @@ function SelfReviewCard({ cycleId, employeeId, ratingMax, existing }: { cycleId:
     setBusy(false); router.refresh();
   }
   return (
-    <div className="surface-glass rounded-[22px] p-4">
-      <h3 className="mb-3 flex items-center gap-1.5 text-body font-semibold">
+    <div className={`${LOOK_CARD} p-4`}>
+      <h3 className={`${LOOK_CARD_TITLE} mb-3 flex items-center gap-1.5`}>
         <Star className="size-4 text-[#C9A96E]" /> Self review {submitted && <StatusPill label="Submitted" hue="emerald" size="xs" />}
       </h3>
       <div className="space-y-3">
@@ -324,7 +325,7 @@ function CycleRow({ cycle }: { cycle: Cycle }) {
   async function setStatus(s: "DRAFT" | "ACTIVE" | "CLOSED") { setBusy(true); await setCycleStatus(cycle.id, s); setBusy(false); router.refresh(); }
   const hue = cycle.status === "ACTIVE" ? "emerald" : cycle.status === "CLOSED" ? "slate" : "amber";
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 surface-glass rounded-[22px] p-4">
+    <div className={`${LOOK_CARD} flex flex-wrap items-center justify-between gap-3 p-4`}>
       <div>
         <Link href={`/people/performance/${cycle.id}`} className="font-medium hover:underline">{cycle.name}</Link>
         <div className="text-detail text-muted-foreground">{formatDate(cycle.startDate)} – {formatDate(cycle.endDate)}</div>

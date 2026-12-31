@@ -16,7 +16,6 @@ import { getCoachingNotes, canCurrentUserCoach } from "@/actions/coaching.action
 import { CoachingPanel } from "./_components/coaching-panel";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,6 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { BADGE_TYPE_LABELS } from "@/lib/constants";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = {
   title: "Individual Performance",
@@ -71,21 +71,18 @@ export default async function IndividualPerformancePage({
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
         eyebrow="Performance · Coaching"
-        title="Individual Performance"
+        title="Individual performance"
         description={
           latestScore
             ? `Performance detail for period ${latestScore.period}`
             : "Performance detail"
         }
       >
-        <Button variant="outline" asChild>
-          <Link href="/performance/scores">
-            <ArrowLeftIcon className="mr-2 size-4" />
-            Back to Scores
+        <Link href="/performance/scores" className={LOOK_BUTTON}>
+            <ArrowLeftIcon className="size-4" />
+            Back to scores
           </Link>
-        </Button>
       </PageHeader>
 
       {/* KPI tiles */}

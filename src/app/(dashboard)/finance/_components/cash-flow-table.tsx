@@ -27,11 +27,11 @@ export function CashFlowTable({
   const maxAbs = Math.max(1, ...rows.map((r) => Math.abs(r.runningBalance)), Math.abs(cashNow));
 
   return (
-    <div className="overflow-hidden surface-glass rounded-[22px]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+    <div className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 pb-3 pt-[18px]">
         <div>
-          <h2 className="text-sm font-medium">Weekly forecast</h2>
-          <p className="text-meta text-muted-foreground">
+          <h2 className="text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">Weekly forecast</h2>
+          <p className="mt-0.5 text-[12.5px] leading-snug text-muted-foreground">
             Starting from {formatINR(cashNow)} cash now · {formatINR(openReceivables)} open receivables
             {stress ? " · stress mode" : ""}
           </p>
@@ -42,19 +42,19 @@ export function CashFlowTable({
         * must never be truncated, so the forecast keeps its horizontal scroll.
         * Cell padding drops to px-2.5 below sm: (worth ~60px, roughly one more
         * column visible) and the scroll is announced rather than discovered. */}
-      <p className="px-4 pt-2 text-detail text-muted-foreground sm:hidden">
+      <p className="px-5 pt-2 text-[12px] text-muted-foreground sm:hidden">
         Swipe the forecast sideways to reach Net and Running balance.
       </p>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="border-b text-meta uppercase tracking-wide text-muted-foreground">
-              <th className="px-2.5 py-2 sm:px-4 text-left font-medium">Week</th>
-              <th className="px-2.5 py-2 sm:px-4 text-right font-medium">Inflow</th>
-              <th className="px-2.5 py-2 sm:px-4 text-right font-medium">Outflow</th>
-              <th className="px-2.5 py-2 sm:px-4 text-right font-medium">Net</th>
-              <th className="px-2.5 py-2 sm:px-4 text-right font-medium">Running balance</th>
-              <th className="hidden w-[28%] px-4 py-2 text-left font-medium sm:table-cell">
+            <tr className="h-[39px] border-b border-border bg-muted/30 text-left text-[12px] text-muted-foreground [&>th]:font-semibold">
+              <th className="px-2.5 py-2 sm:px-5 text-left font-medium">Week</th>
+              <th className="px-2.5 py-2 sm:px-5 text-right font-medium">Inflow</th>
+              <th className="px-2.5 py-2 sm:px-5 text-right font-medium">Outflow</th>
+              <th className="px-2.5 py-2 sm:px-5 text-right font-medium">Net</th>
+              <th className="px-2.5 py-2 sm:px-5 text-right font-medium">Running balance</th>
+              <th className="hidden w-[28%] px-5 py-2 text-left font-medium sm:table-cell">
                 Trend
               </th>
             </tr>
@@ -66,15 +66,15 @@ export function CashFlowTable({
               return (
                 <tr
                   key={r.weekStart}
-                  className="border-b last:border-0 transition-colors hover:bg-muted/40"
+                  className="border-b border-border last:border-0 transition-colors hover:bg-muted/40"
                 >
-                  <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-4">
+                  <td className="whitespace-nowrap px-2.5 py-2.5 sm:px-5">
                     <span className="font-medium">W{i + 1}</span>
                     <span className="ml-2 text-meta text-muted-foreground">
                       {fmtWeek(r.weekStart)}
                     </span>
                   </td>
-                  <td className="px-2.5 py-2.5 sm:px-4 text-right numeric">
+                  <td className="px-2.5 py-2.5 sm:px-5 text-right numeric">
                     {r.inflow > 0 ? (
                       <span className="text-success">
                         {formatINR(r.inflow)}
@@ -83,7 +83,7 @@ export function CashFlowTable({
                       <span className="text-muted-foreground">—</span>
                     )}
                   </td>
-                  <td className="px-2.5 py-2.5 sm:px-4 text-right numeric">
+                  <td className="px-2.5 py-2.5 sm:px-5 text-right numeric">
                     {r.outflow > 0 ? (
                       <span className="text-destructive">
                         ({formatINR(r.outflow)})
@@ -94,7 +94,7 @@ export function CashFlowTable({
                   </td>
                   <td
                     className={cn(
-                      "px-2.5 py-2.5 sm:px-4 text-right numeric",
+                      "px-2.5 py-2.5 sm:px-5 text-right numeric",
                       r.net < 0 ? "text-destructive" : "text-foreground",
                     )}
                   >
@@ -102,7 +102,7 @@ export function CashFlowTable({
                   </td>
                   <td
                     className={cn(
-                      "px-2.5 py-2.5 sm:px-4 text-right font-medium numeric",
+                      "px-2.5 py-2.5 sm:px-5 text-right font-medium numeric",
                       neg ? "text-destructive" : "text-foreground",
                     )}
                   >
@@ -110,7 +110,7 @@ export function CashFlowTable({
                       ? `(${formatINR(Math.abs(r.runningBalance))})`
                       : formatINR(r.runningBalance)}
                   </td>
-                  <td className="hidden px-2.5 py-2.5 sm:px-4 sm:table-cell">
+                  <td className="hidden px-2.5 py-2.5 sm:px-5 sm:table-cell">
                     <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                       <div
                         className={cn(

@@ -3,7 +3,8 @@
 import { SparklesIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatINR } from "@/lib/utils";
 import { FORECAST_CONFIDENCE_COLORS } from "@/lib/constants";
@@ -86,7 +87,7 @@ export function ForecastChart({ predictions, actuals }: ForecastChartProps) {
       <CardContent className="p-5">
         <div className="mb-4">
           <h2 className="text-body font-semibold tracking-[-0.01em] text-foreground">
-            Revenue Forecast Chart
+            Revenue forecast chart
           </h2>
           <p className="mt-1 text-detail text-muted-foreground">
             AI-predicted revenue by month. Dashed bars indicate predicted
@@ -203,7 +204,7 @@ export function ForecastChart({ predictions, actuals }: ForecastChartProps) {
         {/* Prediction Details */}
         <div className="mt-6 space-y-2">
           <h4 className="text-body font-semibold tracking-[-0.01em] text-foreground">
-            AI Prediction Details
+            AI prediction details
           </h4>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {predictions.map((prediction) => {

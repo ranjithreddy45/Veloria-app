@@ -3,9 +3,9 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { getHrTask } from "@/actions/hr-ops-task.actions";
 import { HrTaskDetail } from "./_components/hr-task-detail";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Task" };
 
@@ -15,9 +15,7 @@ export default async function HrTaskPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const res = await getHrTask(id);
   const back = (
-    <Button asChild variant="outline" size="sm" className="gap-1.5">
-      <Link href="/hr-ops/tasks"><ArrowLeft className="size-4" /> All tasks</Link>
-    </Button>
+    <Link href="/hr-ops/tasks" className={LOOK_BUTTON}><ArrowLeft className="size-4" /> All tasks</Link>
   );
   if (!res.success) {
     return (

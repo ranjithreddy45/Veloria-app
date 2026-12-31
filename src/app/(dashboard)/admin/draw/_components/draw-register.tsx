@@ -2,12 +2,14 @@
 
 import * as React from "react";
 import {
-  Ticket, CalendarDays, Trophy, Search, Loader2, Sparkles, Copy, Check,
-  Download, RotateCcw, BellOff, ChevronLeft, ChevronRight, Gift,
+  Ticket, CalendarDays, Trophy, Loader2, Sparkles, Copy, Check,
+  Download, RotateCcw, BellOff, Gift,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListBody, ListCard, ListPager, ListSearch, ListToolbar, listRange, listToolClass } from "@/components/ui/list-card";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { StatTile } from "@/components/ui/stat-tile";
@@ -372,12 +374,12 @@ export function DrawRegister({ isAdmin, currentMonth }: { isAdmin: boolean; curr
 
       {/* Winner card */}
       {winner?.entry && (
-        <div className="relative overflow-hidden rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent p-5 shadow-premium">
+        <div className="relative overflow-hidden rounded-[17px] border border-amber-500/30 bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 space-y-1">
               <div className="flex items-center gap-2 text-amber-600 dark:text-amber-300">
                 <Sparkles className="size-4" />
-                <span className="text-xs font-semibold uppercase tracking-wide">
+                <span className="text-xs font-semibold">
                   Winner · {monthLabel(month)}
                 </span>
               </div>
@@ -430,53 +432,59 @@ export function DrawRegister({ isAdmin, currentMonth }: { isAdmin: boolean; curr
         </div>
       )}
 
-      {/* Controls */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="w-52">
-          <Select value={month} onValueChange={setMonth}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {months.map((mk) => (
-                <SelectItem key={mk} value={mk}>{monthLabel(mk)}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="relative min-w-[240px] flex-1 sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
+      {/* One list card: month, search and actions, then the entries, then the pager */}
+      <ListCard>
+        <ListToolbar
+          end={
+            <>
+              {isAdmin && (
+                <button type="button" className={listToolClass()} onClick={exportCsv} disabled={exporting}>
+                  {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+                  Export CSV
+                </button>
+              )}
+              {!winner && (
+                <button
+                  type="button"
+                  className={`${LOOK_BUTTON_MAIN} md:h-[38px]`}
+                  onClick={() => setConfirmDraw(true)}
+                  disabled={drawing}
+                >
+                  {drawing ? <Loader2 className="size-4 animate-spin" /> : <Trophy className="size-4" />}
+                  Draw winner
+                </button>
+              )}
+            </>
+          }
+        >
+          <ListSearch
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search name, phone or host…"
-            className="pl-9"
+            placeholder="Search name, phone or host"
+            className="md:max-w-[320px]"
           />
-        </div>
-        {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
-        <div className="ml-auto flex items-center gap-2">
-          {!winner && (
-            <Button onClick={() => setConfirmDraw(true)} disabled={drawing}>
-              {drawing ? <Loader2 className="size-4 animate-spin" /> : <Trophy className="size-4" />}
-              Draw winner
-            </Button>
-          )}
-          {isAdmin && (
-            <Button variant="outline" onClick={exportCsv} disabled={exporting}>
-              {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
-              Export CSV
-            </Button>
-          )}
-        </div>
-      </div>
+          <div className="w-full sm:w-48">
+            <Select value={month} onValueChange={setMonth}>
+              <SelectTrigger aria-label="Month" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {months.map((mk) => (
+                  <SelectItem key={mk} value={mk}>{monthLabel(mk)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+        </ListToolbar>
 
-      {/* Entry table */}
-      <div className="overflow-x-auto surface-glass rounded-[22px]">
+        {/* Entry table */}
+        <ListBody className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Entry</TableHead>
               <TableHead>Guest</TableHead>
               <TableHead>Phone</TableHead>
-              <TableHead>Host / Event</TableHead>
+              <TableHead>Host / event</TableHead>
               <TableHead>Event date</TableHead>
               <TableHead>Source</TableHead>
               <TableHead>Entered</TableHead>
@@ -486,8 +494,12 @@ export function DrawRegister({ isAdmin, currentMonth }: { isAdmin: boolean; curr
           <TableBody>
             {rows.length === 0 && !loading ? (
               <TableRow>
-                <TableCell colSpan={isAdmin ? 8 : 7} className="py-12 text-center text-sm text-muted-foreground">
-                  {debouncedQ ? "No entries match your search." : `No entries for ${monthLabel(month)} yet.`}
+                <TableCell colSpan={isAdmin ? 8 : 7}>
+                  <EmptyState
+                    icon={<Ticket />}
+                    title={debouncedQ ? "No entries match your search" : `No entries for ${monthLabel(month)} yet`}
+                    className="py-10"
+                  />
                 </TableCell>
               </TableRow>
             ) : (
@@ -529,25 +541,17 @@ export function DrawRegister({ isAdmin, currentMonth }: { isAdmin: boolean; curr
             )}
           </TableBody>
         </Table>
-      </div>
+        </ListBody>
 
-      {/* Pagination */}
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <span>
-          {total > 0
-            ? `Showing ${(page - 1) * PER_PAGE + 1}–${Math.min(page * PER_PAGE, total)} of ${total}`
-            : "No entries"}
-        </span>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" disabled={page <= 1 || loading} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-            <ChevronLeft className="size-4" /> Prev
-          </Button>
-          <span className="tabular-nums">Page {page} / {totalPages}</span>
-          <Button variant="outline" size="sm" disabled={page >= totalPages || loading} onClick={() => setPage((p) => p + 1)}>
-            Next <ChevronRight className="size-4" />
-          </Button>
-        </div>
-      </div>
+        <ListPager
+          label="Pages of entries"
+          summary={total > 0 ? `${listRange(page, PER_PAGE, total)} entries` : "No entries"}
+          page={page}
+          pageCount={totalPages}
+          onPage={setPage}
+          pending={loading}
+        />
+      </ListCard>
 
       {/* Draw confirm — states the pool size */}
       <AlertDialog open={confirmDraw} onOpenChange={setConfirmDraw}>

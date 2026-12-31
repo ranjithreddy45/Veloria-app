@@ -12,7 +12,7 @@ export default function NewCampaignPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Campaign"
+        title="New campaign"
         description="Create a new email marketing campaign."
       />
       <div className="mx-auto max-w-3xl">

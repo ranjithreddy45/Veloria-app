@@ -8,6 +8,7 @@ import { Check, X, Loader2, Inbox } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/utils";
 import { decideChangeRequest } from "@/actions/hr-change-request.actions";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 const FIELD_LABELS: Record<string, string> = {
   phone: "Phone", personalEmail: "Personal email", workLocation: "Work location",
@@ -25,7 +26,7 @@ export interface ChangeReq {
 export function RequestsList({ requests }: { requests: ChangeReq[] }) {
   if (requests.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed p-12 text-center">
+      <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center">
         <Inbox className="mx-auto size-8 text-muted-foreground/50" />
         <p className="mt-3 text-sm font-medium">No pending change requests</p>
         <p className="mt-1 text-body text-muted-foreground">When employees request profile changes, they’ll appear here for approval.</p>
@@ -57,7 +58,7 @@ function Card({ req }: { req: ChangeReq }) {
   const name = req.employee ? `${req.employee.firstName} ${req.employee.lastName}` : "Employee";
 
   return (
-    <div className="surface-glass rounded-[22px] p-4">
+    <div className={`${LOOK_CARD} p-4`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link href={`/people/${req.employeeId}`} className="font-medium hover:underline">{name}</Link>

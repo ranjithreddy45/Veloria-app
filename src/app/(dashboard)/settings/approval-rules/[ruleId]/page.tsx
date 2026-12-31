@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeftIcon, ShieldCheckIcon } from "lucide-react";
+import { ArrowLeftIcon } from "lucide-react";
 
 import { getApprovalRule } from "@/actions/approval.actions";
 import { getUsers } from "@/actions/user.actions";
@@ -52,15 +52,13 @@ export default async function ApprovalRuleDetailPage({
         >
           <Link href="/settings/approval-rules">
             <ArrowLeftIcon className="mr-1 size-4" />
-            Back to Rules
+            Back to rules
           </Link>
         </Button>
       </div>
 
       <PageHeader
-        eyebrow="Settings · Governance"
-        icon={ShieldCheckIcon}
-        accent="emerald"
+        eyebrow="Approval rule"
         title={isNew ? "Create Approval Rule" : rule?.name ?? "Approval Rule"}
         description={
           isNew

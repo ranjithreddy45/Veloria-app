@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { readTwoFactorStatus } from "@/lib/security/two-factor-login";
@@ -26,10 +25,7 @@ export default async function SecuritySettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={ShieldCheck}
-        accent="emerald"
         title="Security"
-        eyebrow="My account · Sign-in protection"
         description="Protect your sign-in with a one-time code from an authenticator app such as Google Authenticator, Microsoft Authenticator, Authy or 1Password."
       />
 

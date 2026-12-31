@@ -197,7 +197,7 @@ export function PipelineStageSettings({
   return (
     <div className="space-y-4">
       {/* Stage List */}
-      <div className="surface-glass rounded-[22px]">
+      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
         {stages.map((stage, index) => (
           <div
             key={stage.id}
@@ -208,7 +208,7 @@ export function PipelineStageSettings({
             }`}
           >
             {/* Drag Handle Placeholder */}
-            <GripVertical className="size-4 text-zinc-300" />
+            <GripVertical className="size-4 text-muted-foreground/50" />
 
             {/* Color indicator */}
             <div
@@ -262,7 +262,7 @@ export function PipelineStageSettings({
                 <Button
                   size="icon-xs"
                   variant="ghost"
-                  className="text-zinc-300 cursor-not-allowed"
+                  className="cursor-not-allowed text-muted-foreground/40"
                   disabled
                   title="System stages cannot be deleted"
                 >
@@ -330,14 +330,14 @@ export function PipelineStageSettings({
         className="gap-2"
       >
         <Plus className="size-4" />
-        Add Stage
+        Add stage
       </Button>
 
       {/* Add Stage Dialog */}
       <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Add Pipeline Stage</DialogTitle>
+            <DialogTitle>Add pipeline stage</DialogTitle>
             <DialogDescription>
               Create a new stage for your sales pipeline.
             </DialogDescription>
@@ -345,7 +345,7 @@ export function PipelineStageSettings({
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="new-stage-name">Stage Name</Label>
+              <Label htmlFor="new-stage-name">Stage name</Label>
               <Input
                 id="new-stage-name"
                 value={newStageName}
@@ -397,7 +397,6 @@ export function PipelineStageSettings({
             <Button
               onClick={handleCreateStage}
               disabled={isPending}
-              className="bg-indigo-600 text-white hover:bg-indigo-700"
             >
               {isPending ? (
                 <>
@@ -416,7 +415,7 @@ export function PipelineStageSettings({
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Edit Stage</DialogTitle>
+            <DialogTitle>Edit stage</DialogTitle>
             <DialogDescription>
               Update the name or color of this pipeline stage.
             </DialogDescription>
@@ -424,7 +423,7 @@ export function PipelineStageSettings({
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="edit-stage-name">Stage Name</Label>
+              <Label htmlFor="edit-stage-name">Stage name</Label>
               <Input
                 id="edit-stage-name"
                 value={editName}
@@ -478,7 +477,6 @@ export function PipelineStageSettings({
             <Button
               onClick={handleUpdateStage}
               disabled={isPending}
-              className="bg-indigo-600 text-white hover:bg-indigo-700"
             >
               {isPending ? (
                 <>

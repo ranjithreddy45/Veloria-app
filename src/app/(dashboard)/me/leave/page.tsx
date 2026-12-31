@@ -5,10 +5,11 @@ import { auth } from "@/../auth";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 import { getMyLeaveDashboard, getLeaveTypes, getHolidays } from "@/actions/hr-leave.actions";
 import { LeaveHome } from "@/app/(dashboard)/people/leave/_components/leave-home";
 
-export const metadata: Metadata = { title: "My Leave" };
+export const metadata: Metadata = { title: "My leave" };
 
 // ============================================================
 // Employee self-service — "My Leave".
@@ -41,15 +42,12 @@ export default async function MyLeavePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={CalendarCheck}
-        accent="gold"
-        eyebrow="My space"
-        title="My Leave"
-        description="Apply for time off, track your balances, and see where each request stands. Weekends and holidays are handled for you."
+        title="My leave"
+        description="Apply for time off, see your balances, and follow each request. Weekends and holidays are counted for you."
       />
 
       {types.length === 0 ? (
-        <div className="rounded-[22px] border border-dashed bg-card/40">
+        <div className={LOOK_CARD}>
           <EmptyState
             icon={<CalendarCheck className="size-5" />}
             title="Leave isn’t set up yet"
@@ -57,7 +55,7 @@ export default async function MyLeavePage() {
           />
         </div>
       ) : !dashboard ? (
-        <div className="rounded-[22px] border border-dashed bg-card/40">
+        <div className={LOOK_CARD}>
           <EmptyState
             icon={<LogIn className="size-5" />}
             title="Please sign in"
@@ -65,7 +63,7 @@ export default async function MyLeavePage() {
           />
         </div>
       ) : dashboard.linked === false ? (
-        <div className="rounded-[22px] border border-dashed bg-card/40">
+        <div className={LOOK_CARD}>
           <EmptyState
             icon={<UserX className="size-5" />}
             title="No employee profile linked"

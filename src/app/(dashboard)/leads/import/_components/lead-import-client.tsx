@@ -1,5 +1,7 @@
 "use client";
 
+import { LOOK_BUTTON_MAIN, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -64,7 +66,7 @@ export function LeadImportClient() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className={`space-y-5 ${LOOK_CARDS_INSIDE}`}>
       {/* Upload */}
       <Card>
         <CardHeader>
@@ -102,21 +104,21 @@ export function LeadImportClient() {
             <CardTitle className="text-base">2. Preview (first {Math.min(rows.length, 10)})</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <div className="overflow-x-auto rounded-xl border border-border">
+              <table className="w-full text-sm [&_td]:px-3 [&_th]:px-3">
                 <thead>
-                  <tr className="text-muted-foreground border-b text-left text-xs uppercase">
-                    <th className="py-2 pr-3 font-medium">Name</th>
-                    <th className="py-2 pr-3 font-medium">Phone</th>
-                    <th className="py-2 pr-3 font-medium">Event</th>
-                    <th className="py-2 pr-3 font-medium">Guests</th>
-                    <th className="py-2 pr-3 font-medium">Quote</th>
-                    <th className="py-2 font-medium">Status</th>
+                  <tr className={LOOK_THEAD_ROW}>
+                    <th>Name</th>
+                    <th>Phone</th>
+                    <th>Event</th>
+                    <th>Guests</th>
+                    <th>Quote</th>
+                    <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.slice(0, 10).map((r, i) => (
-                    <tr key={i} className="border-b last:border-0">
+                    <tr key={i} className="border-b border-border last:border-0">
                       <td className="py-2 pr-3 font-medium">{r.leadName || "—"}</td>
                       <td className="py-2 pr-3">{r.phone || "—"}</td>
                       <td className="py-2 pr-3">{r.eventDetails || "—"}</td>
@@ -167,15 +169,15 @@ export function LeadImportClient() {
                   value={confirmText}
                   onChange={(e) => setConfirmText(e.target.value)}
                   placeholder="REPLACE"
-                  className="border-input bg-background h-9 w-40 rounded-md border px-2 text-sm"
+                  className="border-input bg-background h-10 w-40 rounded-[10px] border px-3 text-sm"
                 />
               </div>
             )}
 
-            <Button onClick={runImport} disabled={busy}>
-              {busy ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
+            <button type="button" onClick={runImport} disabled={busy} className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
               {replaceExisting ? `Replace & import ${rows.length} leads` : `Import ${rows.length} leads`}
-            </Button>
+            </button>
 
             {result && (
               <div className="bg-success/10 rounded-xl border p-4 text-body">

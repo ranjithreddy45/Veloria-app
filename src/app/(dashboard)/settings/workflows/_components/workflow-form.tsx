@@ -21,12 +21,8 @@ import { WORKFLOW_TRIGGER_LABELS } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Form,
   FormControl,
@@ -100,7 +96,7 @@ function ActionConfigFields({
             name={`actions.${index}.config.template`}
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Email Template</FormLabel>
+                <FormLabel>Email template</FormLabel>
                 <FormControl>
                   <Input placeholder="e.g., booking_confirmation" {...field} />
                 </FormControl>
@@ -132,7 +128,7 @@ function ActionConfigFields({
             name={`actions.${index}.config.title`}
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Task Title</FormLabel>
+                <FormLabel>Task title</FormLabel>
                 <FormControl>
                   <Input placeholder="e.g., Follow up with client" {...field} />
                 </FormControl>
@@ -163,7 +159,7 @@ function ActionConfigFields({
           name={`actions.${index}.config.message`}
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Notification Message</FormLabel>
+              <FormLabel>Notification message</FormLabel>
               <FormControl>
                 <Input
                   placeholder="e.g., New booking confirmed for {{event.name}}"
@@ -183,7 +179,7 @@ function ActionConfigFields({
           name={`actions.${index}.config.status`}
           render={({ field }) => (
             <FormItem>
-              <FormLabel>New Status</FormLabel>
+              <FormLabel>New status</FormLabel>
               <FormControl>
                 <Input placeholder="e.g., CONFIRMED" {...field} />
               </FormControl>
@@ -281,7 +277,7 @@ export function WorkflowForm({ workflow }: WorkflowFormProps) {
         {/* Basic Information */}
         <Card>
           <CardHeader>
-            <CardTitle>Workflow Details</CardTitle>
+            <CardTitle>Workflow details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -289,7 +285,7 @@ export function WorkflowForm({ workflow }: WorkflowFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Workflow Name *</FormLabel>
+                  <FormLabel>Workflow name *</FormLabel>
                   <FormControl>
                     <Input placeholder="e.g., Booking Confirmation Flow" {...field} />
                   </FormControl>
@@ -389,13 +385,13 @@ export function WorkflowForm({ workflow }: WorkflowFormProps) {
               }
             >
               <PlusIcon className="mr-2 size-4" />
-              Add Action
+              Add action
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
             {fields.length === 0 && (
               <p className="text-muted-foreground text-center text-sm py-8">
-                No actions added yet. Click &quot;Add Action&quot; to get started.
+                No actions added yet. Click &quot;Add action&quot; to get started.
               </p>
             )}
 
@@ -429,7 +425,7 @@ export function WorkflowForm({ workflow }: WorkflowFormProps) {
                       name={`actions.${index}.type`}
                       render={({ field: typeField }) => (
                         <FormItem>
-                          <FormLabel>Action Type</FormLabel>
+                          <FormLabel>Action type</FormLabel>
                           <Select
                             value={typeField.value}
                             onValueChange={(val) => {

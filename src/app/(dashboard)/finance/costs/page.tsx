@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { EmptyState } from "@/components/ui/empty-state";
 import { Percent } from "lucide-react";
 import { LineCostForm, PackageCostForm } from "./_components/cost-forms";
+import { CARD_LOOK, HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata: Metadata = { title: "Costs & margin · Veloria Grand" };
 export const dynamic = "force-dynamic";
@@ -62,16 +63,16 @@ export default async function FinanceCostsPage({ searchParams }: { searchParams:
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader
-        eyebrow="Finance"
+        className={HEAD_BUTTONS}
         title="Costs & margin"
         description={`What each booking sold this month earns after what it costs the company. A line with no cost makes the booking's margin unknown; ${canEdit ? "record it here" : "Finance records it here"} and the Sales dashboard's Margin tile picks it up. The whole team can see this; customers never do.`}
       />
 
-      <Card>
+      <Card className={CARD_LOOK}>
         <CardContent className="space-y-3 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-title font-semibold">{monthLabel(month)}</h2>
+              <h2 className="text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">{monthLabel(month)}</h2>
               <p className="text-body text-muted-foreground">
                 {s.bookings === 0
                   ? "Nothing closed in this month."
@@ -80,7 +81,7 @@ export default async function FinanceCostsPage({ searchParams }: { searchParams:
                     : `${shortRupees(s.margin)} margin, ${s.pct ?? 0}% of ${shortRupees(s.revenue)} before GST, on ${s.costed} of ${plural(s.bookings, "booking")}.${open > 0 ? ` ${plural(open, "booking")} still ${open === 1 ? "needs" : "need"} a cost.` : " Every booking is costed."}`}
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className={`flex gap-2 ${HEAD_BUTTONS}`}>
               <Button variant="outline" size="sm" asChild>
                 <Link href={href(shiftMonth(month, -1))}>Month before</Link>
               </Button>
@@ -95,10 +96,10 @@ export default async function FinanceCostsPage({ searchParams }: { searchParams:
       </Card>
 
       {packages.length > 0 && (
-        <Card id="packages">
+        <Card id="packages" className={CARD_LOOK}>
           <CardContent className="space-y-3 p-5">
             <div>
-              <h2 className="text-title font-semibold">Packages with no cost</h2>
+              <h2 className="text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">Packages with no cost</h2>
               <p className="text-body text-muted-foreground">
                 Active catalogue packages whose vendor price is blank.{canEdit ? " A price typed here costs every line that carries the package, on past quotes too, and is what new quotes freeze at approval." : " Finance fills these in; each one costs every booking that carries the package."}
               </p>
@@ -140,10 +141,10 @@ export default async function FinanceCostsPage({ searchParams }: { searchParams:
         </Card>
       )}
 
-      <Card id="bookings">
+      <Card id="bookings" className={CARD_LOOK}>
         <CardContent className="space-y-5 p-5">
           <div>
-            <h2 className="text-title font-semibold">Bookings closed in {monthLabel(month)}</h2>
+            <h2 className="text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">Bookings closed in {monthLabel(month)}</h2>
             <p className="text-body text-muted-foreground">Each lead once, in the month of its first payment, as the Sales dashboard counts them. Revenue is the quotation before GST. The ones with a line to cost come first.</p>
           </div>
           {view.rows.length === 0 ? (
@@ -182,15 +183,15 @@ function BookingBlock({ r, canEdit }: { r: MonthMarginRow; canEdit: boolean }) {
         </div>
         <dl className="grid grid-cols-3 gap-4 text-right">
           <div>
-            <dt className="text-meta uppercase tracking-wide text-muted-foreground">Revenue</dt>
+            <dt className="text-meta text-muted-foreground">Revenue</dt>
             <dd className="tabular-nums font-medium">{rupees(r.revenue)}</dd>
           </div>
           <div>
-            <dt className="text-meta uppercase tracking-wide text-muted-foreground">Cost</dt>
+            <dt className="text-meta text-muted-foreground">Cost</dt>
             <dd className="tabular-nums font-medium">{r.cost == null ? "—" : rupees(r.cost)}</dd>
           </div>
           <div>
-            <dt className="text-meta uppercase tracking-wide text-muted-foreground">Margin</dt>
+            <dt className="text-meta text-muted-foreground">Margin</dt>
             <dd className={`tabular-nums font-semibold ${known && (r.margin ?? 0) < 0 ? "text-destructive" : ""}`}>
               {known ? `${rupees(r.margin!)} · ${r.revenue > 0 ? Math.round(((r.margin ?? 0) / r.revenue) * 100) : 0}%` : "Not known"}
             </dd>

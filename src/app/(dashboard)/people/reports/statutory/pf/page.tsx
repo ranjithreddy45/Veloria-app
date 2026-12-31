@@ -22,7 +22,6 @@ export default async function PfRegisterPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="People · Reports"
         title="PF contribution register"
         description="For reconciliation, not the ECR file. Per-employee PF legs with UAN/PF no masked."
         accent="emerald"

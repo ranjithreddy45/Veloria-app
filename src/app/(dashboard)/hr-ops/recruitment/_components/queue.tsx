@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusPill } from "@/components/shared/status-pill";
 import { assignEvaluator, decideRecApproval, decideRequisition, reviewConflict, type QueueData } from "@/actions/hr-ops-recruitment.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 /** A candidate's name: a link to the ATS record only for those the ATS opens for, else plain text. */
 function CandidateName({ id, name, link }: { id: string; name: string; link: boolean }) {
@@ -67,7 +68,7 @@ function AssignEvaluator({ candidateId, options }: { candidateId: string; option
 
 export function RecruitmentQueue({ data }: { data: QueueData }) {
   const empty = !data.requisitions.length && !data.approvals.length && !data.conflicts.length && !data.needEvaluator.length;
-  if (empty) return <p className="rounded-xl border bg-card p-6 text-body text-muted-foreground">Nothing waiting for you here. Hiring requests to approve, offers and skipped steps to approve, possible relationships with candidates, and candidates needing an independent evaluator appear here.</p>;
+  if (empty) return <p className={`p-6 text-body text-muted-foreground ${LOOK_CARD}`}>Nothing waiting for you here. Hiring requests to approve, offers and skipped steps to approve, possible relationships with candidates, and candidates needing an independent evaluator appear here.</p>;
   return (
     <div className="space-y-5">
       {data.requisitions.length > 0 && (

@@ -4,8 +4,8 @@ import { Building2, PlusIcon, Network, IndianRupee, Clock } from "lucide-react";
 
 import { getFranchisePartners } from "@/actions/franchise.actions";
 import { getRevenueSharePayouts } from "@/actions/franchise-revshare.actions";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { formatINR } from "@/lib/utils";
 import { computeVenuePnl, currentPeriod } from "@/lib/franchise/pnl";
@@ -55,11 +55,8 @@ export default async function FranchisePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
         eyebrow={
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Growth</span>
-            <span className="h-3 w-px bg-border" />
             <span className="text-foreground/80">
               <span className="font-semibold tabular-nums">{partners.length}</span> partner{partners.length === 1 ? "" : "s"}
             </span>
@@ -68,12 +65,10 @@ export default async function FranchisePage() {
         title="Franchise"
         description="Onboard partners, run per-venue P&L, and accrue revenue-share payouts."
       >
-        <Button asChild>
-          <Link href="/franchise/new">
-            <PlusIcon className="mr-2 size-4" />
-            New Partner
-          </Link>
-        </Button>
+        <Link href="/franchise/new" className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" aria-hidden />
+          New partner
+        </Link>
       </PageHeader>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

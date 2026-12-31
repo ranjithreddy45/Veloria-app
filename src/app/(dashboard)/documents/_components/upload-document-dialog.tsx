@@ -198,7 +198,7 @@ export function UploadDocumentDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Upload Document</DialogTitle>
+          <DialogTitle>Upload document</DialogTitle>
           <DialogDescription>
             Add a new document by providing its details and a file URL.
           </DialogDescription>

@@ -10,9 +10,9 @@ import {
   XCircle,
 } from "lucide-react";
 import { getAcqDeals } from "@/actions/acq-deal.actions";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { type AcqDealCard } from "./_components/deal-board";
 import { DealsWorkspace } from "./_components/deals-workspace";
@@ -35,9 +35,7 @@ export default async function BdDealsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        aura
-        eyebrow="Business Development · Acquisition"
-        title="Deal Board"
+        title="Deal board"
         help={<PageHelp id="bd-deals" />}
         description={
           truncated
@@ -45,14 +43,12 @@ export default async function BdDealsPage() {
             : "Acquisition pipeline — drag-free guarded stages. New deals start as a qualified lead."
         }
       >
-        <Button asChild>
-          {/* A BD deal is created by qualifying a lead, so "New deal" opens the
-              lead capture (the proper entry to a new property acquisition). */}
-          <Link href="/bd/leads?new=1">
-            <PlusIcon className="size-3.5" strokeWidth={2.5} />
-            New deal
-          </Link>
-        </Button>
+        {/* A BD deal is created by qualifying a lead, so "New deal" opens the
+            lead capture (the proper entry to a new property acquisition). */}
+        <Link href="/bd/leads?new=1" className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" aria-hidden />
+          New deal
+        </Link>
       </PageHeader>
 
       {/* Stage counts */}
@@ -66,7 +62,7 @@ export default async function BdDealsPage() {
           sub="Incl. completed"
         />
         <StatTile
-          label="In Negotiation"
+          label="In negotiation"
           value={count("PROPOSAL_SENT", "NEGOTIATION", "CONTRACT_SENT")}
           accent="amber"
           icon={<Handshake className="size-4" />}

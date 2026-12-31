@@ -4,38 +4,45 @@ import { cn } from "@/lib/utils";
 import type { Hue } from "@/lib/ui/hues";
 import type { ModuleKey } from "@/config/modules";
 import { ModuleChip, ModuleEyebrow } from "@/components/layout/module-chip";
+import { TitleDot } from "@/components/layout/title-dot";
 import { MorphIn } from "@/components/motion/morph-in";
+import { LOOK_DESCRIPTION, LOOK_EYEBROW, LOOK_HEADING_ROW, LOOK_TITLE } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // PageHeader: the one header every page under src/app/(dashboard) uses.
 // ------------------------------------------------------------
-// Composition (one left edge):
-//   eyebrow
-//   [module chip] title [?]
+// The look is the owner's Leads and Dashboard pages (31 Dec 2026), written
+// down in src/lib/ui/workspace-look.ts:
+//
+//   eyebrow                       only when the page passes one, as written
+//   Title. [?]          [buttons]  one row; the buttons sit level with the title
 //   description
-//   meta row (only when `actions` is passed; holds `children`)
-// with the action cluster to the right of that block.
+//   meta row                      `children`, only when `actions` is passed
 //
-// The module chip is NOT chosen by the page. ModuleChip (a small client
-// island, so this file stays a server component) resolves it from the current
-// route through src/config/modules.ts, longest prefix first. Pages pass
-// `module` only to force another module's chip, or `module={false}` for none.
-// The chip sits inside the title row as a sibling of the h1 (never inside it,
-// and aria-hidden), so the eyebrow, title row and description all start at
-// the content edge, and it is hidden below sm so a phone title starts at the
-// 16px gutter.
+// - No module chip and no automatic line above the title. The title ends in a
+//   small gold full stop on landing and list pages; TitleDot (a small client
+//   island, so this file stays a server component) decides from the route.
+// - The eyebrow sits above the row, so the buttons are level with the title
+//   whether or not the page has one.
+// - The title block is as wide as the title. The description and the meta row
+//   take the block's width without widening it, so a long description never
+//   pushes the buttons onto a second row.
+// - When the buttons do not fit beside the title they move below it as one
+//   row; they are never clipped and the page never scrolls sideways.
+// - On a phone the block dissolves (display: contents): the title and the
+//   buttons share a row when they fit, then the description at full width.
 //
-// Every header has an eyebrow (R1). A page that passes none gets its module's
-// name there (ModuleEyebrow, the same route lookup), so the title row never
-// starts the header. That is also what the loading skeletons assume: their
-// title box sits under a one-line eyebrow, so a header without one made the
-// title jump 24px up when the page replaced its skeleton.
+// `classic` draws the header as it was before the new look, class for class:
+// module chip, automatic eyebrow and all. The pages the owner had already
+// signed off with that header (/sales/dashboard) pass it, so they do not move
+// by a pixel. Everything from PAGE_HEADER_CLASSES down to the classic branch
+// of PageHeader is that old header; change it only together with those pages.
 //
-// The default eyebrow never just repeats the h1. ModuleEyebrow is handed the
-// title, and where the module's name equals it (/resources "Resources",
-// /people/payroll "Payroll") it names the module's sidebar section instead
-// ("Delivery & Ops", "People"); moduleEyebrowText in src/config/modules.ts
-// holds the rule. The text is still one short line.
+// Classic only: the module chip is NOT chosen by the page. ModuleChip resolves
+// it from the current route through src/config/modules.ts, longest prefix
+// first; `module` forces another module's chip, `module={false}` none. A
+// classic header always has an eyebrow: its own or, when it passes none, its
+// module's name (ModuleEyebrow).
 //
 // Colours: --primary is plum. Chip colours live only in src/lib/ui/hues.ts.
 // ============================================================
@@ -48,9 +55,10 @@ import { MorphIn } from "@/components/motion/morph-in";
 export type HeaderAccent = Hue;
 
 /**
- * The header's class strings, exported so PageHeaderSkeleton draws exactly the
- * same boxes and the two cannot drift. Full literals (Tailwind only generates
- * classes it can read in the source).
+ * The CLASSIC header's class strings (see `classic`), exported so
+ * PageHeaderSkeleton's classic branch draws exactly the same boxes and the two
+ * cannot drift. Full literals (Tailwind only generates classes it can read in
+ * the source).
  */
 export const PAGE_HEADER_CLASSES = {
   // min-w-0 on the wrapper AND the title column: without it a long unbroken
@@ -97,40 +105,91 @@ export const PAGE_HEADER_CLASSES = {
 
 const C = PAGE_HEADER_CLASSES;
 
+/**
+ * The header's class strings in the new look, exported so PageHeaderSkeleton
+ * draws exactly the same boxes. Built from src/lib/ui/workspace-look.ts. Text
+ * sizes are joined with a space, never passed through cn() beside a colour.
+ */
+export const PAGE_HEADING_CLASSES = {
+  root: "relative min-w-0",
+  // Above the row, at the content edge.
+  eyebrow: `${LOOK_EYEBROW} mb-1.5`,
+  // LOOK_HEADING_ROW sets the buttons on the title's bottom edge. On a phone
+  // each wrapped row centres its own items (a 40px button beside a 30px title).
+  row: `${LOOK_HEADING_ROW} max-sm:items-center`,
+  // From sm up, with a description or a meta row under the title, the buttons
+  // start at the top of the block instead, so they stay level with the title.
+  rowTop: "sm:items-start",
+  // flex-auto: the block's natural width is its title, and it takes the room
+  // that is left. Below sm it is display: contents, so its parts are the row's
+  // own items.
+  block: "min-w-0 max-sm:contents sm:flex-auto",
+  // With a description or a meta row the block keeps room for readable lines;
+  // a crowd of buttons wraps below it rather than squeezing it.
+  blockWithText: "sm:min-w-[280px]",
+  // The help "?" must not be pushed off-screen by a long title, so the title
+  // takes the min-w-0/wrap and the hint stays shrink-0.
+  titleRow: "flex min-w-0 items-center gap-2 max-sm:flex-auto",
+  title: LOOK_TITLE,
+  help: "shrink-0",
+  // w-0 min-w-full: as wide as the block, but adds nothing to the block's own
+  // natural width (a percentage minimum counts as zero there), so the block
+  // stays as wide as its title. The <p> is that full-width box; the text
+  // inside keeps LOOK_DESCRIPTION's own line length. On a phone it is a full
+  // row, and order-1 puts it after the buttons, which share the title's row.
+  description: "w-0 min-w-full max-sm:order-1 max-sm:-mt-1 sm:mt-2",
+  descriptionText: `block ${LOOK_DESCRIPTION}`,
+  // `children` when the page also passes `actions`.
+  meta: "flex w-0 min-w-full flex-wrap items-center gap-2 empty:hidden max-sm:order-1 sm:mt-2.5",
+  // `children` when the page passes no `actions`: the page's own buttons.
+  // They wrap, and each may shrink, so three buttons stack into rows instead
+  // of running off a 390px screen.
+  children: "flex min-w-0 max-w-full flex-wrap items-center gap-2 empty:hidden",
+  // The action cluster. shrink-0 keeps it on one line beside the title; when
+  // it does not fit the row's flex-wrap moves the whole cluster below, where
+  // max-w-full caps it at the content width so its own list can wrap.
+  actions: "flex max-w-full shrink-0 items-center gap-2",
+  // When nothing in the slot is clickable (every pill filtered out by
+  // permissions, a menu that rendered nothing) the slot disappears instead of
+  // leaving an empty box and its gap.
+  actionsAutoHide: "[&:not(:has(a,button))]:hidden",
+} as const;
+
+const L = PAGE_HEADING_CLASSES;
+
 interface PageHeaderProps {
   title: string;
   /** Supporting copy under the title. ReactNode (not just string) so callers can
    * inline links/emphasis instead of flattening rich content to a template string. */
   description?: React.ReactNode;
   /**
-   * Small uppercase label rendered above the title (Linear-style eyebrow),
-   * normally "Module · Section". Omitted, it is the module's name from
-   * src/config/modules.ts, or the module's sidebar section where that name
-   * equals `title`.
+   * One quiet line above the title: where you are, a date, a few counts. Shown
+   * as written, in sentence case, and only when the page passes it. (A
+   * `classic` header draws it in small capitals and, when it is omitted, puts
+   * the module's name there.)
    */
   eyebrow?: React.ReactNode;
   /**
-   * The module whose chip to show. Omit it: the chip comes from the current
-   * route via src/config/modules.ts. Pass a key only for a page that lives
-   * outside its module's URL tree, or `false` for no chip.
+   * Classic only: the module whose chip to show, or `false` for none. The new
+   * look has no chip, so the prop is accepted and ignored there.
    */
   module?: ModuleKey | false;
   /**
    * The page's action cluster, normally `<QuickActions … />`. It sits right of
-   * the title block, vertically centred, and wraps below it as one row when it
-   * does not fit. When it is passed, `children` render as a meta row under the
+   * the title, level with it, and moves below it as one row when it does not
+   * fit. When it is passed, `children` render as a meta row under the
    * description instead of beside the actions.
    */
   actions?: React.ReactNode;
   /**
-   * @deprecated Ignored. The chip comes from src/config/modules.ts via the
-   * route; use `module` to override it.
+   * Draw the header as it was before the new look (module chip, automatic
+   * eyebrow, the old type), class for class. Only for the pages the owner had
+   * already signed off with that header.
    */
+  classic?: boolean;
+  /** @deprecated Ignored. The header has no icon of the page's choosing. */
   icon?: LucideIcon;
-  /**
-   * @deprecated Ignored. The chip's hue comes from src/config/modules.ts; use
-   * `module` to override it.
-   */
+  /** @deprecated Ignored. The header has no accent colour of the page's choosing. */
   accent?: HeaderAccent;
   /**
    * Without `actions`: right-side controls (unchanged behaviour).
@@ -156,36 +215,82 @@ export function PageHeader({
   eyebrow,
   module: moduleKey,
   actions,
+  classic = false,
   children,
   help,
   morphId,
   className,
 }: PageHeaderProps) {
   const hasActions = Boolean(actions);
+  const heading = morphId ? <MorphIn id={morphId}>{title}</MorphIn> : title;
 
-  return (
-    <div className={cn(hasActions ? C.rootWithActions : C.root, className)}>
-      <div className={C.titleColumn}>
-        {eyebrow ? (
-          <div className={C.eyebrow}>{eyebrow}</div>
-        ) : (
-          <ModuleEyebrow module={moduleKey} title={title} className={C.eyebrow} />
-        )}
-        {/* The help "?" must not be pushed off-screen by a long title, so the
-            title takes the min-w-0/wrap and the hint stays shrink-0. */}
-        <div className={C.titleRow}>
-          <ModuleChip module={moduleKey} className={C.chip} />
-          <h1 className={C.title}>{morphId ? <MorphIn id={morphId}>{title}</MorphIn> : title}</h1>
-          {help && <span className={C.help}>{help}</span>}
+  if (classic) {
+    return (
+      <div className={cn(hasActions ? C.rootWithActions : C.root, className)}>
+        <div className={C.titleColumn}>
+          {eyebrow ? (
+            <div className={C.eyebrow}>{eyebrow}</div>
+          ) : (
+            <ModuleEyebrow module={moduleKey} title={title} className={C.eyebrow} />
+          )}
+          {/* The help "?" must not be pushed off-screen by a long title, so the
+              title takes the min-w-0/wrap and the hint stays shrink-0. */}
+          <div className={C.titleRow}>
+            <ModuleChip module={moduleKey} className={C.chip} />
+            <h1 className={C.title}>{heading}</h1>
+            {help && <span className={C.help}>{help}</span>}
+          </div>
+          {description && <p className={C.description}>{description}</p>}
+          {hasActions && children && <div className={C.meta}>{children}</div>}
         </div>
-        {description && <p className={C.description}>{description}</p>}
-        {hasActions && children && <div className={C.meta}>{children}</div>}
+        {hasActions ? (
+          <div className={cn(C.actions, C.actionsAutoHide)}>{actions}</div>
+        ) : (
+          children && <div className={C.children}>{children}</div>
+        )}
       </div>
-      {hasActions ? (
-        <div className={cn(C.actions, C.actionsAutoHide)}>{actions}</div>
-      ) : (
-        children && <div className={C.children}>{children}</div>
+    );
+  }
+
+  const hasMeta = hasActions && Boolean(children);
+  const hasTextBelow = Boolean(description) || hasMeta;
+
+  // data-part marks the pieces for tests/e2e/header-geometry.spec.ts.
+  return (
+    <div data-slot="page-header" className={cn(L.root, className)}>
+      {eyebrow && (
+        <div data-part="eyebrow" className={L.eyebrow}>
+          {eyebrow}
+        </div>
       )}
+      <div data-part="row" className={hasTextBelow ? `${L.row} ${L.rowTop}` : L.row}>
+        <div className={hasTextBelow ? `${L.block} ${L.blockWithText}` : L.block}>
+          <div className={L.titleRow}>
+            <h1 className={L.title}>
+              {heading}
+              <TitleDot title={title} />
+            </h1>
+            {help && <span className={L.help}>{help}</span>}
+          </div>
+          {description && (
+            <p className={L.description}>
+              <span className={L.descriptionText}>{description}</span>
+            </p>
+          )}
+          {hasMeta && <div className={L.meta}>{children}</div>}
+        </div>
+        {hasActions ? (
+          <div data-part="actions" className={`${L.actions} ${L.actionsAutoHide}`}>
+            {actions}
+          </div>
+        ) : (
+          children && (
+            <div data-part="actions" className={L.children}>
+              {children}
+            </div>
+          )
+        )}
+      </div>
     </div>
   );
 }

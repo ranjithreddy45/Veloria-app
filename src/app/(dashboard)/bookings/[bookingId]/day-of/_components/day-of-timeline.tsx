@@ -364,7 +364,7 @@ export function DayOfTimeline({
             ) : (
               <RadioIcon className="mr-2 size-5" />
             )}
-            Go Live
+            Go live
           </Button>
         )}
         {timeline.status === "LIVE" && (
@@ -379,7 +379,7 @@ export function DayOfTimeline({
             ) : (
               <CheckCircle2Icon className="mr-2 size-5" />
             )}
-            Complete Event
+            Complete event
           </Button>
         )}
         {timeline.status === "COMPLETED" && (
@@ -389,7 +389,7 @@ export function DayOfTimeline({
             variant="outline"
             size="sm"
           >
-            Reset to Planned
+            Reset to planned
           </Button>
         )}
 
@@ -407,7 +407,7 @@ export function DayOfTimeline({
             ) : (
               <>
                 <PlusIcon className="mr-2 size-5" />
-                Add Item
+                Add item
               </>
             )}
           </Button>
@@ -418,7 +418,7 @@ export function DayOfTimeline({
       {showAddForm && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Add Timeline Item</CardTitle>
+            <CardTitle className="text-base">Add timeline item</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -495,7 +495,7 @@ export function DayOfTimeline({
                 ) : (
                   <PlusIcon className="mr-2 size-4" />
                 )}
-                Add Item
+                Add item
               </Button>
             </div>
           </CardContent>
@@ -834,7 +834,7 @@ function TimelineItemCard({
                       className="h-10 min-w-[120px] bg-success hover:bg-success text-white touch-manipulation"
                     >
                       <CheckCircle2Icon className="mr-1.5 size-4" />
-                      Mark Done
+                      Mark done
                     </Button>
                     <Button
                       onClick={() => onStatusChange(item.id, "SKIPPED")}

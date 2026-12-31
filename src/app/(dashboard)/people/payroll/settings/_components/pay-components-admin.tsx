@@ -18,6 +18,7 @@ import {
   upsertPayComponent, togglePayComponent, seedDefaultPayComponents,
   type PayComponentRow,
 } from "@/actions/hr-payroll-config.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 const CALC_LABELS: Record<string, string> = {
   FLAT: "Flat amount",
@@ -35,10 +36,10 @@ function rateLabel(c: PayComponentRow): string {
 
 export function PayComponentsAdmin({ components }: { components: PayComponentRow[] }) {
   return (
-    <div className="surface-glass rounded-[22px] p-5">
+    <div className={`${LOOK_CARD} p-5`}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-copy font-semibold">Pay components</h3>
+          <h3 className={LOOK_CARD_TITLE}>Pay components</h3>
           <p className="text-detail text-muted-foreground">
             The earning and deduction heads used to build salary structures.
           </p>

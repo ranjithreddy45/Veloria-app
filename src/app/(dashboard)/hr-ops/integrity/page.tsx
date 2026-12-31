@@ -3,13 +3,13 @@ import Link from "next/link";
 import { ShieldQuestion } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { listIntegrityFlags } from "@/actions/hr-ops-integrity.actions";
 import { auth } from "@/../auth";
 import { canAdministerHrOps } from "@/lib/hr-ops/access";
 import { crmAccessFrom } from "@/lib/hr-ops/scorecard-links";
 import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { FlagList, RunScanButton } from "./_components/flag-list";
+import { LOOK_BUTTON_MAIN, LOOK_TAB, LOOK_TAB_OFF, LOOK_TAB_ON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Things to double-check" };
 
@@ -26,7 +26,7 @@ export default async function IntegrityPage({ searchParams }: { searchParams: Pr
     return (
       <div className="space-y-6">
         <PageHeader title="Things to double-check" />
-        <EmptyState icon={<ShieldQuestion className="size-6" />} title="These checks are switched off" description={isAdmin ? "Switch them on in HR settings." : "Management hasn't switched this on yet."} action={isAdmin ? <Button asChild size="sm"><Link href="/hr-ops/settings">HR settings</Link></Button> : undefined} />
+        <EmptyState icon={<ShieldQuestion className="size-6" />} title="These checks are switched off" description={isAdmin ? "Switch them on in HR settings." : "Management hasn't switched this on yet."} action={isAdmin ? <Link href="/hr-ops/settings" className={LOOK_BUTTON_MAIN}>HR settings</Link> : undefined} />
       </div>
     );
   }
@@ -36,12 +36,12 @@ export default async function IntegrityPage({ searchParams }: { searchParams: Pr
   const status = sp.status === "CLOSED" ? "CLOSED" : sp.status === "ALL" || focus ? undefined : "OPEN";
   const [r, session] = await Promise.all([listIntegrityFlags(focus ? { flagId: focus } : { status }), auth()]);
   const tab = (key: string, label: string) => (
-    <Link href={`/hr-ops/integrity?status=${key}`} className={`rounded-lg border px-3 py-1.5 text-detail ${!focus && (status ?? "ALL") === key ? "border-primary bg-primary/5" : "hover:bg-muted/40"}`}>{label}</Link>
+    <Link href={`/hr-ops/integrity?status=${key}`} aria-current={!focus && (status ?? "ALL") === key ? "page" : undefined} className={`${LOOK_TAB} ${!focus && (status ?? "ALL") === key ? LOOK_TAB_ON : LOOK_TAB_OFF}`}>{label}</Link>
   );
   return (
     <div className="space-y-6">
       <PageHeader title="Things to double-check" description="Records that look unusual and need a person to look. It is not an accusation: only a confirmed check can change a score." actions={isAdmin ? <RunScanButton /> : undefined} />
-      <div className="flex flex-wrap gap-2">{tab("OPEN", "To look at")}{tab("CLOSED", "Looked at")}{tab("ALL", "All")}</div>
+      <nav aria-label="Which items" className="flex min-w-0 items-center gap-[17px] overflow-x-auto border-b border-border [scrollbar-width:none] md:gap-6 [&::-webkit-scrollbar]:hidden">{tab("OPEN", "To look at")}{tab("CLOSED", "Looked at")}{tab("ALL", "All")}</nav>
       {!r.success ? (
         <EmptyState tone="warning" title="Couldn't load this list" description={r.error} />
       ) : !r.data.length ? (

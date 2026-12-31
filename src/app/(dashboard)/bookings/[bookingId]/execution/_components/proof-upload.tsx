@@ -135,16 +135,16 @@ export function ProofUpload({ taskId, existingProofs = [] }: ProofUploadProps) {
         <DialogTrigger asChild>
           <Button variant="outline" size="sm" className="w-full">
             <PlusIcon className="mr-1.5 size-3.5" />
-            Add Proof
+            Add proof
           </Button>
         </DialogTrigger>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add Task Proof</DialogTitle>
+            <DialogTitle>Add task proof</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <label className="text-sm font-medium">Proof Type</label>
+              <label className="text-sm font-medium">Proof type</label>
               <Select value={proofType} onValueChange={setProofType}>
                 <SelectTrigger>
                   <SelectValue />
@@ -192,7 +192,7 @@ export function ProofUpload({ taskId, existingProofs = [] }: ProofUploadProps) {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">Additional Notes</label>
+              <label className="text-sm font-medium">Additional notes</label>
               <Textarea
                 placeholder="Optional notes..."
                 value={notes}
@@ -213,7 +213,7 @@ export function ProofUpload({ taskId, existingProofs = [] }: ProofUploadProps) {
               {isPending && (
                 <Loader2Icon className="mr-2 size-4 animate-spin" />
               )}
-              Add Proof
+              Add proof
             </Button>
           </DialogFooter>
         </DialogContent>

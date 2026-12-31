@@ -48,13 +48,15 @@ interface YieldRuleRow {
 
 interface YieldRulesTableProps {
   data: YieldRuleRow[];
+  /** The tab strip, drawn at the top of this list card. */
+  tabs?: React.ReactNode;
 }
 
 // ============================================================
 // YieldRulesTable
 // ============================================================
 
-export function YieldRulesTable({ data }: YieldRulesTableProps) {
+export function YieldRulesTable({ data, tabs }: YieldRulesTableProps) {
   const router = useRouter();
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
 
@@ -79,7 +81,7 @@ export function YieldRulesTable({ data }: YieldRulesTableProps) {
     {
       accessorKey: "name",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Rule Name" />
+        <DataTableColumnHeader column={column} title="Rule name" />
       ),
       cell: ({ row }) => (
         <Link
@@ -221,7 +223,8 @@ export function YieldRulesTable({ data }: YieldRulesTableProps) {
       columns={columns}
       data={data}
       searchKey="name"
-      searchPlaceholder="Search yield rules..."
+      searchPlaceholder="Search yield rules"
+      tabs={tabs}
     />
   );
 }

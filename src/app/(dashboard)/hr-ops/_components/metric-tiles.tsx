@@ -4,6 +4,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { drillHref, metricMeaning, metricTone, type DashboardFilter, type DateRange, type MetricTone, type MetricUnit, type MetricValue } from "@/lib/hr-ops/dashboards";
 import { currentRange } from "@/lib/hr-ops/dashboard-query";
 import { deltaIntent, fmtDelta, fmtValue } from "@/lib/hr-ops/dashboard-format";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Dashboard numbers (spec 10.5, AC 17). Every number is a link to the list of
@@ -51,7 +52,7 @@ export function MetricTile({ m, filter, meaning }: { m: MetricValue; filter: Das
   return (
     <Link
       href={drillFor(m, filter)}
-      className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="block rounded-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       aria-label={`${m.label}: ${empty ? "no data yet" : shown}${m.snapshot ? " right now" : ""}, ${records(m.refs.length)}. Open the records.`}
     >
       <StatTile
@@ -85,23 +86,23 @@ export function MetricTable({ metrics, filter, title = "All figures", open = fal
   if (!metrics.length) return null;
   const before = previousLabel(filter.range, filter.asOf);
   return (
-    <details className="group rounded-xl border bg-card" open={open || undefined}>
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-copy font-medium [&::-webkit-details-marker]:hidden">
+    <details className={`group ${LOOK_CARD}`} open={open || undefined}>
+      <summary className={`flex min-h-[54px] cursor-pointer list-none items-center gap-2 rounded-[16px] px-5 py-3 hover:text-primary group-open:rounded-b-none ${LOOK_CARD_TITLE} [&::-webkit-details-marker]:hidden`}>
         <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform group-open:rotate-0" aria-hidden />
         <span className="group-open:hidden">Show {title.toLowerCase()} ({metrics.length})</span>
         <span className="hidden group-open:inline">{title} ({metrics.length})</span>
       </summary>
-      <div className="border-t">
-        <div className="hidden grid-cols-[minmax(0,1fr)_9rem_9rem] gap-3 px-4 py-2 text-meta text-muted-foreground sm:grid">
+      <div className="border-t border-border">
+        <div className="hidden grid-cols-[minmax(0,1fr)_9rem_9rem] items-center gap-3 border-b border-border bg-muted/30 px-5 py-2.5 text-[12px] font-semibold text-muted-foreground sm:grid">
           <span>Figure</span>
           <span>Now</span>
           <span>{before}</span>
         </div>
-        <ul className="divide-y">
+        <ul className="divide-y divide-border">
           {metrics.map((m) => {
             const empty = m.value == null;
             return (
-              <li key={m.key} className="grid gap-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_9rem_9rem] sm:gap-3">
+              <li key={m.key} className="grid gap-1 px-5 py-3 sm:grid-cols-[minmax(0,1fr)_9rem_9rem] sm:gap-3">
                 <div className="min-w-0">
                   <p className="text-body font-medium">{m.label}</p>
                   <p className="text-meta text-muted-foreground" title={m.formula}>{metricMeaning(m.key)}</p>
@@ -111,7 +112,7 @@ export function MetricTable({ metrics, filter, title = "All figures", open = fal
                   {empty ? (
                     <span className="text-muted-foreground" title="Starts once there is data">—</span>
                   ) : (
-                    <Link className="font-medium hover:underline" href={drillFor(m, filter)} aria-label={`${m.label}: ${fmtValue(m.unit, m.value)}, ${records(m.refs.length)}. Open the records.`}>
+                    <Link className="font-semibold text-primary hover:underline" href={drillFor(m, filter)} aria-label={`${m.label}: ${fmtValue(m.unit, m.value)}, ${records(m.refs.length)}. Open the records.`}>
                       {fmtValue(m.unit, m.value)}
                     </Link>
                   )}
@@ -146,7 +147,7 @@ export function MetricTable({ metrics, filter, title = "All figures", open = fal
 
 export function NoFigures({ text }: { text: string }) {
   return (
-    <p className="flex items-center gap-2 rounded-lg border px-3 py-2 text-detail text-muted-foreground">
+    <p className={`flex items-center gap-2 px-5 py-3.5 text-[13px] text-muted-foreground ${LOOK_CARD}`}>
       <Activity className="size-4" aria-hidden /> {text}
     </p>
   );

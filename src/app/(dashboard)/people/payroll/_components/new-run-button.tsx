@@ -13,6 +13,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { createPayrollRun } from "@/actions/hr-payroll-run.actions";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 const MONTHS = [
   { v: 1, label: "January" }, { v: 2, label: "February" }, { v: 3, label: "March" },
@@ -39,7 +40,7 @@ export function NewRunButton() {
   const [open, setOpen] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
 
-  const fys = React.useMemo(fyOptions, []);
+  const fys = React.useMemo(() => fyOptions(), []);
   const now = new Date();
   const defaultFy = now.getMonth() + 1 >= 4
     ? `${now.getFullYear()}-${String((now.getFullYear() + 1) % 100).padStart(2, "0")}`
@@ -64,7 +65,7 @@ export function NewRunButton() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" className="gap-1.5"><Plus className="size-4" /> New run</Button>
+        <button type="button" className={LOOK_BUTTON_MAIN}><Plus className="size-4" aria-hidden /> New run</button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>New payroll run</DialogTitle></DialogHeader>

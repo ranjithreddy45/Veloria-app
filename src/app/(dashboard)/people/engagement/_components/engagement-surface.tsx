@@ -14,7 +14,7 @@ import {
   Lock, Users, Sparkles,
 } from "lucide-react";
 
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +27,7 @@ import {
   respondToSurvey, createSurvey, closeSurvey,
   getSurveyResults, type ActiveSurveyForMe, type SurveyResults,
 } from "@/actions/engagement.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 const SCORE_LABELS: Record<number, string> = {
   1: "Very low", 2: "Low", 3: "Okay", 4: "Good", 5: "Great",
@@ -59,11 +60,11 @@ function PulseAnswerCard({ survey }: { survey: ActiveSurveyForMe }) {
   }
 
   return (
-    <Card className="gap-0 py-0">
+    <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-0 py-0`}>
       <CardContent className="space-y-4 px-5 py-5">
         <div className="space-y-1">
           <div className="flex items-start justify-between gap-2">
-            <h3 className="text-body font-semibold tracking-[-0.01em] text-foreground">{survey.title}</h3>
+            <h3 className={LOOK_CARD_TITLE}>{survey.title}</h3>
             {answered && (
               <Badge className="shrink-0 border-transparent bg-success/10 text-meta text-success">
                 <CheckCircle2 className="mr-1 size-3" /> Recorded
@@ -108,7 +109,7 @@ function PulseAnswerCard({ survey }: { survey: ActiveSurveyForMe }) {
           </Button>
         </div>
       </CardContent>
-    </Card>
+    </div>
   );
 }
 
@@ -358,10 +359,10 @@ export function EngagementSurface({
       )}
 
       {canManage && (
-        <Card className="gap-0 py-0">
+        <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-0 py-0`}>
           <CardContent className="space-y-3 px-5 py-5">
             <div className="flex flex-row items-center justify-between">
-              <h2 className="flex items-center gap-2 text-body font-semibold tracking-[-0.01em] text-foreground">
+              <h2 className={`${LOOK_CARD_TITLE} flex items-center gap-2`}>
                 <BarChart3 className="size-4 text-muted-foreground" /> Manage surveys
               </h2>
               <CreateSurveyDialog />
@@ -378,20 +379,20 @@ export function EngagementSurface({
               </div>
             )}
           </CardContent>
-        </Card>
+        </div>
       )}
 
       <div className="space-y-4">
-        <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+        <h2 className={`${LOOK_LABEL} flex items-center gap-2`}>
           <HeartPulse className="size-4" /> Your pulse
         </h2>
         {surveys.length === 0 ? (
-          <Card className="border-dashed">
+          <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 py-6 border-dashed`}>
             <CardContent className="flex flex-col items-center gap-1 py-10 text-center text-muted-foreground">
               <HeartPulse className="size-6" />
               <p className="text-sm">No active pulse surveys right now.</p>
             </CardContent>
-          </Card>
+          </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             {surveys.map((s) => (

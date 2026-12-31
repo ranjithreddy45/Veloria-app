@@ -89,13 +89,13 @@ export function MarkPaidButton({ rewardId }: { rewardId: string }) {
         onClick={() => setOpen(true)}
       >
         <BanknoteIcon className="mr-2 size-4" />
-        Mark Paid
+        Mark paid
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Mark Reward as Paid</DialogTitle>
+            <DialogTitle>Mark reward as paid</DialogTitle>
             <DialogDescription>
               Enter the payment reference number to mark this reward as paid.
             </DialogDescription>
@@ -129,7 +129,7 @@ export function MarkPaidButton({ rewardId }: { rewardId: string }) {
               {isPending && (
                 <Loader2Icon className="mr-2 size-4 animate-spin" />
               )}
-              Confirm Payment
+              Confirm payment
             </Button>
           </DialogFooter>
         </DialogContent>

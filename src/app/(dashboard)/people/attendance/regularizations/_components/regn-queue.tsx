@@ -11,6 +11,8 @@ import { formatDate } from "@/lib/utils";
 import { ATTENDANCE_STATUS_LABELS, ATTENDANCE_STATUS_HUE } from "@/lib/hr/constants";
 import { decideRegularization, cancelRegularization } from "@/actions/hr-attendance.actions";
 import { regnAsk, punchesText } from "@/app/(dashboard)/people/attendance/_components/regularize-dialog";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface Row {
   id: string; date: string; requestedStatus: string; reason: string;
@@ -34,10 +36,12 @@ const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n 
 export function RegnQueue({ rows, linkEmployee = true }: { rows: Row[]; linkEmployee?: boolean }) {
   if (rows.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed p-12 text-center">
-        <ClipboardCheck className="mx-auto size-8 text-muted-foreground/50" />
-        <p className="mt-3 text-sm font-medium">No regularization requests</p>
-        <p className="mt-1 text-body text-muted-foreground">Attendance corrections routed to you appear here.</p>
+      <div className={LOOK_CARD}>
+        <EmptyState
+          icon={<ClipboardCheck />}
+          title="No regularization requests"
+          description="Attendance corrections routed to you appear here."
+        />
       </div>
     );
   }
@@ -46,7 +50,7 @@ export function RegnQueue({ rows, linkEmployee = true }: { rows: Row[]; linkEmpl
 
 /** HR: recently approved requests, with Undo (restores the original punches). */
 export function ApprovedRegnList({ rows }: { rows: Row[] }) {
-  if (rows.length === 0) return <p className="text-body text-muted-foreground">Nothing approved in the last 45 days.</p>;
+  if (rows.length === 0) return <p className="text-[13.5px] text-muted-foreground">Nothing approved in the last 45 days.</p>;
   return <div className="space-y-3">{rows.map((r) => <Card key={r.id} row={r} linkEmployee mode="approved" />)}</div>;
 }
 
@@ -94,7 +98,7 @@ function Card({ row, linkEmployee, mode = "pending" }: { row: Row; linkEmployee:
   const currentStatus = mode === "pending" ? row.attendanceRecord?.status : null;
 
   return (
-    <div className="surface-glass rounded-[22px] p-4">
+    <div className={`${LOOK_CARD} p-4`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div><EmployeeName row={row} link={linkEmployee} /></div>

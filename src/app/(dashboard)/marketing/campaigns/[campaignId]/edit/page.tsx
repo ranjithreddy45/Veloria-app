@@ -38,7 +38,7 @@ export default async function EditMarketingCampaignPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit Marketing Campaign"
+        title="Edit marketing campaign"
         description="Update spend, UTM mapping, and campaign settings."
       />
       <div className="mx-auto max-w-3xl">

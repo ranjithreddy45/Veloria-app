@@ -13,7 +13,7 @@ import { QuickActions, type QuickActionSpec } from "@/components/ui/quick-action
 import { PageHelp } from "@/lib/page-help";
 import { visibleActions } from "@/lib/permission-claims";
 import { hasPermission } from "@/lib/permissions";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatINR } from "@/lib/utils";
@@ -96,10 +96,8 @@ export default async function InvoicesPage({
       <PageHeader
         eyebrow={
           <span>
-            FINANCE ·{" "}
             <span className="numeric">{matching}</span> invoice
-            {matching === 1 ? "" : "s"} ·{" "}
-            <span className="numeric">{formatINR(outstanding)}</span> outstanding
+            {matching === 1 ? "" : "s"}
           </span>
         }
         title="Invoices"
@@ -120,7 +118,7 @@ export default async function InvoicesPage({
       )}
 
       {invoices.length === 0 && !query ? (
-        <div className="animate-rise-in animate-stagger-1 rounded-[22px] border border-dashed bg-card/40">
+        <div className={`animate-rise-in animate-stagger-1 ${LOOK_CARD}`}>
           <EmptyState
             icon={<ReceiptIndianRupeeIcon className="size-6" />}
             title="No invoices yet"
@@ -131,12 +129,10 @@ export default async function InvoicesPage({
             }
             action={
               canCreateInvoices ? (
-                <Button asChild>
-                  <Link href="/invoices/new">
-                    <PlusIcon className="mr-2 size-4" />
-                    New invoice
-                  </Link>
-                </Button>
+                <Link href="/invoices/new" className={LOOK_BUTTON_MAIN}>
+                  <PlusIcon className="size-4" />
+                  New invoice
+                </Link>
               ) : undefined
             }
           />

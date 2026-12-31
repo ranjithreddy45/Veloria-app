@@ -17,15 +17,20 @@ import {
   AlertTriangle,
   Trash2,
   Eye,
-  EyeOff,
-  Filter,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import {
+  LIST_STEP,
+  ListBody,
+  ListCard,
+  ListFooter,
+  ListTab,
+  ListTabs,
+  listToolClass,
+} from "@/components/ui/list-card";
 import { cn } from "@/lib/utils";
 import {
   markAsRead,
@@ -46,58 +51,58 @@ const NOTIFICATION_ICONS: Record<
 > = {
   BOOKING_CREATED: {
     icon: CalendarCheck,
-    color: "text-blue-600",
-    bg: "bg-blue-50",
+    color: "text-blue-600 dark:text-blue-400",
+    bg: "bg-blue-50 dark:bg-blue-950/40",
   },
   BOOKING_UPDATED: {
     icon: CalendarCheck,
-    color: "text-indigo-600",
-    bg: "bg-indigo-50",
+    color: "text-indigo-600 dark:text-indigo-400",
+    bg: "bg-indigo-50 dark:bg-indigo-950/40",
   },
   BOOKING_CANCELLED: {
     icon: XCircle,
-    color: "text-red-600",
-    bg: "bg-red-50",
+    color: "text-red-600 dark:text-red-400",
+    bg: "bg-red-50 dark:bg-red-950/40",
   },
   PAYMENT_RECEIVED: {
     icon: CreditCard,
-    color: "text-emerald-600",
-    bg: "bg-emerald-50",
+    color: "text-emerald-600 dark:text-emerald-400",
+    bg: "bg-emerald-50 dark:bg-emerald-950/40",
   },
   PAYMENT_OVERDUE: {
     icon: AlertTriangle,
-    color: "text-amber-600",
-    bg: "bg-amber-50",
+    color: "text-amber-600 dark:text-amber-400",
+    bg: "bg-amber-50 dark:bg-amber-950/40",
   },
   INVOICE_SENT: {
     icon: FileText,
-    color: "text-blue-600",
-    bg: "bg-blue-50",
+    color: "text-blue-600 dark:text-blue-400",
+    bg: "bg-blue-50 dark:bg-blue-950/40",
   },
   TASK_ASSIGNED: {
     icon: CheckSquare,
-    color: "text-purple-600",
-    bg: "bg-purple-50",
+    color: "text-purple-600 dark:text-purple-400",
+    bg: "bg-purple-50 dark:bg-purple-950/40",
   },
   TASK_OVERDUE: {
     icon: AlertTriangle,
-    color: "text-red-600",
-    bg: "bg-red-50",
+    color: "text-red-600 dark:text-red-400",
+    bg: "bg-red-50 dark:bg-red-950/40",
   },
   LEAD_ASSIGNED: {
     icon: UserPlus,
-    color: "text-cyan-600",
-    bg: "bg-cyan-50",
+    color: "text-cyan-600 dark:text-cyan-400",
+    bg: "bg-cyan-50 dark:bg-cyan-950/40",
   },
   DEAL_WON: {
     icon: Trophy,
-    color: "text-emerald-600",
-    bg: "bg-emerald-50",
+    color: "text-emerald-600 dark:text-emerald-400",
+    bg: "bg-emerald-50 dark:bg-emerald-950/40",
   },
   DEAL_LOST: {
     icon: XCircle,
-    color: "text-red-600",
-    bg: "bg-red-50",
+    color: "text-red-600 dark:text-red-400",
+    bg: "bg-red-50 dark:bg-red-950/40",
   },
   SYSTEM: {
     icon: Info,
@@ -106,62 +111,62 @@ const NOTIFICATION_ICONS: Record<
   },
   TASK_ESCALATED: {
     icon: AlertTriangle,
-    color: "text-red-600",
-    bg: "bg-red-50",
+    color: "text-red-600 dark:text-red-400",
+    bg: "bg-red-50 dark:bg-red-950/40",
   },
   ESCALATION_ACKNOWLEDGED: {
     icon: CheckSquare,
-    color: "text-orange-600",
-    bg: "bg-orange-50",
+    color: "text-orange-600 dark:text-orange-400",
+    bg: "bg-orange-50 dark:bg-orange-950/40",
   },
   REFERRAL_CONVERTED: {
     icon: Trophy,
-    color: "text-emerald-600",
-    bg: "bg-emerald-50",
+    color: "text-emerald-600 dark:text-emerald-400",
+    bg: "bg-emerald-50 dark:bg-emerald-950/40",
   },
   REFERRAL_REWARD_APPROVED: {
     icon: CreditCard,
-    color: "text-green-600",
-    bg: "bg-green-50",
+    color: "text-green-600 dark:text-green-400",
+    bg: "bg-green-50 dark:bg-green-950/40",
   },
   PERFORMANCE_BADGE_EARNED: {
     icon: Trophy,
-    color: "text-amber-600",
-    bg: "bg-amber-50",
+    color: "text-amber-600 dark:text-amber-400",
+    bg: "bg-amber-50 dark:bg-amber-950/40",
   },
   SLA_WARNING: {
     icon: AlertTriangle,
-    color: "text-amber-600",
-    bg: "bg-amber-50",
+    color: "text-amber-600 dark:text-amber-400",
+    bg: "bg-amber-50 dark:bg-amber-950/40",
   },
   EXECUTION_TASK_BLOCKED: {
     icon: XCircle,
-    color: "text-red-600",
-    bg: "bg-red-50",
+    color: "text-red-600 dark:text-red-400",
+    bg: "bg-red-50 dark:bg-red-950/40",
   },
   INVITATION_SENT: {
     icon: Bell,
-    color: "text-indigo-600",
-    bg: "bg-indigo-50",
+    color: "text-indigo-600 dark:text-indigo-400",
+    bg: "bg-indigo-50 dark:bg-indigo-950/40",
   },
   RSVP_RECEIVED: {
     icon: CheckSquare,
-    color: "text-emerald-600",
-    bg: "bg-emerald-50",
+    color: "text-emerald-600 dark:text-emerald-400",
+    bg: "bg-emerald-50 dark:bg-emerald-950/40",
   },
   REMINDER_FAILED: {
     icon: AlertTriangle,
-    color: "text-red-600",
-    bg: "bg-red-50",
+    color: "text-red-600 dark:text-red-400",
+    bg: "bg-red-50 dark:bg-red-950/40",
   },
-  VENDOR_WORK_ORDER_SENT: { icon: FileText, color: "text-blue-600", bg: "bg-blue-50" },
-  VENDOR_CONFIRMATION_REMINDER: { icon: AlertTriangle, color: "text-amber-600", bg: "bg-amber-50" },
-  ADVANCE_PAYMENT_RELEASED: { icon: CreditCard, color: "text-emerald-600", bg: "bg-emerald-50" },
-  VENDOR_SLA_BREACH: { icon: AlertTriangle, color: "text-red-600", bg: "bg-red-50" },
-  SERVICES_NOT_LOCKED: { icon: AlertTriangle, color: "text-amber-600", bg: "bg-amber-50" },
-  PROPERTY_CHECKLIST_DUE: { icon: CheckSquare, color: "text-purple-600", bg: "bg-purple-50" },
-  REVIEW_POINTS_VERIFIED: { icon: Trophy, color: "text-emerald-600", bg: "bg-emerald-50" },
-  REVIEW_POINTS_PAYOUT_DUE: { icon: CreditCard, color: "text-green-600", bg: "bg-green-50" },
+  VENDOR_WORK_ORDER_SENT: { icon: FileText, color: "text-blue-600 dark:text-blue-400", bg: "bg-blue-50 dark:bg-blue-950/40" },
+  VENDOR_CONFIRMATION_REMINDER: { icon: AlertTriangle, color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-50 dark:bg-amber-950/40" },
+  ADVANCE_PAYMENT_RELEASED: { icon: CreditCard, color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-950/40" },
+  VENDOR_SLA_BREACH: { icon: AlertTriangle, color: "text-red-600 dark:text-red-400", bg: "bg-red-50 dark:bg-red-950/40" },
+  SERVICES_NOT_LOCKED: { icon: AlertTriangle, color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-50 dark:bg-amber-950/40" },
+  PROPERTY_CHECKLIST_DUE: { icon: CheckSquare, color: "text-purple-600 dark:text-purple-400", bg: "bg-purple-50 dark:bg-purple-950/40" },
+  REVIEW_POINTS_VERIFIED: { icon: Trophy, color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50 dark:bg-emerald-950/40" },
+  REVIEW_POINTS_PAYOUT_DUE: { icon: CreditCard, color: "text-green-600 dark:text-green-400", bg: "bg-green-50 dark:bg-green-950/40" },
 };
 
 // ============================================================
@@ -354,239 +359,208 @@ export function NotificationList({
     });
   };
 
+  const shownTotal = filter === "unread" ? globalUnread : globalTotal;
+  // A small text button inside a row: 40px tall on a phone, 32px on a laptop.
+  const rowAction =
+    "inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 md:h-8";
+
   return (
-    <div className="space-y-4">
-      {/* Filters and actions bar */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1 rounded-lg bg-muted p-1">
-          <button
-            onClick={() => handleFilterChange("all")}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-              filter === "all"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground/80"
-            )}
-          >
-            All ({globalTotal})
-          </button>
-          <button
-            onClick={() => handleFilterChange("unread")}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+    <ListCard>
+      {/* Tabs first, then the rows, then the pages: one card, as on Leads. */}
+      <ListTabs
+        label="Notifications to show"
+        end={
+          globalUnread > 0 ? (
+            <button
+              type="button"
+              className={listToolClass(false, "disabled:pointer-events-none disabled:opacity-50 md:h-[34px]")}
+              onClick={handleMarkAllAsRead}
+              disabled={isPending}
+            >
+              <CheckCheck className="size-4 text-primary" aria-hidden />
+              Mark all as read
+            </button>
+          ) : null
+        }
+      >
+        <ListTab active={filter === "all"} count={globalTotal} onClick={() => handleFilterChange("all")}>
+          All
+        </ListTab>
+        <ListTab active={filter === "unread"} count={globalUnread} onClick={() => handleFilterChange("unread")}>
+          Unread
+        </ListTab>
+      </ListTabs>
+
+      <ListBody className="md:border-t-0" aria-busy={isLoading}>
+        {filteredNotifications.length === 0 ? (
+          <EmptyState
+            icon={<Bell />}
+            title={filter === "unread" ? "No unread notifications" : "No notifications yet"}
+            description={
               filter === "unread"
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground/80"
-            )}
-          >
-            Unread ({globalUnread})
-          </button>
-        </div>
-
-        {globalUnread > 0 && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 text-xs"
-            onClick={handleMarkAllAsRead}
-            disabled={isPending}
-          >
-            <CheckCheck className="mr-1.5 size-3.5" />
-            Mark all as read
-          </Button>
-        )}
-      </div>
-
-      {/* Notification cards */}
-      {filteredNotifications.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
-            <Bell className="mb-3 size-10" />
-            <p className="text-sm font-medium">
-              {filter === "unread"
-                ? "No unread notifications"
-                : "No notifications yet"}
-            </p>
-            <p className="mt-1 text-xs">
-              {filter === "unread"
                 ? "You're all caught up!"
-                : "Notifications will appear here when there's activity"}
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="flex flex-col gap-2">
-          {filteredNotifications.map((notification) => {
-            const iconConfig =
-              NOTIFICATION_ICONS[notification.type] ||
-              NOTIFICATION_ICONS.SYSTEM;
-            const Icon = iconConfig.icon;
+                : "Notifications will appear here when there's activity"
+            }
+          />
+        ) : (
+          <ul className="divide-y divide-border">
+            {filteredNotifications.map((notification) => {
+              const iconConfig =
+                NOTIFICATION_ICONS[notification.type] ||
+                NOTIFICATION_ICONS.SYSTEM;
+              const Icon = iconConfig.icon;
 
-            return (
-              <div
-                key={notification.id}
-                className={cn(
-                  "group relative flex items-start gap-4 rounded-xl p-4 transition-colors border",
-                  notification.isRead
-                    ? "bg-transparent border-transparent hover:bg-muted/40"
-                    : "bg-primary/5 border-primary/10 hover:bg-primary/10"
-                )}
-              >
-                {/* Icon */}
-                <div
+              return (
+                <li
+                  key={notification.id}
                   className={cn(
-                    "flex size-10 shrink-0 items-center justify-center rounded-full mt-0.5",
-                    iconConfig.bg
+                    "group relative flex items-start gap-3 py-4 transition-colors max-md:-mx-1 max-md:rounded-xl max-md:px-1 md:gap-4 md:px-5",
+                    notification.isRead ? "hover:bg-muted/40" : "bg-primary/5 hover:bg-primary/10"
                   )}
                 >
-                  <Icon className={cn("size-4", iconConfig.color)} />
-                </div>
-
-                {/* Content */}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p
-                        className={cn(
-                          "text-sm font-medium",
-                          notification.isRead
-                            ? "text-foreground/80"
-                            : "text-foreground"
-                        )}
-                      >
-                        {safeText(notification.title, 200)}
-                      </p>
-                      <p className="mt-1 text-sm text-muted-foreground/90 leading-relaxed">
-                        {safeText(notification.message, 500)}
-                      </p>
-                    </div>
-                    {!notification.isRead && (
-                      <div className="mt-1.5 size-2 shrink-0 rounded-full bg-primary shadow-sm" />
+                  {/* Icon */}
+                  <div
+                    className={cn(
+                      "mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full",
+                      iconConfig.bg
                     )}
+                  >
+                    <Icon className={cn("size-4", iconConfig.color)} aria-hidden />
                   </div>
 
-                      <div className="mt-2 flex items-center gap-3">
-                        <span className="text-xs text-muted-foreground">
-                          {formatDistanceToNow(
-                            new Date(notification.createdAt),
-                            { addSuffix: true }
+                  {/* Content */}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p
+                          className={cn(
+                            "break-words text-[13.5px] font-semibold",
+                            notification.isRead ? "text-foreground/80" : "text-foreground"
                           )}
-                        </span>
-                        <span className="text-xs text-zinc-300">&middot;</span>
-                        <span className="text-xs text-muted-foreground">
-                          {format(
-                            new Date(notification.createdAt),
-                            "MMM d, yyyy 'at' h:mm a"
-                          )}
-                        </span>
+                        >
+                          {safeText(notification.title, 200)}
+                        </p>
+                        <p className="mt-1 break-words text-[13px] leading-relaxed text-muted-foreground">
+                          {safeText(notification.message, 500)}
+                        </p>
                       </div>
+                      {!notification.isRead && (
+                        <div className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" aria-label="Unread" role="img" />
+                      )}
+                    </div>
 
-                  {/* Action buttons */}
-                  <div className="mt-3 flex items-center gap-1.5 opacity-80 transition-opacity group-hover:opacity-100">
-                    {notification.actionUrl && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="h-7 px-3 text-[11px] font-medium"
-                        asChild
-                      >
-                        <Link href={notification.actionUrl}>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-muted-foreground">
+                      <span>
+                        {formatDistanceToNow(new Date(notification.createdAt), { addSuffix: true })}
+                      </span>
+                      <span aria-hidden>&middot;</span>
+                      <span>
+                        {format(new Date(notification.createdAt), "MMM d, yyyy 'at' h:mm a")}
+                      </span>
+                    </div>
+
+                    {/* Action buttons */}
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {notification.actionUrl && (
+                        <Link
+                          href={notification.actionUrl}
+                          className={`${rowAction} border border-border bg-card text-foreground hover:border-primary hover:text-primary`}
+                        >
                           View details
                         </Link>
-                      </Button>
-                    )}
-                    {!notification.isRead && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-3 text-[11px] font-medium text-muted-foreground hover:text-foreground"
-                        onClick={() => handleToggleRead(notification.id)}
+                      )}
+                      {!notification.isRead && (
+                        <button
+                          type="button"
+                          className={`${rowAction} text-muted-foreground hover:bg-muted hover:text-foreground`}
+                          onClick={() => handleToggleRead(notification.id)}
+                          disabled={isPending}
+                        >
+                          <Eye className="size-3.5" aria-hidden />
+                          Mark as read
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={`${rowAction} text-destructive/80 hover:bg-destructive/10 hover:text-destructive`}
+                        onClick={() => handleDelete(notification.id)}
                         disabled={isPending}
                       >
-                        <Eye className="mr-1.5 size-3" />
-                        Mark as read
-                      </Button>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 px-3 text-[11px] font-medium text-red-500/70 hover:text-red-500 hover:bg-red-500/10"
-                      onClick={() => handleDelete(notification.id)}
-                      disabled={isPending}
-                    >
-                      <Trash2 className="mr-1.5 size-3" />
-                      Delete
-                    </Button>
+                        <Trash2 className="size-3.5" aria-hidden />
+                        Delete
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </ListBody>
+
+      {/* Pages */}
+      {filteredNotifications.length > 0 && totalPages > 1 && (
+        <ListFooter>
+          <span className="mr-auto whitespace-nowrap tabular-nums max-sm:w-full">
+            {Math.min((page - 1) * perPage + 1, shownTotal)}–{Math.min(page * perPage, shownTotal)} of {shownTotal} notifications
+          </span>
+          <button
+            type="button"
+            className={LIST_STEP}
+            disabled={page === 1 || isLoading}
+            onClick={() => loadPage(page - 1)}
+            aria-label="Previous page"
+            title="Previous page"
+          >
+            <ChevronLeft className="size-4" aria-hidden />
+          </button>
+
+          {Array.from({ length: Math.min(5, totalPages) }).map((_, i) => {
+            // Logic to show a sliding window of pages around current page
+            let pageNum = i + 1;
+            if (totalPages > 5) {
+              if (page > 3 && page < totalPages - 1) {
+                pageNum = page - 2 + i;
+              } else if (page >= totalPages - 1) {
+                pageNum = totalPages - 4 + i;
+              }
+            }
+
+            const isActive = pageNum === page;
+            return (
+              <button
+                key={pageNum}
+                type="button"
+                onClick={() => loadPage(pageNum)}
+                disabled={isLoading}
+                aria-label={`Page ${pageNum}`}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "inline-grid size-10 shrink-0 place-items-center rounded-lg text-[13px] font-semibold tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 md:size-[34px]",
+                  isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                )}
+              >
+                {pageNum}
+              </button>
             );
           })}
 
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex flex-col sm:flex-row items-center justify-between pt-4 pb-20 gap-4 pr-12">
-              <div className="text-[13px] text-muted-foreground">
-                Showing {Math.min((page - 1) * perPage + 1, filter === "unread" ? globalUnread : globalTotal)}-{Math.min(page * perPage, filter === "unread" ? globalUnread : globalTotal)} of {filter === "unread" ? globalUnread : globalTotal} notifications
-              </div>
-              <div className="flex items-center gap-1">
-                <Button
-                  variant="outline"
-                  size="icon"
-                  disabled={page === 1 || isLoading}
-                  onClick={() => loadPage(page - 1)}
-                  className="size-8 rounded text-muted-foreground"
-                >
-                  <ChevronLeft className="size-4" />
-                </Button>
-                
-                {Array.from({ length: Math.min(5, totalPages) }).map((_, i) => {
-                  // Logic to show a sliding window of pages around current page
-                  let pageNum = i + 1;
-                  if (totalPages > 5) {
-                    if (page > 3 && page < totalPages - 1) {
-                      pageNum = page - 2 + i;
-                    } else if (page >= totalPages - 1) {
-                      pageNum = totalPages - 4 + i;
-                    }
-                  }
-                  
-                  const isActive = pageNum === page;
-                  return (
-                    <Button
-                      key={pageNum}
-                      variant={isActive ? "default" : "ghost"}
-                      size="icon"
-                      onClick={() => loadPage(pageNum)}
-                      disabled={isLoading}
-                      className={cn(
-                        "size-8 rounded font-medium text-[13px]",
-                        !isActive && "text-muted-foreground hover:text-foreground hover:bg-accent"
-                      )}
-                    >
-                      {pageNum}
-                    </Button>
-                  );
-                })}
-
-                {totalPages > 5 && page < totalPages - 2 && (
-                  <span className="text-muted-foreground mx-1 text-sm tracking-widest">...</span>
-                )}
-
-                <Button
-                  variant="outline"
-                  size="icon"
-                  disabled={page === totalPages || isLoading}
-                  onClick={() => loadPage(page + 1)}
-                  className="size-8 rounded text-muted-foreground"
-                >
-                  <ChevronRight className="size-4" />
-                </Button>
-              </div>
-            </div>
+          {totalPages > 5 && page < totalPages - 2 && (
+            <span className="mx-0.5 text-muted-foreground" aria-hidden>…</span>
           )}
-        </div>
+
+          <button
+            type="button"
+            className={LIST_STEP}
+            disabled={page === totalPages || isLoading}
+            onClick={() => loadPage(page + 1)}
+            aria-label="Next page"
+            title="Next page"
+          >
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
+        </ListFooter>
       )}
-    </div>
+    </ListCard>
   );
 }

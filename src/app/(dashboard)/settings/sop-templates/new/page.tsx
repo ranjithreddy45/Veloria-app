@@ -12,7 +12,7 @@ export default function NewSOPTemplatePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New SOP Template"
+        title="New SOP template"
         description="Create a standard operating procedure template."
       />
       <div className="mx-auto max-w-3xl">

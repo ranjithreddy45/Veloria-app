@@ -84,7 +84,7 @@ export function AIScoreCard({
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="flex items-center gap-2 text-base">
           <SparklesIcon className="size-4" />
-          AI Insight
+          AI insight
         </CardTitle>
         <Button
           size="sm"
@@ -93,7 +93,7 @@ export function AIScoreCard({
           disabled={loading}
         >
           <RefreshCwIcon className={cn("mr-2 size-3.5", loading && "animate-spin")} />
-          {loading ? "Scoring..." : aiScore !== null ? "Rescore" : "Score Now"}
+          {loading ? "Scoring..." : aiScore !== null ? "Rescore" : "Score now"}
         </Button>
       </CardHeader>
       <CardContent>
@@ -118,7 +118,7 @@ export function AIScoreCard({
 
             <p className="mt-2 text-body text-muted-foreground">
               Advisory assessment only — the rule-based{" "}
-              <span className="font-medium">Lead Score</span> below is what drives
+              <span className="font-medium">Lead score</span> below is what drives
               prioritisation and sorting.
             </p>
 
@@ -135,8 +135,8 @@ export function AIScoreCard({
               <>
                 <Separator className="my-4" />
                 <div>
-                  <p className="mb-2 text-meta font-medium uppercase tracking-wide text-muted-foreground">
-                    AI Analysis
+                  <p className="mb-2 text-[12px] font-semibold text-muted-foreground">
+                    AI analysis
                   </p>
                   <p
                     id={analysisId}

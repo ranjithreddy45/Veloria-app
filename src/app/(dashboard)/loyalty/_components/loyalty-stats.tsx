@@ -35,28 +35,28 @@ export function LoyaltyStats({ stats }: LoyaltyStatsProps) {
   return (
     <div className="grid grid-cols-1 gap-4 animate-stagger-1 sm:grid-cols-2 lg:grid-cols-4">
       <StatTile
-        label="Total Members"
+        label="Total members"
         value={stats.totalAccounts}
         accent="blue"
         icon={<UsersIcon />}
         sub={`${stats.platinumCount} Platinum · ${stats.goldCount} Gold`}
       />
       <StatTile
-        label="Points Outstanding"
+        label="Points outstanding"
         value={stats.totalPointsOutstanding.toLocaleString("en-IN")}
         accent="amber"
         icon={<CoinsIcon />}
         sub="Active balance across all accounts"
       />
       <StatTile
-        label="Total Earned"
+        label="Total earned"
         value={stats.totalPointsEarned.toLocaleString("en-IN")}
         accent="emerald"
         icon={<TrendingUpIcon />}
         sub="Lifetime points earned"
       />
       <StatTile
-        label="Total Redeemed"
+        label="Total redeemed"
         value={stats.totalPointsRedeemed.toLocaleString("en-IN")}
         accent="gold"
         icon={<AwardIcon />}

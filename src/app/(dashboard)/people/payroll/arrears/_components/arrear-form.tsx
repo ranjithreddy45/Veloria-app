@@ -9,6 +9,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import type { ArrearEmployeeOption } from "@/actions/hr-arrear.actions";
+import { LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 export const MONTHS = [
   { v: 1, label: "January" }, { v: 2, label: "February" }, { v: 3, label: "March" },
@@ -83,7 +84,7 @@ export function ArrearFormFields({
   employees: ArrearEmployeeOption[];
   lockEmployee?: boolean;
 }) {
-  const fys = React.useMemo(fyOptions, []);
+  const fys = React.useMemo(() => fyOptions(), []);
 
   return (
     <div className="space-y-3 py-2">
@@ -200,7 +201,7 @@ export function ArrearFormFields({
       </div>
 
       <div className="rounded-lg border p-3">
-        <div className="mb-2 text-meta uppercase tracking-wide text-muted-foreground">
+        <div className={`${LOOK_LABEL} mb-2`}>
           Statutory treatment
         </div>
         <div className="space-y-2.5">

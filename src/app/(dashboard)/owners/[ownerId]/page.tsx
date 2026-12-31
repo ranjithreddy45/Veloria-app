@@ -17,9 +17,10 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { getHallOwner } from "@/actions/hall-owner.actions";
 import { getAcqOwnerByPhone } from "@/actions/acq-visit.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { HallOwnerStatusPill } from "@/components/shared/status-pill";
 import { DotAvatar } from "@/components/shared/dot-avatar";
 import { formatINR } from "@/lib/utils";
@@ -55,7 +56,7 @@ function Field({
 }) {
   return (
     <div>
-      <p className="text-muted-foreground text-xs font-medium uppercase tracking-[0.04em]">
+      <p className="text-muted-foreground text-xs font-semibold">
         {label}
       </p>
       <div className="mt-1 text-sm font-medium text-foreground">{children}</div>
@@ -101,19 +102,17 @@ export default async function HallOwnerDetailPage({
         eyebrow={
           <div className="flex items-center gap-3">
             <DotAvatar seed={o.id} name={o.ownerName} size="sm" />
-            <span>{o.companyName ?? "Hall Owner"}</span>
+            <span>{o.companyName ?? "Hall owner"}</span>
             <span className="h-3 w-px bg-border" />
             <HallOwnerStatusPill status={o.contractStatus} size="xs" />
           </div>
         }
         description="Read-only owner profile."
       >
-        <Button variant="outline" asChild>
-          <Link href={`/owners/${o.id}/edit`}>
-            <PencilIcon className="mr-2 size-4" />
-            Edit
-          </Link>
-        </Button>
+        <Link href={`/owners/${o.id}/edit`} className={LOOK_BUTTON}>
+          <PencilIcon className="size-4" aria-hidden />
+          Edit
+        </Link>
       </PageHeader>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -175,7 +174,7 @@ export default async function HallOwnerDetailPage({
                 {o.propertyCity ?? DASH}
               </span>
             </Field>
-            <Field label="Property Type">
+            <Field label="Property type">
               {o.propertyType
                 ? PROPERTY_TYPE_LABELS[o.propertyType] ?? o.propertyType
                 : DASH}
@@ -186,7 +185,7 @@ export default async function HallOwnerDetailPage({
                 {o.numberOfHalls ?? DASH}
               </span>
             </Field>
-            <Field label="Total Capacity">
+            <Field label="Total capacity">
               <span className="inline-flex items-center gap-1.5">
                 <Users className="size-3.5" />
                 {o.totalCapacity != null ? o.totalCapacity.toLocaleString("en-IN") : DASH}
@@ -198,21 +197,21 @@ export default async function HallOwnerDetailPage({
         {/* Commercial model + terms */}
         <Card>
           <CardHeader>
-            <CardTitle>Commercial Model</CardTitle>
+            <CardTitle>Commercial model</CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-4">
-            <Field label="Engagement Model">{modelLabel ?? DASH}</Field>
+            <Field label="Engagement model">{modelLabel ?? DASH}</Field>
             <Field label="Ownership">
               {o.ownershipStatus
                 ? OWNERSHIP_LABELS[o.ownershipStatus] ?? o.ownershipStatus
                 : DASH}
             </Field>
-            <Field label="Revenue Share">
+            <Field label="Revenue share">
               {o.revenueSharePercent != null
                 ? `${Number(o.revenueSharePercent)}%`
                 : DASH}
             </Field>
-            <Field label="Min. Monthly Guarantee">
+            <Field label="Min. monthly guarantee">
               {o.minimumMonthlyGuarantee != null ? (
                 <span className="font-semibold text-emerald-700">
                   {formatINR(Number(o.minimumMonthlyGuarantee))}
@@ -233,7 +232,7 @@ export default async function HallOwnerDetailPage({
             <Field label="Stage">
               <HallOwnerStatusPill status={o.contractStatus} size="xs" />
             </Field>
-            <Field label="BD Owner">
+            <Field label="BD owner">
               {o.bdOwner ? (
                 <span className="inline-flex items-center gap-1.5">
                   <DotAvatar
@@ -264,7 +263,7 @@ export default async function HallOwnerDetailPage({
           <div className="flex items-center gap-4">
             {o.numberOfHalls != null && (
               <div className="text-right">
-                <p className="text-muted-foreground text-xs font-medium uppercase tracking-[0.04em]">
+                <p className="text-muted-foreground text-xs font-semibold">
                   On record
                 </p>
                 <p className="mt-0.5 inline-flex items-center justify-end gap-1.5 text-sm font-semibold text-foreground">
@@ -274,7 +273,7 @@ export default async function HallOwnerDetailPage({
               </div>
             )}
             <div className="text-right">
-              <p className="text-muted-foreground text-xs font-medium uppercase tracking-[0.04em]">
+              <p className="text-muted-foreground text-xs font-semibold">
                 Linked BD
               </p>
               <p className="mt-0.5 text-lg font-semibold text-violet-700">

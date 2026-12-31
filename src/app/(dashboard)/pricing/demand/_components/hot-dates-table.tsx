@@ -46,7 +46,7 @@ function heatClass(pct: number): string {
 export function HotDatesTable({ rows }: { rows: HotDateRow[] }) {
   if (rows.length === 0) {
     return (
-      <p className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
+      <p className="p-8 text-center text-sm text-muted-foreground">
         No premium dates in the next 120 days. Add Muhurtham / festival dates on the
         Date Demand page.
       </p>
@@ -54,7 +54,7 @@ export function HotDatesTable({ rows }: { rows: HotDateRow[] }) {
   }
 
   return (
-    <div className="rounded-md border">
+    <div className="overflow-x-auto">
       <Table>
         <TableHeader>
           <TableRow>

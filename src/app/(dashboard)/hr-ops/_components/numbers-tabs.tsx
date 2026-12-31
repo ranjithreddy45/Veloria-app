@@ -4,6 +4,7 @@ import { ATTENTION_ROLES, RECRUIT_READ, canSeeHrDashboard } from "@/lib/hr-ops/d
 import { reportsFor } from "@/lib/hr-ops/reports";
 import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { scorecardSubjects } from "@/lib/hr-ops/server/scorecard-data";
+import { LOOK_TAB, LOOK_TAB_OFF, LOOK_TAB_ON } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // The "Team numbers" tabs: Overview · Needs your attention · Hiring numbers ·
@@ -21,6 +22,11 @@ const TABS: { key: NumbersTab; label: string; href: string }[] = [
   { key: "reports", label: "Reports", href: "/hr-ops/reports" },
   { key: "score", label: "Monthly score", href: "/hr-ops/scorecard" },
 ];
+
+// The page's own tab row, as on the Dashboard: plain words, a plum underline,
+// one line under the row. It scrolls sideways on its own on a phone.
+const PAGE_TABS =
+  "flex min-w-0 items-center gap-[17px] overflow-x-auto overscroll-x-contain border-b border-border [scrollbar-width:none] md:gap-6 [&::-webkit-scrollbar]:hidden";
 
 /** Which tabs this viewer can open. */
 export async function openNumbersTabs(): Promise<Set<NumbersTab>> {
@@ -50,23 +56,15 @@ export async function NumbersTabs({ current }: { current: NumbersTab }) {
   const tabs = TABS.filter((t) => open.has(t.key));
   if (tabs.length < 2) return null;
   return (
-    <nav aria-label="Team numbers" className="-mx-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <ul className="flex w-max items-center gap-1 rounded-xl border border-border/70 bg-muted/40 p-0.5">
-        {tabs.map((t) => {
-          const on = t.key === current;
-          return (
-            <li key={t.key}>
-              <Link
-                href={t.href}
-                aria-current={on ? "page" : undefined}
-                className={`inline-flex whitespace-nowrap rounded-[10px] px-3 py-1.5 text-detail font-medium transition-colors ${on ? "bg-primary/[0.12] text-primary dark:bg-primary/20" : "text-muted-foreground hover:bg-background/70 hover:text-foreground"}`}
-              >
-                {t.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+    <nav aria-label="Team numbers" className={PAGE_TABS}>
+      {tabs.map((t) => {
+        const on = t.key === current;
+        return (
+          <Link key={t.key} href={t.href} aria-current={on ? "page" : undefined} className={`${LOOK_TAB} ${on ? LOOK_TAB_ON : LOOK_TAB_OFF}`}>
+            {t.label}
+          </Link>
+        );
+      })}
     </nav>
   );
 }

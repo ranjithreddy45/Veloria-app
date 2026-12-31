@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ChevronDown } from "lucide-react";
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -7,6 +7,7 @@ import { getAttentionPanel, getDashboardSettings } from "@/actions/hr-ops-dashbo
 import { ATTENTION_RULES, RANKING_RULE, type AttentionKind } from "@/lib/hr-ops/dashboards";
 import { crmAccessFrom } from "@/lib/hr-ops/scorecard-links";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 import { AttentionEmpty, AttentionItems } from "../_components/attention-list";
 import { NumbersTabs } from "../_components/numbers-tabs";
 import { ThresholdsForm } from "../_components/thresholds-form";
@@ -54,15 +55,20 @@ export default async function AttentionPage({ searchParams }: { searchParams: Pr
       <NumbersTabs current="attention" />
       {readOnly && <p className="text-detail text-muted-foreground">You can read these but not act on them.</p>}
       {n ? <AttentionItems items={panel.items} readOnly={readOnly} crm={crm} /> : <AttentionEmpty message="Nothing needs your attention right now." />}
-      <details className="rounded-xl border bg-card p-4">
-        <summary className="cursor-pointer text-copy font-medium">Rules</summary>
-        <p className="mt-2 text-detail text-muted-foreground">What puts something on this list, and how serious it is.</p>
+      <details className={`group ${LOOK_CARD}`}>
+        <summary className={`flex min-h-[54px] cursor-pointer list-none items-center gap-2 rounded-[16px] px-5 py-3 hover:text-primary ${LOOK_CARD_TITLE} [&::-webkit-details-marker]:hidden`}>
+          <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform group-open:rotate-0" aria-hidden />
+          Rules
+        </summary>
+        <div className="border-t border-border px-5 py-4">
+        <p className="text-detail text-muted-foreground">What puts something on this list, and how serious it is.</p>
         <ul className="mt-3 space-y-2 text-detail">
           {(Object.keys(ATTENTION_RULES) as AttentionKind[]).map((k) => (
             <li key={k}><span className="font-medium">{ATTENTION_RULES[k].label}.</span> {ATTENTION_RULES[k].rule} <span className="text-muted-foreground">How serious: {ATTENTION_RULES[k].impact}</span></li>
           ))}
         </ul>
-        {settings.success && <div className="mt-4 border-t pt-4"><ThresholdsForm dashboards={settings.data.dashboards} attention={settings.data.attention} canEdit={settings.data.canEdit} /></div>}
+        {settings.success && <div className="mt-4 border-t border-border pt-4"><ThresholdsForm dashboards={settings.data.dashboards} attention={settings.data.attention} canEdit={settings.data.canEdit} /></div>}
+        </div>
       </details>
     </div>
   );

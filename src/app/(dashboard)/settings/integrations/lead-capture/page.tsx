@@ -6,7 +6,6 @@ import { PageHeader } from "@/components/layout/page-header";
 import { LeadCaptureConfig } from "./_components/lead-capture-config";
 import { AutoWelcomeConfig } from "./_components/auto-welcome-config";
 import { PushApiMetrics } from "./_components/push-api-metrics";
-import { Webhook } from "lucide-react";
 
 export const metadata = {
   title: "Lead Capture Integration",
@@ -57,10 +56,7 @@ export default async function LeadCapturePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Settings · Integrations"
-        icon={Webhook}
-        accent="cyan"
-        title="Lead Capture"
+        title="Lead capture"
         description="Connect the platforms that send you leads. Store each platform's credentials, mint API keys, and hand out the webhook URLs that drop enquiries straight into your pipeline."
       />
 

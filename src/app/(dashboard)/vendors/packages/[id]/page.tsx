@@ -17,11 +17,11 @@ import {
   VENDOR_PACKAGE_PRICE_UNIT_LABELS,
 } from "@/lib/constants";
 import { formatINR, cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
 import { PackageStatusControl } from "./_components/package-status-control";
 import { DeletePackageButton } from "./_components/delete-package-button";
 
@@ -105,7 +105,7 @@ export default async function PackageDetailPage({
               href="/vendors"
               className="hover:text-foreground transition-colors"
             >
-              Vendors &amp; Packages
+              Vendors &amp; packages
             </Link>
             <ChevronRightIcon className="size-3 opacity-50" />
             <span>Package</span>
@@ -115,12 +115,10 @@ export default async function PackageDetailPage({
         description={`Offered by ${pkg.vendor.name}`}
       >
         {access.canUpdate && (
-          <Button asChild size="sm" className="h-9 gap-1.5 text-body">
-            <Link href={`/vendors/packages/${id}/edit`}>
-              <EditIcon className="size-3.5" />
-              Edit package
-            </Link>
-          </Button>
+          <Link href={`/vendors/packages/${id}/edit`} className={LOOK_BUTTON_MAIN}>
+            <EditIcon className="size-4" />
+            Edit package
+          </Link>
         )}
         {access.canDelete && (
           <DeletePackageButton packageId={id} packageName={pkg.name} />
@@ -142,7 +140,7 @@ export default async function PackageDetailPage({
             ) : (
               <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-muted">
                 <ImageIcon className="size-10 text-muted-foreground/50" />
-                <span className="text-meta font-medium uppercase tracking-[0.14em] text-muted-foreground/60">
+                <span className="text-meta font-medium text-muted-foreground/60">
                   No photos on this package yet
                 </span>
               </div>
@@ -235,7 +233,7 @@ export default async function PackageDetailPage({
             <div className="flex items-center gap-2">
               <ListIcon className="size-4 text-muted-foreground" />
               <h2 className="text-lede font-semibold text-foreground">
-                What's included
+                What&apos;s included
               </h2>
             </div>
 
@@ -265,7 +263,7 @@ export default async function PackageDetailPage({
                 }) => (
                   <div
                     key={section.id}
-                    className="space-y-3 surface-glass rounded-[22px] p-4"
+                    className={`space-y-3 ${LOOK_CARD} p-4`}
                   >
                     <h3 className="text-copy font-semibold text-foreground">
                       {section.title}
@@ -290,7 +288,7 @@ export default async function PackageDetailPage({
                           {item.type === "SINGLE_CHOICE" &&
                             item.options.length > 0 && (
                               <div className="ml-6 space-y-1">
-                                <p className="text-meta font-medium text-muted-foreground uppercase tracking-wide">
+                                <p className="text-meta font-medium text-muted-foreground">
                                   Choose one:
                                 </p>
                                 <div className="flex flex-wrap gap-1.5">
@@ -310,7 +308,7 @@ export default async function PackageDetailPage({
                           {item.type === "MULTI_CHOICE" &&
                             item.options.length > 0 && (
                               <div className="ml-6 space-y-1">
-                                <p className="text-meta font-medium text-muted-foreground uppercase tracking-wide">
+                                <p className="text-meta font-medium text-muted-foreground">
                                   Choose {item.chooseCount ?? 1}:
                                 </p>
                                 <div className="flex flex-wrap gap-1.5">
@@ -345,8 +343,8 @@ export default async function PackageDetailPage({
         {/* ── Sidebar ── */}
         <div className="space-y-4">
           {/* Price card */}
-          <div className="space-y-1 surface-glass rounded-[22px] p-5">
-            <p className="text-meta font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+          <div className={`space-y-1 ${LOOK_CARD} p-5`}>
+            <p className="text-meta font-semibold text-muted-foreground">
               Package price
             </p>
             <p className="numeric text-h1 font-semibold leading-tight tracking-[-0.02em] text-foreground">
@@ -356,7 +354,7 @@ export default async function PackageDetailPage({
           </div>
 
           {/* Stats */}
-          <div className="surface-glass rounded-[22px] p-4">
+          <div className={`${LOOK_CARD} p-4`}>
             <dl className="space-y-3 text-body">
               <div className="flex items-center justify-between">
                 <dt className="text-muted-foreground">Sections</dt>

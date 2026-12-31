@@ -34,8 +34,8 @@ const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR",
 const money = (n: number) => inr.format(n).replace(/\.00$/, "");
 const catLabel = (c: string | null | undefined) => (c ? VENDOR_MODULE_CATEGORY_LABELS[c] ?? c : null);
 
-const HEAD_ROW =
-  "bg-muted/30 hover:bg-muted/30 [&>th]:h-9 [&>th]:text-meta [&>th]:font-medium [&>th]:uppercase [&>th]:tracking-[0.05em] [&>th]:text-muted-foreground";
+// The shared <TableHead> already draws the look's heading band (12px sentence case).
+const HEAD_ROW = "hover:bg-transparent";
 
 export async function QuoteVendorPayments({ quotationId }: { quotationId: string }) {
   const session = await auth();
@@ -129,7 +129,7 @@ export async function QuoteVendorPayments({ quotationId }: { quotationId: string
             {canRecord && <RefreshQuoteVendorBillsButton quotationId={q.id} />}
             <Button asChild size="sm" variant="outline" className="h-8 gap-1.5">
               <Link href={`/payouts/vendor-payments?q=${encodeURIComponent(q.quoteNumber)}`}>
-                Vendor Payments
+                Vendor payments
                 <ArrowUpRightIcon className="size-3.5" />
               </Link>
             </Button>

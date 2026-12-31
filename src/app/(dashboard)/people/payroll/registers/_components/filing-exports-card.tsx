@@ -4,12 +4,13 @@ import * as React from "react";
 import { AlertTriangle, CheckCircle2, FileDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buildPfEcr, buildEsiReturn, buildTds24q } from "@/actions/hr-statutory-exports.actions";
 import type { ExportFile } from "@/lib/hr/statutory-exports";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // "Exports for filing" — PF ECR (.txt), ESI monthly contribution (.csv) and the
@@ -101,7 +102,7 @@ export function FilingExportsCard({ periods }: { periods: Period[] }) {
   );
 
   return (
-    <Card>
+    <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 py-6`}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <FileDown className="size-4" /> Exports for filing
@@ -232,6 +233,6 @@ export function FilingExportsCard({ periods }: { periods: Period[] }) {
           )
         )}
       </CardContent>
-    </Card>
+    </div>
   );
 }

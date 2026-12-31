@@ -54,13 +54,13 @@ interface ExecutionPlanViewProps {
 
 const STATUS_TRANSITIONS: Record<string, { next: string; label: string; icon: React.ReactNode }[]> = {
   PLANNING: [
-    { next: "READY", label: "Mark Ready", icon: <CheckCircle2Icon className="mr-1 size-4" /> },
+    { next: "READY", label: "Mark ready", icon: <CheckCircle2Icon className="mr-1 size-4" /> },
   ],
   READY: [
-    { next: "LIVE", label: "Go Live", icon: <RocketIcon className="mr-1 size-4" /> },
+    { next: "LIVE", label: "Go live", icon: <RocketIcon className="mr-1 size-4" /> },
   ],
   LIVE: [
-    { next: "COMPLETED", label: "Mark Completed", icon: <CheckCircle2Icon className="mr-1 size-4" /> },
+    { next: "COMPLETED", label: "Mark completed", icon: <CheckCircle2Icon className="mr-1 size-4" /> },
   ],
   COMPLETED: [],
 };
@@ -153,7 +153,7 @@ export function ExecutionPlanView({ plan, bookingId }: ExecutionPlanViewProps) {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
               <CardTitle className="flex items-center gap-2">
-                Execution Plan
+                Execution plan
                 <Badge
                   variant="outline"
                   className={OPERATION_STATUS_COLORS[plan.status] ?? ""}
@@ -211,12 +211,12 @@ export function ExecutionPlanView({ plan, bookingId }: ExecutionPlanViewProps) {
                   <DialogTrigger asChild>
                     <Button variant="destructive" size="sm">
                       <Trash2Icon className="mr-1 size-4" />
-                      Delete Plan
+                      Delete plan
                     </Button>
                   </DialogTrigger>
                   <DialogContent>
                     <DialogHeader>
-                      <DialogTitle>Delete Execution Plan</DialogTitle>
+                      <DialogTitle>Delete execution plan</DialogTitle>
                     </DialogHeader>
                     <p className="text-sm text-muted-foreground py-2">
                       Are you sure you want to delete this execution plan? This
@@ -239,7 +239,7 @@ export function ExecutionPlanView({ plan, bookingId }: ExecutionPlanViewProps) {
                         {isPending && (
                           <Loader2Icon className="mr-1 size-4 animate-spin" />
                         )}
-                        Delete Plan
+                        Delete plan
                       </Button>
                     </DialogFooter>
                   </DialogContent>
@@ -251,7 +251,7 @@ export function ExecutionPlanView({ plan, bookingId }: ExecutionPlanViewProps) {
         <CardContent>
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">Overall Progress</span>
+              <span className="text-muted-foreground">Overall progress</span>
               <span className="font-medium">
                 {completedTasks}/{totalTasks} tasks ({overallProgress}%)
               </span>
@@ -276,12 +276,12 @@ export function ExecutionPlanView({ plan, bookingId }: ExecutionPlanViewProps) {
             <DialogTrigger asChild>
               <Button size="sm">
                 <PlusIcon className="mr-1 size-4" />
-                Add Phase
+                Add phase
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Add Phase</DialogTitle>
+                <DialogTitle>Add phase</DialogTitle>
               </DialogHeader>
               <div className="space-y-4 py-2">
                 <div className="space-y-2">
@@ -332,7 +332,7 @@ export function ExecutionPlanView({ plan, bookingId }: ExecutionPlanViewProps) {
                   {isPending && (
                     <Loader2Icon className="mr-1 size-4 animate-spin" />
                   )}
-                  Add Phase
+                  Add phase
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -344,7 +344,7 @@ export function ExecutionPlanView({ plan, bookingId }: ExecutionPlanViewProps) {
             <CardContent className="py-10 text-center">
               <AlertTriangleIcon className="mx-auto size-10 text-muted-foreground/40 mb-2" />
               <p className="text-sm text-muted-foreground">
-                No phases yet. Click &quot;Add Phase&quot; to get started.
+                No phases yet. Click &quot;Add phase&quot; to get started.
               </p>
             </CardContent>
           </Card>

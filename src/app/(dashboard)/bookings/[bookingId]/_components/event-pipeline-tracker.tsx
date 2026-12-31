@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { CheckCircle2, Circle, Loader2, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // CR-002 — Event Lifecycle Stage Pipeline Tracker
@@ -37,7 +38,7 @@ export function EventPipelineTracker({ stages }: { stages: PipelineStage[] }) {
     health >= 80 ? "text-success" : health >= 40 ? "text-warning" : "text-muted-foreground";
 
   return (
-    <div className="surface-glass rounded-[22px] p-5">
+    <div className={`${LOOK_CARD} p-5`}>
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-sm font-semibold tracking-tight">Event lifecycle</h2>
@@ -47,7 +48,7 @@ export function EventPipelineTracker({ stages }: { stages: PipelineStage[] }) {
         </div>
         <div className="text-right">
           <div className={cn("text-2xl font-bold tabular-nums leading-none", healthColor)}>{health}%</div>
-          <div className="text-meta uppercase tracking-wide text-muted-foreground">event health</div>
+          <div className="text-meta text-muted-foreground">Event health</div>
         </div>
       </div>
 

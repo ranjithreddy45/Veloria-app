@@ -13,6 +13,8 @@ import { CalendarIcon, ChevronsUpDownIcon, CheckIcon, Loader2Icon } from "lucide
 import { leadSchema, leadEditSchema, normalizeLeadSlot, type LeadInput } from "@/schemas/lead.schema";
 import { createLead, updateLead } from "@/actions/lead.actions";
 import { LeadImagesField } from "./lead-images-field";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 import { getDaySlotAvailability } from "@/actions/quotation-booking.actions";
 import { EVENT_TYPES, LEAD_SOURCE_LABELS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -186,11 +188,11 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-6">
+      <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className={`space-y-5 ${LOOK_CARDS_INSIDE}`}>
         {/* Lead Details */}
         <Card>
           <CardHeader>
-            <CardTitle>Lead Details</CardTitle>
+            <CardTitle>Lead details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -322,7 +324,7 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
         {/* Event Information */}
         <Card>
           <CardHeader>
-            <CardTitle>Event Information</CardTitle>
+            <CardTitle>Event information</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -359,7 +361,7 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
               name="eventDate"
               render={({ field }) => (
                 <FormItem className="flex flex-col">
-                  <FormLabel>Event Date</FormLabel>
+                  <FormLabel>Event date</FormLabel>
                   <Popover>
                     <PopoverTrigger asChild>
                       <FormControl>
@@ -411,7 +413,7 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
               name="guestCount"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Guest Count</FormLabel>
+                  <FormLabel>Guest count</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -435,7 +437,7 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
               name="estimatedValue"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Estimated Value</FormLabel>
+                  <FormLabel>Estimated value</FormLabel>
                   <div className="relative">
                     <span className="text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 text-sm">
                       &#8377;
@@ -465,7 +467,7 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
               name="preferredVenueId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Preferred Venue</FormLabel>
+                  <FormLabel>Preferred venue</FormLabel>
                   <Select onValueChange={field.onChange} value={field.value ?? ""}>
                     <FormControl>
                       <SelectTrigger className="w-full">
@@ -540,7 +542,7 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
               name="vegNonVeg"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Preferred Food</FormLabel>
+                  <FormLabel>Preferred food</FormLabel>
                   <Select onValueChange={field.onChange} value={field.value ?? ""}>
                     <FormControl>
                       <SelectTrigger className="w-full">
@@ -596,7 +598,7 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
               name="perPlateBudget"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Per-plate Budget</FormLabel>
+                  <FormLabel>Per-plate budget</FormLabel>
                   <div className="relative">
                     <span className="text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 text-sm">
                       &#8377;
@@ -650,18 +652,14 @@ export function LeadForm({ contacts, venues = [], users = [], lead }: LeadFormPr
         </Card>
 
         {/* Actions */}
-        <div className="flex items-center gap-3">
-          <Button type="submit" disabled={isPending}>
-            {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
-            {isEditing ? "Update Lead" : "Create Lead"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
-          >
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="submit" disabled={isPending} className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}>
+            {isPending && <Loader2Icon className="size-4 animate-spin" />}
+            {isEditing ? "Update lead" : "Create lead"}
+          </button>
+          <button type="button" onClick={() => router.back()} className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}>
             Cancel
-          </Button>
+          </button>
         </div>
       </form>
     </Form>

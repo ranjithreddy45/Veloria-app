@@ -14,6 +14,8 @@ import {
 } from "@/actions/hr-report-attendance.actions";
 import { DateRangeControls, StatusBadge, MethodNote } from "../../_components/shared";
 import { fmtDay, fmtDayIso, fmtTimeIst, fmtHm, fmtMinuteClock } from "../../_lib/format";
+import { LOOK_CARD, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { listToolClass } from "@/components/ui/list-card";
 
 /** "HH:MM" clock input → minutes-since-midnight, or null if malformed. */
 function clockToMin(v: string): number | null {
@@ -95,10 +97,10 @@ export function LateEarlyView({
             Recalculate
           </Button>
         </div>
-        <Button variant="outline" size="sm" onClick={handleExport} disabled={rows.length === 0}>
-          <Download className="size-4" />
+        <button type="button" className={listToolClass()} onClick={handleExport} disabled={rows.length === 0}>
+          <Download className="size-4 text-emerald-600" aria-hidden />
           Export CSV
-        </Button>
+        </button>
       </div>
 
       <MethodNote>
@@ -111,21 +113,21 @@ export function LateEarlyView({
       </MethodNote>
 
       {t && (
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <StatTile label="Late arrivals" value={t.late} accent="amber" icon={<Timer />} sub={`After ${data ? fmtMinuteClock(data.expectedInMin) : ""} IST`} />
           <StatTile label="Early departures" value={t.earlyOut} accent="rose" icon={<LogOut />} sub={`Before ${data ? fmtMinuteClock(data.expectedOutMin) : ""} IST`} />
           <StatTile label="Short days" value={t.shortDay} accent="red" icon={<Hourglass />} sub={`Worked under ${data ? fmtHm(data.shortDayMin) : ""}`} />
         </div>
       )}
 
-      <div className="overflow-clip surface-glass rounded-[22px]">
+      <div className={`${LOOK_CARD} overflow-clip`}>
         {rows.length === 0 ? (
           <EmptyState icon={<Timer />} title="Nobody late or short here" description="Every worked day in this range met the expected window. Adjust the window or range to review more." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-body">
               <thead>
-                <tr className="border-b text-left text-meta uppercase tracking-wide text-muted-foreground">
+                <tr className={LOOK_THEAD_ROW}>
                   <th className="px-5 py-2.5 font-medium">Date</th>
                   <th className="px-3 py-2.5 font-medium">Employee</th>
                   <th className="px-3 py-2.5 font-medium">Status</th>

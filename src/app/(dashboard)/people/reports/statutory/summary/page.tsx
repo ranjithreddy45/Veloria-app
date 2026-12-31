@@ -22,7 +22,6 @@ export default async function StatutorySummaryPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="People · Reports"
         title="Statutory summary"
         description="One row per statute with the run total — a reconciliation view, not a filed return."
         accent="emerald"

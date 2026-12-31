@@ -45,7 +45,7 @@ function useRun() {
 }
 
 const Select = ({ value, onChange, options, label }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; label: string }) => (
-  <select className="h-9 rounded-md border bg-background px-2 text-detail" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+  <select className="h-9 rounded-[10px] border border-border bg-card px-2.5 text-[13px] text-foreground" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
     {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
   </select>
 );

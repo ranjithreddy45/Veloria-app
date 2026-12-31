@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AlarmClock, CalendarClock, Inbox, Sparkles, Timer, Trophy, UserX, Wallet } from "lucide-react";
 import { getSalesTeamDashboard, type TeamDashboardRow } from "@/actions/sales-team.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { ListBody, ListCard, SectionCard } from "@/components/ui/list-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -45,10 +45,10 @@ export default async function TeamDashboardPage({ searchParams }: { searchParams
   if (!res.success) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Team Dashboard" eyebrow="Sales CRM · Teams" />
-        <Card>
-          <CardContent className="py-10 text-center text-body text-muted-foreground">{res.error}</CardContent>
-        </Card>
+        <PageHeader title="Team dashboard" />
+        <SectionCard>
+          <p className="py-6 text-center text-body text-muted-foreground">{res.error}</p>
+        </SectionCard>
       </div>
     );
   }
@@ -59,18 +59,19 @@ export default async function TeamDashboardPage({ searchParams }: { searchParams
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Team Dashboard"
-        eyebrow="Sales CRM · Teams"
+        title="Team dashboard"
         description={
           canSwitch
             ? "Each sales team's leads, response and wins. Pick a team to see its reps."
             : "Your team's leads, response and wins."
         }
-      />
-
-      <div className="flex flex-wrap items-center gap-2">
+      >
         {canSwitch && <TeamSwitcher value={single ? single.key : null} />}
-        <div className="flex items-center gap-0.5 rounded-xl border border-border/70 bg-muted/40 p-0.5">
+        <div
+          role="group"
+          aria-label="Period"
+          className="flex h-10 items-center gap-0.5 rounded-[10px] border border-border bg-card p-[3px] shadow-[0_1px_2px_rgba(52,32,40,0.04)] pointer-coarse:h-11 pointer-coarse:p-px"
+        >
           {[7, 30, 90].map((d) => {
             const params = new URLSearchParams();
             const team = first(sp.team);
@@ -80,43 +81,45 @@ export default async function TeamDashboardPage({ searchParams }: { searchParams
               <Link
                 key={d}
                 href={`/sales/teams?${params.toString()}`}
-                className={cn(
-                  "rounded-lg px-3 py-1.5 text-detail font-medium transition-colors",
-                  period === d ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-                )}
+                aria-current={period === d ? "true" : undefined}
+                className={`inline-flex h-full items-center rounded-[7px] px-3 text-[12.7px] transition-colors ${
+                  period === d
+                    ? "bg-primary/10 font-bold text-primary"
+                    : "font-medium text-muted-foreground hover:text-primary"
+                }`}
               >
                 {d} days
               </Link>
             );
           })}
         </div>
-      </div>
+      </PageHeader>
 
       {rows.length === 0 ? (
-        <Card>
+        <SectionCard>
           <EmptyState
             icon={<Inbox className="size-6" />}
             title="You're not in a sales team yet"
             description="Ask your sales head to put you in the Wedding, Corporate or Social team. Until then your leads list shows the leads assigned to you."
           />
-        </Card>
+        </SectionCard>
       ) : single ? (
         <TeamDetail row={single} canSwitch={canSwitch} days={period} />
       ) : (
         <>
-          <Card>
-            <CardContent className="py-1">
+          <ListCard>
+            <ListBody className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Team</TableHead>
                     <TableHead className="text-right">Open</TableHead>
-                    <TableHead className="text-right">New ({period}d)</TableHead>
+                    <TableHead className="text-right">New ({period} days)</TableHead>
                     <TableHead className="text-right">No owner</TableHead>
                     <TableHead className="text-right">Follow-ups due</TableHead>
                     <TableHead className="text-right">First reply overdue</TableHead>
                     <TableHead className="text-right">Median first reply</TableHead>
-                    <TableHead className="text-right">Won ({period}d)</TableHead>
+                    <TableHead className="text-right">Won ({period} days)</TableHead>
                     <TableHead className="text-right">Won value</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -148,8 +151,8 @@ export default async function TeamDashboardPage({ searchParams }: { searchParams
                   ))}
                 </TableBody>
               </Table>
-            </CardContent>
-          </Card>
+            </ListBody>
+          </ListCard>
           <div className="grid gap-4 lg:grid-cols-3">
             {rows
               .filter((r) => r.key !== UNSORTED)
@@ -199,12 +202,7 @@ function TeamDetail({ row, canSwitch, days }: { row: TeamDashboardRow; canSwitch
 
 function RepsCard({ row, days }: { row: TeamDashboardRow; days: number }) {
   return (
-    <Card>
-      <CardContent className="space-y-3 py-1">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-body font-semibold">{row.label} team · by rep</p>
-          <TeamChip team={row.key} />
-        </div>
+    <SectionCard title={`${row.label} team, by rep`} action={<TeamChip team={row.key} />}>
         {row.reps.length === 0 ? (
           <p className="py-4 text-center text-detail text-muted-foreground">No open leads and no wins in the last {days} days.</p>
         ) : (
@@ -220,7 +218,6 @@ function RepsCard({ row, days }: { row: TeamDashboardRow; days: number }) {
             ))}
           </ul>
         )}
-      </CardContent>
-    </Card>
+    </SectionCard>
   );
 }

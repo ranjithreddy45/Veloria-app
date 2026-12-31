@@ -16,7 +16,8 @@ import { Users, Wallet, Gauge, UserPlus, CalendarPlus, Send, Loader2, Receipt } 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
@@ -28,7 +29,7 @@ import { UsersIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { formatINR } from "@/lib/utils";
 import { createEmployee, createPayrollRun, postPayrollRun } from "@/actions/finance-payroll.actions";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 interface Employee {
   id: string;
@@ -98,18 +99,18 @@ export function PayrollWorkspace({
   return (
     <div className="space-y-6">
       <PageHeader
+        className={HEAD_BUTTONS}
         icon={UsersIcon}
         accent="gold"
-        eyebrow="Finance · Payroll"
         title="Payroll"
         description="Maintain the salaried roster, run monthly payroll, and post a balanced salary journal to the ledger."
       />
 
       <Tabs defaultValue="employees" className="space-y-5">
-        <TabsList className={TAB_LIST_SCROLL}>
-          <TabsTrigger value="employees">Employees</TabsTrigger>
-          <TabsTrigger value="runs">Payroll runs</TabsTrigger>
-        </TabsList>
+        <ListTabsList aria-label="Sections" className="md:px-0">
+          <ListTabsTrigger value="employees">Employees</ListTabsTrigger>
+          <ListTabsTrigger value="runs">Payroll runs</ListTabsTrigger>
+        </ListTabsList>
 
         {/* ---------------- Employees ---------------- */}
         <TabsContent value="employees" className="space-y-5">
@@ -131,7 +132,7 @@ export function PayrollWorkspace({
             )}
           </div>
 
-          <div className="overflow-hidden surface-glass rounded-[22px]">
+          <div className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
             {employees.length === 0 ? (
               <EmptyState
                 icon={<Users className="size-5" />}
@@ -183,7 +184,7 @@ export function PayrollWorkspace({
             )}
           </div>
 
-          <div className="overflow-hidden surface-glass rounded-[22px]">
+          <div className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
             {runs.length === 0 ? (
               <EmptyState
                 icon={<Receipt className="size-5" />}
@@ -321,7 +322,7 @@ function AddEmployeeDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="emp-desig">Designation</Label>
-              <Input id="emp-desig" value={designation} onChange={(e) => setDesignation(e.target.value)} placeholder="Event Manager" />
+              <Input id="emp-desig" value={designation} onChange={(e) => setDesignation(e.target.value)} placeholder="Event manager" />
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="emp-dept">Department</Label>

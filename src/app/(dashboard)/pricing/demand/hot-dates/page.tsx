@@ -6,9 +6,11 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { getHotDates } from "@/actions/peak-dates.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { HotDatesTable } from "../_components/hot-dates-table";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
+import { ListBody, ListCard } from "@/components/ui/list-card";
 
 export const metadata: Metadata = { title: "Hot Dates" };
 
@@ -39,25 +41,26 @@ export default async function HotDatesPage() {
   const scarceCount = rows.filter((r) => r.bookingsOnDate > 0).length;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
         title="Hot dates"
         description="Upcoming premium dates over the next 120 days, hottest-first. Hold firm on scarce dates; push the open ones."
       >
-        <Button variant="outline" asChild>
-          <Link href="/pricing/demand">
-            <ArrowLeftIcon className="mr-2 size-4" />
-            Date Demand
-          </Link>
-        </Button>
+        <Link
+          href="/pricing/demand"
+          className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}
+        >
+          <ArrowLeftIcon className="size-4" aria-hidden />
+          Date demand
+        </Link>
       </PageHeader>
 
       {!enabled && (
         <Card className="border-amber-300 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30">
           <CardContent className="py-4 text-sm text-amber-800 dark:text-amber-300">
-            Date-demand pricing is currently <strong>disabled</strong>. Premiums below
-            are illustrative — enable it on the Date Demand page for Sales to see them on
-            quotes.
+            Date-demand pricing is currently <strong>disabled</strong>. Premiums
+            below are illustrative — enable it on the Date Demand page for Sales
+            to see them on quotes.
           </CardContent>
         </Card>
       )}
@@ -68,11 +71,11 @@ export default async function HotDatesPage() {
         <StatTile label="Already filling up" value={scarceCount} />
       </div>
 
-      <Card>
-        <CardContent className="pt-6">
+      <ListCard>
+        <ListBody className="md:border-t-0">
           <HotDatesTable rows={rows} />
-        </CardContent>
-      </Card>
+        </ListBody>
+      </ListCard>
     </div>
   );
 }

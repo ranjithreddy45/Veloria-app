@@ -52,8 +52,7 @@ export default async function ReferralPartnersPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Referrals"
-        title="Partner Portal"
+        title="Partner portal"
         description="Planner & vendor referral partners, their public /refer links, and the auto-accrued payout ledger."
       />
 

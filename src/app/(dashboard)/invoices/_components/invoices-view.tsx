@@ -11,20 +11,44 @@ import { formatEventDay } from "@/lib/finance/event-day";
 import * as React from "react";
 import { format } from "date-fns";
 import { FacetFilterRail, type FacetDef } from "@/components/shared/facet-filter-rail";
+import { ListTab, ListTabs } from "@/components/ui/list-card";
 import { InvoicesTable, type InvoiceRow, type InvoiceRowActions } from "./invoices-table";
 
 const STATUS_LABEL: Record<string, string> = {
   DRAFT: "Draft",
   SENT: "Sent",
-  PARTIALLY_PAID: "Partially Paid",
+  PARTIALLY_PAID: "Partially paid",
   PAID: "Paid",
   OVERDUE: "Overdue",
   CANCELLED: "Cancelled",
   REFUNDED: "Refunded",
 };
 
+// The tab row of the list card: the statuses Finance works through most. The
+// rarer ones (cancelled, refunded) stay under "Filter by".
+const TABS = [
+  { key: "ALL", label: "All" },
+  { key: "OVERDUE", label: "Overdue" },
+  { key: "PARTIALLY_PAID", label: "Partially paid" },
+  { key: "SENT", label: "Sent" },
+  { key: "PAID", label: "Paid" },
+  { key: "DRAFT", label: "Draft" },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+
 export function InvoicesView({ data, actions }: { data: InvoiceRow[]; actions?: InvoiceRowActions }) {
   const [filtered, setFiltered] = React.useState<InvoiceRow[]>(data);
+  const [tab, setTab] = React.useState<TabKey>("ALL");
+
+  const counts = React.useMemo(() => {
+    const byStatus = new Map<string, number>();
+    for (const inv of data) byStatus.set(inv.status, (byStatus.get(inv.status) ?? 0) + 1);
+    return byStatus;
+  }, [data]);
+  const inTab = React.useMemo(
+    () => (tab === "ALL" ? data : data.filter((inv) => inv.status === tab)),
+    [data, tab]
+  );
 
   const facets = React.useMemo<FacetDef<InvoiceRow>[]>(
     () => [
@@ -53,15 +77,24 @@ export function InvoicesView({ data, actions }: { data: InvoiceRow[]; actions?: 
   );
 
   return (
-    <div className="flex flex-col gap-4">
-      <FacetFilterRail
-        items={data}
-        facets={facets}
-        onChange={setFiltered}
-      />
-      <div className="min-w-0 flex-1">
-        <InvoicesTable data={filtered} actions={actions} />
-      </div>
-    </div>
+    <InvoicesTable
+      data={filtered}
+      actions={actions}
+      tabs={
+        <ListTabs label="Invoices by status">
+          {TABS.map((t) => (
+            <ListTab
+              key={t.key}
+              active={tab === t.key}
+              count={t.key === "ALL" ? data.length : (counts.get(t.key) ?? 0)}
+              onClick={() => setTab(t.key)}
+            >
+              {t.label}
+            </ListTab>
+          ))}
+        </ListTabs>
+      }
+      toolbarStart={<FacetFilterRail items={inTab} facets={facets} onChange={setFiltered} />}
+    />
   );
 }

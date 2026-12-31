@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { InsurancePolicyForm } from "../_components/insurance-policy-form";
 import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "New Insurance Policy" };
+export const metadata: Metadata = { title: "New insurance policy" };
 
 // ============================================================
 // Create Insurance Policy Page
@@ -35,7 +35,7 @@ export default async function NewInsurancePolicyPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Insurance Policy"
+        title="New insurance policy"
         description="Create a new insurance policy for an event, booking, or venue."
       />
       <div className="mx-auto max-w-3xl">

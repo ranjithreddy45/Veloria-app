@@ -4,12 +4,13 @@ import { BanknoteIcon, UsersIcon } from "lucide-react";
 
 import { getStaffProfiles, getStaffSchedule } from "@/actions/staff.actions";
 import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { StaffSchedule } from "./_components/staff-schedule";
 import { StaffProfileCard } from "./_components/staff-profile-card";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 export const metadata: Metadata = { title: "Staff Scheduling" };
 
@@ -36,24 +37,21 @@ export default async function StaffPage() {
     <div className="space-y-6">
       <PageHeader
         aura
-        eyebrow="Operations · Roster"
-        title="Staff Scheduling"
+        title="Staff scheduling"
         help={<PageHelp id="staff" />}
         description="Manage staff profiles, shifts, and schedules."
       >
-        <Button variant="outline" asChild>
-          <Link href="/staff/payroll">
-            <BanknoteIcon className="mr-2 size-4" />
-            Payroll
-          </Link>
-        </Button>
+        <Link href="/staff/payroll" className={LOOK_BUTTON}>
+          <BanknoteIcon className="size-4 text-emerald-600 dark:text-emerald-400" />
+          Payroll
+        </Link>
       </PageHeader>
 
       <Tabs defaultValue="schedule" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="schedule">Schedule</TabsTrigger>
-          <TabsTrigger value="profiles">Staff Profiles</TabsTrigger>
-        </TabsList>
+        <ListTabsList className="md:px-0">
+          <ListTabsTrigger value="schedule">Schedule</ListTabsTrigger>
+          <ListTabsTrigger value="profiles">Staff profiles</ListTabsTrigger>
+        </ListTabsList>
 
         <TabsContent value="schedule">
           <StaffSchedule
@@ -64,7 +62,7 @@ export default async function StaffPage() {
 
         <TabsContent value="profiles">
           {profiles.length === 0 ? (
-            <div className="rounded-[22px] border border-dashed bg-card/40">
+            <div className="rounded-[17px] border border-dashed border-border bg-card/40">
               <EmptyState
                 icon={<UsersIcon className="size-5" />}
                 title="No staff profiles yet"

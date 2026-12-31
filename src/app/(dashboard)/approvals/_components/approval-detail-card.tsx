@@ -38,10 +38,10 @@ export function ApprovalDetailCard({ request }: ApprovalDetailCardProps) {
 
   return (
     <div className="space-y-6">
-      {/* Entity Snapshot */}
+      {/* Entity snapshot */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Entity Snapshot</CardTitle>
+          <CardTitle className="text-base">Entity snapshot</CardTitle>
         </CardHeader>
         <CardContent>
           {metadata ? (
@@ -79,7 +79,7 @@ export function ApprovalDetailCard({ request }: ApprovalDetailCardProps) {
       {/* Chain Progress */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Approval Chain Progress</CardTitle>
+          <CardTitle className="text-base">Approval chain progress</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="flex items-center gap-2 flex-wrap">
@@ -139,10 +139,10 @@ export function ApprovalDetailCard({ request }: ApprovalDetailCardProps) {
         </CardContent>
       </Card>
 
-      {/* Decisions Timeline */}
+      {/* Decisions timeline */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Decisions Timeline</CardTitle>
+          <CardTitle className="text-base">Decisions timeline</CardTitle>
         </CardHeader>
         <CardContent>
           {request.decisions.length === 0 ? (

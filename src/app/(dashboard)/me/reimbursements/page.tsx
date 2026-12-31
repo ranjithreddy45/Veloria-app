@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Receipt } from "lucide-react";
 import { auth } from "@/../auth";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
@@ -9,7 +8,7 @@ import { REIMBURSEMENT_CATEGORIES } from "@/lib/hr/reimbursement";
 import { NewReimbursementButton } from "./_components/new-reimbursement-button";
 import { MyReimbursementsList } from "./_components/my-reimbursements-list";
 
-export const metadata: Metadata = { title: "My Reimbursements" };
+export const metadata: Metadata = { title: "My reimbursements" };
 
 // ============================================================
 // Employee self-service — "My Reimbursements".
@@ -30,11 +29,8 @@ export default async function MyReimbursementsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={Receipt}
-        accent="emerald"
-        eyebrow="My space"
         title="My reimbursements"
-        description="Claim back approved out-of-pocket expenses — travel, medical, telephone and more. Attach the bill, and track each claim from submitted to paid."
+        description="Claim back what you spent for work: travel, medical, telephone and more. Attach the bill and follow each claim until it is paid."
       >
         <NewReimbursementButton categories={REIMBURSEMENT_CATEGORIES} />
       </PageHeader>

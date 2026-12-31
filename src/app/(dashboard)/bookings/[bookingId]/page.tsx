@@ -21,7 +21,6 @@ import {
   LayoutDashboardIcon,
   ClipboardListIcon,
   CalendarClockIcon,
-  CalendarCheckIcon,
 } from "lucide-react";
 
 import { getBooking } from "@/actions/booking.actions";
@@ -30,22 +29,14 @@ import { invoicePresentation } from "@/lib/finance/invoice-presentation";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_BUTTON, LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL } from "@/lib/ui/workspace-look";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import {
   BOOKING_STATUS_COLORS,
@@ -107,11 +98,9 @@ function Section({
   return (
     <section className="space-y-3">
       <div className="space-y-0.5">
-        <h2 className="text-copy font-semibold tracking-[-0.01em] text-foreground">
-          {title}
-        </h2>
+        <h2 className={LOOK_CARD_TITLE}>{title}</h2>
         {description && (
-          <p className="text-body text-muted-foreground">{description}</p>
+          <p className="text-[13px] leading-snug text-muted-foreground">{description}</p>
         )}
       </div>
       {children}
@@ -133,9 +122,7 @@ function Fact({
 }) {
   return (
     <div className="bg-card p-4">
-      <p className="text-meta font-medium uppercase tracking-[0.08em] text-muted-foreground">
-        {label}
-      </p>
+      <p className={LOOK_LABEL}>{label}</p>
       <p
         className={cn(
           "mt-1 truncate text-copy font-semibold tracking-[-0.01em] text-foreground",
@@ -279,22 +266,8 @@ export default async function BookingDetailPage({
     <div className="space-y-6">
       {/* Header — event identity, status and the primary actions */}
       <PageHeader
-        icon={CalendarCheckIcon}
-        accent="blue"
         title={booking.eventName}
-        eyebrow={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Booking</span>
-            <span className="h-3 w-px bg-border" />
-            <span className="numeric text-foreground/80">
-              {booking.bookingNumber}
-            </span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80">
-              {titleCase(booking.eventType)}
-            </span>
-          </div>
-        }
+        eyebrow={`Booking ${booking.bookingNumber} · ${titleCase(booking.eventType)}`}
         description={`${format(new Date(booking.date), "EEEE, d MMMM yyyy")} · ${
           TIME_SLOT_LABELS[booking.timeSlot] || booking.timeSlot
         } · ${booking.venue.name}`}
@@ -302,12 +275,10 @@ export default async function BookingDetailPage({
         <StatusBadge status={booking.status} colorMap={BOOKING_STATUS_COLORS} />
         {/* updateBooking refuses cancelled and completed bookings, and needs bookings:update. */}
         {canEditBooking && (
-          <Button variant="outline" asChild>
-            <Link href={`/bookings/${booking.id}/edit`}>
-              <PencilIcon className="mr-2 size-4" />
-              Edit
-            </Link>
-          </Button>
+          <Link href={`/bookings/${booking.id}/edit`} className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}>
+            <PencilIcon className="size-4" />
+            Edit
+          </Link>
         )}
         <BookingActions
           bookingId={booking.id}
@@ -318,36 +289,38 @@ export default async function BookingDetailPage({
       </PageHeader>
 
       {/* Summary fact strip — the five things ops always need at a glance */}
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border/60 shadow-card sm:grid-cols-3 lg:grid-cols-5">
-        <Fact
-          label="Date"
-          numeric
-          value={format(new Date(booking.date), "d MMM yyyy")}
-          sub={format(new Date(booking.date), "EEEE")}
-        />
-        <Fact
-          label="Time slot"
-          value={TIME_SLOT_LABELS[booking.timeSlot] || booking.timeSlot}
-        />
-        <Fact
-          label="Venue"
-          value={booking.venue.name}
-          sub={booking.hallBooked ?? undefined}
-        />
-        <Fact label="Guests" numeric value={booking.guestCount} sub="expected" />
-        <Fact
-          label="Total value"
-          numeric
-          value={formatINR(booking.totalAmount)}
-          sub="contracted"
-        />
+      <div className={`${LOOK_CARD} overflow-hidden`}>
+        <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-3 lg:grid-cols-5">
+          <Fact
+            label="Date"
+            numeric
+            value={format(new Date(booking.date), "d MMM yyyy")}
+            sub={format(new Date(booking.date), "EEEE")}
+          />
+          <Fact
+            label="Time slot"
+            value={TIME_SLOT_LABELS[booking.timeSlot] || booking.timeSlot}
+          />
+          <Fact
+            label="Venue"
+            value={booking.venue.name}
+            sub={booking.hallBooked ?? undefined}
+          />
+          <Fact label="Guests" numeric value={booking.guestCount} sub="expected" />
+          <Fact
+            label="Total value"
+            numeric
+            value={formatINR(booking.totalAmount)}
+            sub="contracted"
+          />
+      </div>
       </div>
 
       {/* Hold Warning */}
       {booking.status === "HOLD" && booking.holdExpiresAt && (
         <div
           className={cn(
-            "flex items-center gap-3 rounded-2xl border p-4 shadow-card",
+            "flex items-center gap-3 rounded-[17px] border p-4",
             holdExpired
               ? "border-destructive/20 bg-destructive/10"
               : "border-warning/20 bg-warning/10"
@@ -423,15 +396,15 @@ export default async function BookingDetailPage({
               <CardContent>
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
                   <div>
-                    <p className="text-meta font-medium uppercase tracking-[0.08em] text-muted-foreground">Total invoiced</p>
+                    <p className="text-meta font-medium text-muted-foreground">Total invoiced</p>
                     <p className="numeric mt-1 text-lg font-semibold">{formatINR(totalInvoiced)}</p>
                   </div>
                   <div>
-                    <p className="text-meta font-medium uppercase tracking-[0.08em] text-muted-foreground">Collected</p>
+                    <p className="text-meta font-medium text-muted-foreground">Collected</p>
                     <p className="numeric mt-1 text-lg font-semibold text-success">{formatINR(collected)}</p>
                   </div>
                   <div>
-                    <p className="text-meta font-medium uppercase tracking-[0.08em] text-muted-foreground">Pending</p>
+                    <p className="text-meta font-medium text-muted-foreground">Pending</p>
                     <p className={cn("numeric mt-1 text-lg font-semibold", pending > 0 ? "text-warning" : "text-muted-foreground")}>{formatINR(pending)}</p>
                   </div>
                 </div>
@@ -577,30 +550,22 @@ export default async function BookingDetailPage({
         description="Jump into the day-of tooling and downstream documents for this event."
       >
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" asChild>
-          <Link href={`/bookings/${booking.id}/execution`}>
-            <PlayCircleIcon className="mr-1.5 size-4" />
-            Execution Plan
-          </Link>
-        </Button>
-        <Button variant="outline" size="sm" asChild>
-          <Link href={`/bookings/${booking.id}/control`}>
-            <LayoutDashboardIcon className="mr-1.5 size-4" />
-            Live Control
-          </Link>
-        </Button>
-        <Button variant="outline" size="sm" asChild>
-          <Link href={`/bookings/${booking.id}/operations`}>
-            <ClipboardListIcon className="mr-1.5 size-4" />
-            Operations
-          </Link>
-        </Button>
-        <Button variant="outline" size="sm" asChild>
-          <Link href={`/bookings/${booking.id}/day-of`}>
-            <CalendarClockIcon className="mr-1.5 size-4" />
-            Day Of Timeline
-          </Link>
-        </Button>
+        <Link href={`/bookings/${booking.id}/execution`} className={LOOK_BUTTON}>
+          <PlayCircleIcon className="size-4 text-amber-600 dark:text-amber-400" />
+          Execution plan
+        </Link>
+        <Link href={`/bookings/${booking.id}/control`} className={LOOK_BUTTON}>
+          <LayoutDashboardIcon className="size-4 text-rose-600 dark:text-rose-400" />
+          Live control
+        </Link>
+        <Link href={`/bookings/${booking.id}/operations`} className={LOOK_BUTTON}>
+          <ClipboardListIcon className="size-4 text-teal-600 dark:text-teal-400" />
+          Operations
+        </Link>
+        <Link href={`/bookings/${booking.id}/day-of`} className={LOOK_BUTTON}>
+          <CalendarClockIcon className="size-4 text-indigo-600 dark:text-indigo-400" />
+          Day-of timeline
+        </Link>
         {opsReady && (
           <BookingOpsLinks
             bookingId={booking.id}
@@ -618,19 +583,17 @@ export default async function BookingDetailPage({
         {/* TabsList is `inline-flex w-fit` with nowrap triggers — four of them
             measure ~420px and pushed the whole page sideways at 375px. Full
             width + a contained scroll keeps the overflow inside the strip. */}
-        <TabsList className="w-full justify-start overflow-x-auto [scrollbar-width:none] sm:w-fit [&::-webkit-scrollbar]:hidden">
-          <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="invoices">
-            Invoices ({booking.invoices.length})
-          </TabsTrigger>
-          <TabsTrigger value="tasks">
-            Tasks ({booking.tasks.length})
-          </TabsTrigger>
-          <TabsTrigger value="communications">
-            Communications
-          </TabsTrigger>
-          <TabsTrigger value="customer-app">Customer app</TabsTrigger>
-        </TabsList>
+        <ListTabsList aria-label="Booking sections" className="md:px-0">
+          <ListTabsTrigger value="details">Details</ListTabsTrigger>
+          <ListTabsTrigger value="invoices" count={booking.invoices.length}>
+            Invoices
+          </ListTabsTrigger>
+          <ListTabsTrigger value="tasks" count={booking.tasks.length}>
+            Tasks
+          </ListTabsTrigger>
+          <ListTabsTrigger value="communications">Communications</ListTabsTrigger>
+          <ListTabsTrigger value="customer-app">Customer app</ListTabsTrigger>
+        </ListTabsList>
 
         {/* Details Tab */}
         <TabsContent value="details" className="mt-6 space-y-6">
@@ -638,7 +601,7 @@ export default async function BookingDetailPage({
             {/* Event Details Card */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Event Details</CardTitle>
+                <CardTitle className="text-base">Event details</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex items-center gap-3">
@@ -653,7 +616,7 @@ export default async function BookingDetailPage({
                 <div className="flex items-center gap-3">
                   <ClockIcon className="text-muted-foreground size-4 shrink-0" />
                   <div>
-                    <p className="text-muted-foreground text-xs">Time Slot</p>
+                    <p className="text-muted-foreground text-xs">Time slot</p>
                     <p className="text-sm font-medium">
                       {TIME_SLOT_LABELS[booking.timeSlot] || booking.timeSlot}
                     </p>
@@ -662,7 +625,7 @@ export default async function BookingDetailPage({
                 <div className="flex items-center gap-3">
                   <UsersIcon className="text-muted-foreground size-4 shrink-0" />
                   <div>
-                    <p className="text-muted-foreground text-xs">Guest Count</p>
+                    <p className="text-muted-foreground text-xs">Guest count</p>
                     <p className="text-sm font-medium"><span className="numeric">{booking.guestCount}</span> guests</p>
                   </div>
                 </div>
@@ -670,7 +633,7 @@ export default async function BookingDetailPage({
                   <div className="flex items-center gap-3">
                     <ClockIcon className="text-muted-foreground size-4 shrink-0" />
                     <div>
-                      <p className="text-muted-foreground text-xs">Event Window</p>
+                      <p className="text-muted-foreground text-xs">Event window</p>
                       <p className="text-sm font-medium">
                         {booking.startTime
                           ? format(new Date(booking.startTime), "dd MMM, h:mm a")
@@ -686,7 +649,7 @@ export default async function BookingDetailPage({
                 <div className="flex items-center gap-3">
                   <IndianRupeeIcon className="text-muted-foreground size-4 shrink-0" />
                   <div>
-                    <p className="text-muted-foreground text-xs">Total Amount</p>
+                    <p className="text-muted-foreground text-xs">Total amount</p>
                     <p className="numeric text-sm font-semibold">
                       {formatINR(booking.totalAmount)}
                     </p>
@@ -708,7 +671,7 @@ export default async function BookingDetailPage({
                         {booking.perPlatePrice != null && (
                           <div className="flex items-center justify-between">
                             <dt className="text-muted-foreground">
-                              Per Plate Price
+                              Per plate price
                             </dt>
                             <dd className="numeric font-medium">
                               {formatINR(booking.perPlatePrice)}
@@ -717,7 +680,7 @@ export default async function BookingDetailPage({
                         )}
                         {booking.hallRental != null && (
                           <div className="flex items-center justify-between">
-                            <dt className="text-muted-foreground">Hall Rental</dt>
+                            <dt className="text-muted-foreground">Hall rental</dt>
                             <dd className="numeric font-medium">
                               {formatINR(booking.hallRental)}
                             </dd>
@@ -726,7 +689,7 @@ export default async function BookingDetailPage({
                         {booking.decorCharges != null && (
                           <div className="flex items-center justify-between">
                             <dt className="text-muted-foreground">
-                              Decor Charges
+                              Decor charges
                             </dt>
                             <dd className="numeric font-medium">
                               {formatINR(booking.decorCharges)}
@@ -736,7 +699,7 @@ export default async function BookingDetailPage({
                         {booking.otherServices != null && (
                           <div className="flex items-center justify-between">
                             <dt className="text-muted-foreground">
-                              Other Services
+                              Other services
                             </dt>
                             <dd className="numeric font-medium">
                               {formatINR(booking.otherServices)}
@@ -752,7 +715,7 @@ export default async function BookingDetailPage({
                     <Separator />
                     <div>
                       <p className="text-muted-foreground text-xs mb-1">
-                        Special Requests
+                        Special requests
                       </p>
                       <p className="text-sm whitespace-pre-wrap">
                         {booking.specialRequests}
@@ -763,7 +726,7 @@ export default async function BookingDetailPage({
                 {booking.internalNotes && (
                   <div>
                     <p className="text-muted-foreground text-xs mb-1">
-                      Internal Notes
+                      Internal notes
                     </p>
                     <p className="text-sm whitespace-pre-wrap text-muted-foreground">
                       {booking.internalNotes}
@@ -782,7 +745,7 @@ export default async function BookingDetailPage({
                 <div className="flex items-center gap-3">
                   <MapPinIcon className="text-muted-foreground size-4 shrink-0" />
                   <div>
-                    <p className="text-muted-foreground text-xs">Venue Name</p>
+                    <p className="text-muted-foreground text-xs">Venue name</p>
                     <p className="text-sm font-medium">{booking.venue.name}</p>
                   </div>
                 </div>
@@ -790,7 +753,7 @@ export default async function BookingDetailPage({
                   <div className="flex items-center gap-3">
                     <MapPinIcon className="text-muted-foreground size-4 shrink-0 opacity-0" />
                     <div>
-                      <p className="text-muted-foreground text-xs">Hall Booked</p>
+                      <p className="text-muted-foreground text-xs">Hall booked</p>
                       <p className="text-sm font-medium">{booking.hallBooked}</p>
                     </div>
                   </div>
@@ -840,7 +803,7 @@ export default async function BookingDetailPage({
                   <span>Client</span>
                   <Button variant="ghost" size="sm" asChild>
                     <Link href={`/contacts/${booking.contact.id}`}>
-                      View Contact
+                      View contact
                       <ExternalLinkIcon className="ml-1.5 size-3" />
                     </Link>
                   </Button>
@@ -882,27 +845,27 @@ export default async function BookingDetailPage({
             {/* Booking Info Card */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Booking Info</CardTitle>
+                <CardTitle className="text-base">Booking info</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
-                  <p className="text-muted-foreground text-xs">Booking Number</p>
+                  <p className="text-muted-foreground text-xs">Booking number</p>
                   <p className="text-sm font-mono font-medium">
                     {booking.bookingNumber}
                   </p>
                 </div>
                 <div>
-                  <p className="text-muted-foreground text-xs">Created By</p>
+                  <p className="text-muted-foreground text-xs">Created by</p>
                   <p className="text-sm">{booking.createdBy.name || booking.createdBy.email}</p>
                 </div>
                 <div>
-                  <p className="text-muted-foreground text-xs">Created At</p>
+                  <p className="text-muted-foreground text-xs">Created at</p>
                   <p className="text-sm">
                     {format(new Date(booking.createdAt), "dd MMM yyyy, hh:mm a")}
                   </p>
                 </div>
                 <div>
-                  <p className="text-muted-foreground text-xs">Last Updated</p>
+                  <p className="text-muted-foreground text-xs">Last updated</p>
                   <p className="text-sm">
                     {format(new Date(booking.updatedAt), "dd MMM yyyy, hh:mm a")}
                   </p>
@@ -929,7 +892,7 @@ export default async function BookingDetailPage({
         {/* Invoices Tab */}
         <TabsContent value="invoices" className="mt-6">
           <Card>
-            {/* "Generate Proforma Invoice" is ~215px wide; forced onto the
+            {/* "Generate proforma invoice" is ~215px wide; forced onto the
                 title's row at 375px it overflowed the card. Stack below `sm`. */}
             <CardHeader className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
               <CardTitle className="text-base">
@@ -941,7 +904,7 @@ export default async function BookingDetailPage({
               <Button size="sm" asChild className="w-full sm:w-auto">
                 <Link href={`/invoices/new?bookingId=${booking.id}`}>
                   <FileTextIcon className="mr-2 size-4" />
-                  Generate Proforma Invoice
+                  Generate proforma invoice
                 </Link>
               </Button>
             </CardHeader>
@@ -955,7 +918,7 @@ export default async function BookingDetailPage({
                     <Button variant="outline" size="sm" asChild>
                       <Link href={`/invoices/new?bookingId=${booking.id}`}>
                         <FileTextIcon className="mr-2 size-4" />
-                        Generate Proforma Invoice
+                        Generate proforma invoice
                       </Link>
                     </Button>
                   }

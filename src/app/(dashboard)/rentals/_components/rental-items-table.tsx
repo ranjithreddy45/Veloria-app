@@ -107,7 +107,7 @@ function ActionsCell({ item }: { item: RentalItem }) {
 
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Rental Item</AlertDialogTitle>
+          <AlertDialogTitle>Delete rental item</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete{" "}
             <span className="font-medium">{item.name}</span>? This action
@@ -171,7 +171,7 @@ const columns: ColumnDef<RentalItem>[] = [
   {
     accessorKey: "dailyRate",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Daily Rate" />
+      <DataTableColumnHeader column={column} title="Daily rate" />
     ),
     cell: ({ row }) => (
       <span className="text-sm font-medium">
@@ -182,7 +182,7 @@ const columns: ColumnDef<RentalItem>[] = [
   {
     accessorKey: "weeklyRate",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Weekly Rate" />
+      <DataTableColumnHeader column={column} title="Weekly rate" />
     ),
     cell: ({ row }) => {
       const weeklyRate = row.getValue("weeklyRate") as number | null;
@@ -195,7 +195,7 @@ const columns: ColumnDef<RentalItem>[] = [
   },
   {
     id: "availability",
-    header: "Available / Total",
+    header: "Available / total",
     cell: ({ row }) => {
       const item = row.original;
       const isLow = item.availableQty <= Math.ceil(item.quantity * 0.2);

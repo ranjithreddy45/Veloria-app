@@ -83,7 +83,7 @@ export function HrOpsSettings({ data }: { data: Data }) {
     <div className="grid gap-5 xl:grid-cols-2">
       {needsDefaults && (
         <Card className="xl:col-span-2">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-5">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-body">Start with the defaults: task categories, the HR calendar (10:00–19:00, Sunday off), the sales team calendar (Tuesday off) and the standard daily, weekly and monthly checks (owned by the HR Head; look them over before switching daily checks on).</p>
             <Button className="gap-1.5" disabled={!!busy} onClick={() => run("defaults", () => ensureHrOpsDefaults(), (d) => (d.created.length ? `Added ${d.created.length} defaults.` : "Defaults were already in place."))}>
               {busy === "defaults" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Add defaults
@@ -214,7 +214,7 @@ export function HrOpsSettings({ data }: { data: Data }) {
                 const on = cal.weeklyOffs.includes(i);
                 return (
                   <button key={d} type="button" aria-pressed={on} onClick={() => setCal((x) => ({ ...x, weeklyOffs: on ? x.weeklyOffs.filter((w) => w !== i) : [...x.weeklyOffs, i] }))}
-                    className={`rounded-md border px-2 py-1 text-detail ${on ? "border-primary bg-primary/10 font-medium" : "text-muted-foreground"}`}>
+                    className={`inline-flex min-h-9 items-center rounded-[10px] border px-3 text-detail ${on ? "border-primary bg-primary/10 font-semibold text-primary" : "border-border text-muted-foreground hover:border-primary hover:text-primary"}`}>
                     {d}{on ? " off" : ""}
                   </button>
                 );

@@ -13,6 +13,7 @@ import { decideScoreDispute, raiseScoreDispute, recalculateScorecard, takeScorec
 import { fmtIst } from "@/lib/hr-ops/labels";
 import { RATING_LABEL, type ExcludedItem, type IndicatorResult, type KpiResult, type PartResult, type Ref } from "@/lib/hr-ops/scorecard";
 import { REF_TYPE_LABEL, refLink, type CrmAccess } from "@/lib/hr-ops/scorecard-links";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 const BAND_HUE = { FULL: "emerald", HALF: "amber", ZERO: "rose" } as const;
 
@@ -92,8 +93,8 @@ function Part({ p, onDispute }: { p: PartResult; onDispute?: (r: Ref) => void })
 function Kpi({ k, onDispute }: { k: KpiResult; onDispute?: (kpiKey: string, r: Ref) => void }) {
   const [open, setOpen] = React.useState(false);
   return (
-    <div className="rounded-xl border">
-      <button type="button" className="flex w-full items-center gap-3 p-3 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
+    <div className="rounded-[12px] border border-border">
+      <button type="button" className="flex min-h-11 w-full items-center gap-3 rounded-[12px] px-3.5 py-2.5 text-left hover:bg-muted/40" onClick={() => setOpen(!open)} aria-expanded={open}>
         {open ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
         <span className="min-w-0 text-detail font-medium">{k.title}</span>
         <span className="ml-auto text-detail tabular-nums">{k.status === "MEASURED" ? `${k.earned} / ${k.points}` : `— / ${k.points}`}</span>
@@ -185,9 +186,9 @@ export function ScorecardBody({ v, crm }: { v: ScorecardView; crm?: CrmAccess })
         </CardContent>
       </Card>
 
-      <details className="rounded-xl border bg-card">
-        <summary className="cursor-pointer px-4 py-3 text-copy font-medium">All measures ({r.kpis.length})</summary>
-        <div className="space-y-2 border-t p-3">
+      <details className={`group ${LOOK_CARD}`}>
+        <summary className={`flex min-h-[54px] cursor-pointer list-none items-center gap-2 rounded-[16px] px-5 py-3 hover:text-primary group-open:rounded-b-none ${LOOK_CARD_TITLE} [&::-webkit-details-marker]:hidden`}><ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform group-open:rotate-0" aria-hidden /> All measures ({r.kpis.length})</summary>
+        <div className="space-y-2 border-t border-border px-5 py-4">
           <p className="text-meta text-muted-foreground">
             {v.mode === "LIVE" ? "Worked out now from the records; kept at month end." : `Kept ${fmtIst(v.snapshot!.createdAt)} · version ${v.snapshot!.revision} · scoring rules v${v.snapshot!.versionNumber}.`} As of {fmtIst(r.asOf)}. Tap a measure to see the records behind it.
           </p>
@@ -196,10 +197,10 @@ export function ScorecardBody({ v, crm }: { v: ScorecardView; crm?: CrmAccess })
       </details>
 
       {v.snapshot && v.snapshot.revisions.length > 1 && (
-        <div className="flex flex-wrap gap-2 text-detail">
+        <div className="flex flex-wrap items-center gap-2 text-detail">
           <span className="text-muted-foreground">Versions:</span>
           {v.snapshot.revisions.map((x) => (
-            <Link key={x.id} href={`/hr-ops/scorecard?employee=${v.subject.employeeId}&month=${v.periodKey}&snapshot=${x.id}`} className={`rounded border px-2 py-0.5 ${x.id === v.snapshot!.id ? "border-primary" : ""}`} title={x.reason ?? "First version"}>
+            <Link key={x.id} href={`/hr-ops/scorecard?employee=${v.subject.employeeId}&month=${v.periodKey}&snapshot=${x.id}`} className={`inline-flex min-h-8 items-center rounded-lg border px-2.5 ${x.id === v.snapshot!.id ? "border-primary bg-primary/5 font-semibold text-primary" : "border-border hover:border-primary hover:text-primary"}`} title={x.reason ?? "First version"}>
               {x.revision}
             </Link>
           ))}
@@ -258,7 +259,7 @@ function DisputeForm({ snapshotId, kpis, target, onDone }: { snapshotId: string;
       </CardHeader>
       <CardContent className="space-y-2">
         {!target && (
-          <select className="h-9 w-full rounded-md border bg-background px-2 text-detail" value={kpi} onChange={(e) => setKpi(e.target.value)} aria-label="Which measure">
+          <select className="h-10 w-full rounded-[10px] border border-border bg-card px-2.5 text-[13px] text-foreground" value={kpi} onChange={(e) => setKpi(e.target.value)} aria-label="Which measure">
             {kpis.map((k) => <option key={k.key} value={k.key}>{k.title}</option>)}
           </select>
         )}

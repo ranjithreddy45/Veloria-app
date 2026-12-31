@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   Plus,
-  Search,
+  Inbox,
   AlertTriangle,
   CheckCircle2,
   XCircle,
@@ -16,9 +16,9 @@ import {
   SlidersHorizontal,
   BarChart3,
   ArrowUpDown,
-  Columns3,
-  ChevronDown,
-CalendarDays, MessageCircle, MoreHorizontal , ChevronLeft, ChevronRight } from "lucide-react";
+  CalendarDays,
+  MessageCircle,
+} from "lucide-react";
 
 import {
   createAcqLead,
@@ -45,6 +45,20 @@ import { LeadImagesField } from "@/app/(dashboard)/leads/_components/lead-images
 import { isValidMobile } from "@/lib/acq/domain";
 
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import {
+  ListBody,
+  ListCard,
+  ListPager,
+  ListSearch,
+  ListTab,
+  ListTabs,
+  ListToolbar,
+  listRange,
+  listToolClass,
+  LOOK_TOOL,
+} from "@/components/ui/list-card";
+import { LOOK_BUTTON_MAIN, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -288,13 +302,10 @@ export function NewLeadButton({ bdUsers }: { bdUsers: BdUser[] }) {
 
   return (
     <>
-      <Button
-        className="gap-1.5 bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:from-violet-500 hover:to-indigo-500 shadow-sm"
-        onClick={() => setCreateOpen(true)}
-      >
-        <Plus className="size-4" />
-        New Lead
-      </Button>
+      <button type="button" className={LOOK_BUTTON_MAIN} onClick={() => setCreateOpen(true)}>
+        <Plus className="size-4" aria-hidden />
+        New lead
+      </button>
       <CreateLeadDialog open={createOpen} onOpenChange={setCreateOpen} bdUsers={bdUsers} />
     </>
   );
@@ -308,12 +319,12 @@ function LeadStagePipeline({
   total: number;
 }) {
   return (
-    <div className="rounded-2xl border border-border bg-material-sidebar p-5 flex flex-col gap-6">
+    <div className="flex flex-col gap-5 rounded-[17px] border border-border bg-card p-5 shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
       <div className="flex items-center gap-2">
         <div className="flex size-7 items-center justify-center rounded-md bg-blue-500/10 text-blue-500">
           <BarChart3 className="size-4" />
         </div>
-        <span className="text-sm font-bold text-foreground">Acquisition Funnel</span>
+        <span className="text-[15.5px] font-bold tracking-[-0.01em] text-foreground">Acquisition funnel</span>
       </div>
 
       <div className="flex w-full gap-2">
@@ -331,7 +342,7 @@ function LeadStagePipeline({
               className="flex flex-col gap-2 flex-1 min-w-0"
             >
               <div className="flex items-center gap-1.5 truncate">
-                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider truncate">
+                <span className="text-[12px] font-semibold text-muted-foreground truncate">
                   {s.label} <span className="text-foreground">({c})</span>
                 </span>
               </div>
@@ -433,15 +444,12 @@ export function LeadInbox({
         total={statusCounts?.ALL ?? leads.length} 
       />
 
-      {/* Toolbar */}
-      <div className="flex flex-col gap-4">
-        {/* Chips Row */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-4 overflow-x-auto pb-1 sm:pb-0 [&::-webkit-scrollbar]:hidden">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
+      {/* One list card: stage tabs, search and filters, the rows, the pager */}
+      <ListCard>
+        <ListTabs label="Leads by stage">
+          <ListTab
+            active={dueFollowup}
+            onClick={() => {
                   const params = new URLSearchParams(searchParams.toString());
                   if (dueFollowup) {
                     params.delete("view");
@@ -453,60 +461,42 @@ export function LeadInbox({
                   const qs = params.toString();
                   router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
                 }}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors",
-                  dueFollowup
-                    ? "bg-violet-600 text-white shadow-sm"
-                    : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                )}
+          >
+            Needs follow-up
+          </ListTab>
+          {[{ key: "ALL", label: "All leads" }, ...BD_PIPELINE_STAGES].map((stage) => {
+            const active =
+              !dueFollowup &&
+              activeTab === "ALL" &&
+              (stage.key === "ALL" ? !activeStage : activeStage === stage.key);
+            return (
+              <ListTab
+                key={stage.key}
+                active={active}
+                onClick={() => setActiveStage(stage.key === "ALL" ? null : stage.key)}
               >
-                Needs Follow-up
-              </button>
+                {stage.label}
+              </ListTab>
+            );
+          })}
+        </ListTabs>
 
-              {[{ key: "ALL", label: "All Leads" }, ...BD_PIPELINE_STAGES].map((stage) => {
-                const active =
-                  !dueFollowup &&
-                  activeTab === "ALL" &&
-                  (stage.key === "ALL" ? !activeStage : activeStage === stage.key);
-                return (
-                  <button
-                    key={stage.key}
-                    type="button"
-                    onClick={() => setActiveStage(stage.key === "ALL" ? null : stage.key)}
-                    className={cn(
-                      "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors",
-                      active
-                        ? "bg-violet-600 text-white shadow-sm"
-                        : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                    )}
-                  >
-                    {stage.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+        {/* Search and filters */}
+        <ListToolbar>
+          <ListSearch
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search owner, property, city"
+            className="md:max-w-[280px]"
+          />
 
-        {/* Search and Filters Row */}
-        <div className="flex items-center gap-2 rounded-xl border border-border bg-card p-1.5 flex-wrap sm:flex-nowrap overflow-x-auto [&::-webkit-scrollbar]:hidden">
-          <div className="relative shrink-0 w-full sm:w-[260px]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search owner, property, city…"
-              className="h-9 w-full rounded-lg bg-muted/50 pl-9 text-body border-none shadow-none focus:ring-0 focus-visible:ring-0 focus:outline-none focus-visible:outline-none focus-visible:ring-offset-0 ring-0 placeholder:text-muted-foreground/50 transition-colors hover:bg-accent"
-            />
-          </div>
-          
           <Select value={activeStage ?? "ANY"} onValueChange={(v) => {
             const params = new URLSearchParams(searchParams.toString());
             if (v !== "ANY") params.set("stage", v);
             else params.delete("stage");
             router.push(params.toString() ? `${pathname}?${params.toString()}` : pathname, { scroll: false });
           }}>
-            <SelectTrigger className="h-9 rounded-lg bg-muted/50 px-3 text-body text-muted-foreground hover:bg-accent hover:text-foreground w-[120px] shrink-0 border-none shadow-none focus:ring-0 focus-visible:ring-0 focus:outline-none focus-visible:outline-none focus-visible:ring-offset-0 ring-0">
+            <SelectTrigger className={`${LOOK_TOOL} w-auto min-w-[110px] justify-between font-semibold`}>
               <SelectValue placeholder="Stage" />
             </SelectTrigger>
             <SelectContent>
@@ -523,7 +513,7 @@ export function LeadInbox({
             else params.delete("exec");
             router.push(params.toString() ? `${pathname}?${params.toString()}` : pathname, { scroll: false });
           }}>
-            <SelectTrigger className="h-9 rounded-lg bg-muted/50 px-3 text-body text-muted-foreground hover:bg-accent hover:text-foreground w-[120px] shrink-0 border-none shadow-none focus:ring-0 focus-visible:ring-0 focus:outline-none focus-visible:outline-none focus-visible:ring-offset-0 ring-0">
+            <SelectTrigger className={`${LOOK_TOOL} w-auto min-w-[110px] justify-between font-semibold`}>
               <SelectValue placeholder="Owner" />
             </SelectTrigger>
             <SelectContent>
@@ -540,7 +530,7 @@ export function LeadInbox({
             else params.delete("city");
             router.push(params.toString() ? `${pathname}?${params.toString()}` : pathname, { scroll: false });
           }}>
-            <SelectTrigger className="h-9 rounded-lg bg-muted/50 px-3 text-body text-muted-foreground hover:bg-accent hover:text-foreground w-[100px] shrink-0 border-none shadow-none focus:ring-0 focus-visible:ring-0 focus:outline-none focus-visible:outline-none focus-visible:ring-offset-0 ring-0">
+            <SelectTrigger className={`${LOOK_TOOL} w-auto min-w-[96px] justify-between font-semibold`}>
               <SelectValue placeholder="City" />
             </SelectTrigger>
             <SelectContent>
@@ -558,52 +548,46 @@ export function LeadInbox({
             activeStatus={activeStatus}
           />
           
-          <div className="ml-auto flex items-center gap-2 shrink-0">
+          <div className="flex shrink-0 items-center gap-2 md:ml-auto">
             <Select value={searchParams.get("sort") ?? "newest"} onValueChange={(v) => {
               const params = new URLSearchParams(searchParams.toString());
               if (v !== "newest") params.set("sort", v);
               else params.delete("sort");
               router.push(params.toString() ? `${pathname}?${params.toString()}` : pathname, { scroll: false });
             }}>
-              <SelectTrigger className="h-9 rounded-lg bg-muted/50 px-3 text-body text-muted-foreground hover:bg-accent hover:text-foreground gap-2 w-[160px] shrink-0 border-none shadow-none focus:ring-0 focus-visible:ring-0 focus:outline-none focus-visible:outline-none focus-visible:ring-offset-0 ring-0">
+              <SelectTrigger className={`${LOOK_TOOL} w-auto min-w-[150px] justify-between font-semibold`}>
                 <div className="flex w-full items-center gap-2 pointer-events-none truncate">
                   <ArrowUpDown className="size-3.5 opacity-50 shrink-0" />
-                  <SelectValue placeholder="Sort: Newest" />
+                  <SelectValue placeholder="Sort: newest" />
                 </div>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="newest">Sort: Newest</SelectItem>
+                <SelectItem value="newest">Sort: newest</SelectItem>
                 <SelectItem value="next_action">Sort: Next action</SelectItem>
               </SelectContent>
             </Select>
           </div>
-        </div>
-      </div>
+        </ListToolbar>
 
-      
-
-      {/* Table */}
-      <div className="overflow-x-auto [&::-webkit-scrollbar]:hidden">
+        {/* Rows */}
+        <ListBody className="overflow-x-auto">
         <table className="w-full min-w-[860px] border-collapse">
           <thead>
-            <tr className="border-b border-border/50 text-left text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-              <th className="px-3 py-3">Lead / Property</th>
-              <th className="px-3 py-3">Location</th>
-              <th className="px-3 py-3">Stage</th>
-              <th className="px-3 py-3">Owner / BD Exec</th>
-              <th className="px-3 py-3">Next Action</th>
-              <th className="px-3 py-3">Last Activity</th>
-              <th className="px-3 py-3 text-right">Actions</th>
+            <tr className={LOOK_THEAD_ROW}>
+              <th className="px-3 md:pl-5">Lead / property</th>
+              <th className="px-3">Location</th>
+              <th className="px-3">Stage</th>
+              <th className="px-3">Owner / BD exec</th>
+              <th className="px-3">Next action</th>
+              <th className="px-3">Last activity</th>
+              <th className="px-3 text-right md:pr-5">Actions</th>
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td
-                  colSpan={7}
-                  className="px-3 py-10 text-center text-muted-foreground"
-                >
-                  No leads match this view.
+                <td colSpan={7}>
+                  <EmptyState icon={<Inbox />} title="No leads match this view" className="py-12" />
                 </td>
               </tr>
             ) : (
@@ -620,55 +604,19 @@ export function LeadInbox({
             )}
           </tbody>
         </table>
-      </div>
+        </ListBody>
 
-      {/* Pagination */}
-      {filtered.length > 0 && (
-        <div className="flex flex-col sm:flex-row items-center justify-between py-4 gap-4">
-          <div className="text-[13px] text-muted-foreground">
-            Showing {Math.min((page - 1) * perPage + 1, filtered.length)}-{Math.min(page * perPage, filtered.length)} of {filtered.length} leads
-          </div>
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="icon"
-                disabled={page === 1}
-                onClick={() => setPage(p => Math.max(1, p - 1))}
-                className="size-8 bg-transparent border-border/50 rounded text-foreground hover:bg-accent"
-              >
-                <ChevronLeft className="size-4" />
-              </Button>
-              {Array.from({ length: Math.min(7, Math.ceil(filtered.length / perPage)) }).map((_, i) => {
-                const pageNum = i + 1;
-                const isActive = pageNum === page;
-                return (
-                  <Button
-                    key={pageNum}
-                    variant={isActive ? "outline" : "ghost"}
-                    size="icon"
-                    onClick={() => setPage(pageNum)}
-                    className={cn("size-8 rounded font-medium text-[13px]", isActive ? "bg-violet-600 border-violet-600 text-white hover:bg-violet-600/90 hover:text-white" : "text-muted-foreground hover:text-foreground hover:bg-muted/50")}
-                  >
-                    {pageNum}
-                  </Button>
-                );
-              })}
-              {Math.ceil(filtered.length / perPage) > 7 && (
-                <span className="text-muted-foreground mx-1 text-sm tracking-widest">...</span>
-              )}
-              <Button
-                variant="outline"
-                size="icon"
-                disabled={page >= Math.ceil(filtered.length / perPage)}
-                onClick={() => setPage(p => Math.min(Math.ceil(filtered.length / perPage), p + 1))}
-                className="size-8 bg-transparent border-border/50 rounded text-foreground hover:bg-accent"
-              >
-                <ChevronRight className="size-4" />
-              </Button>
-            </div>
+        {/* Pager */}
+        {filtered.length > 0 && (
+          <ListPager
+            label="Pages of leads"
+            summary={`${listRange(page, perPage, filtered.length)} leads`}
+            page={page}
+            pageCount={Math.ceil(filtered.length / perPage)}
+            onPage={setPage}
+          >
             <Select value={String(perPage)} onValueChange={(v) => { setPerPage(Number(v)); setPage(1); }}>
-              <SelectTrigger className="h-8 bg-transparent border-border/50 rounded text-[13px] text-foreground hover:bg-accent focus:ring-0 focus:ring-offset-0 min-w-[100px]">
+              <SelectTrigger aria-label="Rows per page" className={`${LOOK_TOOL} w-auto min-w-[104px] justify-between md:h-[34px]`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -678,10 +626,9 @@ export function LeadInbox({
                 <SelectItem value="100">100 / page</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-        </div>
-      )}
-
+          </ListPager>
+        )}
+      </ListCard>
 
       <QualifyLeadDialog
         lead={qualifyLead}
@@ -841,15 +788,15 @@ function LeadFiltersPopover({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="h-9 rounded-lg border-border/50 bg-muted/50 px-3 text-body text-muted-foreground hover:bg-accent hover:text-foreground gap-2 shrink-0">
-          <SlidersHorizontal className="size-3.5 opacity-50" />
-          More Filters
+        <button type="button" className={listToolClass(activeCount > 0)}>
+          <SlidersHorizontal className="size-4" aria-hidden />
+          More filters
           {activeCount > 0 && (
-            <span className="rounded-md bg-violet-600/20 px-1.5 text-[10px] tabular-nums text-violet-400 font-bold ml-1">
+            <span className="rounded-[6px] bg-primary/10 px-[5px] py-0.5 text-[11px] font-semibold tabular-nums text-primary">
               {activeCount}
             </span>
           )}
-        </Button>
+        </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-4">
         <div className="flex flex-col gap-3.5">
@@ -976,7 +923,7 @@ function LeadRow({
   }
 
   return (
-    <tr className="border-b border-border/50 last:border-0 hover:bg-accent/50 transition-colors">
+    <tr className="border-b border-border transition-colors last:border-0 hover:bg-muted/40 [&>td:first-child]:md:pl-5 [&>td:last-child]:md:pr-5">
 
       <td className="px-3 py-3">
         <div className="flex flex-col">
@@ -1294,7 +1241,7 @@ function CreateLeadDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>New Lead</DialogTitle>
+          <DialogTitle>New lead</DialogTitle>
           <DialogDescription>
             Capture an owner enquiry. We de-duplicate by mobile and by
             property + locality.
@@ -1739,10 +1686,10 @@ function QualifyLeadDialog({
             ) : (
               <CheckCircle2 className="size-3.5" />
             )}
-            Convert to Deal
+            Convert to deal
           </Button>
 
-          <div className="flex items-center gap-3 text-meta uppercase tracking-wide text-muted-foreground">
+          <div className="flex items-center gap-3 text-[12px] font-semibold text-muted-foreground">
             <span className="h-px flex-1 bg-border" />
             or disqualify
             <span className="h-px flex-1 bg-border" />

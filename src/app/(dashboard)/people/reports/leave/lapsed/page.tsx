@@ -30,16 +30,14 @@ export default async function LeaveLapsedReportPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader
-          eyebrow="People · Reports"
-          icon={CalendarCheck}
-          accent="blue"
-          title="Leave Lapsed Report"
-          description="Projected days that would lapse at year-end above each leave type's carry-forward cap."
-        />
+      <PageHeader
+        icon={CalendarCheck}
+        accent="blue"
+        title="Leave lapsed report"
+        description="Projected days that would lapse at year-end above each leave type's carry-forward cap."
+      >
         <YearSelect years={years} value={year} />
-      </div>
+      </PageHeader>
       <LeaveReportNav />
       <LapsedView rows={rows} year={year} />
     </div>

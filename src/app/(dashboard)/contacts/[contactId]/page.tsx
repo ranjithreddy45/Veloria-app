@@ -4,13 +4,13 @@ import Link from "next/link";
 import { format } from "date-fns";
 import {
   PencilIcon,
+  PlusIcon,
   MailIcon,
   PhoneIcon,
   BuildingIcon,
   MapPinIcon,
   CalendarIcon,
   UserIcon,
-  ContactIcon,
 } from "lucide-react";
 
 import { getContact } from "@/actions/contact.actions";
@@ -20,19 +20,16 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger, SectionCard } from "@/components/ui/list-card";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_LABEL } from "@/lib/ui/workspace-look";
+import { BUTTONS_IN_LOOK, CARDS_IN_LOOK, CARD_PADS_IN_LOOK } from "../_components/page-look";
 import { Separator } from "@/components/ui/separator";
 import {
   LEAD_STATUS_COLORS,
@@ -105,24 +102,16 @@ export default async function ContactDetailPage({
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header — PageHeader owns the editorial h1; the enquiry-status pill
-          rides the title-adjacent slot so it reads as part of the headline. */}
+    <div className={`space-y-6 ${CARDS_IN_LOOK} ${CARD_PADS_IN_LOOK}`}>
+      {/* Heading: the name with its enquiry-status pill, the three things
+          people do most on the right, the rarer ones in the row under it. */}
       <PageHeader
-        icon={ContactIcon}
-        accent="blue"
         eyebrow={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>CRM · Contact</span>
-            {contact.enquiryStatusAt && (
-              <>
-                <span className="h-3 w-px bg-border" />
-                <span className="numeric normal-case tracking-normal text-foreground/80">
-                  Updated {format(new Date(contact.enquiryStatusAt), "dd MMM yyyy")}
-                </span>
-              </>
-            )}
-          </div>
+          contact.enquiryStatusAt ? (
+            <span className="numeric">
+              Updated {format(new Date(contact.enquiryStatusAt), "dd MMM yyyy")}
+            </span>
+          ) : undefined
         }
         title={`${contact.firstName} ${contact.lastName}`}
         help={<StatusPill label={statusOption.label} hue={statusOption.hue} size="sm" />}
@@ -133,31 +122,26 @@ export default async function ContactDetailPage({
               ? "Corporate contact"
               : "Individual contact"
         }
+        actions={
+          <div className={`flex max-w-full flex-wrap items-center gap-2 ${BUTTONS_IN_LOOK}`}>
+            <AIEmailComposer
+              contactId={contact.id}
+              contactName={`${contact.firstName} ${contact.lastName}`}
+              contactEmail={contact.email}
+            />
+            <WhatsAppQuickSendDialog
+              contactId={contact.id}
+              contactName={`${contact.firstName} ${contact.lastName}`}
+              contactPhone={contact.phone}
+            />
+            <Link href={`/contacts/${contact.id}/edit`} className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}>
+              <PencilIcon className="size-4" aria-hidden />
+              Edit
+            </Link>
+          </div>
+        }
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <EnquiryStatusSelect
-            contactId={contact.id}
-            currentStatus={contact.enquiryStatus ?? null}
-          />
-          <EnquiryVenueSelect
-            contactId={contact.id}
-            currentVenueId={contact.enquiryVenueId ?? null}
-            venues={venues}
-          />
-          <EnquirySourceSelect
-            contactId={contact.id}
-            currentSource={contact.enquirySource ?? null}
-          />
-          <AIEmailComposer
-            contactId={contact.id}
-            contactName={`${contact.firstName} ${contact.lastName}`}
-            contactEmail={contact.email}
-          />
-          <WhatsAppQuickSendDialog
-            contactId={contact.id}
-            contactName={`${contact.firstName} ${contact.lastName}`}
-            contactPhone={contact.phone}
-          />
+        <div className={`flex flex-wrap items-center gap-2 ${BUTTONS_IN_LOOK}`}>
           <MacroButton entityType="CONTACT" entityId={contact.id} />
           {canPushToCallVibe && (
             <CallVibePushButton
@@ -168,12 +152,6 @@ export default async function ContactDetailPage({
             />
           )}
           {contact.email && <HostInviteButton contactId={contact.id} />}
-          <Button variant="outline" asChild>
-            <Link href={`/contacts/${contact.id}/edit`}>
-              <PencilIcon className="mr-2 size-4" />
-              Edit
-            </Link>
-          </Button>
           <ContactDeleteButton
             contactId={contact.id}
             contactName={`${contact.firstName} ${contact.lastName}`}
@@ -199,46 +177,68 @@ export default async function ContactDetailPage({
 
       {/* Tabs */}
       <Tabs defaultValue="overview">
-        {/* TabsList is `inline-flex w-fit` with nowrap triggers — five of them
-            run well past 375px and dragged the whole page sideways. Full width
-            plus a contained scroll keeps the overflow inside the strip. */}
-        <TabsList className="w-full justify-start overflow-x-auto [scrollbar-width:none] sm:w-fit [&::-webkit-scrollbar]:hidden">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="leads">
-            Leads <span className="numeric text-muted-foreground">{contact.leads.length}</span>
-          </TabsTrigger>
-          <TabsTrigger value="bookings">
-            Bookings <span className="numeric text-muted-foreground">{contact.bookings.length}</span>
-          </TabsTrigger>
-          <TabsTrigger value="invoices">
-            Invoices <span className="numeric text-muted-foreground">{contact.invoices.length}</span>
-          </TabsTrigger>
-          <TabsTrigger value="communications">
-            Communications
-          </TabsTrigger>
-          <TabsTrigger value="timeline">
-            Timeline
-          </TabsTrigger>
-        </TabsList>
+        {/* The tab row scrolls sideways inside itself on a phone. */}
+        <ListTabsList className="md:px-0">
+          <ListTabsTrigger value="overview">Overview</ListTabsTrigger>
+          <ListTabsTrigger value="leads" count={contact.leads.length}>
+            Leads
+          </ListTabsTrigger>
+          <ListTabsTrigger value="bookings" count={contact.bookings.length}>
+            Bookings
+          </ListTabsTrigger>
+          <ListTabsTrigger value="invoices" count={contact.invoices.length}>
+            Invoices
+          </ListTabsTrigger>
+          <ListTabsTrigger value="communications">Communications</ListTabsTrigger>
+          <ListTabsTrigger value="timeline">Timeline</ListTabsTrigger>
+        </ListTabsList>
 
         {/* Overview Tab */}
         <TabsContent value="overview" className="mt-6 space-y-6">
+          {/* Where this enquiry stands. Each choice saves as soon as it is picked. */}
+          <SectionCard title="Enquiry">
+            <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3 [&_[data-slot=select-trigger]]:h-10 [&_[data-slot=select-trigger]]:w-full [&_[data-slot=select-trigger]]:rounded-[10px]">
+              <div className="min-w-0 space-y-1.5">
+                <p className={LOOK_LABEL}>Enquiry status</p>
+                <EnquiryStatusSelect
+                  contactId={contact.id}
+                  currentStatus={contact.enquiryStatus ?? null}
+                />
+              </div>
+              <div className="min-w-0 space-y-1.5">
+                <p className={LOOK_LABEL}>Hall / property</p>
+                <EnquiryVenueSelect
+                  contactId={contact.id}
+                  currentVenueId={contact.enquiryVenueId ?? null}
+                  venues={venues}
+                />
+              </div>
+              <div className="min-w-0 space-y-1.5">
+                <p className={LOOK_LABEL}>Lead source</p>
+                <EnquirySourceSelect
+                  contactId={contact.id}
+                  currentSource={contact.enquirySource ?? null}
+                />
+              </div>
+            </div>
+          </SectionCard>
+
           <div className="grid gap-6 md:grid-cols-2">
             {/* Contact Info Card */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Contact Information</CardTitle>
+                <CardTitle>Contact information</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex items-center gap-3">
                   <UserIcon className="text-muted-foreground size-4" />
                   <div>
-                    <p className="text-meta uppercase tracking-wide text-muted-foreground">Type</p>
+                    <p className={LOOK_LABEL}>Type</p>
                     <StatusBadge
                       status={contact.type}
                       colorMap={{
-                        INDIVIDUAL: "bg-blue-100 text-blue-800 border-blue-200",
-                        CORPORATE: "bg-purple-100 text-purple-800 border-purple-200",
+                        INDIVIDUAL: "bg-blue-500/12 text-blue-700 border-blue-500/25 dark:text-blue-300",
+                        CORPORATE: "bg-purple-500/12 text-purple-700 border-purple-500/25 dark:text-purple-300",
                       }}
                     />
                   </div>
@@ -249,7 +249,7 @@ export default async function ContactDetailPage({
                     {/* min-w-0 + break-all: an address is one unbreakable token
                         and would otherwise widen the card past the viewport. */}
                     <div className="min-w-0">
-                      <p className="text-meta uppercase tracking-wide text-muted-foreground">Email</p>
+                      <p className={LOOK_LABEL}>Email</p>
                       <p className="break-all text-sm">{contact.email}</p>
                     </div>
                   </div>
@@ -258,7 +258,7 @@ export default async function ContactDetailPage({
                   <div className="flex items-center gap-3">
                     <PhoneIcon className="text-muted-foreground size-4" />
                     <div>
-                      <p className="text-meta uppercase tracking-wide text-muted-foreground">Phone</p>
+                      <p className={LOOK_LABEL}>Phone</p>
                       <p className="numeric text-sm">{contact.phone}</p>
                     </div>
                   </div>
@@ -267,7 +267,7 @@ export default async function ContactDetailPage({
                   <div className="flex items-center gap-3">
                     <BuildingIcon className="text-muted-foreground size-4" />
                     <div>
-                      <p className="text-meta uppercase tracking-wide text-muted-foreground">Company</p>
+                      <p className={LOOK_LABEL}>Company</p>
                       <p className="text-sm">
                         {contact.company}
                         {contact.designation && ` (${contact.designation})`}
@@ -279,7 +279,7 @@ export default async function ContactDetailPage({
                   <div className="flex items-center gap-3">
                     <MapPinIcon className="text-muted-foreground size-4" />
                     <div>
-                      <p className="text-meta uppercase tracking-wide text-muted-foreground">Address</p>
+                      <p className={LOOK_LABEL}>Address</p>
                       <p className="text-sm">
                         {[contact.address, contact.city, contact.state, contact.pincode]
                           .filter(Boolean)
@@ -291,7 +291,7 @@ export default async function ContactDetailPage({
                 <div className="flex items-center gap-3">
                   <CalendarIcon className="text-muted-foreground size-4" />
                   <div>
-                    <p className="text-meta uppercase tracking-wide text-muted-foreground">Created</p>
+                    <p className={LOOK_LABEL}>Created</p>
                     <p className="numeric text-sm">
                       {format(new Date(contact.createdAt), "dd MMM yyyy")}
                     </p>
@@ -303,11 +303,11 @@ export default async function ContactDetailPage({
             {/* Tags & Notes Card */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Tags & Notes</CardTitle>
+                <CardTitle>Tags and notes</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
-                  <p className="mb-2 text-meta uppercase tracking-wide text-muted-foreground">Tags</p>
+                  <p className={`mb-2 ${LOOK_LABEL}`}>Tags</p>
                   {contact.tags.length > 0 ? (
                     <div className="flex flex-wrap gap-1">
                       {contact.tags.map((tag: string) => (
@@ -322,7 +322,7 @@ export default async function ContactDetailPage({
                 </div>
                 <Separator />
                 <div>
-                  <p className="mb-2 text-meta uppercase tracking-wide text-muted-foreground">Notes</p>
+                  <p className={`mb-2 ${LOOK_LABEL}`}>Notes</p>
                   <p className="whitespace-pre-wrap text-body leading-relaxed text-muted-foreground">
                     {contact.notes || "No notes"}
                   </p>
@@ -350,32 +350,33 @@ export default async function ContactDetailPage({
 
         {/* Leads Tab */}
         <TabsContent value="leads" className="mt-6">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-base">Associated Leads</CardTitle>
-              <Button size="sm" asChild>
-                <Link href={`/leads/new?contactId=${contact.id}`}>
-                  Add Lead
-                </Link>
-              </Button>
-            </CardHeader>
-            <CardContent>
+          <SectionCard
+            title="Leads"
+            flush
+            action={
+              <Link href={`/leads/new?contactId=${contact.id}`} className={LOOK_BUTTON}>
+                <PlusIcon className="size-4 text-primary" aria-hidden />
+                Add lead
+              </Link>
+            }
+          >
+            <>
               {contact.leads.length === 0 ? (
                 <EmptyState
-                  className="py-10"
+                  className="border-t border-border py-10"
                   icon={<UserIcon />}
                   title="No leads yet"
                   description="Every enquiry this person raises will be listed here. Add one to start tracking it."
                 />
               ) : (
-                <div className="space-y-2.5">
+                <div className="divide-y divide-border border-t border-border">
                   {contact.leads.map((lead: { id: string; title: string; status: string; source: string; eventType: string | null; eventDate: Date | string | null; assignedTo: { name: string | null } | null }) => (
                     <div
                       key={lead.id}
                       // flex-wrap: the money + status group is ~210px of the
                       // ~263px card interior at 375px, leaving the title ~50px.
                       // It now drops to its own line instead of being crushed.
-                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border bg-card p-4 shadow-card transition-shadow hover:shadow-card-hover"
+                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3.5 transition-colors hover:bg-muted/40"
                     >
                       <div className="min-w-0">
                         <Link
@@ -422,33 +423,31 @@ export default async function ContactDetailPage({
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </>
+          </SectionCard>
         </TabsContent>
 
         {/* Bookings Tab */}
         <TabsContent value="bookings" className="mt-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Associated Bookings</CardTitle>
-            </CardHeader>
-            <CardContent>
+          <SectionCard title="Bookings" flush>
+            <>
               {contact.bookings.length === 0 ? (
                 <EmptyState
-                  className="py-10"
+                  className="border-t border-border py-10"
                   icon={<CalendarIcon />}
                   title="No bookings yet"
                   description="Confirmed events for this contact will appear here with their value and status."
                 />
               ) : (
-                <div className="space-y-2.5">
+                <div className="divide-y divide-border border-t border-border">
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                   {contact.bookings.map((booking: any) => (
                     <div
                       key={booking.id}
                       // flex-wrap: the money + status group is ~210px of the
                       // ~263px card interior at 375px, leaving the title ~50px.
                       // It now drops to its own line instead of being crushed.
-                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border bg-card p-4 shadow-card transition-shadow hover:shadow-card-hover"
+                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3.5 transition-colors hover:bg-muted/40"
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-semibold tracking-[-0.01em]">{booking.eventName}</p>
@@ -474,33 +473,31 @@ export default async function ContactDetailPage({
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </>
+          </SectionCard>
         </TabsContent>
 
         {/* Invoices Tab */}
         <TabsContent value="invoices" className="mt-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Associated Invoices</CardTitle>
-            </CardHeader>
-            <CardContent>
+          <SectionCard title="Invoices" flush>
+            <>
               {contact.invoices.length === 0 ? (
                 <EmptyState
-                  className="py-10"
+                  className="border-t border-border py-10"
                   icon={<MailIcon />}
                   title="No invoices yet"
                   description="Invoices raised against this contact's bookings will be listed here."
                 />
               ) : (
-                <div className="space-y-2.5">
+                <div className="divide-y divide-border border-t border-border">
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                   {contact.invoices.map((invoice: any) => (
                     <div
                       key={invoice.id}
                       // flex-wrap: the money + status group is ~210px of the
                       // ~263px card interior at 375px, leaving the title ~50px.
                       // It now drops to its own line instead of being crushed.
-                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border bg-card p-4 shadow-card transition-shadow hover:shadow-card-hover"
+                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3.5 transition-colors hover:bg-muted/40"
                     >
                       <div className="min-w-0">
                         <p className="numeric text-sm font-semibold tracking-[-0.01em]">{invoice.invoiceNumber}</p>
@@ -538,8 +535,8 @@ export default async function ContactDetailPage({
                   ))}
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </>
+          </SectionCard>
         </TabsContent>
         {/* Communications Tab */}
         <TabsContent value="communications" className="mt-6 space-y-6">

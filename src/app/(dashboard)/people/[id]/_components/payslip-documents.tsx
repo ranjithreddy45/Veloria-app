@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Download, Trash2, Upload, FileText, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -13,6 +13,7 @@ import {
 import {
   upsertPayslipDocument, removePayslipDocument,
 } from "@/actions/hr-payslip-doc.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Payslip documents, month by month.
@@ -125,9 +126,9 @@ export function PayslipDocuments({
   }
 
   return (
-    <Card>
+    <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 py-6`}>
       <CardHeader>
-        <CardTitle className="text-base">Uploaded payslips</CardTitle>
+        <CardTitle className={LOOK_CARD_TITLE}>Uploaded payslips</CardTitle>
         <p className="mt-1 text-detail text-muted-foreground">
           Payslip files kept month by month. Separate from the payslips generated
           by a payroll run, which appear above.
@@ -227,6 +228,6 @@ export function PayslipDocuments({
           </ul>
         )}
       </CardContent>
-    </Card>
+    </div>
   );
 }

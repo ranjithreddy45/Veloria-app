@@ -70,32 +70,14 @@ export default async function TasksPage() {
     },
   ]);
 
-  // A fixed-height column: the board below takes what is left. The column's
-  // gap spaces only the children that render, so with no tasks (no tiles)
-  // the List/Board tabs sit one gap under the header.
+  // The page scrolls as one: heading, number tiles, then the one list card
+  // (its tab row holds the count and the List / Board switch).
   return (
-    <div className="flex h-[calc(100vh-8rem)] flex-col gap-6">
+    <div className="space-y-6">
       <PageHeader
         title="Tasks"
         help={<PageHelp id="tasks" />}
-        eyebrow={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Operations · Board</span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80">
-              <span className="font-semibold tabular-nums">{totalTasks}</span> tasks
-            </span>
-            {overdueCount > 0 && (
-              <>
-                <span className="h-3 w-px bg-border" />
-                <span className="text-destructive">
-                  <span className="font-semibold tabular-nums">{overdueCount}</span> overdue
-                </span>
-              </>
-            )}
-          </div>
-        }
-        description="Plan, assign, and ship the work behind every booking — from to-do to done."
+        description="Plan, assign and finish the work behind every booking, from to-do to done."
         actions={<QuickActions actions={actions} />}
       />
 
@@ -132,9 +114,7 @@ export default async function TasksPage() {
         </div>
       )}
 
-      <div className="flex-1 overflow-hidden">
-        <TasksViews tasks={tasks} />
-      </div>
+      <TasksViews tasks={tasks} />
     </div>
   );
 }

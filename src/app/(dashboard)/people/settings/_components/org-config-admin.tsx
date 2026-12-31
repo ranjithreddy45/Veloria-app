@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { StatusPill } from "@/components/shared/status-pill";
 import {
   upsertDepartment, deleteDepartment,
@@ -18,7 +18,8 @@ import {
   upsertLegalEntity, deleteLegalEntity,
   upsertBusinessVertical, deleteBusinessVertical,
 } from "@/actions/hr-config.actions";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 // Mirror of OrgConfigListItem from hr-config.actions.
 export interface OrgItem {
@@ -82,13 +83,13 @@ export function OrgConfigAdmin({ data }: { data: OrgConfigData }) {
   };
 
   return (
-    <div className="surface-glass rounded-[22px] p-5">
+    <div className={`${LOOK_CARD} p-5`}>
       <div className="mb-4 flex items-center gap-2.5">
         <div className="flex size-9 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600">
           <Building2 className="size-4.5" />
         </div>
         <div>
-          <h3 className="text-copy font-semibold">Organisation</h3>
+          <h3 className={LOOK_CARD_TITLE}>Organisation</h3>
           <p className="text-detail text-muted-foreground">
             Departments, designations, legal entities and business verticals used across every employee profile.
           </p>
@@ -96,11 +97,11 @@ export function OrgConfigAdmin({ data }: { data: OrgConfigData }) {
       </div>
 
       <Tabs defaultValue="department">
-        <TabsList className={`${TAB_LIST_SCROLL} mb-3`}>
+        <ListTabsList className="mb-3 md:px-0">
           {KINDS.map((k) => (
-            <TabsTrigger key={k.key} value={k.key}>{k.tab}</TabsTrigger>
+            <ListTabsTrigger key={k.key} value={k.key}>{k.tab}</ListTabsTrigger>
           ))}
-        </TabsList>
+        </ListTabsList>
         {KINDS.map((k) => (
           <TabsContent key={k.key} value={k.key}>
             <ListSection meta={k} items={lists[k.key]} />

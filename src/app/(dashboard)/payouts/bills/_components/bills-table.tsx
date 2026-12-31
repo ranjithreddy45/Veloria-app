@@ -37,6 +37,7 @@ import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { approveVendorBill, cancelVendorBill, setVendorBillDueDate, updateVendorBill } from "@/actions/vendor-bill.actions";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { ListBody, ListCard, ListFooter, ListTab, ListTabs } from "@/components/ui/list-card";
 
 // ============================================================
 // Types
@@ -405,26 +406,22 @@ export function BillsTable({ data, showDueDate = false }: { data: BillRow[]; sho
   );
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground numeric">
-          {rows.length} bill{rows.length === 1 ? "" : "s"}
-        </p>
-        <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="w-[180px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {FILTERS.map((f) => (
-              <SelectItem key={f.value} value={f.value}>
-                {f.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+    /* One list card: the status tabs, the rows, then the count. */
+    <ListCard>
+      <ListTabs label="Bills by status">
+        {FILTERS.map((f) => (
+          <ListTab
+            key={f.value}
+            active={status === f.value}
+            count={f.value === "ALL" ? data.length : data.filter((b) => b.effectiveStatus === f.value).length}
+            onClick={() => setStatus(f.value)}
+          >
+            {f.value === "ALL" ? "All" : f.label}
+          </ListTab>
+        ))}
+      </ListTabs>
 
-      <div className="overflow-hidden surface-glass rounded-[22px]">
+      <ListBody>
         {rows.length === 0 ? (
           <EmptyState
             icon={<ReceiptTextIcon className="size-5" />}
@@ -432,13 +429,13 @@ export function BillsTable({ data, showDueDate = false }: { data: BillRow[]; sho
             description={
               status === "ALL"
                 ? "Create a bill from an agreed vendor line to accrue what a vendor is owed."
-                : "Try a different status filter above."
+                : "Try a different status tab above."
             }
           />
         ) : (
           <Table>
             <TableHeader>
-              <TableRow className="bg-muted/30 hover:bg-muted/30 [&>th]:h-9 [&>th]:text-meta [&>th]:font-medium [&>th]:uppercase [&>th]:tracking-[0.05em] [&>th]:text-muted-foreground">
+              <TableRow>
                 <TableHead>Bill #</TableHead>
                 <TableHead>Vendor</TableHead>
                 <TableHead className="text-right">Amount</TableHead>
@@ -513,7 +510,12 @@ export function BillsTable({ data, showDueDate = false }: { data: BillRow[]; sho
             </TableBody>
           </Table>
         )}
-      </div>
-    </div>
+      </ListBody>
+      <ListFooter>
+        <span className="numeric">
+          {rows.length} bill{rows.length === 1 ? "" : "s"}
+        </span>
+      </ListFooter>
+    </ListCard>
   );
 }

@@ -112,7 +112,7 @@ export function TaskSubtasks({ taskId, subtasks }: TaskSubtasksProps) {
               <Link
                 key={subtask.id}
                 href={`/tasks/${subtask.id}`}
-                className="flex items-center justify-between rounded-md border px-3 py-2 hover:bg-muted transition-colors"
+                className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-[10px] border border-border px-3 py-2 transition-colors hover:border-primary/40 hover:bg-muted/40"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
@@ -138,7 +138,7 @@ export function TaskSubtasks({ taskId, subtasks }: TaskSubtasksProps) {
                     {subtask.title}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 shrink-0 ml-2">
+                <div className="flex shrink-0 items-center gap-2">
                   <Badge
                     variant="outline"
                     className={cn(
@@ -146,7 +146,7 @@ export function TaskSubtasks({ taskId, subtasks }: TaskSubtasksProps) {
                       TASK_PRIORITY_COLORS[subtask.priority]
                     )}
                   >
-                    {subtask.priority}
+                    {subtask.priority.charAt(0) + subtask.priority.slice(1).toLowerCase()}
                   </Badge>
                   <Badge
                     variant="outline"
@@ -188,7 +188,7 @@ export function TaskSubtasks({ taskId, subtasks }: TaskSubtasksProps) {
       {showForm ? (
         <div className="flex items-center gap-2 pt-2">
           <Input
-            placeholder="Subtask title..."
+            placeholder="Subtask title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -227,7 +227,7 @@ export function TaskSubtasks({ taskId, subtasks }: TaskSubtasksProps) {
           type="button"
           variant="ghost"
           size="sm"
-          className="w-full justify-start gap-2 text-muted-foreground hover:text-indigo-600 mt-1"
+          className="mt-1 w-full justify-start gap-2 text-muted-foreground hover:text-primary"
           onClick={() => setShowForm(true)}
         >
           <PlusIcon className="size-4" />

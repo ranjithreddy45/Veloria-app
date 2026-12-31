@@ -4,13 +4,13 @@ import { Gauge, Settings2 } from "lucide-react";
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { getScorecard, getScorecardIndex } from "@/actions/hr-ops-scorecard.actions";
 import { canAdministerHrOps } from "@/lib/hr-ops/access";
 import { crmAccessFrom } from "@/lib/hr-ops/scorecard-links";
 import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { NumbersTabs } from "../_components/numbers-tabs";
 import { ScorecardActions, ScorecardBody } from "./_components/scorecard-view";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_LABEL, LOOK_TOOL, LOOK_TOOL_ON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Monthly score" };
 
@@ -34,8 +34,8 @@ export default async function ScorecardPage({ searchParams }: { searchParams: Pr
           description={isAdmin ? "Review the points and targets, then switch it on in HR-ops settings. The first months are trial months (not counted yet)." : "Management hasn't switched this on yet."}
           action={isAdmin ? (
             <div className="flex flex-wrap gap-2">
-              <Button asChild size="sm" variant="outline"><Link href="/hr-ops/scorecard/settings">Review points and targets</Link></Button>
-              <Button asChild size="sm"><Link href="/hr-ops/settings">HR-ops settings</Link></Button>
+              <Link href="/hr-ops/scorecard/settings" className={LOOK_BUTTON}>Review points and targets</Link>
+              <Link href="/hr-ops/settings" className={LOOK_BUTTON_MAIN}>HR-ops settings</Link>
             </div>
           ) : undefined}
         />
@@ -48,7 +48,7 @@ export default async function ScorecardPage({ searchParams }: { searchParams: Pr
   const i = idx.data;
   const subject = i.subjects.find((x) => x.employeeId === sp.employee) ?? i.subjects[0];
   // One header action at most: the points and targets, for whoever administers HR-ops.
-  const links = i.canAdminister ? <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/scorecard/settings"><Settings2 className="size-4" /> Points and targets</Link></Button> : undefined;
+  const links = i.canAdminister ? <Link href="/hr-ops/scorecard/settings" className={LOOK_BUTTON}><Settings2 className="size-4" /> Points and targets</Link> : undefined;
   if (!subject) {
     return (
       <div className="space-y-6">
@@ -67,24 +67,33 @@ export default async function ScorecardPage({ searchParams }: { searchParams: Pr
       <PageHeader title="Monthly score" description={`${subject.name}. It helps decisions; it never changes pay or starts any action on its own.`} actions={links} />
       <NumbersTabs current="score" />
 
-      {i.subjects.length > 1 && (
-        <div className="flex flex-wrap gap-2">
-          {i.subjects.map((x) => (
-            <Link key={x.employeeId} href={q(month, x.employeeId)} className={`rounded-lg border px-3 py-1.5 text-detail ${x.employeeId === subject.employeeId ? "border-primary bg-primary/5" : "hover:bg-muted/40"}`}>
-              {x.name}{x.isMe ? " (you)" : ""}
-            </Link>
-          ))}
+      <div className={`divide-y divide-border ${LOOK_CARD}`}>
+        {i.subjects.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2 px-3.5 py-3 md:px-[18px]">
+            <span className={`w-full sm:w-14 ${LOOK_LABEL}`}>Person</span>
+            {i.subjects.map((x) => {
+              const on = x.employeeId === subject.employeeId;
+              return (
+                <Link key={x.employeeId} href={q(month, x.employeeId)} aria-current={on ? "true" : undefined} className={`${LOOK_TOOL} ${on ? LOOK_TOOL_ON : ""}`}>
+                  {x.name}{x.isMe ? " (you)" : ""}
+                </Link>
+              );
+            })}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2 px-3.5 py-3 md:px-[18px]">
+          <span className={`w-full sm:w-14 ${LOOK_LABEL}`}>Month</span>
+          {i.months.map((m) => {
+            const on = m.periodKey === month;
+            return (
+              <Link key={m.periodKey} href={q(m.periodKey)} aria-current={on ? "true" : undefined} className={`${LOOK_TOOL} ${on ? LOOK_TOOL_ON : ""}`}>
+                {m.label}
+                {m.periodKey === i.currentPeriod ? " · so far" : m.stored ? "" : " · not kept"}
+                {m.shadow ? " · trial" : ""}
+              </Link>
+            );
+          })}
         </div>
-      )}
-
-      <div className="flex flex-wrap gap-2">
-        {i.months.map((m) => (
-          <Link key={m.periodKey} href={q(m.periodKey)} className={`rounded-lg border px-3 py-1.5 text-detail ${m.periodKey === month ? "border-primary bg-primary/5" : "hover:bg-muted/40"}`}>
-            {m.label}
-            {m.periodKey === i.currentPeriod ? " · so far" : m.stored ? "" : " · not kept"}
-            {m.shadow ? " · trial" : ""}
-          </Link>
-        ))}
       </div>
 
       {!view.success ? (

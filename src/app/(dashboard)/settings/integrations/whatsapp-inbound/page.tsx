@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Inbox } from "lucide-react";
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
@@ -42,10 +41,7 @@ export default async function WhatsAppInboundPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={Inbox}
-        accent="emerald"
-        eyebrow="Settings · Integrations"
-        title="WhatsApp Inbound Log"
+        title="WhatsApp inbound log"
         description="Every webhook event Weflux or Meta delivered to this deployment — as received, with its auth result, parse outcome and contact match. Use it to prove that replies are being captured."
       />
 

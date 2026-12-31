@@ -22,8 +22,7 @@ export default async function PtRegisterPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="People · Reports"
-        title="Professional Tax register"
+        title="Professional tax register"
         description="For reconciliation, not the PT challan. Per-employee PT grouped by the entity's PT state."
         accent="emerald"
       />

@@ -11,9 +11,10 @@ import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/utils";
 import { VendorPaymentsView } from "./_components/vendor-payments-view";
 import { SyncBookedQuotesBanner } from "./_components/sync-booked-quotes-banner";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata = {
-  title: "Vendor Payments",
+  title: "Vendor payments",
 };
 
 type SearchParams = { status?: string; month?: string; vendor?: string; q?: string };
@@ -49,29 +50,30 @@ export default async function VendorPaymentsPage({ searchParams }: { searchParam
   return (
     <div className="space-y-6">
       <PageHeader
+        className={HEAD_BUTTONS}
         aura
-        title="Vendor Payments"
+        title="Vendor payments"
         eyebrow={
           <span>
-            FINANCE · <span className="numeric">{t.count}</span> vendor line{t.count === 1 ? "" : "s"} ·{" "}
+            <span className="numeric">{t.count}</span> vendor line{t.count === 1 ? "" : "s"} ·{" "}
             <span className="numeric">{formatINR(t.outstanding)}</span> outstanding
           </span>
         }
         description="What each vendor is owed for every booked event, what has been paid, and what is still due. Amounts come from the vendor price frozen on the quotation — internal only, never shown to customers."
       >
-        <Button asChild variant="outline" className="hover-lift">
+        <Button asChild variant="outline">
           <Link href="/payouts/bills">
             <ReceiptTextIcon className="mr-2 size-4" />
-            Vendor Bills
+            Vendor bills
           </Link>
         </Button>
       </PageHeader>
 
       {!res.success && (
-        <p className="rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{res.error}</p>
+        <p className="rounded-[17px] border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{res.error}</p>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatTile
           label="Quoted vendor cost"
           value={<span className="numeric">{formatINR(t.amount)}</span>}

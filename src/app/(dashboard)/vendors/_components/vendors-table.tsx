@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { deleteVendor } from "@/actions/vendor.actions";
 import { VENDOR_CATEGORY_LABELS } from "@/lib/constants";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Vendor Type (matching Prisma Vendor model)
@@ -210,7 +211,7 @@ function ActionsCell({ vendor }: { vendor: Vendor }) {
 
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Vendor</AlertDialogTitle>
+          <AlertDialogTitle>Delete vendor</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete{" "}
             <span className="font-medium">{vendor.name}</span>? This action
@@ -364,7 +365,7 @@ export function VendorsTable({ data }: VendorsTableProps) {
 
   if (data.length === 0) {
     return (
-      <div className="surface-glass rounded-[22px]">
+      <div className={`${LOOK_CARD}`}>
         <EmptyState
           icon={<StoreIcon className="size-5" />}
           title="Every great event runs on a good bench"

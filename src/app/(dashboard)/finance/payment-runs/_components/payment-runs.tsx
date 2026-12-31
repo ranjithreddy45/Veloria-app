@@ -22,6 +22,7 @@ import {
 import { rupees } from "@/lib/finance-ops/checks";
 import { dayLabel } from "@/lib/finance-ops/chase";
 import type { BankAccountView, RowView, RunView, WorkView } from "@/lib/finance-ops/server/views";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 type Data = { runs: RunView[]; pending: RowView[]; bankAccounts: BankAccountView[]; work: WorkView[]; vendors: { id: string; name: string }[] };
 type Me = { id: string; isMd: boolean; isFinance: boolean; isEventOps: boolean };
@@ -66,7 +67,7 @@ function Waiting({ rows }: { rows: RowView[] }) {
   const picked = pickedRows.map((r) => r.id);
   const hasAdvance = pickedRows.some((r) => r.outsideRunOnly);
   return (
-    <Card>
+    <Card className={CARD_LOOK}>
       <CardHeader>
         <CardTitle>Payments waiting for a run</CardTitle>
         <CardDescription>Tick payments to put them in the next Monday or Thursday run. A vendor payment goes in only with an approved order, an approved bill and Event Operations&apos; confirmation that the work was done. A vendor advance has no bill yet, so it goes outside a run with a reason.</CardDescription>
@@ -103,7 +104,7 @@ function Waiting({ rows }: { rows: RowView[] }) {
 function Runs({ runs, canEdit }: { runs: RunView[]; canEdit: boolean }) {
   const { busy, go } = useRun();
   return (
-    <Card>
+    <Card className={CARD_LOOK}>
       <CardHeader>
         <CardTitle>Open runs</CardTitle>
         <CardDescription>Only the MD approves. Whoever prepared a run cannot approve it.</CardDescription>
@@ -140,7 +141,7 @@ function BankAccounts({ accounts, vendors, me }: { accounts: BankAccountView[]; 
   const [f, setF] = React.useState({ vendorId: "", holderName: "", accountNo: "", ifsc: "", upiId: "" });
   const [notes, setNotes] = React.useState<Record<string, string>>({});
   return (
-    <Card>
+    <Card className={CARD_LOOK}>
       <CardHeader>
         <CardTitle>Vendor bank accounts</CardTitle>
         <CardDescription>A new account holds every unpaid payment to that vendor, approved ones included. Call the vendor on the number already on file, never one from the message asking for the change. The MD then approves the account and the payments again.</CardDescription>
@@ -192,7 +193,7 @@ function BankAccounts({ accounts, vendors, me }: { accounts: BankAccountView[]; 
 function WorkDone({ work, me }: { work: WorkView[]; me: Me }) {
   const { busy, go } = useRun();
   return (
-    <Card>
+    <Card className={CARD_LOOK}>
       <CardHeader>
         <CardTitle>Confirm the work was done</CardTitle>
         <CardDescription>A vendor is paid only after someone from Event Operations confirms the work. You can&apos;t confirm a bill you entered or a payment you prepared.</CardDescription>

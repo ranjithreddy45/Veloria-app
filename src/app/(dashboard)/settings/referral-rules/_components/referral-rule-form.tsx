@@ -17,12 +17,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Form,
   FormControl,
@@ -166,7 +162,7 @@ export function ReferralRuleForm({ initialData }: ReferralRuleFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Rule Name</FormLabel>
+                  <FormLabel>Rule name</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="e.g. Standard Booking Reward"
@@ -184,7 +180,7 @@ export function ReferralRuleForm({ initialData }: ReferralRuleFormProps) {
               name="description"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Description (Optional)</FormLabel>
+                  <FormLabel>Description (optional)</FormLabel>
                   <FormControl>
                     <Textarea
                       placeholder="Describe when this rule applies"
@@ -203,7 +199,7 @@ export function ReferralRuleForm({ initialData }: ReferralRuleFormProps) {
               name="triggerEvent"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Trigger Event</FormLabel>
+                  <FormLabel>Trigger event</FormLabel>
                   <Select
                     onValueChange={field.onChange}
                     defaultValue={field.value}
@@ -237,7 +233,7 @@ export function ReferralRuleForm({ initialData }: ReferralRuleFormProps) {
                 name="rewardType"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Reward Type</FormLabel>
+                    <FormLabel>Reward type</FormLabel>
                     <Select
                       onValueChange={field.onChange}
                       defaultValue={field.value}
@@ -263,7 +259,7 @@ export function ReferralRuleForm({ initialData }: ReferralRuleFormProps) {
                 name="rewardValue"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Reward Value</FormLabel>
+                    <FormLabel>Reward value</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -285,7 +281,7 @@ export function ReferralRuleForm({ initialData }: ReferralRuleFormProps) {
               name="minBookingValue"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Min Booking Value (Optional)</FormLabel>
+                  <FormLabel>Min booking value (optional)</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -308,7 +304,7 @@ export function ReferralRuleForm({ initialData }: ReferralRuleFormProps) {
                 name="bonusMultiplier"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Bonus Multiplier (Optional)</FormLabel>
+                    <FormLabel>Bonus multiplier (optional)</FormLabel>
                     <FormControl>
                       <Input
                         type="number"
@@ -329,7 +325,7 @@ export function ReferralRuleForm({ initialData }: ReferralRuleFormProps) {
                 name="tierLevel"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Tier Level</FormLabel>
+                    <FormLabel>Tier level</FormLabel>
                     <FormControl>
                       <Input
                         type="number"

@@ -1,12 +1,7 @@
 "use client";
 
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { cn } from "@/lib/utils";
 
 // ============================================================
@@ -67,7 +62,7 @@ export function ConversionFunnel({ data, className }: ConversionFunnelProps) {
   return (
     <Card className={className}>
       <CardHeader>
-        <CardTitle>Lead Conversion Funnel</CardTitle>
+        <CardTitle>Lead conversion funnel</CardTitle>
         <CardDescription>
           Where the leads that came in during these dates stand now
         </CardDescription>

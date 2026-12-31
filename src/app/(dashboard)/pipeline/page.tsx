@@ -113,8 +113,6 @@ export default async function PipelinePage({
         }
         eyebrow={
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Sales · Kanban</span>
-            <span className="h-3 w-px bg-border" />
             <span className="text-foreground/80">
               <span className="font-semibold tabular-nums">{totalDeals}</span> deals
             </span>
@@ -141,7 +139,7 @@ export default async function PipelinePage({
             )}
           </div>
         }
-        description="Drag deals through stages — values and probability auto-update."
+        description="Drag a deal between stages. Its value and probability update on their own."
         actions={headerActions}
       />
 

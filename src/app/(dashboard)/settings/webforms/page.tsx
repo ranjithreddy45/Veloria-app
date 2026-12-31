@@ -3,9 +3,9 @@ import Link from "next/link";
 import { PlusIcon } from "lucide-react";
 
 import { getWebforms } from "@/actions/webform.actions";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
 import { WebformsTable } from "./_components/webforms-table";
 
 export const metadata: Metadata = { title: "Webforms" };
@@ -39,12 +39,10 @@ export default async function WebformsPage() {
         help={<PageHelp id="webforms" />}
         description="Create lead capture forms that can be embedded on your website."
       >
-        <Button asChild>
-          <Link href="/settings/webforms/new">
-            <PlusIcon className="mr-2 size-4" />
-            New Webform
-          </Link>
-        </Button>
+        <Link href="/settings/webforms/new" className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" aria-hidden />
+          New webform
+        </Link>
       </PageHeader>
       <WebformsTable data={webforms} />
     </div>

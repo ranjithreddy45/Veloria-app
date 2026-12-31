@@ -39,10 +39,10 @@ export function KPIGrid({ items, columns = 4, className }: KPIGridProps) {
       {items.map((kpi) => (
         <div
           key={kpi.label}
-          className="surface-glass rounded-[22px] p-5 transition-shadow hover:shadow-card-hover"
+          className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5 transition-shadow hover:shadow-card-hover"
         >
           <div className="flex items-center justify-between gap-3">
-            <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">
+            <p className="text-[12px] font-semibold text-muted-foreground">
               {kpi.label}
             </p>
             {kpi.icon && (

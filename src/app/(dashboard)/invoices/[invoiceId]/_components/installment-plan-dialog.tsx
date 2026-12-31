@@ -173,12 +173,12 @@ export function InstallmentPlanDialog({
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
           <CalendarClockIcon className="mr-2 size-4" />
-          Installment Plan
+          Installment plan
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Create Installment Plan</DialogTitle>
+          <DialogTitle>Create installment plan</DialogTitle>
           <DialogDescription>
             Total: <span className="font-bold">{formatINR(totalAmount)}</span>
           </DialogDescription>
@@ -245,7 +245,7 @@ export function InstallmentPlanDialog({
                   />
                 </div>
                 <div className="sm:col-span-4">
-                  <Label className="text-xs">Due Date</Label>
+                  <Label className="text-xs">Due date</Label>
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button
@@ -295,7 +295,7 @@ export function InstallmentPlanDialog({
             onClick={addInstallment}
           >
             <PlusIcon className="mr-1 size-4" />
-            Add Installment
+            Add installment
           </Button>
         </div>
 

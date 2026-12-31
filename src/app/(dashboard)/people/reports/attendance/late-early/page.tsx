@@ -25,8 +25,7 @@ export default async function LateEarlyPage() {
       <PageHeader
         icon={Timer}
         accent="amber"
-        eyebrow="Time office · Reports"
-        title="Late-in / Early-out"
+        title="Late-in / early-out"
         description="Days where the first check-in was after the expected-in time, the check-out before expected-out, or the worked time fell short. A review aid — read the note on what 'late' is measured against."
       />
       <LateEarlyView initialFrom={from} initialTo={to} initial={initial} />

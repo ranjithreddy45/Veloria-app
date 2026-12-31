@@ -199,7 +199,7 @@ export function ProtocolFormDialog({
         <div className="space-y-4">
           {/* Name */}
           <div className="space-y-2">
-            <Label htmlFor="protocol-name">Protocol Name *</Label>
+            <Label htmlFor="protocol-name">Protocol name *</Label>
             <Input
               id="protocol-name"
               placeholder="e.g., Fire Evacuation Plan"
@@ -211,7 +211,7 @@ export function ProtocolFormDialog({
           {/* Type & Venue */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Emergency Type *</Label>
+              <Label>Emergency type *</Label>
               <Select value={type} onValueChange={setType}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select type" />
@@ -232,7 +232,7 @@ export function ProtocolFormDialog({
                   <SelectValue placeholder="All venues" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">All Venues</SelectItem>
+                  <SelectItem value="none">All venues</SelectItem>
                   {venues.map((v) => (
                     <SelectItem key={v.id} value={v.id}>
                       {v.name}
@@ -258,7 +258,7 @@ export function ProtocolFormDialog({
           {/* Contact Numbers */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <Label>Emergency Contacts</Label>
+              <Label>Emergency contacts</Label>
               <Button
                 type="button"
                 variant="outline"
@@ -266,12 +266,12 @@ export function ProtocolFormDialog({
                 onClick={addContactRow}
               >
                 <PlusIcon className="mr-1 size-3" />
-                Add Contact
+                Add contact
               </Button>
             </div>
             {contactNumbers.length === 0 && (
               <p className="text-muted-foreground text-xs">
-                No emergency contacts added. Click &quot;Add Contact&quot; to add one.
+                No emergency contacts added. Click &quot;Add contact&quot; to add one.
               </p>
             )}
             {contactNumbers.map((contact, index) => (

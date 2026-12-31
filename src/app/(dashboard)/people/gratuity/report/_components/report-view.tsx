@@ -1,7 +1,6 @@
 "use client";
 
 import { Download, Scale, TrendingDown, PiggyBank } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill } from "@/components/shared/status-pill";
@@ -11,6 +10,8 @@ import {
   formatInr,
   EMP_STATUS_HUE,
 } from "@/app/(dashboard)/people/gratuity/_lib/gratuity-types";
+import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { listToolClass } from "@/components/ui/list-card";
 
 // Under/over-accrual per employee = what is OWED today (projected payout) minus
 // what has already been BOOKED as cost (sum of payslip gratuity accruals).
@@ -64,7 +65,7 @@ export function GratuityReportView({ rows }: { rows: GratuityRow[] }) {
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile
           label="Accrued to date"
           value={formatInr(totalAccrued)}
@@ -88,19 +89,19 @@ export function GratuityReportView({ rows }: { rows: GratuityRow[] }) {
         />
       </div>
 
-      <div className="overflow-clip surface-glass rounded-[22px]">
+      <div className={`${LOOK_CARD} overflow-clip`}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5">
           <div>
-            <h3 className="text-copy font-semibold">Accrued vs. payable</h3>
+            <h3 className={LOOK_CARD_TITLE}>Accrued vs. payable</h3>
             <p className="text-detail text-muted-foreground">
               The under/over-accrual column is projected payout minus what has already been booked —
               a positive value is a funding shortfall.
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={handleExport} disabled={rows.length === 0}>
-            <Download className="size-4" />
+          <button type="button" className={listToolClass()} onClick={handleExport} disabled={rows.length === 0}>
+            <Download className="size-4 text-emerald-600" aria-hidden />
             Export CSV
-          </Button>
+          </button>
         </div>
 
         {rows.length === 0 ? (
@@ -113,7 +114,7 @@ export function GratuityReportView({ rows }: { rows: GratuityRow[] }) {
           <div className="overflow-x-auto">
             <table className="w-full text-body">
               <thead>
-                <tr className="border-b text-left text-meta uppercase tracking-wide text-muted-foreground">
+                <tr className={LOOK_THEAD_ROW}>
                   <th className="px-5 py-2.5 font-medium">Employee</th>
                   <th className="px-3 py-2.5 font-medium">Status</th>
                   <th className="px-3 py-2.5 text-right font-medium">Years</th>

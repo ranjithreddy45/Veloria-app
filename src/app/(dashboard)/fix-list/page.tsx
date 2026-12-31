@@ -22,9 +22,9 @@ import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatTile } from "@/components/ui/stat-tile";
+import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 import { isStaffRole } from "@/lib/roles";
 import { TEAM_HIGHLIGHT_DAYS, ageText, fixListOpenFor, reminderStage, reminderText } from "@/lib/fix-list/access";
 import { fixCheckLabel, fixCheckOrder } from "@/lib/fix-list/labels";
@@ -38,8 +38,11 @@ const MINE_PER_GROUP = 50;
 /** Longest list drawn per person on "My team". */
 const TEAM_PER_PERSON = 20;
 
-const CARD = "gap-0 p-4 sm:p-5";
-const TH = "whitespace-nowrap px-2 py-1.5 font-medium sm:px-3";
+const CARD = `${LOOK_CARD} min-w-0 p-4 sm:p-5`;
+/** A section's heading on the page (My fix list, My team). */
+const SECTION_TITLE = "text-[17px] font-bold leading-snug tracking-[-0.015em] text-foreground";
+const NOTE = "text-[12.5px] leading-relaxed text-muted-foreground";
+const TH = "whitespace-nowrap px-2 sm:px-3";
 const TD = "whitespace-nowrap px-2 py-2 sm:px-3";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -114,14 +117,14 @@ export default async function FixListPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Fix list" description="Things in the CRM that need correcting." />
-        <Card className={CARD}>
+        <div className={CARD}>
           <EmptyState
             icon={<ListChecks />}
             title="The fix list isn't switched on yet"
             description="When it is, you'll see here anything in the CRM you need to correct, and get one reminder a day until it's fixed."
             className="py-10"
           />
-        </Card>
+        </div>
       </div>
     );
   }
@@ -138,11 +141,11 @@ export default async function FixListPage() {
     <div className="space-y-6">
       <PageHeader
         title="Fix list"
-        description="Things in the CRM that need correcting. You get one reminder a day until each one is fixed; it disappears by itself once the data is right."
+        description="Things in the CRM that need correcting. You get one reminder a day until each one is fixed. An item goes away by itself once the data is right."
       />
 
       {data.mode !== "on" && (
-        <Card className={`${CARD} border-warning/40`}>
+        <div className={`${CARD} border-warning/40`}>
           <p className="flex items-start gap-2 text-detail text-foreground">
             <Eye className="mt-0.5 size-4 shrink-0 text-warning" />
             <span>
@@ -150,7 +153,7 @@ export default async function FixListPage() {
               don&rsquo;t see this page or its menu entry yet, and nobody else gets reminders. It opens for everyone when it is switched on.
             </span>
           </p>
-        </Card>
+        </div>
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -196,9 +199,9 @@ export default async function FixListPage() {
 
       {/* ---- My fix list ---- */}
       <section aria-label="My fix list" className="space-y-4">
-        <h2 className="text-base font-bold text-foreground">My fix list</h2>
+        <h2 className={SECTION_TITLE}>My fix list</h2>
         {data.mine.length === 0 ? (
-          <Card className={CARD}>
+          <div className={CARD}>
             <EmptyState
               icon={<CheckCircle2 />}
               tone="success"
@@ -206,16 +209,16 @@ export default async function FixListPage() {
               description="Your CRM data looks right. Thank you!"
               className="py-10"
             />
-          </Card>
+          </div>
         ) : (
           data.mine.map((g) => (
-            <Card key={g.checkKey} className={CARD}>
+            <div key={g.checkKey} className={CARD}>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-copy font-semibold text-foreground">{g.title}</h3>
+                <h3 className={LOOK_CARD_TITLE}>{g.title}</h3>
                 <Badge variant="secondary">{g.items.length}</Badge>
               </div>
-              <p className="mt-1 text-detail text-muted-foreground">{g.howToFix}</p>
-              <ul className="mt-2 divide-y divide-border/60">
+              <p className={`mt-1 ${NOTE}`}>{g.howToFix}</p>
+              <ul className="mt-2 divide-y divide-border">
                 {g.items.slice(0, MINE_PER_GROUP).map((item) => (
                   <ItemRow key={item.id} item={item} />
                 ))}
@@ -225,7 +228,7 @@ export default async function FixListPage() {
                   Showing the oldest {MINE_PER_GROUP} of {g.items.length}. Fix these first and the rest move up.
                 </p>
               )}
-            </Card>
+            </div>
           ))
         )}
       </section>
@@ -234,26 +237,26 @@ export default async function FixListPage() {
       {data.team && (
         <section aria-label="My team" className="space-y-4">
           <div>
-            <h2 className="text-base font-bold text-foreground">My team</h2>
-            <p className="text-detail text-muted-foreground">
+            <h2 className={SECTION_TITLE}>My team</h2>
+            <p className={`mt-0.5 max-w-3xl ${NOTE}`}>
               People who report to you. Amber items have been in their daily reminder for {TEAM_HIGHLIGHT_DAYS}+ days (you are told), red
               ones a week or more (in the 7 PM report). &ldquo;New&rdquo; means not reminded yet.
             </p>
           </div>
           {data.team.length === 0 ? (
-            <Card className={CARD}>
+            <div className={CARD}>
               <EmptyState icon={<CheckCircle2 />} tone="success" title="Nothing to fix" description="Your team has nothing to fix right now." className="py-10" />
-            </Card>
+            </div>
           ) : (
             data.team.map((p) => (
-              <Card key={p.userId} className={CARD}>
+              <div key={p.userId} className={CARD}>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-copy font-semibold text-foreground">{p.name}</h3>
+                  <h3 className={LOOK_CARD_TITLE}>{p.name}</h3>
                   <Badge variant="secondary">{plural(p.items.length, "item", "items")}</Badge>
                   {p.escalated > 0 && <Badge variant="warning">{`${p.escalated} reminded ${TEAM_HIGHLIGHT_DAYS}+ days`}</Badge>}
                   <span className="text-meta text-muted-foreground">oldest problem {ageText(p.oldestDays)}</span>
                 </div>
-                <ul className="mt-2 divide-y divide-border/60">
+                <ul className="mt-2 divide-y divide-border">
                   {p.items.slice(0, TEAM_PER_PERSON).map((item) => (
                     <ItemRow key={item.id} item={item} showCheck />
                   ))}
@@ -263,7 +266,7 @@ export default async function FixListPage() {
                     Showing the oldest {TEAM_PER_PERSON} of {p.items.length}.
                   </p>
                 )}
-              </Card>
+              </div>
             ))
           )}
         </section>
@@ -272,18 +275,18 @@ export default async function FixListPage() {
       {/* ---- Everyone ---- */}
       {data.everyone && (
         <section aria-label="Everyone">
-          <Card className={CARD}>
-            <h2 className="text-base font-bold text-foreground">Everyone</h2>
-            <p className="text-detail text-muted-foreground">
+          <div className={CARD}>
+            <h2 className={LOOK_CARD_TITLE}>Everyone</h2>
+            <p className={`mt-0.5 ${NOTE}`}>
               {data.everyone.length === 0
                 ? "Nobody has anything to fix."
                 : `${plural(everyoneOpen, "item", "items")} to fix across ${plural(data.everyone.length, "person", "people")}, oldest first.`}
             </p>
             {data.everyone.length > 0 && (
-              <div className="mt-3 overflow-x-auto">
+              <div className="-mx-4 mt-4 overflow-x-auto border-t border-border sm:-mx-5">
                 <table className="w-full text-body">
                   <thead>
-                    <tr className="border-b border-border text-left text-meta text-muted-foreground">
+                    <tr className={LOOK_THEAD_ROW}>
                       <th scope="col" className={TH}>
                         Person
                       </th>
@@ -307,7 +310,7 @@ export default async function FixListPage() {
                     {data.everyone.map((p) => {
                       const counts = new Map(p.perCheck.map((c) => [c.checkKey, c.count]));
                       return (
-                        <tr key={p.userId} className="border-b border-border/50 last:border-0">
+                        <tr key={p.userId} className="border-b border-border last:border-0 hover:bg-muted/40">
                           <td className={`${TD} font-medium`}>{p.name}</td>
                           <td className={`${TD} text-right font-semibold tabular-nums`}>{p.open}</td>
                           <td className={TD}>
@@ -326,16 +329,16 @@ export default async function FixListPage() {
                 </table>
               </div>
             )}
-          </Card>
+          </div>
         </section>
       )}
 
       {/* ---- Marked "This is correct" ---- */}
       {data.dismissedScope && (
         <section aria-label="Marked correct">
-          <Card className={CARD}>
-            <h2 className="text-base font-bold text-foreground">Marked &ldquo;This is correct&rdquo;</h2>
-            <p className="text-detail text-muted-foreground">
+          <div className={CARD}>
+            <h2 className={LOOK_CARD_TITLE}>Marked &ldquo;This is correct&rdquo;</h2>
+            <p className={`mt-0.5 ${NOTE}`}>
               {data.dismissed.length === 0
                 ? data.dismissedScope === "all"
                   ? "Nobody has marked anything as correct yet."
@@ -345,7 +348,7 @@ export default async function FixListPage() {
                   : "Items your team said need no fix, with their reason. Newest first."}
             </p>
             {data.dismissed.length > 0 && (
-              <ul className="mt-2 divide-y divide-border/60">
+              <ul className="mt-2 divide-y divide-border">
                 {data.dismissed.map((d) => (
                   <li key={d.id} className="py-3">
                     <p className="text-meta text-muted-foreground">{d.title}</p>
@@ -367,7 +370,7 @@ export default async function FixListPage() {
                 ))}
               </ul>
             )}
-          </Card>
+          </div>
         </section>
       )}
     </div>

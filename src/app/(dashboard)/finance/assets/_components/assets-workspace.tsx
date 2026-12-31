@@ -4,7 +4,8 @@ import * as React from "react";
 import {
   Boxes, Wallet, TrendingDown, Landmark, Building2, CalendarRange,
 } from "lucide-react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Building2Icon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -15,7 +16,7 @@ import { formatINR } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import { AddAssetDialog } from "./add-asset-dialog";
 import { RunDepreciationButton } from "./run-depreciation-button";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 export interface AssetRow {
   id: string;
@@ -61,9 +62,9 @@ export function AssetsWorkspace({
   return (
     <div className="space-y-6">
       <PageHeader
+        className={HEAD_BUTTONS}
         icon={Building2Icon}
         accent="teal"
-        eyebrow="Finance · Fixed Assets"
         title="Fixed assets & profitability"
         description="Track the asset register, run straight-line depreciation that posts to the General Ledger, and read venue & event profitability live from the ledger."
       >
@@ -71,10 +72,10 @@ export function AssetsWorkspace({
       </PageHeader>
 
       <Tabs defaultValue="register">
-        <TabsList className={TAB_LIST_SCROLL}>
-          <TabsTrigger value="register" className="gap-1.5"><Boxes className="size-3.5" /> Assets register</TabsTrigger>
-          <TabsTrigger value="pnl" className="gap-1.5"><Building2 className="size-3.5" /> Venue &amp; Event P&amp;L</TabsTrigger>
-        </TabsList>
+        <ListTabsList aria-label="Sections" className="md:px-0">
+          <ListTabsTrigger value="register" icon={<Boxes className="size-4" />}>Assets register</ListTabsTrigger>
+          <ListTabsTrigger value="pnl" icon={<Building2 className="size-4" />}>Venue &amp; event P&amp;L</ListTabsTrigger>
+        </ListTabsList>
 
         {/* ---------- Assets register ---------- */}
         <TabsContent value="register" className="space-y-5">
@@ -85,7 +86,7 @@ export function AssetsWorkspace({
             <StatTile label="Net book value" value={formatINR(netBookValue)} accent="emerald" icon={<Landmark className="size-4" />} sub="Cost − accumulated" />
           </div>
 
-          <div className="overflow-hidden surface-glass rounded-[22px]">
+          <div className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
             {assets.length === 0 ? (
               <EmptyState
                 icon={<Boxes className="size-5" />}
@@ -157,7 +158,7 @@ function PnlTable({
   rows: { key: string; income: number; expense: number; net: number }[];
 }) {
   return (
-    <div className="overflow-hidden surface-glass rounded-[22px]">
+    <div className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
       <div className="flex items-center gap-2 border-b px-4 py-3">
         <span className="flex size-7 items-center justify-center rounded-lg bg-muted text-muted-foreground">{icon}</span>
         <span className="text-sm font-medium">{title}</span>

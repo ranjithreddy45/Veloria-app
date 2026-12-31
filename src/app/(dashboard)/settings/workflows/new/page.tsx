@@ -12,7 +12,7 @@ export default function NewWorkflowPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Workflow"
+        title="New workflow"
         description="Create an automated workflow with trigger-based actions."
       />
       <div className="mx-auto max-w-3xl">

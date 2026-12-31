@@ -7,7 +7,6 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { getJobOpeningDetail } from "@/actions/recruit.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { StatTile } from "@/components/ui/stat-tile";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
@@ -30,6 +29,7 @@ import {
   initialsOf,
   tintFor,
 } from "../../candidates/[id]/_components/shared";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Job Opening" };
 
@@ -69,11 +69,9 @@ export default async function JobOpeningDetailPage({
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <PageHeader title={opening.postingTitle} eyebrow="Recruitment · Job opening" />
-        <Button asChild variant="ghost" size="sm">
-          <Link href="/recruitment/jobs">
+        <Link href="/recruitment/jobs" className={LOOK_BUTTON}>
             <ArrowLeft className="size-4" /> Job openings
           </Link>
-        </Button>
       </div>
 
       {/* Overview */}

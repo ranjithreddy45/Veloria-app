@@ -24,7 +24,7 @@ export default async function HrAnalyticsPage({ searchParams }: PageProps) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="HR Analytics"
+        title="HR analytics"
         description="The C-suite view — headcount, attrition, attendance, leave and appraisal completion across every legal entity and vertical."
       />
       <AnalyticsDashboard data={data as never} />

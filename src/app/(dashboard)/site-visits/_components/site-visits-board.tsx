@@ -15,10 +15,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
+import { ListBody, ListCard, ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { LOOK_TOOL } from "@/lib/ui/workspace-look";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import {
   confirmSiteVisit,
@@ -49,7 +50,7 @@ const STATUS_BADGE: Record<
   REQUESTED: { label: "Requested", cls: "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300" },
   CONFIRMED: { label: "Confirmed", cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" },
   COMPLETED: { label: "Completed", cls: "bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300" },
-  CANCELLED: { label: "Cancelled", cls: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400" },
+  CANCELLED: { label: "Cancelled", cls: "bg-muted text-muted-foreground" },
   NO_SHOW: { label: "No-show", cls: "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300" },
   RESCHEDULED: { label: "Rescheduled", cls: "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300" },
 };
@@ -64,7 +65,7 @@ export function SiteVisitsBoard({
   return (
     <div className="space-y-6">
       {stats && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           <StatTile label="Upcoming" value={stats.upcoming} accent="gold" icon={<CalendarClock />} />
           <StatTile label="Requested" value={stats.requested} accent="amber" icon={<Clock />} />
           <StatTile label="Confirmed" value={stats.confirmed} accent="emerald" icon={<CalendarCheck />} />
@@ -74,18 +75,25 @@ export function SiteVisitsBoard({
         </div>
       )}
 
-      <RememberedTabs name="site-visits-board:tab" defaultValue="upcoming" values={["upcoming", "past"]}>
-        <TabsList>
-          <TabsTrigger value="upcoming">Upcoming ({initialUpcoming.length})</TabsTrigger>
-          <TabsTrigger value="past">Past ({initialPast.length})</TabsTrigger>
-        </TabsList>
-        <TabsContent value="upcoming" className="mt-4">
-          <VisitList rows={initialUpcoming} assignees={assignees} canManage={canManage} />
-        </TabsContent>
-        <TabsContent value="past" className="mt-4">
-          <VisitList rows={initialPast} assignees={assignees} canManage={canManage} />
-        </TabsContent>
-      </RememberedTabs>
+      {/* One list card: the two tabs, then the visits grouped by day. */}
+      <ListCard>
+        <RememberedTabs name="site-visits-board:tab" defaultValue="upcoming" values={["upcoming", "past"]}>
+          <ListTabsList>
+            <ListTabsTrigger value="upcoming" count={initialUpcoming.length}>
+              Upcoming
+            </ListTabsTrigger>
+            <ListTabsTrigger value="past" count={initialPast.length}>
+              Past
+            </ListTabsTrigger>
+          </ListTabsList>
+          <TabsContent value="upcoming">
+            <VisitList rows={initialUpcoming} assignees={assignees} canManage={canManage} />
+          </TabsContent>
+          <TabsContent value="past">
+            <VisitList rows={initialPast} assignees={assignees} canManage={canManage} />
+          </TabsContent>
+        </RememberedTabs>
+      </ListCard>
     </div>
   );
 }
@@ -113,32 +121,33 @@ function VisitList({
 
   if (rows.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-zinc-200 bg-white/50 dark:border-zinc-800 dark:bg-zinc-900/40">
+      <ListBody className="md:border-t-0">
         <EmptyState
           icon={<CalendarCheck className="size-6" />}
           title="No site visits scheduled"
           description="Prospects book venue tours and menu tastings themselves from the public scheduler. Share the /visit link, and requests will appear here for you to confirm and assign."
         />
-      </div>
+      </ListBody>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <ListBody className="md:border-t-0">
       {groups.map(([day, dayRows]) => (
-        <div key={day} className="space-y-2">
-          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            <CalendarClock className="size-3.5" />
+        <section key={day} className="border-b border-border last:border-b-0 max-md:mt-3 max-md:border-b-0">
+          {/* The day: a faint band, as a table's heading row. */}
+          <p className="flex items-center gap-2 border-b border-border bg-muted/30 px-3 py-2 text-[12.5px] font-semibold text-muted-foreground max-md:rounded-[10px] max-md:border md:px-[19px]">
+            <CalendarClock className="size-3.5" aria-hidden />
             {day}
           </p>
-          <div className="space-y-2">
+          <div className="divide-y divide-border">
             {dayRows.map((r) => (
               <VisitCard key={r.id} row={r} assignees={assignees} canManage={canManage} />
             ))}
           </div>
-        </div>
+        </section>
       ))}
-    </div>
+    </ListBody>
   );
 }
 
@@ -169,12 +178,14 @@ function VisitCard({
     });
   }
 
+  const tool = `${LOOK_TOOL} disabled:pointer-events-none disabled:opacity-50`;
+
   return (
-    <div className="surface-glass rounded-[22px] p-4">
+    <div className="px-1 py-3.5 transition-colors hover:bg-muted/40 md:px-[19px]">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold text-foreground">
               {row.customerName}
             </span>
             <Badge variant="secondary" className="text-meta">
@@ -211,7 +222,7 @@ function VisitCard({
           {row.leadId && (
             <a
               href={`/leads/${row.leadId}`}
-              className="inline-block text-meta font-medium text-violet-600 hover:underline"
+              className="inline-block text-meta font-medium text-primary hover:underline"
             >
               View lead →
             </a>
@@ -221,20 +232,19 @@ function VisitCard({
         {canManage && (
           <div className="flex flex-wrap items-center justify-end gap-2">
             {row.status === "REQUESTED" || row.status === "RESCHEDULED" ? (
-              <Button
-                size="sm"
+              <button
+                type="button"
                 disabled={pending}
                 onClick={() => run(() => confirmSiteVisit(row.id), "Visit confirmed.")}
-                className="bg-emerald-600 hover:bg-emerald-700"
+                className={`${tool} border-transparent bg-emerald-600 text-white hover:border-transparent hover:bg-emerald-700 hover:text-white`}
               >
-                <CheckCircle2 className="mr-1 size-3.5" /> Confirm
-              </Button>
+                <CheckCircle2 className="size-4" aria-hidden /> Confirm
+              </button>
             ) : null}
             {isOpen && (
               <>
-                <Button
-                  size="sm"
-                  variant="outline"
+                <button
+                  type="button"
                   disabled={pending}
                   onClick={() =>
                     run(
@@ -242,12 +252,12 @@ function VisitCard({
                       "Marked complete."
                     )
                   }
+                  className={tool}
                 >
                   Complete
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
+                </button>
+                <button
+                  type="button"
                   disabled={pending}
                   onClick={() =>
                     run(
@@ -255,12 +265,12 @@ function VisitCard({
                       "Marked no-show."
                     )
                   }
+                  className={tool}
                 >
                   No-show
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
+                </button>
+                <button
+                  type="button"
                   disabled={pending}
                   onClick={() =>
                     run(
@@ -268,28 +278,32 @@ function VisitCard({
                       "Visit cancelled."
                     )
                   }
-                  className="text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/30"
+                  className={`${tool} border-transparent bg-transparent text-rose-600 shadow-none hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300`}
                 >
                   Cancel
-                </Button>
+                </button>
               </>
             )}
-            <Button
-              size="sm"
-              variant="ghost"
+            <button
+              type="button"
               disabled={pending}
               onClick={() => setShowReassign((s) => !s)}
+              aria-label="Reassign"
+              aria-expanded={showReassign}
+              title="Reassign"
+              className={`${tool} w-10 px-0 md:w-[38px]`}
             >
-              <UserPlus className="size-3.5" />
-            </Button>
+              <UserPlus className="size-4" aria-hidden />
+            </button>
           </div>
         )}
       </div>
 
       {showReassign && canManage && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-3 dark:border-zinc-800">
-          <span className="text-xs text-muted-foreground">Reassign to:</span>
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          <span className="text-xs text-muted-foreground">Reassign to</span>
           <select
+            aria-label="Reassign to"
             defaultValue={row.assignedToId ?? ""}
             disabled={pending}
             onChange={(e) => {
@@ -298,7 +312,7 @@ function VisitCard({
               run(() => reassignSiteVisit(row.id, userId), "Reassigned.");
               setShowReassign(false);
             }}
-            className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs dark:border-zinc-800 dark:bg-zinc-900"
+            className="h-10 rounded-[10px] border border-border bg-card px-2 text-[13px] text-foreground md:h-[38px]"
           >
             <option value="">Choose…</option>
             {assignees.map((a) => (

@@ -49,7 +49,6 @@ export default async function EditPackagePage({ params }: EditPackagePageProps) 
         icon={PackageIcon}
         accent="teal"
         title={`Edit: ${pkg.name}`}
-        eyebrow="Vendors · Packages"
         description="Update package details, sections, items, and images."
       />
 

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getVenues } from "@/actions/booking.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PricingRuleForm } from "../_components/pricing-rule-form";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = { title: "New Pricing Rule" };
 
@@ -21,9 +22,9 @@ export default async function NewPricingRulePage() {
     : [];
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        title="New Pricing Rule"
+        title="New pricing rule"
         description="Create a dynamic pricing rule for a venue."
       />
       <div className="mx-auto max-w-3xl">

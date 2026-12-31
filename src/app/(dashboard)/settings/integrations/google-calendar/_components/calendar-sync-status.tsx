@@ -1,13 +1,8 @@
 "use client";
 
 import { CheckCircle2, XCircle, Clock, ArrowUpDown } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Badge } from "@/components/ui/badge";
 
 // ============================================================
@@ -59,7 +54,7 @@ export function CalendarSyncStatus() {
         <div className="flex items-center gap-2">
           <ArrowUpDown className="size-5 text-blue-600" />
           <div>
-            <CardTitle className="text-lg">Sync Activity</CardTitle>
+            <CardTitle className="text-lg">Sync activity</CardTitle>
             <CardDescription>
               Recent Google Calendar synchronization events
             </CardDescription>

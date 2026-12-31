@@ -33,6 +33,7 @@ import {
 } from "@/actions/cooling-lead.actions";
 import type { WinbackStatus } from "@prisma/client";
 import { RunSweepButton } from "./run-sweep-button";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = {
   title: "Cooling Leads",
@@ -76,13 +77,9 @@ export default async function CoolingLeadsPage() {
   const targets = targetsRes.success ? targetsRes.data.rows : [];
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        aura
-        icon={SnowflakeIcon}
-        accent="cyan"
-        eyebrow="Leads · Cooling re-warm"
-        title="Cooling Leads"
+        title="Cooling leads"
         description={
           stats
             ? `Quiet ${stats.quietDays}d+ mid-funnel leads below score ${stats.threshold} are auto-enrolled into the re-warm cadence each night.`

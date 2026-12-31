@@ -71,12 +71,12 @@ export function FacebookConfig({ initialConfig }: Props) {
   }
 
   return (
-    <section className="surface-glass rounded-[22px]">
+    <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
       <div className="border-b px-5 py-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-copy font-semibold tracking-[-0.01em]">
-              Facebook Lead Ads
+              Facebook lead ads
             </h3>
             <p className="mt-1 text-body text-muted-foreground">
               Capture leads from your Facebook and Instagram ad campaigns the
@@ -107,7 +107,7 @@ export function FacebookConfig({ initialConfig }: Props) {
         {/* Credentials */}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label>Facebook App ID</Label>
+            <Label>Facebook app ID</Label>
             <Input
               value={appId}
               onChange={(e) => setAppId(e.target.value)}
@@ -125,7 +125,7 @@ export function FacebookConfig({ initialConfig }: Props) {
         </div>
 
         <div className="space-y-1.5">
-          <Label>App Secret</Label>
+          <Label>App secret</Label>
           <Input
             type="password"
             value={appSecret}
@@ -140,7 +140,7 @@ export function FacebookConfig({ initialConfig }: Props) {
         </div>
 
         <div className="space-y-1.5">
-          <Label>Page Access Token</Label>
+          <Label>Page access token</Label>
           <Input
             type="password"
             value={accessToken}
@@ -153,7 +153,7 @@ export function FacebookConfig({ initialConfig }: Props) {
         </div>
 
         <div className="space-y-1.5">
-          <Label>Verify Token</Label>
+          <Label>Verify token</Label>
           <Input
             value={verifyToken}
             onChange={(e) => setVerifyToken(e.target.value)}

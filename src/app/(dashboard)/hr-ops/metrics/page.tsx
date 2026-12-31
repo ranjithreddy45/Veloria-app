@@ -4,12 +4,12 @@ import { ArrowLeft, Download, ListChecks } from "lucide-react";
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { getMetricRecords } from "@/actions/hr-ops-dashboard.actions";
 import { fmtValue } from "@/lib/hr-ops/dashboard-format";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import type { Ref } from "@/lib/hr-ops/scorecard";
 import { REF_TYPE_LABEL, canOpenHref, crmAccessFrom, refLink } from "@/lib/hr-ops/scorecard-links";
+import { LOOK_BUTTON, LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Figure and its records" };
 
@@ -40,7 +40,7 @@ export default async function MetricRecordsPage({ searchParams }: { searchParams
   };
   // Back to Team numbers when it is on, otherwise to the reports.
   const back = dashOn ? { href: "/hr-ops", label: "Team numbers" } : { href: "/hr-ops/reports", label: "Reports" };
-  const backLink = <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href={back.href}><ArrowLeft className="size-4" /> {back.label}</Link></Button>;
+  const backLink = <Link href={back.href} className={LOOK_BUTTON}><ArrowLeft className="size-4" /> {back.label}</Link>;
   const sp = await searchParams;
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) for (const x of Array.isArray(v) ? v : v != null ? [v] : []) qs.append(k, x);
@@ -65,15 +65,13 @@ export default async function MetricRecordsPage({ searchParams }: { searchParams
         actions={
           <div className="flex flex-wrap gap-2">
             {records && records.length > 0 && (
-              <Button asChild variant="outline" size="sm" className="gap-1.5">
-                <a href={`/api/hr-ops/metrics/csv?${search}`}><Download className="size-4" /> CSV</a>
-              </Button>
+              <a href={`/api/hr-ops/metrics/csv?${search}`} className={LOOK_BUTTON}><Download className="size-4" /> CSV</a>
             )}
             {backLink}
           </div>
         }
       />
-      <div className="grid gap-3 rounded-xl border bg-card p-4 text-detail sm:grid-cols-[auto_1fr]">
+      <div className={`grid gap-3 p-5 text-detail sm:grid-cols-[auto_1fr] ${LOOK_CARD}`}>
         <span className="text-muted-foreground">Value</span>
         <span className="text-copy font-medium tabular-nums">{value && shown != null ? fmtValue(metric.unit, shown) : "—"}{metric.snapshot ? " (right now)" : ""}</span>
         <span className="text-muted-foreground">What it means</span>
@@ -95,10 +93,10 @@ export default async function MetricRecordsPage({ searchParams }: { searchParams
       ) : records.length === 0 ? (
         <EmptyState title="Nothing counted" description="No records match this period and these filters." />
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-card">
+        <div className={`overflow-x-auto ${LOOK_CARD}`}>
           <table className="w-full min-w-[560px] text-body">
-            <caption className="px-3 pt-3 text-left text-copy font-medium">{records.length} record{records.length === 1 ? "" : "s"} counted</caption>
-            <thead className="border-b text-left text-meta text-muted-foreground">
+            <caption className="px-3 pb-3 pt-4 text-left text-[15.5px] font-bold tracking-[-0.01em] text-foreground">{records.length} record{records.length === 1 ? "" : "s"} counted</caption>
+            <thead className="border-b border-border bg-muted/30 text-left text-[12px] text-muted-foreground [&_th]:font-semibold">
               <tr>
                 <th className="px-3 py-2 font-medium">Record</th>
                 <th className="px-3 py-2 font-medium">Kind</th>
@@ -109,7 +107,7 @@ export default async function MetricRecordsPage({ searchParams }: { searchParams
               {records.map(({ ref, sample }) => {
                 const href = recordHref(ref);
                 return (
-                  <tr key={`${ref.type}:${ref.id}`} className="border-b last:border-0 hover:bg-muted/40">
+                  <tr key={`${ref.type}:${ref.id}`} className="border-b border-border last:border-0 hover:bg-muted/40">
                     <td className="px-3 py-2">{href ? <Link className="font-medium hover:underline" href={href}>{ref.label ?? ref.id}</Link> : <span className="font-medium">{ref.label ?? ref.id}</span>}</td>
                     <td className="px-3 py-2 text-muted-foreground">{REF_TYPE_LABEL[ref.type] ?? ref.type}</td>
                     {records.some((r) => r.sample != null) && <td className="px-3 py-2 tabular-nums">{sample ?? "—"}</td>}

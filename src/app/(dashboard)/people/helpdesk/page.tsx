@@ -24,13 +24,12 @@ export default async function HelpdeskPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader
-          title="HR Help Desk"
-          description="Raise HR queries, track them to resolution with SLAs, and self-serve answers from the knowledge base."
-        />
+      <PageHeader
+        title="HR help desk"
+        description="Raise HR queries, track them to resolution with SLAs, and self-serve answers from the knowledge base."
+      >
         {canAdmin && categories.length === 0 && <SeedCategoriesButton />}
-      </div>
+      </PageHeader>
       <HelpdeskHome
         mine={my.mine as never}
         assigned={my.assigned as never}

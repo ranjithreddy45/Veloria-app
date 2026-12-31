@@ -24,8 +24,8 @@ export default async function SupportPage() {
     <div className="flex flex-col gap-5">
       <PageHeader
         aura
-        eyebrow={`Service · ${tickets.length} ${tickets.length === 1 ? "ticket" : "tickets"}`}
-        title="Customer Support"
+        eyebrow={`${tickets.length} ${tickets.length === 1 ? "ticket" : "tickets"}`}
+        title="Customer support"
         description="Track and resolve customer issues — tickets, priorities and threaded replies."
       />
       <SupportList tickets={tickets} canWrite={canWrite} />

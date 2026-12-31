@@ -22,10 +22,9 @@ export default async function GratuityReportPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Payroll"
         icon={FileBarChart}
         accent="blue"
-        title="Gratuity Report"
+        title="Gratuity report"
         description="Accrued (already booked as cost across payslips) vs. projected payable (what would be owed today). The difference per employee surfaces any under- or over-accrual."
       />
       <GratuityNav />

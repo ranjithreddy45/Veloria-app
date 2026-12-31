@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeftIcon, ExternalLinkIcon, FileTextIcon } from "lucide-react";
+import { ArrowLeftIcon, ExternalLinkIcon } from "lucide-react";
 
 import {
   getWebform,
@@ -9,6 +9,7 @@ import {
   getSubmissionStats,
   generateEmbedCode,
 } from "@/actions/webform.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { Button } from "@/components/ui/button";
@@ -63,15 +64,13 @@ export default async function WebformDetailPage({
         >
           <Link href="/settings/webforms">
             <ArrowLeftIcon className="mr-1 size-4" />
-            Back to Webforms
+            Back to webforms
           </Link>
         </Button>
       </div>
 
       <PageHeader
-        eyebrow="Settings · Lead Capture"
-        icon={FileTextIcon}
-        accent="blue"
+        eyebrow="Webform"
         title={webform.name}
         description={`Public at /form/${webform.slug} — every submission lands in your leads inbox.`}
       >
@@ -86,30 +85,28 @@ export default async function WebformDetailPage({
             jsEmbed={embedData.jsEmbed}
           />
         )}
-        <Button variant="outline" asChild>
-          <Link
+        <Link
             href={`/form/${webform.slug}`}
             target="_blank"
             rel="noopener noreferrer"
-          >
-            <ExternalLinkIcon className="mr-2 size-4" />
-            View Form
+           className={LOOK_BUTTON}>
+            <ExternalLinkIcon className="size-4" aria-hidden />
+            View form
           </Link>
-        </Button>
       </PageHeader>
 
       {/* Submission summary */}
       {stats && (
-        <div className="surface-glass rounded-[22px]">
+        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
           <div className="grid grid-cols-2 divide-x divide-y sm:grid-cols-4 sm:divide-y-0">
             {[
-              { label: "Total Submissions", value: stats.total, accent: false },
+              { label: "Total submissions", value: stats.total, accent: false },
               { label: "Today", value: stats.today, accent: false },
-              { label: "This Week", value: stats.thisWeek, accent: false },
-              { label: "Spam Blocked", value: stats.spam, accent: true },
+              { label: "This week", value: stats.thisWeek, accent: false },
+              { label: "Spam blocked", value: stats.spam, accent: true },
             ].map((s) => (
               <div key={s.label} className="px-5 py-4">
-                <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">
+                <p className="text-[12px] font-semibold text-muted-foreground">
                   {s.label}
                 </p>
                 <p

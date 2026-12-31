@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { MessageCircle } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
@@ -10,7 +9,7 @@ import {
 } from "@/actions/hr-helpdesk.actions";
 import { HelpdeskHome, SeedCategoriesButton } from "@/app/(dashboard)/people/helpdesk/_components/helpdesk-home";
 
-export const metadata: Metadata = { title: "HR Help Desk" };
+export const metadata: Metadata = { title: "HR help desk" };
 
 // ============================================================
 // Employee self-service — HR Help Desk.
@@ -33,11 +32,8 @@ export default async function MyHelpdeskPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={MessageCircle}
-        accent="cyan"
-        eyebrow="My space"
-        title="HR Help Desk"
-        description="Raise HR queries, track them to resolution with SLAs, and self-serve answers from the knowledge base."
+        title="HR help desk"
+        description="Ask HR a question, follow it until it is answered, or find the answer yourself in the help articles."
       >
         {canAdmin && categories.length === 0 && <SeedCategoriesButton />}
       </PageHeader>

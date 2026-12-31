@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Target, UserX } from "lucide-react";
+import { UserX } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LOOK_CARD, LOOK_LABEL } from "@/lib/ui/workspace-look";
 import { KraDocumentsPanel } from "@/components/hr/kra-documents-panel";
 import { listKraDocumentEmployees, listKraDocuments } from "@/actions/hr-kra-doc.actions";
 import { KraEmployeePicker } from "@/components/hr/kra-employee-picker";
@@ -25,7 +26,6 @@ export default async function MyKraPage({ searchParams }: { searchParams: Promis
 
   const header = (
     <PageHeader
-      icon={Target}
       title="My KRA"
       description="Your Key Result Areas: the KRA sheet from HR or your manager, and the documents that support it."
     />
@@ -35,11 +35,13 @@ export default async function MyKraPage({ searchParams }: { searchParams: Promis
     return (
       <div className="space-y-6">
         {header}
-        <EmptyState
-          icon={<UserX />}
-          title="Your login isn't linked to an employee record yet"
-          description="Ask HR to link your account. Your KRA documents will show here after that."
-        />
+        <div className={LOOK_CARD}>
+          <EmptyState
+            icon={<UserX />}
+            title="Your login isn't linked to an employee record yet"
+            description="Ask HR to link your account. Your KRA documents will show here after that."
+          />
+        </div>
       </div>
     );
   }
@@ -53,7 +55,7 @@ export default async function MyKraPage({ searchParams }: { searchParams: Promis
       {header}
       {employees.length > 1 && (
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-sm text-muted-foreground">Showing</span>
+          <span className={LOOK_LABEL}>Showing</span>
           <KraEmployeePicker employees={employees} value={selected.id} />
         </div>
       )}
@@ -68,7 +70,9 @@ export default async function MyKraPage({ searchParams }: { searchParams: Promis
           isSelf={docs.data.isSelf}
         />
       ) : (
-        <EmptyState icon={<UserX />} title="Not available" description={docs.error} />
+        <div className={LOOK_CARD}>
+          <EmptyState icon={<UserX />} title="Not available" description={docs.error} />
+        </div>
       )}
     </div>
   );

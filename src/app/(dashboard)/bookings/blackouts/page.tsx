@@ -8,7 +8,7 @@ import { ArrowLeftIcon, BanIcon } from "lucide-react";
 
 import { getBlackoutDates, getVenues } from "@/actions/booking.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import {
   BlackoutManager,
   type BlackoutEntry,
@@ -56,22 +56,18 @@ export default async function BlackoutsPage() {
         accent="rose"
         eyebrow={
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Bookings · Operations</span>
-            <span className="h-3 w-px bg-border" />
             <span className="text-foreground/80">
               <span className="font-semibold tabular-nums">{blackouts.length}</span> blocked date{blackouts.length === 1 ? "" : "s"}
             </span>
           </div>
         }
-        title="Blackout Dates"
+        title="Blackout dates"
         description="Dates and slots held back from sale — maintenance, private use or anything you never want auto-booked."
       >
-        <Button variant="outline" asChild>
-          <Link href="/bookings/calendar">
-            <ArrowLeftIcon className="mr-2 size-4" />
-            Calendar
-          </Link>
-        </Button>
+        <Link href="/bookings/calendar" className={LOOK_BUTTON}>
+          <ArrowLeftIcon className="size-4" />
+          Calendar
+        </Link>
       </PageHeader>
 
       <BlackoutManager blackouts={blackouts} venues={venues} />

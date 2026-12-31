@@ -16,12 +16,8 @@ import { BUDGET_CATEGORIES } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Form,
   FormControl,
@@ -133,7 +129,7 @@ export function BudgetForm({ budget, venues }: BudgetFormProps) {
         {/* Basic Information */}
         <Card>
           <CardHeader>
-            <CardTitle>Budget Details</CardTitle>
+            <CardTitle>Budget details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -141,7 +137,7 @@ export function BudgetForm({ budget, venues }: BudgetFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Budget Name *</FormLabel>
+                  <FormLabel>Budget name *</FormLabel>
                   <FormControl>
                     <Input placeholder="e.g. Q1 Marketing Budget" {...field} />
                   </FormControl>
@@ -253,7 +249,7 @@ export function BudgetForm({ budget, venues }: BudgetFormProps) {
         {/* Financial Details */}
         <Card>
           <CardHeader>
-            <CardTitle>Financial Details</CardTitle>
+            <CardTitle>Financial details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-3">
             <FormField

@@ -32,7 +32,7 @@ export default async function CompensationPage() {
         description="Company-wide view of current CTC by employee. Open a profile to revise a salary structure — revisions keep full history."
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Active employees" value={total} accent="indigo" icon={<Users />} />
         <StatTile label="Salary set" value={withStructure} accent="emerald" icon={<BadgeIndianRupee />} sub="Have a current structure" />
         <StatTile label="Pending setup" value={without} accent="amber" icon={<AlertCircle />} sub="No CTC yet" />

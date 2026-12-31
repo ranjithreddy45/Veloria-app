@@ -196,7 +196,7 @@ export function NewBillButton({
       }}
     >
       <DialogTrigger asChild>
-        <Button className="hover-lift">
+        <Button>
           <PlusIcon className="mr-2 size-4" />
           New bill
         </Button>

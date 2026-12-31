@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Loader2Icon, TrashIcon } from "lucide-react";
 
 import { deleteTask } from "@/actions/task.actions";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -57,14 +57,14 @@ export function TaskDeleteButton({ taskId, taskTitle }: TaskDeleteButtonProps) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="outline" className="text-destructive hover:text-destructive">
-          <TrashIcon className="mr-2 size-4" />
+        <button type="button" className={`${LOOK_BUTTON} text-destructive hover:border-destructive hover:bg-destructive/10 hover:text-destructive`}>
+          <TrashIcon className="size-4" aria-hidden />
           Delete
-        </Button>
+        </button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Task</AlertDialogTitle>
+          <AlertDialogTitle>Delete task</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete &ldquo;{taskTitle}&rdquo;? This will
             also delete all subtasks and checklist items. This action cannot be

@@ -93,7 +93,7 @@ export function DealCard({
         ref={setNodeRef}
         style={style}
         className={cn(
-          "group cursor-pointer rounded-md border border-border bg-card transition-all duration-150",
+          "group cursor-pointer rounded-[12px] border border-border bg-card shadow-[0_1px_2px_#34202808] transition-all duration-150",
           "hover:border-primary/40 hover:bg-card",
           isDragging && "opacity-40",
           isOverlay && "shadow-lg ring-1 ring-primary/40"
@@ -148,7 +148,7 @@ export function DealCard({
           <div className="flex items-center gap-2 pt-0.5">
             <div className="flex-1">
               <div className="flex items-center justify-between mb-1">
-                <span className="text-meta uppercase tracking-[0.05em] text-muted-foreground/70 font-medium">
+                <span className="text-[11.5px] font-medium text-muted-foreground">
                   Probability
                 </span>
                 <span className="text-meta font-medium tabular-nums text-foreground/80">

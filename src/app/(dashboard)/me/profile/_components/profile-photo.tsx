@@ -6,6 +6,8 @@ import { useSession } from "next-auth/react";
 import { Camera, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { cn } from "@/lib/utils";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { removeMyPhoto, saveMyPhoto } from "@/actions/staff-photo.actions";
@@ -118,26 +120,27 @@ export function ProfilePhoto({ name, image, subtitle }: { name: string; image: s
   const scale = view ? cropScale(view) : 1;
 
   return (
-    <section className="surface-glass flex flex-col items-center gap-5 rounded-[22px] p-5 text-center sm:flex-row sm:p-6 sm:text-left" aria-label="Profile photo">
+    <section className={`${LOOK_CARD} flex flex-col items-center gap-5 p-5 text-center sm:flex-row sm:p-6 sm:text-left`} aria-label="Profile photo">
       <Avatar className="size-28 ring-1 ring-border/60">
         <AvatarImage src={image || undefined} alt={`${name}'s photo`} className="object-cover" />
         <AvatarFallback className="bg-primary/10 text-h2 font-semibold text-primary">{initials}</AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1">
-        <p className="break-words text-h3 font-semibold">{name}</p>
+        <p className="break-words text-[20px] font-bold leading-tight tracking-[-0.02em] text-foreground">{name}</p>
         {subtitle && <p className="mt-0.5 text-body text-muted-foreground">{subtitle}</p>}
         <div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
-          <Button type="button" onClick={() => input.current?.click()} disabled={busy}>
-            <ImagePlus className="size-4" /> {image ? "Change photo" : "Add your photo"}
-          </Button>
-          {/* Phones and tablets only: some open just the gallery for the button above. */}
-          <Button type="button" variant="outline" className="hidden pointer-coarse:inline-flex" onClick={() => camera.current?.click()} disabled={busy}>
-            <Camera className="size-4" /> Take a photo
-          </Button>
+          <button type="button" className={`${LOOK_BUTTON_MAIN} max-sm:w-full`} onClick={() => input.current?.click()} disabled={busy}>
+            <ImagePlus className="size-4" aria-hidden /> {image ? "Change photo" : "Add your photo"}
+          </button>
+          {/* Phones and tablets only: some open just the gallery for the button above.
+              cn() lets `hidden` replace the button's own inline-flex. */}
+          <button type="button" className={cn(LOOK_BUTTON, "hidden max-sm:flex-1 pointer-coarse:inline-flex")} onClick={() => camera.current?.click()} disabled={busy}>
+            <Camera className="size-4 text-primary" aria-hidden /> Take a photo
+          </button>
           {image && (
-            <Button type="button" variant="outline" onClick={() => setConfirmRemove(true)} disabled={busy}>
-              <Trash2 className="size-4" /> Remove
-            </Button>
+            <button type="button" className={`${LOOK_BUTTON} max-sm:flex-1`} onClick={() => setConfirmRemove(true)} disabled={busy}>
+              <Trash2 className="size-4 text-destructive" aria-hidden /> Remove
+            </button>
           )}
         </div>
         <p className="mt-3 text-detail text-muted-foreground">Only signed-in staff can see it.</p>

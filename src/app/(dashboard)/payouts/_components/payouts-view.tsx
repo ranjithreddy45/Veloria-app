@@ -40,16 +40,12 @@ export function PayoutsView({ data }: { data: PayoutRow[] }) {
     []
   );
 
+  // One list card: the filters sit in the table's own toolbar.
   return (
-    <div className="flex flex-col gap-4">
-      <FacetFilterRail
-        items={data}
-        facets={facets}
-        onChange={setFiltered}
-      />
-      <div className="min-w-0 flex-1">
-        <PayoutTable data={filtered} isFiltered={filtered.length !== data.length} />
-      </div>
-    </div>
+    <PayoutTable
+      data={filtered}
+      isFiltered={filtered.length !== data.length}
+      toolbarStart={<FacetFilterRail items={data} facets={facets} onChange={setFiltered} />}
+    />
   );
 }

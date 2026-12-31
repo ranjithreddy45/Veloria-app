@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 interface Leave {
   id: string; startDate: string; endDate: string;
@@ -56,11 +57,11 @@ export function LeaveCalendar({
   while (cells.length % 7 !== 0) cells.push(null);
 
   return (
-    <div className="surface-glass rounded-[22px]">
+    <div className={LOOK_CARD}>
       {/* Month title + Prev/Today/Next (44px each on touch) is tight at 375px;
         * wrapping keeps the Next arrow inside the card. */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-4 py-3">
-        <h3 className="text-copy font-semibold">{MONTHS[month]} {year}</h3>
+        <h3 className={LOOK_CARD_TITLE}>{MONTHS[month]} {year}</h3>
         <div className="flex gap-1.5">
           <Button variant="outline" size="icon" className="size-8" onClick={() => go(-1)}><ChevronLeft className="size-4" /></Button>
           <Button variant="outline" size="sm" onClick={() => { const now = new Date(); router.replace(`/people/leave/calendar?year=${now.getUTCFullYear()}&month=${now.getUTCMonth()}`); }}>Today</Button>

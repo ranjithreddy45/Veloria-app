@@ -18,6 +18,7 @@ import {
 import {
   createLeaveType, updateLeaveType, setLeaveTypeActive, type LeaveTypeInput,
 } from "@/actions/hr-leave.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export interface LeaveTypeRow {
   id: string;
@@ -49,10 +50,10 @@ const SWATCH: Record<string, string> = {
 
 export function LeaveTypesAdmin({ types }: { types: LeaveTypeRow[] }) {
   return (
-    <div className="overflow-clip surface-glass rounded-[22px] p-5">
+    <div className={`${LOOK_CARD} overflow-clip p-5`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-copy font-semibold">Leave catalogue</h3>
+          <h3 className={LOOK_CARD_TITLE}>Leave catalogue</h3>
           <p className="text-detail text-muted-foreground">
             {types.length} type{types.length === 1 ? "" : "s"} configured. Deactivated types stay on historic records but can&rsquo;t be applied for.
           </p>

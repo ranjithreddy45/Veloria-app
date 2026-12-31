@@ -19,6 +19,7 @@ import { askAboutItem, giveDate, mdDecide, recordCall, resolveItem } from "@/act
 import { shortRupees } from "@/lib/finance-ops/checks";
 import type { ItemView, TodayView } from "@/lib/finance-ops/server/today";
 import { dayLabel } from "@/lib/finance-ops/chase";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 type Mode = "call" | "ask" | "date" | "resolve" | "payby" | "allow" | "credit";
 type Open = { mode: Mode; item: ItemView } | null;
@@ -32,11 +33,11 @@ export function FinanceToday({ data, isMd, isFinance, meId }: { data: TodayView;
 
   return (
     <div className="space-y-6">
-      <Card>
+      <Card className={CARD_LOOK}>
         <CardContent className="space-y-3 p-5">
           <p className="text-meta text-muted-foreground">Today, {data.dayLabel}</p>
           {c.events === 0 ? (
-            <p className="text-title font-semibold">No events in the next 7 days</p>
+            <p className="text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">No events in the next 7 days</p>
           ) : (
             <>
               <div>
@@ -95,7 +96,7 @@ export function FinanceToday({ data, isMd, isFinance, meId }: { data: TodayView;
 
       {data.unexplained > 0 && (
         <Link href="/finance/daily-close" className="block">
-          <Card className="hover:bg-muted/40">
+          <Card className={`${CARD_LOOK} hover:bg-muted/40`}>
             <CardContent className="flex items-center justify-between gap-3 p-4">
               <span>
                 <span className="block text-body font-medium">
@@ -146,10 +147,10 @@ export function FinanceToday({ data, isMd, isFinance, meId }: { data: TodayView;
 
 function Section({ title, right, children }: { title: string; right?: string; children: React.ReactNode }) {
   return (
-    <Card>
+    <Card className={CARD_LOOK}>
       <CardContent className="space-y-1 p-4">
         <div className="flex items-baseline justify-between">
-          <h2 className="text-body font-semibold">{title}</h2>
+          <h2 className="text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">{title}</h2>
           {right && <span className="text-meta text-muted-foreground">{right}</span>}
         </div>
         <div className="divide-y divide-border/60">{children}</div>

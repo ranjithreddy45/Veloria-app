@@ -9,16 +9,13 @@ import {
   FilterIcon,
 } from "lucide-react";
 
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatTile } from "@/components/ui/stat-tile";
 import { useRememberedState } from "@/hooks/use-remembered-state";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import {
   Select,
   SelectContent,
@@ -67,13 +64,13 @@ interface AnomalyDashboardProps {
 // ============================================================
 
 const ANOMALY_TYPES = [
-  { value: "ALL", label: "All Types" },
-  { value: "REVENUE_DROP", label: "Revenue Drop" },
-  { value: "REVENUE_SPIKE", label: "Revenue Spike" },
-  { value: "LEAD_VOLUME_CHANGE", label: "Lead Volume Change" },
-  { value: "BOOKING_CANCELLATION_CLUSTER", label: "Cancellation Cluster" },
-  { value: "PAYMENT_DELAY", label: "Payment Delay" },
-  { value: "CONVERSION_RATE_DROP", label: "Conversion Rate Drop" },
+  { value: "ALL", label: "All types" },
+  { value: "REVENUE_DROP", label: "Revenue drop" },
+  { value: "REVENUE_SPIKE", label: "Revenue spike" },
+  { value: "LEAD_VOLUME_CHANGE", label: "Lead volume change" },
+  { value: "BOOKING_CANCELLATION_CLUSTER", label: "Cancellation cluster" },
+  { value: "PAYMENT_DELAY", label: "Payment delay" },
+  { value: "CONVERSION_RATE_DROP", label: "Conversion rate drop" },
 ];
 
 /** The severity tabs below, for checking a remembered tab still exists. */
@@ -157,29 +154,29 @@ export function AnomalyDashboard({ anomalies, stats }: AnomalyDashboardProps) {
           onValueChange={setSeverityFilter}
           className="w-full sm:w-auto"
         >
-          <TabsList>
-            <TabsTrigger value="ALL">All</TabsTrigger>
-            <TabsTrigger value="CRITICAL" className="text-rose-600 dark:text-rose-400">
+          <ListTabsList className="md:px-0">
+            <ListTabsTrigger value="ALL">All</ListTabsTrigger>
+            <ListTabsTrigger value="CRITICAL" className="text-rose-600 dark:text-rose-400">
               Critical
               {stats?.bySeverity.CRITICAL
                 ? ` (${stats.bySeverity.CRITICAL})`
                 : ""}
-            </TabsTrigger>
-            <TabsTrigger value="HIGH" className="text-orange-600 dark:text-orange-400">
+            </ListTabsTrigger>
+            <ListTabsTrigger value="HIGH" className="text-orange-600 dark:text-orange-400">
               High
               {stats?.bySeverity.HIGH ? ` (${stats.bySeverity.HIGH})` : ""}
-            </TabsTrigger>
-            <TabsTrigger value="MEDIUM" className="text-amber-600 dark:text-amber-400">
+            </ListTabsTrigger>
+            <ListTabsTrigger value="MEDIUM" className="text-amber-600 dark:text-amber-400">
               Medium
               {stats?.bySeverity.MEDIUM
                 ? ` (${stats.bySeverity.MEDIUM})`
                 : ""}
-            </TabsTrigger>
-            <TabsTrigger value="LOW" className="text-emerald-600 dark:text-emerald-400">
+            </ListTabsTrigger>
+            <ListTabsTrigger value="LOW" className="text-emerald-600 dark:text-emerald-400">
               Low
               {stats?.bySeverity.LOW ? ` (${stats.bySeverity.LOW})` : ""}
-            </TabsTrigger>
-          </TabsList>
+            </ListTabsTrigger>
+          </ListTabsList>
         </Tabs>
 
         <div className="flex items-center gap-2">

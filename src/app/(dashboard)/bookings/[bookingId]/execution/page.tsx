@@ -29,8 +29,7 @@ export default async function ExecutionPlanPage({ params }: ExecutionPageProps) 
       <PageHeader
         icon={PlayCircleIcon}
         accent="gold"
-        eyebrow="Event delivery"
-        title="Execution Plan"
+        title="Execution plan"
         description="Every phase, task and proof needed to deliver this event — assigned and tracked."
       />
 

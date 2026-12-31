@@ -203,12 +203,12 @@ export function ChainBuilder({
   }
 
   return (
-    <section className="surface-glass rounded-[22px]">
+    <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
       <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 text-copy font-semibold tracking-[-0.01em]">
             <LinkIcon className="size-4 text-muted-foreground" />
-            Approval Chain
+            Approval chain
           </h3>
           <p className="mt-1 text-body text-muted-foreground">
             Approvers sign off in this order. Drag to reorder — optional steps
@@ -217,7 +217,7 @@ export function ChainBuilder({
         </div>
         <Button variant="outline" size="sm" onClick={addStep} type="button">
           <PlusIcon className="mr-1 size-3" />
-          Add Step
+          Add step
         </Button>
       </div>
 

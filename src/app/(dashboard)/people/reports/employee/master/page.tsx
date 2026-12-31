@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { IdCard } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card } from "@/components/ui/card";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -11,6 +10,7 @@ import { guardEmployeeReports } from "../_components/guard";
 import { ReportFilterBar } from "../_components/report-filter-bar";
 import { ReportExportButton } from "../_components/report-export-button";
 import { EmployeeStatusPill } from "../_components/status-pill";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Employee Master" };
 
@@ -44,8 +44,7 @@ export default async function EmployeeMasterReport({ searchParams }: PageProps) 
       <PageHeader
         icon={IdCard}
         accent="gold"
-        eyebrow="People · Reports"
-        title="Employee Master"
+        title="Employee master"
         description="The full employee directory. Filter by branch, department, designation or status, then export to CSV."
       >
         <ReportExportButton filename="employee-master" headers={HEADERS} rows={exportRows} />
@@ -58,7 +57,7 @@ export default async function EmployeeMasterReport({ searchParams }: PageProps) 
         designations={lookups.designations}
       />
 
-      <Card className="overflow-hidden p-0">
+      <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 overflow-hidden p-0`}>
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -101,7 +100,7 @@ export default async function EmployeeMasterReport({ searchParams }: PageProps) 
             </TableBody>
           </Table>
         </div>
-      </Card>
+      </div>
 
       <p className="text-xs text-muted-foreground">{rows.length} employee{rows.length === 1 ? "" : "s"}.</p>
     </div>

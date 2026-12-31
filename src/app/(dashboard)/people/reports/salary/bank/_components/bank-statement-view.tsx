@@ -11,6 +11,7 @@ import {
 import {
   ReportToolbar, ReportEmpty, inr, printReport, exportCSV,
 } from "../../_components/report-toolbar";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export function BankStatementView({
   periods, initial, initialKey,
@@ -70,7 +71,7 @@ export function BankStatementView({
       )}
 
       {hasData ? (
-        <div className="overflow-x-auto surface-glass rounded-[22px]">
+        <div className={`${LOOK_CARD} overflow-x-auto`}>
           <Table>
             <TableHeader>
               <TableRow>

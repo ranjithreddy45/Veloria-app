@@ -7,7 +7,7 @@ import { getInsurancePolicyById } from "@/actions/insurance.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { InsurancePolicyForm } from "../../_components/insurance-policy-form";
 
-export const metadata: Metadata = { title: "Edit Insurance Policy" };
+export const metadata: Metadata = { title: "Edit insurance policy" };
 
 // ============================================================
 // Edit Insurance Policy Page
@@ -51,7 +51,7 @@ export default async function EditInsurancePolicyPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit Insurance Policy"
+        title="Edit insurance policy"
         description={`Editing policy ${policy.policyNumber}`}
       />
       <div className="mx-auto max-w-3xl">

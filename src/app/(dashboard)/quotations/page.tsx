@@ -5,12 +5,13 @@ import {
   ClockIcon,
   CheckCircle2Icon,
   IndianRupeeIcon,
+  ArchiveRestoreIcon,
 } from "lucide-react";
 import { auth } from "@/../auth";
 import { getSalesQuotations } from "@/actions/sales-quotation.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { QuickActions, type QuickActionSpec } from "@/components/ui/quick-actions";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { StatTile } from "@/components/ui/stat-tile";
 import { visibleActions } from "@/lib/permission-claims";
 import { hasPermission } from "@/lib/permissions";
@@ -92,23 +93,15 @@ export default async function QuotationsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Sales · Pricing</span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80">
-              <span className="font-semibold numeric">{total}</span> quotation{total === 1 ? "" : "s"}
-            </span>
-          </div>
-        }
         title="Quotations"
-        description="Event quotations built with the calculator — submit for approval, then send to the customer."
+        description="Event quotations built with the calculator. Submit for approval, then send to the customer."
         actions={
           <>
             {hasPermission(session?.user?.role ?? "", "quotes:delete") && (
-              <Button variant="outline" asChild>
-                <Link href="/quotations/removed">Removed quotations</Link>
-              </Button>
+              <Link href="/quotations/removed" className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}>
+                <ArchiveRestoreIcon className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
+                Removed quotations
+              </Link>
             )}
             <QuickActions actions={actions} />
           </>

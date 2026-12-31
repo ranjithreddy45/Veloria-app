@@ -18,7 +18,7 @@ export default async function NotificationSettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Notification Settings"
+        title="Notification settings"
         help={<PageHelp id="notification-settings" />}
         description="Configure how you receive notifications for each event type. Toggle email and SMS channels per notification."
       />

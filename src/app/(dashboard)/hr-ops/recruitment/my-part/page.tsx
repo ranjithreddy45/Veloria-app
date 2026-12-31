@@ -3,10 +3,10 @@ import Link from "next/link";
 import { Briefcase } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { getMyRecruitmentPart } from "@/actions/hr-ops-recruitment.actions";
 import { MyPart } from "../_components/my-part";
 import { HiringWaitingNote } from "../_components/waiting";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "My hiring tasks" };
 
@@ -17,11 +17,11 @@ export const metadata: Metadata = { title: "My hiring tasks" };
 export default async function MyHiringPartPage() {
   const res = await getMyRecruitmentPart();
   const requests = res.success && res.data.canSeeRequests && (
-    <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment"><Briefcase className="size-4" /> Hiring requests</Link></Button>
+    <Link href="/hr-ops/recruitment" className={LOOK_BUTTON}><Briefcase className="size-4" /> Hiring requests</Link>
   );
   return (
     <div className="space-y-6">
-      <PageHeader title="My hiring tasks" eyebrow="My HR" description="Approvals, interview scorecards and evaluations waiting on you. Declare any relationship with the candidate first — it takes one click when there is none." actions={requests || undefined} />
+      <PageHeader title="My hiring tasks" description="Approvals, interview scorecards and evaluations waiting on you. Declare any relationship with the candidate first — it takes one click when there is none." actions={requests || undefined} />
       {!res.success ? (
         <EmptyState tone="warning" title="Couldn't open your hiring tasks" description={res.error} />
       ) : (

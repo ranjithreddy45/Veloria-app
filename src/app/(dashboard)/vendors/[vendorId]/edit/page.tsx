@@ -35,7 +35,6 @@ export default async function EditVendorPage({
       <PageHeader
         icon={StoreIcon}
         accent="teal"
-        eyebrow="Vendors · Partners"
         title="Edit vendor"
         description={`Updating ${vendor.name}`}
       />

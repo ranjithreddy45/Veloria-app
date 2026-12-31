@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { setCommitmentOffer } from "@/actions/corporate-account.actions";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 // ============================================================
 // Commitment offer panel — "book N/year → locked per-plate pricing"
@@ -87,7 +88,7 @@ export function CommitmentOfferForm({
   }
 
   return (
-    <Card>
+    <Card className={CARD_LOOK}>
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="flex items-center gap-2 text-base">
           <LockIcon className="size-4 text-emerald-600" />

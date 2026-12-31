@@ -212,7 +212,7 @@ export function TransitionForm({
       {/* From / To Status */}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="from-status">From Status *</Label>
+          <Label htmlFor="from-status">From status *</Label>
           <Select value={fromStatus} onValueChange={setFromStatus} disabled={isPending}>
             <SelectTrigger id="from-status" className="w-full">
               <SelectValue placeholder="Select status" />
@@ -231,7 +231,7 @@ export function TransitionForm({
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="to-status">To Status *</Label>
+          <Label htmlFor="to-status">To status *</Label>
           <Select value={toStatus} onValueChange={setToStatus} disabled={isPending}>
             <SelectTrigger id="to-status" className="w-full">
               <SelectValue placeholder="Select status" />
@@ -252,7 +252,7 @@ export function TransitionForm({
 
       {/* Display Name */}
       <div className="space-y-2">
-        <Label htmlFor="transition-name">Display Name</Label>
+        <Label htmlFor="transition-name">Display name</Label>
         <Input
           id="transition-name"
           placeholder="e.g., Qualify Lead, Confirm Booking"
@@ -282,7 +282,7 @@ export function TransitionForm({
 
       {/* Required Fields */}
       <div className="space-y-3">
-        <Label>Required Fields</Label>
+        <Label>Required fields</Label>
         <p className="text-xs text-muted-foreground">
           These fields must be filled before this transition can be executed.
         </p>
@@ -309,7 +309,7 @@ export function TransitionForm({
 
       {/* Required Actions */}
       <div className="space-y-3">
-        <Label>Required Actions</Label>
+        <Label>Required actions</Label>
         <p className="text-xs text-muted-foreground">
           These actions must be completed before this transition can proceed.
         </p>
@@ -340,7 +340,7 @@ export function TransitionForm({
 
       {/* Allowed Roles */}
       <div className="space-y-3">
-        <Label>Allowed Roles</Label>
+        <Label>Allowed roles</Label>
         <p className="text-xs text-muted-foreground">
           Only users with these roles can execute this transition. Leave empty to
           allow all roles.

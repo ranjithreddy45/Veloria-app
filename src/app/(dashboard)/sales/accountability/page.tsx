@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { PageHeader } from "@/components/layout/page-header";
 import { formatFollowUp } from "@/lib/crm/follow-up-time";
 import { formatIstDay, formatIstTime } from "@/lib/home/ist";

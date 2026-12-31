@@ -10,7 +10,7 @@ import {
   PhoneIcon,
   ShieldIcon,
   Loader2Icon,
-  SearchIcon,
+  UsersIcon,
   KeyRoundIcon,
   CopyIcon,
   CheckIcon,
@@ -21,12 +21,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/layout/page-header";
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  ListBody,
+  ListCard,
+  ListFooter,
+  ListSearch,
+  ListTab,
+  ListTabs,
+  ListToolbar,
+  LOOK_TOOL,
+} from "@/components/ui/list-card";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import {
   Dialog,
   DialogContent,
@@ -63,6 +70,10 @@ interface UserData {
 
 interface UsersListProps {
   users: UserData[];
+  /** The "?" beside the page title. */
+  help?: React.ReactNode;
+  /** A card shown between the heading and the list (leads left with deactivated users). */
+  banner?: React.ReactNode;
 }
 
 // ============================================================
@@ -113,36 +124,37 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 const ROLE_COLORS: Record<string, string> = {
-  SUPER_ADMIN: "bg-red-100 text-red-700 border-red-200",
-  ADMIN: "bg-purple-100 text-purple-700 border-purple-200",
-  SALES_EXEC: "bg-blue-100 text-blue-700 border-blue-200",
-  SALES_HEAD: "bg-sky-100 text-sky-700 border-sky-200",
-  EVENT_COORDINATOR: "bg-amber-100 text-amber-700 border-amber-200",
-  FINANCE: "bg-green-100 text-green-700 border-green-200",
+  SUPER_ADMIN: "bg-red-100 text-red-700 border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-800",
+  ADMIN: "bg-purple-100 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800",
+  SALES_EXEC: "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800",
+  SALES_HEAD: "bg-sky-100 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800",
+  EVENT_COORDINATOR: "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800",
+  FINANCE: "bg-green-100 text-green-700 border-green-200 dark:bg-green-950/50 dark:text-green-300 dark:border-green-800",
   STAFF: "bg-muted text-muted-foreground border-border",
-  BD_EXECUTIVE: "bg-cyan-100 text-cyan-700 border-cyan-200",
-  BD_HEAD: "bg-teal-100 text-teal-700 border-teal-200",
-  PROJECTS_EXEC: "bg-orange-100 text-orange-700 border-orange-200",
-  PROJECTS_HEAD: "bg-rose-100 text-rose-700 border-rose-200",
-  OPERATIONS: "bg-indigo-100 text-indigo-700 border-indigo-200",
+  BD_EXECUTIVE: "bg-cyan-100 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800",
+  BD_HEAD: "bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800",
+  PROJECTS_EXEC: "bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800",
+  PROJECTS_HEAD: "bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800",
+  OPERATIONS: "bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800",
   LEGAL: "bg-muted text-muted-foreground border-border",
-  HR_MANAGER: "bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200",
-  HR_EXECUTIVE: "bg-pink-100 text-pink-700 border-pink-200",
-  MARKETING: "bg-orange-100 text-orange-700 border-orange-200",
-  AUDITOR: "bg-stone-100 text-stone-700 border-stone-200",
-  CUSTOMER_RELATIONSHIP_MANAGER: "bg-teal-100 text-teal-700 border-teal-200",
+  HR_MANAGER: "bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200 dark:bg-fuchsia-950/50 dark:text-fuchsia-300 dark:border-fuchsia-800",
+  HR_EXECUTIVE: "bg-pink-100 text-pink-700 border-pink-200 dark:bg-pink-950/50 dark:text-pink-300 dark:border-pink-800",
+  MARKETING: "bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800",
+  AUDITOR: "bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-950/50 dark:text-stone-300 dark:border-stone-800",
+  CUSTOMER_RELATIONSHIP_MANAGER: "bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800",
 };
 
 // ============================================================
 // UsersList Component
 // ============================================================
 
-export function UsersList({ users }: UsersListProps) {
+export function UsersList({ users, help, banner }: UsersListProps) {
   const router = useRouter();
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editingUser, setEditingUser] = React.useState<UserData | null>(null);
   const [isPending, setIsPending] = React.useState(false);
   const [search, setSearch] = useRememberedState("users-list:search", "");
+  const [show, setShow] = React.useState<"all" | "active" | "inactive">("all");
 
   // Reset-password dialog state
   const [resetUser, setResetUser] = React.useState<UserData | null>(null);
@@ -307,139 +319,149 @@ export function UsersList({ users }: UsersListProps) {
       .slice(0, 2);
   }
 
+  const activeCount = users.filter((u) => u.isActive).length;
+  const inactiveCount = users.length - activeCount;
+  const shownUsers =
+    show === "all" ? filteredUsers : filteredUsers.filter((u) => (show === "active" ? u.isActive : !u.isActive));
+
   return (
     <>
-      {/* Toolbar */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="relative max-w-sm flex-1">
-          <SearchIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search users..."
+      <PageHeader
+        title="User management"
+        help={help}
+        description="Manage team members, assign roles, and control access."
+      >
+        <button type="button" onClick={openCreateDialog} className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" aria-hidden />
+          Add user
+        </button>
+      </PageHeader>
+
+      {banner}
+
+      <ListCard>
+        <ListTabs label="Users by status">
+          <ListTab active={show === "all"} onClick={() => setShow("all")} count={users.length}>
+            All
+          </ListTab>
+          <ListTab active={show === "active"} onClick={() => setShow("active")} count={activeCount}>
+            Active
+          </ListTab>
+          <ListTab active={show === "inactive"} onClick={() => setShow("inactive")} count={inactiveCount}>
+            Inactive
+          </ListTab>
+        </ListTabs>
+        <ListToolbar>
+          <ListSearch
+            placeholder="Search name, email or role"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
           />
-        </div>
-        <Button onClick={openCreateDialog}>
-          <PlusIcon className="mr-2 size-4" />
-          Add User
-        </Button>
-      </div>
+        </ListToolbar>
+        <ListBody>
+          {shownUsers.length === 0 ? (
+            <EmptyState
+              icon={<UsersIcon />}
+              title={search ? "No users match your search" : users.length === 0 ? "No team members yet" : "Nobody here"}
+              description={
+                search
+                  ? "Try another name, email or role."
+                  : users.length === 0
+                    ? "Add your first user to get started."
+                    : "No users have this status."
+              }
+              action={
+                !search && users.length === 0 ? (
+                  <button type="button" onClick={openCreateDialog} className={LOOK_BUTTON_MAIN}>
+                    <PlusIcon className="size-4" aria-hidden />
+                    Add your first user
+                  </button>
+                ) : undefined
+              }
+              className="py-12"
+            />
+          ) : (
+            <ul>
+              {shownUsers.map((user) => (
+                <li
+                  key={user.id}
+                  className={`flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-3 last:border-0 hover:bg-muted/40 md:px-5 ${
+                    user.isActive ? "" : "opacity-60"
+                  }`}
+                >
+                  <div className="flex min-w-0 flex-1 basis-[240px] items-center gap-3">
+                    <Avatar className="size-10 shrink-0">
+                      <AvatarImage src={user.image || undefined} alt={user.name || ""} />
+                      <AvatarFallback className="bg-indigo-100 text-xs font-semibold text-indigo-700">
+                        {getInitials(user.name)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <p className="truncate text-[14px] font-semibold leading-snug text-foreground">
+                        {user.name || "Unnamed"}
+                      </p>
+                      <p className="flex items-center gap-1.5 truncate text-[12.5px] text-muted-foreground">
+                        <MailIcon className="size-3 shrink-0" aria-hidden />
+                        <span className="truncate">{user.email}</span>
+                      </p>
+                      {user.phone && (
+                        <p className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+                          <PhoneIcon className="size-3 shrink-0" aria-hidden />
+                          <span>{user.phone}</span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
 
-      {/* Users Grid */}
-      {filteredUsers.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <p className="text-muted-foreground text-sm">
-              {search
-                ? "No users match your search."
-                : "No team members yet. Add your first user to get started."}
-            </p>
-            {!search && (
-              <Button className="mt-4" onClick={openCreateDialog}>
-                <PlusIcon className="mr-2 size-4" />
-                Add Your First User
-              </Button>
-            )}
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredUsers.map((user) => (
-            <Card
-              key={user.id}
-              className={!user.isActive ? "opacity-60" : ""}
-            >
-              <CardHeader className="pb-3">
-                <div className="flex items-start gap-3">
-                  <Avatar className="size-10">
-                    <AvatarImage src={user.image || undefined} alt={user.name || ""} />
-                    <AvatarFallback className="bg-indigo-100 text-indigo-700 text-xs font-semibold">
-                      {getInitials(user.name)}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 min-w-0">
-                    <CardTitle className="text-base truncate">
-                      {user.name || "Unnamed"}
-                    </CardTitle>
+                  <div className="flex shrink-0 items-center gap-2 md:w-[190px]">
                     <Badge
                       variant="outline"
-                      className={`mt-1 text-meta ${ROLE_COLORS[user.role] || "bg-muted text-muted-foreground border-border"}`}
+                      className={`text-meta ${ROLE_COLORS[user.role] || "bg-muted text-muted-foreground border-border"}`}
                     >
                       <ShieldIcon className="mr-1 size-2.5" />
                       {ROLE_LABELS[user.role] || user.role}
                     </Badge>
                   </div>
-                  {user.isActive ? (
-                    <Badge
-                      variant="outline"
-                      className="bg-success/15 text-success border-success/20 text-meta shrink-0"
-                    >
-                      Active
-                    </Badge>
-                  ) : (
-                    <Badge
-                      variant="outline"
-                      className="bg-muted text-muted-foreground border-border text-meta shrink-0"
-                    >
-                      Inactive
-                    </Badge>
-                  )}
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <MailIcon className="size-3.5 text-muted-foreground" />
-                    <span className="truncate">{user.email}</span>
-                  </div>
-                  {user.phone && (
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <PhoneIcon className="size-3.5 text-muted-foreground" />
-                      <span>{user.phone}</span>
-                    </div>
-                  )}
-                </div>
 
-                <div className="flex items-center justify-between pt-2 border-t">
-                  <div className="flex items-center gap-2">
-                    <Switch
-                      checked={user.isActive}
-                      onCheckedChange={() => handleToggleActive(user)}
-                    />
-                    <span className="text-xs text-muted-foreground">
+                  <label className="flex min-h-10 shrink-0 cursor-pointer items-center gap-2 md:w-[112px]">
+                    <Switch checked={user.isActive} onCheckedChange={() => handleToggleActive(user)} />
+                    <span
+                      className={`text-[12.5px] font-semibold ${user.isActive ? "text-success" : "text-muted-foreground"}`}
+                    >
                       {user.isActive ? "Active" : "Inactive"}
                     </span>
+                  </label>
+
+                  <div className="flex shrink-0 items-center gap-2 max-md:w-full">
+                    <button type="button" onClick={() => openEditDialog(user)} className={LOOK_TOOL}>
+                      <PencilIcon className="size-3.5" aria-hidden />
+                      Edit
+                    </button>
+                    <button type="button" onClick={() => openResetDialog(user)} className={LOOK_TOOL}>
+                      <KeyRoundIcon className="size-3.5" aria-hidden />
+                      Reset password
+                    </button>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => openEditDialog(user)}
-                  >
-                    <PencilIcon className="mr-1.5 size-3" />
-                    Edit
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => openResetDialog(user)}
-                  >
-                    <KeyRoundIcon className="mr-1.5 size-3" />
-                    Reset password
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </ListBody>
+        <ListFooter>
+          <span>
+            {shownUsers.length === users.length
+              ? `${users.length} ${users.length === 1 ? "user" : "users"}`
+              : `${shownUsers.length} of ${users.length} users`}
+          </span>
+        </ListFooter>
+      </ListCard>
 
       {/* Create/Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {isEditing ? "Edit User" : "Add New User"}
+              {isEditing ? "Edit user" : "Add new user"}
             </DialogTitle>
             <DialogDescription>
               {isEditing
@@ -449,7 +471,7 @@ export function UsersList({ users }: UsersListProps) {
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="user-name">Full Name *</Label>
+              <Label htmlFor="user-name">Full name *</Label>
               <Input
                 id="user-name"
                 placeholder="e.g., Priya Sharma"
@@ -523,7 +545,7 @@ export function UsersList({ users }: UsersListProps) {
               {isPending && (
                 <Loader2Icon className="mr-2 size-4 animate-spin" />
               )}
-              {isEditing ? "Update User" : "Create User"}
+              {isEditing ? "Update user" : "Create user"}
             </Button>
           </DialogFooter>
         </DialogContent>

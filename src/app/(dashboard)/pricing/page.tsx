@@ -5,11 +5,13 @@ import { PlusIcon, ReceiptTextIcon } from "lucide-react";
 import { getPricingRules, getRatePlans } from "@/actions/pricing.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { PricingRulesTable } from "./_components/pricing-rules-table";
 import { RatePlansTable } from "./_components/rate-plans-table";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = { title: "Pricing" };
 
@@ -26,43 +28,52 @@ export default async function PricingPage() {
   const rules = rulesResult.success ? rulesResult.data.data : [];
   const plans = plansResult.success ? plansResult.data.data : [];
 
+  const tabs = (
+    <ListTabsList aria-label="Pricing rules and rate plans">
+      <ListTabsTrigger value="rules" count={rules.length}>
+        Pricing rules
+      </ListTabsTrigger>
+      <ListTabsTrigger value="rate-plans" count={plans.length}>
+        Rate plans
+      </ListTabsTrigger>
+    </ListTabsList>
+  );
+
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        title="Pricing Engine"
+        title="Pricing engine"
         help={<PageHelp id="pricing" />}
         description="Manage dynamic pricing rules and rate plans for your venues."
       >
-        <Button variant="outline" asChild>
-          <Link href="/pricing/rate-plans">
-            <ReceiptTextIcon className="mr-2 size-4" />
-            Rate Plans
-          </Link>
-        </Button>
-        <Button asChild>
-          <Link href="/pricing/new">
-            <PlusIcon className="mr-2 size-4" />
-            New Rule
-          </Link>
-        </Button>
+        <Link
+          href="/pricing/rate-plans"
+          className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}
+        >
+          <ReceiptTextIcon className="size-4 text-primary" aria-hidden />
+          Rate plans
+        </Link>
+        <Link
+          href="/pricing/new"
+          className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}
+        >
+          <PlusIcon className="size-4" strokeWidth={2.4} aria-hidden />
+          New rule
+        </Link>
       </PageHeader>
 
-      <RememberedTabs name="pricing:tab" defaultValue="rules" values={["rules", "rate-plans"]}>
-        <TabsList>
-          <TabsTrigger value="rules">
-            Pricing Rules ({rules.length})
-          </TabsTrigger>
-          <TabsTrigger value="rate-plans">
-            Rate Plans ({plans.length})
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="rules" className="mt-4">
-          <PricingRulesTable data={rules} />
+      {/* Each tab's table is the list card; the tab strip sits at its top. */}
+      <RememberedTabs
+        name="pricing:tab"
+        defaultValue="rules"
+        values={["rules", "rate-plans"]}
+      >
+        <TabsContent value="rules">
+          <PricingRulesTable data={rules} tabs={tabs} />
         </TabsContent>
 
-        <TabsContent value="rate-plans" className="mt-4">
-          <RatePlansTable data={plans} />
+        <TabsContent value="rate-plans">
+          <RatePlansTable data={plans} tabs={tabs} />
         </TabsContent>
       </RememberedTabs>
     </div>

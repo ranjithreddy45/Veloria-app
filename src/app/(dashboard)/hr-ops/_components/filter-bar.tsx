@@ -3,6 +3,7 @@ import { SlidersHorizontal } from "lucide-react";
 import { previousRange, type DashboardFilter } from "@/lib/hr-ops/dashboards";
 import { currentRange, filterQuery } from "@/lib/hr-ops/dashboard-query";
 import type { FilterOptions } from "@/actions/hr-ops-dashboard.actions";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_LABEL, LOOK_TOOL, LOOK_TOOL_ON } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // The dashboard filters (spec 10.1). Up front: the period chips and one line
@@ -39,31 +40,31 @@ export function FilterBar({ path, filter, options, showPriority = true, children
   const current = `${filter.range.kind}:${filter.range.key}`;
   const onPreset = presets.some((p) => `${p.r.kind}:${p.r.key}` === current);
   const words = activeFilterWords(filter, options);
-  const sel = "h-10 w-full rounded-md border bg-background px-2 text-detail text-foreground sm:h-9 sm:w-auto";
-  const field = "grid gap-1 text-meta text-muted-foreground";
+  const sel = "h-10 w-full rounded-[10px] border border-border bg-card px-2.5 text-[13px] text-foreground sm:w-auto";
+  const field = `grid gap-1.5 ${LOOK_LABEL}`;
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className={LOOK_CARD}>
+      <div className="flex flex-wrap items-center gap-2 px-3.5 py-3 md:px-[18px] md:py-[14px]">
         {presets.map((p) => {
           const on = `${p.r.kind}:${p.r.key}` === current;
           return (
-            <Link key={p.label} href={`${path}?${filterQuery(p.r, dims)}`} className={`rounded-lg border px-3 py-1.5 text-detail ${on ? "border-primary bg-primary/5 font-medium" : "hover:bg-muted/40"}`} aria-current={on ? "true" : undefined}>
+            <Link key={p.label} href={`${path}?${filterQuery(p.r, dims)}`} className={`${LOOK_TOOL} ${on ? LOOK_TOOL_ON : ""}`} aria-current={on ? "true" : undefined}>
               {p.label}
             </Link>
           );
         })}
-        {!onPreset && <span className="rounded-lg border border-primary bg-primary/5 px-3 py-1.5 text-detail font-medium">{filter.range.label}</span>}
+        {!onPreset && <span className={`${LOOK_TOOL} ${LOOK_TOOL_ON}`}>{filter.range.label}</span>}
       </div>
-      <details className="group rounded-xl border bg-card">
-        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-3 py-2 text-detail [&::-webkit-details-marker]:hidden">
-          <span className="inline-flex items-center gap-1.5 font-medium">
-            <SlidersHorizontal className="size-4" aria-hidden /> Filters
+      <details className="group border-t border-border">
+        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-2 rounded-b-[16px] px-3.5 py-2.5 text-[13px] hover:bg-muted/40 group-open:rounded-none md:px-[18px] [&::-webkit-details-marker]:hidden">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+            <SlidersHorizontal className="size-4 text-primary" aria-hidden /> Filters
           </span>
           <span className="min-w-0 text-muted-foreground">{words.length ? words.join(" · ") : "Everyone I can see"}</span>
-          <span className="ml-auto text-meta text-muted-foreground group-open:hidden">Change</span>
-          <span className="ml-auto hidden text-meta text-muted-foreground group-open:inline">Hide</span>
+          <span className="ml-auto text-[12.5px] font-semibold text-primary group-open:hidden">Change</span>
+          <span className="ml-auto hidden text-[12.5px] font-semibold text-primary group-open:inline">Hide</span>
         </summary>
-        <div className="space-y-3 border-t p-3">
+        <div className="space-y-3 border-t border-border px-3.5 py-3.5 md:px-[18px]">
           <form method="get" action={path} className="grid gap-3 sm:flex sm:flex-wrap sm:items-end">
             <label className={field}>
               From
@@ -117,8 +118,8 @@ export function FilterBar({ path, filter, options, showPriority = true, children
               </label>
             )}
             <div className="flex gap-2">
-              <button type="submit" className="h-10 flex-1 rounded-md border border-primary bg-primary px-3 text-detail font-medium text-primary-foreground hover:bg-primary/90 sm:h-9 sm:flex-none">Apply</button>
-              <Link href={path} className="inline-flex h-10 flex-1 items-center justify-center rounded-md border px-3 text-detail hover:bg-muted/40 sm:h-9 sm:flex-none">Clear</Link>
+              <button type="submit" className={`${LOOK_BUTTON_MAIN} flex-1 sm:flex-none`}>Apply</button>
+              <Link href={path} className={`${LOOK_BUTTON} flex-1 sm:flex-none`}>Clear</Link>
             </div>
           </form>
           {children}

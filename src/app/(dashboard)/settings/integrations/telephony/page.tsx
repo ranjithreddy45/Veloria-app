@@ -11,7 +11,7 @@ export default async function TelephonySettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Cloud Telephony"
+        title="Cloud telephony"
         description="Configure your cloud telephony provider for click-to-call and automatic call recording."
       />
       <TelephonyConfigForm

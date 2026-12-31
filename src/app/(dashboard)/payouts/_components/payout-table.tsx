@@ -169,7 +169,7 @@ const columns: ColumnDef<PayoutRow, unknown>[] = [
   {
     accessorKey: "paidAt",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Paid At" />
+      <DataTableColumnHeader column={column} title="Paid at" />
     ),
     cell: ({ row }) => {
       const paidAt = row.original.paidAt;
@@ -196,7 +196,7 @@ const columns: ColumnDef<PayoutRow, unknown>[] = [
           <DropdownMenuItem asChild>
             <Link href={`/payouts/${row.original.id}`}>
               <EyeIcon className="mr-2 size-4" />
-              View Details
+              View details
             </Link>
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -212,31 +212,31 @@ const columns: ColumnDef<PayoutRow, unknown>[] = [
 interface PayoutTableProps {
   data: PayoutRow[];
   isFiltered?: boolean;
+  /** The page's filters, straight after the search box. */
+  toolbarStart?: React.ReactNode;
 }
 
-export function PayoutTable({ data, isFiltered }: PayoutTableProps) {
-  if (data.length === 0) {
-    return (
-      <div className="surface-glass rounded-[22px]">
-        <EmptyState
-          icon={<WalletIcon className="size-5" />}
-          title={isFiltered ? "No payouts match the current filters" : "No payouts found"}
-          description={
-            isFiltered
-              ? "Try clearing or widening the filters in the rail to the left."
-              : "Vendor payments, owner payouts, and commissions will appear here once created."
-          }
-        />
-      </div>
-    );
-  }
-
+export function PayoutTable({ data, isFiltered, toolbarStart }: PayoutTableProps) {
+  // Always the one list card, so the filters stay reachable when they have
+  // emptied the list.
   return (
     <DataTable
       columns={columns}
       data={data}
       searchKey="referenceNumber"
-      searchPlaceholder="Search by reference number..."
+      searchPlaceholder="Search by reference number"
+      toolbarStart={toolbarStart}
+      empty={
+        <EmptyState
+          icon={<WalletIcon className="size-5" />}
+          title={isFiltered ? "No payouts match the current filters" : "No payouts found"}
+          description={
+            isFiltered
+              ? "Try clearing or widening the filters."
+              : "Vendor payments, owner payouts, and commissions will appear here once created."
+          }
+        />
+      }
     />
   );
 }

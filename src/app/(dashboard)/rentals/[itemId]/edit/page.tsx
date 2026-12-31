@@ -29,7 +29,7 @@ export default async function EditRentalItemPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit Rental Item"
+        title="Edit rental item"
         description={`Editing ${item.name}`}
       />
       <div className="mx-auto max-w-3xl">

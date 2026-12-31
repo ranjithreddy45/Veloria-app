@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getAgentActivityTimeline } from "@/actions/agent-activity.actions";
@@ -56,7 +57,7 @@ export function AgentActivityTimeline({ agentId }: Props) {
   return (
     <Card className="border-border/50">
       <CardHeader>
-        <CardTitle className="text-sm font-medium">Recent Activity</CardTitle>
+        <CardTitle className="text-sm font-medium">Recent activity</CardTitle>
       </CardHeader>
       <CardContent>
         {isPending ? (

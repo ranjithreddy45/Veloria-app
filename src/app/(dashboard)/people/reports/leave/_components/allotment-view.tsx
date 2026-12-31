@@ -1,12 +1,13 @@
 "use client";
 
 import { Download, Gift, Users, ArrowRightLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { TypeChip } from "./type-chip";
 import { round2, stamp, type AllotmentRow } from "../_lib/types";
+import { LOOK_CARD, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { listToolClass } from "@/components/ui/list-card";
 
 export function AllotmentView({ rows, year }: { rows: AllotmentRow[]; year: number }) {
   const employees = new Set(rows.map((r) => r.employeeId)).size;
@@ -23,25 +24,25 @@ export function AllotmentView({ rows, year }: { rows: AllotmentRow[]; year: numb
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile label="Employees" value={employees} accent="blue" icon={<Users />} sub={`Granted for ${year}`} />
         <StatTile label="Total allotted" value={totalAllotted} accent="gold" icon={<Gift />} sub="Entitled + carried forward" />
         <StatTile label="Carried forward" value={totalCarried} accent="cyan" icon={<ArrowRightLeft />} sub="Brought in from last year" />
       </div>
 
       <div className="flex justify-end">
-        <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExport} disabled={rows.length === 0}>
-          <Download className="size-4" /> Export CSV
-        </Button>
+        <button type="button" className={listToolClass()} onClick={handleExport} disabled={rows.length === 0}>
+          <Download className="size-4 text-emerald-600" aria-hidden /> Export CSV
+        </button>
       </div>
 
       {rows.length === 0 ? (
         <EmptyState title="No allotments" description={`No leave was granted for ${year}.`} />
       ) : (
-        <div className="overflow-x-auto surface-glass rounded-[22px]">
+        <div className={`${LOOK_CARD} overflow-x-auto`}>
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-border/60 text-left text-meta uppercase tracking-wide text-muted-foreground">
+              <tr className={LOOK_THEAD_ROW}>
                 <th className="px-4 py-2.5 font-medium">Employee</th>
                 <th className="px-4 py-2.5 font-medium">Type</th>
                 <th className="px-4 py-2.5 text-right font-medium">Entitled</th>

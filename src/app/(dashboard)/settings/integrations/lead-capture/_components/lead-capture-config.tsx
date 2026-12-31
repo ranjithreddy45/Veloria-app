@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,12 +80,12 @@ export function LeadCaptureConfig({ baseUrl, configs, apiKeys }: Props) {
 
   return (
     <Tabs defaultValue="facebook" className="space-y-4">
-      <TabsList className="grid w-full grid-cols-4">
-        <TabsTrigger value="facebook">Facebook</TabsTrigger>
-        <TabsTrigger value="google">Google Ads</TabsTrigger>
-        <TabsTrigger value="api-keys">API Keys</TabsTrigger>
-        <TabsTrigger value="webhooks">Webhooks</TabsTrigger>
-      </TabsList>
+      <ListTabsList className="md:px-0">
+        <ListTabsTrigger value="facebook">Facebook</ListTabsTrigger>
+        <ListTabsTrigger value="google">Google Ads</ListTabsTrigger>
+        <ListTabsTrigger value="api-keys">API keys</ListTabsTrigger>
+        <ListTabsTrigger value="webhooks">Webhooks</ListTabsTrigger>
+      </ListTabsList>
 
       {/* Facebook Tab */}
       <TabsContent value="facebook">
@@ -123,7 +124,7 @@ export function LeadCaptureConfig({ baseUrl, configs, apiKeys }: Props) {
 
       {/* Webhooks Tab */}
       <TabsContent value="webhooks">
-        <section className="surface-glass rounded-[22px]">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
           <div className="border-b px-5 py-4">
             <h3 className="flex items-center gap-2 text-copy font-semibold tracking-[-0.01em]">
               <Webhook className="size-4 text-muted-foreground" />

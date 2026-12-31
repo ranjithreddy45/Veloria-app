@@ -12,6 +12,7 @@ import {
 import {
   ReportToolbar, ReportEmpty, inr, printReport, exportCSV,
 } from "../../_components/report-toolbar";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export function SalarySummaryView({
   periods, initial, initialKey,
@@ -72,7 +73,7 @@ export function SalarySummaryView({
 
       {hasData && data ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatTile label="Headcount" value={data.headcount} accent="indigo" icon={<Users />} />
             <StatTile label="Total gross" value={inr(data.totalGross)} accent="gold" icon={<Wallet />} />
             <StatTile label="Total net" value={inr(data.totalNet)} accent="emerald" icon={<BadgeIndianRupee />} sub="Payable" />
@@ -83,7 +84,7 @@ export function SalarySummaryView({
             <StatTile label="Employer cost" value={inr(data.totalEmployerCost)} accent="pink" icon={<Landmark />} sub="Above gross" />
           </div>
 
-          <div className="overflow-x-auto surface-glass rounded-[22px]">
+          <div className={`${LOOK_CARD} overflow-x-auto`}>
             <Table>
               <TableHeader>
                 <TableRow>

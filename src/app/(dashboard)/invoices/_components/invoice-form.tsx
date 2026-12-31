@@ -62,6 +62,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 // ============================================================
 // Types
@@ -252,9 +253,9 @@ export function InvoiceForm({
           {/* Left: Form Fields */}
           <div className="space-y-6 xl:col-span-2">
             {/* Contact & Booking */}
-            <Card>
+            <Card className={CARD_LOOK}>
               <CardHeader>
-                <CardTitle className="text-base">Client Details</CardTitle>
+                <CardTitle className="text-base">Client details</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {/* Contact Combobox */}
@@ -390,7 +391,7 @@ export function InvoiceForm({
                     name="placeOfSupply"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Place of Supply</FormLabel>
+                        <FormLabel>Place of supply</FormLabel>
                         <Select
                           value={field.value || ""}
                           onValueChange={field.onChange}
@@ -457,9 +458,9 @@ export function InvoiceForm({
             </Card>
 
             {/* Line Items */}
-            <Card>
+            <Card className={CARD_LOOK}>
               <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="text-base">Line Items</CardTitle>
+                <CardTitle className="text-base">Line items</CardTitle>
                 <Button
                   type="button"
                   variant="outline"
@@ -469,7 +470,7 @@ export function InvoiceForm({
                   }
                 >
                   <PlusIcon className="mr-1 size-4" />
-                  Add Item
+                  Add item
                 </Button>
               </CardHeader>
               <CardContent>
@@ -478,7 +479,7 @@ export function InvoiceForm({
                   <div className="hidden grid-cols-12 gap-2 text-xs font-medium text-muted-foreground sm:grid">
                     <div className="col-span-5">Description</div>
                     <div className="col-span-2">Qty</div>
-                    <div className="col-span-2">Unit Price</div>
+                    <div className="col-span-2">Unit price</div>
                     <div className="col-span-2 text-right">Amount</div>
                     <div className="col-span-1" />
                   </div>
@@ -526,7 +527,7 @@ export function InvoiceForm({
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <Label className="sm:hidden">Unit Price</Label>
+                          <Label className="sm:hidden">Unit price</Label>
                           <Input
                             type="number"
                             step="0.01"
@@ -563,9 +564,9 @@ export function InvoiceForm({
             </Card>
 
             {/* Discount & Tax */}
-            <Card>
+            <Card className={CARD_LOOK}>
               <CardHeader>
-                <CardTitle className="text-base">Discount & Taxes</CardTitle>
+                <CardTitle className="text-base">Discount & taxes</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {/* Discount */}
@@ -693,9 +694,9 @@ export function InvoiceForm({
             </Card>
 
             {/* Notes & Terms */}
-            <Card>
+            <Card className={CARD_LOOK}>
               <CardHeader>
-                <CardTitle className="text-base">Notes & Terms</CardTitle>
+                <CardTitle className="text-base">Notes & terms</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <FormField
@@ -721,7 +722,7 @@ export function InvoiceForm({
                   name="terms"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Terms & Conditions</FormLabel>
+                      <FormLabel>Terms & conditions</FormLabel>
                       <FormControl>
                         <Textarea
                           placeholder="Payment terms and conditions..."
@@ -761,16 +762,16 @@ export function InvoiceForm({
           {/* Right: Live Preview Panel */}
           <div className="xl:col-span-1">
             <div className="sticky top-6">
-              <Card>
+              <Card className={CARD_LOOK}>
                 <CardHeader>
-                  <CardTitle className="text-base">Live Preview</CardTitle>
+                  <CardTitle className="text-base">Live preview</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm">
                   {/* Bill To */}
                   {selectedContact && (
                     <div>
-                      <div className="text-xs font-medium text-muted-foreground uppercase">
-                        Bill To
+                      <div className="text-xs font-medium text-muted-foreground">
+                        Bill to
                       </div>
                       <div className="font-medium">
                         {selectedContact.firstName} {selectedContact.lastName}
@@ -792,7 +793,7 @@ export function InvoiceForm({
 
                   {/* Line Items */}
                   <div>
-                    <div className="text-xs font-medium text-muted-foreground uppercase mb-2">
+                    <div className="text-xs font-medium text-muted-foreground mb-2">
                       Items ({watchedLineItems.length})
                     </div>
                     {watchedLineItems.map((item, i) => {

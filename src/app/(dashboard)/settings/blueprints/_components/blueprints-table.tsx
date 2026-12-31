@@ -3,25 +3,16 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  MoreHorizontalIcon,
-  EyeIcon,
-  TrashIcon,
-  PlusIcon,
-  Loader2Icon,
-} from "lucide-react";
+import { MoreHorizontalIcon, EyeIcon, TrashIcon, PlusIcon, GitBranchIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SectionCard } from "@/components/ui/list-card";
+import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -162,7 +153,7 @@ function ActionsCell({ blueprint }: { blueprint: Blueprint }) {
           <DropdownMenuItem asChild>
             <Link href={`/settings/blueprints/${blueprint.id}`}>
               <EyeIcon className="mr-2 size-4" />
-              View & Edit Transitions
+              View & edit transitions
             </Link>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -177,7 +168,7 @@ function ActionsCell({ blueprint }: { blueprint: Blueprint }) {
 
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Blueprint</AlertDialogTitle>
+          <AlertDialogTitle>Delete blueprint</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete{" "}
             <span className="font-medium">{blueprint.name}</span>? This action
@@ -205,9 +196,11 @@ function ActionsCell({ blueprint }: { blueprint: Blueprint }) {
 
 interface BlueprintsTableProps {
   data: Blueprint[];
+  /** The "?" beside the page title. */
+  help?: React.ReactNode;
 }
 
-export function BlueprintsTable({ data }: BlueprintsTableProps) {
+export function BlueprintsTable({ data, help }: BlueprintsTableProps) {
   const router = useRouter();
   const [createOpen, setCreateOpen] = React.useState(false);
   const [isPending, setIsPending] = React.useState(false);
@@ -231,24 +224,22 @@ export function BlueprintsTable({ data }: BlueprintsTableProps) {
   };
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
-        <div>
-          <CardTitle>Process Blueprints</CardTitle>
-          <CardDescription>
-            Define allowed status transitions and their requirements.
-          </CardDescription>
-        </div>
+    <>
+      <PageHeader
+        title="Blueprints"
+        help={help}
+        description="Design process flows to enforce status transitions for Leads, Deals, and Bookings."
+      >
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogTrigger asChild>
-            <Button>
-              <PlusIcon className="mr-2 size-4" />
-              New Blueprint
-            </Button>
+            <button type="button" className={LOOK_BUTTON_MAIN}>
+              <PlusIcon className="size-4" aria-hidden />
+              New blueprint
+            </button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Create Blueprint</DialogTitle>
+              <DialogTitle>Create blueprint</DialogTitle>
             </DialogHeader>
             <BlueprintForm
               onSubmit={handleCreate}
@@ -257,22 +248,26 @@ export function BlueprintsTable({ data }: BlueprintsTableProps) {
             />
           </DialogContent>
         </Dialog>
-      </CardHeader>
-      <CardContent>
+      </PageHeader>
+
+      <SectionCard
+        title="Process blueprints"
+        description="Define allowed status transitions and their requirements."
+        flush
+      >
         {data.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 text-center">
-            <p className="text-muted-foreground text-sm">
-              No blueprints created yet. Create your first blueprint to start
-              enforcing process flows.
-            </p>
-          </div>
+          <EmptyState
+            icon={<GitBranchIcon />}
+            title="No blueprints created yet"
+            description="Create your first blueprint to start enforcing process flows."
+          />
         ) : (
-          <div className="rounded-md border">
+          <div className="overflow-x-auto border-t border-border">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Name</TableHead>
-                  <TableHead>Entity Type</TableHead>
+                  <TableHead>Entity type</TableHead>
                   <TableHead>Transitions</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Active</TableHead>
@@ -344,7 +339,7 @@ export function BlueprintsTable({ data }: BlueprintsTableProps) {
             </Table>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </SectionCard>
+    </>
   );
 }

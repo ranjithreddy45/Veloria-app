@@ -1,19 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Calendar, CheckCircle2, Wifi, AlertCircle, RefreshCw } from "lucide-react";
+import { Calendar, CheckCircle2, AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Select,
   SelectContent,
@@ -134,7 +129,7 @@ export function GoogleCalendarConfig() {
 
             {/* Sync Direction */}
             <div className="space-y-2">
-              <Label>Sync Direction</Label>
+              <Label>Sync direction</Label>
               <Select value={syncDirection} onValueChange={setSyncDirection}>
                 <SelectTrigger>
                   <SelectValue />

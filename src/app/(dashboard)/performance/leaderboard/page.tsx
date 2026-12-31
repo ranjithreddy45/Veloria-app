@@ -12,7 +12,6 @@ import {
 import { getPerformanceLeaderboard } from "@/actions/performance-score.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
   Card,
@@ -27,6 +26,7 @@ import {
 } from "@/components/ui/tabs";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { BADGE_TYPE_LABELS } from "@/lib/constants";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = {
   title: "Performance Leaderboard",
@@ -166,15 +166,13 @@ export default async function PerformanceLeaderboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Performance Leaderboard"
+        title="Performance leaderboard"
         description="Top performers ranked by overall score for the current period."
       >
-        <Button variant="outline" asChild>
-          <Link href="/performance/scores">
-            <ArrowLeftIcon className="mr-2 size-4" />
+        <Link href="/performance/scores" className={LOOK_BUTTON}>
+            <ArrowLeftIcon className="size-4" />
             All Scores
           </Link>
-        </Button>
       </PageHeader>
 
       <RememberedTabs name="performance-leaderboard:tab" values={["staff", "vendors"]} defaultValue="staff">

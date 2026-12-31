@@ -2,7 +2,6 @@ import {
   IndianRupeeIcon,
   ClockIcon,
   CalendarIcon,
-  CreditCardIcon,
 } from "lucide-react";
 import { getPayments, getPaymentListTotals } from "@/actions/payment.actions";
 import { auth } from "@/../auth";
@@ -108,14 +107,10 @@ export default async function PaymentsPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        icon={CreditCardIcon}
-        accent="emerald"
         eyebrow={
           <span>
-            FINANCE · <span className="numeric">{matching}</span> payment
-            {matching === 1 ? "" : "s"} ·{" "}
-            <span className="numeric">{formatINR(collectedTotal)}</span> collected
+            <span className="numeric">{matching}</span> payment
+            {matching === 1 ? "" : "s"}
           </span>
         }
         title="Payments"
@@ -124,7 +119,7 @@ export default async function PaymentsPage({
       />
 
       {/* KPI strip */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile
           label="Collected"
           value={<span className="numeric">{formatINR(collectedTotal)}</span>}
@@ -151,7 +146,7 @@ export default async function PaymentsPage({
       {canConfigurePayments && <PaymentGatewayStatus />}
 
       {range && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 text-body">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[17px] border border-primary/30 bg-primary/5 px-5 py-3 text-[13px]">
           <span className="font-semibold text-foreground">
             Payments received {range.label}: <span className="numeric">{matching}</span> payment{matching === 1 ? "" : "s"}
             {rangeSum !== null && (
@@ -161,7 +156,7 @@ export default async function PaymentsPage({
               </>
             )}
           </span>
-          <Link href="/payments" className="text-detail font-medium text-primary hover:underline">
+          <Link href="/payments" className="inline-flex min-h-10 items-center text-[13px] font-semibold text-primary hover:underline">
             Show all payments
           </Link>
         </div>

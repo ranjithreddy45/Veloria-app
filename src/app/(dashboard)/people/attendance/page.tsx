@@ -6,7 +6,7 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { getMyAttendance, getAttendanceEmployees } from "@/actions/hr-attendance.actions";
 import { AttendanceHome } from "./_components/attendance-home";
 
@@ -28,34 +28,31 @@ export default async function AttendancePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader
-          title="Attendance"
-          description="Check in and out with location verification, track your hours, and request corrections. Office and multi-site rules are enforced automatically."
-        />
-        <div className="flex items-center gap-2">
-          {canReadHr && (
-            <Button variant="outline" asChild className="gap-1.5">
-              <Link href="/people/attendance/flagged"><ShieldAlert className="size-4" /> Flagged</Link>
-            </Button>
-          )}
-          {canApprove && (
-            <Button variant="outline" asChild className="gap-1.5">
-              <Link href="/people/attendance/regularizations"><ClipboardCheck className="size-4" /> Regularizations</Link>
-            </Button>
-          )}
-          {canAdmin && (
-            <Button variant="outline" asChild className="gap-1.5">
-              <Link href="/people/attendance/sites"><MapPin className="size-4" /> Sites</Link>
-            </Button>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        title="Attendance"
+        description="Check in and out, track your hours, and ask for corrections. Office and multi-site rules are applied for you."
+      >
+        {canReadHr && (
+          <Link href="/people/attendance/flagged" className={LOOK_BUTTON}>
+            <ShieldAlert className="size-4 text-amber-600" aria-hidden /> Flagged
+          </Link>
+        )}
+        {canApprove && (
+          <Link href="/people/attendance/regularizations" className={LOOK_BUTTON}>
+            <ClipboardCheck className="size-4 text-indigo-500" aria-hidden /> Regularizations
+          </Link>
+        )}
+        {canAdmin && (
+          <Link href="/people/attendance/sites" className={LOOK_BUTTON}>
+            <MapPin className="size-4 text-emerald-600" aria-hidden /> Sites
+          </Link>
+        )}
+      </PageHeader>
 
       {!data ? (
-        <div className="rounded-[22px] border border-dashed bg-card/40 p-10 text-center text-body text-muted-foreground">Please sign in.</div>
+        <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">Please sign in.</div>
       ) : data.linked === false ? (
-        <div className="rounded-[22px] border border-dashed bg-card/40 p-10 text-center text-body text-muted-foreground">
+        <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">
           Your account isn’t linked to an employee record yet, so attendance can’t be tracked.
           {canApprove && " You can still review regularizations."}
         </div>

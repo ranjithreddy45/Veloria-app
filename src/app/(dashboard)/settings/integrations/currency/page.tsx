@@ -16,7 +16,7 @@ export default async function CurrencySettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Multi-Currency"
+        title="Multi-currency"
         description="Manage currencies and exchange rates for international bookings."
       />
       <CurrencyManager currencies={currencies} />

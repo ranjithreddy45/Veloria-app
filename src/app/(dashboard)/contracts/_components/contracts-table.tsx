@@ -25,6 +25,7 @@ import {
   DataTableColumnHeader,
 } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { ListTab, ListTabs } from "@/components/ui/list-card";
 import { CONTRACT_STATUS_COLORS } from "@/lib/constants";
 import { sendContract, deleteContract } from "@/actions/contract.actions";
 import { useRouter } from "next/navigation";
@@ -221,12 +222,12 @@ function useColumns(): ColumnDef<ContractRow, unknown>[] {
                     onClick={() => handleSend(contract.id)}
                   >
                     <SendIcon className="mr-2 size-4" />
-                    Send Contract
+                    Send contract
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={() => handleDelete(contract.id)}
-                    className="text-red-600"
+                    className="text-destructive focus:text-destructive"
                   >
                     <Trash2Icon className="mr-2 size-4" />
                     Delete
@@ -249,15 +250,43 @@ interface ContractsTableProps {
   data: ContractRow[];
 }
 
+// "PARTIALLY_SIGNED" reads as "Partially signed" on its tab.
+const tabWord = (status: string) => {
+  const words = status.replace(/_+/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+const TAB_ORDER = ["DRAFT", "SENT", "SIGNED"];
+
 export function ContractsTable({ data }: ContractsTableProps) {
   const columns = useColumns();
+  // The tabs only narrow what is shown: the same rows, loaded once.
+  const [tab, setTab] = React.useState("ALL");
+  const counts = React.useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of data) m.set(c.status, (m.get(c.status) ?? 0) + 1);
+    return m;
+  }, [data]);
+  const tabs = [...TAB_ORDER.filter((k) => counts.has(k)), ...[...counts.keys()].filter((k) => !TAB_ORDER.includes(k))];
+  const rows = React.useMemo(() => (tab === "ALL" ? data : data.filter((c) => c.status === tab)), [data, tab]);
 
   return (
     <DataTable
       columns={columns}
-      data={data}
+      data={rows}
       searchKey="title"
-      searchPlaceholder="Search contracts..."
+      searchPlaceholder="Search contracts"
+      tabs={
+        <ListTabs label="Contracts by status">
+          <ListTab active={tab === "ALL"} count={data.length} onClick={() => setTab("ALL")}>
+            All
+          </ListTab>
+          {tabs.map((k) => (
+            <ListTab key={k} active={tab === k} count={counts.get(k) ?? 0} onClick={() => setTab(k)}>
+              {tabWord(k)}
+            </ListTab>
+          ))}
+        </ListTabs>
+      }
     />
   );
 }

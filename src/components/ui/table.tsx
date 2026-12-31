@@ -4,6 +4,11 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
+// The app's table look (src/lib/ui/workspace-look.ts): headings are 12px
+// sentence-case words on a faint band, rows are divided by one line, nothing
+// is in capitals. A Table draws no box of its own: put it in a ListCard
+// (<ListBody>) or a SectionCard, see src/components/ui/list-card.tsx.
+
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
@@ -23,7 +28,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      className={cn("[&_tr]:border-b [&_tr]:border-border [&_tr]:hover:bg-transparent", className)}
       {...props}
     />
   )
@@ -57,7 +62,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "hover:bg-muted/40 data-[state=selected]:bg-muted/60 border-b border-border transition-premium",
+        "hover:bg-muted/40 data-[state=selected]:bg-primary/5 border-b border-border transition-premium",
         className
       )}
       {...props}
@@ -70,7 +75,9 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "text-muted-foreground h-11 px-4 text-left align-middle text-meta font-semibold uppercase tracking-[0.06em] whitespace-nowrap bg-muted/30 [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
+        // text-[12px], not text-meta: tailwind-merge takes a named size for a
+        // colour and would drop the muted colour beside it.
+        "text-muted-foreground h-[39px] px-4 text-left align-middle text-[12px] font-semibold whitespace-nowrap bg-muted/30 [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
         className
       )}
       {...props}

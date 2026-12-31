@@ -4,7 +4,7 @@
 // ============================================================
 
 import * as React from "react";
-import { Card, CardContent } from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/list-card";
 import { cn } from "@/lib/utils";
 
 export function inr(n: number): string {
@@ -22,7 +22,7 @@ export function pct(fraction: number): string {
   return `${Math.round((fraction || 0) * 100)}%`;
 }
 
-/** A report section: a Card with a heading + optional description. */
+/** A report section: the app's section card with a heading + optional description. */
 export function ReportSection({
   title,
   description,
@@ -33,15 +33,9 @@ export function ReportSection({
   children: React.ReactNode;
 }) {
   return (
-    <Card className="gap-0 py-0">
-      <CardContent className="space-y-4 px-5 py-5">
-        <div className="space-y-0.5">
-          <h2 className="text-body font-semibold tracking-[-0.01em] text-foreground">{title}</h2>
-          {description && <p className="text-detail text-muted-foreground">{description}</p>}
-        </div>
-        {children}
-      </CardContent>
-    </Card>
+    <SectionCard title={title} description={description} bodyClassName="space-y-4">
+      {children}
+    </SectionCard>
   );
 }
 
@@ -51,14 +45,14 @@ export function EmptyLine({ children }: { children: React.ReactNode }) {
 
 /** A scroll-x wrapper for tables on mobile. */
 export function TableScroll({ children }: { children: React.ReactNode }) {
-  return <div className="overflow-x-auto">{children}</div>;
+  return <div className="overflow-x-auto rounded-[12px] border border-border">{children}</div>;
 }
 
 export function Th({ children, className }: { children?: React.ReactNode; className?: string }) {
   return (
     <th
       className={cn(
-        "whitespace-nowrap px-3 py-2 text-left text-meta font-semibold uppercase tracking-[0.04em] text-muted-foreground",
+        "h-[39px] whitespace-nowrap border-b border-border bg-muted/30 px-3 text-left text-[12px] font-semibold text-muted-foreground",
         className
       )}
     >

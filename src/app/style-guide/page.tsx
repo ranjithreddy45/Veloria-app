@@ -133,11 +133,11 @@ const HEADER_PAIRS: ReadonlyArray<{
         module="beo"
       />
     ),
-    skeleton: <PageHeaderSkeleton />,
+    skeleton: <PageHeaderSkeleton eyebrow />,
   },
   {
     id: "module-eyebrow",
-    label: "No eyebrow passed, so PageHeader's default from the module registry · no actions",
+    label: "No eyebrow passed, so the header draws none · no actions",
     header: <PageHeader title="Invoices" description="GST invoices, balances and reminders." module="invoices" />,
     skeleton: <PageHeaderSkeleton />,
   },
@@ -159,7 +159,7 @@ const HEADER_PAIRS: ReadonlyArray<{
         <span className="text-detail text-muted-foreground">The meta row: links and notes under the description.</span>
       </PageHeader>
     ),
-    skeleton: <PageHeaderSkeleton actions={1} meta />,
+    skeleton: <PageHeaderSkeleton eyebrow actions={1} meta />,
   },
   {
     // Two items that together overflow a phone column (308px here) while each

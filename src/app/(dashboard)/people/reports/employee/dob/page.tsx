@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Cake } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -12,6 +11,7 @@ import { getDobReport, type ReportFilters } from "@/actions/hr-report-employee.a
 import { guardEmployeeReports } from "../_components/guard";
 import { ReportFilterBar } from "../_components/report-filter-bar";
 import { ReportExportButton } from "../_components/report-export-button";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Date of Birth Report" };
 
@@ -54,8 +54,7 @@ export default async function DobReport({ searchParams }: PageProps) {
       <PageHeader
         icon={Cake}
         accent="pink"
-        eyebrow="People · Reports"
-        title="Date of Birth"
+        title="Date of birth"
         description="Upcoming birthdays, sorted by how soon they fall. Computed in UTC so a date never slips a day."
       >
         <ReportExportButton filename="employee-birthdays" headers={HEADERS} rows={exportRows} />
@@ -84,7 +83,7 @@ export default async function DobReport({ searchParams }: PageProps) {
         </div>
       </div>
 
-      <Card className="overflow-hidden p-0">
+      <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 overflow-hidden p-0`}>
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -123,7 +122,7 @@ export default async function DobReport({ searchParams }: PageProps) {
             </TableBody>
           </Table>
         </div>
-      </Card>
+      </div>
 
       <p className="text-xs text-muted-foreground">
         {rows.length} birthday{rows.length === 1 ? "" : "s"} in the next {window} days.

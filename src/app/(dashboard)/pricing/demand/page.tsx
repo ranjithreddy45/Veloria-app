@@ -10,9 +10,10 @@ import { getDemandConfig } from "@/actions/date-demand.actions";
 import { listPeakDates } from "@/actions/peak-dates.actions";
 import { DEFAULT_DEMAND_CONFIG } from "@/lib/pricing/date-demand";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import { DemandConfigForm } from "./_components/demand-config-form";
 import { PeakDatesManager } from "./_components/peak-dates-manager";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = { title: "Date Demand Pricing" };
 
@@ -51,23 +52,25 @@ export default async function DateDemandPage() {
   const peakDates = peakRes.success ? peakRes.data : [];
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        title="Date Demand Pricing"
+        title="Date demand pricing"
         description="Muhurtham, festival and weekend premiums. Set the demand knobs and curate the peak-date calendar so Sales holds firm on scarce dates."
       >
-        <Button variant="outline" asChild>
-          <Link href="/pricing">
-            <ArrowLeftIcon className="mr-2 size-4" />
-            Pricing
-          </Link>
-        </Button>
-        <Button asChild>
-          <Link href="/pricing/demand/hot-dates">
-            <FlameIcon className="mr-2 size-4" />
-            Hot dates report
-          </Link>
-        </Button>
+        <Link
+          href="/pricing"
+          className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}
+        >
+          <ArrowLeftIcon className="size-4" aria-hidden />
+          Pricing
+        </Link>
+        <Link
+          href="/pricing/demand/hot-dates"
+          className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}
+        >
+          <FlameIcon className="size-4" aria-hidden />
+          Hot dates report
+        </Link>
       </PageHeader>
 
       <DemandConfigForm

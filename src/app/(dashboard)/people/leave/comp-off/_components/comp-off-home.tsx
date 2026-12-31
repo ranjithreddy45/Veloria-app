@@ -18,6 +18,7 @@ import {
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 import { grantCompOff, redeemCompOff } from "@/actions/hr-compoff.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 type CompOffStatus = "AVAILABLE" | "USED" | "EXPIRED";
 
@@ -77,8 +78,8 @@ export function CompOffHome({
       </div>
 
       {/* My comp-offs */}
-      <div className="overflow-clip surface-glass rounded-[22px]">
-        <div className="flex items-center gap-2 border-b px-4 py-3 text-body font-semibold">
+      <div className={`${LOOK_CARD} overflow-clip`}>
+        <div className={`flex min-h-[52px] items-center gap-2 border-b border-border px-4 py-3 md:px-[19px] ${LOOK_CARD_TITLE}`}>
           <CalendarCheck2 className="size-4 text-[#C9A96E]" /> My comp-offs
         </div>
         {mine && mine.linked === false ? (
@@ -120,8 +121,8 @@ export function CompOffHome({
 
       {/* HR grant history */}
       {canManage && admin && (
-        <div className="overflow-clip surface-glass rounded-[22px]">
-          <div className="flex items-center gap-2 border-b px-4 py-3 text-body font-semibold">
+        <div className={`${LOOK_CARD} overflow-clip`}>
+          <div className={`flex min-h-[52px] items-center gap-2 border-b border-border px-4 py-3 md:px-[19px] ${LOOK_CARD_TITLE}`}>
             <Gift className="size-4 text-[#C9A96E]" /> Grant history (all employees)
           </div>
           {admin.rows.length === 0 ? (
@@ -169,7 +170,7 @@ function BalanceTile({ label, value, hue }: { label: string; value: number; hue:
     : hue === "red" ? "text-destructive"
     : "text-foreground";
   return (
-    <div className="surface-glass rounded-[22px] p-4">
+    <div className={`${LOOK_CARD} p-4`}>
       <div className={`text-2xl font-semibold leading-none tabular-nums ${tone}`}>{value}</div>
       <div className="mt-1.5 text-meta text-muted-foreground">{label}</div>
     </div>

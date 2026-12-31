@@ -5,33 +5,50 @@ import { TOUR_SCREENS, measurePageHeader, settleLayout, type PageHeaderGeometry 
 // Header geometry: the page-header rules, measured on real screens.
 //
 // The visual tour takes pictures; this spec measures the same screens so the
-// header layout can't drift silently (design spec R1, R2, R5, R10, R11, R15):
+// header layout can't drift silently. The rules are the new page look
+// (src/lib/ui/workspace-look.ts, 31 Dec 2026): one heading row, no module
+// chip, no automatic line above the title.
 //
-//   1440px  - every page shows exactly one module chip and an eyebrow, and
-//             the chip, the h1 and the eyebrow sit at the same x on every
-//             route (one left edge, no 54px title jump between sibling pages);
+//   1440px  - no page shows a module chip beside its title;
+//           - the h1 starts at the content edge, at the same x on every
+//             route, and an eyebrow or a description, where the page has one,
+//             starts at that same x (one left edge);
+//           - a PageHeader title on these landing pages ends in the gold
+//             full stop;
 //           - the "Page actions" cluster, when there is one, is fully on
 //             screen and no pill is clipped (focus ring included).
-//   390px   - no chip, the h1 starts at the 16px gutter, and every pill sits
-//             inside [16, 374].
+//   390px   - no chip, the h1 starts at the 16px gutter and ends inside the
+//             right one (a long title wraps; it never pushes the page
+//             sideways), and every pill sits inside [16, 374].
 //   loading - PageHeaderSkeleton's title box sits where PageHeader's h1
 //             lands, at 1440px and at 390px, measured on the header/skeleton
 //             pairs that /style-guide renders (no navigation timing; see the
 //             "Loading skeleton" section below).
 //
 // Routes: every visual-tour screen except /dashboard, which is the hub and
-// has its own header with no module chip (its pill row gets a 390px check of
-// its own: every pill on screen, at most three rows). That list already
-// includes /leads, /pipeline and /bd/deals. One test per width walks all of
-// them, so the cross-route comparison happens in one place; each route's
-// problems are soft assertions, reported together at the end, and the
+// has its own heading (its tabs get a 390px check of their own). That list
+// already includes /leads, /pipeline and /bd/deals. One test per width walks
+// all of them, so the cross-route comparison happens in one place; each
+// route's problems are soft assertions, reported together at the end, and the
 // measurements are attached to the report as JSON.
+//
+// The exception: a finished page that keeps the header it was signed off
+// with (`<PageHeader classic>`, see CLASSIC). It still has its module chip
+// and an eyebrow, and the old rules are checked on it instead, so it cannot
+// drift either.
 // ============================================================
 
 const ROUTES = TOUR_SCREENS.map((s) => s.path).filter((p) => p !== "/dashboard");
 
-/** /leads has the owner's own heading row (31 Dec 2026): a title with no module chip and no line above it. */
-const OWN_HEADING = new Set(["/leads"]);
+/**
+ * The pages that pass `classic` to PageHeader: one module chip at the content
+ * edge from sm up, an eyebrow above the title row, the h1 right of the chip.
+ * Exempt from the no-chip rule and from the cross-route h1 x.
+ */
+const CLASSIC = new Set(["/sales/dashboard"]);
+
+/** A title that already ends in punctuation takes no gold full stop (TitleDot's own rule). */
+const ENDS_IN_PUNCTUATION = /[.!?…:;,)\]]$/;
 
 /** Sub-pixel rounding between routes. */
 const SAME_X = 1;
@@ -65,10 +82,23 @@ function median(values: number[]): number {
 
 const px = (n: number) => `${Math.round(n * 10) / 10}px`;
 
+/** The checks every "Page actions" cluster gets at 1440px: on screen, and nothing clipped, focus ring included. */
+function expectClusterOnScreen(route: string, g: PageHeaderGeometry) {
+  for (const list of g.lists) {
+    expect.soft(list.box.left, `${route}: "Page actions" starts off screen`).toBeGreaterThanOrEqual(-SAME_X);
+    expect.soft(list.box.right, `${route}: "Page actions" ends at ${px(list.box.right)}, past the ${g.viewportWidth}px viewport`).toBeLessThanOrEqual(g.viewportWidth + SAME_X);
+    for (const item of list.items) {
+      const onScreen = item.box.left >= -SAME_X && item.box.right <= g.viewportWidth + SAME_X;
+      expect.soft(onScreen, `${route}: "${item.label}" is cut by the viewport`).toBe(true);
+      expect.soft(item.clippedBy, `${route}: "${item.label}" is clipped by an ancestor`).toBeNull();
+    }
+  }
+}
+
 test.describe("header geometry · 1440", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("one chip per page, one left edge, the same h1 x on every route, nothing clipped", async ({ page }) => {
+  test("no chip, one left edge, the same h1 x on every route, nothing clipped", async ({ page }) => {
     test.setTimeout(10 * 60_000);
     const rows: { route: string; geometry: PageHeaderGeometry }[] = [];
 
@@ -78,37 +108,51 @@ test.describe("header geometry · 1440", () => {
         if (!g) return;
         rows.push({ route, geometry: g });
 
-        // R2: exactly one module chip, at the content edge.
-        const own = OWN_HEADING.has(route);
-        expect.soft(g.visibleChips, `${route}: visible module chips`).toBe(own ? 0 : 1);
-        // R1/R15: every header has an eyebrow above its title row (the page's
-        // own or, when it passes none, the module's name). The loading
-        // skeletons put their title box under one, so a header without it
-        // makes the title jump up when the page lands.
-        if (!own) expect.soft(g.eyebrow, `${route}: no eyebrow above the title row`).not.toBeNull();
-        if (own && g.h1) expect.soft(Math.abs(g.h1.left - g.contentLeft), `${route}: h1 x ${px(g.h1.left)}, content edge ${px(g.contentLeft)}`).toBeLessThanOrEqual(SAME_X);
-        if (!g.chip || !g.h1) return;
-        expect.soft(Math.abs(g.chip.left - g.contentLeft), `${route}: chip x ${px(g.chip.left)}, content edge ${px(g.contentLeft)}`).toBeLessThanOrEqual(SAME_X);
+        // The cluster is on screen and nothing in it is clipped, whichever
+        // header the page draws.
+        expectClusterOnScreen(route, g);
 
-        // R1: one left edge. The eyebrow and the description start where the
-        // chip does: the chip is in the title row, not in a column of its own.
+        if (CLASSIC.has(route)) {
+          // A finished page on the classic header: exactly one module chip at
+          // the content edge, an eyebrow above the title row, one left edge,
+          // and the h1 right of the chip.
+          expect.soft(g.header, `${route}: is listed as classic, so it should draw the classic header`).toBe("classic");
+          expect.soft(g.visibleChips, `${route}: visible module chips`).toBe(1);
+          expect.soft(g.eyebrow, `${route}: no eyebrow above the title row`).not.toBeNull();
+          if (!g.chip || !g.h1) return;
+          expect.soft(Math.abs(g.chip.left - g.contentLeft), `${route}: chip x ${px(g.chip.left)}, content edge ${px(g.contentLeft)}`).toBeLessThanOrEqual(SAME_X);
+          if (g.eyebrow) {
+            expect.soft(Math.abs(g.eyebrow.left - g.chip.left), `${route}: eyebrow x ${px(g.eyebrow.left)}, chip x ${px(g.chip.left)}`).toBeLessThanOrEqual(SAME_X);
+          }
+          if (g.description) {
+            expect.soft(Math.abs(g.description.left - g.chip.left), `${route}: description x ${px(g.description.left)}, chip x ${px(g.chip.left)}`).toBeLessThanOrEqual(SAME_X);
+          }
+          expect.soft(g.h1.left, `${route}: the h1 must start right of the chip`).toBeGreaterThan(g.chip.right);
+          return;
+        }
+
+        // The new look: no module chip beside the title.
+        expect.soft(g.visibleChips, `${route}: visible module chips (the new look has none)`).toBe(0);
+        expect.soft(g.header, `${route}: draws the classic header but is not listed in CLASSIC`).not.toBe("classic");
+        if (!g.h1) return;
+
+        // One left edge: the title starts at the content edge, and whatever
+        // sits above or below it starts there too.
+        expect.soft(Math.abs(g.h1.left - g.contentLeft), `${route}: h1 x ${px(g.h1.left)}, content edge ${px(g.contentLeft)}`).toBeLessThanOrEqual(SAME_X);
         if (g.eyebrow) {
-          expect.soft(Math.abs(g.eyebrow.left - g.chip.left), `${route}: eyebrow x ${px(g.eyebrow.left)}, chip x ${px(g.chip.left)}`).toBeLessThanOrEqual(SAME_X);
+          expect.soft(Math.abs(g.eyebrow.left - g.h1.left), `${route}: eyebrow x ${px(g.eyebrow.left)}, h1 x ${px(g.h1.left)}`).toBeLessThanOrEqual(SAME_X);
         }
         if (g.description) {
-          expect.soft(Math.abs(g.description.left - g.chip.left), `${route}: description x ${px(g.description.left)}, chip x ${px(g.chip.left)}`).toBeLessThanOrEqual(SAME_X);
+          expect.soft(Math.abs(g.description.left - g.h1.left), `${route}: description x ${px(g.description.left)}, h1 x ${px(g.h1.left)}`).toBeLessThanOrEqual(SAME_X);
         }
-        expect.soft(g.h1.left, `${route}: the h1 must start right of the chip`).toBeGreaterThan(g.chip.right);
 
-        // R5/R11: the cluster is on screen and nothing in it is clipped, its
-        // focus ring included.
-        for (const list of g.lists) {
-          expect.soft(list.box.left, `${route}: "Page actions" starts off screen`).toBeGreaterThanOrEqual(-SAME_X);
-          expect.soft(list.box.right, `${route}: "Page actions" ends at ${px(list.box.right)}, past the ${g.viewportWidth}px viewport`).toBeLessThanOrEqual(g.viewportWidth + SAME_X);
-          for (const item of list.items) {
-            const onScreen = item.box.left >= -SAME_X && item.box.right <= g.viewportWidth + SAME_X;
-            expect.soft(onScreen, `${route}: "${item.label}" is cut by the viewport`).toBe(true);
-            expect.soft(item.clippedBy, `${route}: "${item.label}" is clipped by an ancestor`).toBeNull();
+        // Every route here is a landing or a list, so a PageHeader title ends
+        // in the gold full stop (unless it already ends in punctuation).
+        if (g.header === "look") {
+          // h1Text is the authored title plus the full stop when it is drawn.
+          const authored = g.titleDot ? g.h1Text.slice(0, -1) : g.h1Text;
+          if (!ENDS_IN_PUNCTUATION.test(authored)) {
+            expect.soft(g.titleDot, `${route}: "${g.h1Text}" should end in the gold full stop`).toBe(true);
           }
         }
       });
@@ -119,17 +163,13 @@ test.describe("header geometry · 1440", () => {
       contentType: "application/json",
     });
 
-    // The cross-route rule: the chip and the h1 start at the same x on every
-    // page, whatever module it belongs to. Every h1 is compared, chip or not,
-    // so a page that lost its chip shows up as the title jump it causes.
-    const chips = rows.flatMap(({ route, geometry: g }) => (g.chip ? [{ route, x: g.chip.left }] : []));
-    const h1s = rows.flatMap(({ route, geometry: g }) => (g.h1 && !OWN_HEADING.has(route) ? [{ route, x: g.h1.left }] : []));
+    // The cross-route rule: the h1 starts at the same x on every page,
+    // whatever module it belongs to, so the title does not jump sideways
+    // between sibling pages. The classic pages are left out: their h1 sits
+    // right of a chip.
+    const h1s = rows.flatMap(({ route, geometry: g }) => (g.h1 && !CLASSIC.has(route) ? [{ route, x: g.h1.left }] : []));
     expect(h1s.length, "routes with an h1 to compare").toBeGreaterThan(1);
-    const chipX = median(chips.map((c) => c.x));
     const h1X = median(h1s.map((h) => h.x));
-    for (const c of chips) {
-      expect.soft(Math.abs(c.x - chipX), `${c.route}: chip x ${px(c.x)}, the other routes ${px(chipX)}`).toBeLessThanOrEqual(SAME_X);
-    }
     for (const h of h1s) {
       expect.soft(Math.abs(h.x - h1X), `${h.route}: h1 x ${px(h.x)}, the other routes ${px(h1X)}`).toBeLessThanOrEqual(SAME_X);
     }
@@ -153,19 +193,26 @@ test.describe("header geometry · 390", () => {
         if (!g) return;
         rows.push({ route, geometry: g });
 
-        // R2/R10: the chip is hidden below sm, so the title takes the gutter.
+        // No chip on a phone on any page: the new look has none, and the
+        // classic header hides its chip below sm, so the title takes the gutter.
         expect.soft(g.visibleChips, `${route}: module chips visible at 390px`).toBe(0);
-        if (!OWN_HEADING.has(route)) expect.soft(g.eyebrow, `${route}: no eyebrow above the title row`).not.toBeNull();
+        // A classic header always has an eyebrow; the new look only when the page passes one.
+        if (CLASSIC.has(route)) expect.soft(g.eyebrow, `${route}: no eyebrow above the title row`).not.toBeNull();
         if (!g.h1) return;
         expect.soft(Math.abs(g.h1.left - GUTTER), `${route}: h1 x ${px(g.h1.left)}, expected ${GUTTER}px`).toBeLessThanOrEqual(SAME_X);
+        // A long title wraps inside the gutters; it never pushes the page sideways.
+        expect.soft(g.h1.right, `${route}: the h1 ends at ${px(g.h1.right)}, past ${RIGHT_LIMIT}px`).toBeLessThanOrEqual(RIGHT_LIMIT + SAME_X);
         if (g.eyebrow) {
           expect.soft(Math.abs(g.eyebrow.left - GUTTER), `${route}: eyebrow x ${px(g.eyebrow.left)}, expected ${GUTTER}px`).toBeLessThanOrEqual(SAME_X);
+          expect.soft(g.eyebrow.right, `${route}: the eyebrow ends at ${px(g.eyebrow.right)}, past ${RIGHT_LIMIT}px`).toBeLessThanOrEqual(RIGHT_LIMIT + SAME_X);
         }
         if (g.description) {
           expect.soft(Math.abs(g.description.left - GUTTER), `${route}: description x ${px(g.description.left)}, expected ${GUTTER}px`).toBeLessThanOrEqual(SAME_X);
+          expect.soft(g.description.right, `${route}: the description ends at ${px(g.description.right)}, past ${RIGHT_LIMIT}px`).toBeLessThanOrEqual(RIGHT_LIMIT + SAME_X);
         }
 
-        // R10: the pills wrap; none is cut by the screen edge or the gutter.
+        // The pills wrap below the title when they do not fit beside it; none
+        // is cut by the screen edge or the gutter.
         for (const list of g.lists) {
           for (const pill of list.pills) {
             expect.soft(pill.box.left, `${route}: "${pill.label}" starts at ${px(pill.box.left)}, left of the ${GUTTER}px gutter`).toBeGreaterThanOrEqual(GUTTER - SAME_X);
@@ -269,8 +316,14 @@ test.describe("phone bottom bar · 1440", () => {
 // position is taken relative to its own box. No prefetch, no network timing,
 // no seeded rows; /style-guide is public, so this runs signed out.
 //
-// What it does not cover: which props each route's loading.tsx passes
-// (bookings, leads, contacts and pipeline reserve a two-line phone eyebrow).
+// The new header has no module chip and draws an eyebrow only when the page
+// passes one, so the skeleton has no chip box and reserves an eyebrow line
+// only when its route asks for it (`eyebrow`, or `eyebrowLines`). Each pair
+// below says whether its header has an eyebrow, and the skeleton must agree.
+//
+// What it does not cover: which props each route's loading.tsx passes (a
+// route whose header has an eyebrow must pass `eyebrow`; bookings, contacts
+// and pipeline reserve a two-line phone eyebrow).
 // Record pages with bespoke headers (bd/dashboard, beo/[id], kitchen/[id],
 // packages/[packageId] and the like) have no loading.tsx of their own — a new
 // route boundary trips Next.js router race vercel/next.js#98684, pinned by
@@ -282,12 +335,12 @@ const SKELETON_VIEWPORTS = [
   { label: "390", width: 390, height: 844 },
 ] as const;
 
-/** Tailwind's sm breakpoint: below it the chip is hidden and a count eyebrow may wrap. */
+/** Tailwind's sm breakpoint: below it a count eyebrow may wrap, and the title shares its row with the buttons. */
 const SM = 640;
 /** R15's tolerance between the skeleton's title box and the settled h1. */
 const TITLE_MATCH = 2;
-/** The eyebrow's height: one 11px line at line-height 1.45, or two plus the eyebrow row's 4px gap. */
-const EYEBROW_HEIGHT = { 1: 16, 2: 36 } as const;
+/** The eyebrow's height: one 13px line at line-height 1.375 (18px), or two plus the eyebrow row's 4px gap. */
+const EYEBROW_HEIGHT = { 1: 18, 2: 40 } as const;
 
 /**
  * The pairs /style-guide must render, by `data-header-pair`, and the state
@@ -295,17 +348,19 @@ const EYEBROW_HEIGHT = { 1: 16, 2: 36 } as const;
  * than passing without testing anything:
  *
  *   eyebrow           the page's own eyebrow, no action cluster;
- *   module-eyebrow    no eyebrow passed, so PageHeader's default (ModuleEyebrow);
- *   actions-meta      an action cluster and a meta row (rootWithActions, and
- *                     PageHeaderSkeleton actions={1} meta);
+ *   module-eyebrow    no eyebrow passed, so the header draws none and the
+ *                     title comes first (the id dates from when the module's
+ *                     name was put there);
+ *   actions-meta      an eyebrow, an action cluster and a meta row
+ *                     (PageHeaderSkeleton eyebrow actions={1} meta);
  *   two-line-eyebrow  an eyebrow of counts that is two lines below sm and one
  *                     from sm up (eyebrowLines={2}), with an action cluster.
  */
-const SKELETON_PAIRS: readonly { id: string; actions: boolean; phoneEyebrowLines: 1 | 2 }[] = [
-  { id: "eyebrow", actions: false, phoneEyebrowLines: 1 },
-  { id: "module-eyebrow", actions: false, phoneEyebrowLines: 1 },
-  { id: "actions-meta", actions: true, phoneEyebrowLines: 1 },
-  { id: "two-line-eyebrow", actions: true, phoneEyebrowLines: 2 },
+const SKELETON_PAIRS: readonly { id: string; eyebrow: boolean; actions: boolean; phoneEyebrowLines: 1 | 2 }[] = [
+  { id: "eyebrow", eyebrow: true, actions: false, phoneEyebrowLines: 1 },
+  { id: "module-eyebrow", eyebrow: false, actions: false, phoneEyebrowLines: 1 },
+  { id: "actions-meta", eyebrow: true, actions: true, phoneEyebrowLines: 1 },
+  { id: "two-line-eyebrow", eyebrow: true, actions: true, phoneEyebrowLines: 2 },
 ];
 
 type HeaderPairGeometry = {
@@ -319,13 +374,13 @@ type HeaderPairGeometry = {
   /** Height of the header's eyebrow and of the skeleton's eyebrow placeholder (null when absent). */
   headerEyebrow: number | null;
   skeletonEyebrow: number | null;
-  /** Whether the module chip and the skeleton's chip placeholder are on screen. */
+  /** Whether a module chip, or a placeholder box before the skeleton's title box, is on screen (neither should be). */
   headerChip: boolean;
   skeletonChip: boolean;
   /** Pills on screen in the header's cluster, and pill placeholders in the skeleton's action slot. */
   headerPills: number;
   skeletonPills: number;
-  /** Each root's computed align-items: from sm up, flex-end without actions and center with them. */
+  /** Each heading row's computed align-items: where the buttons sit beside the title block. The two must match. */
   headerAlign: string | null;
   skeletonAlign: string | null;
 };
@@ -335,9 +390,10 @@ type HeaderPairGeometry = {
  * `page.evaluate(measureHeaderPairs)`. Self-contained, because Playwright
  * serialises it; it may not call anything defined outside its own body.
  *
- * Both components nest root > title column > title row; the h1 (and the
- * skeleton's title box, marked data-skeleton-part="title") sits in the title
- * row after the chip, and the eyebrow is the row's previous sibling.
+ * Both components nest root > [eyebrow] + row > title block > title row. The
+ * h1 (and the skeleton's title box, marked data-skeleton-part="title") is the
+ * title row's first child. The eyebrow, the row and the action slot are
+ * marked data-part="eyebrow" / "row" / "actions" in both.
  */
 function measureHeaderPairs(): HeaderPairGeometry[] {
   const rendered = (el: Element | null | undefined): boolean => {
@@ -359,16 +415,12 @@ function measureHeaderPairs(): HeaderPairGeometry[] {
     const headerBox = pair.querySelector(':scope > [data-pair-part="header"]');
     const skeletonBox = pair.querySelector(':scope > [data-pair-part="skeleton"]');
 
-    const h1 = headerBox?.querySelector("h1") ?? null;
-    const headerRow = h1?.parentElement ?? null;
-    const headerRoot = headerRow?.parentElement?.parentElement ?? null;
+    const headerRoot = headerBox?.querySelector('[data-slot="page-header"]') ?? null;
+    const h1 = headerRoot?.querySelector("h1") ?? null;
 
     const skeletonRoot = skeletonBox?.querySelector('[data-slot="page-header-skeleton"]') ?? null;
     const title = skeletonRoot?.querySelector('[data-skeleton-part="title"]') ?? null;
-    const skeletonRow = title?.parentElement ?? null;
-    const skeletonColumn = skeletonRow?.parentElement ?? null;
-    // The pill placeholders are the slot after the title column, when there is one.
-    const slot = skeletonColumn?.parentElement === skeletonRoot ? (skeletonColumn?.nextElementSibling ?? null) : null;
+    const slot = skeletonRoot?.querySelector('[data-part="actions"]') ?? null;
 
     return {
       id: pair.getAttribute("data-header-pair") ?? "",
@@ -376,14 +428,14 @@ function measureHeaderPairs(): HeaderPairGeometry[] {
       skeletonBoxWidth: widthOf(skeletonBox),
       h1: within(h1, headerBox),
       title: within(title, skeletonBox),
-      headerEyebrow: heightOf(headerRow?.previousElementSibling),
-      skeletonEyebrow: heightOf(skeletonRow?.previousElementSibling),
-      headerChip: rendered(headerRow?.querySelector(':scope > [data-slot="module-chip"]')),
+      headerEyebrow: heightOf(headerRoot?.querySelector(':scope > [data-part="eyebrow"]')),
+      skeletonEyebrow: heightOf(skeletonRoot?.querySelector(':scope > [data-part="eyebrow"]')),
+      headerChip: rendered(headerBox?.querySelector('[data-slot="module-chip"]')),
       skeletonChip: rendered(title?.previousElementSibling),
       headerPills: Array.from(headerBox?.querySelectorAll('[data-slot="quick-action"]') ?? []).filter((el) => rendered(el)).length,
       skeletonPills: slot ? Array.from(slot.children).filter((el) => rendered(el)).length : 0,
-      headerAlign: alignOf(headerRoot),
-      skeletonAlign: alignOf(skeletonRoot),
+      headerAlign: alignOf(headerRoot?.querySelector(':scope > [data-part="row"]')),
+      skeletonAlign: alignOf(skeletonRoot?.querySelector(':scope > [data-part="row"]')),
     };
   });
 }
@@ -428,24 +480,38 @@ for (const { label, width, height } of SKELETON_VIEWPORTS) {
         expect.soft(m.h1, `${at}: no h1 in the PageHeader`).not.toBeNull();
         expect.soft(m.title, `${at}: no data-skeleton-part="title" box in the PageHeaderSkeleton`).not.toBeNull();
 
-        // The pair shows the state it is there for. Chip: on screen from sm up,
-        // hidden below, in both.
-        expect.soft(m.headerChip, `${at}: the module chip should be ${phone ? "hidden" : "on screen"}`).toBe(!phone);
-        expect.soft(m.skeletonChip, `${at}: the skeleton's chip placeholder should be ${phone ? "hidden" : "on screen"}`).toBe(!phone);
-        // Eyebrow: one line, or two below sm for the count eyebrow.
+        // No module chip in the header, and no chip box before the
+        // skeleton's title box, at any width.
+        expect.soft(m.headerChip, `${at}: a module chip is on screen (the new look has none)`).toBe(false);
+        expect.soft(m.skeletonChip, `${at}: the skeleton draws a box before its title box`).toBe(false);
+        // The pair shows the state it is there for. Eyebrow: there exactly
+        // when the pair's page passes one; one line, or two below sm for the
+        // count eyebrow. The skeleton reserves a line exactly when the header
+        // has one, or the title moves by a line when the page lands.
+        expect.soft(m.headerEyebrow !== null, `${at}: an eyebrow above the PageHeader's title row`).toBe(pair.eyebrow);
+        expect.soft(
+          m.skeletonEyebrow !== null,
+          `${at}: an eyebrow placeholder in the skeleton (the header ${m.headerEyebrow === null ? "has no eyebrow" : "has one"})`
+        ).toBe(m.headerEyebrow !== null);
         const lines = phone ? pair.phoneEyebrowLines : 1;
-        expect.soft(m.headerEyebrow, `${at}: no eyebrow above the PageHeader's title row`).not.toBeNull();
         if (m.headerEyebrow !== null) {
           expect.soft(
             Math.abs(m.headerEyebrow - EYEBROW_HEIGHT[lines]),
             `${at}: the PageHeader eyebrow is ${px(m.headerEyebrow)} tall; ${lines} line${lines === 1 ? "" : "s"} is ${EYEBROW_HEIGHT[lines]}px`
           ).toBeLessThanOrEqual(TITLE_MATCH);
         }
+        if (m.headerEyebrow !== null && m.skeletonEyebrow !== null) {
+          expect.soft(
+            Math.abs(m.skeletonEyebrow - m.headerEyebrow),
+            `${at}: the skeleton's eyebrow placeholder is ${px(m.skeletonEyebrow)} tall, the PageHeader's eyebrow ${px(m.headerEyebrow)}`
+          ).toBeLessThanOrEqual(TITLE_MATCH);
+        }
         // Actions: a cluster with a pill in the header exactly when the
         // skeleton reserves one, and the two roots aligned the same way.
         expect.soft(m.headerPills > 0, `${at}: ${m.headerPills} pill(s) in the PageHeader's cluster`).toBe(pair.actions);
         expect.soft(m.skeletonPills > 0, `${at}: ${m.skeletonPills} pill placeholder(s) in the skeleton`).toBe(pair.actions);
-        expect.soft(m.skeletonAlign, `${at}: the skeleton root's align-items`).toBe(m.headerAlign);
+        expect.soft(m.headerAlign, `${at}: no heading row (data-part="row") in the PageHeader`).not.toBeNull();
+        expect.soft(m.skeletonAlign, `${at}: the skeleton row's align-items`).toBe(m.headerAlign);
 
         // R15: the title box starts where the h1 does.
         if (!m.h1 || !m.title) continue;

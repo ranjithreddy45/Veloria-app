@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { Download, Users, CalendarCheck, UserX, Clock } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
@@ -12,6 +11,8 @@ import {
 } from "@/actions/hr-report-attendance.actions";
 import { MonthControls } from "../../_components/shared";
 import { MONTHS, fmtHm, hoursDecimal } from "../../_lib/format";
+import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { listToolClass } from "@/components/ui/list-card";
 
 export function MonthlySummaryView({
   initialFy,
@@ -62,14 +63,14 @@ export function MonthlySummaryView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <MonthControls fy={fy} month={month} onChange={load} loading={loading} />
-        <Button variant="outline" size="sm" onClick={handleExport} disabled={rows.length === 0}>
-          <Download className="size-4" />
+        <button type="button" className={listToolClass()} onClick={handleExport} disabled={rows.length === 0}>
+          <Download className="size-4 text-emerald-600" aria-hidden />
           Export CSV
-        </Button>
+        </button>
       </div>
 
       {t && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           <StatTile label="Employees" value={t.headcount} accent="blue" icon={<Users />} sub={`${MONTHS[month - 1]} ${data?.year}`} />
           <StatTile label="Present days" value={t.present} accent="emerald" icon={<CalendarCheck />} sub={`+${t.halfDay} half · +${t.wfh} WFH`} />
           <StatTile label="Absent days" value={t.absent} accent="rose" icon={<UserX />} sub={`${t.onLeave} on leave`} />
@@ -78,9 +79,9 @@ export function MonthlySummaryView({
         </div>
       )}
 
-      <div className="overflow-clip surface-glass rounded-[22px]">
+      <div className={`${LOOK_CARD} overflow-clip`}>
         <div className="border-b px-5 py-3.5">
-          <h3 className="text-copy font-semibold">Per-employee tally</h3>
+          <h3 className={LOOK_CARD_TITLE}>Per-employee tally</h3>
           <p className="text-detail text-muted-foreground">
             Counts are days recorded with each status in the selected month. Attendance is measured against a fixed {data?.basisDays ?? 30}-day month (present and WFH in full, half-days as half), whatever the month&apos;s length. Worked hours sum the recorded workedMinutes.
           </p>
@@ -92,7 +93,7 @@ export function MonthlySummaryView({
           <div className="overflow-x-auto">
             <table className="w-full text-body">
               <thead>
-                <tr className="border-b text-left text-meta uppercase tracking-wide text-muted-foreground">
+                <tr className={LOOK_THEAD_ROW}>
                   <th className="px-5 py-2.5 font-medium">Employee</th>
                   <th className="px-3 py-2.5 text-right font-medium">Present</th>
                   <th className="px-3 py-2.5 text-right font-medium">Absent</th>

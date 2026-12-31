@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import {
   computeIncentiveSuggestions, createComputedIncentives, type IncentiveSuggestion,
 } from "@/actions/incentive-calc.actions";
+import { LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 
 const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 
@@ -117,7 +118,7 @@ export function AutoIncentivePanel() {
             <div className="overflow-x-auto rounded-lg border">
               <table className="w-full text-detail">
                 <thead>
-                  <tr className="border-b bg-muted/40 text-left text-meta uppercase tracking-wide text-muted-foreground">
+                  <tr className={LOOK_THEAD_ROW}>
                     <th className="w-8 px-2 py-2"></th>
                     <th className="px-2 py-2 font-medium">Rep</th>
                     <th className="px-2 py-2 text-right font-medium">Bookings</th>

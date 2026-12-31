@@ -201,7 +201,7 @@ export function DayDetailPanel({
               <AlertTriangleIcon className="size-5 text-red-500 mt-0.5 shrink-0" />
               <div>
                 <p className="text-sm font-medium text-red-800">
-                  Full Day Blackout
+                  Full day blackout
                 </p>
                 <p className="text-xs text-red-600 mt-0.5">
                   {fullDayBlackout.venue.name}
@@ -215,8 +215,8 @@ export function DayDetailPanel({
           {fullDayBooking && (
             <div className="rounded-lg border p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground uppercase">
-                  Full Day Booking
+                <span className="text-xs font-medium text-muted-foreground">
+                  Full day booking
                 </span>
                 <StatusBadge
                   status={fullDayBooking.status}
@@ -247,7 +247,7 @@ export function DayDetailPanel({
             <>
               <Separator />
               <div>
-                <h3 className="text-body font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                <h3 className="text-body font-semibold text-muted-foreground">
                   Time slots
                 </h3>
                 <p className="mt-0.5 text-body text-muted-foreground">
@@ -352,7 +352,7 @@ export function DayDetailPanel({
                           onClick={() => onBookSlot(slot.key)}
                         >
                           <PlusIcon className="mr-1.5 size-3" />
-                          Quick Book
+                          Quick book
                         </Button>
                       )}
                     </div>
@@ -366,7 +366,7 @@ export function DayDetailPanel({
           {bookings.length > 0 && !fullDayBooking && (
             <>
               <Separator />
-              <h3 className="text-body font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+              <h3 className="text-body font-semibold text-muted-foreground">
                 All bookings (<span className="numeric">{bookings.length}</span>)
               </h3>
               <div className="space-y-2">
@@ -416,7 +416,7 @@ export function DayDetailPanel({
                 <Separator />
                 <h3
                   className={cn(
-                    "flex items-center gap-1.5 text-body font-semibold uppercase tracking-[0.06em]",
+                    "flex items-center gap-1.5 text-body font-semibold",
                     g.key === "ours" ? "text-emerald-700" : "text-slate-600 dark:text-slate-300"
                   )}
                 >
@@ -458,7 +458,7 @@ export function DayDetailPanel({
           {leads.length > 0 && (
             <>
               <Separator />
-              <h3 className="flex items-center gap-1.5 text-body font-semibold uppercase tracking-[0.06em] text-sky-700">
+              <h3 className="flex items-center gap-1.5 text-body font-semibold text-sky-700">
                 <InboxIcon className="size-4" />
                 Enquiries / leads (<span className="numeric">{leads.length}</span>)
               </h3>

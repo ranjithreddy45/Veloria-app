@@ -47,21 +47,11 @@ export default async function BdDashboardPage({
   const a = (aRes.success ? aRes.data : null) as Analytics | null;
 
   return (
-    <div className="flex flex-col min-h-full">
-
-      {/* ── Header ─────────────────────────────────────────────── */}
-      <BdDashboardHeader />
-
-      {/* ── Filter bar ─────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-2.5 border-b border-border">
+    <div className="flex min-h-full flex-col gap-6">
+      {/* ── Heading: title, then the filters and the reports link ───────── */}
+      <BdDashboardHeader eyebrow={a ? `Showing ${a.range.label}` : undefined}>
         <BdFilterBar employees={execs} />
-        {a && (
-          <span className="text-xs text-muted-foreground">
-            Showing:{" "}
-            <span className="font-bold text-foreground">{a.range.label}</span>
-          </span>
-        )}
-      </div>
+      </BdDashboardHeader>
 
       {/* ── Body ───────────────────────────────────────────────── */}
       {!a ? (

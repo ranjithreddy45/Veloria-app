@@ -13,12 +13,8 @@ import { EVENT_TYPES } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Form,
   FormControl,
@@ -122,7 +118,7 @@ export function CampaignForm({ campaign }: CampaignFormProps) {
         {/* Campaign Details */}
         <Card>
           <CardHeader>
-            <CardTitle>Campaign Details</CardTitle>
+            <CardTitle>Campaign details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -130,7 +126,7 @@ export function CampaignForm({ campaign }: CampaignFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Campaign Name *</FormLabel>
+                  <FormLabel>Campaign name *</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="e.g. Summer Wedding Promotion"
@@ -146,7 +142,7 @@ export function CampaignForm({ campaign }: CampaignFormProps) {
               name="subject"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Email Subject *</FormLabel>
+                  <FormLabel>Email subject *</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="e.g. Exclusive Summer Wedding Packages!"
@@ -163,7 +159,7 @@ export function CampaignForm({ campaign }: CampaignFormProps) {
         {/* Email Content */}
         <Card>
           <CardHeader>
-            <CardTitle>Email Content</CardTitle>
+            <CardTitle>Email content</CardTitle>
           </CardHeader>
           <CardContent>
             <FormField
@@ -171,7 +167,7 @@ export function CampaignForm({ campaign }: CampaignFormProps) {
               name="htmlContent"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>HTML Content *</FormLabel>
+                  <FormLabel>HTML content *</FormLabel>
                   <FormControl>
                     <Textarea
                       placeholder="Enter the email HTML content here..."
@@ -190,7 +186,7 @@ export function CampaignForm({ campaign }: CampaignFormProps) {
         {/* Recipient Filters */}
         <Card>
           <CardHeader>
-            <CardTitle>Recipient Filters</CardTitle>
+            <CardTitle>Recipient filters</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -198,7 +194,7 @@ export function CampaignForm({ campaign }: CampaignFormProps) {
               name="recipientFilter.eventType"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Event Type</FormLabel>
+                  <FormLabel>Event type</FormLabel>
                   <Select
                     onValueChange={(v) => field.onChange(v === "__all__" ? "" : v)}
                     value={field.value || "__all__"}
@@ -209,7 +205,7 @@ export function CampaignForm({ campaign }: CampaignFormProps) {
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="__all__">All Event Types</SelectItem>
+                      <SelectItem value="__all__">All event types</SelectItem>
                       {EVENT_TYPES.map((type) => (
                         <SelectItem key={type} value={type}>
                           {type}
@@ -226,7 +222,7 @@ export function CampaignForm({ campaign }: CampaignFormProps) {
               name="recipientFilter.contactType"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Contact Type</FormLabel>
+                  <FormLabel>Contact type</FormLabel>
                   <Select
                     onValueChange={(v) => field.onChange(v === "__all__" ? "" : v)}
                     value={field.value || "__all__"}
@@ -237,7 +233,7 @@ export function CampaignForm({ campaign }: CampaignFormProps) {
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="__all__">All Contacts</SelectItem>
+                      <SelectItem value="__all__">All contacts</SelectItem>
                       <SelectItem value="INDIVIDUAL">Individual</SelectItem>
                       <SelectItem value="CORPORATE">Corporate</SelectItem>
                     </SelectContent>
@@ -252,7 +248,7 @@ export function CampaignForm({ campaign }: CampaignFormProps) {
         {/* Scheduling */}
         <Card>
           <CardHeader>
-            <CardTitle>Schedule (Optional)</CardTitle>
+            <CardTitle>Schedule (optional)</CardTitle>
           </CardHeader>
           <CardContent>
             <FormField
@@ -260,7 +256,7 @@ export function CampaignForm({ campaign }: CampaignFormProps) {
               name="scheduledAt"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Schedule Date & Time</FormLabel>
+                  <FormLabel>Schedule date & time</FormLabel>
                   <FormControl>
                     <Input
                       type="datetime-local"

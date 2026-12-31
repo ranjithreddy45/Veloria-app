@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Types
@@ -145,7 +146,7 @@ export function PricingRuleForm({ rule, venues }: PricingRuleFormProps) {
         {/* Section 1: Basic Info */}
         <Card>
           <CardHeader>
-            <CardTitle>Rule Details</CardTitle>
+            <CardTitle>Rule details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -153,7 +154,7 @@ export function PricingRuleForm({ rule, venues }: PricingRuleFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Rule Name *</FormLabel>
+                  <FormLabel>Rule name *</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="e.g., Weekend Premium, Holiday Season Surge"
@@ -169,7 +170,7 @@ export function PricingRuleForm({ rule, venues }: PricingRuleFormProps) {
               name="ruleType"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Rule Type *</FormLabel>
+                  <FormLabel>Rule type *</FormLabel>
                   <Select
                     onValueChange={field.onChange}
                     value={field.value}
@@ -228,7 +229,7 @@ export function PricingRuleForm({ rule, venues }: PricingRuleFormProps) {
         {/* Section 2: Pricing */}
         <Card>
           <CardHeader>
-            <CardTitle>Pricing Multiplier</CardTitle>
+            <CardTitle>Pricing multiplier</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -304,7 +305,7 @@ export function PricingRuleForm({ rule, venues }: PricingRuleFormProps) {
                     name="startDate"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Start Date</FormLabel>
+                        <FormLabel>Start date</FormLabel>
                         <Popover
                           open={startDateOpen}
                           onOpenChange={setStartDateOpen}
@@ -354,7 +355,7 @@ export function PricingRuleForm({ rule, venues }: PricingRuleFormProps) {
                     name="endDate"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>End Date</FormLabel>
+                        <FormLabel>End date</FormLabel>
                         <Popover
                           open={endDateOpen}
                           onOpenChange={setEndDateOpen}
@@ -409,7 +410,7 @@ export function PricingRuleForm({ rule, venues }: PricingRuleFormProps) {
                   name="dayOfWeek"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Day of Week</FormLabel>
+                      <FormLabel>Day of week</FormLabel>
                       <Select
                         onValueChange={(val) =>
                           field.onChange(parseInt(val))
@@ -528,19 +529,15 @@ export function PricingRuleForm({ rule, venues }: PricingRuleFormProps) {
 
         {/* Actions */}
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={isPending}>
+          <button type="submit" disabled={isPending} className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}>
             {isPending && (
-              <Loader2Icon className="mr-2 size-4 animate-spin" />
+              <Loader2Icon className="size-4 animate-spin" />
             )}
-            {isEditing ? "Update Rule" : "Create Rule"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
-          >
+            {isEditing ? "Update rule" : "Create rule"}
+          </button>
+          <button type="button" onClick={() => router.back()} className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}>
             Cancel
-          </Button>
+          </button>
         </div>
       </form>
     </Form>

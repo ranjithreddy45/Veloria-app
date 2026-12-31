@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatTile } from "@/components/ui/stat-tile";
 import { SlaCockpit } from "./_components/sla-cockpit";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = { title: "Speed-to-Lead" };
 export const dynamic = "force-dynamic";
@@ -25,11 +26,9 @@ export default async function SpeedToLeadPage() {
 
   if (!res.success) {
     return (
-      <div className="space-y-6">
+      <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
         <PageHeader
-          icon={Gauge}
-          accent="amber"
-          title="Speed-to-Lead"
+          title="Speed-to-lead"
           description="Instant automated first-response and first-contact SLA tracking."
         />
         <Card>
@@ -44,12 +43,9 @@ export default async function SpeedToLeadPage() {
   const { summary, breaches, recent } = res.data;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        icon={Gauge}
-        accent="amber"
-        eyebrow="Sales CRM · SLA"
-        title="Speed-to-Lead"
+        title="Speed-to-lead"
         description="Every new lead gets an instant WhatsApp first-response and round-robin assignment. Track the sub-60-second send metric and surface breached first-contact SLAs."
       />
 

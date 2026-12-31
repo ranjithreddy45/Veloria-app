@@ -16,7 +16,6 @@ export default async function MarketingAttributionPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Reports · Marketing"
         title="Marketing attribution"
         description="Leads → qualified → booked, by campaign. Pair with Google Ads' cost side for cost-per-qualified-lead and ROAS."
       />
@@ -28,10 +27,10 @@ export default async function MarketingAttributionPage() {
           No leads yet.
         </div>
       ) : (
-        <div className="overflow-x-auto surface-glass rounded-[22px]">
+        <div className="overflow-x-auto rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
           <table className="w-full min-w-[720px] text-sm">
             <thead>
-              <tr className="border-b bg-muted/30 text-left text-meta uppercase tracking-wide text-muted-foreground">
+              <tr className="border-b bg-muted/30 text-left text-[12px] font-semibold text-muted-foreground">
                 <th className="px-4 py-3 font-medium">Campaign</th>
                 <th className="px-4 py-3 text-right font-medium">Leads</th>
                 <th className="px-4 py-3 text-right font-medium">Qualified</th>

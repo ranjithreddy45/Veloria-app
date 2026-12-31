@@ -17,7 +17,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
+} from "@/components/ui/table-classic";
 import {
   Select,
   SelectContent,
@@ -198,7 +198,7 @@ export function VendorBidsClient({ initialData, availableBookings }: VendorBidsC
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <PageHeader classic
         eyebrow="Opportunities"
         title="Your bids"
         description="What you've quoted us, and where each one stands."

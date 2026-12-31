@@ -8,13 +8,12 @@
 // ============================================================
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ListChecks, AlarmClock, CalendarClock, Users, CalendarCheck, ArrowRight } from "lucide-react";
+import { ListChecks, AlarmClock, CalendarClock, Users, CalendarCheck } from "lucide-react";
 import { StatTile } from "@/components/ui/stat-tile";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Card, CardContent } from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/list-card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { WorkqueueData, WorkqueueTask } from "@/actions/workqueue.actions";
 
@@ -44,7 +43,7 @@ export function Workqueue({ data, userName }: { data: WorkqueueData; userName: s
   return (
     <div className="space-y-5">
       {/* Personal stat strip */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 animate-stagger-1">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 animate-stagger-1">
         <StatTile label="Open tasks" value={counts.open} accent="indigo" icon={<ListChecks className="size-4" />} />
         <StatTile label="Overdue" value={counts.overdue} accent="rose" icon={<AlarmClock className="size-4" />} sub={counts.overdue > 0 ? "Needs attention" : "All clear"} />
         <StatTile label="Due today" value={counts.dueToday} accent="amber" icon={<CalendarClock className="size-4" />} />
@@ -52,20 +51,17 @@ export function Workqueue({ data, userName }: { data: WorkqueueData; userName: s
         <StatTile label="My bookings" value={counts.bookings} accent="emerald" icon={<CalendarCheck className="size-4" />} />
       </div>
 
-      {/* Quick links */}
-      <div className="flex flex-wrap gap-2">
-        <QuickLink href="/leads" label="My leads" />
-        <QuickLink href="/bookings" label="My bookings" />
-        <QuickLink href="/tasks" label="All tasks" />
-      </div>
-
-      {/* Tasks */}
-      <Card className="border-0">
-        <CardContent className="px-0">
-          <div className="flex items-center justify-between px-4 pb-2">
-            <h2 className="text-base font-semibold">My tasks</h2>
-            <span className="text-xs text-muted-foreground">{counts.overdue > 0 ? `${counts.overdue} overdue · ` : ""}{counts.open} open</span>
-          </div>
+      {/* Tasks. The shortcuts (My leads, My bookings, All tasks) are in the page heading. */}
+      <SectionCard
+        title="My tasks"
+        flush
+        bodyClassName="border-t border-border"
+        action={
+          <span className="text-[12.5px] text-muted-foreground">
+            {counts.overdue > 0 ? `${counts.overdue} overdue · ` : ""}{counts.open} open
+          </span>
+        }
+      >
           {tasks.length === 0 ? (
             <EmptyState tone="success" icon={<ListChecks className="size-5" />} title="Inbox zero 🎉" description={`Nothing on your plate, ${userName}. Enjoy it.`} />
           ) : (
@@ -84,8 +80,7 @@ export function Workqueue({ data, userName }: { data: WorkqueueData; userName: s
               </TableBody>
             </Table>
           )}
-        </CardContent>
-      </Card>
+      </SectionCard>
     </div>
   );
 }
@@ -120,14 +115,5 @@ function TaskRow({ t, onOpen }: { t: WorkqueueTask; onOpen: () => void }) {
         {t.related ?? "—"}
       </TableCell>
     </TableRow>
-  );
-}
-
-function QuickLink({ href, label }: { href: string; label: string }) {
-  return (
-    <Link href={href} className="group inline-flex items-center gap-1.5 rounded-lg border border-border/70 bg-card px-3 py-1.5 text-body font-medium shadow-card transition-premium hover:shadow-card-hover">
-      {label}
-      <ArrowRight className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-    </Link>
   );
 }

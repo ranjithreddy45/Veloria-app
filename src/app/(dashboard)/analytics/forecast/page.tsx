@@ -76,11 +76,7 @@ export default async function ForecastPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow="Analytics · Forecast"
-        icon={TrendingUpIcon}
-        accent="emerald"
-        title="Revenue Forecast"
+        title="Revenue forecast"
         help={<PageHelp id="forecast" />}
         description="AI-powered demand forecasting with predicted revenue, bookings, and venue demand heatmaps."
       >
@@ -90,7 +86,7 @@ export default async function ForecastPage() {
       {/* KPI tiles */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatTile
-          label="Next Month Predicted Revenue"
+          label="Next month predicted revenue"
           value={
             nextMonthForecast
               ? formatINR(nextMonthForecast.predictedRevenue)
@@ -105,7 +101,7 @@ export default async function ForecastPage() {
           }
         />
         <StatTile
-          label="Next Month Predicted Bookings"
+          label="Next month predicted bookings"
           value={nextMonthForecast ? nextMonthForecast.predictedBookings : "--"}
           accent="blue"
           icon={<CalendarIcon className="size-4" />}
@@ -116,7 +112,7 @@ export default async function ForecastPage() {
           }
         />
         <StatTile
-          label="Average Confidence"
+          label="Average confidence"
           value={
             entries.length > 0 ? `${Math.round(avgConfidence * 100)}%` : "--"
           }

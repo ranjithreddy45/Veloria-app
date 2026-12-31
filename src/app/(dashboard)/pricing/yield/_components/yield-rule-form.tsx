@@ -16,7 +16,6 @@ import {
 } from "@/schemas/yield-pricing.schema";
 import { YIELD_RULE_TYPE_LABELS } from "@/lib/pricing/yield-rule-types";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -33,6 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Types
@@ -207,11 +207,11 @@ export function YieldRuleForm({ rule, venues }: YieldRuleFormProps) {
     <form onSubmit={onSubmit} className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Rule Details</CardTitle>
+          <CardTitle>Rule details</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="name">Rule Name *</Label>
+            <Label htmlFor="name">Rule name *</Label>
             <Input
               id="name"
               placeholder="e.g., High Occupancy Surge, Last-Minute Fill"
@@ -220,7 +220,7 @@ export function YieldRuleForm({ rule, venues }: YieldRuleFormProps) {
             />
           </div>
           <div className="space-y-2">
-            <Label>Rule Type *</Label>
+            <Label>Rule type *</Label>
             <Select
               value={ruleType}
               onValueChange={(v) => setRuleType(v as YieldRuleType)}
@@ -257,7 +257,7 @@ export function YieldRuleForm({ rule, venues }: YieldRuleFormProps) {
 
       <Card>
         <CardHeader>
-          <CardTitle>Pricing Multiplier</CardTitle>
+          <CardTitle>Pricing multiplier</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
@@ -307,7 +307,7 @@ export function YieldRuleForm({ rule, venues }: YieldRuleFormProps) {
             {ruleType === "OCCUPANCY" && (
               <>
                 <div className="space-y-2">
-                  <Label htmlFor="minOcc">Min Occupancy %</Label>
+                  <Label htmlFor="minOcc">Min occupancy %</Label>
                   <Input
                     id="minOcc"
                     type="number"
@@ -320,7 +320,7 @@ export function YieldRuleForm({ rule, venues }: YieldRuleFormProps) {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="maxOcc">Max Occupancy %</Label>
+                  <Label htmlFor="maxOcc">Max occupancy %</Label>
                   <Input
                     id="maxOcc"
                     type="number"
@@ -342,7 +342,7 @@ export function YieldRuleForm({ rule, venues }: YieldRuleFormProps) {
             {ruleType === "DEMAND" && (
               <>
                 <div className="space-y-2">
-                  <Label htmlFor="minDem">Min Demand Score</Label>
+                  <Label htmlFor="minDem">Min demand score</Label>
                   <Input
                     id="minDem"
                     type="number"
@@ -355,7 +355,7 @@ export function YieldRuleForm({ rule, venues }: YieldRuleFormProps) {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="maxDem">Max Demand Score</Label>
+                  <Label htmlFor="maxDem">Max demand score</Label>
                   <Input
                     id="maxDem"
                     type="number"
@@ -377,7 +377,7 @@ export function YieldRuleForm({ rule, venues }: YieldRuleFormProps) {
             {ruleType === "LEAD_TIME" && (
               <>
                 <div className="space-y-2">
-                  <Label htmlFor="minLead">Min Days Ahead</Label>
+                  <Label htmlFor="minLead">Min days ahead</Label>
                   <Input
                     id="minLead"
                     type="number"
@@ -389,7 +389,7 @@ export function YieldRuleForm({ rule, venues }: YieldRuleFormProps) {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="maxLead">Max Days Ahead</Label>
+                  <Label htmlFor="maxLead">Max days ahead</Label>
                   <Input
                     id="maxLead"
                     type="number"
@@ -429,13 +429,13 @@ export function YieldRuleForm({ rule, venues }: YieldRuleFormProps) {
       </Card>
 
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={isPending}>
-          {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
-          {isEditing ? "Update Rule" : "Create Rule"}
-        </Button>
-        <Button type="button" variant="outline" onClick={() => router.back()}>
-          Cancel
-        </Button>
+        <button type="submit" disabled={isPending} className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}>
+          {isPending && <Loader2Icon className="size-4 animate-spin" />}
+          {isEditing ? "Update rule" : "Create rule"}
+        </button>
+        <button type="button" onClick={() => router.back()} className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}>
+            Cancel
+          </button>
       </div>
     </form>
   );

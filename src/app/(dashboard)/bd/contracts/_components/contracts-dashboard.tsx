@@ -19,7 +19,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { StatTile, type Accent } from "@/components/ui/stat-tile";
 import { cn } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
@@ -224,7 +225,7 @@ export function ContractsDashboard({
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] border-collapse text-body">
                 <thead>
-                  <tr className="border-b border-border bg-muted/40 text-left text-meta uppercase tracking-wide text-muted-foreground">
+                  <tr className="border-b border-border bg-muted/40 text-left text-[12px] font-semibold text-muted-foreground">
                     <th className="px-3 py-2 font-medium">Contract</th>
                     <th className="px-3 py-2 font-medium">Phase</th>
                     <th className="px-3 py-2 font-medium">Status</th>

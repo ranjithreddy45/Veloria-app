@@ -48,8 +48,7 @@ export default async function EditBookingPage({
       <PageHeader
         icon={PencilIcon}
         accent="slate"
-        eyebrow="Bookings"
-        title="Edit Booking"
+        title="Edit booking"
         description={`Editing ${booking.bookingNumber} — ${booking.eventName}`}
       />
       <div className="mx-auto max-w-3xl">

@@ -23,7 +23,7 @@ export default async function VendorPayoutsPage() {
   if (!result.success) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <PageHeader classic
           eyebrow="Payments"
           title="Your payouts"
           description="Every advance and settlement we've raised against your work."

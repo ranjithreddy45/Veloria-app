@@ -30,9 +30,7 @@ export default async function BdContractsPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        aura
-        eyebrow="Business Development · Acquisition"
-        title="Acquisition Contracts"
+        title="Acquisition contracts"
         description="Authoring → Approval → Negotiation → Execution → Post-Execution. Track value, signings and gain/loss."
       />
       <ContractsDashboard

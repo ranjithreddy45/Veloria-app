@@ -27,6 +27,8 @@ import {
 } from "@/components/ui/tooltip";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { holdSalary, releaseSalary, type DisbursementView as DisbData } from "@/actions/hr-salary-hold.actions";
+import { LOOK_BUTTON, LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { listToolClass } from "@/components/ui/list-card";
 
 const inr = (n: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
@@ -107,11 +109,11 @@ export function DisbursementView({
         icon={Banknote}
         accent="emerald"
         title="Disbursement"
-        description="Bank advice for a payroll run. Held salaries stay computed and visible but are excluded from the bank advice until released."
+        description="Bank advice for a payroll run. Held salaries stay computed and visible, but are left out of the bank advice until released."
       >
-        <div className="w-[220px]">
+        <div className="w-full sm:w-[240px]">
           <Select value={selectValue} onValueChange={onSelectRun}>
-            <SelectTrigger>
+            <SelectTrigger aria-label="Payroll run" className={`${LOOK_BUTTON} w-full justify-between font-medium`}>
               <SelectValue placeholder="Select a payroll run" />
             </SelectTrigger>
             <SelectContent>
@@ -130,14 +132,14 @@ export function DisbursementView({
       </PageHeader>
 
       {!data || !data.runExists ? (
-        <div className="surface-glass rounded-[22px] p-10 text-center text-sm text-muted-foreground">
+        <div className={`${LOOK_CARD} p-10 text-center text-sm text-muted-foreground`}>
           {runs.length === 0
             ? "No payroll runs yet. Create and compute a run first."
             : "Select a payroll run to view its bank advice."}
         </div>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <StatTile
               label="Payable"
               value={inr(data.payableTotal)}
@@ -161,18 +163,18 @@ export function DisbursementView({
             />
           </div>
 
-          <div className="overflow-clip surface-glass rounded-[22px]">
+          <div className={`${LOOK_CARD} overflow-clip`}>
             <div className="flex flex-col gap-3 border-b px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h3 className="text-copy font-semibold">Bank advice</h3>
+                <h3 className={LOOK_CARD_TITLE}>Bank advice</h3>
                 <p className="text-detail text-muted-foreground">
                   Net pay per employee. Hold a salary to remove it from the disbursement.
                 </p>
               </div>
               <div className="flex flex-col items-start gap-1.5 sm:items-end">
-                <Button size="sm" variant="outline" className="gap-1.5" onClick={exportBankAdvice}>
-                  <Download className="size-4" /> Export bank advice (CSV)
-                </Button>
+                <button type="button" className={listToolClass()} onClick={exportBankAdvice}>
+                  <Download className="size-4 text-emerald-600" aria-hidden /> Export bank advice (CSV)
+                </button>
                 <p className="inline-flex items-center gap-1 text-meta text-warning">
                   <Info className="size-3" /> Held salaries are excluded from the bank advice.
                 </p>

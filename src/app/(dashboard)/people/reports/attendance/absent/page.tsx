@@ -25,7 +25,6 @@ export default async function AbsentPage() {
       <PageHeader
         icon={UserX}
         accent="amber"
-        eyebrow="Time office · Reports"
         title="Absent report"
         description="Employees marked ABSENT across a date range, with regularisation status and any note."
       />

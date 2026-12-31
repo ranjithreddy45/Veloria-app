@@ -23,7 +23,7 @@ export default async function VendorEventsPage() {
   if (!result.success) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <PageHeader classic
           eyebrow="Schedule"
           title="Your events"
           description="Every date our clients are counting on you for."

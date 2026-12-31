@@ -113,7 +113,7 @@ export function AssignVendorDialog({
       <DialogTrigger asChild>
         <Button size="sm">
           <PlusIcon className="mr-2 size-4" />
-          Assign to Booking
+          Assign to booking
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
@@ -167,7 +167,7 @@ export function AssignVendorDialog({
               name="agreedRate"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Agreed Rate (INR)</FormLabel>
+                  <FormLabel>Agreed rate (INR)</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -208,7 +208,7 @@ export function AssignVendorDialog({
                 {isPending && (
                   <Loader2Icon className="mr-2 size-4 animate-spin" />
                 )}
-                Assign Vendor
+                Assign vendor
               </Button>
               <Button
                 type="button"

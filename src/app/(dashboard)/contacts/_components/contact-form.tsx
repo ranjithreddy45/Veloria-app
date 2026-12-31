@@ -11,15 +11,10 @@ import { ENQUIRY_SOURCE_OPTIONS } from "@/lib/enquiry-source";
 import { createContact, updateContact } from "@/actions/contact.actions";
 import { INDIAN_STATES } from "@/lib/constants";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/list-card";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import {
   Form,
   FormControl,
@@ -83,8 +78,8 @@ export function ContactForm({ contact, venues }: ContactFormProps) {
 
   const isEditing = !!contact;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const form = useForm<ContactInput>({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(contactSchema) as any,
     defaultValues: {
       firstName: contact?.firstName ?? "",
@@ -141,17 +136,13 @@ export function ContactForm({ contact, venues }: ContactFormProps) {
         className="space-y-6"
       >
         {/* Personal Information */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Personal Information</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
+        <SectionCard title="Personal information" bodyClassName="grid gap-4 sm:grid-cols-2">
             <FormField
               control={form.control}
               name="firstName"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>First Name *</FormLabel>
+                  <FormLabel>First name *</FormLabel>
                   <FormControl>
                     <Input placeholder="John" {...field} />
                   </FormControl>
@@ -164,7 +155,7 @@ export function ContactForm({ contact, venues }: ContactFormProps) {
               name="lastName"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Last Name *</FormLabel>
+                  <FormLabel>Last name *</FormLabel>
                   <FormControl>
                     <Input placeholder="Doe" {...field} />
                   </FormControl>
@@ -207,7 +198,7 @@ export function ContactForm({ contact, venues }: ContactFormProps) {
               name="type"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Contact Type</FormLabel>
+                  <FormLabel>Contact type</FormLabel>
                   <FormControl>
                     <RadioGroup
                       onValueChange={field.onChange}
@@ -234,7 +225,7 @@ export function ContactForm({ contact, venues }: ContactFormProps) {
               name="enquiryVenueId"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Hall / Property</FormLabel>
+                  <FormLabel>Hall / property</FormLabel>
                   <Select
                     onValueChange={(v) => field.onChange(v === NO_VENUE ? "" : v)}
                     value={field.value ? field.value : NO_VENUE}
@@ -288,15 +279,10 @@ export function ContactForm({ contact, venues }: ContactFormProps) {
                 </FormItem>
               )}
             />
-          </CardContent>
-        </Card>
+        </SectionCard>
 
         {/* Company Details */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Company Details</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
+        <SectionCard title="Company details" bodyClassName="grid gap-4 sm:grid-cols-2">
             <FormField
               control={form.control}
               name="company"
@@ -323,21 +309,16 @@ export function ContactForm({ contact, venues }: ContactFormProps) {
                 </FormItem>
               )}
             />
-          </CardContent>
-        </Card>
+        </SectionCard>
 
         {/* Address */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Address</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
+        <SectionCard title="Address" bodyClassName="grid gap-4 sm:grid-cols-2">
             <FormField
               control={form.control}
               name="address"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Street Address</FormLabel>
+                  <FormLabel>Street address</FormLabel>
                   <FormControl>
                     <Input placeholder="123 Main Street" {...field} />
                   </FormControl>
@@ -398,15 +379,10 @@ export function ContactForm({ contact, venues }: ContactFormProps) {
                 </FormItem>
               )}
             />
-          </CardContent>
-        </Card>
+        </SectionCard>
 
         {/* Additional Info */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Additional Information</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4">
+        <SectionCard title="More about this contact" bodyClassName="grid gap-4">
             <FormField
               control={form.control}
               name="tags"
@@ -448,22 +424,17 @@ export function ContactForm({ contact, venues }: ContactFormProps) {
                 </FormItem>
               )}
             />
-          </CardContent>
-        </Card>
+        </SectionCard>
 
         {/* Actions */}
-        <div className="flex items-center gap-3">
-          <Button type="submit" disabled={isPending}>
-            {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
-            {isEditing ? "Update Contact" : "Create Contact"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
-          >
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="submit" disabled={isPending} className={LOOK_BUTTON_MAIN}>
+            {isPending && <Loader2Icon className="size-4 animate-spin" aria-hidden />}
+            {isEditing ? "Update contact" : "Create contact"}
+          </button>
+          <button type="button" onClick={() => router.back()} className={LOOK_BUTTON}>
             Cancel
-          </Button>
+          </button>
         </div>
       </form>
     </Form>

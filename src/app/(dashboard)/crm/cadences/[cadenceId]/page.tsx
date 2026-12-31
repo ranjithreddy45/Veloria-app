@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronRightIcon, RepeatIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { getCadence } from "@/actions/cadence.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { LOOK_LABEL } from "@/lib/ui/workspace-look";
+import { CARDS_IN_LOOK } from "@/app/(dashboard)/contacts/_components/page-look";
 import { StepBuilder } from "../_components/step-builder";
 import { EnrollmentsTable } from "../_components/enrollments-table";
 
@@ -38,10 +41,8 @@ export default async function CadenceDetailPage({
   const cadence = result.data;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${CARDS_IN_LOOK}`}>
       <PageHeader
-        icon={RepeatIcon}
-        accent="gold"
         title={cadence.name}
         eyebrow={
           <span className="flex items-center gap-1.5">
@@ -49,7 +50,7 @@ export default async function CadenceDetailPage({
               href="/crm/cadences"
               className="transition-colors hover:text-foreground"
             >
-              Sales Cadences
+              Sales cadences
             </Link>
             <ChevronRightIcon className="size-3 opacity-50" />
             <span>Sequence</span>
@@ -68,7 +69,7 @@ export default async function CadenceDetailPage({
       </PageHeader>
 
       {/* At-a-glance summary */}
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border shadow-card sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[17px] border border-border bg-border shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] sm:grid-cols-4">
         {[
           { label: "Steps", value: cadence.steps.length },
           { label: "Enrollments", value: cadence.enrollments.length },
@@ -84,7 +85,7 @@ export default async function CadenceDetailPage({
           },
         ].map((s) => (
           <div key={s.label} className="bg-card p-5">
-            <p className="text-meta uppercase tracking-wide text-muted-foreground">
+            <p className={LOOK_LABEL}>
               {s.label}
             </p>
             <p className="numeric mt-1.5 text-2xl font-semibold tracking-tight">
@@ -96,14 +97,14 @@ export default async function CadenceDetailPage({
 
       {/* Tabs: Steps & Enrollments */}
       <Tabs defaultValue="steps" className="w-full">
-        <TabsList>
-          <TabsTrigger value="steps">
-            Steps <span className="numeric ml-1 text-muted-foreground">{cadence.steps.length}</span>
-          </TabsTrigger>
-          <TabsTrigger value="enrollments">
-            Enrollments <span className="numeric ml-1 text-muted-foreground">{cadence.enrollments.length}</span>
-          </TabsTrigger>
-        </TabsList>
+        <ListTabsList className="md:px-0">
+          <ListTabsTrigger value="steps" count={cadence.steps.length}>
+            Steps
+          </ListTabsTrigger>
+          <ListTabsTrigger value="enrollments" count={cadence.enrollments.length}>
+            Enrollments
+          </ListTabsTrigger>
+        </ListTabsList>
 
         <TabsContent value="steps" className="mt-4">
           <StepBuilder

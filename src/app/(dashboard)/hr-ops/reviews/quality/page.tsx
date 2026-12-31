@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { StatusPill } from "@/components/shared/status-pill";
 import { getQualityOfHire } from "@/actions/hr-ops-reviews.actions";
 import type { Dimension } from "@/lib/hr-ops/quality-of-hire";
+import { LOOK_TOOL, LOOK_TOOL_ON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Quality of hire" };
 
@@ -29,7 +30,7 @@ export default async function QualityPage({ searchParams }: { searchParams: Prom
       <PageHeader title="Quality of hire" description="How hires are doing at day 90 and day 180, grouped. Small groups are shown but not ranked." />
       <div className="flex flex-wrap gap-2">
         {DIMENSIONS.map((d) => (
-          <Link key={d.key} href={`/hr-ops/reviews/quality?by=${d.key}`} className={`rounded-lg border px-3 py-1.5 text-detail ${d.key === dim ? "border-primary bg-primary/5" : "hover:bg-muted/40"}`}>By {d.label.toLowerCase()}</Link>
+          <Link key={d.key} href={`/hr-ops/reviews/quality?by=${d.key}`} className={`${LOOK_TOOL} ${d.key === dim ? LOOK_TOOL_ON : ""}`}>By {d.label.toLowerCase()}</Link>
         ))}
       </div>
       {!r.success ? (

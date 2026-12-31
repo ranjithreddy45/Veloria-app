@@ -132,7 +132,7 @@ export function AddGalleryItemDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Add Gallery Item</DialogTitle>
+          <DialogTitle>Add gallery item</DialogTitle>
           <DialogDescription>
             Add a photo or video to your gallery by providing its URL.
           </DialogDescription>
@@ -172,7 +172,7 @@ export function AddGalleryItemDialog({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="media-type" className="text-sm font-medium">
-                Media Type
+                Media type
               </Label>
               <Select value={mediaType} onValueChange={setMediaType}>
                 <SelectTrigger className="w-full">

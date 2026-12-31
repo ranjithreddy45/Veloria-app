@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { ChevronLeft, ChevronRight, CalendarDays, Loader2, MapPin } from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { LIST_STEP, listToolClass } from "@/components/ui/list-card";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 import { cn } from "@/lib/utils";
 import { getMyAttendance } from "@/actions/hr-attendance.actions";
 import { PunchDetails } from "@/app/(dashboard)/people/attendance/_components/punch-details";
@@ -200,7 +200,7 @@ export function MyMonthCalendar({
   return (
     /* p-3 at phone width buys ~16px back for the 7-column grid — at p-5 each day
      * cell is only 38px wide, which reads as a cramped strip on a 375px screen. */
-    <Card className="gap-0 p-3 sm:p-5">
+    <section className={`${LOOK_CARD} min-w-0 p-3 sm:p-5`}>
       {/* Header + navigation. Wraps on a phone: the month title plus Today +
        * two arrow buttons (44px each under the coarse-pointer rule) are wider
        * than 375px, and without wrapping the arrows overflow the card. */}
@@ -210,30 +210,30 @@ export function MyMonthCalendar({
             <CalendarDays className="size-4" />
           </span>
           <div>
-            <h2 className="text-copy font-semibold leading-tight tracking-[-0.01em]">
+            <h2 className={LOOK_CARD_TITLE}>
               {MONTH_NAMES[month]} <span className="numeric">{year}</span>
             </h2>
-            <p className="text-body text-muted-foreground">My attendance calendar</p>
+            <p className="text-[12.5px] leading-snug text-muted-foreground">My attendance calendar</p>
           </div>
           {pending && <Loader2 className="ml-1 size-4 animate-spin text-muted-foreground" />}
         </div>
         <div className="flex items-center gap-1.5">
-          <Button variant="outline" size="sm" onClick={today} disabled={isCurrentMonth || pending}>
+          <button type="button" className={listToolClass(false, "disabled:pointer-events-none disabled:opacity-45 md:h-[34px]")} onClick={today} disabled={isCurrentMonth || pending}>
             Today
-          </Button>
-          <Button variant="outline" size="icon" className="size-8" onClick={prev} disabled={pending} aria-label="Previous month">
-            <ChevronLeft className="size-4" />
-          </Button>
-          <Button variant="outline" size="icon" className="size-8" onClick={next} disabled={nextDisabled} aria-label="Next month">
-            <ChevronRight className="size-4" />
-          </Button>
+          </button>
+          <button type="button" className={LIST_STEP} onClick={prev} disabled={pending} aria-label="Previous month" title="Previous month">
+            <ChevronLeft className="size-4" aria-hidden />
+          </button>
+          <button type="button" className={LIST_STEP} onClick={next} disabled={nextDisabled} aria-label="Next month" title="Next month">
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
         </div>
       </div>
 
       {/* Weekday headers */}
       <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
         {WEEKDAYS.map((w) => (
-          <div key={w} className="pb-1 text-center text-meta font-medium uppercase tracking-wide text-muted-foreground">
+          <div key={w} className="pb-1 text-center text-[12px] font-semibold text-muted-foreground">
             {w}
           </div>
         ))}
@@ -287,7 +287,7 @@ export function MyMonthCalendar({
 
       {/* Selected-day detail line, then its photos and places below */}
       {selectedRec ? (
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border bg-muted/40 px-3.5 py-2.5 text-detail">
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-[10px] border border-border bg-muted/40 px-3.5 py-2.5 text-detail">
           <span className="font-medium">
             {new Date(selectedRec.date).toLocaleDateString("en-IN", {
               weekday: "short", day: "numeric", month: "short", timeZone: "UTC",
@@ -332,7 +332,7 @@ export function MyMonthCalendar({
           )}
         </div>
       ) : selected != null ? (
-        <div className="mt-3 rounded-lg border bg-muted/40 px-3 py-2 text-detail text-muted-foreground">
+        <div className="mt-3 rounded-[10px] border border-border bg-muted/40 px-3 py-2 text-[12.5px] text-muted-foreground">
           No attendance recorded for day {selected}.
         </div>
       ) : null}
@@ -344,7 +344,7 @@ export function MyMonthCalendar({
       )}
 
       {/* Legend */}
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t pt-3 text-meta text-muted-foreground">
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border pt-3 text-[12px] text-muted-foreground">
         {(Object.keys(STATUS_META) as AttendanceStatus[]).map((k) => (
           <span key={k} className="inline-flex items-center gap-1.5">
             <span className={cn("inline-block size-3 rounded", STATUS_META[k].cell)} />
@@ -352,6 +352,6 @@ export function MyMonthCalendar({
           </span>
         ))}
       </div>
-    </Card>
+    </section>
   );
 }

@@ -20,10 +20,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import type { WebformField } from "@/schemas/webform.schema";
 
 // ============================================================
@@ -37,7 +35,7 @@ const FIELD_TYPES = [
   { value: "NUMBER", label: "Number" },
   { value: "DATE", label: "Date" },
   { value: "SELECT", label: "Dropdown" },
-  { value: "TEXTAREA", label: "Text Area" },
+  { value: "TEXTAREA", label: "Text area" },
 ] as const;
 
 // ============================================================
@@ -106,18 +104,18 @@ export function FieldBuilder({ fields, onChange }: FieldBuilderProps) {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <Label className="text-sm font-semibold">
-          Form Fields ({fields.length})
+          Form fields ({fields.length})
         </Label>
         <Button type="button" variant="outline" size="sm" onClick={addField}>
           <PlusIcon className="mr-2 size-4" />
-          Add Field
+          Add field
         </Button>
       </div>
 
       {fields.length === 0 && (
         <div className="rounded-lg border border-dashed p-6 text-center">
           <p className="text-muted-foreground text-sm">
-            No fields yet. Click &quot;Add Field&quot; to start building your form.
+            No fields yet. Click &quot;Add field&quot; to start building your form.
           </p>
         </div>
       )}
@@ -170,7 +168,7 @@ export function FieldBuilder({ fields, onChange }: FieldBuilderProps) {
 
                     {/* Name */}
                     <div>
-                      <Label className="text-xs">Field Name</Label>
+                      <Label className="text-xs">Field name</Label>
                       <Input
                         value={field.name}
                         onChange={(e) =>
@@ -283,7 +281,7 @@ export function FieldBuilder({ fields, onChange }: FieldBuilderProps) {
           className="w-full"
         >
           <PlusIcon className="mr-2 size-4" />
-          Add Another Field
+          Add another field
         </Button>
       )}
     </div>

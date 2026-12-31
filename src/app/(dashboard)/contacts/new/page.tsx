@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { ContactIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { getVenues } from "@/actions/booking.actions";
 import { ContactForm } from "../_components/contact-form";
@@ -19,13 +18,10 @@ export default async function NewContactPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={ContactIcon}
-        accent="blue"
-        eyebrow="CRM · Contact"
-        title="New Contact"
-        description="Add a person to your directory — their leads, bookings and history roll up here."
+        title="New contact"
+        description="Add a person to your directory. Their leads, bookings and history roll up here."
       />
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-3xl">
         <ContactForm venues={venues} />
       </div>
     </div>

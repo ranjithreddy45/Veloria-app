@@ -15,7 +15,6 @@ import {
   ShieldAlertIcon,
   HistoryIcon,
   Loader2Icon,
-  SearchIcon,
   UserIcon,
   XIcon,
 } from "lucide-react";
@@ -44,6 +43,7 @@ import {
 } from "@/actions/vendor-payments.actions";
 import { approveVendorBill } from "@/actions/vendor-bill.actions";
 import { RefreshQuoteVendorBillsButton } from "./refresh-quote-vendor-bills-button";
+import { ListSearch, ListTab, ListTabs, ListToolbar, listToolClass } from "@/components/ui/list-card";
 import {
   PaymentDetailsFields,
   ViewProofButton,
@@ -69,13 +69,6 @@ const CHIPS: { value: "ALL" | "PENDING" | "PARTIAL" | "FULL"; label: string }[] 
   { value: "PARTIAL", label: VENDOR_PAYMENT_STATUS_LABEL.PARTIAL },
   { value: "FULL", label: VENDOR_PAYMENT_STATUS_LABEL.FULL },
 ];
-
-const CHIP_ACTIVE: Record<string, string> = {
-  ALL: "bg-primary text-primary-foreground border-primary shadow-card",
-  PENDING: "bg-amber-500 text-white border-amber-500 shadow-card",
-  PARTIAL: "bg-sky-500 text-white border-sky-500 shadow-card",
-  FULL: "bg-emerald-500 text-white border-emerald-500 shadow-card",
-};
 
 function StatusBadge({ status }: { status: VendorPaymentStatus }) {
   return <StatusPill label={VENDOR_PAYMENT_STATUS_LABEL[status]} hue={VENDOR_PAYMENT_STATUS_HUE[status]} size="xs" />;
@@ -164,80 +157,66 @@ export function VendorPaymentsView({
 
   return (
     <div className="space-y-4">
-      {/* Filter bar */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div role="radiogroup" aria-label="Payment status" className="flex flex-wrap gap-2">
-          {CHIPS.map((c) => {
-            const active = filters.status === c.value;
-            return (
-              <button
-                key={c.value}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => setParam({ status: c.value })}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
-                  active ? CHIP_ACTIVE[c.value] : "border-border/70 bg-background/60 text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                {c.label}
-                <span className={cn("numeric rounded-full px-1.5 text-xs", active ? "bg-white/25" : "bg-muted")}>{chipCount(c.value)}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search event, client, vendor, UTR…"
-              className="h-9 w-[240px] pl-8"
-              aria-label="Search vendor payments"
-            />
-          </div>
-          <Input
-            type="month"
-            value={filters.month}
-            onChange={(e) => setParam({ month: e.target.value })}
-            className="h-9 w-[160px]"
-            aria-label="Event month"
+      {/* The filters, as one list-card head: status tabs, then the search
+        * and the month / vendor pickers. The event cards follow below. */}
+      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none">
+        <ListTabs label="Payment status" as="group">
+          {CHIPS.map((c) => (
+            <ListTab key={c.value} active={filters.status === c.value} count={chipCount(c.value)} onClick={() => setParam({ status: c.value })}>
+              {c.label}
+            </ListTab>
+          ))}
+        </ListTabs>
+        <ListToolbar
+          end={
+            <>
+              <Input
+                type="month"
+                value={filters.month}
+                onChange={(e) => setParam({ month: e.target.value })}
+                className="h-10 w-[160px] rounded-[10px] bg-card max-md:flex-1"
+                aria-label="Event month"
+              />
+              <Select value={filters.vendor || "ALL"} onValueChange={(v) => setParam({ vendor: v })}>
+                <SelectTrigger className="h-10! w-[190px] rounded-[10px] bg-card max-md:flex-1" aria-label="Vendor">
+                  <SelectValue placeholder="All vendors" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All vendors</SelectItem>
+                  {vendors.map((v) => (
+                    <SelectItem key={v.id} value={v.id}>
+                      {v.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {anyFilter && (
+                <button
+                  type="button"
+                  className={listToolClass()}
+                  onClick={() => {
+                    // The box's own write, so what is typed next is not undone
+                    // when the cleared page arrives.
+                    lastWrittenQ.current = "";
+                    setSearch("");
+                    setParam({ status: "ALL", month: "", vendor: "", q: "" });
+                  }}
+                >
+                  <XIcon className="size-3.5" />
+                  Clear
+                </button>
+              )}
+              {navPending && <Loader2Icon className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />}
+            </>
+          }
+        >
+          <ListSearch
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search event, client, vendor, UTR"
+            aria-label="Search vendor payments"
           />
-          <Select value={filters.vendor || "ALL"} onValueChange={(v) => setParam({ vendor: v })}>
-            <SelectTrigger className="h-9 w-[190px]" aria-label="Vendor">
-              <SelectValue placeholder="All vendors" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All vendors</SelectItem>
-              {vendors.map((v) => (
-                <SelectItem key={v.id} value={v.id}>
-                  {v.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {anyFilter && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-9 gap-1 text-muted-foreground"
-              onClick={() => {
-                // The box's own write, so what is typed next is not undone
-                // when the cleared page arrives.
-                lastWrittenQ.current = "";
-                setSearch("");
-                setParam({ status: "ALL", month: "", vendor: "", q: "" });
-              }}
-            >
-              <XIcon className="size-3.5" />
-              Clear
-            </Button>
-          )}
-          {navPending && <Loader2Icon className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />}
-        </div>
+        </ListToolbar>
       </div>
 
       {truncated && (
@@ -247,7 +226,7 @@ export function VendorPaymentsView({
       )}
 
       {groups.length === 0 ? (
-        <div className="surface-glass rounded-[22px]">
+        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
           <EmptyState
             icon={<HandCoinsIcon className="size-5" />}
             title={anyFilter ? "Nothing matches these filters" : "No vendor payments yet"}
@@ -289,11 +268,11 @@ function EventCard({
   const [open, setOpen] = React.useState<Record<string, boolean>>({});
 
   return (
-    <div className="overflow-hidden surface-glass rounded-[22px]">
+    <div className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
       <div className="flex flex-col gap-2 border-b border-border/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="truncate text-base font-semibold">{group.eventName}</h3>
+            <h3 className="truncate text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">{group.eventName}</h3>
             {group.bookingCancelled ? <StatusPill label="Booking cancelled" hue="rose" size="xs" /> : <StatusBadge status={group.status} />}
           </div>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
@@ -349,7 +328,7 @@ function EventCard({
 
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/30 hover:bg-muted/30 [&>th]:h-9 [&>th]:text-meta [&>th]:font-medium [&>th]:uppercase [&>th]:tracking-[0.05em] [&>th]:text-muted-foreground">
+          <TableRow className="bg-muted/30 hover:bg-muted/30 [&>th]:h-9 [&>th]:text-meta [&>th]:font-medium [&>th]:text-muted-foreground">
             <TableHead className="w-8" />
             <TableHead>Vendor</TableHead>
             <TableHead>Service</TableHead>
@@ -499,7 +478,7 @@ function RowAction({
 function PaymentHistory({ row }: { row: VendorPaymentRow }) {
   return (
     <div className="space-y-2">
-      <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.05em] text-muted-foreground">
+      <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <HistoryIcon className="size-3.5" />
         Payment history
       </p>
@@ -636,7 +615,7 @@ function RecordPaymentDialog({
 
         {row && (
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-2 rounded-2xl border border-border/60 bg-muted/30 p-3 text-center text-xs">
+            <div className="grid grid-cols-3 gap-2 rounded-[12px] border border-border bg-muted/30 p-3 text-center text-xs">
               <div>
                 <p className="text-muted-foreground">Vendor amount</p>
                 <p className="numeric text-sm font-semibold">{money(row.amount)}</p>

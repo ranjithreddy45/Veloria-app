@@ -20,6 +20,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/page-header";
+import { StatTile } from "@/components/ui/stat-tile";
+import { LOOK_ROW, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { CARDS_IN_LOOK } from "@/app/(dashboard)/contacts/_components/page-look";
 import { cn } from "@/lib/utils";
 import {
   sendSmsToNumber,
@@ -42,27 +45,9 @@ interface SmsConsoleProps {
 type ContactOption = { id: string; name: string; phone: string };
 
 const STAT_CARDS = [
-  {
-    key: "sent" as const,
-    label: "Sent",
-    icon: Send,
-    color: "text-blue-600 dark:text-blue-400",
-    bg: "bg-blue-50 dark:bg-blue-950/40",
-  },
-  {
-    key: "delivered" as const,
-    label: "Delivered",
-    icon: CheckCheck,
-    color: "text-success",
-    bg: "bg-success/10",
-  },
-  {
-    key: "failed" as const,
-    label: "Failed",
-    icon: XCircle,
-    color: "text-destructive",
-    bg: "bg-destructive/10",
-  },
+  { key: "sent" as const, label: "Sent", icon: Send, accent: "blue" as const },
+  { key: "delivered" as const, label: "Delivered", icon: CheckCheck, accent: "emerald" as const },
+  { key: "failed" as const, label: "Failed", icon: XCircle, accent: "rose" as const },
 ];
 
 function statusBadge(status: SmsMessageRow["status"]) {
@@ -160,7 +145,7 @@ export function SmsConsole({ initialMessages, initialStats }: SmsConsoleProps) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className={`space-y-4 ${CARDS_IN_LOOK}`}>
       <PageHeader
         title="SMS"
         description="Send transactional text messages to contacts and track delivery."
@@ -171,7 +156,7 @@ export function SmsConsole({ initialMessages, initialStats }: SmsConsoleProps) {
         <div className="border-warning/20 bg-warning/10 text-warning flex items-start gap-2 rounded-lg border p-3 text-sm">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <div>
-            <p className="font-medium">SMS provider not configured</p>
+            <p className="font-medium">The SMS provider is not set up</p>
             <p className="text-warning/90 text-xs">
               Set <code className="font-mono">SMS_PROVIDER</code> (MSG91 or TWILIO)
               and the matching provider keys in your environment. Until then,
@@ -183,21 +168,17 @@ export function SmsConsole({ initialMessages, initialStats }: SmsConsoleProps) {
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {STAT_CARDS.map((card) => {
           const Icon = card.icon;
           return (
-            <Card key={card.key}>
-              <CardContent className="flex items-center gap-3 p-4">
-                <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", card.bg)}>
-                  <Icon className={cn("size-5", card.color)} />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs text-muted-foreground">{card.label}</p>
-                  <p className="text-lg font-bold">{stats?.[card.key] ?? 0}</p>
-                </div>
-              </CardContent>
-            </Card>
+            <StatTile
+              key={card.key}
+              label={card.label}
+              value={stats?.[card.key] ?? 0}
+              accent={card.accent}
+              icon={<Icon className="size-4" />}
+            />
           );
         })}
       </div>
@@ -206,7 +187,7 @@ export function SmsConsole({ initialMessages, initialStats }: SmsConsoleProps) {
         {/* Compose */}
         <Card className="h-fit">
           <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
+            <CardTitle className="flex items-center gap-2">
               <MessageSquare className="size-4 text-primary" />
               Compose SMS
             </CardTitle>
@@ -333,7 +314,7 @@ export function SmsConsole({ initialMessages, initialStats }: SmsConsoleProps) {
         {/* Recent messages */}
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Recent messages</CardTitle>
+            <CardTitle>Recent messages</CardTitle>
           </CardHeader>
           <CardContent>
             {messages.length === 0 ? (
@@ -345,20 +326,20 @@ export function SmsConsole({ initialMessages, initialStats }: SmsConsoleProps) {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
-                      <th className="pb-2 pr-3 font-medium">To</th>
-                      <th className="pb-2 pr-3 font-medium">Message</th>
-                      <th className="pb-2 pr-3 font-medium">Status</th>
-                      <th className="pb-2 font-medium">Sent</th>
+                    <tr className={LOOK_THEAD_ROW}>
+                      <th className="px-3">To</th>
+                      <th className="px-3">Message</th>
+                      <th className="px-3">Status</th>
+                      <th className="px-3">Sent</th>
                     </tr>
                   </thead>
                   <tbody>
                     {messages.map((m) => (
-                      <tr key={m.id} className="border-b last:border-0 align-top">
-                        <td className="py-2.5 pr-3 font-mono text-xs whitespace-nowrap">
+                      <tr key={m.id} className={`align-top ${LOOK_ROW}`}>
+                        <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap">
                           {m.toNumber || "--"}
                         </td>
-                        <td className="max-w-xs py-2.5 pr-3">
+                        <td className="max-w-xs px-3 py-2.5">
                           <p className="truncate">{m.content}</p>
                           {m.status === "FAILED" && m.failureReason && (
                             <p className="text-destructive mt-0.5 truncate text-xs">
@@ -366,8 +347,8 @@ export function SmsConsole({ initialMessages, initialStats }: SmsConsoleProps) {
                             </p>
                           )}
                         </td>
-                        <td className="py-2.5 pr-3">{statusBadge(m.status)}</td>
-                        <td className="py-2.5 whitespace-nowrap text-xs text-muted-foreground">
+                        <td className="px-3 py-2.5">{statusBadge(m.status)}</td>
+                        <td className="px-3 py-2.5 whitespace-nowrap text-xs text-muted-foreground">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="size-3" />
                             {formatWhen(m.sentAt)}

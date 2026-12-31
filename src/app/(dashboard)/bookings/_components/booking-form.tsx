@@ -65,6 +65,7 @@ import {
 } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
 import { pickedDayToUtc, utcDayToLocal } from "./picked-day";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Types
@@ -272,7 +273,7 @@ export function BookingForm({
         {/* Section 1: Event Details */}
         <Card>
           <CardHeader>
-            <CardTitle>Event Details</CardTitle>
+            <CardTitle>Event details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -280,7 +281,7 @@ export function BookingForm({
               name="eventName"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Event Name *</FormLabel>
+                  <FormLabel>Event name *</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="e.g., Sharma-Patel Wedding Reception"
@@ -296,7 +297,7 @@ export function BookingForm({
               name="eventType"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Event Type *</FormLabel>
+                  <FormLabel>Event type *</FormLabel>
                   <Select
                     onValueChange={field.onChange}
                     value={field.value}
@@ -323,7 +324,7 @@ export function BookingForm({
               name="guestCount"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Guest Count *</FormLabel>
+                  <FormLabel>Guest count *</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -348,7 +349,7 @@ export function BookingForm({
               name="hallBooked"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Hall Booked</FormLabel>
+                  <FormLabel>Hall booked</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="e.g., Grand Ballroom, Hall A"
@@ -365,7 +366,7 @@ export function BookingForm({
               name="eventStart"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Event Start</FormLabel>
+                  <FormLabel>Event start</FormLabel>
                   <FormControl>
                     <Input
                       type="datetime-local"
@@ -384,7 +385,7 @@ export function BookingForm({
               name="eventEnd"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Event End</FormLabel>
+                  <FormLabel>Event end</FormLabel>
                   <FormControl>
                     <Input
                       type="datetime-local"
@@ -403,7 +404,7 @@ export function BookingForm({
               name="specialRequests"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Special Requests</FormLabel>
+                  <FormLabel>Special requests</FormLabel>
                   <FormControl>
                     <Textarea
                       placeholder="Any special requirements, dietary restrictions, decoration preferences..."
@@ -421,7 +422,7 @@ export function BookingForm({
         {/* Section 2: Venue & Date */}
         <Card>
           <CardHeader>
-            <CardTitle>Venue & Date</CardTitle>
+            <CardTitle>Venue & date</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -511,7 +512,7 @@ export function BookingForm({
               name="timeSlot"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Time Slot *</FormLabel>
+                  <FormLabel>Time slot *</FormLabel>
                   <FormControl>
                     <RadioGroup
                       onValueChange={field.onChange}
@@ -575,7 +576,7 @@ export function BookingForm({
               <span>Client</span>
               <Button variant="outline" size="sm" asChild>
                 <a href="/contacts/new" target="_blank" rel="noopener noreferrer">
-                  New Contact
+                  New contact
                 </a>
               </Button>
             </CardTitle>
@@ -671,10 +672,10 @@ export function BookingForm({
             <div className="grid gap-4 sm:grid-cols-2">
               {(
                 [
-                  { name: "perPlatePrice", label: "Per Plate Price", hint: "₹ per guest plate" },
-                  { name: "hallRental", label: "Hall Rental" },
-                  { name: "decorCharges", label: "Decor Charges" },
-                  { name: "otherServices", label: "Other Services" },
+                  { name: "perPlatePrice", label: "Per plate price", hint: "₹ per guest plate" },
+                  { name: "hallRental", label: "Hall rental" },
+                  { name: "decorCharges", label: "Decor charges" },
+                  { name: "otherServices", label: "Other services" },
                 ] as const
               ).map((f) => (
                 <FormField
@@ -742,7 +743,7 @@ export function BookingForm({
                     size="sm"
                     onClick={() => form.setValue("totalAmount", components)}
                   >
-                    Apply to Total
+                    Apply to total
                   </Button>
                 </div>
               );
@@ -753,7 +754,7 @@ export function BookingForm({
               name="totalAmount"
               render={({ field }) => (
                 <FormItem className="max-w-sm">
-                  <FormLabel>Total Amount (INR) *</FormLabel>
+                  <FormLabel>Total amount (INR) *</FormLabel>
                   <FormControl>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
@@ -791,7 +792,7 @@ export function BookingForm({
         {/* Internal Notes (optional) */}
         <Card>
           <CardHeader>
-            <CardTitle>Internal Notes</CardTitle>
+            <CardTitle>Internal notes</CardTitle>
           </CardHeader>
           <CardContent>
             <FormField
@@ -816,20 +817,16 @@ export function BookingForm({
 
         {/* Actions */}
         <div className="flex items-center gap-3">
-          <Button
-            type="submit"
+          <button type="submit" className={LOOK_BUTTON_MAIN}
             disabled={isPending || (availability.checked && !availability.available)}
           >
-            {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
-            {isEditing ? "Update Booking" : "Create Booking"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
+            {isPending && <Loader2Icon className="size-4 animate-spin" />}
+            {isEditing ? "Update booking" : "Create booking"}
+          </button>
+          <button type="button" className={LOOK_BUTTON} onClick={() => router.back()}
           >
             Cancel
-          </Button>
+          </button>
         </div>
       </form>
     </Form>

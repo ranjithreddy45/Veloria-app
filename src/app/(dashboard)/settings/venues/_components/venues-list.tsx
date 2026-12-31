@@ -19,12 +19,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { isCredibleSlotPrice } from "@/lib/pricing/credible-slot-price";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Dialog,
   DialogContent,
@@ -224,7 +220,7 @@ export function VenuesList({ venues }: VenuesListProps) {
       <div className="flex justify-end">
         <Button onClick={openCreateDialog}>
           <PlusIcon className="mr-2 size-4" />
-          Add Venue
+          Add venue
         </Button>
       </div>
 
@@ -238,7 +234,7 @@ export function VenuesList({ venues }: VenuesListProps) {
             </p>
             <Button className="mt-4" onClick={openCreateDialog}>
               <PlusIcon className="mr-2 size-4" />
-              Add Your First Venue
+              Add your first venue
             </Button>
           </CardContent>
         </Card>
@@ -415,7 +411,7 @@ export function VenuesList({ venues }: VenuesListProps) {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="venue-price">Price per Slot (INR) *</Label>
+                <Label htmlFor="venue-price">Price per slot (INR) *</Label>
                 <Input
                   id="venue-price"
                   type="number"

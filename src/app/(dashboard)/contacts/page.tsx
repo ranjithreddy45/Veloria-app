@@ -12,9 +12,10 @@ import { getVenues } from "@/actions/booking.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { QuickActions, type QuickActionSpec } from "@/components/ui/quick-actions";
 import { HelpHint } from "@/components/layout/help-hint";
-import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListBody, ListCard, ListToolbar } from "@/components/ui/list-card";
+import { LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_TOOL, LOOK_TOOL_ON } from "@/lib/ui/workspace-look";
 import { ContactsTable } from "./_components/contacts-table";
 import { EnquiryFilterBar } from "./_components/enquiry-filter-bar";
 import { ContactsMoreMenu } from "./_components/contacts-more-menu";
@@ -170,21 +171,7 @@ export default async function ContactsPage({ searchParams }: ContactsPageProps) 
             </p>
           </HelpHint>
         }
-        eyebrow={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>CRM · Directory</span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80">
-              <span className="font-semibold numeric">{totalContacts}</span> total
-            </span>
-            <span className="h-3 w-px bg-border" />
-            <span>
-              <span className="font-semibold numeric text-foreground/80">{individual}</span> individual ·{" "}
-              <span className="font-semibold numeric text-foreground/80">{corporate}</span> corporate
-            </span>
-          </div>
-        }
-        description="Your people. Every conversation, deal, and booking ties back here."
+        description="Your people. Every conversation, lead and booking ties back here."
         actions={
           <QuickActions
             actions={actions}
@@ -216,11 +203,7 @@ export default async function ContactsPage({ searchParams }: ContactsPageProps) 
           <Link
             href={repeatOnly ? "/contacts" : "/contacts?repeat=1"}
             aria-current={repeatOnly ? "true" : undefined}
-            className={
-              repeatOnly
-                ? "rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-detail font-medium text-foreground hover:bg-primary/15"
-                : "rounded-lg border border-border bg-card px-3 py-1.5 text-detail text-foreground/80 hover:bg-muted"
-            }
+            className={`${LOOK_TOOL} ${repeatOnly ? LOOK_TOOL_ON : ""}`}
           >
             {repeatOnly
               ? "Showing repeat enquirers — show all"
@@ -229,29 +212,29 @@ export default async function ContactsPage({ searchParams }: ContactsPageProps) 
         )}
         {/* A cap that does not announce itself reads as "this is all of it". */}
         {contactsTruncated && (
-          <span className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-detail text-foreground/80">
+          <span className="inline-flex min-h-10 items-center rounded-[10px] border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[12.7px] text-foreground/80">
             Showing {contacts.length} of {totalContacts} — narrow the filters to see the rest.
           </span>
         )}
       </PageHeader>
 
-      {/* Filter rail — enquiry creation date + status. Always rendered when a
-          filter is active, so a zero-result filter can be cleared. */}
-      {(contacts.length > 0 || isFiltered) && (
-        <div className="animate-rise-in animate-stagger-1">
-          <EnquiryFilterBar venues={venues} />
-        </div>
-      )}
-
       {contacts.length === 0 ? (
-        <div className="animate-rise-in animate-stagger-1 rounded-[22px] border border-dashed bg-card/40">
-          {isFiltered ? (
-            <EmptyState
-              icon={<UsersIcon className="size-6" />}
-              title="No enquiries match these filters"
-              description="Try widening the creation-date range, or clear the status filter to see everything."
-            />
-          ) : (
+        isFiltered ? (
+          // The filters stay in reach, so a search that finds nobody can be widened.
+          <ListCard className="animate-rise-in animate-stagger-1">
+            <ListToolbar>
+              <EnquiryFilterBar venues={venues} />
+            </ListToolbar>
+            <ListBody>
+              <EmptyState
+                icon={<UsersIcon className="size-6" />}
+                title="No enquiries match these filters"
+                description="Try widening the creation-date range, or clear the status filter to see everything."
+              />
+            </ListBody>
+          </ListCard>
+        ) : (
+          <div className={`animate-rise-in animate-stagger-1 ${LOOK_CARD}`}>
             <EmptyState
               icon={<UsersIcon className="size-6" />}
               title="No contacts yet"
@@ -262,17 +245,15 @@ export default async function ContactsPage({ searchParams }: ContactsPageProps) 
               }
               action={
                 canCreateContacts ? (
-                  <Button asChild>
-                    <Link href="/contacts/new">
-                      <PlusIcon className="size-3.5" strokeWidth={2.5} />
-                      New contact
-                    </Link>
-                  </Button>
+                  <Link href="/contacts/new" className={LOOK_BUTTON_MAIN}>
+                    <PlusIcon className="size-4" strokeWidth={2.5} />
+                    New contact
+                  </Link>
                 ) : undefined
               }
             />
-          )}
-        </div>
+          </div>
+        )
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 animate-rise-in animate-stagger-1">
@@ -299,7 +280,11 @@ export default async function ContactsPage({ searchParams }: ContactsPageProps) 
             />
           </div>
           <div className="animate-rise-in animate-stagger-2">
-            <ContactsTable data={contacts} canPushToCallVibe={canPushToCallVibe} />
+            <ContactsTable
+              data={contacts}
+              canPushToCallVibe={canPushToCallVibe}
+              filters={<EnquiryFilterBar venues={venues} />}
+            />
           </div>
         </>
       )}

@@ -14,13 +14,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardDescription,
-} from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/list-card";
+import { BUTTONS_IN_LOOK } from "@/app/(dashboard)/contacts/_components/page-look";
 import {
   Table,
   TableHeader,
@@ -75,16 +70,18 @@ export default async function WhatsAppCatalogPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow="WHATSAPP · CATALOG FUNNEL"
-        title="Catalog Funnel"
+        title="Catalog funnel"
         description="When a brand-new number messages us, we auto-reply with an event-type picker, then send tailored package cards and a brochure link. This is that funnel."
       >
-        {canResend && <ResendPromptButton />}
+        {canResend && (
+          <div className={BUTTONS_IN_LOOK}>
+            <ResendPromptButton />
+          </div>
+        )}
       </PageHeader>
 
       {stats && (
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatTile
             label="Prompted"
             value={stats.prompted}
@@ -118,14 +115,12 @@ export default async function WhatsAppCatalogPage() {
         </div>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent catalog sessions</CardTitle>
-          <CardDescription>
-            One row per inbound number that entered the auto-catalog flow.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+      <SectionCard
+        title="Recent catalog sessions"
+        description="One row per inbound number that entered the auto-catalog flow."
+        flush
+      >
+        <div className="border-t border-border">
           {rows.length === 0 ? (
             <EmptyState
               icon={<MessageSquareIcon />}
@@ -136,7 +131,7 @@ export default async function WhatsAppCatalogPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Phone</TableHead>
+                  <TableHead className="md:pl-5">Phone</TableHead>
                   <TableHead>Contact</TableHead>
                   <TableHead>Event type</TableHead>
                   <TableHead>Stage</TableHead>
@@ -148,7 +143,7 @@ export default async function WhatsAppCatalogPage() {
               <TableBody>
                 {rows.map((r) => (
                   <TableRow key={r.id}>
-                    <TableCell className="font-medium tabular-nums">{r.phone}</TableCell>
+                    <TableCell className="font-medium tabular-nums md:pl-5">{r.phone}</TableCell>
                     <TableCell className="text-muted-foreground">
                       {r.contactName ?? "—"}
                     </TableCell>
@@ -186,8 +181,8 @@ export default async function WhatsAppCatalogPage() {
               </TableBody>
             </Table>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
     </div>
   );
 }

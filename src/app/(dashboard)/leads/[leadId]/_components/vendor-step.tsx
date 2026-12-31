@@ -352,7 +352,7 @@ export function VendorStep({
             <div className="max-h-[min(60svh,28rem)] space-y-4 overflow-y-auto overscroll-contain rounded-xl border p-2 sm:p-3">
               {filtered.map(([cat, opts]) => (
                 <section key={cat} className="space-y-1">
-                  <h4 className="sticky top-0 z-10 bg-card/95 px-1 py-1 text-meta font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur">
+                  <h4 className="sticky top-0 z-10 bg-card/95 px-1 py-1 text-[12px] font-semibold text-muted-foreground backdrop-blur">
                     {categoryLabel(cat, categoryLabels)} <span className="numeric font-normal">({opts.length})</span>
                   </h4>
                   <ul className="space-y-1">

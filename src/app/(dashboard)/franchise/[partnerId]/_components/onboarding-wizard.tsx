@@ -222,7 +222,7 @@ export function OnboardingWizard({
         })}
       </ol>
 
-      <div className="surface-glass rounded-[22px] p-5">
+      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
         {step === 0 && (
           <div className="space-y-4">
             <h3 className="text-sm font-semibold">Partner identity</h3>

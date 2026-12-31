@@ -3,8 +3,6 @@
 import React, { useState, useTransition, useMemo } from "react";
 import {
   FileTextIcon,
-  SearchIcon,
-  FilterIcon,
   PlusIcon,
   XIcon,
   TrashIcon,
@@ -18,7 +16,6 @@ import {
   FileVideoIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -49,6 +46,8 @@ import { deleteDocument } from "@/actions/document.actions";
 import { DOCUMENT_CATEGORIES } from "@/schemas/document.schema";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { UploadDocumentDialog } from "./upload-document-dialog";
+import { ListCard, ListSearch, ListToolbar, listToolClass } from "@/components/ui/list-card";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Types
@@ -208,27 +207,35 @@ export function DocumentList({ data, venues }: DocumentListProps) {
 
   return (
     <>
-      {/* Filters Bar */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-3">
-          {/* Search */}
-          <div className="relative w-full sm:w-64">
-            <SearchIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search documents..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
-            />
-          </div>
+      <ListCard>
+        {/* Search and filters, then the count and the page's main action */}
+        <ListToolbar
+          end={
+            <>
+              <span className="text-[12.5px] tabular-nums text-muted-foreground">
+                {filteredItems.length} of {data.length} documents
+              </span>
+              <button type="button" onClick={() => setAddDialogOpen(true)} className={`${LOOK_BUTTON_MAIN} md:h-[38px]`}>
+                <PlusIcon className="size-4" />
+                Upload document
+              </button>
+            </>
+          }
+        >
+          <ListSearch
+            placeholder="Search documents"
+            aria-label="Search documents"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
 
           {/* Category Filter */}
           <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-            <SelectTrigger className="w-[160px]">
+            <SelectTrigger className={listToolClass(false, "w-auto min-w-32 justify-between data-[size=default]:h-10 md:data-[size=default]:h-[38px]")}>
               <SelectValue placeholder="Category" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Categories</SelectItem>
+              <SelectItem value="all">All categories</SelectItem>
               {DOCUMENT_CATEGORIES.map((cat) => (
                 <SelectItem key={cat} value={cat}>
                   {CATEGORY_LABELS[cat] || cat}
@@ -239,40 +246,18 @@ export function DocumentList({ data, venues }: DocumentListProps) {
 
           {/* Clear Filters */}
           {hasActiveFilters && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={clearFilters}
-              className="text-muted-foreground"
-            >
-              <XIcon className="mr-1 size-3" />
+            <button type="button" onClick={clearFilters} className={listToolClass(false, "border-transparent bg-transparent text-muted-foreground shadow-none")}>
+              <XIcon className="size-3.5" />
               Clear
-            </Button>
+            </button>
           )}
-        </div>
+        </ListToolbar>
 
-        {/* Upload Button */}
-        <Button
-          onClick={() => setAddDialogOpen(true)}
-          className="bg-indigo-600 text-white hover:bg-indigo-700"
-        >
-          <PlusIcon className="mr-2 size-4" />
-          Upload Document
-        </Button>
-      </div>
-
-      {/* Results Count */}
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <FilterIcon className="size-3.5" />
-        <span>
-          {filteredItems.length} of {data.length} documents
-        </span>
-      </div>
-
+        <div className="border-t border-border pt-4 md:p-[18px]">
       {/* Documents Grid */}
       {filteredItems.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+        <div>
+          <div className="flex flex-col items-center justify-center py-16 text-center">
             <div className="flex size-16 items-center justify-center rounded-full bg-muted">
               <FileTextIcon className="size-8 text-muted-foreground" />
             </div>
@@ -285,16 +270,13 @@ export function DocumentList({ data, venues }: DocumentListProps) {
                 : "Upload your first document to get started."}
             </p>
             {!hasActiveFilters && (
-              <Button
-                onClick={() => setAddDialogOpen(true)}
-                className="mt-4 bg-indigo-600 text-white hover:bg-indigo-700"
-              >
-                <PlusIcon className="mr-2 size-4" />
-                Upload Document
-              </Button>
+              <button type="button" onClick={() => setAddDialogOpen(true)} className={`${LOOK_BUTTON_MAIN} mt-4`}>
+                <PlusIcon className="size-4" />
+                Upload document
+              </button>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
           {filteredItems.map((doc) => (
@@ -426,6 +408,8 @@ export function DocumentList({ data, venues }: DocumentListProps) {
           ))}
         </div>
       )}
+        </div>
+      </ListCard>
 
       {/* Upload Dialog */}
       <UploadDocumentDialog
@@ -441,7 +425,7 @@ export function DocumentList({ data, venues }: DocumentListProps) {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Document</AlertDialogTitle>
+            <AlertDialogTitle>Delete document</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete this document? This action cannot
               be undone.

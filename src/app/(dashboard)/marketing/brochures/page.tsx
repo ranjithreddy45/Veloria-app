@@ -5,17 +5,13 @@ import { PlusIcon, EyeIcon, ExternalLinkIcon, FileImageIcon } from "lucide-react
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardDescription,
-} from "@/components/ui/card";
+import { CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Table,
   TableHeader,
@@ -53,17 +49,13 @@ export default async function BrochuresPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow="MARKETING · BROCHURES"
         title="Digital brochures"
         description="Shareable, proof-rich venue microsites with Hold-this-date and Book-a-visit CTAs."
       >
         {canManage && (
-          <Button asChild>
-            <Link href="/marketing/brochures/new">
-              <PlusIcon className="mr-2 size-4" /> New brochure
-            </Link>
-          </Button>
+          <Link href="/marketing/brochures/new" className={LOOK_BUTTON_MAIN}>
+            <PlusIcon className="size-4" aria-hidden /> New brochure
+          </Link>
         )}
       </PageHeader>
 
@@ -108,13 +100,13 @@ export default async function BrochuresPage() {
                     <TableCell>
                       <Link
                         href={`/marketing/brochures/${b.id}`}
-                        className="font-medium text-zinc-900 hover:underline dark:text-zinc-100"
+                        className="font-medium text-foreground hover:underline"
                       >
                         {b.title}
                       </Link>
                       <div className="text-xs text-muted-foreground">/v/{b.slug}</div>
                     </TableCell>
-                    <TableCell className="text-sm text-zinc-600 dark:text-zinc-300">
+                    <TableCell className="text-sm text-muted-foreground">
                       {b.venueName || (b.eventType ? `Event: ${b.eventType}` : "—")}
                     </TableCell>
                     <TableCell>
@@ -135,14 +127,14 @@ export default async function BrochuresPage() {
                             href={`/v/${b.slug}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline"
+                            className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
                           >
                             <ExternalLinkIcon className="size-3.5" /> Preview
                           </a>
                         )}
                         <Link
                           href={`/marketing/brochures/${b.id}`}
-                          className="inline-flex items-center gap-1 text-xs text-zinc-600 hover:underline dark:text-zinc-300"
+                          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:underline"
                         >
                           <EyeIcon className="size-3.5" /> Edit
                         </Link>

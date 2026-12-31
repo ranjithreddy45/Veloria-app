@@ -13,13 +13,14 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 import { startOnboarding, startOffboarding } from "@/actions/hr-journey.actions";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 interface EmpLite { id: string; firstName: string; lastName: string; empCode: string }
 interface Journey {
@@ -34,10 +35,10 @@ export function LifecycleHome({
 }) {
   return (
     <RememberedTabs name="lifecycle-home:tab" defaultValue="joining" values={["joining", "exits"]}>
-      <TabsList className={TAB_LIST_SCROLL}>
-        <TabsTrigger value="joining" className="gap-1.5"><PlaneLanding className="size-3.5" /> Joining ({joining.filter((j) => j.status === "IN_PROGRESS").length})</TabsTrigger>
-        <TabsTrigger value="exits" className="gap-1.5"><PlaneTakeoff className="size-3.5" /> Exits ({exits.filter((j) => j.status === "IN_PROGRESS").length})</TabsTrigger>
-      </TabsList>
+      <ListTabsList className="md:px-0">
+        <ListTabsTrigger value="joining" className="gap-1.5"><PlaneLanding className="size-3.5" /> Joining ({joining.filter((j) => j.status === "IN_PROGRESS").length})</ListTabsTrigger>
+        <ListTabsTrigger value="exits" className="gap-1.5"><PlaneTakeoff className="size-3.5" /> Exits ({exits.filter((j) => j.status === "IN_PROGRESS").length})</ListTabsTrigger>
+      </ListTabsList>
 
       <TabsContent value="joining" className="space-y-3">
         <div className="flex justify-end"><StartOnboardingDialog employees={employees} /></div>
@@ -54,7 +55,7 @@ export function LifecycleHome({
 
 function JourneyList({ journeys, emptyText }: { journeys: Journey[]; emptyText: string }) {
   if (journeys.length === 0) {
-    return <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">{emptyText}</div>;
+    return <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">{emptyText}</div>;
   }
   return (
     <div className="space-y-2.5">
@@ -63,7 +64,7 @@ function JourneyList({ journeys, emptyText }: { journeys: Journey[]; emptyText: 
         const initials = `${j.employee.firstName[0] ?? ""}${j.employee.lastName[0] ?? ""}`.toUpperCase();
         return (
           <Link key={j.id} href={`/people/lifecycle/${j.id}`}
-            className="flex items-center gap-3 surface-glass rounded-[22px] p-4 hover:shadow-sm">
+            className={`${LOOK_CARD} flex items-center gap-3 p-4 hover:shadow-sm`}>
             <Avatar size="sm">
               <AvatarImage src={j.employee.photoUrl || undefined} alt={name} />
               <AvatarFallback className="bg-primary/10 text-meta font-semibold text-primary">{initials}</AvatarFallback>

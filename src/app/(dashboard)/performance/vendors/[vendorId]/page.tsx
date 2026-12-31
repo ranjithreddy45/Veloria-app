@@ -15,7 +15,6 @@ import {
 import { getVendorPerformanceDetail } from "@/actions/performance-score.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -33,6 +32,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { BADGE_TYPE_LABELS } from "@/lib/constants";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = {
   title: "Vendor Performance Detail",
@@ -68,19 +68,17 @@ export default async function VendorPerformanceDetailPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Vendor Performance Detail"
+        title="Vendor performance detail"
         description={
           latestScore
             ? `Vendor performance for period ${latestScore.period}`
             : "Vendor performance detail"
         }
       >
-        <Button variant="outline" asChild>
-          <Link href="/performance/vendors">
-            <ArrowLeftIcon className="mr-2 size-4" />
+        <Link href="/performance/vendors" className={LOOK_BUTTON}>
+            <ArrowLeftIcon className="size-4" />
             Back to Vendors
           </Link>
-        </Button>
       </PageHeader>
 
       {/* KPI Cards */}

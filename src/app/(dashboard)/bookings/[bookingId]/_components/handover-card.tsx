@@ -388,7 +388,7 @@ export function HandoverCard({
         <div className="border-t pt-4">
           <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
             <UserCheckIcon className="size-4 text-muted-foreground" />
-            Guest Confirmation (48h)
+            Guest confirmation (48h)
           </h3>
           <GuestConfirmationIndicator
             guestConfirmationDueAt={guestConfirmationDueAt}

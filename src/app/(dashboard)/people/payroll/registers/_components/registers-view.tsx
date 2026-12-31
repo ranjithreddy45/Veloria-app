@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/table";
 import { formatINR } from "@/lib/utils";
 import { getStatutoryRegister, type StatutoryRegister } from "@/actions/hr-statutory-reports.actions";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 const MONTHS = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 interface Period { fy: string; month: number; label: string; status: string; headcount: number }
@@ -33,7 +34,7 @@ export function RegistersView({ periods, initial }: { periods: Period[]; initial
 
   if (periods.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
+      <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
         No payroll runs yet. Run payroll for a month to populate the statutory register.
       </div>
     );
@@ -67,7 +68,7 @@ export function RegistersView({ periods, initial }: { periods: Period[]; initial
         <p className="text-detail text-muted-foreground sm:hidden">
           Swipe the register sideways to see PF, ESI, PT, TDS and Net.
         </p>
-        <div className="overflow-x-auto surface-glass rounded-[22px]">
+        <div className={`${LOOK_CARD} overflow-x-auto`}>
           <Table>
             <TableHeader>
               <TableRow>
@@ -110,7 +111,7 @@ export function RegistersView({ periods, initial }: { periods: Period[]; initial
         </div>
         </>
       ) : (
-        <div className="flex items-center gap-2 rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
+        <div className="flex items-center gap-2 rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
           <FileText className="size-4" /> No payslips in this period.
         </div>
       )}

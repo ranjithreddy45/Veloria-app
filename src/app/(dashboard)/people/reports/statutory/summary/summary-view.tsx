@@ -12,6 +12,7 @@ import {
   PeriodPicker, RegisterToolbar, MONTHS, inr,
   exportCSV, printBrandedRegister, buildTableHTML,
 } from "../_components/statutory-shared";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export function StatutorySummaryView({
   periods, initial,
@@ -68,7 +69,7 @@ export function StatutorySummaryView({
       </p>
 
       {hasData && reg ? (
-        <div className="overflow-x-auto surface-glass rounded-[22px]">
+        <div className={`${LOOK_CARD} overflow-x-auto`}>
           <Table>
             <TableHeader>
               <TableRow>
@@ -95,7 +96,7 @@ export function StatutorySummaryView({
           </Table>
         </div>
       ) : (
-        <div className="flex items-center justify-center gap-2 rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
+        <div className="flex items-center justify-center gap-2 rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
           <FileText className="size-4" /> No locked/paid payslips for this period.
         </div>
       )}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeftIcon, GitBranchIcon } from "lucide-react";
+import { ArrowLeftIcon } from "lucide-react";
 
 import { getBlueprint } from "@/actions/blueprint.actions";
 import { PageHeader } from "@/components/layout/page-header";
@@ -54,15 +54,13 @@ export default async function BlueprintDetailPage({
         >
           <Link href="/settings/blueprints">
             <ArrowLeftIcon className="mr-1 size-4" />
-            Back to Blueprints
+            Back to blueprints
           </Link>
         </Button>
       </div>
 
       <PageHeader
-        eyebrow="Settings · Blueprints"
-        icon={GitBranchIcon}
-        accent="gold"
+        eyebrow="Blueprint"
         title={blueprint.name}
         description={
           blueprint.description ??

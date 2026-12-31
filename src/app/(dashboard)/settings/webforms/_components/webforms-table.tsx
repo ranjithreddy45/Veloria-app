@@ -147,7 +147,7 @@ function ActionsCell({ webform }: { webform: Webform }) {
 
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Webform</AlertDialogTitle>
+          <AlertDialogTitle>Delete webform</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete{" "}
             <span className="font-medium">{webform.name}</span>? This action

@@ -10,6 +10,7 @@ import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
 import { listSalaryRuns } from "@/actions/hr-report-salary.actions";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Salary Reports" };
 
@@ -60,12 +61,11 @@ export default async function SalaryReportsIndexPage() {
       <PageHeader
         icon={Receipt}
         accent="emerald"
-        eyebrow="Payroll"
-        title="Salary Reports"
+        title="Salary reports"
         description="Read-only reporting over locked and paid payroll runs — salary sheets, bank advice, CTC and summary. Export to CSV or print."
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile label="Payroll runs" value={runs.length} accent="indigo" icon={<Receipt />} />
         <StatTile label="Final runs" value={finalRuns.length} accent="emerald" icon={<FileSpreadsheet />} sub="Locked or paid" />
         <StatTile label="Latest period" value={latest?.label ?? "—"} accent="gold" icon={<Sigma />} sub={latest ? `${latest.headcount} employees` : "No runs yet"} />
@@ -78,7 +78,7 @@ export default async function SalaryReportsIndexPage() {
             <Link
               key={r.href}
               href={r.href}
-              className="group flex items-start gap-3.5 surface-glass rounded-[22px] p-4 transition-colors hover:bg-muted/40"
+              className={`${LOOK_CARD} group flex items-start gap-3.5 p-4 transition-colors hover:bg-muted/40`}
             >
               <span className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:bg-emerald-400/15 dark:text-emerald-300">
                 <Icon className="size-5" />

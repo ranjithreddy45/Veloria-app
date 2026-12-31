@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { Plus, Inbox, Loader2, AlertTriangle, CheckCircle2, LifeBuoy } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,17 +18,10 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatTile } from "@/components/ui/stat-tile";
 import { StatusPill } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { createTicket, getTicketFormOptions, type TicketRow } from "@/actions/support.actions";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import {
@@ -40,11 +32,13 @@ import {
   priorityHue,
   fmtRelative,
 } from "./support-format";
+import { ListBody, ListCard, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
+import { LOOK_BUTTON_MAIN, LOOK_ROW, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 
 const FILTERS = [
   { value: "ALL", label: "All" },
   { value: "OPEN", label: "Open" },
-  { value: "IN_PROGRESS", label: "In Progress" },
+  { value: "IN_PROGRESS", label: "In progress" },
   { value: "RESOLVED", label: "Resolved" },
   { value: "CLOSED", label: "Closed" },
 ];
@@ -111,27 +105,28 @@ export function SupportList({
         />
       </div>
 
-      <Card>
-        <CardContent className="p-0">
-          <div className="flex flex-col gap-3 border-b px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <SegmentedControl
-              options={FILTERS}
-              value={filter}
-              onChange={setFilter}
-              ariaLabel="Filter tickets by status"
-              size="sm"
-            />
-            <div className="flex items-center gap-2">
-              <Input
-                placeholder="Search tickets…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="h-8 w-full sm:w-56"
-              />
-              {canWrite && <NewTicketDialog />}
-            </div>
-          </div>
-
+      <ListCard>
+        <ListTabs label="Filter tickets by status">
+          {FILTERS.map((f) => (
+            <ListTab
+              key={f.value}
+              active={filter === f.value}
+              count={f.value === "ALL" ? tickets.length : tickets.filter((t) => t.status === f.value).length}
+              onClick={() => setFilter(f.value)}
+            >
+              {f.label}
+            </ListTab>
+          ))}
+        </ListTabs>
+        <ListToolbar end={canWrite ? <NewTicketDialog /> : undefined}>
+          <ListSearch
+            placeholder="Search tickets"
+            aria-label="Search tickets"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </ListToolbar>
+        <ListBody>
           {filtered.length === 0 ? (
             <div className="p-8">
               <EmptyState
@@ -150,7 +145,7 @@ export function SupportList({
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b text-left text-xs text-muted-foreground">
+                  <tr className={LOOK_THEAD_ROW}>
                     <th className="px-4 py-2.5 font-medium">Ticket</th>
                     <th className="px-4 py-2.5 font-medium">Subject</th>
                     <th className="px-4 py-2.5 font-medium">Priority</th>
@@ -164,7 +159,7 @@ export function SupportList({
                   {filtered.map((t) => (
                     <tr
                       key={t.id}
-                      className="group border-b last:border-0 transition-colors hover:bg-muted/40"
+                      className={LOOK_ROW}
                     >
                       <td className="px-4 py-2.5">
                         <Link
@@ -213,8 +208,8 @@ export function SupportList({
               </table>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </ListBody>
+      </ListCard>
     </div>
   );
 }
@@ -267,9 +262,9 @@ function NewTicketDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Button size="sm" onClick={() => setOpen(true)}>
+      <button type="button" className={`${LOOK_BUTTON_MAIN} md:h-[38px]`} onClick={() => setOpen(true)}>
         <Plus className="size-4" /> New ticket
-      </Button>
+      </button>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>New support ticket</DialogTitle>

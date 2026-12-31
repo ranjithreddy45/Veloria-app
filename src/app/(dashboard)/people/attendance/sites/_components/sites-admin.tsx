@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { StatusPill } from "@/components/shared/status-pill";
 import { upsertAttendanceSite } from "@/actions/hr-attendance.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export interface Site {
   id: string; name: string; lat: number | null; lng: number | null;
@@ -19,10 +20,10 @@ export interface Site {
 
 export function SitesAdmin({ sites }: { sites: Site[] }) {
   return (
-    <div className="surface-glass rounded-[22px] p-5">
+    <div className={`${LOOK_CARD} p-5`}>
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <h3 className="text-copy font-semibold">Check-in locations</h3>
+          <h3 className={LOOK_CARD_TITLE}>Check-in locations</h3>
           <p className="text-detail text-muted-foreground">
             Define office/site geo-fences and allowed networks. No sites = unrestricted check-in.
           </p>

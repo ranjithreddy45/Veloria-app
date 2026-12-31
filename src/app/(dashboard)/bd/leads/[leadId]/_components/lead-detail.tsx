@@ -21,7 +21,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -42,7 +43,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { StatusPill } from "@/components/shared/status-pill";
-import { ModuleChip } from "@/components/layout/module-chip";
+import { LOOK_TITLE } from "@/lib/ui/workspace-look";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 import { LeadVisits } from "./lead-visits";
 import { LeadContacts, type AcqLeadContactRow } from "./lead-contacts";
 // Shared notes-on-visits/meetings/calls panel (owned by another agent).
@@ -223,19 +225,13 @@ export function LeadDetail({
         </Link>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
-            {/* The module chip leads the title row, as in PageHeader (14px to
-                the title, hidden below sm). PageHeader can top-align it because
-                its h1's first line is 39px tall; this h1 is text-title, a 27px
-                line, so from sm up the title block drops 6px (sm:pt-1.5) to put
-                that first line's centre on the 40px chip's (19.5px against
-                20px). Padding rather than centring keeps it there when a long
-                property name wraps. LeadDetailSkeleton (in bd/leads/loading.tsx,
-                which draws it for a lead) repeats this markup, so keep the
-                two in step and the title does not move when the page lands. */}
-            <div className="flex items-start gap-2.5">
-              <ModuleChip className="mr-1" />
-              <div className="flex flex-wrap items-center gap-2 sm:pt-1.5">
-                <h1 className="text-title font-semibold tracking-tight text-foreground">
+            {/* The heading, as on every record page: the name in the look's
+                title type with its status pill beside it. No module square.
+                LeadDetailSkeleton (bd/leads/loading.tsx) repeats this markup,
+                so keep the two in step. */}
+            <div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <h1 className={LOOK_TITLE}>
                   {lead.propertyName}
                 </h1>
                 <StatusPill
@@ -251,7 +247,7 @@ export function LeadDetail({
             </p>
           </div>
           {/* Manage */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={`flex flex-wrap items-center gap-2 ${HEAD_BUTTONS}`}>
             {canWrite && (
               <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
                 <Pencil className="size-3.5" /> Edit
@@ -277,7 +273,7 @@ export function LeadDetail({
       </div>
 
       {/* Quick contact actions */}
-      <div className="flex flex-wrap gap-2">
+      <div className={`flex flex-wrap gap-2 ${HEAD_BUTTONS}`}>
         <Button asChild size="sm" className="gap-1.5">
           <a href={`tel:+${phone}`}>
             <Phone className="size-3.5" /> Call
@@ -332,7 +328,7 @@ export function LeadDetail({
 
             {(lead.referrerName || lead.referrerPhone || lead.referrerEmail || lead.brokerageDemand) && (
               <div className="mt-4 rounded-md border border-border/60 bg-muted/30 p-3">
-                <div className="mb-2 text-meta uppercase tracking-wide text-muted-foreground">
+                <div className="mb-2 text-[12px] font-semibold text-muted-foreground">
                   Referral / broker
                 </div>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
@@ -345,7 +341,7 @@ export function LeadDetail({
             )}
             {lead.notes && (
               <div className="mt-4 rounded-md border border-border/60 bg-muted/30 p-3 text-body">
-                <div className="mb-1 text-meta uppercase tracking-wide text-muted-foreground">
+                <div className="mb-1 text-[12px] font-semibold text-muted-foreground">
                   Notes
                 </div>
                 {lead.notes}
@@ -518,7 +514,7 @@ export function LeadDetail({
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="space-y-0.5">
-      <dt className="text-meta uppercase tracking-[0.06em] text-muted-foreground">{label}</dt>
+      <dt className="text-[12px] font-semibold text-muted-foreground">{label}</dt>
       {/* Emails and long owner names have no break opportunity, and this dl runs
         * two columns (~165px) on a phone — without break-words they push the
         * card past the viewport edge. */}
@@ -601,7 +597,7 @@ function StatusChanger({ lead, onDone }: { lead: AcqLeadFull; onDone: () => void
 
   return (
     <div className="space-y-2 rounded-md border border-border/60 p-3">
-      <Label className="text-meta uppercase tracking-[0.06em] text-muted-foreground">
+      <Label className="text-[12px] font-semibold text-muted-foreground">
         Change status
       </Label>
       <Select value={target ?? undefined} onValueChange={pick}>
@@ -687,7 +683,7 @@ function LeadImagesSection({
   return (
     <div className="space-y-3 rounded-md border border-border/60 p-3.5">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">
+        <div className="flex items-center gap-2 text-[12px] font-semibold text-muted-foreground">
           <Camera className="size-3.5" /> Property photos
         </div>
         {canWrite && dirty && (

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Phone } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { getBusinessContactSettings } from "@/actions/business-profile.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { BusinessContactForm } from "./_components/business-contact-form";
 
 export const metadata: Metadata = { title: "Business Contact | Settings" };
@@ -27,10 +27,7 @@ export default async function BusinessContactPage() {
   return (
     <div className="max-w-5xl space-y-6">
       <PageHeader
-        title="Business Contact"
-        eyebrow="Settings · Customer app"
-        icon={Phone}
-        accent="emerald"
+        title="Business contact"
         description="How customers reach you. The customer app's WhatsApp, Call and Email buttons, the address and your team hours all read this one record — change it here and every customer screen follows."
       />
       {res.success ? (

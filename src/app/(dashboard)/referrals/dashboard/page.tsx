@@ -10,16 +10,13 @@ import {
 } from "lucide-react";
 
 import { getReferralDashboard } from "@/actions/referral-engine.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { REFERRAL_STATUS_COLORS } from "@/lib/constants";
 
 export const metadata: Metadata = {
@@ -61,7 +58,7 @@ export default async function ReferralDashboardPage() {
     return (
       <div className="space-y-6">
         <PageHeader
-          title="Referral Dashboard"
+          title="Referral dashboard"
           description="Overview of your referral engine performance."
         />
         <Card>
@@ -81,22 +78,18 @@ export default async function ReferralDashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Referral Dashboard"
+        title="Referral dashboard"
         description="Overview of your referral engine performance."
       >
         <div className="flex items-center gap-2">
-          <Button variant="outline" asChild>
-            <Link href="/referrals/leaderboard">
-              <TrendingUpIcon className="mr-2 size-4" />
-              Leaderboard
-            </Link>
-          </Button>
-          <Button variant="outline" asChild>
-            <Link href="/referrals/rewards">
-              <GiftIcon className="mr-2 size-4" />
-              Rewards
-            </Link>
-          </Button>
+          <Link href="/referrals/leaderboard" className={LOOK_BUTTON}>
+            <TrendingUpIcon className="size-4" aria-hidden />
+            Leaderboard
+          </Link>
+          <Link href="/referrals/rewards" className={LOOK_BUTTON}>
+            <GiftIcon className="size-4" aria-hidden />
+            Rewards
+          </Link>
         </div>
       </PageHeader>
 
@@ -105,7 +98,7 @@ export default async function ReferralDashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total Referrals
+              Total referrals
             </CardTitle>
             <UsersIcon className="size-4 text-muted-foreground" />
           </CardHeader>
@@ -117,7 +110,7 @@ export default async function ReferralDashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Conversion Rate
+              Conversion rate
             </CardTitle>
             <PercentIcon className="size-4 text-muted-foreground" />
           </CardHeader>
@@ -129,7 +122,7 @@ export default async function ReferralDashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total Booking Value
+              Total booking value
             </CardTitle>
             <IndianRupeeIcon className="size-4 text-muted-foreground" />
           </CardHeader>
@@ -147,7 +140,7 @@ export default async function ReferralDashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Pending Rewards
+              Pending rewards
             </CardTitle>
             <GiftIcon className="size-4 text-muted-foreground" />
           </CardHeader>
@@ -168,7 +161,7 @@ export default async function ReferralDashboardPage() {
       {/* Status Breakdown */}
       <Card>
         <CardHeader>
-          <CardTitle>Status Breakdown</CardTitle>
+          <CardTitle>Status breakdown</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -195,7 +188,7 @@ export default async function ReferralDashboardPage() {
       {/* Top 5 Referrers */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Top 5 Referrers</CardTitle>
+          <CardTitle>Top 5 referrers</CardTitle>
           <Button variant="ghost" size="sm" asChild>
             <Link href="/referrals/leaderboard">
               View All

@@ -29,7 +29,7 @@ import {
 import { CORPORATE_TIER_COLORS } from "../_components/tier-colors";
 
 export const metadata: Metadata = {
-  title: "Corporate Account",
+  title: "Corporate account",
 };
 
 interface AccountDetail {
@@ -104,9 +104,9 @@ export default async function AccountDetailPage({
       </PageHeader>
 
       {/* Identity strip — primary contact + ownership at a glance */}
-      <div className="grid gap-5 surface-glass rounded-[22px] p-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-5 rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <p className="text-meta uppercase tracking-wide text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Primary contact
           </p>
           <p className="mt-1 flex items-center gap-1.5 text-sm">
@@ -119,7 +119,7 @@ export default async function AccountDetailPage({
           </p>
         </div>
         <div>
-          <p className="text-meta uppercase tracking-wide text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Reach
           </p>
           <div className="mt-1 space-y-0.5 text-sm">
@@ -141,13 +141,13 @@ export default async function AccountDetailPage({
           </div>
         </div>
         <div>
-          <p className="text-meta uppercase tracking-wide text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Owner
           </p>
           <p className="mt-1 text-sm">{account.ownerName ?? "Unassigned"}</p>
         </div>
         <div>
-          <p className="text-meta uppercase tracking-wide text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Next re-engage
           </p>
           <p className="numeric mt-1 text-sm">
@@ -206,7 +206,7 @@ export default async function AccountDetailPage({
           commitmentEnd={account.commitmentEnd}
           canManage={canManage}
         />
-        <section className="surface-glass rounded-[22px] p-5">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <h2 className="text-copy font-semibold tracking-[-0.01em]">
             Account notes
           </h2>

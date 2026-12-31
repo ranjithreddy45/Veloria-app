@@ -4,7 +4,6 @@ import { Download, BarChart3 } from "lucide-react";
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getReport } from "@/actions/hr-ops-reports.actions";
 import { canAdministerHrOps } from "@/lib/hr-ops/access";
@@ -14,6 +13,7 @@ import { metricMeaning } from "@/lib/hr-ops/dashboards";
 import { crmAccessFrom, refLink } from "@/lib/hr-ops/scorecard-links";
 import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { PrintButton, SaveRunButton } from "../_components/report-buttons";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "HR report" };
 
@@ -40,7 +40,7 @@ export default async function HrReportPage({ params, searchParams }: { params: P
     return (
       <div className="space-y-6">
         <PageHeader title="HR report" />
-        <EmptyState tone="warning" title="Not available" description={res.error} action={<Button asChild variant="outline" size="sm"><Link href="/hr-ops/reports">All reports</Link></Button>} />
+        <EmptyState tone="warning" title="Not available" description={res.error} action={<Link href="/hr-ops/reports" className={LOOK_BUTTON}>All reports</Link>} />
       </div>
     );
   }
@@ -57,12 +57,12 @@ export default async function HrReportPage({ params, searchParams }: { params: P
         description={`${m.range.label} · ${m.purpose}`}
         actions={
           <div className="flex flex-wrap gap-2 print:hidden">
-            <Button asChild variant="outline" size="sm"><Link href={`/hr-ops/reports/${m.key}?range=${encodeURIComponent(earlier)}`}>Period before</Link></Button>
-            <Button asChild variant="outline" size="sm"><Link href={`/hr-ops/reports/${m.key}`}>This period</Link></Button>
-            <Button asChild variant="outline" size="sm" className="gap-1.5"><a href={`/api/hr-ops/reports/${m.key}/csv?range=${encodeURIComponent(rangeParam)}`}><Download className="size-4" /> CSV</a></Button>
+            <Link href={`/hr-ops/reports/${m.key}?range=${encodeURIComponent(earlier)}`} className={LOOK_BUTTON}>Period before</Link>
+            <Link href={`/hr-ops/reports/${m.key}`} className={LOOK_BUTTON}>This period</Link>
+            <a href={`/api/hr-ops/reports/${m.key}/csv?range=${encodeURIComponent(rangeParam)}`} className={LOOK_BUTTON}><Download className="size-4" /> CSV</a>
             <PrintButton />
             {ctx && canAdministerHrOps(ctx.viewer) && <SaveRunButton reportKey={m.key} range={rangeParam} />}
-            <Button asChild variant="outline" size="sm"><Link href="/hr-ops/reports">All reports</Link></Button>
+            <Link href="/hr-ops/reports" className={LOOK_BUTTON}>All reports</Link>
           </div>
         }
       />
@@ -78,7 +78,7 @@ export default async function HrReportPage({ params, searchParams }: { params: P
             {s.metrics.length > 0 && (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[480px] text-body">
-                  <thead className="border-b text-left text-meta text-muted-foreground">
+                  <thead className="border-b border-border bg-muted/30 text-left text-[12px] text-muted-foreground [&_th]:font-semibold">
                     <tr>
                       <th className="px-3 py-2 font-medium">Figure</th>
                       <th className="px-3 py-2 font-medium">Value</th>
@@ -90,7 +90,7 @@ export default async function HrReportPage({ params, searchParams }: { params: P
                       const d = fmtDelta({ unit: r.unit, delta: r.delta, snapshot: r.snapshot, previous: r.snapshot ? null : { value: r.previous, range: m.previousRange, refs: [] } });
                       const intent = d ? deltaIntent(r.key, d.tone) : "neutral";
                       return (
-                        <tr key={r.key} className="border-b align-top last:border-0">
+                        <tr key={r.key} className="border-b border-border align-top last:border-0 hover:bg-muted/40">
                           <td className="px-3 py-2">
                             <span className="font-medium">{r.label}</span>
                             <span className="block text-meta text-muted-foreground" title={r.formula}>{metricMeaning(r.key)}</span>
@@ -111,7 +111,7 @@ export default async function HrReportPage({ params, searchParams }: { params: P
               <div key={t.key} className="overflow-x-auto rounded-lg border">
                 <table className="w-full min-w-[640px] text-body">
                   <caption className="px-3 pt-2 text-left text-detail font-medium">{t.title}{t.note ? <span className="font-normal text-muted-foreground"> · {t.note}</span> : null}</caption>
-                  <thead className="border-b text-left text-meta text-muted-foreground">
+                  <thead className="border-b border-border bg-muted/30 text-left text-[12px] text-muted-foreground [&_th]:font-semibold">
                     <tr>{t.columns.map((c) => <th key={c} className="px-3 py-2 font-medium">{c}</th>)}</tr>
                   </thead>
                   <tbody>

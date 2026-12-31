@@ -30,13 +30,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import {
-  PhoneIncoming,
-  PhoneOutgoing,
-  Trash2,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
+import { PhoneIncoming, PhoneOutgoing, Trash2 } from "lucide-react";
+import { ListBody, ListCard, ListPager, ListToolbar, listRange } from "@/components/ui/list-card";
 import { deleteCallLog } from "@/actions/call.actions";
 import { toast } from "sonner";
 import {
@@ -59,6 +54,7 @@ interface CallLogItem {
     direction: string;
     bookingId: string | null;
     content?: string | null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     metadata?: any;
   };
   contact: {
@@ -120,67 +116,74 @@ export function CallsTable({ data, total, page, limit }: CallsTableProps) {
     router.push(`/crm/calls?${params.toString()}`);
   };
 
+  const pageHref = (to: number) => {
+    const params = new URLSearchParams(urlParams?.toString() ?? "");
+    params.set("page", String(to));
+    return `/crm/calls?${params.toString()}`;
+  };
+
   return (
-    <div className="space-y-4">
-      {/* Filters */}
-      <div className="flex items-center gap-3">
+    // One list card: the two filters, then the rows, then the pages.
+    <ListCard>
+      <ListToolbar className="[&_[data-slot=select-trigger]]:h-10 [&_[data-slot=select-trigger]]:rounded-[10px] [&_[data-slot=select-trigger]]:text-[12.7px] [&_[data-slot=select-trigger]]:font-semibold md:[&_[data-slot=select-trigger]]:h-[38px]">
         <Select value={direction} onValueChange={(v) => handleFilterChange("direction", v)}>
-          <SelectTrigger className="w-[160px]">
+          <SelectTrigger className="w-[calc(50%-4px)] sm:w-[160px]" aria-label="Direction">
             <SelectValue placeholder="Direction" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Directions</SelectItem>
+            <SelectItem value="all">All directions</SelectItem>
             <SelectItem value="INBOUND">Inbound</SelectItem>
             <SelectItem value="OUTBOUND">Outbound</SelectItem>
           </SelectContent>
         </Select>
 
         <Select value={disposition} onValueChange={(v) => handleFilterChange("disposition", v)}>
-          <SelectTrigger className="w-[180px]">
+          <SelectTrigger className="w-[calc(50%-4px)] sm:w-[190px]" aria-label="Disposition">
             <SelectValue placeholder="Disposition" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Dispositions</SelectItem>
+            <SelectItem value="all">All dispositions</SelectItem>
             <SelectItem value="COMPLETED">Completed</SelectItem>
-            <SelectItem value="NO_ANSWER">No Answer</SelectItem>
+            <SelectItem value="NO_ANSWER">No answer</SelectItem>
             <SelectItem value="BUSY">Busy</SelectItem>
             <SelectItem value="VOICEMAIL">Voicemail</SelectItem>
-            <SelectItem value="WRONG_NUMBER">Wrong Number</SelectItem>
-            <SelectItem value="CALLBACK_REQUESTED">Callback Requested</SelectItem>
+            <SelectItem value="WRONG_NUMBER">Wrong number</SelectItem>
+            <SelectItem value="CALLBACK_REQUESTED">Callback requested</SelectItem>
           </SelectContent>
         </Select>
-      </div>
+      </ListToolbar>
 
-      {/* Table */}
-      <div className="rounded-lg border border-border/50 overflow-hidden">
+      <ListBody>
         <Table>
           <TableHeader>
-            <TableRow className="bg-muted/30">
-              <TableHead>Contact</TableHead>
+            <TableRow>
+              <TableHead className="md:pl-[19px]">Contact</TableHead>
               <TableHead className="w-[100px]">Direction</TableHead>
               <TableHead>Disposition</TableHead>
               <TableHead className="w-[100px]">Duration</TableHead>
               <TableHead>Recording</TableHead>
               <TableHead>Agent</TableHead>
-              <TableHead>AI Insights</TableHead>
+              <TableHead>AI insights</TableHead>
               <TableHead>Date</TableHead>
-              <TableHead className="w-[60px]"></TableHead>
+              <TableHead className="w-[60px]">
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {data.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={8}
+                  colSpan={9}
                   className="h-24 text-center text-muted-foreground"
                 >
-                  No call logs found. Log your first call!
+                  No call logs found. Log your first call.
                 </TableCell>
               </TableRow>
             ) : (
               data.map((log) => (
-                <TableRow key={log.id} className="hover:bg-muted/20">
-                  <TableCell>
+                <TableRow key={log.id}>
+                  <TableCell className="md:pl-[19px]">
                     <div>
                       <p className="font-medium">
                         {log.contact.firstName} {log.contact.lastName}
@@ -198,7 +201,7 @@ export function CallsTable({ data, total, page, limit }: CallsTableProps) {
                         <PhoneOutgoing className="h-4 w-4 text-blue-500" />
                       )}
                       <span className="text-xs">
-                        {log.communication.direction}
+                        {log.communication.direction === "INBOUND" ? "Inbound" : "Outbound"}
                       </span>
                     </div>
                   </TableCell>
@@ -247,14 +250,15 @@ export function CallsTable({ data, total, page, limit }: CallsTableProps) {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8"
+                          className="size-10 rounded-[10px] md:size-9"
+                          aria-label="Delete call log"
                         >
                           <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
                         </Button>
                       </AlertDialogTrigger>
                       <AlertDialogContent>
                         <AlertDialogHeader>
-                          <AlertDialogTitle>Delete Call Log</AlertDialogTitle>
+                          <AlertDialogTitle>Delete call log</AlertDialogTitle>
                           <AlertDialogDescription>
                             This will permanently delete this call log. This
                             action cannot be undone.
@@ -277,46 +281,16 @@ export function CallsTable({ data, total, page, limit }: CallsTableProps) {
             )}
           </TableBody>
         </Table>
-      </div>
+      </ListBody>
 
-      {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">
-            Showing {(page - 1) * limit + 1}&ndash;
-            {Math.min(page * limit, total)} of {total}
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => {
-                const params = new URLSearchParams(window.location.search);
-                params.set("page", String(page - 1));
-                router.push(`/crm/calls?${params.toString()}`);
-              }}
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <span className="text-sm">
-              Page {page} of {totalPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= totalPages}
-              onClick={() => {
-                const params = new URLSearchParams(window.location.search);
-                params.set("page", String(page + 1));
-                router.push(`/crm/calls?${params.toString()}`);
-              }}
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
+        <ListPager
+          summary={listRange(page, limit, total)}
+          page={page}
+          pageCount={totalPages}
+          onPage={(to) => router.push(pageHref(to))}
+        />
       )}
-    </div>
+    </ListCard>
   );
 }

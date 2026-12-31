@@ -203,7 +203,7 @@ export function MultiVenueSelector({
             <div className="flex items-center gap-3">
               <NetworkIcon className="size-5 text-muted-foreground" />
               <div>
-                <p className="text-sm font-medium">Multi-Venue Event</p>
+                <p className="text-sm font-medium">Multi-venue event</p>
                 <p className="text-xs text-muted-foreground">
                   Enable to book multiple venues for this event
                 </p>
@@ -223,7 +223,7 @@ export function MultiVenueSelector({
           <div className="flex items-center gap-2">
             <NetworkIcon className="size-5 text-indigo-600" />
             <div>
-              <CardTitle className="text-base">Multi-Venue Event</CardTitle>
+              <CardTitle className="text-base">Multi-venue event</CardTitle>
               <CardDescription>
                 Select venues and check coordinated availability
               </CardDescription>
@@ -282,7 +282,7 @@ export function MultiVenueSelector({
         {selectedVenueIds.length >= 2 && (
           <div className="space-y-3 border-t pt-4">
             <Label className="text-sm font-medium">
-              Check Coordinated Availability
+              Check coordinated availability
             </Label>
             <div className="flex items-center gap-3">
               <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
@@ -321,7 +321,7 @@ export function MultiVenueSelector({
                 {isCheckingAvailability ? (
                   <Loader2Icon className="mr-2 size-4 animate-spin" />
                 ) : null}
-                Check Availability
+                Check availability
               </Button>
             </div>
 
@@ -364,8 +364,8 @@ export function MultiVenueSelector({
 
                 {/* Per-venue breakdown */}
                 <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    Per-Venue Breakdown
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Per-venue breakdown
                   </p>
                   {schedule.map((venueSchedule) => (
                     <div

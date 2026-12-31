@@ -25,12 +25,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import {
   Select,
@@ -45,6 +40,7 @@ import {
 } from "@/lib/constants";
 import { formatINR, formatDate } from "@/lib/utils";
 import { releaseReservation } from "@/actions/inventory.actions";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 // ============================================================
 // Types
@@ -210,12 +206,10 @@ export function InventoryDetail({ item }: InventoryDetailProps) {
 
   return (
     <Tabs defaultValue="overview">
-      <TabsList>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="reservations">
-          Reservations ({item.reservations.length})
-        </TabsTrigger>
-      </TabsList>
+      <ListTabsList className="md:px-0">
+        <ListTabsTrigger value="overview">Overview</ListTabsTrigger>
+        <ListTabsTrigger value="reservations" count={item.reservations.length}>Reservations</ListTabsTrigger>
+      </ListTabsList>
 
       {/* Overview Tab */}
       <TabsContent value="overview" className="mt-6 space-y-6">
@@ -225,14 +219,14 @@ export function InventoryDetail({ item }: InventoryDetailProps) {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <PackageIcon className="size-4" />
-                Stock Level
+                Stock level
                 {isLowStock && (
                   <Badge
                     variant="outline"
                     className="border-amber-200 bg-amber-50 text-amber-700"
                   >
                     <AlertTriangleIcon className="mr-1 size-3" />
-                    Low Stock
+                    Low stock
                   </Badge>
                 )}
               </CardTitle>
@@ -289,7 +283,7 @@ export function InventoryDetail({ item }: InventoryDetailProps) {
                   <div className="rounded-md bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
                     <div className="flex items-center gap-2">
                       <AlertTriangleIcon className="size-4" />
-                      <span className="font-medium">Low Stock Warning</span>
+                      <span className="font-medium">Low stock warning</span>
                     </div>
                     <p className="mt-1 text-xs">
                       Available quantity ({item.availableQty}) is at or below
@@ -305,7 +299,7 @@ export function InventoryDetail({ item }: InventoryDetailProps) {
           {/* Item Info Card */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Item Information</CardTitle>
+              <CardTitle className="text-base">Item information</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center gap-3">
@@ -337,7 +331,7 @@ export function InventoryDetail({ item }: InventoryDetailProps) {
                 <div className="flex items-center gap-3">
                   <div className="size-4" />
                   <div>
-                    <p className="text-muted-foreground text-xs">Unit Cost</p>
+                    <p className="text-muted-foreground text-xs">Unit cost</p>
                     <p className="text-sm">{formatINR(item.unitCost)}</p>
                   </div>
                 </div>
@@ -357,7 +351,7 @@ export function InventoryDetail({ item }: InventoryDetailProps) {
               <div className="flex items-center gap-3">
                 <div className="size-4" />
                 <div>
-                  <p className="text-muted-foreground text-xs">Reorder Level</p>
+                  <p className="text-muted-foreground text-xs">Reorder level</p>
                   <p className="text-sm">{item.reorderLevel}</p>
                 </div>
               </div>

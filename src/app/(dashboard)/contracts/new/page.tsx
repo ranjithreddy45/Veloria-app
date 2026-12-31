@@ -9,6 +9,7 @@ import { venueInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { PageHeader } from "@/components/layout/page-header";
 import { ContractForm } from "../_components/contract-form";
 import type { ContractInput } from "@/schemas/contract.schema";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata = {
   title: "New Contract",
@@ -61,9 +62,9 @@ export default async function NewContractPage({
   }
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        title="New Contract"
+        title="New contract"
         description="Create a new contract from scratch or from a template."
       />
       <ContractForm

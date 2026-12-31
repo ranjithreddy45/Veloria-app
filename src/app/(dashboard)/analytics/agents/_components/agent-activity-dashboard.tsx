@@ -9,7 +9,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -88,7 +89,7 @@ export function AgentActivityDashboard({ initialData }: Props) {
       {/* Agent Ranking Table */}
       <Card>
         <CardHeader>
-          <CardTitle>Agent Rankings</CardTitle>
+          <CardTitle>Agent rankings</CardTitle>
           <p className="text-body text-muted-foreground">
             Calls, conversations and follow-through, ranked across the team.
           </p>
@@ -97,25 +98,25 @@ export function AgentActivityDashboard({ initialData }: Props) {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="h-9 text-meta font-medium uppercase tracking-wide text-muted-foreground w-[50px]">#</TableHead>
-                <TableHead className="h-9 text-meta font-medium uppercase tracking-wide text-muted-foreground">Agent</TableHead>
-                <TableHead className="h-9 text-meta font-medium uppercase tracking-wide text-muted-foreground text-right">
+                <TableHead className="h-9 text-[12px] font-semibold text-muted-foreground w-[50px]">#</TableHead>
+                <TableHead className="h-9 text-[12px] font-semibold text-muted-foreground">Agent</TableHead>
+                <TableHead className="h-9 text-[12px] font-semibold text-muted-foreground text-right">
                   <Phone className="mr-1 inline size-3.5" />
                   Calls
                 </TableHead>
-                <TableHead className="h-9 text-meta font-medium uppercase tracking-wide text-muted-foreground text-right">
+                <TableHead className="h-9 text-[12px] font-semibold text-muted-foreground text-right">
                   <MessageSquare className="mr-1 inline size-3.5" />
                   Comms
                 </TableHead>
-                <TableHead className="h-9 text-meta font-medium uppercase tracking-wide text-muted-foreground text-right">
+                <TableHead className="h-9 text-[12px] font-semibold text-muted-foreground text-right">
                   <Users className="mr-1 inline size-3.5" />
                   Leads
                 </TableHead>
-                <TableHead className="h-9 text-meta font-medium uppercase tracking-wide text-muted-foreground text-right">
+                <TableHead className="h-9 text-[12px] font-semibold text-muted-foreground text-right">
                   <CheckCircle className="mr-1 inline size-3.5" />
                   Tasks
                 </TableHead>
-                <TableHead className="h-9 text-meta font-medium uppercase tracking-wide text-muted-foreground text-right">Total Talk Time</TableHead>
+                <TableHead className="h-9 text-[12px] font-semibold text-muted-foreground text-right">Total talk time</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

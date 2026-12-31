@@ -3,7 +3,8 @@
 import * as React from "react";
 import { UsersIcon, BuildingIcon, TrophyIcon, UserIcon, ClipboardCheckIcon } from "lucide-react";
 
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import {
   type TeamMemberPerformance,
@@ -47,28 +48,28 @@ export function PerformanceDashboard({
       defaultValue="team"
       className="space-y-6"
     >
-      <TabsList>
-        <TabsTrigger value="team" className="gap-1.5">
+      <ListTabsList className="md:px-0">
+        <ListTabsTrigger value="team">
           <UsersIcon className="size-4" />
           Team
-        </TabsTrigger>
-        <TabsTrigger value="accountability" className="gap-1.5">
+        </ListTabsTrigger>
+        <ListTabsTrigger value="accountability">
           <ClipboardCheckIcon className="size-4" />
-          Daily Accountability
-        </TabsTrigger>
-        <TabsTrigger value="venues" className="gap-1.5">
+          Daily accountability
+        </ListTabsTrigger>
+        <ListTabsTrigger value="venues">
           <BuildingIcon className="size-4" />
           Venues
-        </TabsTrigger>
-        <TabsTrigger value="leaderboard" className="gap-1.5">
+        </ListTabsTrigger>
+        <ListTabsTrigger value="leaderboard">
           <TrophyIcon className="size-4" />
           Leaderboard
-        </TabsTrigger>
-        <TabsTrigger value="individual" className="gap-1.5">
+        </ListTabsTrigger>
+        <ListTabsTrigger value="individual">
           <UserIcon className="size-4" />
           Individual
-        </TabsTrigger>
-      </TabsList>
+        </ListTabsTrigger>
+      </ListTabsList>
 
       <TabsContent value="team">
         <TeamPerformanceTable data={initialTeamData} />

@@ -14,12 +14,8 @@ import { createTask, updateTask } from "@/actions/task.actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/list-card";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import {
   Form,
   FormControl,
@@ -88,8 +84,8 @@ export function TaskForm({ task, teamMembers, bookings }: TaskFormProps) {
 
   const isEditing = !!task;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const form = useForm<TaskInput>({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     resolver: zodResolver(taskSchema) as any,
     defaultValues: {
       title: task?.title ?? "",
@@ -130,11 +126,7 @@ export function TaskForm({ task, teamMembers, bookings }: TaskFormProps) {
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         {/* Task Details */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Task Details</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
+        <SectionCard title="Task details" bodyClassName="grid gap-4 sm:grid-cols-2">
             <FormField
               control={form.control}
               name="title"
@@ -156,7 +148,7 @@ export function TaskForm({ task, teamMembers, bookings }: TaskFormProps) {
                   <FormLabel>Description</FormLabel>
                   <FormControl>
                     <Textarea
-                      placeholder="Add a description..."
+                      placeholder="Add a description"
                       rows={4}
                       {...field}
                     />
@@ -175,7 +167,7 @@ export function TaskForm({ task, teamMembers, bookings }: TaskFormProps) {
                     <RadioGroup
                       onValueChange={field.onChange}
                       value={field.value}
-                      className="flex gap-4"
+                      className="flex flex-wrap gap-x-4 gap-y-1"
                     >
                       {(["LOW", "MEDIUM", "HIGH", "URGENT"] as const).map(
                         (priority) => (
@@ -199,28 +191,23 @@ export function TaskForm({ task, teamMembers, bookings }: TaskFormProps) {
                 </FormItem>
               )}
             />
-          </CardContent>
-        </Card>
+        </SectionCard>
 
-        {/* Assignment & Schedule */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Assignment & Schedule</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
+        {/* Assignment and schedule */}
+        <SectionCard title="Assignment and schedule" bodyClassName="grid gap-4 sm:grid-cols-2">
             <FormField
               control={form.control}
               name="dueDate"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Due Date</FormLabel>
+                  <FormLabel>Due date</FormLabel>
                   <Popover>
                     <PopoverTrigger asChild>
                       <FormControl>
                         <Button
                           variant="outline"
                           className={cn(
-                            "w-full justify-start text-left font-normal",
+                            "h-10 w-full justify-start text-left font-normal",
                             !field.value && "text-muted-foreground"
                           )}
                         >
@@ -275,7 +262,7 @@ export function TaskForm({ task, teamMembers, bookings }: TaskFormProps) {
               name="bookingId"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Linked Booking (optional)</FormLabel>
+                  <FormLabel>Linked booking (optional)</FormLabel>
                   <Select
                     onValueChange={field.onChange}
                     value={field.value || undefined}
@@ -297,22 +284,17 @@ export function TaskForm({ task, teamMembers, bookings }: TaskFormProps) {
                 </FormItem>
               )}
             />
-          </CardContent>
-        </Card>
+        </SectionCard>
 
         {/* Actions */}
-        <div className="flex items-center gap-3">
-          <Button type="submit" disabled={isPending}>
-            {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
-            {isEditing ? "Update Task" : "Create Task"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
-          >
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" disabled={isPending} className={`${LOOK_BUTTON_MAIN} max-sm:flex-1`}>
+            {isPending && <Loader2Icon className="size-4 animate-spin" aria-hidden />}
+            {isEditing ? "Update task" : "Create task"}
+          </button>
+          <button type="button" className={LOOK_BUTTON} onClick={() => router.back()}>
             Cancel
-          </Button>
+          </button>
         </div>
       </form>
     </Form>

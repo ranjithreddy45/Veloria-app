@@ -49,9 +49,9 @@ export function CallAnalyticsCharts({ analytics }: CallAnalyticsChartsProps) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       {/* Calls by Hour */}
-      <Card className="border-border/50">
+      <Card>
         <CardHeader>
-          <CardTitle className="text-sm font-medium">Calls by Hour</CardTitle>
+          <CardTitle>Calls by hour</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="h-[250px]">
@@ -76,11 +76,11 @@ export function CallAnalyticsCharts({ analytics }: CallAnalyticsChartsProps) {
         </CardContent>
       </Card>
 
-      {/* Calls by Disposition */}
-      <Card className="border-border/50">
+      {/* Calls by disposition */}
+      <Card>
         <CardHeader>
-          <CardTitle className="text-sm font-medium">
-            Calls by Disposition
+          <CardTitle>
+            Calls by disposition
           </CardTitle>
         </CardHeader>
         <CardContent>

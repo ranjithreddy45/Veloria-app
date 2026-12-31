@@ -298,7 +298,7 @@ export function OtaConfig({ baseUrl, channels, venues, canManage }: Props) {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Channel Type</Label>
+                <Label>Channel type</Label>
                 <Select
                   value={editing.channelType}
                   onValueChange={(v) => setEditing({ ...editing, channelType: v })}
@@ -316,7 +316,7 @@ export function OtaConfig({ baseUrl, channels, venues, canManage }: Props) {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>Outbound Feed Venue</Label>
+                <Label>Outbound feed venue</Label>
                 <Select
                   value={editing.venueId || "none"}
                   onValueChange={(v) => setEditing({ ...editing, venueId: v === "none" ? "" : v })}
@@ -335,7 +335,7 @@ export function OtaConfig({ baseUrl, channels, venues, canManage }: Props) {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>Feed Format</Label>
+                <Label>Feed format</Label>
                 <Select
                   value={editing.feedFormat}
                   onValueChange={(v) => setEditing({ ...editing, feedFormat: v })}
@@ -353,7 +353,7 @@ export function OtaConfig({ baseUrl, channels, venues, canManage }: Props) {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>Inbound Lead Source</Label>
+                <Label>Inbound lead source</Label>
                 <Select
                   value={editing.defaultSource}
                   onValueChange={(v) => setEditing({ ...editing, defaultSource: v })}
@@ -371,7 +371,7 @@ export function OtaConfig({ baseUrl, channels, venues, canManage }: Props) {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>Inbound Shared Secret (optional)</Label>
+                <Label>Inbound shared secret (optional)</Label>
                 <Input
                   value={editing.inboundSecret}
                   onChange={(e) => setEditing({ ...editing, inboundSecret: e.target.value })}
@@ -390,7 +390,7 @@ export function OtaConfig({ baseUrl, channels, venues, canManage }: Props) {
 
             {/* Field mapping editor */}
             <div className="space-y-2">
-              <Label>Inbound Field Mapping</Label>
+              <Label>Inbound field mapping</Label>
               <p className="text-xs text-muted-foreground">
                 Map each lead field to a dot-path in the aggregator&apos;s payload, e.g.{" "}
                 <code className="font-mono">customer.full_name</code>. <code className="font-mono">name</code> or{" "}
@@ -491,7 +491,7 @@ export function OtaConfig({ baseUrl, channels, venues, canManage }: Props) {
         const feedUrl = c.feedToken ? `${baseUrl}/api/ota/feed/${c.feedToken}` : null;
         const inboundUrl = c.inboundToken ? `${baseUrl}/api/ota/inbound/${c.inboundToken}` : null;
         return (
-          <section key={c.id} className="overflow-clip surface-glass rounded-[22px]">
+          <section key={c.id} className="overflow-clip rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
             <div className="border-b px-5 py-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -526,7 +526,7 @@ export function OtaConfig({ baseUrl, channels, venues, canManage }: Props) {
             <div className="space-y-4 px-5 py-5">
               {/* Outbound feed URL */}
               <div className="space-y-1.5">
-                <Label className="text-xs">Public Feed URL {c.venueId ? "" : "(set a venue to enable)"}</Label>
+                <Label className="text-xs">Public feed URL {c.venueId ? "" : "(set a venue to enable)"}</Label>
                 <div className="flex items-center gap-2">
                   <Input
                     readOnly
@@ -548,7 +548,7 @@ export function OtaConfig({ baseUrl, channels, venues, canManage }: Props) {
 
               {/* Inbound URL */}
               <div className="space-y-1.5">
-                <Label className="text-xs">Public Inbound URL (POST)</Label>
+                <Label className="text-xs">Public inbound URL (POST)</Label>
                 <div className="flex items-center gap-2">
                   <Input
                     readOnly
@@ -599,12 +599,12 @@ export function OtaConfig({ baseUrl, channels, venues, canManage }: Props) {
                       <Table>
                         <TableHeader>
                           <TableRow className="hover:bg-transparent">
-                            <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">When</TableHead>
-                            <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">Direction</TableHead>
-                            <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">Status</TableHead>
-                            <TableHead className="text-right text-meta uppercase tracking-wide text-muted-foreground">Records</TableHead>
-                            <TableHead className="text-right text-meta uppercase tracking-wide text-muted-foreground">Errors</TableHead>
-                            <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">Message</TableHead>
+                            <TableHead className="text-[12px] font-semibold text-muted-foreground">When</TableHead>
+                            <TableHead className="text-[12px] font-semibold text-muted-foreground">Direction</TableHead>
+                            <TableHead className="text-[12px] font-semibold text-muted-foreground">Status</TableHead>
+                            <TableHead className="text-right text-[12px] font-semibold text-muted-foreground">Records</TableHead>
+                            <TableHead className="text-right text-[12px] font-semibold text-muted-foreground">Errors</TableHead>
+                            <TableHead className="text-[12px] font-semibold text-muted-foreground">Message</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>

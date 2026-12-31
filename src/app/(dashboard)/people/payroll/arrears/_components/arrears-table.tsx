@@ -25,6 +25,8 @@ import {
   type ArrearListRow, type ArrearEmployeeOption,
 } from "@/actions/hr-arrear.actions";
 import { ArrearFormFields, type ArrearFormState } from "./arrear-form";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { listToolClass } from "@/components/ui/list-card";
 
 const MONTH_LABEL = [
   "", "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -154,17 +156,17 @@ export function ArrearsTable({
   }
 
   return (
-    <div className="overflow-clip surface-glass rounded-[22px]">
+    <div className={`${LOOK_CARD} overflow-clip`}>
       <div className="flex items-center justify-between border-b px-5 py-3.5">
         <div>
-          <h3 className="text-copy font-semibold">Arrears</h3>
+          <h3 className={LOOK_CARD_TITLE}>Arrears</h3>
           <p className="text-detail text-muted-foreground">
             Pending arrears are paid by the payroll run for their pay month. Paid arrears are locked.
           </p>
         </div>
-        <Button variant="outline" size="sm" className="gap-1.5" onClick={exportCsv} disabled={rows.length === 0}>
-          <Download className="size-4" /> Export CSV
-        </Button>
+        <button type="button" className={listToolClass()} onClick={exportCsv} disabled={rows.length === 0}>
+          <Download className="size-4 text-emerald-600" aria-hidden /> Export CSV
+        </button>
       </div>
 
       {rows.length === 0 ? (

@@ -1,5 +1,4 @@
 import {
-  Users,
   Filter,
   Handshake,
   Trophy,
@@ -17,7 +16,8 @@ import {
 } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { StatTile } from "@/components/ui/stat-tile";
 import { getBdExecutives, getBdAnalytics } from "@/actions/acq-analytics.actions";
 import {
@@ -240,14 +240,12 @@ export default async function BdReportsPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        aura
-        eyebrow="Business Development · Acquisition"
-        title="BD Reports"
+        title="BD reports"
         description="Funnel, pipeline, revenue, follow-ups, losses, and team performance for the selected period."
       />
 
       {/* Filter bar */}
-      <div className="sticky top-2 z-20 -mx-1 surface-glass rounded-2xl px-3 py-2.5">
+      <div className="sticky top-2 z-20 -mx-1 rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] px-3 py-2.5">
         <div className="flex items-center gap-2">
           <Filter className="h-4 w-4 shrink-0 text-muted-foreground" />
           <BdFilterBar employees={execs} />
@@ -256,7 +254,7 @@ export default async function BdReportsPage({
 
       {/* 1. Lead Funnel Overview */}
       <ReportSection
-        title="Lead Funnel Overview"
+        title="Lead funnel overview"
         description={`Stage-to-stage progression for ${a.range.label}.`}
       >
         {a.funnel.length === 0 ? (
@@ -318,7 +316,7 @@ export default async function BdReportsPage({
 
           {/* Lead sources */}
           <div className="lg:col-span-2">
-            <h3 className="mb-2 text-detail font-semibold uppercase tracking-[0.04em] text-muted-foreground">
+            <h3 className="mb-2 text-detail font-semibold text-muted-foreground">
               Lead sources
             </h3>
             {a.leadSources.length === 0 ? (
@@ -348,7 +346,7 @@ export default async function BdReportsPage({
       </ReportSection>
 
       {/* 2. Active Pipeline (Deal Tracker) */}
-      <ReportSection title="Active Pipeline · Deal Tracker" description="Open deals weighted by close probability.">
+      <ReportSection title="Active pipeline · Deal tracker" description="Open deals weighted by close probability.">
         {/* Single column on a phone. StatTile renders its value at 28px inside
           * an overflow-hidden card; a half-width tile at 375px is ~125px of
           * usable space, which silently CLIPS a figure like ₹1,25,00,000.
@@ -422,7 +420,7 @@ export default async function BdReportsPage({
       </ReportSection>
 
       {/* 3. Bookings & Revenue */}
-      <ReportSection title="Bookings & Revenue" description={`Closed-won performance for ${a.range.label}.`}>
+      <ReportSection title="Bookings & revenue" description={`Closed-won performance for ${a.range.label}.`}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <StatTile
             label="Deals won"
@@ -449,7 +447,7 @@ export default async function BdReportsPage({
       </ReportSection>
 
       {/* 4. Follow-up & Activity Tracker */}
-      <ReportSection title="Follow-up & Activity Tracker" description="Where follow-ups stand right now, plus activity this period.">
+      <ReportSection title="Follow-up & activity tracker" description="Where follow-ups stand right now, plus activity this period.">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           <StatTile
             label="Overdue"
@@ -511,7 +509,7 @@ export default async function BdReportsPage({
       </ReportSection>
 
       {/* 5. Lost Deal Analysis */}
-      <ReportSection title="Lost Deal Analysis" description={`Losses and win-rate trend for ${lost.range.label || a.range.label}.`}>
+      <ReportSection title="Lost deal analysis" description={`Losses and win-rate trend for ${lost.range.label || a.range.label}.`}>
         {/* Stacks on a phone — "Lost value" is a rupee figure that a half-width
           * StatTile clips (see Active Pipeline above). */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -534,7 +532,7 @@ export default async function BdReportsPage({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Loss reasons */}
           <div>
-            <h3 className="mb-2 text-detail font-semibold uppercase tracking-[0.04em] text-muted-foreground">
+            <h3 className="mb-2 text-detail font-semibold text-muted-foreground">
               Reasons
             </h3>
             {lost.reasons.length === 0 ? (
@@ -565,7 +563,7 @@ export default async function BdReportsPage({
 
           {/* Win-rate trend */}
           <div>
-            <h3 className="mb-2 text-detail font-semibold uppercase tracking-[0.04em] text-muted-foreground">
+            <h3 className="mb-2 text-detail font-semibold text-muted-foreground">
               Win-rate trend (6 months)
             </h3>
             {lost.trend.length === 0 ? (
@@ -601,7 +599,7 @@ export default async function BdReportsPage({
 
         {/* Lost rows */}
         <div>
-          <h3 className="mb-2 text-detail font-semibold uppercase tracking-[0.04em] text-muted-foreground">
+          <h3 className="mb-2 text-detail font-semibold text-muted-foreground">
             Lost deals
           </h3>
           {lost.rows.length === 0 ? (
@@ -638,7 +636,7 @@ export default async function BdReportsPage({
       </ReportSection>
 
       {/* 6. Team Performance */}
-      <ReportSection title="Team Performance" description={`Per-executive activity and outcomes for ${a.range.label}.`}>
+      <ReportSection title="Team performance" description={`Per-executive activity and outcomes for ${a.range.label}.`}>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           {/* Employee table */}
           <div className="lg:col-span-2">
@@ -695,7 +693,7 @@ export default async function BdReportsPage({
 
           {/* Leaderboard */}
           <div>
-            <h3 className="mb-2 text-detail font-semibold uppercase tracking-[0.04em] text-muted-foreground">
+            <h3 className="mb-2 text-detail font-semibold text-muted-foreground">
               Leaderboard · Task score
             </h3>
             {a.leaderboard.length === 0 ? (
@@ -754,7 +752,7 @@ function FollowupList({
   return (
     <Card className="gap-0 py-0">
       <CardContent className="space-y-3 px-4 py-4">
-        <div className={`flex items-center justify-between text-detail font-semibold uppercase tracking-[0.04em] ${headTone}`}>
+        <div className={`flex items-center justify-between text-detail font-semibold ${headTone}`}>
           <span>{title}</span>
           <span className="tabular-nums">{items.length}</span>
         </div>

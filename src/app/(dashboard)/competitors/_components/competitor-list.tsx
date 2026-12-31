@@ -20,12 +20,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Table,
   TableBody,
@@ -52,7 +48,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { COMPETITOR_RATING_COLORS } from "@/lib/constants";
 import { deleteCompetitor } from "@/actions/competitor.actions";
@@ -164,7 +161,7 @@ function ActionsCell({
 
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Competitor</AlertDialogTitle>
+          <AlertDialogTitle>Delete competitor</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete{" "}
             <span className="font-medium">{competitor.name}</span>? This action
@@ -346,24 +343,24 @@ export function CompetitorList({ data }: CompetitorListProps) {
             value={view}
             onValueChange={(v) => setView(v as "cards" | "table" | "comparison")}
           >
-            <TabsList>
-              <TabsTrigger value="cards" className="gap-1.5">
+            <ListTabsList className="md:px-0">
+              <ListTabsTrigger value="cards" className="gap-1.5">
                 <LayoutGridIcon className="size-4" />
                 <span className="hidden sm:inline">Cards</span>
-              </TabsTrigger>
-              <TabsTrigger value="table" className="gap-1.5">
+              </ListTabsTrigger>
+              <ListTabsTrigger value="table" className="gap-1.5">
                 <TableIcon className="size-4" />
                 <span className="hidden sm:inline">Table</span>
-              </TabsTrigger>
-              <TabsTrigger value="comparison" className="gap-1.5">
+              </ListTabsTrigger>
+              <ListTabsTrigger value="comparison" className="gap-1.5">
                 <BarChart3Icon className="size-4" />
                 <span className="hidden sm:inline">Compare</span>
-              </TabsTrigger>
-            </TabsList>
+              </ListTabsTrigger>
+            </ListTabsList>
           </Tabs>
           <Button onClick={handleAdd} size="sm">
             <PlusIcon className="mr-1.5 size-4" />
-            Add Competitor
+            Add competitor
           </Button>
         </div>
       </div>
@@ -373,7 +370,7 @@ export function CompetitorList({ data }: CompetitorListProps) {
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12">
             <BarChart3Icon className="size-12 text-muted-foreground/40 mb-4" />
-            <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">
+            <h3 className="text-lg font-semibold text-foreground">
               No competitors found
             </h3>
             <p className="text-sm text-muted-foreground mt-1">
@@ -384,7 +381,7 @@ export function CompetitorList({ data }: CompetitorListProps) {
             {!search && (
               <Button onClick={handleAdd} size="sm" className="mt-4">
                 <PlusIcon className="mr-1.5 size-4" />
-                Add Competitor
+                Add competitor
               </Button>
             )}
           </CardContent>
@@ -413,8 +410,8 @@ export function CompetitorList({ data }: CompetitorListProps) {
                 <TableHead>Name</TableHead>
                 <TableHead>Location</TableHead>
                 <TableHead>Rating</TableHead>
-                <TableHead>Price Range</TableHead>
-                <TableHead>Venue Types</TableHead>
+                <TableHead>Price range</TableHead>
+                <TableHead>Venue types</TableHead>
                 <TableHead className="w-[50px]" />
               </TableRow>
             </TableHeader>

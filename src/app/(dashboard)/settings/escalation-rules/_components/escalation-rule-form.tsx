@@ -23,12 +23,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Form,
   FormControl,
@@ -144,7 +140,7 @@ export function EscalationRuleForm({ initialData }: EscalationRuleFormProps) {
         {/* Basic Information */}
         <Card>
           <CardHeader>
-            <CardTitle>Rule Details</CardTitle>
+            <CardTitle>Rule details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -152,7 +148,7 @@ export function EscalationRuleForm({ initialData }: EscalationRuleFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Rule Name *</FormLabel>
+                  <FormLabel>Rule name *</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="e.g., Catering Delay - High Priority"
@@ -169,7 +165,7 @@ export function EscalationRuleForm({ initialData }: EscalationRuleFormProps) {
               name="category"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Task Category *</FormLabel>
+                  <FormLabel>Task category *</FormLabel>
                   <Select
                     onValueChange={field.onChange}
                     value={field.value}
@@ -225,7 +221,7 @@ export function EscalationRuleForm({ initialData }: EscalationRuleFormProps) {
               name="delayThresholdMinutes"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Delay Threshold (minutes) *</FormLabel>
+                  <FormLabel>Delay threshold (minutes) *</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -251,7 +247,7 @@ export function EscalationRuleForm({ initialData }: EscalationRuleFormProps) {
               name="level"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Escalation Level *</FormLabel>
+                  <FormLabel>Escalation level *</FormLabel>
                   <Select
                     onValueChange={field.onChange}
                     value={field.value}
@@ -279,7 +275,7 @@ export function EscalationRuleForm({ initialData }: EscalationRuleFormProps) {
         {/* Notification Settings */}
         <Card>
           <CardHeader>
-            <CardTitle>Notification Settings</CardTitle>
+            <CardTitle>Notification settings</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -287,7 +283,7 @@ export function EscalationRuleForm({ initialData }: EscalationRuleFormProps) {
               name="notifyUserIds"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Notify User IDs</FormLabel>
+                  <FormLabel>Notify user IDs</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="Comma-separated user IDs (e.g., user1, user2)"
@@ -316,7 +312,7 @@ export function EscalationRuleForm({ initialData }: EscalationRuleFormProps) {
               name="notifyRoles"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Notify Roles</FormLabel>
+                  <FormLabel>Notify roles</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="Comma-separated roles (e.g., MANAGER, ADMIN)"

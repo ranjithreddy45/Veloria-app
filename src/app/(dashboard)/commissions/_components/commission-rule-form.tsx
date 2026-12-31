@@ -249,7 +249,7 @@ export function CommissionRuleForm({ initialRules }: CommissionRuleFormProps) {
   return (
     <div className="space-y-4">
       {/* Rule List */}
-      <div className="surface-glass rounded-[22px]">
+      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
         {rules.map((rule, index) => (
           <div
             key={rule.id}
@@ -374,14 +374,14 @@ export function CommissionRuleForm({ initialRules }: CommissionRuleFormProps) {
         className="gap-2"
       >
         <Plus className="size-4" />
-        Add Rule
+        Add rule
       </Button>
 
       {/* Add Rule Dialog */}
       <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Add Commission Rule</DialogTitle>
+            <DialogTitle>Add commission rule</DialogTitle>
             <DialogDescription>
               Create a new commission calculation rule.
             </DialogDescription>
@@ -491,7 +491,7 @@ export function CommissionRuleForm({ initialRules }: CommissionRuleFormProps) {
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Edit Commission Rule</DialogTitle>
+            <DialogTitle>Edit commission rule</DialogTitle>
             <DialogDescription>
               Update the commission rule settings.
             </DialogDescription>

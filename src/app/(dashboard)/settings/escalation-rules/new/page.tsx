@@ -14,7 +14,7 @@ export default function NewEscalationRulePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Escalation Rule"
+        title="New escalation rule"
         description="Define when and how overdue tasks should be escalated."
       />
       <div className="mx-auto max-w-3xl">

@@ -57,7 +57,7 @@ export function OwnerDashboardView({
 
   return (
     <div className="space-y-8">
-      <PageHeader
+      <PageHeader classic
         eyebrow={scope.preview ? "Owner preview" : "Venue owner"}
         title={title}
         description="How many enquiries name your venue, how many became bookings, and what is coming up."

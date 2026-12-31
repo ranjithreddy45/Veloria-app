@@ -17,9 +17,9 @@ import { updateTaskStatus } from "@/actions/task.actions";
 // ============================================================
 
 const STATUS_OPTIONS = [
-  { value: "TODO", label: "To Do" },
-  { value: "IN_PROGRESS", label: "In Progress" },
-  { value: "IN_REVIEW", label: "In Review" },
+  { value: "TODO", label: "To do" },
+  { value: "IN_PROGRESS", label: "In progress" },
+  { value: "IN_REVIEW", label: "In review" },
   { value: "DONE", label: "Done" },
 ];
 
@@ -71,7 +71,7 @@ export function TaskStatusSelect({
 
   return (
     <Select value={status} onValueChange={handleStatusChange}>
-      <SelectTrigger className="w-[160px] h-8 text-sm">
+      <SelectTrigger aria-label="Task status" className="h-10 w-[160px] rounded-[10px] text-[13px] font-semibold shadow-[0_1px_2px_rgba(52,32,40,0.04)]">
         <div className="flex items-center gap-2">
           <div
             className={`size-2 rounded-full ${STATUS_DOT_COLORS[status] ?? "bg-zinc-400"}`}

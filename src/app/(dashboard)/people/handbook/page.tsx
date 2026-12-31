@@ -5,9 +5,9 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { getHandbookMeta } from "@/actions/handbook.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { HandbookAdmin } from "./_components/handbook-admin";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Employee Handbook" };
 
@@ -32,8 +32,7 @@ export default async function EmployeeHandbookPage() {
       <PageHeader
         icon={BookOpenIcon}
         accent="brand"
-        eyebrow="People · Policies"
-        title="Employee Handbook"
+        title="Employee handbook"
         description={
           doc
             ? `${doc.name} — issued by Human Resources. Updated ${new Date(doc.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.`
@@ -41,12 +40,10 @@ export default async function EmployeeHandbookPage() {
         }
       >
         {doc && (
-          <Button asChild>
-            <a href={HANDBOOK_URL} download={doc.fileName}>
-              <DownloadIcon className="size-3.5" />
-              Download PDF
-            </a>
-          </Button>
+          <a href={HANDBOOK_URL} download={doc.fileName} className={LOOK_BUTTON_MAIN}>
+            <DownloadIcon className="size-4" aria-hidden />
+            Download PDF
+          </a>
         )}
         {canManage && <HandbookAdmin hasHandbook={!!doc} />}
       </PageHeader>
@@ -63,7 +60,7 @@ export default async function EmployeeHandbookPage() {
           {/* Inline viewer — object with open-in-new-tab fallback; the download
               button above always works even where inline rendering isn't
               available (iOS). */}
-          <div className="overflow-hidden surface-glass rounded-[22px]">
+          <div className={`${LOOK_CARD} overflow-hidden`}>
             <object
               data={HANDBOOK_URL}
               type="application/pdf"
@@ -74,16 +71,15 @@ export default async function EmployeeHandbookPage() {
                 <p className="text-body text-muted-foreground">
                   Your browser can&rsquo;t display the PDF inline.
                 </p>
-                <Button asChild variant="outline">
-                  <a href={HANDBOOK_URL} target="_blank" rel="noopener noreferrer">
-                    Open the handbook in a new tab
-                  </a>
-                </Button>
+                <a href={HANDBOOK_URL} target="_blank" rel="noopener noreferrer" className={LOOK_BUTTON}>
+                  Open the handbook in a new tab
+                </a>
               </div>
             </object>
           </div>
         </>
       ) : (
+        <div className={LOOK_CARD}>
         <EmptyState
           icon={<BookOpenIcon className="size-5" />}
           title="No handbook is published"
@@ -93,6 +89,7 @@ export default async function EmployeeHandbookPage() {
               : "Human Resources has not published a handbook yet. Check back soon, or ask HR."
           }
         />
+        </div>
       )}
     </div>
   );

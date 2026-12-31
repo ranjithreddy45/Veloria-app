@@ -16,12 +16,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Form,
   FormControl,
@@ -106,7 +102,7 @@ export function ReferralForm({ contacts }: ReferralFormProps) {
         {/* Referrer Contact */}
         <Card>
           <CardHeader>
-            <CardTitle>Referrer Contact</CardTitle>
+            <CardTitle>Referrer contact</CardTitle>
           </CardHeader>
           <CardContent>
             <FormField
@@ -114,7 +110,7 @@ export function ReferralForm({ contacts }: ReferralFormProps) {
               name="referrerContactId"
               render={({ field }) => (
                 <FormItem className="flex flex-col">
-                  <FormLabel>Referring Contact *</FormLabel>
+                  <FormLabel>Referring contact *</FormLabel>
                   <Popover
                     open={contactOpen}
                     onOpenChange={setContactOpen}
@@ -193,7 +189,7 @@ export function ReferralForm({ contacts }: ReferralFormProps) {
         {/* Referred Person Details */}
         <Card>
           <CardHeader>
-            <CardTitle>Referred Person Details</CardTitle>
+            <CardTitle>Referred person details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -201,7 +197,7 @@ export function ReferralForm({ contacts }: ReferralFormProps) {
               name="referredName"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Full Name *</FormLabel>
+                  <FormLabel>Full name *</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="Enter the referred person's name"
@@ -252,7 +248,7 @@ export function ReferralForm({ contacts }: ReferralFormProps) {
         {/* Notes */}
         <Card>
           <CardHeader>
-            <CardTitle>Additional Notes</CardTitle>
+            <CardTitle>Additional notes</CardTitle>
           </CardHeader>
           <CardContent>
             <FormField

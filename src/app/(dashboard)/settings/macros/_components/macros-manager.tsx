@@ -38,11 +38,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import {
   AlertDialog,
@@ -155,7 +152,7 @@ export function MacrosManager() {
 
   if (loading) {
     return (
-      <div className="surface-glass rounded-[22px] p-4">
+      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-4">
         <div className="space-y-3">
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-20 w-full rounded-xl" />
@@ -185,7 +182,7 @@ export function MacrosManager() {
         </p>
         <Button onClick={() => setDialogOpen(true)}>
           <PlusIcon className="mr-2 size-4" />
-          Add Macro
+          Add macro
         </Button>
       </div>
 
@@ -205,13 +202,13 @@ export function MacrosManager() {
         </div>
       ) : (
         <RememberedTabs name="macros-manager:entity" defaultValue="LEAD" values={entityTypes}>
-          <TabsList>
+          <ListTabsList className="md:px-0">
             {entityTypes.map((et) => (
-              <TabsTrigger key={et} value={et}>
+              <ListTabsTrigger key={et} value={et}>
                 {ENTITY_TYPE_LABELS[et]} ({macrosByEntity[et].length})
-              </TabsTrigger>
+              </ListTabsTrigger>
             ))}
-          </TabsList>
+          </ListTabsList>
           {entityTypes.map((et) => (
             <TabsContent key={et} value={et} className="mt-4">
               {macrosByEntity[et].length === 0 ? (
@@ -229,7 +226,7 @@ export function MacrosManager() {
                     return (
                       <div
                         key={macro.id}
-                        className="surface-glass rounded-[22px] transition-shadow hover:shadow-card-hover"
+                        className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] transition-shadow hover:shadow-card-hover"
                       >
                         <div className="p-4 sm:p-5">
                           <div className="flex items-start justify-between gap-4">
@@ -279,7 +276,7 @@ export function MacrosManager() {
                                 ))}
                               </div>
 
-                              <p className="mt-2.5 text-meta uppercase tracking-wide text-muted-foreground">
+                              <p className="mt-2.5 text-[12px] font-semibold text-muted-foreground">
                                 <span className="numeric font-medium text-foreground">
                                   {actions.length}
                                 </span>{" "}
@@ -294,7 +291,7 @@ export function MacrosManager() {
                               </AlertDialogTrigger>
                               <AlertDialogContent>
                                 <AlertDialogHeader>
-                                  <AlertDialogTitle>Delete Macro</AlertDialogTitle>
+                                  <AlertDialogTitle>Delete macro</AlertDialogTitle>
                                   <AlertDialogDescription>
                                     Delete &quot;{macro.name}&quot;? This cannot be undone.
                                   </AlertDialogDescription>
@@ -326,7 +323,7 @@ export function MacrosManager() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Create Macro</DialogTitle>
+            <DialogTitle>Create macro</DialogTitle>
             <DialogDescription>
               Define a one-click action that runs multiple steps.
             </DialogDescription>
@@ -350,7 +347,7 @@ export function MacrosManager() {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Entity Type</Label>
+                <Label>Entity type</Label>
                 <Select value={formEntityType} onValueChange={(v) => setFormEntityType(v as "LEAD" | "CONTACT" | "DEAL" | "BOOKING")}>
                   <SelectTrigger>
                     <SelectValue />
@@ -364,7 +361,7 @@ export function MacrosManager() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Action Type</Label>
+                <Label>Action type</Label>
                 <Select value={formActionType} onValueChange={setFormActionType}>
                   <SelectTrigger>
                     <SelectValue />
@@ -382,7 +379,7 @@ export function MacrosManager() {
             {/* Dynamic config based on action type */}
             {formActionType === "UPDATE_STATUS" && (
               <div className="space-y-2">
-                <Label>New Status</Label>
+                <Label>New status</Label>
                 <Input
                   value={formActionConfig.status || ""}
                   onChange={(e) => setFormActionConfig({ ...formActionConfig, status: e.target.value })}
@@ -392,7 +389,7 @@ export function MacrosManager() {
             )}
             {formActionType === "CREATE_TASK" && (
               <div className="space-y-2">
-                <Label>Task Title</Label>
+                <Label>Task title</Label>
                 <Input
                   value={formActionConfig.title || ""}
                   onChange={(e) => setFormActionConfig({ ...formActionConfig, title: e.target.value })}
@@ -402,7 +399,7 @@ export function MacrosManager() {
             )}
             {formActionType === "LOG_COMMUNICATION" && (
               <div className="space-y-2">
-                <Label>Note Content</Label>
+                <Label>Note content</Label>
                 <Input
                   value={formActionConfig.content || ""}
                   onChange={(e) => setFormActionConfig({ ...formActionConfig, content: e.target.value })}

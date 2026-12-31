@@ -2,8 +2,18 @@
 
 import React, { useState, useMemo } from "react";
 import {
-  Users, CheckCircle2, Handshake, Trophy, XCircle, Phone,
-  StickyNote, MapPin, Sparkles, TrendingUp, Info, ArrowUpRight, ExternalLink, RotateCcw,
+  Users,
+  CheckCircle2,
+  Handshake,
+  Trophy,
+  XCircle,
+  Phone,
+  StickyNote,
+  MapPin,
+  Sparkles,
+  TrendingUp,
+  Info,
+  ArrowUpRight,
 } from "lucide-react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -123,7 +133,7 @@ interface KpiCardProps {
 
 function KpiCard({ label, value, sub1, sub2, icon: Icon, iconBg, iconColor, sparkColor, sparkData, trend, trendColor }: KpiCardProps) {
   return (
-    <div className="relative flex justify-between rounded-2xl border border-border bg-card p-4 overflow-hidden min-w-0">
+    <div className="relative flex justify-between rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-4 overflow-hidden min-w-0">
       
       {/* Sparkline — middle right */}
       <div className="absolute right-4 top-1/2 -translate-y-1/2 opacity-90 pointer-events-none">
@@ -242,12 +252,12 @@ function EmployeePerformance({ employees }: { employees: EmployeeRow[] }) {
           <button
             key={m.key}
             onClick={() => setActiveKey(m.key)}
-            className="rounded-full px-3 py-0.5 text-[11px] font-semibold border transition-all whitespace-nowrap"
-            style={
-              activeKey === m.key
-                ? { backgroundColor: m.color, borderColor: m.color, color: "#fff" }
-                : { borderColor: "rgba(255,255,255,0.1)", color: "#94a3b8", background: "transparent" }
-            }
+            type="button"
+            aria-pressed={activeKey === m.key}
+            className={`whitespace-nowrap rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors ${
+              activeKey === m.key ? "text-white" : "border-border text-muted-foreground hover:text-foreground"
+            }`}
+            style={activeKey === m.key ? { backgroundColor: m.color, borderColor: m.color } : undefined}
           >
             {m.label}
           </button>
@@ -330,7 +340,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
   }, [trend]);
 
   return (
-    <div className="flex flex-col gap-4 p-5">
+    <div className="flex flex-col gap-4">
 
       {/* ══════════════════════════════════════════════════════════════ */}
       {/* ROW 1 — 5 KPI cards: Leads, Deals Created, Qualified, Won, Lost */}
@@ -345,7 +355,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
           trend="up" trendColor="text-emerald-400"
         />
         <KpiCard
-          label="Deals Created" value={t.dealsCreated}
+          label="Deals created" value={t.dealsCreated}
           sub1="Deals created"
           sub2={a.range.label}
           icon={Handshake} iconBg="bg-amber-500/20" iconColor="text-amber-400"
@@ -383,7 +393,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
       {/* ══════════════════════════════════════════════════════════════ */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <KpiCard
-          label="Calls Made" value={t.callsMade}
+          label="Calls made" value={t.callsMade}
           sub1="— vs last month"
           sub2={a.range.label}
           icon={Phone} iconBg="bg-amber-500/20" iconColor="text-amber-400"
@@ -391,7 +401,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
           trend="none" trendColor="text-muted-foreground"
         />
         <KpiCard
-          label="Notes / Follow-ups" value={t.notesFollowups}
+          label="Notes / follow-ups" value={t.notesFollowups}
           sub1={t.notesFollowups > 0 ? `+${t.notesFollowups} this month` : "— vs last month"}
           sub2={a.range.label}
           icon={StickyNote} iconBg="bg-teal-500/20" iconColor="text-teal-400"
@@ -399,7 +409,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
           trend={t.notesFollowups > 0 ? "up" : "none"} trendColor={t.notesFollowups > 0 ? "text-emerald-400" : "text-muted-foreground"}
         />
         <KpiCard
-          label="Site Visits" value={t.siteVisitsDone}
+          label="Site visits" value={t.siteVisitsDone}
           sub1="— vs last month"
           sub2={a.range.label}
           icon={MapPin} iconBg="bg-pink-500/20" iconColor="text-pink-400"
@@ -407,7 +417,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
           trend="none" trendColor="text-muted-foreground"
         />
         <KpiCard
-          label="Task Score" value={t.taskScore}
+          label="Task score" value={t.taskScore}
           sub1={`Total points · ${a.range.label}`}
           icon={Sparkles} iconBg="bg-violet-500/20" iconColor="text-violet-400"
           sparkColor="#a855f7" sparkData={trend.map(() => 0)}
@@ -421,10 +431,10 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
 
         {/* Acquisition Funnel */}
-        <div className="rounded-2xl border border-border bg-card p-5 flex flex-col">
+        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5 flex flex-col">
           <div className="flex items-start justify-between gap-2 mb-4">
             <h2 className="flex items-center gap-1.5 text-sm font-bold text-foreground">
-              Acquisition Funnel
+              Acquisition funnel
               <Info className="size-3.5 text-muted-foreground" />
             </h2>
             <div className="text-[11px] text-muted-foreground text-right leading-relaxed">
@@ -453,7 +463,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
         </div>
 
         {/* Employee Performance */}
-        <div className="rounded-2xl border border-border bg-card p-5">
+        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <h2 className="text-sm font-bold text-foreground mb-4">Employee performance</h2>
           <EmployeePerformance employees={a.employees} />
         </div>
@@ -465,7 +475,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
 
         {/* Pipeline Trend — 3/5 width */}
-        <div className="rounded-2xl border border-border bg-card p-5 lg:col-span-3">
+        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5 lg:col-span-3">
           <div className="flex items-center gap-2 mb-4 flex-wrap">
             <h2 className="flex items-center gap-1.5 text-sm font-bold text-foreground">
               Pipeline trend
@@ -475,7 +485,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
             <div className="ml-auto flex items-center gap-4">
               {[
                 { key: "leads", color: "#6366f1", label: "Leads" },
-                { key: "dealsCreated", color: "#f97316", label: "Deals Created" },
+                { key: "dealsCreated", color: "#f97316", label: "Deals created" },
                 { key: "qualified", color: "#a855f7", label: "Qualified" },
                 { key: "won", color: "#10b981", label: "Won" },
                 { key: "lost", color: "#ef4444", label: "Lost" },
@@ -509,7 +519,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
         </div>
 
         {/* Leads by Source — 2/5 width */}
-        <div className="rounded-2xl border border-border bg-card p-5 lg:col-span-2">
+        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5 lg:col-span-2">
           <h2 className="text-sm font-bold text-foreground mb-4">Leads by source</h2>
           {a.leadSources.length === 0 ? (
             <p className="text-sm text-muted-foreground py-4 text-center">No data yet.</p>
@@ -562,7 +572,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5 h-[400px]">
 
         {/* By Employee table — 3/5 */}
-        <div className="rounded-2xl border border-border bg-card p-5 lg:col-span-3 flex flex-col h-full overflow-hidden">
+        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5 lg:col-span-3 flex flex-col h-full overflow-hidden">
           <h2 className="text-sm font-bold text-foreground mb-4 shrink-0">By employee</h2>
           <div className="overflow-auto flex-1 pr-2 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
             <table className="w-full text-[11px] border-collapse">
@@ -571,7 +581,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
                   {["Employee","Leads","Deals","Won","Lost","Calls","Notes","Visits","Score"].map((h, idx) => (
                     <th
                       key={h}
-                      className={`py-1.5 sticky top-0 bg-card z-10 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground ${idx === 0 ? "text-left pr-3 w-32" : "text-right px-1.5"}`}
+                      className={`py-1.5 sticky top-0 bg-card z-10 text-[12px] font-semibold text-muted-foreground ${idx === 0 ? "text-left pr-3 w-32" : "text-right px-1.5"}`}
                     >
                       {h}
                     </th>
@@ -606,7 +616,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
         </div>
 
         {/* Leaderboard — 2/5 */}
-        <div className="rounded-2xl border border-border bg-card p-5 lg:col-span-2 flex flex-col h-full overflow-hidden">
+        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5 lg:col-span-2 flex flex-col h-full overflow-hidden">
           <div className="flex items-center justify-between mb-4 shrink-0">
             <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
               <Trophy className="size-4 text-amber-400" />
@@ -666,7 +676,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
 
         {/* Loss Reasons */}
-        <div className="rounded-2xl border border-border bg-card p-5">
+        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <h2 className="flex items-center gap-2 text-sm font-bold text-foreground mb-4">
             <XCircle className="size-4 text-rose-400" />
             Loss reasons
@@ -676,7 +686,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
           ) : (
             <div className="space-y-2">
               {a.lossReasons.map((r) => (
-                <div key={r.reason} className="flex items-center justify-between gap-3 border-b border-white/[0.05] last:border-0 pb-2 last:pb-0">
+                <div key={r.reason} className="flex items-center justify-between gap-3 border-b border-border last:border-0 pb-2 last:pb-0">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="size-2 rounded-full bg-rose-400 shrink-0" />
                     <span className="text-xs text-muted-foreground truncate">{r.label}</span>
@@ -691,7 +701,7 @@ export function BdDashboardClient({ data: a }: { data: Analytics }) {
         </div>
 
         {/* Recent Activity */}
-        <div className="rounded-2xl border border-border bg-card p-5">
+        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
               <TrendingUp className="size-4 text-indigo-400" />

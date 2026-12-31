@@ -18,6 +18,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import {
   computePayrollRun, lockPayrollRun, markPayrollPaid, postHrPayrollToGL,
 } from "@/actions/hr-payroll-run.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export interface PayslipRow {
   id: string;
@@ -152,16 +153,16 @@ export function RunDetail({ run }: { run: RunView }) {
         )}
       </PageHeader>
 
-      <div className="grid gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile label="Headcount" value={run.headcount} accent="indigo" icon={<IndianRupee />} />
         <StatTile label="Gross" value={inr(run.totalGross)} accent="blue" />
         <StatTile label="Deductions" value={inr(run.totalDeductions)} accent="rose" />
         <StatTile label="Net payable" value={inr(run.totalNet)} accent="emerald" />
       </div>
 
-      <div className="overflow-clip surface-glass rounded-[22px]">
+      <div className={`${LOOK_CARD} overflow-clip`}>
         <div className="border-b px-5 py-3.5">
-          <h3 className="text-copy font-semibold">Payslip register</h3>
+          <h3 className={LOOK_CARD_TITLE}>Payslip register</h3>
           <p className="text-detail text-muted-foreground">
             Statutory deductions computed from the current salary structure.
           </p>

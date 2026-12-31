@@ -43,7 +43,7 @@ export default async function EditEscalationRulePage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit Escalation Rule"
+        title="Edit escalation rule"
         description={`Editing "${rule.name}"`}
       />
       <div className="mx-auto max-w-3xl">

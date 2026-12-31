@@ -4,7 +4,6 @@ import { getContact } from "@/actions/contact.actions";
 import { getVenues } from "@/actions/booking.actions";
 import { auth } from "@/../auth";
 import { isVenueScopedRole } from "@/lib/roles";
-import { PencilIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ContactForm } from "../../_components/contact-form";
 
@@ -52,13 +51,10 @@ export default async function EditContactPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={PencilIcon}
-        accent="blue"
-        eyebrow="CRM · Contact"
-        title="Edit Contact"
+        title="Edit contact"
         description={`Editing ${contact.firstName} ${contact.lastName}`}
       />
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-3xl">
         <ContactForm contact={contact} venues={venues} />
       </div>
     </div>

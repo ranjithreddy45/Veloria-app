@@ -7,12 +7,8 @@ import { Loader2Icon, SparklesIcon, FlameIcon } from "lucide-react";
 
 import { getAIDemandForecast } from "@/actions/forecast.actions";
 import { Button } from "@/components/ui/button";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import {
   Select,
   SelectContent,
@@ -135,7 +131,7 @@ export function ForecastDashboard({
               <SelectValue placeholder="Filter by venue" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Venues</SelectItem>
+              <SelectItem value="all">All venues</SelectItem>
               {venues.map((venue) => (
                 <SelectItem key={venue.id} value={venue.id}>
                   {venue.name}
@@ -156,22 +152,22 @@ export function ForecastDashboard({
           ) : (
             <SparklesIcon className="mr-2 size-4" />
           )}
-          Refresh AI Predictions
+          Refresh AI predictions
         </Button>
       </div>
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="forecast">
+        <ListTabsList className="md:px-0">
+          <ListTabsTrigger value="forecast">
             <SparklesIcon className="mr-1.5 size-3.5" />
             Forecast
-          </TabsTrigger>
-          <TabsTrigger value="heatmap">
+          </ListTabsTrigger>
+          <ListTabsTrigger value="heatmap">
             <FlameIcon className="mr-1.5 size-3.5" />
-            Demand Heatmap
-          </TabsTrigger>
-        </TabsList>
+            Demand heatmap
+          </ListTabsTrigger>
+        </ListTabsList>
 
         {/* Forecast Tab */}
         <TabsContent value="forecast" className="space-y-6 mt-4">

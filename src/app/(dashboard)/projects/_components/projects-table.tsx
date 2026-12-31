@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { StatusPill } from "@/components/shared/status-pill";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -15,7 +14,8 @@ import { healthBarClass, healthTextClass, phaseHue } from "@/lib/projects/ui";
 import { cn } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { ProjectsStatStrip } from "./projects-stat-strip";
-import { Building2, ArrowUpDown, ArrowUp, ArrowDown, Search, SearchX } from "lucide-react";
+import { Building2, ArrowUpDown, ArrowUp, ArrowDown, SearchX } from "lucide-react";
+import { ListCard, ListSearch, ListToolbar, listToolClass } from "@/components/ui/list-card";
 
 export interface ProjectRow {
   id: string;
@@ -132,45 +132,43 @@ export function ProjectsTable({ rows }: { rows: ProjectRow[] }) {
     <div className="space-y-5">
       <ProjectsStatStrip {...stats} />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
+      <ListCard>
+        <ListToolbar>
+          <ListSearch
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search venue or locality…"
-            className="pl-9"
+            placeholder="Search venue or locality"
             aria-label="Search venue projects"
           />
-        </div>
-        <Select value={phaseFilter} onValueChange={setPhaseFilter}>
-          <SelectTrigger className="w-full sm:w-56" aria-label="Filter by phase">
-            <SelectValue placeholder="All phases" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ALL">All phases</SelectItem>
-            {PROJECT_PHASES.map((p) => (
-              <SelectItem key={p} value={p}>
-                {PROJECT_PHASE_LABEL[p]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+  <Select value={phaseFilter} onValueChange={setPhaseFilter}>
+            <SelectTrigger
+              aria-label="Filter by phase"
+              className={listToolClass(phaseFilter !== "ALL", "w-auto min-w-40 justify-between data-[size=default]:h-10 md:data-[size=default]:h-[38px]")}
+            >
+              <SelectValue placeholder="All phases" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All phases</SelectItem>
+              {PROJECT_PHASES.map((p) => (
+                <SelectItem key={p} value={p}>
+                  {PROJECT_PHASE_LABEL[p]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </ListToolbar>
 
       {filtered.length === 0 ? (
-        <Card className="py-0">
           <EmptyState
             className="py-14"
             icon={<SearchX className="size-5" />}
             title="No venues match your filters"
             description="Try a different search term or clear the phase filter."
           />
-        </Card>
       ) : (
         <>
           {/* Desktop / tablet: table with sticky header */}
-          <Card className="hidden gap-0 overflow-hidden py-0 md:block">
+          <div className="hidden overflow-hidden border-t border-border md:block md:rounded-b-[16px]">
             <div className="max-h-[calc(100vh-20rem)] overflow-auto">
               <Table>
                 <TableHeader className="sticky top-0 z-10">
@@ -181,7 +179,7 @@ export function ProjectsTable({ rows }: { rows: ProjectRow[] }) {
                       <button
                         type="button"
                         onClick={() => toggleSort("phase")}
-                        className="inline-flex items-center gap-1 uppercase tracking-wider focus-ring rounded transition-premium hover:text-foreground"
+                        className="inline-flex items-center gap-1 focus-ring rounded transition-premium hover:text-foreground"
                       >
                         Phase {sortIcon("phase")}
                       </button>
@@ -190,12 +188,12 @@ export function ProjectsTable({ rows }: { rows: ProjectRow[] }) {
                       <button
                         type="button"
                         onClick={() => toggleSort("readiness")}
-                        className="ml-auto inline-flex items-center gap-1 uppercase tracking-wider focus-ring rounded transition-premium hover:text-foreground"
+                        className="ml-auto inline-flex items-center gap-1 focus-ring rounded transition-premium hover:text-foreground"
                       >
                         Readiness {sortIcon("readiness")}
                       </button>
                     </TableHead>
-                    <TableHead>Project Manager</TableHead>
+                    <TableHead>Project manager</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -233,7 +231,7 @@ export function ProjectsTable({ rows }: { rows: ProjectRow[] }) {
                 </TableBody>
               </Table>
             </div>
-          </Card>
+          </div>
 
           {/* Mobile: stacked cards (no horizontal clipping) */}
           <div className="grid gap-3 md:hidden">
@@ -263,6 +261,7 @@ export function ProjectsTable({ rows }: { rows: ProjectRow[] }) {
           </div>
         </>
       )}
+      </ListCard>
     </div>
   );
 }

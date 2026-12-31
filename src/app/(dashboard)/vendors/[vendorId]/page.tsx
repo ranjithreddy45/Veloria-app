@@ -11,8 +11,8 @@ import { venueScopeFor, bookingScopeWhere } from "@/lib/crm-venue/scope";
 import { serialize } from "@/lib/utils";
 import { VENDOR_TYPE_LABELS } from "@/lib/constants";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { VendorDetail } from "../_components/vendor-detail";
 import { VendorInviteButton } from "./_components/vendor-invite-button";
 import { DeleteVendorButton } from "../_components/delete-vendor-button";
@@ -110,7 +110,7 @@ export default async function VendorDetailPage({
         eyebrow={
           <span className="flex items-center gap-1.5">
             <Link href="/vendors" className="transition-colors hover:text-foreground">
-              Vendors &amp; Packages
+              Vendors &amp; packages
             </Link>
             <ChevronRightIcon className="size-3 opacity-50" />
             <span>Partner</span>
@@ -119,20 +119,16 @@ export default async function VendorDetailPage({
         description={vendor.company ?? undefined}
       >
         {access.canCreate && (
-          <Button asChild>
-            <Link href={`/vendors/packages/new?vendorId=${vendor.id}`}>
-              <PlusIcon className="mr-2 size-4" />
-              Add package
-            </Link>
-          </Button>
+          <Link href={`/vendors/packages/new?vendorId=${vendor.id}`} className={LOOK_BUTTON_MAIN}>
+            <PlusIcon className="size-4" />
+            Add package
+          </Link>
         )}
         {access.canUpdate && (
-          <Button variant="outline" asChild>
-            <Link href={`/vendors/${vendor.id}/edit`}>
-              <PencilIcon className="mr-2 size-4" />
-              Edit
-            </Link>
-          </Button>
+          <Link href={`/vendors/${vendor.id}/edit`} className={LOOK_BUTTON}>
+            <PencilIcon className="size-4" />
+            Edit
+          </Link>
         )}
         {/* The portal invite is gated on vendors:update server-side. */}
         {access.canUpdate && vendor.email && <VendorInviteButton vendorId={vendor.id} />}

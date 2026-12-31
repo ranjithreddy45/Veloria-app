@@ -10,11 +10,10 @@
 import { CommitDateInput } from "@/components/ui/commit-date-input";
 import { useCallback, useMemo, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  CalendarDays, Users, Check, ChevronDown, Loader2, RotateCcw, Building2,
-} from "lucide-react";
+import { CalendarDays, Users, Check, ChevronDown, Loader2, RotateCcw } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { LOOK_TOOL } from "@/lib/ui/workspace-look";
 import { format } from "date-fns";
 
 // ── Range options ────────────────────────────────────────────────────────────
@@ -47,8 +46,7 @@ function periodSuffix(rangeKey: string, from: string, to: string): string {
 }
 
 // ── Shared pill button style ─────────────────────────────────────────────────
-const PILL =
-  "inline-flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5 text-[13px] font-medium text-foreground/80 transition-all hover:bg-muted/80 cursor-pointer select-none outline-none ring-0 focus:outline-none focus:ring-0 border-0";
+const PILL = `${LOOK_TOOL} cursor-pointer select-none`;
 
 // ── Props ────────────────────────────────────────────────────────────────────
 interface Props {
@@ -109,8 +107,8 @@ export function BdFilterBar({ employees }: Props) {
       <Popover open={rangeOpen} onOpenChange={setRangeOpen}>
         <PopoverTrigger asChild>
           <button type="button" className={PILL}>
-            <CalendarDays className="size-3.5 text-muted-foreground/80 shrink-0" />
-            <span>{rangeLabel}{suffix && <span className="text-muted-foreground/80"> {suffix}</span>}</span>
+            <CalendarDays className="size-4 shrink-0 text-primary" />
+            <span>{rangeLabel}{suffix && <span className="font-medium text-muted-foreground"> {suffix}</span>}</span>
             <ChevronDown className="size-3.5 text-muted-foreground/60 shrink-0 ml-0.5" />
           </button>
         </PopoverTrigger>
@@ -132,7 +130,7 @@ export function BdFilterBar({ employees }: Props) {
               )}
             >
               {o.label}
-              {range === o.value && <Check className="size-3.5 text-indigo-400" />}
+              {range === o.value && <Check className="size-3.5 text-primary" />}
             </button>
           ))}
 
@@ -158,10 +156,10 @@ export function BdFilterBar({ employees }: Props) {
       <Popover open={empOpen} onOpenChange={setEmpOpen}>
         <PopoverTrigger asChild>
           <button type="button" className={PILL}>
-            <Users className="size-3.5 text-muted-foreground/80 shrink-0" />
+            <Users className="size-4 shrink-0 text-primary" />
             <span className="max-w-[160px] truncate">{empLabel}</span>
             {selectedEmp.size > 0 && (
-              <span className="inline-flex size-4 items-center justify-center rounded-full bg-indigo-500 text-[9px] font-bold text-foreground">
+              <span className="inline-flex size-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground">
                 {selectedEmp.size}
               </span>
             )}
@@ -182,7 +180,7 @@ export function BdFilterBar({ employees }: Props) {
             )}
           >
             All employees
-            {selectedEmp.size === 0 && <Check className="size-3.5 text-indigo-400" />}
+            {selectedEmp.size === 0 && <Check className="size-3.5 text-primary" />}
           </button>
           <div className="my-1 h-px bg-muted/70" />
           <div className="max-h-64 overflow-y-auto">
@@ -197,7 +195,7 @@ export function BdFilterBar({ employees }: Props) {
                 className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm text-foreground/70 transition-colors hover:bg-muted/70"
               >
                 <span className="truncate">{e.name}</span>
-                {selectedEmp.has(e.id) && <Check className="size-3.5 text-indigo-400 shrink-0" />}
+                {selectedEmp.has(e.id) && <Check className="size-3.5 text-primary shrink-0" />}
               </button>
             ))}
           </div>
@@ -211,7 +209,7 @@ export function BdFilterBar({ employees }: Props) {
         <button
           type="button"
           onClick={() => push({ range: null, from: null, to: null, emp: null })}
-          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium text-muted-foreground/80 transition-colors hover:text-foreground/80 hover:bg-muted"
+          className="inline-flex h-10 items-center gap-1.5 rounded-[10px] px-3 text-[12.7px] font-semibold text-muted-foreground transition-colors hover:bg-primary/5 hover:text-primary md:h-[38px]"
         >
           <RotateCcw className="size-3.5" />
           Reset

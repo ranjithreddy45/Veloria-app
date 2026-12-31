@@ -3,16 +3,17 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { getAvailabilityGrid, getAvailabilityMonth, type VenueRow, type VenueMonth } from "@/actions/availability.actions";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { listToolClass } from "@/components/ui/list-card";
+import { LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 
 const SLOT_COLS = [
   { key: "MORNING", label: "Morning" },
   { key: "AFTERNOON", label: "Afternoon" },
   { key: "EVENING", label: "Evening" },
-  { key: "FULL_DAY", label: "Full Day" },
+  { key: "FULL_DAY", label: "Full day" },
 ];
 
 const STATUS_STYLE: Record<string, string> = {
@@ -110,13 +111,13 @@ export function AvailabilityBoard({ initialDate }: { initialDate: string }) {
     <div className="space-y-6">
       {/* Day grid: venues × slots */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-base">Slot availability — {pretty}</CardTitle>
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => shiftDay(-1)}><ChevronLeft className="h-4 w-4" /></Button>
-            <Input type="date" value={dateISO} onChange={(e) => setDateISO(e.target.value)} className="h-8 w-40" />
-            <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => shiftDay(1)}><ChevronRight className="h-4 w-4" /></Button>
-            <Button variant="ghost" size="sm" onClick={() => setDateISO(isoOf(new Date()))}>Today</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" aria-label="Previous day" className={listToolClass(false, "w-10 px-0 md:w-[38px]")} onClick={() => shiftDay(-1)}><ChevronLeft className="h-4 w-4" /></button>
+            <Input type="date" aria-label="Day" value={dateISO} onChange={(e) => setDateISO(e.target.value)} className="h-10 w-40 rounded-[10px] md:h-[38px]" />
+            <button type="button" aria-label="Next day" className={listToolClass(false, "w-10 px-0 md:w-[38px]")} onClick={() => shiftDay(1)}><ChevronRight className="h-4 w-4" /></button>
+            <button type="button" className={listToolClass()} onClick={() => setDateISO(isoOf(new Date()))}>Today</button>
           </div>
         </CardHeader>
         <CardContent>
@@ -128,7 +129,7 @@ export function AvailabilityBoard({ initialDate }: { initialDate: string }) {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] text-sm">
                 <thead>
-                  <tr className="text-left text-xs text-muted-foreground">
+                  <tr className={LOOK_THEAD_ROW}>
                     <th className="px-2 py-2 font-medium">Venue</th>
                     {SLOT_COLS.map((s) => <th key={s.key} className="px-2 py-2 font-medium">{s.label}</th>)}
                   </tr>
@@ -162,11 +163,11 @@ export function AvailabilityBoard({ initialDate }: { initialDate: string }) {
 
       {/* Month heatmap */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-base">Month overview — {monthName}</CardTitle>
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => shiftMonth(-1)}><ChevronLeft className="h-4 w-4" /></Button>
-            <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => shiftMonth(1)}><ChevronRight className="h-4 w-4" /></Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" aria-label="Previous month" className={listToolClass(false, "w-10 px-0 md:w-[38px]")} onClick={() => shiftMonth(-1)}><ChevronLeft className="h-4 w-4" /></button>
+            <button type="button" aria-label="Next month" className={listToolClass(false, "w-10 px-0 md:w-[38px]")} onClick={() => shiftMonth(1)}><ChevronRight className="h-4 w-4" /></button>
           </div>
         </CardHeader>
         <CardContent>
@@ -178,7 +179,7 @@ export function AvailabilityBoard({ initialDate }: { initialDate: string }) {
                 <table className="text-meta">
                   <thead>
                     <tr>
-                      <th className="sticky left-0 bg-background px-2 py-1 text-left font-medium">Venue</th>
+                      <th className="sticky left-0 bg-card px-2 py-1 text-left font-medium">Venue</th>
                       {Array.from({ length: monthData.days }, (_, i) => (
                         <th key={i} className="w-5 px-0 py-1 text-center font-normal text-muted-foreground">{i + 1}</th>
                       ))}
@@ -187,7 +188,7 @@ export function AvailabilityBoard({ initialDate }: { initialDate: string }) {
                   <tbody>
                     {monthData.rows.map((v) => (
                       <tr key={v.venueId}>
-                        <td className="sticky left-0 bg-background px-2 py-1 text-xs font-medium whitespace-nowrap">{v.venueName}</td>
+                        <td className="sticky left-0 bg-card px-2 py-1 text-xs font-medium whitespace-nowrap">{v.venueName}</td>
                         {v.days.map((d) => (
                           <td key={d.day} className="px-px py-px">
                             <button

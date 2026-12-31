@@ -10,6 +10,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { listPayrollRuns } from "@/actions/hr-payroll-run.actions";
 import { NewRunButton } from "./_components/new-run-button";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Payroll" };
 
@@ -37,15 +38,15 @@ export default async function PayrollPage() {
         <NewRunButton />
       </PageHeader>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile label="Payroll runs" value={runs.length} accent="indigo" icon={<Wallet />} />
         <StatTile label="Drafts open" value={draftCount} accent="amber" icon={<Lock />} sub="Awaiting compute / lock" />
         <StatTile label="Last paid net" value={inr(lastNet)} accent="emerald" icon={<BadgeIndianRupee />} sub={paidRuns[0]?.label ?? "—"} />
       </div>
 
-      <div className="surface-glass rounded-[22px]">
+      <div className={LOOK_CARD}>
         <div className="border-b px-5 py-3.5">
-          <h3 className="text-copy font-semibold">Monthly runs</h3>
+          <h3 className={LOOK_CARD_TITLE}>Monthly runs</h3>
           <p className="text-detail text-muted-foreground">Latest first. Open a run to compute payslips and manage its lifecycle.</p>
         </div>
         {runs.length === 0 ? (

@@ -15,7 +15,7 @@ import {
   PlugZap,
   RefreshCw,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 import { getPaymentGatewayHealth } from "@/actions/payment.actions";
 
 type Health = Extract<
@@ -44,13 +44,13 @@ export function PaymentGatewayStatus() {
 
   const ok = health?.canCollect === true;
   const tone = !health
-    ? "border-border/70 bg-card"
+    ? "border-border bg-card"
     : ok
       ? "border-emerald-300/60 bg-emerald-50/60 dark:border-emerald-800/50 dark:bg-emerald-950/20"
       : "border-amber-300/70 bg-amber-50/60 dark:border-amber-800/50 dark:bg-amber-950/20";
 
   return (
-    <div className={`rounded-2xl border p-4 shadow-card transition-colors ${tone}`}>
+    <div className={`rounded-[17px] border px-5 py-4 shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] transition-colors ${tone}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <div className="mt-0.5">
@@ -63,11 +63,11 @@ export function PaymentGatewayStatus() {
             )}
           </div>
           <div>
-            <div className="flex items-center gap-2 text-sm font-semibold">
+            <div className={`flex flex-wrap items-center gap-2 ${LOOK_CARD_TITLE}`}>
               Payment gateway
               {health && (
                 <span
-                  className={`rounded-full px-2 py-0.5 text-meta font-medium ${
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                     health.mode === "live"
                       ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
                       : health.mode === "test"
@@ -76,14 +76,14 @@ export function PaymentGatewayStatus() {
                   }`}
                 >
                   {health.mode === "live"
-                    ? "LIVE"
+                    ? "Live"
                     : health.mode === "test"
-                      ? "TEST MODE"
-                      : "UNKNOWN"}
+                      ? "Test mode"
+                      : "Unknown"}
                 </span>
               )}
             </div>
-            <p className="mt-0.5 max-w-2xl text-body text-muted-foreground">
+            <p className="mt-0.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
               {error
                 ? error
                 : health
@@ -92,14 +92,14 @@ export function PaymentGatewayStatus() {
             </p>
           </div>
         </div>
-        <Button variant="outline" size="sm" onClick={run} disabled={pending}>
+        <button type="button" className={LOOK_BUTTON} onClick={run} disabled={pending}>
           {pending ? (
             <Loader2 className="size-3.5 animate-spin" />
           ) : (
             <RefreshCw className="size-3.5" />
           )}
           Test connection
-        </Button>
+        </button>
       </div>
 
       {health && (

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { StatusPill } from "@/components/shared/status-pill";
 import { upsertCustomFieldDef, deleteCustomFieldDef } from "@/actions/hr-config.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export interface FieldDef {
   id: string; key: string; label: string; type: string;
@@ -26,10 +27,10 @@ const TYPE_LABELS: Record<string, string> = {
 
 export function CustomFieldsAdmin({ defs }: { defs: FieldDef[] }) {
   return (
-    <div className="surface-glass rounded-[22px] p-5">
+    <div className={`${LOOK_CARD} p-5`}>
       <div className="mb-4 flex items-center justify-between">
         <div>
-          <h3 className="text-copy font-semibold">Custom employee fields</h3>
+          <h3 className={LOOK_CARD_TITLE}>Custom employee fields</h3>
           <p className="text-detail text-muted-foreground">
             Add fields to every employee profile without code — unlimited, never licence-gated.
           </p>

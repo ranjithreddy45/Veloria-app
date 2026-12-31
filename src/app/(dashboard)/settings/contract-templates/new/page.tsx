@@ -9,7 +9,7 @@ export default function NewContractTemplatePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Contract Template"
+        title="New contract template"
         description="Create a reusable contract template with variable placeholders."
       />
       <TemplateForm />

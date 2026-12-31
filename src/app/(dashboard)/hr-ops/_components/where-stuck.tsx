@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CheckCircle2, ChevronRight } from "lucide-react";
+import { SectionCard } from "@/components/ui/list-card";
 import { StatusPill } from "@/components/shared/status-pill";
 import { prisma } from "@/lib/prisma";
 import type { AttentionItem, DashboardModel } from "@/lib/hr-ops/dashboards";
@@ -125,19 +125,16 @@ export async function WhereStuck({ model, canSeeAttention, crm }: { model: Dashb
     .sort((a, b) => b.lateMinutes - a.lateMinutes || a.text.localeCompare(b.text))
     .slice(0, 5);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-copy">Where it&apos;s stuck</CardTitle>
-        <CardDescription>
-          The longest waiting first.
-          {canSeeAttention && <> <Link href="/hr-ops/attention" className="underline">See everything that needs your attention</Link></>}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+    <SectionCard
+      title="Where it's stuck"
+      description="The longest waiting first."
+      action={canSeeAttention ? <Link href="/hr-ops/attention" className="inline-flex min-h-10 items-center gap-1 text-[13px] font-semibold text-primary hover:underline">See everything that needs your attention <ChevronRight className="size-4" aria-hidden /></Link> : undefined}
+      flush
+    >
         {rows.length === 0 ? (
-          <p className="rounded-lg border px-3 py-3 text-detail">Nothing is stuck right now. No overdue tasks, missing daily reports or late hiring requests.</p>
+          <p className="flex items-center gap-2 border-t border-border px-5 py-4 text-[13px]"><CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden /> Nothing is stuck right now. No overdue tasks, missing daily reports or late hiring requests.</p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="divide-y divide-border border-t border-border">
             {rows.map((r) => {
               const body = (
                 <>
@@ -154,16 +151,15 @@ export async function WhereStuck({ model, canSeeAttention, crm }: { model: Dashb
               return (
                 <li key={r.key}>
                   {r.href ? (
-                    <Link href={r.href} className="flex items-center gap-3 rounded-lg border px-3 py-2 hover:bg-muted/40">{body}</Link>
+                    <Link href={r.href} className="flex min-h-[52px] items-center gap-3 px-5 py-2.5 hover:bg-muted/40">{body}</Link>
                   ) : (
-                    <div className="flex items-center gap-3 rounded-lg border px-3 py-2">{body}</div>
+                    <div className="flex min-h-[52px] items-center gap-3 px-5 py-2.5">{body}</div>
                   )}
                 </li>
               );
             })}
           </ul>
         )}
-      </CardContent>
-    </Card>
+    </SectionCard>
   );
 }

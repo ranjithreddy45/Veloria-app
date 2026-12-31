@@ -26,6 +26,8 @@ import {
   cancelAdvance, closeAdvance, getAdvanceDetail,
   type AdvanceListRow, type AdvanceDetail,
 } from "@/actions/hr-advance.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL } from "@/lib/ui/workspace-look";
+import { listToolClass } from "@/components/ui/list-card";
 
 const MONTH_LABEL = [
   "", "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -111,17 +113,17 @@ export function AdvancesTable({ rows }: { rows: AdvanceListRow[] }) {
   }
 
   return (
-    <div className="overflow-clip surface-glass rounded-[22px]">
+    <div className={`${LOOK_CARD} overflow-clip`}>
       <div className="flex items-center justify-between border-b px-5 py-3.5">
         <div>
-          <h3 className="text-copy font-semibold">Advances</h3>
+          <h3 className={LOOK_CARD_TITLE}>Advances</h3>
           <p className="text-detail text-muted-foreground">
             Outstanding is amount minus what has been recovered so far.
           </p>
         </div>
-        <Button variant="outline" size="sm" className="gap-1.5" onClick={exportCsv} disabled={rows.length === 0}>
-          <Download className="size-4" /> Export CSV
-        </Button>
+        <button type="button" className={listToolClass()} onClick={exportCsv} disabled={rows.length === 0}>
+          <Download className="size-4 text-emerald-600" aria-hidden /> Export CSV
+        </button>
       </div>
 
       {rows.length === 0 ? (
@@ -218,12 +220,12 @@ export function AdvancesTable({ rows }: { rows: AdvanceListRow[] }) {
               </div>
               {detail.reason && (
                 <div className="text-body">
-                  <div className="text-meta uppercase tracking-wide text-muted-foreground">Reason</div>
+                  <div className={LOOK_LABEL}>Reason</div>
                   <div>{detail.reason}</div>
                 </div>
               )}
               <div>
-                <div className="mb-1.5 text-meta uppercase tracking-wide text-muted-foreground">
+                <div className={`${LOOK_LABEL} mb-1.5`}>
                   Recovery history
                 </div>
                 {detail.recoveries.length === 0 ? (
@@ -313,7 +315,7 @@ export function AdvancesTable({ rows }: { rows: AdvanceListRow[] }) {
 function Field({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <div>
-      <div className="text-meta uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className={LOOK_LABEL}>{label}</div>
       <div className={strong ? "font-semibold tabular-nums" : "tabular-nums"}>{value}</div>
     </div>
   );

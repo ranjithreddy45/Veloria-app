@@ -25,8 +25,7 @@ export default async function RegistersPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Payroll"
-        title="Statutory Registers"
+        title="Statutory registers"
         description="The monthly PF / ESI / PT / TDS challan register — per-employee amounts and totals HR files returns from."
       />
       <RegistersView periods={periods as never} initial={initial as never} />

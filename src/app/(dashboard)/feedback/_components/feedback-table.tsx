@@ -16,6 +16,7 @@ import {
   resolveFeedback,
   manualEnqueueReviewRequest,
 } from "@/actions/review-request.actions";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // INTERNAL feedback table — review-request funnel + private feedback.
@@ -108,7 +109,7 @@ export function FeedbackTable({ rows }: { rows: FeedbackRow[] }) {
 
   if (rows.length === 0) {
     return (
-      <div className="surface-glass rounded-[22px] p-10 text-center text-sm text-muted-foreground">
+      <div className={`${LOOK_CARD} p-10 text-center text-sm text-muted-foreground`}>
         No review requests yet. They’re enqueued automatically when bookings are
         marked completed.
       </div>
@@ -122,7 +123,7 @@ export function FeedbackTable({ rows }: { rows: FeedbackRow[] }) {
           {notice}
         </div>
       )}
-      <div className="overflow-hidden surface-glass rounded-[22px]">
+      <div className={`overflow-hidden ${LOOK_CARD}`}>
         <Table>
           <TableHeader>
             <TableRow>

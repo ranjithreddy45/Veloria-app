@@ -4,16 +4,17 @@ import * as React from "react";
 import Link from "next/link";
 import { PlusIcon, TagsIcon } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+  ListCard,
+  ListSearch,
+  ListTabsList,
+  ListTabsTrigger,
+  ListToolbar,
+  listToolClass,
+} from "@/components/ui/list-card";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { VendorsPanel } from "./vendors-panel";
 import { VendorFormDialog } from "./vendor-form-dialog";
 import { PackagesPanel } from "./packages-panel";
@@ -101,36 +102,65 @@ export function VendorModule({
   };
 
   return (
-    <Tabs value={activeTab} onValueChange={handleTabChange}>
-      {/* ── Toolbar ── */}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        {/* Tab triggers */}
-        <TabsList className="h-9 self-start">
-          <TabsTrigger value="vendors" className="text-body">
+    <Tabs value={activeTab} onValueChange={handleTabChange} className="gap-0">
+      <ListCard>
+        {/* Tabs: plain words, count beside the word */}
+        <ListTabsList aria-label="Vendors and packages">
+          <ListTabsTrigger value="vendors" count={vendorTotal}>
             Vendors
-            <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0 text-meta font-semibold tabular-nums text-muted-foreground">
-              {vendorTotal}
-            </span>
-          </TabsTrigger>
-          <TabsTrigger value="packages" className="text-body">
+          </ListTabsTrigger>
+          <ListTabsTrigger value="packages" count={packageTotal}>
             Packages
-            <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0 text-meta font-semibold tabular-nums text-muted-foreground">
-              {packageTotal}
-            </span>
-          </TabsTrigger>
-        </TabsList>
+          </ListTabsTrigger>
+        </ListTabsList>
 
-        {/* Search + category filter + action */}
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            placeholder={activeTab === "vendors" ? "Search vendors…" : "Search packages…"}
+        {/* Search, then the category filter and the page's actions */}
+        <ListToolbar
+          end={
+            <>
+              {canManageCategories && (
+                <CategoryAdminDialog
+                  trigger={
+                    <button type="button" className={listToolClass()}>
+                      <TagsIcon className="size-4 text-violet-600 dark:text-violet-400" />
+                      Categories
+                    </button>
+                  }
+                />
+              )}
+
+              {!access.canCreate ? null : activeTab === "vendors" ? (
+                <VendorFormDialog
+                  categories={categories}
+                  venues={venues}
+                  trigger={
+                    <button type="button" className={`${LOOK_BUTTON_MAIN} md:h-[38px]`}>
+                      <PlusIcon className="size-4" strokeWidth={2.5} />
+                      Add vendor
+                    </button>
+                  }
+                />
+              ) : (
+                <Link href="/vendors/packages/new" className={`${LOOK_BUTTON_MAIN} md:h-[38px]`}>
+                  <PlusIcon className="size-4" strokeWidth={2.5} />
+                  Create package
+                </Link>
+              )}
+            </>
+          }
+        >
+          <ListSearch
+            placeholder={activeTab === "vendors" ? "Search vendors" : "Search packages"}
+            aria-label={activeTab === "vendors" ? "Search vendors" : "Search packages"}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="h-9 w-48 text-body"
           />
 
           <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger className="h-9 w-40 text-body">
+            <SelectTrigger
+              aria-label="Category"
+              className={listToolClass(category !== "all", "w-auto min-w-36 justify-between data-[size=default]:h-10 md:data-[size=default]:h-[38px]")}
+            >
               <SelectValue placeholder="All categories" />
             </SelectTrigger>
             <SelectContent>
@@ -142,40 +172,9 @@ export function VendorModule({
               ))}
             </SelectContent>
           </Select>
+        </ListToolbar>
 
-          {canManageCategories && (
-            <CategoryAdminDialog
-              trigger={
-                <Button variant="outline" size="sm" className="h-9 gap-1.5 text-body">
-                  <TagsIcon className="size-3.5" />
-                  Categories
-                </Button>
-              }
-            />
-          )}
-
-          {!access.canCreate ? null : activeTab === "vendors" ? (
-            <VendorFormDialog
-              categories={categories}
-              venues={venues}
-              trigger={
-                <Button size="sm" className="h-9 gap-1.5 text-body">
-                  <PlusIcon className="size-3.5" strokeWidth={2.5} />
-                  Add vendor
-                </Button>
-              }
-            />
-          ) : (
-            <Button asChild size="sm" className="h-9 gap-1.5 text-body">
-              <Link href="/vendors/packages/new">
-                <PlusIcon className="size-3.5" strokeWidth={2.5} />
-                Create package
-              </Link>
-            </Button>
-          )}
-        </div>
-      </div>
-
+        <div className="border-t border-border pt-4 md:p-[18px]">
       {/* ── Vendors tab ── */}
       <TabsContent value="vendors">
         <VendorsPanel
@@ -199,6 +198,8 @@ export function VendorModule({
           canCreate={access.canCreate}
         />
       </TabsContent>
+        </div>
+      </ListCard>
     </Tabs>
   );
 }

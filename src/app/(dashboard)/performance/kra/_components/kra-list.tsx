@@ -43,6 +43,7 @@ import {
   statusHue,
   STATUS_LABEL,
 } from "./kra-format";
+import { LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export interface KraScorecardRow {
   id: string;
@@ -93,8 +94,8 @@ export function KraList({
 
       <Card>
         <CardContent className="p-0">
-          <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
-            <h2 className="text-sm font-semibold">All scorecards</h2>
+          <div className="flex min-h-[54px] items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+            <h2 className={LOOK_CARD_TITLE}>All scorecards</h2>
             {isManager && <GenerateDialog />}
           </div>
 
@@ -114,7 +115,7 @@ export function KraList({
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b text-left text-xs text-muted-foreground">
+                  <tr className="border-b border-border bg-muted/30 text-left text-[12px] text-muted-foreground [&>th]:font-semibold">
                     <th className="px-4 py-2.5 font-medium">Employee</th>
                     <th className="px-4 py-2.5 font-medium">Role</th>
                     <th className="px-4 py-2.5 font-medium">Period</th>
@@ -128,7 +129,7 @@ export function KraList({
                   {scorecards.map((s) => (
                     <tr
                       key={s.id}
-                      className="group border-b last:border-0 transition-colors hover:bg-muted/40"
+                      className="group border-b border-border transition-colors last:border-0 hover:bg-muted/40"
                     >
                       <td className="px-4 py-2.5">
                         <Link href={`/performance/kra/${s.id}`} className="font-medium hover:underline">

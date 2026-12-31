@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { saveSchedule } from "@/actions/hr-ops-reports.actions";
 import { HR_OPS_ROLES, HR_OPS_ROLE_LABEL, type HrOpsRole } from "@/lib/hr-ops/access";
 import { WEEKDAY_SHORT, fmtIst } from "@/lib/hr-ops/labels";
+import { LOOK_BUTTON_MAIN, LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // One report schedule (management). Deliveries carry a title and a link
@@ -55,11 +56,12 @@ export function ScheduleEditor({ s, canEdit }: { s: ScheduleProps; canEdit: bool
     toast.success("Schedule saved");
     router.refresh();
   };
-  const sel = "h-8 rounded-md border bg-background px-2 text-detail";
+  const sel = "h-10 rounded-[10px] border border-border bg-card px-2.5 text-[13px] text-foreground";
+  const label = `grid gap-1.5 ${LOOK_LABEL}`;
   return (
-    <details className="rounded-lg border p-3">
-      <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-detail">
-        <span className="font-medium">{s.title}</span>
+    <details className="rounded-[12px] border border-border p-3.5">
+      <summary className="flex min-h-8 cursor-pointer flex-wrap items-center gap-2 text-detail">
+        <span className="font-semibold">{s.title}</span>
         <span className={s.active ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>{s.active ? "On" : "Off"}</span>
         <span className="text-muted-foreground">
           {s.frequency.toLowerCase()} at {s.time} IST{s.frequency === "WEEKLY" && s.weekday != null ? ` on ${WEEKDAY_SHORT[s.weekday]}` : ""}{s.frequency === "MONTHLY" && s.monthDay ? ` on day ${s.monthDay}` : ""}
@@ -68,7 +70,7 @@ export function ScheduleEditor({ s, canEdit }: { s: ScheduleProps; canEdit: bool
       </summary>
       <fieldset disabled={!canEdit || busy} className="mt-3 space-y-3">
         <div className="flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 text-meta text-muted-foreground">
+          <label className={label}>
             How often
             <select className={sel} value={f.frequency} onChange={(e) => set("frequency", e.target.value)}>
               <option value="DAILY">Daily</option>
@@ -77,7 +79,7 @@ export function ScheduleEditor({ s, canEdit }: { s: ScheduleProps; canEdit: bool
             </select>
           </label>
           {f.frequency === "WEEKLY" && (
-            <label className="grid gap-1 text-meta text-muted-foreground">
+            <label className={label}>
               Day
               <select className={sel} value={f.weekday ?? 1} onChange={(e) => set("weekday", Number(e.target.value))}>
                 {WEEKDAY_SHORT.map((d, i) => <option key={d} value={i}>{d}</option>)}
@@ -85,12 +87,12 @@ export function ScheduleEditor({ s, canEdit }: { s: ScheduleProps; canEdit: bool
             </label>
           )}
           {f.frequency === "MONTHLY" && (
-            <label className="grid gap-1 text-meta text-muted-foreground">
+            <label className={label}>
               Day of month (1–28)
               <input type="number" min={1} max={28} className={`${sel} w-20`} value={f.monthDay ?? 1} onChange={(e) => set("monthDay", Number(e.target.value))} />
             </label>
           )}
-          <label className="grid gap-1 text-meta text-muted-foreground">
+          <label className={label}>
             Time (IST)
             <input type="time" className={sel} value={f.time} onChange={(e) => set("time", e.target.value)} />
           </label>
@@ -102,7 +104,7 @@ export function ScheduleEditor({ s, canEdit }: { s: ScheduleProps; canEdit: bool
           </label>
         </div>
         <div className="flex flex-wrap gap-3 text-detail">
-          <span className="text-meta text-muted-foreground">Send to:</span>
+          <span className={LOOK_LABEL}>Send to:</span>
           {/* A role already set that can't open the report is still listed, so it can be unticked. */}
           {HR_OPS_ROLES.filter((r) => s.audience.includes(r) || s.recipientRoles.includes(r)).map((r) => (
             <label key={r} className="flex items-center gap-1.5">
@@ -112,13 +114,13 @@ export function ScheduleEditor({ s, canEdit }: { s: ScheduleProps; canEdit: bool
           ))}
         </div>
         <div className="flex flex-wrap gap-3 text-detail">
-          <span className="text-meta text-muted-foreground">By:</span>
+          <span className={LOOK_LABEL}>By:</span>
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={f.channels.includes("IN_APP")} onChange={() => set("channels", toggle(f.channels, "IN_APP"))} /> In the app</label>
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={f.channels.includes("EMAIL")} onChange={() => set("channels", toggle(f.channels, "EMAIL"))} /> Email (a title and a link only)</label>
         </div>
         {f.recipientUserIds.length > 0 && <p className="text-meta text-muted-foreground">Plus {f.recipientUserIds.length} named person(s).</p>}
         {canEdit && (
-          <button type="button" onClick={save} className="h-8 rounded-md border border-primary bg-primary px-3 text-detail font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">Save schedule</button>
+          <button type="button" onClick={save} className={LOOK_BUTTON_MAIN}>Save schedule</button>
         )}
       </fieldset>
     </details>

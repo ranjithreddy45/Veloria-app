@@ -39,6 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 // ============================================================
 // Props
@@ -147,9 +148,9 @@ export function InsurancePolicyForm({
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         {/* Policy Information */}
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardHeader>
-            <CardTitle>Policy Information</CardTitle>
+            <CardTitle>Policy information</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -211,9 +212,9 @@ export function InsurancePolicyForm({
         </Card>
 
         {/* Financial Details */}
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardHeader>
-            <CardTitle>Financial Details</CardTitle>
+            <CardTitle>Financial details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -274,9 +275,9 @@ export function InsurancePolicyForm({
         </Card>
 
         {/* Dates */}
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardHeader>
-            <CardTitle>Policy Period</CardTitle>
+            <CardTitle>Policy period</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -309,7 +310,7 @@ export function InsurancePolicyForm({
         </Card>
 
         {/* Associations */}
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardHeader>
             <CardTitle>Link to Booking / Venue (Optional)</CardTitle>
           </CardHeader>

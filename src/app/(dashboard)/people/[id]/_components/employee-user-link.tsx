@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Link2, Link2Off, Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -14,6 +13,7 @@ import {
   diagnoseLoginEmail, getLinkableUsers, linkEmployeeUser, unlinkEmployeeUser, type LinkableUser,
 } from "@/actions/hr-employee.actions";
 import { cn } from "@/lib/utils";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Login ↔ employee link panel.
@@ -93,7 +93,7 @@ export function EmployeeUserLink({ employeeId, employeeName, linkedUser, canAdmi
   }
 
   return (
-    <Card className="gap-0 p-4">
+    <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-0 p-4`}>
       <div className="mb-3 flex items-center gap-2">
         <span className="flex size-8 items-center justify-center rounded-lg bg-violet-500/12 text-violet-600 dark:bg-violet-400/15 dark:text-violet-300">
           <ShieldCheck className="size-4" />
@@ -200,6 +200,6 @@ export function EmployeeUserLink({ employeeId, employeeName, linkedUser, canAdmi
           )}
         </div>
       )}
-    </Card>
+    </div>
   );
 }

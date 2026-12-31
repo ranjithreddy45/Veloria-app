@@ -21,11 +21,11 @@ export function CockpitHero({ fy, cashPosition, mtdRevenue, mtdExpense, mtdNet }
   const profitable = mtdNet >= 0;
 
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-primary p-6 text-white shadow-card sm:p-8">
+    <div className="relative overflow-hidden rounded-[17px] bg-primary p-6 text-white shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] sm:p-8">
       <div className="grid gap-8 sm:grid-cols-[1.4fr_1fr] sm:items-center">
         <div className="space-y-6">
           <div>
-            <p className="text-meta font-medium uppercase tracking-[0.08em] text-white/60">
+            <p className="text-meta font-medium text-white/60">
               Cash position · all bank accounts
             </p>
             {/* The hero band is overflow-hidden, so an over-long figure is
@@ -71,7 +71,7 @@ export function CockpitHero({ fy, cashPosition, mtdRevenue, mtdExpense, mtdNet }
 function HeroStat({ label, value, accent, sub }: { label: string; value: string; accent: string; sub?: string }) {
   return (
     <div>
-      <p className="text-meta font-medium uppercase tracking-[0.06em] text-white/55">{label}</p>
+      <p className="text-meta font-medium text-white/55">{label}</p>
       <p className={`mt-1 text-xl font-semibold numeric ${accent}`}>{value}</p>
       {sub && <p className="mt-0.5 text-meta text-white/45">{sub}</p>}
     </div>

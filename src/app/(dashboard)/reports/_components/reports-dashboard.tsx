@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { ViewTabs } from "@/components/ui/view-tabs";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import type { DateRange } from "@/actions/report.actions";
 
@@ -26,10 +26,10 @@ const OperationsReports = dynamic(() => import("./operations-reports").then((m) 
 // ============================================================
 
 const DATE_RANGES: { value: DateRange; label: string }[] = [
-  { value: "7d", label: "7 Days" },
-  { value: "30d", label: "30 Days" },
-  { value: "90d", label: "90 Days" },
-  { value: "12m", label: "12 Months" },
+  { value: "7d", label: "7 days" },
+  { value: "30d", label: "30 days" },
+  { value: "90d", label: "90 days" },
+  { value: "12m", label: "12 months" },
 ];
 
 // ============================================================
@@ -45,35 +45,29 @@ export function ReportsDashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Date Range Selector */}
-      <div className="flex items-center gap-2">
-        {DATE_RANGES.map((dr) => (
-          <Button
-            key={dr.value}
-            size="sm"
-            variant={range === dr.value ? "default" : "outline"}
-            className={cn(
-              range === dr.value && "bg-indigo-600 hover:bg-indigo-700"
-            )}
-            onClick={() => setRange(dr.value)}
-          >
-            {dr.label}
-          </Button>
-        ))}
-      </div>
-
-      {/* Tabs for report sections */}
+      {/* Report sections; the period switch sits at the right end of the tab row */}
       <Tabs defaultValue="revenue" className="space-y-6">
-        <TabsList className="flex w-full justify-start overflow-x-auto">
-          <TabsTrigger value="revenue">Revenue</TabsTrigger>
-          <TabsTrigger value="bookings">Bookings</TabsTrigger>
-          <TabsTrigger value="pipeline">Pipeline</TabsTrigger>
-          <TabsTrigger value="financial">Financial</TabsTrigger>
-          <TabsTrigger value="clients">Clients</TabsTrigger>
-          <TabsTrigger value="vendors">Vendors</TabsTrigger>
-          <TabsTrigger value="tax">Tax</TabsTrigger>
-          <TabsTrigger value="operations">Operations</TabsTrigger>
-        </TabsList>
+        <ListTabsList
+          className="md:px-0"
+          end={
+            <ViewTabs
+              variant="segment"
+              label="Period"
+              value={range}
+              onValueChange={setRange}
+              options={DATE_RANGES}
+            />
+          }
+        >
+          <ListTabsTrigger value="revenue">Revenue</ListTabsTrigger>
+          <ListTabsTrigger value="bookings">Bookings</ListTabsTrigger>
+          <ListTabsTrigger value="pipeline">Pipeline</ListTabsTrigger>
+          <ListTabsTrigger value="financial">Financial</ListTabsTrigger>
+          <ListTabsTrigger value="clients">Clients</ListTabsTrigger>
+          <ListTabsTrigger value="vendors">Vendors</ListTabsTrigger>
+          <ListTabsTrigger value="tax">Tax</ListTabsTrigger>
+          <ListTabsTrigger value="operations">Operations</ListTabsTrigger>
+        </ListTabsList>
 
         <TabsContent value="revenue">
           <RevenueReports range={range} />

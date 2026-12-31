@@ -11,6 +11,7 @@ import {
 import { StatusPill } from "@/components/shared/status-pill";
 import { cn } from "@/lib/utils";
 import { seedRateCard, updateRateCardItem } from "@/actions/project-ratecard.actions";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 interface RateItem {
   id: string; categoryKey: string; label: string; basis: string; rate: string | number;
@@ -28,7 +29,7 @@ export function RateCardManager({ items, canManage }: { items: RateItem[]; canMa
   return (
     <div className="space-y-5">
       <BuildTimeline items={items.filter((i) => i.isActive)} />
-      <div className="overflow-hidden surface-glass rounded-[22px]">
+      <div className={`overflow-hidden ${LOOK_CARD}`}>
         <div className="border-b px-4 py-2.5 text-body font-semibold">CapEx rate card</div>
         <Table>
           <TableHeader>
@@ -92,7 +93,7 @@ function BuildTimeline({ items }: { items: RateItem[] }) {
   const critical = sorted[0];
 
   return (
-    <div className="surface-glass rounded-[22px] p-4">
+    <div className={`${LOOK_CARD} p-4`}>
       <div className="mb-3 flex items-center gap-2 text-body font-semibold"><GanttChartSquare className="size-4 text-primary" /> Standard build timeline</div>
       <div className="space-y-1.5">
         {sorted.map((i) => (

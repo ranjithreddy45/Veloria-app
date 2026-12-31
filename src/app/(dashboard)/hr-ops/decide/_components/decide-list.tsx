@@ -13,6 +13,7 @@ import { fmtIst } from "@/lib/hr-ops/labels";
 import { DECISION_GROUPS, DECISION_GROUP_LABEL, countByGroup, waitedFor, type DecisionGroup } from "@/lib/hr-ops/decisions-sort";
 import type { DecisionRow } from "@/lib/hr-ops/server/decisions";
 import { decideHiringApproval, decideTimeRequest } from "@/actions/hr-ops-decide.actions";
+import { LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
 
 type Filter = DecisionGroup | "all";
 
@@ -60,7 +61,7 @@ function DecisionRowView({ row, onDone }: { row: DecisionRow; onDone: () => void
   const [open, setOpen] = React.useState(false);
   const meta = [row.who, `waiting ${waitedFor(row.waitingSince)}`, row.dueAt ? `decide by ${fmtIst(row.dueAt)}` : null].filter(Boolean).join(" · ");
   return (
-    <li className="rounded-xl border bg-card p-4">
+    <li className={`p-4 sm:p-5 ${LOOK_CARD}`}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -76,9 +77,7 @@ function DecisionRowView({ row, onDone }: { row: DecisionRow; onDone: () => void
             {open ? "Close" : row.button}
           </Button>
         ) : (
-          <Button asChild className="w-full sm:w-auto">
-            <Link href={row.href}>{row.button}</Link>
-          </Button>
+          <Link href={row.href} className={`${LOOK_BUTTON_MAIN} w-full sm:w-auto`}>{row.button}</Link>
         )}
       </div>
       {row.inPlace && open && <DecideInPlace row={row} onDone={onDone} />}

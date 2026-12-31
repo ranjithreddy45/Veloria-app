@@ -3,15 +3,21 @@ import Link from "next/link";
 import { ArrowRight, MoreHorizontal, Plus, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Permission } from "@/lib/permissions";
-import { HOVER_EDGE, type Hue } from "@/lib/ui/hues";
-import { IconChip } from "@/components/ui/icon-chip";
+import { RING_TEXT, type Hue } from "@/lib/ui/hues";
+import { LOOK_BUTTON, LOOK_BUTTON_ICON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { MODULES, resolveModule, type ModuleKey } from "@/config/modules";
 
 // ============================================================
-// QuickActions: a page's action cluster (the dashboard's pill row, shared).
+// QuickActions: a page's action cluster, in the look of the Leads page.
 // ------------------------------------------------------------
 // One cluster per landing, passed to PageHeader's `actions` slot:
 //   [leading dialog/button pills] [link pills] [More menu]
+//
+// The look (src/lib/ui/workspace-look.ts): every pill is 40px tall with 10px
+// corners and its label on one line. The main create action is the plum
+// gradient with a Plus; every other pill is white with a border and a small
+// icon in its destination module's colour (no chip box); the "More" trigger
+// is a bordered square holding three dots.
 //
 // Rules this file holds (design spec R5-R9):
 // - At most 3 pills plus an optional "More" menu on a landing. Pill 1 is the
@@ -19,18 +25,18 @@ import { MODULES, resolveModule, type ModuleKey } from "@/config/modules";
 // - Labels are verbs in sentence case ("New lead", "Import"); ActionLabel
 //   makes a noun label a type error. Pills that only navigate are the
 //   sidebar's job. The /dashboard hub is the one exception (`hub`).
-// - A pill's chip is its DESTINATION's module chip, resolved from the href
-//   through src/config/modules.ts. Pages never pick a pill's icon or colour.
-//   The primary pill's inverse chip differs by context: on a landing it
-//   carries a Plus (R6; the destination is the page's own module, whose chip
-//   already sits in the header), while on the /dashboard hub it carries the
-//   destination's glyph like every other hub pill (owner decision 3), so the
-//   hub's "New lead" shows the leads glyph. With no module it falls back to Plus.
+// - A pill's icon is its DESTINATION's module glyph and hue, resolved from the
+//   href through src/config/modules.ts. Pages never pick a pill's icon or
+//   colour. The primary pill carries a Plus on a landing (R6), and its
+//   destination's glyph on the /dashboard hub like every other hub pill
+//   (owner decision 3). With no module it falls back to Plus.
 // - Who sees a pill is decided by the page with visibleActions()
 //   (src/lib/permission-claims.ts), the same override-aware rule middleware
 //   uses. This file only renders what it is given (and drops `when: false`).
 // - The accessible name is the label alone; the hint is the description
-//   (aria-describedby). The row is a list labelled "Page actions".
+//   (aria-describedby). The hint is not drawn: it is read out to a screen
+//   reader and shown as the pill's tooltip. The row is a list labelled
+//   "Page actions".
 // - The row wraps; it never scrolls sideways and never clips a focus ring.
 //
 // Server-safe: no "use client" and no hooks, so a server page can render the
@@ -41,9 +47,10 @@ import { MODULES, resolveModule, type ModuleKey } from "@/config/modules";
 // 3.2 KB, React Flight serialises a server-built element as a lazy reference,
 // and Radix Slot (1.2.3) renders a lazy child as nothing, so the button
 // silently disappears.
-// Every class string is a literal; text-size utilities are never passed
-// through cn(), because tailwind-merge drops text-meta/text-detail when a
-// text colour follows them.
+// Every class string is a literal. The pill classes carry their size as
+// text-[13px], which cn() keeps beside a text colour; the app's named sizes
+// (text-meta, text-detail) must never go through cn(), because tailwind-merge
+// drops them when a text colour follows.
 // ============================================================
 
 /** The verbs a page action label may start with. */
@@ -72,9 +79,12 @@ export function isActionLabel(label: string): label is ActionLabel {
 }
 
 type ActionSpecFields = {
-  /** Destination. Also decides the pill's chip (its module's glyph and hue). */
+  /** Destination. Also decides the pill's icon (its module's glyph and hue). */
   href: string;
-  /** One short line in a command voice ("Add an enquiry"), at most 24 characters. */
+  /**
+   * One short line in a command voice ("Add an enquiry"), at most 24
+   * characters. Not drawn: it is the pill's accessible description and tooltip.
+   */
   hint?: string;
   /**
    * Read by visibleActions(), not here. Omitted: the destination's route
@@ -85,11 +95,11 @@ type ActionSpecFields = {
   /** false hides the pill (feature flag, module setup state). */
   when?: boolean;
   /**
-   * The page's main create action: the filled plum pill. Its chip carries a
-   * Plus on a landing, and the destination's module glyph on the hub.
+   * The page's main create action: the filled plum pill. It carries a Plus
+   * on a landing, and the destination's module glyph on the hub.
    */
   primary?: boolean;
-  /** Use this module's chip instead of the one resolved from `href`. */
+  /** Use this module's icon and colour instead of the one resolved from `href`. */
   module?: ModuleKey;
   /**
    * Hide the pill on a phone (below 640px). The page must then offer the same
@@ -116,31 +126,37 @@ export type HubActionSpec = ActionSpecFields & { label: string };
 // pointer-coarse: a 44px touch target on phones and tablets, matching the
 // app-wide coarse-pointer minimum that buttons already get in globals.css, so
 // link pills, button pills and the More trigger share one row height there.
-const PILL_BASE =
-  "group flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-left transition-[background-color,border-color,scale] active:scale-95 disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11";
-const PILL_SECONDARY = "border-border bg-card hover:bg-muted/40";
-const PILL_PRIMARY = "border-primary bg-primary hover:bg-primary/90";
+const PILL_TOUCH = "pointer-coarse:min-h-11";
+const PILL_PRIMARY = `${LOOK_BUTTON_MAIN} ${PILL_TOUCH}`;
+const PILL_SECONDARY = `${LOOK_BUTTON} ${PILL_TOUCH}`;
 
-const LABEL_SECONDARY = "text-detail font-semibold leading-tight text-foreground";
-const LABEL_PRIMARY = "text-detail font-semibold leading-tight text-primary-foreground";
-const HINT_SECONDARY = "hidden text-meta leading-tight text-muted-foreground sm:block";
-const HINT_PRIMARY = "hidden text-meta leading-tight text-primary-foreground/80 sm:block";
+// The glyph in a pill: 16px, the Leads page's size.
+const GLYPH = "size-4 shrink-0";
+// The Plus of the main pill is drawn a little heavier, as on the Leads page.
+const PLUS_STROKE = 2.4;
+// An icon passed as an element (a spinner while pending) is sized from here.
+const GLYPH_SLOT = "inline-grid size-4 shrink-0 place-items-center [&>svg]:size-4";
 
-// Square, and the same height as a pill without a hint (1px border + 6px
-// padding + 28px box); 44px square on a coarse pointer.
-const MORE_TRIGGER =
+// A bordered 40px square (LOOK_BUTTON_ICON with the white button's border and
+// surface); 44px square on a coarse pointer. It stays plum while its menu is open.
+const MORE_TRIGGER = `${LOOK_BUTTON_ICON} border border-border bg-card shadow-[0_1px_2px_rgba(52,32,40,0.04)] hover:border-primary data-[state=open]:border-primary data-[state=open]:bg-primary/5 data-[state=open]:text-primary disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11`;
+
+// The More trigger as it was before the new look, and still the default: the
+// finished Leads page draws its own bare "..." from it, so it must not change.
+// Other pages pass `look` to PageMoreMenuTrigger for the bordered square.
+const MORE_TRIGGER_CLASSIC =
   "flex shrink-0 items-center justify-center rounded-xl border border-border bg-card p-1.5 text-muted-foreground transition-[background-color,border-color,scale] hover:bg-muted/40 hover:text-foreground active:scale-95 data-[state=open]:bg-muted/40 data-[state=open]:text-foreground disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11";
 
 const LIST =
-  "flex flex-wrap items-center gap-2 [&:not(:has(a,button))]:hidden";
+  "flex max-w-full flex-wrap items-center gap-2 sm:gap-2.5 [&:not(:has(a,button))]:hidden";
 // `flex` so a fragment of several buttons in one slot still lines up in a
 // row; `empty:hidden` so a slot whose component rendered nothing leaves no gap.
-const ITEM = "flex shrink-0 items-center gap-2 empty:hidden";
+const ITEM = "flex shrink-0 items-center gap-2 empty:hidden sm:gap-2.5";
 // A pill that the page also offers in its More menu on a phone.
-const ITEM_FOLDED = "flex shrink-0 items-center gap-2 empty:hidden max-sm:hidden";
+const ITEM_FOLDED = "flex shrink-0 items-center gap-2 empty:hidden max-sm:hidden sm:gap-2.5";
 
 // A pill whose destination belongs to no module (rare: the hub, an external
-// link) gets a neutral chip.
+// link) gets a neutral icon.
 const FALLBACK_GLYPH: LucideIcon = ArrowRight;
 const FALLBACK_HUE: Hue = "slate";
 
@@ -169,7 +185,7 @@ export function quickActionHintId(label: string): string {
 // Pill content
 // ---------------------------------------------------------------------------
 
-function chipFor(moduleKey: ModuleKey | undefined, href: string | undefined) {
+function moduleFor(moduleKey: ModuleKey | undefined, href: string | undefined) {
   const key = resolveModule(moduleKey ?? href);
   return key ? MODULES[key] : null;
 }
@@ -185,35 +201,44 @@ function PillBody({
 }: {
   primary: boolean;
   glyph: LucideIcon | React.ReactElement;
-  /** The glyph in a primary pill's inverse chip: Plus, except on the hub. */
+  /** The glyph in a primary pill: Plus, except on the hub. */
   primaryGlyph?: LucideIcon;
   hue: Hue;
   label: string;
   hint?: string;
   hintId: string;
 }) {
+  const tint = RING_TEXT[hue] ?? RING_TEXT.slate;
   return (
     <>
       {primary ? (
-        <IconChip icon={primaryGlyph} hue="brand" size="sm" tone="inverse" />
+        // createElement rather than a capitalised local: the icon is a prop,
+        // and the React compiler lint reads `<Icon />` from a render-time
+        // variable as a component created during render.
+        React.createElement(primaryGlyph, { className: GLYPH, strokeWidth: PLUS_STROKE, "aria-hidden": true })
+      ) : React.isValidElement(glyph) ? (
+        <span aria-hidden className={`${GLYPH_SLOT} ${tint}`}>
+          {glyph}
+        </span>
       ) : (
-        <IconChip icon={glyph} hue={hue} size="sm" tone="solid" />
+        React.createElement(glyph as LucideIcon, { className: `${GLYPH} ${tint}`, strokeWidth: 2, "aria-hidden": true })
       )}
-      <span className="flex min-w-0 flex-col">
-        <span className={primary ? LABEL_PRIMARY : LABEL_SECONDARY}>{label}</span>
-        {hint && (
-          <span id={hintId} className={primary ? HINT_PRIMARY : HINT_SECONDARY}>
-            {hint}
-          </span>
-        )}
-      </span>
+      <span>{label}</span>
+      {/* The hint is the pill's description for a screen reader (the pill
+          points at it with aria-describedby); sighted users get it as the
+          tooltip. */}
+      {hint && (
+        <span id={hintId} className="sr-only">
+          {hint}
+        </span>
+      )}
     </>
   );
 }
 
 function PillLink({ action, hintId, hub }: { action: HubActionSpec; hintId: string; hub: boolean }) {
   const primary = Boolean(action.primary);
-  const mod = chipFor(action.module, action.href);
+  const mod = moduleFor(action.module, action.href);
   const hue: Hue = mod?.hue ?? FALLBACK_HUE;
   // On the hub every pill, the primary included, shows where it goes (owner
   // decision 3). A landing's primary keeps R6's Plus.
@@ -224,9 +249,10 @@ function PillLink({ action, hintId, hub }: { action: HubActionSpec; hintId: stri
       href={action.href}
       aria-label={action.label}
       aria-describedby={action.hint ? hintId : undefined}
+      title={action.hint}
       data-slot="quick-action"
       data-variant={primary ? "primary" : "secondary"}
-      className={cn(PILL_BASE, primary ? PILL_PRIMARY : PILL_SECONDARY, !primary && HOVER_EDGE[hue])}
+      className={cn(primary ? PILL_PRIMARY : PILL_SECONDARY)}
     >
       <PillBody
         primary={primary}
@@ -249,16 +275,16 @@ export interface QuickActionButtonProps
   extends Omit<React.ComponentPropsWithoutRef<"button">, "children"> {
   label: ActionLabel;
   hint?: string;
-  /** primary: a landing's main create action (filled plum, Plus chip). */
+  /** primary: a landing's main create action (the plum gradient, with a Plus). */
   variant?: "primary" | "secondary";
   /**
-   * Secondary only: the chip glyph (a Lucide icon or an element, e.g. a
-   * spinner while pending). Defaults to `module`'s glyph. A primary button
-   * pill always shows a Plus: it is a landing's create action (R6); the hub's
+   * Secondary only: the glyph (a Lucide icon or an element, e.g. a spinner
+   * while pending). Defaults to `module`'s glyph. A primary button pill always
+   * shows a Plus: it is a landing's create action (R6); the hub's
    * destination-glyph primary is a link pill (PillLink).
    */
   icon?: LucideIcon | React.ReactElement;
-  /** Secondary only: the module whose hue (and default glyph) the chip wears. */
+  /** Secondary only: the module whose colour (and default glyph) the icon wears. */
   module?: ModuleKey;
   /** Override the hint id when one page renders two pills with the same label. */
   hintId?: string;
@@ -289,10 +315,11 @@ export const QuickActionButton = React.forwardRef<HTMLButtonElement, QuickAction
         type={type}
         aria-label={label}
         aria-describedby={hint ? id : undefined}
+        title={hint}
         {...rest}
         data-slot="quick-action"
         data-variant={primary ? "primary" : "secondary"}
-        className={cn(PILL_BASE, primary ? PILL_PRIMARY : PILL_SECONDARY, !primary && HOVER_EDGE[hue], className)}
+        className={cn(primary ? PILL_PRIMARY : PILL_SECONDARY, className)}
       >
         <PillBody
           primary={primary}
@@ -311,18 +338,28 @@ export const QuickActionButton = React.forwardRef<HTMLButtonElement, QuickAction
 // PageMoreMenuTrigger
 // ---------------------------------------------------------------------------
 
-export type PageMoreMenuTriggerProps = Omit<React.ComponentPropsWithoutRef<"button">, "children">;
+export interface PageMoreMenuTriggerProps extends Omit<React.ComponentPropsWithoutRef<"button">, "children"> {
+  /**
+   * Draw the trigger in the new look: a bordered 40px square. Every page
+   * passes it except the finished Leads page, which restyles the old trigger
+   * with its own classes (its bare "...") and whose file must not change; so
+   * without this prop the trigger is drawn as it always was, class for class.
+   */
+  look?: boolean;
+}
 
 /**
  * The "More actions" button at the end of the cluster, for maintenance tools
- * (recompute, clean up, repair, demo data). Use it as
+ * (recompute, clean up, repair, demo data): a bordered square with three
+ * dots. Use it as
  * `<DropdownMenuTrigger asChild><PageMoreMenuTrigger /></DropdownMenuTrigger>`
  * and pass the whole menu as QuickActions' `more`. data-slot is set after the
  * spread props, so the trigger's data-slot ("dropdown-menu-trigger") cannot
  * replace it.
  */
 export const PageMoreMenuTrigger = React.forwardRef<HTMLButtonElement, PageMoreMenuTriggerProps>(
-  function PageMoreMenuTrigger({ className, type = "button", ...rest }, ref) {
+  function PageMoreMenuTrigger({ className, type = "button", look = false, ...rest }, ref) {
+    const classic = !look;
     return (
       <button
         ref={ref}
@@ -330,11 +367,15 @@ export const PageMoreMenuTrigger = React.forwardRef<HTMLButtonElement, PageMoreM
         aria-label="More actions"
         {...rest}
         data-slot="page-more-trigger"
-        className={cn(MORE_TRIGGER, className)}
+        className={cn(classic ? MORE_TRIGGER_CLASSIC : MORE_TRIGGER, className)}
       >
-        <span className="flex size-7 items-center justify-center" aria-hidden>
-          <MoreHorizontal className="size-4" strokeWidth={2} aria-hidden />
-        </span>
+        {classic ? (
+          <span className="flex size-7 items-center justify-center" aria-hidden>
+            <MoreHorizontal className="size-4" strokeWidth={2} aria-hidden />
+          </span>
+        ) : (
+          <MoreHorizontal className="size-[18px]" strokeWidth={2} aria-hidden />
+        )}
       </button>
     );
   }

@@ -6,6 +6,12 @@
 // options (with live counts), manages multi-select state, and calls back with
 // the filtered rows. Selections within a facet are OR'd; across facets AND'd.
 // Reusable across every list view (Contacts, Leads, Bookings, …).
+//
+// It draws as ONE toolbar button, "Filter by", in the list card's look
+// (LOOK_TOOL; plum while a filter is on), so it sits in a list toolbar beside
+// the search box: hand it to DataTable's `toolbarStart`, or put it in a
+// <ListToolbar>. The choices open in a popover on a laptop and in a bottom
+// sheet on a phone.
 // ============================================================
 
 import * as React from "react";
@@ -25,6 +31,14 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
+import { LOOK_LABEL, LOOK_TOOL, LOOK_TOOL_ON } from "@/lib/ui/workspace-look";
+
+/** The count of ticked values, on the "Filter by" button. */
+const COUNT_BADGE =
+  "min-w-5 rounded-[6px] bg-primary px-[5px] py-0.5 text-center text-[11px] font-semibold leading-[1.35] tabular-nums text-primary-foreground";
+/** "Clear": a quiet text button the same height as the tool beside it. */
+const CLEAR =
+  "inline-flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-2 text-[12.7px] font-semibold text-muted-foreground outline-none transition-colors hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 md:h-[38px]";
 
 export interface FacetDef<T> {
   key: string;
@@ -81,35 +95,35 @@ function FacetSection<T>({
   const shown = showAll ? options : options.slice(0, max);
 
   return (
-    <div className="border-b border-border/60 py-3 last:border-0">
+    <div className="border-b border-border py-2 last:border-0 lg:py-2.5">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between text-left focus-ring rounded"
+        className="flex min-h-10 w-full items-center justify-between rounded text-left focus-ring lg:min-h-7"
         aria-expanded={open}
       >
-        <span className="text-meta font-semibold uppercase tracking-[0.05em] text-muted-foreground">{facet.label}</span>
+        <span className={LOOK_LABEL}>{facet.label}</span>
         <ChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", !open && "-rotate-90")} />
       </button>
       {open && (
-        <div className="mt-2 space-y-0.5">
+        <div className="mt-1 space-y-0.5">
           {shown.map((o) => {
             const checked = selected.has(o.value);
             return (
-              <label key={o.value} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-body transition-premium hover:bg-muted/50">
+              <label key={o.value} className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 text-[13px] transition-premium hover:bg-muted/50 lg:min-h-0 lg:gap-2">
                 <input
                   type="checkbox"
                   checked={checked}
                   onChange={() => onToggle(o.value)}
-                  className="size-3.5 shrink-0 accent-primary"
+                  className="size-4 shrink-0 accent-primary lg:size-3.5"
                 />
                 <span className={cn("min-w-0 flex-1 truncate", checked ? "font-medium text-foreground" : "text-foreground/80")}>{o.label}</span>
-                <span className="shrink-0 text-meta tabular-nums text-muted-foreground">{o.count}</span>
+                <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">{o.count}</span>
               </label>
             );
           })}
           {options.length > max && (
-            <button type="button" onClick={() => setShowAll((v) => !v)} className="px-1.5 pt-1 text-meta font-medium text-primary hover:underline">
+            <button type="button" onClick={() => setShowAll((v) => !v)} className="min-h-10 px-1.5 text-[12px] font-semibold text-primary hover:underline lg:min-h-7">
               {showAll ? "Show less" : `Show ${options.length - max} more`}
             </button>
           )}
@@ -209,10 +223,19 @@ export function FacetFilterRail<T>({
 
   const clearButton =
     activeCount > 0 ? (
-      <Button variant="ghost" size="sm" className="h-6 px-1.5 text-meta" onClick={() => setSelected({})}>
-        <X className="size-3" /> Clear ({activeCount})
-      </Button>
+      <button type="button" className={CLEAR} onClick={() => setSelected({})}>
+        <X className="size-3.5" aria-hidden /> Clear ({activeCount})
+      </button>
     ) : null;
+
+  const trigger = cn(LOOK_TOOL, activeCount > 0 && LOOK_TOOL_ON);
+  const triggerInner = (
+    <>
+      <SlidersHorizontal className="size-4" aria-hidden />
+      Filter by
+      {activeCount > 0 && <span className={COUNT_BADGE}>{activeCount}</span>}
+    </>
+  );
 
   return (
     <>
@@ -224,15 +247,9 @@ export function FacetFilterRail<T>({
         <div className="flex items-center gap-1.5">
           <Popover>
             <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-1.5">
-                <SlidersHorizontal className="size-3.5" />
-                Filter by
-                {activeCount > 0 && (
-                  <span className="bg-primary text-primary-foreground numeric ml-0.5 inline-flex min-w-4 items-center justify-center rounded-full px-1.5 py-0.5 text-meta font-semibold leading-none">
-                    {activeCount}
-                  </span>
-                )}
-              </Button>
+              <button type="button" className={trigger}>
+                {triggerInner}
+              </button>
             </PopoverTrigger>
             <PopoverContent
               align="start"
@@ -248,25 +265,21 @@ export function FacetFilterRail<T>({
 
       {/* Below lg the rail was simply `hidden`, so these lists had NO faceted
           filtering on a phone or tablet at all. Same state, shown in a sheet. */}
-      <div className="w-full lg:hidden">
+      {/* Full width on a phone (its own line under the search box); from a
+          tablet up it is as wide as its words, like the tools beside it. */}
+      <div className="max-md:w-full lg:hidden">
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
           <div className="flex items-center gap-2">
             <SheetTrigger asChild>
-              <Button variant="outline" size="sm" className="flex-1 justify-center gap-1.5">
-                <SlidersHorizontal className="size-3.5" />
-                Filter by
-                {activeCount > 0 && (
-                  <span className="bg-primary text-primary-foreground numeric ml-0.5 inline-flex min-w-4 items-center justify-center rounded-full px-1.5 py-0.5 text-meta font-semibold leading-none">
-                    {activeCount}
-                  </span>
-                )}
-              </Button>
+              <button type="button" className={cn(trigger, "max-md:flex-1")}>
+                {triggerInner}
+              </button>
             </SheetTrigger>
             {/* One-tap clear without opening the sheet. */}
             {activeCount > 0 && (
-              <Button variant="ghost" size="sm" onClick={() => setSelected({})} aria-label="Clear filters">
-                <X className="size-4" />
-              </Button>
+              <button type="button" className={cn(CLEAR, "w-10 justify-center px-0")} onClick={() => setSelected({})} aria-label="Clear filters">
+                <X className="size-4" aria-hidden />
+              </button>
             )}
           </div>
           <SheetContent
@@ -274,7 +287,7 @@ export function FacetFilterRail<T>({
             className="max-h-[85dvh] overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
           >
             <SheetHeader>
-              <SheetTitle className="flex items-center gap-2 text-copy">
+              <SheetTitle className="flex items-center gap-2 text-[15.5px] font-bold">
                 <SlidersHorizontal className="size-4" /> Filter by
               </SheetTitle>
             </SheetHeader>

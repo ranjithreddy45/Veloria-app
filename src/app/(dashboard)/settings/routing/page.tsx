@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { RouteIcon } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
 import {
@@ -32,10 +31,7 @@ export default async function RoutingSettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Settings · Automation"
-        icon={RouteIcon}
-        accent="teal"
-        title="Smart Routing"
+        title="Smart routing"
         description="Workload- and skill-aware lead routing. Reps set their own availability and skills; SMART assignment rules send each lead to the available, lightest-loaded, best-matched rep."
       />
 

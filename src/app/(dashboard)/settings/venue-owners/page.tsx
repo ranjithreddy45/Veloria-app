@@ -4,7 +4,8 @@ import { auth } from "@/../auth";
 import { sessionAllows } from "@/lib/permission-claims";
 import { listVenueOwners } from "@/actions/venue-owner.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { VenueOwnersManager } from "./_components/venue-owners-manager";
 
 export const metadata: Metadata = { title: "Venue owners | Settings" };
@@ -27,7 +28,6 @@ export default async function VenueOwnersPage() {
     <div className="max-w-5xl space-y-6">
       <PageHeader
         title="Venue owners"
-        eyebrow="Settings · Access"
         description="Owners get their own login, separate from the team app. It shows only lead and booking counts for the venues you choose — never customer names or contact details, and never prices or revenue."
       />
       {res.success ? (

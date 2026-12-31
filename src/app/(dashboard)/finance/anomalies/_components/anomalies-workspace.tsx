@@ -41,6 +41,7 @@ import {
   setAnomalyStatus,
   type AnomalyRow,
 } from "@/actions/finance-anomaly.actions";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 type StatusParam = "all" | "open" | "resolved" | "ignored";
 type Severity = "LOW" | "MEDIUM" | "HIGH";
@@ -136,9 +137,9 @@ export function AnomaliesWorkspace({ canWrite, anomalies, stats, filter }: Props
   return (
     <div className="space-y-6">
       <PageHeader
+        className={HEAD_BUTTONS}
         icon={ShieldAlertIcon}
         accent="rose"
-        eyebrow="Finance · Anomalies"
         title="Anomalies"
         description="Automated fraud and irregularity checks across payments and the ledger, with a simple review queue."
       >
@@ -198,7 +199,7 @@ export function AnomaliesWorkspace({ canWrite, anomalies, stats, filter }: Props
         </p>
       </div>
 
-      <div className="overflow-hidden surface-glass rounded-[22px]">
+      <div className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
         {anomalies.length === 0 ? (
           <EmptyState
             tone="success"

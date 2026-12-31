@@ -33,6 +33,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { LOOK_BUTTON_ICON } from "@/lib/ui/workspace-look";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -191,10 +192,14 @@ export function BookingActions({ bookingId, currentStatus, canOverride = false, 
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon" disabled={isPending}>
+          <button
+            type="button"
+            aria-label="More actions"
+            disabled={isPending}
+            className={`${LOOK_BUTTON_ICON} border border-border bg-card data-[state=open]:border-primary data-[state=open]:text-primary disabled:opacity-50`}
+          >
             <MoreHorizontalIcon className="size-4" />
-            <span className="sr-only">More actions</span>
-          </Button>
+          </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
           {canConfirm && (
@@ -212,7 +217,7 @@ export function BookingActions({ bookingId, currentStatus, canOverride = false, 
           {isHold && canCancel && (
             <DropdownMenuItem onClick={handleReleaseHold}>
               <UnlockIcon className="mr-2 size-4" />
-              Release Hold
+              Release hold
             </DropdownMenuItem>
           )}
           {/* The server only places a TENTATIVE booking on hold (holdChangeRefusal);
@@ -220,12 +225,12 @@ export function BookingActions({ bookingId, currentStatus, canOverride = false, 
           {currentStatus === "TENTATIVE" && (
             <DropdownMenuItem onClick={() => setHoldDialogOpen(true)}>
               <ClockIcon className="mr-2 size-4" />
-              Place Hold
+              Place hold
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onClick={() => router.push(`/bookings/${bookingId}/edit`)}>
             <CalendarIcon className="mr-2 size-4" />
-            Change / Reschedule slot
+            Change / reschedule slot
           </DropdownMenuItem>
           {(currentStatus === "CONFIRMED" || currentStatus === "IN_PROGRESS") && (
             <DropdownMenuItem
@@ -246,7 +251,7 @@ export function BookingActions({ bookingId, currentStatus, canOverride = false, 
                 onClick={() => setCancelDialogOpen(true)}
               >
                 <XCircleIcon className="mr-2 size-4" />
-                Cancel Booking
+                Cancel booking
               </DropdownMenuItem>
             </>
           )}
@@ -257,7 +262,7 @@ export function BookingActions({ bookingId, currentStatus, canOverride = false, 
       <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Cancel Booking</DialogTitle>
+            <DialogTitle>Cancel booking</DialogTitle>
             <DialogDescription>
               Are you sure you want to cancel this booking? This action cannot be
               undone.
@@ -279,7 +284,7 @@ export function BookingActions({ bookingId, currentStatus, canOverride = false, 
               onClick={() => setCancelDialogOpen(false)}
               disabled={isPending}
             >
-              Keep Booking
+              Keep booking
             </Button>
             <Button
               variant="destructive"
@@ -296,14 +301,14 @@ export function BookingActions({ bookingId, currentStatus, canOverride = false, 
       <Dialog open={holdDialogOpen} onOpenChange={setHoldDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Place Hold</DialogTitle>
+            <DialogTitle>Place hold</DialogTitle>
             <DialogDescription>
               Place a temporary hold on this booking. The hold will expire after
               the specified time.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <Label htmlFor="hold-hours">Hold Duration (hours)</Label>
+            <Label htmlFor="hold-hours">Hold duration (hours)</Label>
             <Input
               id="hold-hours"
               type="number"

@@ -148,7 +148,7 @@ export function RequirementsSummary({
           <div key={r.label} className={cn("flex min-w-0 items-start", editable ? "gap-2 sm:gap-3" : "gap-3")}>
             <r.icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             <div className={cn("min-w-0 space-y-0.5", editable && "flex-1")}>
-              <dt className="text-meta uppercase tracking-wide text-muted-foreground">{r.label}</dt>
+              <dt className="text-[12px] font-semibold text-muted-foreground">{r.label}</dt>
               <dd className="min-w-0 break-words">
                 {editable && r.edit ? (
                   <RequirementField

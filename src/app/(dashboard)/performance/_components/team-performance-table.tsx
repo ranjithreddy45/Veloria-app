@@ -192,7 +192,7 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
       {/* Table */}
       <Card>
         <CardHeader>
-          <CardTitle>Team Performance</CardTitle>
+          <CardTitle>Team performance</CardTitle>
           <CardDescription>
             All-time figures for each team member. Conversion is leads won out
             of all the leads the person has. Click column headers to sort.
@@ -202,7 +202,7 @@ export function TeamPerformanceTable({ data }: TeamPerformanceTableProps) {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-border">
+                <tr className="border-b border-border bg-muted/30 text-[12px]">
                   <th className="px-3 py-3 text-left font-medium text-muted-foreground">
                     Member
                   </th>

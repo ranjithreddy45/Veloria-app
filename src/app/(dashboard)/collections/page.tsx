@@ -18,6 +18,7 @@ import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { loadCollections, type CollectionsData } from "@/lib/finance/collections.server";
 import { formatINR } from "@/lib/utils";
+import { LOOK_BUTTON, LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 import {
   AgeingBands,
   CollectionsTiles,
@@ -39,8 +40,14 @@ const COMING_DAYS = 60;
 /** Longest table we draw; the rest is counted below it. */
 const MAX_ROWS = 300;
 
-const CARD = "rounded-2xl border border-border bg-card p-4 sm:p-5";
-const TH = "whitespace-nowrap px-2 py-1.5 font-medium sm:px-3";
+const CARD = `${LOOK_CARD} min-w-0 p-4 sm:p-5`;
+/** A quiet line under a card's title. */
+const NOTE = "mt-0.5 text-[12.5px] leading-snug text-muted-foreground";
+/** A link inside a sentence: tall enough to tap on a phone. */
+const TEXT_LINK = "inline-flex min-h-10 items-center font-semibold text-primary hover:underline sm:min-h-0";
+/** A select of the filter row, the height of the buttons beside it. */
+const SELECT = "h-10 rounded-[10px] border border-border bg-card px-3 text-[13px] text-foreground outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/40";
+const TH = "whitespace-nowrap px-2 font-semibold sm:px-3";
 const TD = "whitespace-nowrap px-2 py-2 sm:px-3";
 
 type Row = CollectionsData["overdue"][number] & { result?: CollectionsData["recentDue"][number]["result"] };
@@ -60,8 +67,8 @@ export default async function CollectionsPage({
   if (!data) {
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow="Finance" title="Collections" />
-        <p className="text-body text-muted-foreground">You don&apos;t have access to collections.</p>
+        <PageHeader title="Collections" />
+        <p className="text-[13.5px] text-muted-foreground">You don&apos;t have access to collections.</p>
       </div>
     );
   }
@@ -123,11 +130,6 @@ export default async function CollectionsPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={
-          <span>
-            FINANCE · <span className="numeric">{formatINR(data.summary.outstanding)}</span> still to collect
-          </span>
-        }
         title={all ? "Collections" : "My collections"}
         description={
           all
@@ -138,12 +140,12 @@ export default async function CollectionsPage({
 
       {all && (
         <form method="get" action="/collections" className={`${CARD} flex flex-wrap items-end gap-3`}>
-          <label className="flex min-w-48 flex-col gap-1 text-meta font-medium text-muted-foreground">
+          <label className={`flex min-w-0 flex-1 flex-col gap-1.5 sm:min-w-48 sm:flex-none ${LOOK_LABEL}`}>
             Salesperson
             <select
               name="person"
               defaultValue={data.filter.ownerId ?? ""}
-              className="rounded-xl border border-border bg-background px-3 py-2 text-body text-foreground"
+              className={SELECT}
             >
               <option value="">Everyone</option>
               {data.choices.people.map((p) => (
@@ -153,12 +155,12 @@ export default async function CollectionsPage({
               ))}
             </select>
           </label>
-          <label className="flex min-w-48 flex-col gap-1 text-meta font-medium text-muted-foreground">
+          <label className={`flex min-w-0 flex-1 flex-col gap-1.5 sm:min-w-48 sm:flex-none ${LOOK_LABEL}`}>
             Venue
             <select
               name="venue"
               defaultValue={data.filter.venueId ?? ""}
-              className="rounded-xl border border-border bg-background px-3 py-2 text-body text-foreground"
+              className={SELECT}
             >
               <option value="">All venues</option>
               {data.choices.venues.map((v) => (
@@ -168,13 +170,13 @@ export default async function CollectionsPage({
               ))}
             </select>
           </label>
-          <button type="submit" className="rounded-xl bg-primary px-4 py-2 text-body font-semibold text-primary-foreground hover:opacity-90">
+          <button type="submit" className={LOOK_BUTTON}>
             Show
           </button>
           {filtered && (
-            <p className="text-detail text-muted-foreground">
+            <p className="text-[13px] text-muted-foreground">
               Showing {[personName, venueName].filter(Boolean).join(" · ")}.{" "}
-              <Link href="/collections" className="font-medium text-primary hover:underline">
+              <Link href="/collections" className={TEXT_LINK}>
                 Show everyone
               </Link>
             </p>
@@ -198,24 +200,24 @@ export default async function CollectionsPage({
       <div className="grid grid-cols-1 gap-5">
         {all && (
           <section className={CARD} aria-label="By salesperson">
-            <h2 className="text-base font-bold text-foreground">By salesperson</h2>
+            <h2 className={LOOK_CARD_TITLE}>By salesperson</h2>
             <GroupTable rows={data.people} firstColumn="Salesperson" hrefOf={(r) => (r.key ? withFilter({ person: r.key }) : null)} />
           </section>
         )}
         <section className={CARD} aria-label="By venue">
-          <h2 className="text-base font-bold text-foreground">By venue</h2>
+          <h2 className={LOOK_CARD_TITLE}>By venue</h2>
           <GroupTable rows={data.venues} firstColumn="Venue" hrefOf={all ? (r) => (r.key ? withFilter({ venue: r.key }) : null) : undefined} />
         </section>
       </div>
 
       {show === "received" && (
         <section id="received" className={`${CARD} scroll-mt-24`} aria-label="Received this month">
-          <h2 className="text-base font-bold text-foreground">Received in {monthOfKey(data.todayKey)}</h2>
-          <p className="text-meta text-muted-foreground">
+          <h2 className={LOOK_CARD_TITLE}>Received in {monthOfKey(data.todayKey)}</h2>
+          <p className={NOTE}>
             {data.received.length === 0
               ? "No payments received yet this month."
               : `${data.received.length} ${data.received.length === 1 ? "payment" : "payments"} · ${formatINR(data.received.reduce((n, r) => n + r.amount, 0))}, newest first.`}{" "}
-            <Link href={without("show", "owed")} className="font-medium text-primary hover:underline">
+            <Link href={without("show", "owed")} className={TEXT_LINK}>
               Hide
             </Link>
           </p>
@@ -225,10 +227,10 @@ export default async function CollectionsPage({
 
       {show === "ontime" && (
         <section id="ontime" className={`${CARD} scroll-mt-24`} aria-label="Paid on time">
-          <h2 className="text-base font-bold text-foreground">Payments due in the last 90 days</h2>
-          <p className="text-meta text-muted-foreground">
+          <h2 className={LOOK_CARD_TITLE}>Payments due in the last 90 days</h2>
+          <p className={NOTE}>
             {data.summary.onTime.onTime} on time, {data.summary.onTime.late} late, {data.summary.onTime.unpaid} still unpaid, latest due first.{" "}
-            <Link href={without("show", "owed")} className="font-medium text-primary hover:underline">
+            <Link href={without("show", "owed")} className={TEXT_LINK}>
               Hide
             </Link>
           </p>
@@ -239,8 +241,8 @@ export default async function CollectionsPage({
       )}
 
       <section id="owed" className={`${CARD} scroll-mt-24`} aria-label="Still to collect">
-        <h2 className="text-base font-bold text-foreground">Still to collect, by booking</h2>
-        <p className="text-meta text-muted-foreground">
+        <h2 className={LOOK_CARD_TITLE}>Still to collect, by booking</h2>
+        <p className={NOTE}>
           {data.owed.length === 0
             ? "Nothing is owed."
             : `${data.owed.length} ${data.owed.length === 1 ? "booking" : "bookings"} · ${formatINR(data.summary.outstanding)}, most owed first.`}
@@ -249,8 +251,8 @@ export default async function CollectionsPage({
       </section>
 
       <section id="overdue" className={`${CARD} scroll-mt-24`} aria-label="Overdue payments">
-        <h2 className="text-base font-bold text-foreground">Overdue payments{ageLabel ? `, ${ageLabel} late` : ""}</h2>
-        <p className="text-meta text-muted-foreground">
+        <h2 className={LOOK_CARD_TITLE}>Overdue payments{ageLabel ? `, ${ageLabel} late` : ""}</h2>
+        <p className={NOTE}>
           {overdue.length === 0
             ? ageLabel
               ? `Nothing is ${ageLabel} late.`
@@ -259,7 +261,7 @@ export default async function CollectionsPage({
           {ageLabel && (
             <>
               {" "}
-              <Link href={without("age", "overdue")} className="font-medium text-primary hover:underline">
+              <Link href={without("age", "overdue")} className={TEXT_LINK}>
                 Show all overdue
               </Link>
             </>
@@ -275,8 +277,8 @@ export default async function CollectionsPage({
       </section>
 
       <section id="coming" className={`${CARD} scroll-mt-24`} aria-label="Coming due">
-        <h2 className="text-base font-bold text-foreground">Coming due{windowLabel ? `: ${windowLabel}` : ""}</h2>
-        <p className="text-meta text-muted-foreground">
+        <h2 className={LOOK_CARD_TITLE}>Coming due{windowLabel ? `: ${windowLabel}` : ""}</h2>
+        <p className={NOTE}>
           {coming.length === 0
             ? windowLabel
               ? `Nothing is ${windowLabel}.`
@@ -285,7 +287,7 @@ export default async function CollectionsPage({
           {windowLabel && (
             <>
               {" "}
-              <Link href={without("window", "coming")} className="font-medium text-primary hover:underline">
+              <Link href={without("window", "coming")} className={TEXT_LINK}>
                 Show the next {COMING_DAYS} days
               </Link>
             </>
@@ -296,7 +298,7 @@ export default async function CollectionsPage({
         )}
       </section>
 
-      <p className="text-detail text-muted-foreground">
+      <p className="text-[12.5px] leading-relaxed text-muted-foreground">
         Paid on time uses the date the payment was paid (or entered). Bookings without an invoice in the CRM are not shown.
       </p>
     </div>
@@ -370,9 +372,9 @@ function StepTable({ rows, todayKey, columns }: { rows: readonly Row[]; todayKey
   };
   return (
     <div className="mt-3 overflow-x-auto">
-      <table className="w-full text-body">
+      <table className="w-full text-[13px]">
         <thead>
-          <tr className="border-b border-border text-left text-meta text-muted-foreground">
+          <tr className={LOOK_THEAD_ROW}>
             {columns.map((c) => (
               <th key={c} scope="col" className={RIGHT.has(c) ? `${TH} text-right` : TH}>
                 {HEAD[c]}
@@ -382,7 +384,7 @@ function StepTable({ rows, todayKey, columns }: { rows: readonly Row[]; todayKey
         </thead>
         <tbody>
           {shown.map((r, i) => (
-            <tr key={`${r.invoiceId}:${r.dueKey}:${i}`} className="border-b border-border/50 last:border-0">
+            <tr key={`${r.invoiceId}:${r.dueKey}:${i}`} className="border-b border-border last:border-0 hover:bg-muted/40">
               {columns.map((c) => (
                 <td key={c} className={RIGHT.has(c) ? `${TD} text-right tabular-nums` : TD}>
                   {cell(r, c)}
@@ -393,7 +395,7 @@ function StepTable({ rows, todayKey, columns }: { rows: readonly Row[]; todayKey
         </tbody>
       </table>
       {rows.length > shown.length && (
-        <p className="mt-2 text-meta text-muted-foreground">
+        <p className="mt-2 text-[12px] text-muted-foreground">
           Showing the first {shown.length} of {rows.length}.
         </p>
       )}
@@ -410,9 +412,9 @@ function lateBy(dueKey: string, paidKey: string): string {
 function Table({ head, right, children, more }: { head: string[]; right: ReadonlySet<number>; children: React.ReactNode; more?: React.ReactNode }) {
   return (
     <div className="mt-3 overflow-x-auto">
-      <table className="w-full text-body">
+      <table className="w-full text-[13px]">
         <thead>
-          <tr className="border-b border-border text-left text-meta text-muted-foreground">
+          <tr className={LOOK_THEAD_ROW}>
             {head.map((h, i) => (
               <th key={h} scope="col" className={right.has(i) ? `${TH} text-right` : TH}>
                 {h}
@@ -427,7 +429,7 @@ function Table({ head, right, children, more }: { head: string[]; right: Readonl
   );
 }
 
-const ROW_CLASS = "border-b border-border/50 last:border-0";
+const ROW_CLASS = "border-b border-border last:border-0 hover:bg-muted/40";
 
 function OwedTable({ rows, todayKey }: { rows: CollectionsData["owed"]; todayKey: string }) {
   const shown = rows.slice(0, MAX_ROWS);
@@ -435,7 +437,7 @@ function OwedTable({ rows, todayKey }: { rows: CollectionsData["owed"]; todayKey
     <Table
       head={["Invoice", "Customer", "Salesperson", "Venue", "Still to collect", "Overdue", "Next due", "Event date"]}
       right={new Set([4, 5])}
-      more={rows.length > shown.length && <p className="mt-2 text-meta text-muted-foreground">Showing the first {shown.length} of {rows.length}.</p>}
+      more={rows.length > shown.length && <p className="mt-2 text-[12px] text-muted-foreground">Showing the first {shown.length} of {rows.length}.</p>}
     >
       {shown.map((r) => (
         <tr key={r.invoiceId} className={ROW_CLASS}>
@@ -465,7 +467,7 @@ function ReceivedTable({ rows, todayKey }: { rows: CollectionsData["received"]; 
     <Table
       head={["Paid on", "Invoice", "Customer", "Amount"]}
       right={new Set([3])}
-      more={rows.length > shown.length && <p className="mt-2 text-meta text-muted-foreground">Showing the first {shown.length} of {rows.length}.</p>}
+      more={rows.length > shown.length && <p className="mt-2 text-[12px] text-muted-foreground">Showing the first {shown.length} of {rows.length}.</p>}
     >
       {shown.map((r) => (
         <tr key={r.id} className={ROW_CLASS}>

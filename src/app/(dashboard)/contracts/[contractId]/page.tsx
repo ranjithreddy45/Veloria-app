@@ -3,10 +3,11 @@ import Link from "next/link";
 import { PencilIcon } from "lucide-react";
 import { getContract } from "@/actions/contract.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { CONTRACT_STATUS_COLORS } from "@/lib/constants";
 import { ContractDetail } from "../_components/contract-detail";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata = {
   title: "Contract Details",
@@ -29,7 +30,7 @@ export default async function ContractDetailPage({
   const contract = result.data;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
         title={contract.title}
         description={`${contract.contact.firstName} ${contract.contact.lastName}${contract.contact.company ? ` - ${contract.contact.company}` : ""}`}
@@ -40,12 +41,10 @@ export default async function ContractDetailPage({
           className="text-sm"
         />
         {contract.status === "DRAFT" && (
-          <Button variant="outline" size="sm" asChild>
-            <Link href={`/contracts/${contractId}/edit`}>
-              <PencilIcon className="mr-2 size-4" />
-              Edit
-            </Link>
-          </Button>
+          <Link href={`/contracts/${contractId}/edit`} className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}>
+            <PencilIcon className="size-4 text-primary" aria-hidden />
+            Edit
+          </Link>
         )}
       </PageHeader>
 

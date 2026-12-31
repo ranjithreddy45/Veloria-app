@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, RotateCcw } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { ListBody, ListCard, ListFooter, listToolClass } from "@/components/ui/list-card";
 import { undoNotCustomer, type NotCustomerRow } from "@/actions/caller-type.actions";
 import { CALLER_TYPE_LABEL } from "@/lib/crm/caller-type";
 import { CALLER_OPTIONS } from "../../_components/caller-type-options";
@@ -27,11 +27,13 @@ export function NotCustomersList({ rows, canUndo }: { rows: NotCustomerRow[]; ca
   }
 
   return (
-    <ul className="surface-glass divide-y divide-border overflow-hidden rounded-[22px]">
+    <ListCard>
+    <ListBody>
+    <ul className="divide-y divide-border">
       {rows.map((r) => {
         const o = CALLER_OPTIONS.find((x) => x.type === r.kind)!;
         return (
-          <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+          <li key={r.id} className="flex flex-wrap items-center gap-3 py-3 md:px-5">
             <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${o.chip}`} aria-hidden>
               <o.icon className="size-4" />
             </span>
@@ -49,14 +51,26 @@ export function NotCustomersList({ rows, canUndo }: { rows: NotCustomerRow[]; ca
                 ` on ${new Date(r.markedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", timeZone: "Asia/Kolkata" })}`}
             </p>
             {canUndo && (
-              <Button variant="outline" size="sm" disabled={pending !== null} onClick={() => undo(r)}>
-                {pending === r.id ? <Loader2 className="size-4 animate-spin" /> : <RotateCcw className="size-4" />}
+              <button
+                type="button"
+                className={listToolClass(false, "disabled:pointer-events-none disabled:opacity-50")}
+                disabled={pending !== null}
+                onClick={() => undo(r)}
+              >
+                {pending === r.id ? <Loader2 className="size-4 animate-spin" /> : <RotateCcw className="size-4 text-primary" />}
                 Undo
-              </Button>
+              </button>
             )}
           </li>
         );
       })}
     </ul>
+    </ListBody>
+    <ListFooter>
+      <span className="tabular-nums">
+        {rows.length.toLocaleString("en-IN")} caller{rows.length === 1 ? "" : "s"}
+      </span>
+    </ListFooter>
+    </ListCard>
   );
 }

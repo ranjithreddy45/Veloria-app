@@ -5,7 +5,6 @@ import {
   PencilIcon,
   LayersIcon,
   ListChecksIcon,
-  CheckCircle2Icon,
   ClockIcon,
   AlertTriangleIcon,
   ShieldCheckIcon,
@@ -13,16 +12,11 @@ import {
 } from "lucide-react";
 
 import { getSOPTemplate } from "@/actions/sop-template.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Separator } from "@/components/ui/separator";
 import {
   EVENT_PHASE_LABELS,
@@ -60,18 +54,16 @@ export default async function SOPTemplateDetailPage({
         title={template.name}
         description={template.description || "SOP Template details"}
       >
-        <Button asChild variant="outline">
-          <Link href={`/settings/sop-templates/${templateId}/edit`}>
-            <PencilIcon className="mr-2 size-4" />
-            Edit Template
-          </Link>
-        </Button>
+        <Link href={`/settings/sop-templates/${templateId}/edit`} className={LOOK_BUTTON}>
+          <PencilIcon className="size-4" aria-hidden />
+          Edit template
+        </Link>
       </PageHeader>
 
       {/* Template Info Card */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Template Information</CardTitle>
+          <CardTitle className="text-base">Template information</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2">
@@ -126,7 +118,7 @@ export default async function SOPTemplateDetailPage({
 
       {/* Phases */}
       <div className="space-y-4">
-        <h2 className="text-lg font-semibold">Phases & Task Definitions</h2>
+        <h2 className="text-lg font-semibold">Phases & task definitions</h2>
         {phases.length === 0 ? (
           <Card>
             <CardContent className="py-8 text-center text-muted-foreground">

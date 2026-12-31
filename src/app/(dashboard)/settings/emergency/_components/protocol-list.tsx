@@ -15,12 +15,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Select,
   SelectContent,
@@ -177,16 +173,16 @@ export function ProtocolList({ protocols, venues }: ProtocolListProps) {
       <div className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg font-semibold text-foreground">
-            Emergency Protocols
+            Emergency protocols
           </h2>
           <div className="flex items-center gap-2">
             <FilterIcon className="size-4 text-muted-foreground" />
             <Select value={filterVenue} onValueChange={setFilterVenue}>
               <SelectTrigger className="w-[160px]">
-                <SelectValue placeholder="All Venues" />
+                <SelectValue placeholder="All venues" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Venues</SelectItem>
+                <SelectItem value="all">All venues</SelectItem>
                 {venues.map((v) => (
                   <SelectItem key={v.id} value={v.id}>
                     {v.name}
@@ -196,10 +192,10 @@ export function ProtocolList({ protocols, venues }: ProtocolListProps) {
             </Select>
             <Select value={filterType} onValueChange={setFilterType}>
               <SelectTrigger className="w-[150px]">
-                <SelectValue placeholder="All Types" />
+                <SelectValue placeholder="All types" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Types</SelectItem>
+                <SelectItem value="all">All types</SelectItem>
                 {Object.entries(EMERGENCY_TYPE_LABELS).map(([key, label]) => (
                   <SelectItem key={key} value={key}>
                     {label}
@@ -209,7 +205,7 @@ export function ProtocolList({ protocols, venues }: ProtocolListProps) {
             </Select>
             <Button onClick={openCreateDialog}>
               <PlusIcon className="mr-2 size-4" />
-              Add Protocol
+              Add protocol
             </Button>
           </div>
         </div>
@@ -217,13 +213,13 @@ export function ProtocolList({ protocols, venues }: ProtocolListProps) {
         {filtered.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center">
-              <ShieldAlertIcon className="mx-auto size-10 text-zinc-300 dark:text-zinc-600" />
+              <ShieldAlertIcon className="mx-auto size-10 text-muted-foreground/40" />
               <p className="text-muted-foreground mt-3 text-sm">
                 No emergency protocols found. Add your first protocol to prepare for emergencies.
               </p>
               <Button className="mt-4" onClick={openCreateDialog}>
                 <PlusIcon className="mr-2 size-4" />
-                Add First Protocol
+                Add first protocol
               </Button>
             </CardContent>
           </Card>
@@ -336,7 +332,7 @@ export function ProtocolList({ protocols, venues }: ProtocolListProps) {
       <AlertDialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Protocol</AlertDialogTitle>
+            <AlertDialogTitle>Delete protocol</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete this emergency protocol? This action
               cannot be undone. Protocols with linked incidents cannot be deleted.

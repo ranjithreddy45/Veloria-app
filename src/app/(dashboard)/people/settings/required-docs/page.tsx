@@ -35,7 +35,7 @@ export default async function RequiredDocsPage() {
       <PageHeader
         icon={FileCheck}
         accent="blue"
-        title="Required Documents"
+        title="Required documents"
         description="Mandatory documents an employee must have on file."
       />
       <RequiredDocsAdmin types={types} overview={overview} />

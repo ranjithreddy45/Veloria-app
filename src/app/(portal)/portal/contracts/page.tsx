@@ -39,7 +39,7 @@ export default async function PortalContractsPage() {
 
   return (
     <div className="space-y-10">
-      <PageHeader
+      <PageHeader classic
         eyebrow="Your account"
         title="My Contracts"
         description="Everything we've agreed, in writing — ready to read and sign whenever you are."

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PlusIcon, ListIcon, BanIcon, CalendarDaysIcon } from "lucide-react";
+import { PlusIcon, ListIcon, BanIcon } from "lucide-react";
 
 import {
   getBookingsForCalendar,
@@ -10,13 +10,13 @@ import {
 } from "@/actions/booking.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { BookingCalendar } from "../_components/booking-calendar";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { istMonthOf } from "@/lib/crm/ist-month";
 
-export const metadata: Metadata = { title: "Booking Calendar" };
+export const metadata: Metadata = { title: "Booking calendar" };
 
 // ============================================================
 // Calendar View Page
@@ -60,15 +60,7 @@ export default async function CalendarPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        icon={CalendarDaysIcon}
-        accent="blue"
-        eyebrow={
-          // The month's counts sit in the calendar's own legend, where they
-          // follow the month on screen (this header is rendered once).
-          "Bookings · Operations"
-        }
-        title="Booking Calendar"
+        title="Booking calendar"
         help={<PageHelp id="bookings-calendar" />}
         description={
           leadsAvailable
@@ -76,25 +68,19 @@ export default async function CalendarPage({
             : "Booked events on one month grid. Click any day to see its slots and book straight from there."
         }
       >
-        <Button variant="outline" asChild>
-          <Link href="/bookings">
-            <ListIcon className="mr-2 size-4" />
-            List View
-          </Link>
-        </Button>
-        <Button variant="outline" asChild>
-          <Link href="/bookings/blackouts">
-            <BanIcon className="mr-2 size-4" />
-            Blackout Dates
-          </Link>
-        </Button>
+        <Link href="/bookings" className={LOOK_BUTTON}>
+          <ListIcon className="size-4 text-blue-600 dark:text-blue-400" />
+          List view
+        </Link>
+        <Link href="/bookings/blackouts" className={LOOK_BUTTON}>
+          <BanIcon className="size-4 text-rose-600 dark:text-rose-400" />
+          Blackout dates
+        </Link>
         {canCreateBooking && (
-          <Button asChild>
-            <Link href="/bookings/new">
-              <PlusIcon className="mr-2 size-4" />
-              New Booking
-            </Link>
-          </Button>
+          <Link href="/bookings/new" className={LOOK_BUTTON_MAIN}>
+            <PlusIcon className="size-4" />
+            New booking
+          </Link>
         )}
       </PageHeader>
       <BookingCalendar

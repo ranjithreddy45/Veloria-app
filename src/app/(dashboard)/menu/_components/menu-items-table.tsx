@@ -98,7 +98,7 @@ function ActionsCell({ item }: { item: MenuItem }) {
 
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Menu Item</AlertDialogTitle>
+          <AlertDialogTitle>Delete menu item</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete{" "}
             <span className="font-medium">{item.name}</span>? This action
@@ -178,7 +178,7 @@ const columns: ColumnDef<MenuItem>[] = [
   },
   {
     accessorKey: "dietaryTags",
-    header: "Dietary Tags",
+    header: "Dietary tags",
     cell: ({ row }) => {
       const tags = row.getValue("dietaryTags") as string[];
       if (!tags || tags.length === 0) return "--";

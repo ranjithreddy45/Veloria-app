@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { AlertTriangle } from "lucide-react";
-import { Card } from "@/components/ui/card";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { ConversationList } from "./conversation-list";
@@ -140,12 +140,12 @@ export function ConsoleClient({ initialConversations }: ConsoleClientProps) {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="WhatsApp Console"
+        title="WhatsApp console"
         help={<PageHelp id="whatsapp" />}
         description="Two-way replies with an AI co-pilot and live 24h session-window tracking."
       />
 
-      <Card className="overflow-hidden">
+      <div className={`overflow-hidden ${LOOK_CARD}`}>
         <div className="h-[calc(100vh-260px)] min-h-[520px] overflow-hidden">
           {/* Desktop: side-by-side. Flex (not grid) so each pane fills the CARD
               height — a grid's implicit row is auto-sized to the (unbounded)
@@ -178,7 +178,7 @@ export function ConsoleClient({ initialConversations }: ConsoleClientProps) {
             )}
           </div>
         </div>
-      </Card>
+      </div>
     </div>
   );
 }

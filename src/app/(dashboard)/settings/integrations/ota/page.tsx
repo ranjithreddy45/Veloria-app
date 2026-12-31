@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Rss } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -56,10 +55,7 @@ export default async function OtaSyndicationPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Settings · Integrations"
-        icon={Rss}
-        accent="pink"
-        title="OTA Syndication"
+        title="OTA syndication"
         description="Publish per-venue availability feeds (JSON / iCal) to marketplaces and ingest leads back from aggregators. Feed and inbound URLs are tokenized — share each one only with its intended channel."
       >
         {!canManage && <StatusPill label="Read-only access" hue="amber" />}

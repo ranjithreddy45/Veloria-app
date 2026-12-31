@@ -6,12 +6,13 @@ import { getInsurancePolicies, getInsuranceStats, getExpiringPolicies } from "@/
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatTile } from "@/components/ui/stat-tile";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { InsuranceTable } from "./_components/insurance-table";
 import { formatINR } from "@/lib/utils";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
-export const metadata: Metadata = { title: "Insurance Policies" };
+export const metadata: Metadata = { title: "Insurance policies" };
 
 // ============================================================
 // Insurance Policies List Page
@@ -33,14 +34,15 @@ export default async function InsurancePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Insurance Policies"
+        className={HEAD_BUTTONS}
+        title="Insurance policies"
         help={<PageHelp id="insurance" />}
         description="Track and manage insurance policies for events, venues, and bookings."
       >
         <Button asChild>
           <Link href="/insurance/new">
             <PlusIcon className="mr-2 size-4" />
-            Add Policy
+            Add policy
           </Link>
         </Button>
       </PageHeader>
@@ -49,7 +51,7 @@ export default async function InsurancePage() {
       {expiringPolicies.length > 0 && (
         <Alert variant="destructive">
           <AlertTriangleIcon className="size-4" />
-          <AlertTitle>Policies Expiring Soon</AlertTitle>
+          <AlertTitle>Policies expiring soon</AlertTitle>
           <AlertDescription>
             {expiringPolicies.length} insurance{" "}
             {expiringPolicies.length === 1 ? "policy is" : "policies are"}{" "}
@@ -58,50 +60,32 @@ export default async function InsurancePage() {
         </Alert>
       )}
 
-      {/* Stats Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active Policies</CardTitle>
-            <ShieldIcon className="text-muted-foreground size-4" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.totalActive}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Expiring Soon</CardTitle>
-            <ClockIcon className="text-muted-foreground size-4" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-amber-600">
-              {stats.expiringSoon}
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Coverage</CardTitle>
-            <IndianRupeeIcon className="text-muted-foreground size-4" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {formatINR(stats.totalCoverage)}
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Premiums</CardTitle>
-            <IndianRupeeIcon className="text-muted-foreground size-4" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {formatINR(stats.totalPremiums)}
-            </div>
-          </CardContent>
-        </Card>
+      {/* The four figures */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile
+          label="Active policies"
+          value={stats.totalActive}
+          accent="emerald"
+          icon={<ShieldIcon className="size-4" />}
+        />
+        <StatTile
+          label="Expiring soon"
+          value={stats.expiringSoon}
+          accent="amber"
+          icon={<ClockIcon className="size-4" />}
+        />
+        <StatTile
+          label="Total coverage"
+          value={<span className="numeric">{formatINR(stats.totalCoverage)}</span>}
+          accent="indigo"
+          icon={<IndianRupeeIcon className="size-4" />}
+        />
+        <StatTile
+          label="Total premiums"
+          value={<span className="numeric">{formatINR(stats.totalPremiums)}</span>}
+          accent="blue"
+          icon={<IndianRupeeIcon className="size-4" />}
+        />
       </div>
 
       {/* Policies Table */}

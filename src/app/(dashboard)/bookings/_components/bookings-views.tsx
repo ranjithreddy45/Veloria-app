@@ -6,6 +6,7 @@ import { format } from "date-fns";
 import { LayoutList, Kanban as KanbanIcon, CalendarIcon, MapPinIcon, UsersIcon } from "lucide-react";
 
 import { ViewTabs } from "@/components/ui/view-tabs";
+import { ListCard, ListTab, ListTabs } from "@/components/ui/list-card";
 import { KanbanBoard, type KanbanColumn, type ColumnHue } from "@/components/ui/kanban-board";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { TIME_SLOT_LABELS } from "@/lib/constants";
@@ -58,9 +59,29 @@ export function BookingsViews({ data }: BookingsViewsProps) {
     accept: (v) => v === "list" || v === "board",
   });
 
+  // The tab row: one tab per status that has bookings, counted from the rows
+  // already on the page. Choosing a tab only narrows what is shown.
+  const [tab, setTab] = React.useState<string>("ALL");
+  const statusCounts = React.useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const b of data) {
+      const key = STATUS_META[b.status] ? b.status : "TENTATIVE";
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [data]);
+  const activeTab = tab !== "ALL" && !statusCounts.has(tab) ? "ALL" : tab;
+  const shown = React.useMemo(
+    () =>
+      activeTab === "ALL"
+        ? data
+        : data.filter((b) => (STATUS_META[b.status] ? b.status : "TENTATIVE") === activeTab),
+    [data, activeTab],
+  );
+
   const columns = React.useMemo<KanbanColumn<BookingRow>[]>(() => {
     const buckets = new Map<string, BookingRow[]>();
-    for (const b of data) {
+    for (const b of shown) {
       const key = STATUS_META[b.status] ? b.status : "TENTATIVE";
       const list = buckets.get(key);
       if (list) list.push(b);
@@ -72,12 +93,14 @@ export function BookingsViews({ data }: BookingsViewsProps) {
       hue: STATUS_META[s].columnHue,
       items: buckets.get(s) ?? [],
     }));
-  }, [data]);
+  }, [shown]);
 
-  return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
+  const tabs = (
+    <ListTabs
+      label="Bookings by status"
+      end={
         <ViewTabs
+          variant="segment"
           value={view}
           onValueChange={setView}
           options={[
@@ -85,11 +108,32 @@ export function BookingsViews({ data }: BookingsViewsProps) {
             { value: "board", label: "Board", icon: KanbanIcon },
           ]}
         />
-      </div>
+      }
+    >
+      <ListTab active={activeTab === "ALL"} count={data.length} onClick={() => setTab("ALL")}>
+        All
+      </ListTab>
+      {STATUS_ORDER.filter((s) => statusCounts.has(s)).map((s) => (
+        <ListTab
+          key={s}
+          active={activeTab === s}
+          count={statusCounts.get(s)}
+          onClick={() => setTab(s)}
+        >
+          {STATUS_META[s].label}
+        </ListTab>
+      ))}
+    </ListTabs>
+  );
 
+  return (
+    <>
       {view === "list" ? (
-        <BookingsTable data={data} />
+        <BookingsTable data={shown} tabs={tabs} />
       ) : (
+        <ListCard>
+          {tabs}
+          <div className="pt-3 md:p-[18px]">
         <KanbanBoard
           columns={columns}
           getKey={(b) => b.id}
@@ -106,7 +150,7 @@ export function BookingsViews({ data }: BookingsViewsProps) {
                     <StatusPill label={meta.label} hue={meta.pillHue} size="xs" />
                   )}
                 </div>
-                <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">
+                <p className="text-meta font-medium text-muted-foreground">
                   {b.bookingNumber}
                 </p>
                 <div className="space-y-1 text-meta text-muted-foreground">
@@ -132,7 +176,9 @@ export function BookingsViews({ data }: BookingsViewsProps) {
             );
           }}
         />
+          </div>
+        </ListCard>
       )}
-    </div>
+    </>
   );
 }

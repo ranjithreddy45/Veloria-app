@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Bookmark, X } from "lucide-react";
 import { toast } from "sonner";
 import { deleteView, saveView } from "@/actions/hr-ops-dashboard.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 // A person's own saved filters for a dashboard page (owner only). Sits inside
 // the "Filters" panel: the saved ones to open, and a box to save these filters.
@@ -28,14 +29,14 @@ export function SavedViews({ page, path, views, query }: { page: "home" | "recru
     router.refresh();
   };
   return (
-    <div className="space-y-2 border-t pt-3 text-detail">
+    <div className="space-y-2 border-t border-border pt-3 text-[13px]">
       {views.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-muted-foreground"><Bookmark className="size-4" aria-hidden /> My views</span>
           {views.map((v) => (
-            <span key={v.id} className="inline-flex items-center gap-1 rounded-lg border px-2 py-1">
-              <Link href={`${path}?${v.query}`} className="hover:underline">{v.name}</Link>
-              <button type="button" onClick={() => remove(v.id)} className="rounded p-0.5 text-muted-foreground hover:bg-muted" aria-label={`Remove saved view ${v.name}`}>
+            <span key={v.id} className="inline-flex min-h-10 items-center gap-1 rounded-[10px] border border-border bg-card pl-3 pr-1">
+              <Link href={`${path}?${v.query}`} className="inline-flex min-h-10 items-center font-semibold hover:text-primary">{v.name}</Link>
+              <button type="button" onClick={() => remove(v.id)} className="inline-grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={`Remove saved view ${v.name}`}>
                 <X className="size-3.5" />
               </button>
             </span>
@@ -43,8 +44,8 @@ export function SavedViews({ page, path, views, query }: { page: "home" | "recru
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Name these filters" aria-label="Name for this view" className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 sm:w-48 sm:flex-none" />
-        <button type="button" disabled={busy || !name.trim()} onClick={save} className="h-9 rounded-md border px-3 hover:bg-muted/40 disabled:opacity-50">Save view</button>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Name these filters" aria-label="Name for this view" className="h-10 min-w-0 flex-1 rounded-[10px] border border-border bg-card px-3 text-base outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/40 sm:w-56 sm:flex-none md:text-[13px]" />
+        <button type="button" disabled={busy || !name.trim()} onClick={save} className={LOOK_BUTTON}>Save view</button>
       </div>
     </div>
   );

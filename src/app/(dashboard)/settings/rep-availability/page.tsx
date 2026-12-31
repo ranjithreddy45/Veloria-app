@@ -27,7 +27,7 @@ export default async function RepAvailabilityPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Rep Availability & Routing"
+        title="Rep availability & routing"
         description="Set your status so inbound enquiries route to the right available rep. Admins can adjust any rep's status, skills, and capacity."
       />
       {!board.success ? (

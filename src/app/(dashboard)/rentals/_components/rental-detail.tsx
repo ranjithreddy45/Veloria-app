@@ -23,17 +23,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { RENTAL_STATUS_COLORS, BOOKING_STATUS_COLORS } from "@/lib/constants";
 import { formatINR, formatDate } from "@/lib/utils";
 import { returnItem } from "@/actions/rental.actions";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 // ============================================================
 // Types
@@ -137,15 +133,11 @@ export function RentalDetail({ item }: RentalDetailProps) {
 
   return (
     <Tabs defaultValue="overview">
-      <TabsList>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="active">
-          Active ({activeRentals.length})
-        </TabsTrigger>
-        <TabsTrigger value="history">
-          History ({pastRentals.length})
-        </TabsTrigger>
-      </TabsList>
+      <ListTabsList className="md:px-0">
+        <ListTabsTrigger value="overview">Overview</ListTabsTrigger>
+        <ListTabsTrigger value="active" count={activeRentals.length}>Active</ListTabsTrigger>
+        <ListTabsTrigger value="history" count={pastRentals.length}>History</ListTabsTrigger>
+      </ListTabsList>
 
       {/* Overview Tab */}
       <TabsContent value="overview" className="mt-6 space-y-6">
@@ -153,7 +145,7 @@ export function RentalDetail({ item }: RentalDetailProps) {
           {/* Item Information */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Item Information</CardTitle>
+              <CardTitle className="text-base">Item information</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center gap-3">
@@ -192,7 +184,7 @@ export function RentalDetail({ item }: RentalDetailProps) {
                       rel="noopener noreferrer"
                       className="text-sm text-blue-600 hover:underline dark:text-blue-400"
                     >
-                      View Image
+                      View image
                     </a>
                   </div>
                 </div>
@@ -211,7 +203,7 @@ export function RentalDetail({ item }: RentalDetailProps) {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">
-                Availability & Pricing
+                Availability & pricing
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -250,7 +242,7 @@ export function RentalDetail({ item }: RentalDetailProps) {
               <div className="flex items-center gap-3">
                 <IndianRupeeIcon className="text-muted-foreground size-4" />
                 <div>
-                  <p className="text-muted-foreground text-xs">Daily Rate</p>
+                  <p className="text-muted-foreground text-xs">Daily rate</p>
                   <p className="text-lg font-semibold">
                     {formatINR(item.dailyRate)}
                   </p>
@@ -261,7 +253,7 @@ export function RentalDetail({ item }: RentalDetailProps) {
                 <div className="flex items-center gap-3">
                   <IndianRupeeIcon className="text-muted-foreground size-4" />
                   <div>
-                    <p className="text-muted-foreground text-xs">Weekly Rate</p>
+                    <p className="text-muted-foreground text-xs">Weekly rate</p>
                     <p className="text-lg font-semibold">
                       {formatINR(item.weeklyRate)}
                     </p>
@@ -273,7 +265,7 @@ export function RentalDetail({ item }: RentalDetailProps) {
 
               <div>
                 <p className="text-muted-foreground mb-1 text-xs">
-                  Total Rentals
+                  Total rentals
                 </p>
                 <p className="text-2xl font-bold">{item.rentals.length}</p>
               </div>
@@ -286,7 +278,7 @@ export function RentalDetail({ item }: RentalDetailProps) {
       <TabsContent value="active" className="mt-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Active Rentals</CardTitle>
+            <CardTitle className="text-base">Active rentals</CardTitle>
           </CardHeader>
           <CardContent>
             {activeRentals.length === 0 ? (
@@ -344,7 +336,7 @@ export function RentalDetail({ item }: RentalDetailProps) {
       <TabsContent value="history" className="mt-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Rental History</CardTitle>
+            <CardTitle className="text-base">Rental history</CardTitle>
           </CardHeader>
           <CardContent>
             {pastRentals.length === 0 ? (

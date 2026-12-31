@@ -51,13 +51,8 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Select,
   SelectContent,
@@ -233,25 +228,25 @@ function GridTable({
     ...(withFood
       ? [
           {
-            label: "Per Plate Charges",
+            label: "Per plate charges",
             value: (r: YearRow) => (r.perPlate != null ? fmtMoney(r.perPlate) : "—"),
           },
         ]
       : []),
-    { label: "Revenue Per Event", value: (r) => fmtMoney(r.revPerEvent) },
-    { label: "Total Revenue", value: (r) => fmtMoney(r.totalRevenue) },
-    { label: "Total Operating Expense", value: (r) => fmtMoney(r.opex) },
+    { label: "Revenue per event", value: (r) => fmtMoney(r.revPerEvent) },
+    { label: "Total revenue", value: (r) => fmtMoney(r.totalRevenue) },
+    { label: "Total operating expense", value: (r) => fmtMoney(r.opex) },
     { label: "GOP", value: (r) => fmtMoney(r.gop) },
-    { label: "Base Fee (5%)", value: (r) => fmtMoney(r.baseFee) },
-    { label: "Incentive Fee (20%)", value: (r) => fmtMoney(r.incentiveFee) },
-    { label: "Total Management Fee", value: (r) => fmtMoney(r.mgmtFee) },
+    { label: "Base fee (5%)", value: (r) => fmtMoney(r.baseFee) },
+    { label: "Incentive fee (20%)", value: (r) => fmtMoney(r.incentiveFee) },
+    { label: "Total management fee", value: (r) => fmtMoney(r.mgmtFee) },
     {
-      label: "Net Owner's Return",
+      label: "Net owner's return",
       emphasize: true,
       value: (r) => fmtMoney(r.netOwnerReturn),
     },
     {
-      label: "Owner's Return %",
+      label: "Owner's return %",
       emphasize: true,
       value: (r) => fmtPct(r.ownerReturnPct),
     },
@@ -324,8 +319,8 @@ function ProjectionGridView({ grid }: { grid: AnyProjectionGrid }) {
   const withFood = grid.modelType === "WITH_FOOD";
   return (
     <div className="space-y-5">
-      <GridTable title="Base Case" rows={grid.base} withFood={withFood} />
-      <GridTable title="Best Case" rows={grid.best} withFood={withFood} />
+      <GridTable title="Base case" rows={grid.base} withFood={withFood} />
+      <GridTable title="Best case" rows={grid.best} withFood={withFood} />
       <p className="rounded-md border border-border/60 bg-muted/30 p-2.5 text-meta text-muted-foreground">
         {withFood
           ? "Includes food revenue; owner supplies catering."
@@ -471,7 +466,7 @@ export function ProjectionTab({
       <CardHeader>
         <div className="flex items-center justify-between gap-3">
           <div>
-            <CardTitle className="text-body tracking-[-0.01em]">Owner Projection</CardTitle>
+            <CardTitle className="text-body tracking-[-0.01em]">Owner projection</CardTitle>
             <CardDescription>
               {dealModel === "REVENUE_MARGIN"
                 ? "Indicative revenue projection — approve, then send to the owner."

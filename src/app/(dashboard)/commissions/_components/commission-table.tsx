@@ -103,13 +103,13 @@ function ActionsCell({ row }: { row: { original: CommissionEntryRow } }) {
         {entry.status === "APPROVED" && (
           <DropdownMenuItem onClick={handleMarkPaid}>
             <BanknoteIcon className="mr-2 size-4" />
-            Mark Paid
+            Mark paid
           </DropdownMenuItem>
         )}
         {entry.status === "PAID" && (
           <DropdownMenuItem disabled>
             <CheckCircleIcon className="mr-2 size-4" />
-            Already Paid
+            Already paid
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>
@@ -154,7 +154,7 @@ const columns: ColumnDef<CommissionEntryRow, unknown>[] = [
   {
     accessorKey: "invoiceAmount",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Invoice Amount" />
+      <DataTableColumnHeader column={column} title="Invoice amount" />
     ),
     cell: ({ row }) => (
       <span className="font-medium tabular-nums">
@@ -188,7 +188,7 @@ const columns: ColumnDef<CommissionEntryRow, unknown>[] = [
   },
   {
     accessorKey: "paidAt",
-    header: "Paid At",
+    header: "Paid at",
     cell: ({ row }) =>
       row.original.paidAt
         ? format(new Date(row.original.paidAt), "dd MMM yyyy")
@@ -206,6 +206,8 @@ const columns: ColumnDef<CommissionEntryRow, unknown>[] = [
 
 interface CommissionTableProps {
   data: CommissionEntryRow[];
+  /** Right-hand tools of the list card's toolbar. */
+  toolbarExtra?: React.ReactNode;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -228,40 +230,34 @@ const facets: FacetDef<CommissionEntryRow>[] = [
   },
 ];
 
-export function CommissionTable({ data }: CommissionTableProps) {
+export function CommissionTable({ data, toolbarExtra }: CommissionTableProps) {
   const [filtered, setFiltered] = React.useState<CommissionEntryRow[]>(data);
 
   React.useEffect(() => {
     setFiltered(data);
   }, [data]);
 
-  if (data.length === 0) {
-    return (
-      <div className="surface-glass rounded-[22px]">
+  // One list card: search, filters and the page's tools in the toolbar, then
+  // the rows. With no entries the toolbar stays, so the tools stay reachable.
+  return (
+    <DataTable
+      columns={columns}
+      data={filtered}
+      searchKey="ruleName"
+      searchPlaceholder="Search by rule name"
+      toolbarStart={<FacetFilterRail items={data} facets={facets} onChange={setFiltered} />}
+      toolbarExtra={toolbarExtra}
+      empty={
         <EmptyState
           icon={<ReceiptIcon className="size-5" />}
-          title="No commission entries yet"
-          description="Commission entries appear here once bookings are matched against your active rules."
+          title={data.length === 0 ? "No commission entries yet" : "No entries match the filters"}
+          description={
+            data.length === 0
+              ? "Commission entries appear here once bookings are matched against your active rules."
+              : "Clear or widen the filters to see more."
+          }
         />
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
-      <FacetFilterRail
-        items={data}
-        facets={facets}
-        onChange={setFiltered}
-      />
-      <div className="min-w-0 flex-1">
-        <DataTable
-          columns={columns}
-          data={filtered}
-          searchKey="ruleName"
-          searchPlaceholder="Search by rule name..."
-        />
-      </div>
-    </div>
+      }
+    />
   );
 }

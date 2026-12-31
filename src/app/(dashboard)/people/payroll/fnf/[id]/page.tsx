@@ -32,14 +32,13 @@ export default async function FnfDetailPage({ params }: { params: Promise<{ id: 
         <ArrowLeft className="size-3.5" /> Full & Final Settlements
       </Link>
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader
-          eyebrow="Full & Final"
-          title={fnf.name}
-          description={`${fnf.empCode} · Last working day ${formatDate(fnf.lastWorkingDay)}`}
-        />
+      <PageHeader
+        eyebrow="Full & final"
+        title={fnf.name}
+        description={`${fnf.empCode} · Last working day ${formatDate(fnf.lastWorkingDay)}`}
+      >
         <StatusPill label={fnf.status[0] + fnf.status.slice(1).toLowerCase()} hue={STATUS_HUE[fnf.status] ?? "slate"} size="sm" />
-      </div>
+      </PageHeader>
 
       <FnfDetail fnf={fnf as never} />
     </div>

@@ -2,8 +2,8 @@
 // matters, who has it and what it is waiting on. Server component, no state.
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/list-card";
+import { LOOK_BUTTON, LOOK_LABEL } from "@/lib/ui/workspace-look";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { shortRupees } from "@/lib/finance-ops/checks";
@@ -20,33 +20,32 @@ export function DayTasks({ v, hrefFor }: { v: DayView; hrefFor: (day: string | u
   const of = (s: DayState) => v.rows.filter((r) => r.state === s);
   const to = (d: string) => hrefFor(d === v.today ? undefined : d);
   return (
-    <Card id="tasks">
-      <CardContent className="space-y-6 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-title font-semibold">
-              {isToday ? "Today's tasks" : "Tasks"}, {dayLabel(v.day)}
-            </h2>
-            <p className="text-body text-muted-foreground">
-              {c.total === 0 ? "Nothing on the list." : `${c.done} of ${c.total} done.`}
-              {v.off && " A day off for Finance, so no daily routine. Open items carry over."}
-              {!isToday && c.total > 0 && " As it stood at the end of that day."}
-            </p>
-          </div>
-          <div className="flex gap-2">
-            {v.day > v.since && (
-              <Button variant="outline" size="sm" asChild>
-                <Link href={to(shiftDayKey(v.day, -1))}>Day before</Link>
-              </Button>
-            )}
-            {!isToday && (
-              <Button variant="outline" size="sm" asChild>
-                <Link href={to(v.today)}>Today</Link>
-              </Button>
-            )}
-          </div>
-        </div>
-
+    <SectionCard
+      id="tasks"
+      title={`${isToday ? "Today's tasks" : "Tasks"}, ${dayLabel(v.day)}`}
+      description={
+        <>
+          {c.total === 0 ? "Nothing on the list." : `${c.done} of ${c.total} done.`}
+          {v.off && " A day off for Finance, so no daily routine. Open items carry over."}
+          {!isToday && c.total > 0 && " As it stood at the end of that day."}
+        </>
+      }
+      action={
+        <>
+          {v.day > v.since && (
+            <Link href={to(shiftDayKey(v.day, -1))} className={LOOK_BUTTON}>
+              Day before
+            </Link>
+          )}
+          {!isToday && (
+            <Link href={to(v.today)} className={LOOK_BUTTON}>
+              Today
+            </Link>
+          )}
+        </>
+      }
+      bodyClassName="space-y-6"
+    >
         <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
           <Figure label="Done" n={c.done} />
           <Figure label="Finance to do" n={c.todo} />
@@ -56,7 +55,7 @@ export function DayTasks({ v, hrefFor }: { v: DayView; hrefFor: (day: string | u
 
         <div className="grid gap-6 md:grid-cols-2">
           <section className="space-y-2">
-            <h3 className="text-body font-semibold">Who has them</h3>
+            <h3 className="text-[13.5px] font-bold text-foreground">Who has them</h3>
             <ul className="divide-y text-body">
               {v.people.map((p) => (
                 <li key={p.key} className="flex flex-wrap items-center justify-between gap-x-4 py-2">
@@ -69,7 +68,7 @@ export function DayTasks({ v, hrefFor }: { v: DayView; hrefFor: (day: string | u
             </ul>
           </section>
           <section className="space-y-2">
-            <h3 className="text-body font-semibold">Day by day</h3>
+            <h3 className="text-[13.5px] font-bold text-foreground">Day by day</h3>
             <ul className="divide-y text-body">
               {[...v.strip].reverse().map((s) => (
                 <li key={s.day} className="flex flex-wrap items-center justify-between gap-x-4 py-2">
@@ -96,15 +95,14 @@ export function DayTasks({ v, hrefFor }: { v: DayView; hrefFor: (day: string | u
             <Link href="#history" className="text-primary underline-offset-4 hover:underline">See the history</Link>
           </p>
         )}
-      </CardContent>
-    </Card>
+    </SectionCard>
   );
 }
 
 function Figure({ label, n, bad }: { label: string; n: number; bad?: boolean }) {
   return (
     <div>
-      <dt className="text-meta text-muted-foreground">{label}</dt>
+      <dt className={LOOK_LABEL}>{label}</dt>
       <dd className="text-display font-semibold tabular-nums">{bad && n > 0 ? <span className="text-destructive">{n}</span> : n}</dd>
     </div>
   );
@@ -136,11 +134,11 @@ function Depends({ r }: { r: Row }) {
 }
 
 function Group({ title, rows, empty }: { title: string; rows: Row[]; empty?: string | null }) {
-  if (!rows.length) return empty ? <section className="space-y-2"><h3 className="text-body font-semibold">{title}</h3><p className="text-body text-muted-foreground">{empty}</p></section> : null;
+  if (!rows.length) return empty ? <section className="space-y-2"><h3 className="text-[13.5px] font-bold text-foreground">{title}</h3><p className="text-body text-muted-foreground">{empty}</p></section> : null;
   const done = rows[0].state === "DONE";
   return (
     <section className="space-y-2">
-      <h3 className="text-body font-semibold">
+      <h3 className="text-[13.5px] font-bold text-foreground">
         {title} <span className="font-normal text-muted-foreground">{rows.length}</span>
       </h3>
       <ul className="divide-y lg:hidden">

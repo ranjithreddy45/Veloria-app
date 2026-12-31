@@ -20,7 +20,7 @@ export default async function PortalGuestsPage() {
 
   return (
     <div className="space-y-10">
-      <PageHeader
+      <PageHeader classic
         eyebrow="Your account"
         title="Guest List"
         description="Invite your guests and follow their replies, event by event."

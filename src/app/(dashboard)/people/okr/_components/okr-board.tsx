@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,7 @@ import {
   addKeyResult, updateKeyResult, deleteKeyResult,
   type ObjectiveDTO, type KeyResultDTO,
 } from "@/actions/okr.actions";
+import { LOOK_CARD, LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 const STATUS_META: Record<string, { label: string; variant: "success" | "warning" | "outline"; bar: string; fill: string }> = {
   ACTIVE: {
@@ -145,7 +146,7 @@ export function OkrBoard({
       )}
 
       {objectives.length === 0 ? (
-        <div className="rounded-xl border border-dashed p-12 text-center">
+        <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center">
           <Target className="mx-auto mb-3 size-8 text-muted-foreground/60" />
           <p className="text-sm font-medium">No objectives yet</p>
           <p className="mt-1 text-body text-muted-foreground">
@@ -195,7 +196,7 @@ function ObjectiveCard({
   }
 
   return (
-    <Card className="relative gap-0 overflow-hidden py-0">
+    <div className={`${LOOK_CARD} flex flex-col text-card-foreground relative gap-0 overflow-hidden py-0`}>
       <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", meta.bar)} />
       <CardContent className="space-y-4 px-5 py-5 pl-6">
         <div className="flex items-start justify-between gap-3">
@@ -236,7 +237,7 @@ function ObjectiveCard({
         </div>
 
         <div className="flex items-center justify-between">
-          <span className="text-meta font-semibold uppercase tracking-wide text-muted-foreground">
+          <span className={LOOK_LABEL}>
             Key results ({objective.keyResults.length})
           </span>
           {canManage && <AddKeyResultDialog objectiveId={objective.id} onDone={onDone} />}
@@ -254,7 +255,7 @@ function ObjectiveCard({
           </ul>
         )}
       </CardContent>
-    </Card>
+    </div>
   );
 }
 

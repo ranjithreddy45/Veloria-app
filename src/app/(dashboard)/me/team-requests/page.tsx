@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Users } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
@@ -10,7 +9,7 @@ import { getRegularizationQueue } from "@/actions/hr-attendance.actions";
 import { ApprovalQueue } from "@/app/(dashboard)/people/leave/approvals/_components/approval-queue";
 import { RegnQueue } from "@/app/(dashboard)/people/attendance/regularizations/_components/regn-queue";
 
-export const metadata: Metadata = { title: "Team Requests" };
+export const metadata: Metadata = { title: "Team requests" };
 
 // ============================================================
 // Leave and attendance-correction requests routed to THIS user as the
@@ -36,16 +35,13 @@ export default async function TeamRequestsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={Users}
-        accent="emerald"
-        eyebrow="My space"
         title="Team requests"
-        description="Leave and attendance corrections from people who report to you. Approve or reject each one — balances and attendance update automatically."
+        description="Leave and attendance corrections from people who report to you. Approve or reject each one; balances and attendance update by themselves."
       />
 
       {FEATURES.hrLeave && (
         <section className="space-y-3">
-          <h2 className="text-sm font-semibold">
+          <h2 className="text-[17px] font-bold leading-snug tracking-[-0.015em] text-foreground">
             Leave requests{leave.rows.length > 0 ? ` (${leave.rows.length})` : ""}
           </h2>
           <ApprovalQueue rows={leave.rows as never} linkEmployee={linkEmployee} />
@@ -54,7 +50,7 @@ export default async function TeamRequestsPage() {
 
       {FEATURES.hrAttendance && (
         <section className="space-y-3">
-          <h2 className="text-sm font-semibold">
+          <h2 className="text-[17px] font-bold leading-snug tracking-[-0.015em] text-foreground">
             Attendance corrections{regn.rows.length > 0 ? ` (${regn.rows.length})` : ""}
           </h2>
           <RegnQueue rows={regn.rows as never} linkEmployee={linkEmployee} />

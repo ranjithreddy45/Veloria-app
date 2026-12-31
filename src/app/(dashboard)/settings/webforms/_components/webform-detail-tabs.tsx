@@ -7,12 +7,8 @@ import {
   CodeIcon,
 } from "lucide-react";
 
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 import { WebformForm } from "./webform-form";
@@ -83,7 +79,7 @@ function Section({
 }) {
   return (
     <section
-      className={cn("surface-glass rounded-[22px]", className)}
+      className={cn("rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]", className)}
     >
       <div className="border-b px-5 py-4">
         <h3 className="flex items-center gap-2 text-copy font-semibold tracking-[-0.01em]">
@@ -110,12 +106,12 @@ export function WebformDetailTabs({
 }: WebformDetailTabsProps) {
   return (
     <Tabs defaultValue="submissions" className="space-y-4">
-      <TabsList>
-        <TabsTrigger value="submissions">Submissions</TabsTrigger>
-        <TabsTrigger value="configuration">Configuration</TabsTrigger>
-        <TabsTrigger value="preview">Preview</TabsTrigger>
-        <TabsTrigger value="embed">Embed Code</TabsTrigger>
-      </TabsList>
+      <ListTabsList className="md:px-0">
+        <ListTabsTrigger value="submissions">Submissions</ListTabsTrigger>
+        <ListTabsTrigger value="configuration">Configuration</ListTabsTrigger>
+        <ListTabsTrigger value="preview">Preview</ListTabsTrigger>
+        <ListTabsTrigger value="embed">Embed code</ListTabsTrigger>
+      </ListTabsList>
 
       {/* Submissions Tab */}
       <TabsContent value="submissions">
@@ -129,7 +125,7 @@ export function WebformDetailTabs({
       <TabsContent value="configuration">
         <Section
           icon={<PencilIcon className="size-4 text-muted-foreground" />}
-          title="Form Configuration"
+          title="Form configuration"
           description="Fields, routing and the thank-you experience. Changes go live on the public form immediately."
         >
           <WebformForm
@@ -155,7 +151,7 @@ export function WebformDetailTabs({
       {/* Preview Tab */}
       <TabsContent value="preview">
         <Section
-          title="Form Preview"
+          title="Form preview"
           description="Exactly what a visitor sees at your public form URL."
         >
           <FormPreview fields={webform.fields} />
@@ -169,7 +165,7 @@ export function WebformDetailTabs({
             <>
               <Section
                 icon={<ExternalLinkIcon className="size-4 text-muted-foreground" />}
-                title="Direct Link"
+                title="Direct link"
                 description="Share this URL anywhere — no code required."
               >
                 <div className="flex items-center gap-2">
@@ -204,7 +200,7 @@ export function WebformDetailTabs({
 
               <Section
                 icon={<CodeIcon className="size-4 text-muted-foreground" />}
-                title="JavaScript Embed"
+                title="JavaScript embed"
                 description="Recommended for ad traffic — carries attribution through to the lead."
               >
                 <p className="mb-3 text-body leading-relaxed text-muted-foreground">
@@ -217,7 +213,7 @@ export function WebformDetailTabs({
 
               <Section
                 icon={<CodeIcon className="size-4 text-muted-foreground" />}
-                title="Iframe Embed"
+                title="Iframe embed"
                 description="Simple fallback — does not forward ad click ids, so prefer the JavaScript embed for paid traffic."
               >
                 <pre className="numeric overflow-x-auto rounded-lg border bg-muted/40 p-3 text-xs">

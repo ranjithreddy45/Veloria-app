@@ -8,6 +8,7 @@ import { ClaimTrailDialog } from "@/components/hr/claim-trail-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SectionCard } from "@/components/ui/list-card";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -102,16 +103,19 @@ export function MyReimbursementsList({ claims }: { claims: ReimbursementClaim[] 
   const [trailId, setTrailId] = React.useState<string | null>(null);
 
   return (
-    <div className="overflow-hidden surface-glass rounded-[22px]">
-      <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
-        <span className="text-body font-semibold">My claims</span>
-        {claims.length > 0 && (
-          <span className="text-body text-muted-foreground">
-            <span className="numeric font-medium text-foreground">{claims.length}</span>{" "}
+    <SectionCard
+      flush
+      title="My claims"
+      action={
+        claims.length > 0 ? (
+          <span className="text-[12.5px] text-muted-foreground">
+            <span className="numeric font-semibold text-foreground">{claims.length}</span>{" "}
             {claims.length === 1 ? "claim" : "claims"}
           </span>
-        )}
-      </div>
+        ) : null
+      }
+      bodyClassName="border-t border-border"
+    >
       {claims.length === 0 ? (
         <EmptyState
           icon={<ReceiptText className="size-5" />}
@@ -217,7 +221,7 @@ export function MyReimbursementsList({ claims }: { claims: ReimbursementClaim[] 
       )}
       <FixClaimDialog claim={fixing} onClose={() => setFixing(null)} />
       <ClaimTrailDialog claimId={trailId} open={trailId !== null} onOpenChange={(o) => { if (!o) setTrailId(null); }} />
-    </div>
+    </SectionCard>
   );
 }
 

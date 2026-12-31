@@ -5,6 +5,8 @@ import { getQualityScorecard } from "@/actions/quality.actions";
 import type { CtqResult } from "@/actions/quality.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { cn } from "@/lib/utils";
+import { LOOK_CARD, LOOK_LABEL } from "@/lib/ui/workspace-look";
+import { CARDS_IN_LOOK, CARD_PADS_IN_LOOK } from "../contacts/_components/page-look";
 import { QualityDetail } from "./_components/quality-detail";
 
 export const metadata: Metadata = { title: "Quality & Six Sigma" };
@@ -34,13 +36,13 @@ function CtqCard({ ctq }: { ctq: CtqResult }) {
   const pct = Math.max(0, Math.min(100, (ctq.sigma / 6) * 100));
 
   return (
-    <div className="group relative overflow-hidden surface-glass rounded-[22px] p-5 transition-premium hover:-translate-y-0.5 hover:shadow-card-hover">
+    <div className={`relative overflow-hidden p-5 ${LOOK_CARD}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-body font-semibold tracking-[-0.01em] text-foreground">
             {ctq.label}
           </p>
-          <p className="mt-0.5 text-meta uppercase tracking-[0.08em] text-muted-foreground">
+          <p className={`mt-0.5 ${LOOK_LABEL}`}>
             {ctq.domain}
           </p>
         </div>
@@ -112,7 +114,7 @@ export default async function QualityPage() {
   const overallPct = Math.max(0, Math.min(100, (overall / 6) * 100));
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${CARDS_IN_LOOK} ${CARD_PADS_IN_LOOK}`}>
       <PageHeader
         aura
         title="Quality & Six Sigma"
@@ -121,14 +123,14 @@ export default async function QualityPage() {
       />
 
       {/* Overall sigma hero */}
-      <div className="relative overflow-hidden surface-glass rounded-[22px] p-6 sm:p-8">
+      <div className={`relative overflow-hidden p-6 sm:p-8 ${LOOK_CARD}`}>
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
             <span className="flex size-12 items-center justify-center rounded-2xl bg-violet-100 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300">
               <Gauge className="size-6" />
             </span>
             <div>
-              <p className="text-detail font-medium uppercase tracking-[0.1em] text-muted-foreground">
+              <p className={LOOK_LABEL}>
                 Overall process sigma
               </p>
               <div className="mt-1 flex items-end gap-2">
@@ -169,7 +171,7 @@ export default async function QualityPage() {
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-border/70 bg-card/50 p-10 text-center">
+        <div className={`p-10 text-center ${LOOK_CARD}`}>
           <p className="text-copy font-medium text-foreground">No quality data yet</p>
           <p className="mt-1 text-body text-muted-foreground">
             Sigma scores appear once operational activity is recorded.

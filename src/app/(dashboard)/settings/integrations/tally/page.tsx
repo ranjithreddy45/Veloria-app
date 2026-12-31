@@ -26,7 +26,7 @@ export default async function TallyIntegrationPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Tally Integration"
+        title="Tally integration"
         description="Configure and monitor Tally accounting sync."
       />
 

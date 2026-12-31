@@ -99,13 +99,13 @@ function ActionsCell({ entry }: { entry: PayrollEntryRow }) {
         {entry.status === "APPROVED" && (
           <DropdownMenuItem onClick={handleMarkPaid}>
             <BanknoteIcon className="mr-2 size-4" />
-            Mark as Paid
+            Mark as paid
           </DropdownMenuItem>
         )}
         {entry.status === "PAID" && (
           <DropdownMenuItem disabled>
             <CheckCircleIcon className="mr-2 size-4 text-green-600" />
-            Already Paid
+            Already paid
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>
@@ -121,7 +121,7 @@ const columns: ColumnDef<PayrollEntryRow>[] = [
   {
     accessorKey: "staffName",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Staff Name" />
+      <DataTableColumnHeader column={column} title="Staff name" />
     ),
     accessorFn: (row) => row.staff.user.name || row.staff.user.email || "Unknown",
     cell: ({ row }) => {
@@ -143,7 +143,7 @@ const columns: ColumnDef<PayrollEntryRow>[] = [
   {
     accessorKey: "basePay",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Base Pay" />
+      <DataTableColumnHeader column={column} title="Base pay" />
     ),
     cell: ({ row }) => (
       <span className="text-sm">{formatINR(row.getValue("basePay"))}</span>
@@ -172,7 +172,7 @@ const columns: ColumnDef<PayrollEntryRow>[] = [
   {
     accessorKey: "netPay",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Net Pay" />
+      <DataTableColumnHeader column={column} title="Net pay" />
     ),
     cell: ({ row }) => (
       <span className="text-sm font-semibold">
@@ -192,7 +192,7 @@ const columns: ColumnDef<PayrollEntryRow>[] = [
   },
   {
     accessorKey: "paidAt",
-    header: "Paid At",
+    header: "Paid at",
     cell: ({ row }) => (
       <span className="text-sm text-muted-foreground">
         {row.getValue("paidAt") ? formatDate(row.getValue("paidAt")) : "--"}

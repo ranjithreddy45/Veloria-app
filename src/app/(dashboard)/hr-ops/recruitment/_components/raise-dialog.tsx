@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { raiseRequisition, type RaiseOptions } from "@/actions/hr-ops-recruitment.actions";
 import { BAND_LABEL, BANDS, type Band } from "@/lib/hr-ops/recruitment";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 const NONE = "__none__";
 type Mode = "request" | "opening";
@@ -64,7 +65,7 @@ export function RaiseRequisitionButton({ options }: { options: RaiseOptions }) {
 
   return (
     <>
-      <Button size="sm" className="gap-1.5" onClick={() => setOpen(true)}><Plus className="size-4" /> Raise hiring request</Button>
+      <button type="button" className={LOOK_BUTTON_MAIN} onClick={() => setOpen(true)}><Plus className="size-4" strokeWidth={2.4} aria-hidden /> Raise hiring request</button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>

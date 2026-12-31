@@ -16,6 +16,7 @@ import { MetricGrid, MetricTable } from "../../_components/metric-tiles";
 import { NumbersTabs } from "../../_components/numbers-tabs";
 import { RefCount } from "../../_components/ref-cell";
 import { SavedViews } from "../../_components/saved-views";
+import { SectionCard } from "@/components/ui/list-card";
 
 export const metadata: Metadata = { title: "Hiring numbers" };
 
@@ -77,16 +78,14 @@ export default async function RecruitmentDashboardPage({ searchParams }: { searc
       </FilterBar>
       <MetricGrid metrics={top} filter={f} meanings={Object.fromEntries(TOP.map((t) => [t.key, t.meaning]))} />
 
-      <section className="rounded-xl border bg-card">
-        <h2 className="px-4 pt-3 text-copy font-medium">Open positions</h2>
-        <p className="px-4 pb-2 text-meta text-muted-foreground">Late ones first.</p>
+      <SectionCard title="Open positions" description="Late ones first." flush>
         {model.openPositions.length === 0 ? (
-          <p className="border-t px-4 py-4 text-detail text-muted-foreground">No open positions for these filters.</p>
+          <p className="border-t border-border px-5 py-4 text-detail text-muted-foreground">No open positions for these filters.</p>
         ) : (
-          <ul className="divide-y border-t">
+          <ul className="divide-y divide-border border-t border-border">
             {model.openPositions.map((r) => (
               <li key={r.ref.id}>
-                <Link href={`/hr-ops/recruitment/${r.ref.id}`} className="flex flex-col gap-1 px-4 py-3 text-detail hover:bg-muted/40 sm:flex-row sm:items-center sm:gap-3">
+                <Link href={`/hr-ops/recruitment/${r.ref.id}`} className="flex flex-col gap-1 px-5 py-3 text-detail hover:bg-muted/40 sm:flex-row sm:items-center sm:gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-body font-medium">
                       {r.title} <span className="font-normal text-muted-foreground">— open {r.daysOpen} day{r.daysOpen === 1 ? "" : "s"}</span>
@@ -106,30 +105,28 @@ export default async function RecruitmentDashboardPage({ searchParams }: { searc
             ))}
           </ul>
         )}
-      </section>
+      </SectionCard>
 
-      <section className="rounded-xl border bg-card">
-        <h2 className="px-4 pt-3 text-copy font-medium">Where candidates come from</h2>
-        <p className="px-4 pb-2 text-meta text-muted-foreground">{f.range.label}</p>
+      <SectionCard title="Where candidates come from" description={f.range.label} flush>
         {model.bySource.length === 0 ? (
-          <p className="border-t px-4 py-4 text-detail text-muted-foreground">No candidates added in this period.</p>
+          <p className="border-t border-border px-5 py-4 text-detail text-muted-foreground">No candidates added in this period.</p>
         ) : (
-          <div className="overflow-x-auto border-t">
+          <div className="overflow-x-auto border-t border-border">
             <table className="w-full min-w-[560px] text-body">
-              <thead className="border-b text-left text-meta text-muted-foreground">
+              <thead className="border-b border-border bg-muted/30 text-left text-[12px] text-muted-foreground">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Source</th>
-                  <th className="px-3 py-2 font-medium">Added</th>
-                  <th className="px-3 py-2 font-medium">Shortlisted</th>
-                  <th className="px-3 py-2 font-medium">Offers accepted</th>
-                  <th className="px-3 py-2 font-medium">Joined</th>
-                  <th className="px-3 py-2 font-medium">Joined of added</th>
+                  <th className="py-2.5 pl-5 pr-3 font-semibold">Source</th>
+                  <th className="px-3 py-2.5 font-semibold">Added</th>
+                  <th className="px-3 py-2.5 font-semibold">Shortlisted</th>
+                  <th className="px-3 py-2.5 font-semibold">Offers accepted</th>
+                  <th className="px-3 py-2.5 font-semibold">Joined</th>
+                  <th className="px-3 py-2.5 font-semibold">Joined of added</th>
                 </tr>
               </thead>
               <tbody>
                 {model.bySource.map((s) => (
-                  <tr key={s.source} className="border-b align-top last:border-0">
-                    <td className="px-3 py-2 font-medium">{s.source}</td>
+                  <tr key={s.source} className="border-b border-border align-top last:border-0 hover:bg-muted/40">
+                    <td className="py-2.5 pl-5 pr-3 font-medium">{s.source}</td>
                     <td className="px-3 py-2"><RefCount refs={s.sourced} open={candidatesOpen} crm={crm} /></td>
                     <td className="px-3 py-2"><RefCount refs={s.shortlisted} open={candidatesOpen} crm={crm} /></td>
                     <td className="px-3 py-2"><RefCount refs={s.offersAccepted} open={candidatesOpen} crm={crm} /></td>
@@ -141,8 +138,8 @@ export default async function RecruitmentDashboardPage({ searchParams }: { searc
             </table>
           </div>
         )}
-        {!candidatesOpen && <p className="px-4 pb-3 text-meta text-muted-foreground">Counts only for your role: candidate lists open for company-wide hiring roles.</p>}
-      </section>
+        {!candidatesOpen && <p className="border-t border-border px-5 py-3 text-meta text-muted-foreground">Counts only for your role: candidate lists open for company-wide hiring roles.</p>}
+      </SectionCard>
 
       <MetricTable metrics={rest} filter={f} />
       <p className="text-meta text-muted-foreground">As of {f.asOf.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST.</p>

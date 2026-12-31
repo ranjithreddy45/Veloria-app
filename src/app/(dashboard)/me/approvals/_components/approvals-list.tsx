@@ -4,6 +4,7 @@ import * as React from "react";
 import { Check, X, MessageCircleQuestion, History, Paperclip } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SectionCard, listToolClass } from "@/components/ui/list-card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatusPill } from "@/components/shared/status-pill";
 import { ClaimDecisionDialog, type ClaimDecisionMode, type ClaimDecisionTarget } from "@/components/hr/claim-decision-dialog";
@@ -28,24 +29,28 @@ export function ApprovalsList({ rows }: { rows: Row[] }) {
 
   if (rows.length === 0) {
     return (
-      <div className="surface-glass rounded-[22px]">
+      <SectionCard>
         <EmptyState
+          tone="success"
           icon={<Check className="size-5" />}
           title="Nothing waiting for you"
           description="Claims appear here the moment they're routed to you for approval. You'll also get a notification and an email."
         />
-      </div>
+      </SectionCard>
     );
   }
 
   return (
-    <div className="overflow-hidden surface-glass rounded-[22px]">
-      <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
-        <span className="text-body font-semibold">Waiting for you</span>
-        <span className="text-body text-muted-foreground">
-          <span className="numeric font-medium text-foreground">{rows.length}</span> {rows.length === 1 ? "claim" : "claims"}
+    <SectionCard
+      flush
+      title="Waiting for you"
+      action={
+        <span className="text-[12.5px] text-muted-foreground">
+          <span className="numeric font-semibold text-foreground">{rows.length}</span> {rows.length === 1 ? "claim" : "claims"}
         </span>
-      </div>
+      }
+      bodyClassName="border-t border-border"
+    >
       <div className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -76,9 +81,9 @@ export function ApprovalsList({ rows }: { rows: Row[] }) {
                 </TableCell>
                 <TableCell className="text-right font-semibold tabular-nums">{inr(r.amount)}</TableCell>
                 <TableCell>
-                  <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => setTrailId(r.id)}>
-                    <Paperclip className="size-3.5" /> {r.attachmentCount} {r.attachmentCount === 1 ? "bill" : "bills"}
-                  </Button>
+                  <button type="button" className={listToolClass(false, "md:h-[34px]")} onClick={() => setTrailId(r.id)}>
+                    <Paperclip className="size-3.5 text-muted-foreground" aria-hidden /> {r.attachmentCount} {r.attachmentCount === 1 ? "bill" : "bills"}
+                  </button>
                 </TableCell>
                 <TableCell>
                   <StatusPill label={r.stage ?? "Approval"} hue={CLAIM_STATUS_HUE[r.status] ?? "amber"} size="xs" />
@@ -115,6 +120,6 @@ export function ApprovalsList({ rows }: { rows: Row[] }) {
 
       <ClaimDecisionDialog claim={target} mode={mode} onClose={() => { setTarget(null); setMode(null); }} />
       <ClaimTrailDialog claimId={trailId} open={trailId !== null} onOpenChange={(o) => { if (!o) setTrailId(null); }} />
-    </div>
+    </SectionCard>
   );
 }

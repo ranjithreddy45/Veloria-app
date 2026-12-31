@@ -124,7 +124,7 @@ export function SalesSignalsFeed() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <HistoryIcon className="text-muted-foreground size-5" />
-            <CardTitle className="text-base">Activity Feed</CardTitle>
+            <CardTitle>Activity feed</CardTitle>
             <span className="text-muted-foreground text-xs">Last 72 hours</span>
           </div>
           <span className="text-muted-foreground text-xs">{total} signals</span>
@@ -135,7 +135,7 @@ export function SalesSignalsFeed() {
           <button
             onClick={() => setActiveCategory(null)}
             className={cn(
-              "rounded-full border px-3 py-1 text-xs font-medium transition-all",
+              "inline-flex min-h-9 items-center rounded-full border px-3 py-1 text-xs font-medium transition-all max-md:min-h-10",
               activeCategory === null
                 ? "border-foreground bg-foreground text-background"
                 : "border-border bg-muted text-muted-foreground hover:bg-accent"
@@ -150,7 +150,7 @@ export function SalesSignalsFeed() {
                 key={cat}
                 onClick={() => setActiveCategory(cat)}
                 className={cn(
-                  "rounded-full border px-3 py-1 text-xs font-medium transition-all",
+                  "inline-flex min-h-9 items-center rounded-full border px-3 py-1 text-xs font-medium transition-all max-md:min-h-10",
                   activeCategory === cat
                     ? config.badgeColor
                     : "border-border bg-muted text-muted-foreground hover:bg-accent"

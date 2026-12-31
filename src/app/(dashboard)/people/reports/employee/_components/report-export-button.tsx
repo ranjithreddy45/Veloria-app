@@ -2,7 +2,7 @@
 
 import { Download } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 
 // A reusable "Export CSV" button for the employee reports. The parent (a server
@@ -29,9 +29,9 @@ export function ReportExportButton({
   }
 
   return (
-    <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={handleExport}>
-      <Download className="size-3.5" />
+    <button type="button" className={LOOK_BUTTON} onClick={handleExport}>
+      <Download className="size-4 text-emerald-600" aria-hidden />
       Export CSV
-    </Button>
+    </button>
   );
 }

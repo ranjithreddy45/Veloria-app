@@ -1,7 +1,9 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { FileTextIcon } from "lucide-react";
+import { ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
 import { StatusPill } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
@@ -17,7 +19,7 @@ const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 
 export const QUOTE_STATUS_META: Record<string, { label: string; hue: "slate" | "amber" | "emerald" | "blue" | "rose" | "violet" }> = {
   DRAFT: { label: "Draft", hue: "slate" },
-  PENDING_APPROVAL: { label: "Pending Approval", hue: "amber" },
+  PENDING_APPROVAL: { label: "Pending approval", hue: "amber" },
   APPROVED: { label: "Approved", hue: "emerald" },
   SENT: { label: "Sent", hue: "blue" },
   REJECTED: { label: "Rejected", hue: "rose" },
@@ -47,26 +49,84 @@ export interface QuotationListRow {
   leadId?: string | null;
 }
 
-export function QuotationsTable({ rows }: { rows: QuotationListRow[] }) {
-  if (rows.length === 0) {
+// The tabs of the list card, in the order a quotation moves through them.
+const TAB_ORDER = ["PENDING_APPROVAL", "APPROVED", "SENT", "CONVERTED", "DRAFT", "REJECTED"] as const;
+
+const clientOf = (r: QuotationListRow) =>
+  r.clientName || [r.contact?.firstName, r.contact?.lastName].filter(Boolean).join(" ") || "";
+
+export function QuotationsTable({ rows: allRows }: { rows: QuotationListRow[] }) {
+  // The tab and the search box only narrow what is shown: the same rows, loaded once.
+  const [tab, setTab] = React.useState<string>("ALL");
+  const [query, setQuery] = React.useState("");
+
+  const counts = React.useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of allRows) m.set(r.status, (m.get(r.status) ?? 0) + 1);
+    return m;
+  }, [allRows]);
+  // A status outside the known six still gets its tab, so no row is ever hidden.
+  const tabs = [
+    ...TAB_ORDER.filter((k) => counts.has(k)),
+    ...[...counts.keys()].filter((k) => !(TAB_ORDER as readonly string[]).includes(k)),
+  ];
+
+  const rows = React.useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return allRows.filter((r) => {
+      if (tab !== "ALL" && r.status !== tab) return false;
+      if (!q) return true;
+      return [r.quoteNumber, clientOf(r), r.occasion ?? ""].some((v) => v.toLowerCase().includes(q));
+    });
+  }, [allRows, tab, query]);
+
+  if (allRows.length === 0) {
     return (
-      <div className="rounded-[22px] border border-dashed bg-card/40">
-        <EmptyState
-          icon={<FileTextIcon />}
-          title="No quotations yet"
-          description="Build your first quotation with the calculator, submit it for approval, then send it to the customer."
-        />
-      </div>
+      <ListCard>
+        <ListBody>
+          <EmptyState
+            icon={<FileTextIcon />}
+            title="No quotations yet"
+            description="Build your first quotation with the calculator, submit it for approval, then send it to the customer."
+          />
+        </ListBody>
+      </ListCard>
     );
   }
 
   return (
-    <div className="overflow-hidden surface-glass rounded-[22px]">
+    <ListCard>
+      <ListTabs label="Quotations by status">
+        <ListTab active={tab === "ALL"} count={allRows.length} onClick={() => setTab("ALL")}>
+          All
+        </ListTab>
+        {tabs.map((k) => (
+          <ListTab key={k} active={tab === k} count={counts.get(k) ?? 0} onClick={() => setTab(k)}>
+            {statusMeta(k).label}
+          </ListTab>
+        ))}
+      </ListTabs>
+      <ListToolbar>
+        <ListSearch
+          placeholder="Search quote number, client or occasion"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </ListToolbar>
+      <ListBody>
+      {rows.length === 0 && (
+        <EmptyState
+          className="py-10"
+          icon={<FileTextIcon />}
+          title="No quotations match"
+          description="Try another tab or clear the search."
+        />
+      )}
       {/* This screen does NOT use the shared DataTable (it renders a plain
           <Table>), so it does not inherit the shell's stacked-card treatment.
           Seven columns force a sideways drag at 375px and push the Grand Total
           off-screen, so below `md` each quote becomes a tappable card. */}
-      <ul className="divide-y md:hidden">
+      <ul className={rows.length === 0 ? "hidden" : "divide-y divide-border border-t border-border md:hidden"}>
         {rows.map((r) => {
           const client =
             r.clientName ||
@@ -76,7 +136,7 @@ export function QuotationsTable({ rows }: { rows: QuotationListRow[] }) {
             <li key={r.id}>
               <Link
                 href={`/quotations/${r.id}`}
-                className="block space-y-2 p-3.5 transition-colors active:bg-muted/50"
+                className="block space-y-2 py-3.5 transition-colors active:bg-muted/50"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -116,16 +176,16 @@ export function QuotationsTable({ rows }: { rows: QuotationListRow[] }) {
         })}
       </ul>
 
-      <div className="hidden md:block">
+      <div className={rows.length === 0 ? "hidden" : "hidden md:block"}>
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted/40 hover:bg-muted/40">
+          <TableRow>
             <TableHead>Quote #</TableHead>
             <TableHead>Client</TableHead>
             <TableHead>Occasion</TableHead>
-            <TableHead>Event Date</TableHead>
+            <TableHead>Event date</TableHead>
             <TableHead className="text-right">Guests</TableHead>
-            <TableHead className="text-right">Grand Total</TableHead>
+            <TableHead className="text-right">Grand total</TableHead>
             <TableHead>Status</TableHead>
           </TableRow>
         </TableHeader>
@@ -174,6 +234,14 @@ export function QuotationsTable({ rows }: { rows: QuotationListRow[] }) {
         </TableBody>
       </Table>
       </div>
-    </div>
+      </ListBody>
+      <ListFooter>
+        <span className="tabular-nums">
+          {rows.length === allRows.length
+            ? `${allRows.length.toLocaleString("en-IN")} quotation${allRows.length === 1 ? "" : "s"}`
+            : `${rows.length.toLocaleString("en-IN")} of ${allRows.length.toLocaleString("en-IN")} quotations`}
+        </span>
+      </ListFooter>
+    </ListCard>
   );
 }

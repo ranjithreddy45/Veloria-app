@@ -22,7 +22,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
+} from "@/components/ui/table-classic";
 import {
   Select,
   SelectContent,
@@ -144,7 +144,7 @@ export function VendorPayoutsClient({ initialData }: VendorPayoutsClientProps) {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <PageHeader classic
         eyebrow="Payments"
         title="Your payouts"
         description="Every advance and settlement we've raised against your work."

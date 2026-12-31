@@ -15,6 +15,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { createAdvance, type AdvanceEmployeeOption } from "@/actions/hr-advance.actions";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 const MONTHS = [
   { v: 1, label: "January" }, { v: 2, label: "February" }, { v: 3, label: "March" },
@@ -41,7 +42,7 @@ export function NewAdvanceButton({ employees }: { employees: AdvanceEmployeeOpti
   const [open, setOpen] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
 
-  const fys = React.useMemo(fyOptions, []);
+  const fys = React.useMemo(() => fyOptions(), []);
   const now = new Date();
   const defaultFy =
     now.getMonth() + 1 >= 4
@@ -98,9 +99,7 @@ export function NewAdvanceButton({ employees }: { employees: AdvanceEmployeeOpti
       }}
     >
       <DialogTrigger asChild>
-        <Button size="sm" className="gap-1.5">
-          <Plus className="size-4" /> New advance
-        </Button>
+        <button type="button" className={LOOK_BUTTON_MAIN}><Plus className="size-4" aria-hidden /> New advance</button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>

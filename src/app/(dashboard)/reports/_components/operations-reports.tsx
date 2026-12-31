@@ -28,7 +28,8 @@ import {
   type DailyOperationsSummaryData,
   type TaskCompletionReportData,
 } from "@/actions/report.actions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   ChartContainer,
   ChartTooltipContent,
@@ -103,7 +104,7 @@ export function OperationsReports({ range }: OperationsReportsProps) {
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-base">Daily Operations Summary</CardTitle>
+              <CardTitle className="text-base">Daily operations summary</CardTitle>
               <p className="text-xs text-muted-foreground">Overview for a selected day</p>
             </div>
             <input
@@ -173,8 +174,8 @@ export function OperationsReports({ range }: OperationsReportsProps) {
               {/* Upcoming Events */}
               {dailyData.upcomingEvents.length > 0 && (
                 <div>
-                  <h4 className="mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Events for this Day
+                  <h4 className="mb-2 text-xs font-semibold text-muted-foreground">
+                    Events for this day
                   </h4>
                   <div className="space-y-2">
                     {dailyData.upcomingEvents.map((event, i) => (
@@ -208,7 +209,7 @@ export function OperationsReports({ range }: OperationsReportsProps) {
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-base">Task Completion by Assignee</CardTitle>
+              <CardTitle className="text-base">Task completion by assignee</CardTitle>
               <p className="text-xs text-muted-foreground">Performance metrics per team member</p>
             </div>
             {taskData && (
@@ -327,7 +328,7 @@ export function OperationsReports({ range }: OperationsReportsProps) {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-border text-left">
-                        <th className="pb-2 pr-4 font-medium text-muted-foreground">Assignee Name</th>
+                        <th className="pb-2 pr-4 font-medium text-muted-foreground">Assignee name</th>
                         <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Total</th>
                         <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Completed</th>
                         <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Pending</th>

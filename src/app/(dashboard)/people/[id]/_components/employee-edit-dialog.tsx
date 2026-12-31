@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Pencil, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -148,7 +149,7 @@ export function EmployeeEditDialog({ employee, entities, verticals, departments,
   return (
     <Dialog open={open} onOpenChange={(o) => { setPhotoEdit(null); setOpen(o); }}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-1.5"><Pencil className="size-3.5" /> Edit</Button>
+        <button type="button" className={LOOK_BUTTON_MAIN}><Pencil className="size-4" aria-hidden /> Edit</button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>Edit employee</DialogTitle></DialogHeader>

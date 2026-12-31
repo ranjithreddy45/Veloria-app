@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { StatTile } from "@/components/ui/stat-tile";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_LABEL } from "@/lib/ui/workspace-look";
 import { Input } from "@/components/ui/input";
 import { getTrackingStats, getTrackingEvents, getTopEngagedContacts } from "@/actions/email-tracking.actions";
 import type { TrackingStats, TrackingEventRow, TopEngagedContact } from "@/schemas/email-tracking.schema";
@@ -85,125 +86,45 @@ export function TrackingDashboard({
     }
   };
 
-  const statCards = [
-    {
-      label: "Emails Tracked",
-      value: stats?.totalTracked ?? 0,
-      hint: "Sent with a tracking pixel",
-      icon: MailIcon,
-      iconBg: "bg-blue-100",
-      iconColor: "text-blue-600",
-      valueColor: "text-blue-700",
-    },
-    {
-      label: "Total Opens",
-      value: stats?.totalOpens ?? 0,
-      hint: "Open events recorded",
-      icon: EyeIcon,
-      iconBg: "bg-green-100",
-      iconColor: "text-green-600",
-      valueColor: "text-green-700",
-    },
-    {
-      label: "Total Clicks",
-      value: stats?.totalClicks ?? 0,
-      hint: "Link-click events recorded",
-      icon: MousePointerClickIcon,
-      iconBg: "bg-purple-100",
-      iconColor: "text-purple-600",
-      valueColor: "text-purple-700",
-    },
-    {
-      label: "Open Rate",
-      value: `${(stats?.openRate ?? 0).toFixed(1)}%`,
-      hint: "Opened ÷ tracked",
-      icon: PercentIcon,
-      iconBg: "bg-amber-100",
-      iconColor: "text-amber-600",
-      valueColor: "text-amber-700",
-    },
-    {
-      label: "Click Rate",
-      value: `${(stats?.clickRate ?? 0).toFixed(1)}%`,
-      hint: "Clicked ÷ tracked",
-      icon: TargetIcon,
-      iconBg: "bg-rose-100",
-      iconColor: "text-rose-600",
-      valueColor: "text-rose-700",
-    },
-  ];
-
   return (
     <div className="space-y-6">
-      {/* Date Range Filter */}
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <CalendarIcon className="size-4 text-muted-foreground" />
-            <span className="text-sm font-medium text-muted-foreground">
-              Date Range:
-            </span>
-            <Input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="w-40"
-              placeholder="From"
-            />
-            <span className="text-muted-foreground">to</span>
-            <Input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="w-40"
-              placeholder="To"
-            />
-            <Button
-              onClick={handleFilter}
-              size="sm"
-              disabled={loading}
-            >
-              {loading && <Loader2Icon className="mr-2 size-4 animate-spin" />}
-              Apply
-            </Button>
-            {(dateFrom || dateTo) && (
-              <Button
-                onClick={handleClearFilter}
-                size="sm"
-                variant="outline"
-                disabled={loading}
-              >
-                Clear
-              </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+      {/* Date range for the whole page */}
+      <div className={`flex flex-wrap items-center gap-2 px-4 py-3 ${LOOK_CARD}`}>
+        <CalendarIcon className="size-4 text-muted-foreground" aria-hidden />
+        <span className={LOOK_LABEL}>Date range</span>
+        <Input
+          type="date"
+          aria-label="From"
+          value={dateFrom}
+          onChange={(e) => setDateFrom(e.target.value)}
+          className="h-10 w-[calc(50%-1.5rem)] rounded-[10px] sm:w-40"
+        />
+        <span className="text-[13px] text-muted-foreground">to</span>
+        <Input
+          type="date"
+          aria-label="To"
+          value={dateTo}
+          onChange={(e) => setDateTo(e.target.value)}
+          className="h-10 w-[calc(50%-1.5rem)] rounded-[10px] sm:w-40"
+        />
+        <button type="button" onClick={handleFilter} disabled={loading} className={LOOK_BUTTON_MAIN}>
+          {loading && <Loader2Icon className="size-4 animate-spin" aria-hidden />}
+          Apply
+        </button>
+        {(dateFrom || dateTo) && (
+          <button type="button" onClick={handleClearFilter} disabled={loading} className={LOOK_BUTTON}>
+            Clear
+          </button>
+        )}
+      </div>
 
-      {/* Stats Cards Row */}
-      <div className="grid gap-4 md:grid-cols-5">
-        {statCards.map((c) => (
-          <Card key={c.label}>
-            <CardContent className="p-5">
-              <div className="flex items-center gap-3">
-                <div
-                  className={`flex size-10 items-center justify-center rounded-lg ${c.iconBg}`}
-                >
-                  <c.icon className={`size-5 ${c.iconColor}`} />
-                </div>
-                <div>
-                  <p className="text-muted-foreground text-xs font-medium">{c.label}</p>
-                  <p className={`text-2xl font-bold ${c.valueColor}`}>
-                    {c.value}
-                  </p>
-                  {c.hint && (
-                    <p className="text-muted-foreground mt-0.5 text-meta">{c.hint}</p>
-                  )}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+      {/* The five numbers */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <StatTile label="Emails tracked" value={stats?.totalTracked ?? 0} accent="blue" icon={<MailIcon className="size-4" />} sub="Sent with a tracking pixel" />
+        <StatTile label="Total opens" value={stats?.totalOpens ?? 0} accent="emerald" icon={<EyeIcon className="size-4" />} sub="Open events recorded" />
+        <StatTile label="Total clicks" value={stats?.totalClicks ?? 0} accent="indigo" icon={<MousePointerClickIcon className="size-4" />} sub="Link-click events recorded" />
+        <StatTile label="Open rate" value={`${(stats?.openRate ?? 0).toFixed(1)}%`} accent="amber" icon={<PercentIcon className="size-4" />} sub="Opened ÷ tracked" />
+        <StatTile label="Click rate" value={`${(stats?.clickRate ?? 0).toFixed(1)}%`} accent="rose" icon={<TargetIcon className="size-4" />} sub="Clicked ÷ tracked" />
       </div>
 
       {/* Two-Column Layout: Events + Top Contacts */}
@@ -212,7 +133,7 @@ export function TrackingDashboard({
         <div className="lg:col-span-2">
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Recent Events</CardTitle>
+              <CardTitle>Recent events</CardTitle>
               <p className="text-xs text-muted-foreground">
                 Opens and link clicks. A tracked email only appears here once the
                 recipient opens it or clicks a link.
@@ -244,7 +165,7 @@ export function TrackingDashboard({
         <div>
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Top Engaged Contacts</CardTitle>
+              <CardTitle>Top engaged contacts</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {topContacts.length === 0 ? (

@@ -4,8 +4,8 @@ import { PlusIcon } from "lucide-react";
 
 import { getRentalItems } from "@/actions/rental.actions";
 import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
 import { RentalItemsTable } from "./_components/rental-items-table";
 
 export const metadata: Metadata = { title: "Equipment Rentals" };
@@ -22,16 +22,14 @@ export default async function RentalsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Equipment Rentals"
+        title="Equipment rentals"
         help={<PageHelp id="rentals" />}
         description="Manage your rental equipment catalog and bookings."
       >
-        <Button asChild>
-          <Link href="/rentals/new">
-            <PlusIcon className="mr-2 size-4" />
-            New Rental Item
-          </Link>
-        </Button>
+        <Link href="/rentals/new" className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" />
+          New rental item
+        </Link>
       </PageHeader>
       <RentalItemsTable data={items} />
     </div>

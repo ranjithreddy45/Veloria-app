@@ -15,6 +15,7 @@ import { SegmentedControl, type SegmentOption } from "@/components/ui/segmented-
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { healthTextClass, healthBarClass, type ChecklistTone } from "@/lib/projects/ui";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export interface ChecklistItemData {
   id: string;
@@ -164,7 +165,7 @@ export function CategorySection({
   children: React.ReactNode;
 }) {
   return (
-    <div className="overflow-hidden surface-glass rounded-[22px]">
+    <div className={`overflow-hidden ${LOOK_CARD}`}>
       <button
         type="button"
         aria-expanded={open}
@@ -214,7 +215,7 @@ export function ChecklistHeader({
   ];
 
   return (
-    <div className="sticky top-0 z-10 -mx-1 mb-3 surface-glass rounded-2xl px-4 py-3">
+    <div className={`sticky top-0 z-10 -mx-1 mb-3 ${LOOK_CARD} px-4 py-3`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="flex items-center gap-3">
           <Donut value={pct} size={44} colorClass={healthTextClass(pct)} ariaLabel={`${title} ${pct}% ready`} />

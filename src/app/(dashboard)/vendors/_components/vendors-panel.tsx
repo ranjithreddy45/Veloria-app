@@ -127,7 +127,7 @@ function VendorCard({ vendor, categories, venues, access }: VendorCardProps) {
   return (
     <div
       className={cn(
-        "group relative flex flex-col gap-4 surface-glass rounded-[22px] p-5 transition-shadow duration-200 hover:shadow-card-hover",
+        "group relative flex flex-col gap-4 rounded-[14px] border border-border bg-card p-5 transition-colors duration-200 hover:border-primary/40",
         vendor.isArchived && "opacity-60"
       )}
     >
@@ -136,7 +136,7 @@ function VendorCard({ vendor, categories, venues, access }: VendorCardProps) {
         <div className="min-w-0">
           <Link
             href={`/vendors/${vendor.id}`}
-            className="block truncate text-copy font-semibold tracking-[-0.01em] text-foreground hover:underline"
+            className="line-clamp-2 break-words text-copy font-semibold leading-snug tracking-[-0.01em] text-foreground hover:underline"
           >
             {vendor.name}
           </Link>
@@ -354,7 +354,7 @@ export function VendorsPanel({ vendors, search, category, categories, venues, ac
 
       {/* Grid */}
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed bg-card/50">
+        <div>
           {vendors.filter((v) => !v.isArchived).length === 0 ? (
             <EmptyState
               icon={<StoreIcon />}
@@ -388,7 +388,7 @@ export function VendorsPanelSkeleton() {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {Array.from({ length: 8 }).map((_, i) => (
-        <div key={i} className="space-y-3 surface-glass rounded-[22px] p-5">
+        <div key={i} className="space-y-3 rounded-[14px] border border-border bg-card p-5">
           <Skeleton className="h-5 w-3/4 rounded" />
           <Skeleton className="h-3.5 w-1/2 rounded" />
           <div className="flex gap-1.5">

@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { BookOpen } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { getCustomerContentForTeam } from "@/actions/customer-content.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { PoliciesPanel } from "./_components/policies-panel";
 import { FaqsPanel } from "./_components/faqs-panel";
 
@@ -29,20 +30,17 @@ export default async function CustomerContentPage({ searchParams }: { searchPara
   return (
     <div className="max-w-5xl space-y-6">
       <PageHeader
-        title="Customer Content"
-        eyebrow="Settings · Customer app"
-        icon={BookOpen}
-        accent="pink"
+        title="Customer content"
         description="The policies and FAQs customers read in the app. A policy changes for customers only when you publish a draft; each publish creates a new version, stamps the date and is recorded in full in the Activity Log."
       />
       {res.success ? (
         <Tabs defaultValue={tab === "faqs" ? "faqs" : "policies"}>
-          <TabsList>
-            <TabsTrigger value="policies">
+          <ListTabsList className="md:px-0">
+            <ListTabsTrigger value="policies">
               Policies · {res.data.policies.filter((p) => p.live?.isPublished).length}/{res.data.policies.length} live
-            </TabsTrigger>
-            <TabsTrigger value="faqs">FAQs · {res.data.faqs.filter((f) => f.isPublished).length} published</TabsTrigger>
-          </TabsList>
+            </ListTabsTrigger>
+            <ListTabsTrigger value="faqs">FAQs · {res.data.faqs.filter((f) => f.isPublished).length} published</ListTabsTrigger>
+          </ListTabsList>
           <TabsContent value="policies" className="mt-4">
             <PoliciesPanel policies={res.data.policies} />
           </TabsContent>

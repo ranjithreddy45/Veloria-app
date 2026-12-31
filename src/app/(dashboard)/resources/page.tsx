@@ -4,8 +4,8 @@ import { PlusIcon } from "lucide-react";
 
 import { getResources } from "@/actions/resource.actions";
 import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
 import { ResourcesTable } from "./_components/resources-table";
 
 export const metadata: Metadata = { title: "Resources" };
@@ -26,12 +26,10 @@ export default async function ResourcesPage() {
         help={<PageHelp id="resources" />}
         description="Manage staff, equipment, vehicles, and venue add-ons."
       >
-        <Button asChild>
-          <Link href="/resources/new">
-            <PlusIcon className="mr-2 size-4" />
-            New Resource
-          </Link>
-        </Button>
+        <Link href="/resources/new" className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" />
+          New resource
+        </Link>
       </PageHeader>
       <ResourcesTable data={resources} />
     </div>

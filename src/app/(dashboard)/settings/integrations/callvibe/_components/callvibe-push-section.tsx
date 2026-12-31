@@ -18,7 +18,8 @@ import {
 } from "@/actions/callvibe-push.actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -109,7 +110,7 @@ export function CallVibePushSection({ initial }: { initial: CallVibePushSettings
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Lead push (Write)</CardTitle>
+        <CardTitle>Lead push (write)</CardTitle>
         <CardDescription>
           Send contacts into CallVibe so agents can call them. A lead is matched by phone number, so
           pushing the same contact again updates its CallVibe lead instead of adding another. Pushes

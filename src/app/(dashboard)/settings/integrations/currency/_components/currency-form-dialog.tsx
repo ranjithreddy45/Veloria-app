@@ -147,7 +147,7 @@ export function CurrencyFormDialog({
         <div className="space-y-4 py-2">
           {/* Code */}
           <div className="space-y-2">
-            <Label htmlFor="currency-code">Currency Code *</Label>
+            <Label htmlFor="currency-code">Currency code *</Label>
             <Input
               id="currency-code"
               placeholder="USD"

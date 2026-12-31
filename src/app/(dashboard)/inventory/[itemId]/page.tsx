@@ -5,8 +5,8 @@ import { ChevronRightIcon, PackageIcon, PencilIcon } from "lucide-react";
 
 import { getItem } from "@/actions/inventory.actions";
 import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { StatusPill } from "@/components/shared/status-pill";
-import { Button } from "@/components/ui/button";
 import { InventoryDetail } from "../_components/inventory-detail";
 
 export const metadata: Metadata = { title: "Inventory Item Details" };
@@ -52,12 +52,10 @@ export default async function InventoryDetailPage({
           label={item.isActive ? "Active" : "Inactive"}
           hue={item.isActive ? "emerald" : "slate"}
         />
-        <Button variant="outline" asChild>
-          <Link href={`/inventory/${item.id}/edit`}>
-            <PencilIcon className="mr-2 size-4" />
-            Edit
-          </Link>
-        </Button>
+        <Link href={`/inventory/${item.id}/edit`} className={LOOK_BUTTON}>
+          <PencilIcon className="size-4" />
+          Edit
+        </Link>
       </PageHeader>
 
       {/* Detail Component */}

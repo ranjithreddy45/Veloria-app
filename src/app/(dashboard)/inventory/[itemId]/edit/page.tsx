@@ -29,7 +29,7 @@ export default async function EditInventoryItemPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit Inventory Item"
+        title="Edit inventory item"
         description={`Editing ${item.name}`}
       />
       <div className="mx-auto max-w-3xl">

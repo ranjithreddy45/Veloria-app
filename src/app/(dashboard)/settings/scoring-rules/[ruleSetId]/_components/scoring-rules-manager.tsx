@@ -23,7 +23,8 @@ import {
 } from "@/actions/scoring-rule.actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Dialog,
   DialogContent,
@@ -67,9 +68,9 @@ const CATEGORY_STYLES: Record<string, string> = {
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
-  FIELD_BASED: "Field Based",
-  ACTIVITY_BASED: "Activity Based",
-  PROFILE_COMPLETENESS: "Profile Completeness",
+  FIELD_BASED: "Field based",
+  ACTIVITY_BASED: "Activity based",
+  PROFILE_COMPLETENESS: "Profile completeness",
   DECAY: "Decay",
 };
 
@@ -82,9 +83,9 @@ const ENTITY_TYPE_STYLES: Record<string, string> = {
 const LEAD_FIELDS = [
   { value: "status", label: "Status" },
   { value: "source", label: "Source" },
-  { value: "eventType", label: "Event Type" },
-  { value: "estimatedValue", label: "Estimated Value" },
-  { value: "guestCount", label: "Guest Count" },
+  { value: "eventType", label: "Event type" },
+  { value: "estimatedValue", label: "Estimated value" },
+  { value: "guestCount", label: "Guest count" },
   { value: "score", label: "Score" },
 ];
 
@@ -93,11 +94,11 @@ const CONTACT_FIELDS = [
   { value: "city", label: "City" },
   { value: "state", label: "State" },
   { value: "company", label: "Company" },
-  { value: "isActive", label: "Is Active" },
+  { value: "isActive", label: "Is active" },
 ];
 
 const DEAL_FIELDS = [
-  { value: "value", label: "Deal Value" },
+  { value: "value", label: "Deal value" },
   { value: "probability", label: "Probability" },
   { value: "stageId", label: "Stage" },
 ];
@@ -115,8 +116,8 @@ const PROFILE_FIELDS_DEAL = [
 ];
 
 const DECAY_FIELDS = [
-  { value: "updatedAt", label: "Last Updated" },
-  { value: "createdAt", label: "Created At" },
+  { value: "updatedAt", label: "Last updated" },
+  { value: "createdAt", label: "Created at" },
 ];
 
 // ============================================================
@@ -421,7 +422,7 @@ export function ScoringRulesManager({ ruleSet: initialRuleSet }: Props) {
         </p>
         <Button onClick={openCreateDialog}>
           <PlusIcon className="mr-2 size-4" />
-          Add Rule
+          Add rule
         </Button>
       </div>
 
@@ -432,7 +433,7 @@ export function ScoringRulesManager({ ruleSet: initialRuleSet }: Props) {
       ) : rules.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="py-12 text-center">
-            <TargetIcon className="mx-auto mb-3 size-10 text-zinc-300" />
+            <TargetIcon className="mx-auto mb-3 size-10 text-muted-foreground/40" />
             <p className="text-sm text-muted-foreground">
               No rules yet. Add your first scoring rule to start evaluating{" "}
               {ruleSet.entityType.toLowerCase()}s.
@@ -505,7 +506,7 @@ export function ScoringRulesManager({ ruleSet: initialRuleSet }: Props) {
                       </AlertDialogTrigger>
                       <AlertDialogContent>
                         <AlertDialogHeader>
-                          <AlertDialogTitle>Delete Rule</AlertDialogTitle>
+                          <AlertDialogTitle>Delete rule</AlertDialogTitle>
                           <AlertDialogDescription>
                             Delete &quot;{rule.name}&quot;? This cannot be undone.
                           </AlertDialogDescription>
@@ -550,7 +551,7 @@ export function ScoringRulesManager({ ruleSet: initialRuleSet }: Props) {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label>Rule Name</Label>
+              <Label>Rule name</Label>
               <Input
                 value={formName}
                 onChange={(e) => setFormName(e.target.value)}
@@ -694,7 +695,7 @@ export function ScoringRulesManager({ ruleSet: initialRuleSet }: Props) {
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <Label className="text-xs">Decay Field</Label>
+                      <Label className="text-xs">Decay field</Label>
                       <Select value={decayField} onValueChange={setDecayField}>
                         <SelectTrigger>
                           <SelectValue />
@@ -752,7 +753,7 @@ export function ScoringRulesManager({ ruleSet: initialRuleSet }: Props) {
       <Dialog open={editSetDialogOpen} onOpenChange={setEditSetDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Edit Rule Set</DialogTitle>
+            <DialogTitle>Edit rule set</DialogTitle>
             <DialogDescription>
               Update the rule set name, description, or max score.
             </DialogDescription>
@@ -773,7 +774,7 @@ export function ScoringRulesManager({ ruleSet: initialRuleSet }: Props) {
               />
             </div>
             <div className="space-y-2">
-              <Label>Max Score</Label>
+              <Label>Max score</Label>
               <Input
                 type="number"
                 min={1}

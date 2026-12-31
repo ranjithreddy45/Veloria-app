@@ -18,6 +18,7 @@ import { getSellDownBoard, computeSellDownNow } from "@/actions/sell-down.action
 import type { SellDownBoardData } from "@/lib/sales/sell-down";
 import { SellDownTargetCard } from "./sell-down-target-card";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 function fmtAgo(iso: string | null): string {
   if (!iso) return "never";
@@ -31,7 +32,7 @@ function fmtAgo(iso: string | null): string {
 }
 
 const STATUS_OPTIONS = [
-  { value: "ACTIONABLE", label: "Open · Working · Filled" },
+  { value: "ACTIONABLE", label: "Open · working · filled" },
   { value: "OPEN", label: "Open only" },
   { value: "WORKING", label: "Working" },
   { value: "FILLED", label: "Filled" },
@@ -106,7 +107,7 @@ export function SellDownBoard({
 
   if (unauthorized) {
     return (
-      <div className="surface-glass rounded-[22px] p-8 text-center text-muted-foreground">
+      <div className={`${LOOK_CARD} p-8 text-center text-muted-foreground`}>
         You don’t have access to the Sell-Down Board.
       </div>
     );
@@ -151,7 +152,7 @@ export function SellDownBoard({
       </div>
 
       {/* Filters + refresh */}
-      <div className="flex flex-wrap items-center gap-3 surface-glass rounded-2xl p-3">
+      <div className={`flex flex-wrap items-center gap-3 ${LOOK_CARD} p-3`}>
         <Select value={venueId} onValueChange={setVenueId}>
           <SelectTrigger className="h-9 w-[12rem]">
             <SelectValue placeholder="All venues" />
@@ -199,11 +200,11 @@ export function SellDownBoard({
 
       {/* Target list */}
       {loading ? (
-        <div className="flex items-center justify-center gap-2 surface-glass rounded-[22px] p-10 text-muted-foreground">
+        <div className={`flex items-center justify-center gap-2 ${LOOK_CARD} p-10 text-muted-foreground`}>
           <Loader2 className="size-4 animate-spin" /> Loading targets…
         </div>
       ) : targets.length === 0 ? (
-        <div className="rounded-[22px] border border-dashed border-border/70 bg-card/40 p-10 text-center">
+        <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center">
           <p className="text-copy font-medium">No low-occupancy slots in this window.</p>
           <p className="mt-1 text-body text-muted-foreground">
             Everything in range is well booked, or no targets have been computed yet. Try “Refresh now”.

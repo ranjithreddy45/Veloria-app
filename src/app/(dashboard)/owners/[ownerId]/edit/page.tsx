@@ -46,7 +46,7 @@ export default async function EditOwnerPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Edit Hall Owner" description={`Editing "${o.ownerName}"`} />
+      <PageHeader title="Edit hall owner" description={`Editing "${o.ownerName}"`} />
       <div className="mx-auto max-w-3xl">
         <OwnerForm
           bdUsers={bdUsers}

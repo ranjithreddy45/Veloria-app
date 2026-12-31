@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeftIcon, PencilIcon, WorkflowIcon } from "lucide-react";
+import { ArrowLeftIcon, PencilIcon } from "lucide-react";
 
 import { getWorkflow } from "@/actions/workflow.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { Button } from "@/components/ui/button";
@@ -46,15 +47,13 @@ export default async function WorkflowDetailPage({
         >
           <Link href="/settings/workflows">
             <ArrowLeftIcon className="mr-1 size-4" />
-            Back to Workflows
+            Back to workflows
           </Link>
         </Button>
       </div>
 
       <PageHeader
-        eyebrow="Settings · Automation"
-        icon={WorkflowIcon}
-        accent="cyan"
+        eyebrow="Workflow"
         title={workflow.name}
         description="What fires this workflow, what it does when it fires, and every run it has made so far."
       >
@@ -62,12 +61,10 @@ export default async function WorkflowDetailPage({
           label={workflow.isActive ? "Active" : "Paused"}
           hue={workflow.isActive ? "emerald" : "slate"}
         />
-        <Button variant="outline" asChild>
-          <Link href={`/settings/workflows/${workflow.id}/edit`}>
-            <PencilIcon className="mr-2 size-4" />
-            Edit
-          </Link>
-        </Button>
+        <Link href={`/settings/workflows/${workflow.id}/edit`} className={LOOK_BUTTON}>
+          <PencilIcon className="size-4" aria-hidden />
+          Edit
+        </Link>
       </PageHeader>
 
       {/* Detail Content */}

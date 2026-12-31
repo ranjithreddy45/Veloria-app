@@ -40,7 +40,7 @@ export default async function PortalDocumentsPage() {
 
   return (
     <div className="space-y-10">
-      <PageHeader
+      <PageHeader classic
         eyebrow="Your account"
         title="My Documents"
         description="Your invoices, receipts and signed agreements — all in one place, always downloadable."

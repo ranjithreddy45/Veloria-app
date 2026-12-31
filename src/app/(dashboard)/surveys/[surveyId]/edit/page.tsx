@@ -29,7 +29,7 @@ export default async function EditSurveyPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit Survey"
+        title="Edit survey"
         description={`Editing "${survey.title}"`}
       />
       <div className="mx-auto max-w-3xl">

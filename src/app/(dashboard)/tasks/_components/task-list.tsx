@@ -34,15 +34,15 @@ import type { TaskItem } from "./task-board";
 
 const TASK_STATUS_COLORS: Record<string, string> = {
   TODO: "bg-muted text-muted-foreground border-border",
-  IN_PROGRESS: "bg-blue-100 text-blue-700 border-blue-200",
-  IN_REVIEW: "bg-amber-100 text-amber-700 border-amber-200",
-  DONE: "bg-green-100 text-green-700 border-green-200",
+  IN_PROGRESS: "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-900",
+  IN_REVIEW: "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900",
+  DONE: "bg-green-100 text-green-700 border-green-200 dark:bg-green-950/50 dark:text-green-300 dark:border-green-900",
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  TODO: "To Do",
-  IN_PROGRESS: "In Progress",
-  IN_REVIEW: "In Review",
+  TODO: "To do",
+  IN_PROGRESS: "In progress",
+  IN_REVIEW: "In review",
   DONE: "Done",
 };
 
@@ -63,7 +63,8 @@ function getColumns(
       ),
       cell: ({ row }) => (
         <button
-          className="max-w-[300px] truncate font-medium text-left hover:underline"
+          type="button"
+          className="max-w-[300px] truncate text-left font-semibold text-foreground hover:text-primary hover:underline"
           onClick={() => onNavigate(row.original.id)}
         >
           {row.getValue("title")}
@@ -105,7 +106,7 @@ function getColumns(
               TASK_PRIORITY_COLORS[priority] ?? "bg-muted text-foreground/80"
             )}
           >
-            {priority}
+            {priority.charAt(0) + priority.slice(1).toLowerCase()}
           </Badge>
         );
       },
@@ -113,7 +114,7 @@ function getColumns(
     {
       accessorKey: "dueDate",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Due Date" />
+        <DataTableColumnHeader column={column} title="Due date" />
       ),
       cell: ({ row }) => {
         const date = row.getValue("dueDate") as Date | null;
@@ -155,7 +156,7 @@ function getColumns(
           <div className="flex items-center gap-2">
             <Avatar className="size-6">
               <AvatarImage src={assignee.image ?? undefined} />
-              <AvatarFallback className="text-meta bg-indigo-100 text-indigo-700">
+              <AvatarFallback className="bg-indigo-100 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                 {initials}
               </AvatarFallback>
             </Avatar>
@@ -216,7 +217,7 @@ function getColumns(
         return (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-xs">
+              <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${task.title}`}>
                 <MoreHorizontalIcon className="size-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -251,13 +252,15 @@ function getColumns(
 
 interface TaskListProps {
   tasks: TaskItem[];
+  /** The list card's tab row (count and the List / Board switch). */
+  tabs?: React.ReactNode;
 }
 
 // ============================================================
 // Component
 // ============================================================
 
-export function TaskList({ tasks }: TaskListProps) {
+export function TaskList({ tasks, tabs }: TaskListProps) {
   const router = useRouter();
 
   const handleDelete = async (id: string) => {
@@ -284,8 +287,10 @@ export function TaskList({ tasks }: TaskListProps) {
     <DataTable
       columns={columns}
       data={tasks}
+      tabs={tabs}
       searchKey="title"
-      searchPlaceholder="Search tasks..."
+      searchPlaceholder="Search tasks"
+      empty="No tasks to show."
     />
   );
 }

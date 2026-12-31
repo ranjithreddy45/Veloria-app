@@ -29,7 +29,7 @@ export default async function AttendancePolicyPage() {
       <PageHeader
         icon={CalendarClock}
         accent="amber"
-        title="Attendance Policies"
+        title="Attendance policies"
         description="Define grace periods, half/full-day thresholds, weekly-offs, late-mark-to-LOP rules and overtime settings. One policy is the organisation default."
       />
 

@@ -16,6 +16,7 @@ import { CashFlowTable } from "../_components/cash-flow-table";
 import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
 import { canSeeMoney } from "@/lib/finance-ops/server/money";
 import { NotForYou } from "../money/_components/money-bits";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata = { title: "Cash Flow · Veloria Grand" };
 
@@ -46,28 +47,28 @@ export default async function CashFlowPage({
   return (
     <div className="space-y-6">
       <PageHeader
+        className={HEAD_BUTTONS}
         icon={WavesIcon}
         accent="cyan"
         aura
-        eyebrow="Finance · Cash Flow"
-        title="13-Week Cash Flow"
+        title="13-week cash flow"
         description="A rolling forecast of cash on hand — open receivables flowing in against an estimated weekly burn — and how many weeks of runway that leaves."
       >
         <StressToggle stress={stress} />
       </PageHeader>
 
       {finOps && (
-        <Link href="/finance/money/forecast" className="surface-glass flex flex-wrap items-center justify-between gap-3 rounded-[22px] p-5">
+        <Link href="/finance/money/forecast" className="flex flex-wrap items-center justify-between gap-3 rounded-[17px] border border-border bg-card p-5 shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] transition-colors hover:border-primary">
           <span>
-            <span className="block text-body font-semibold">Daily cash forecast to month end</span>
+            <span className="block text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">Daily cash forecast to month end</span>
             <span className="block text-meta text-muted-foreground">From the imported bank statement, money due from events with an advance, and approved and known payments. The 13-week view below is a ledger estimate.</span>
           </span>
-          <span className="text-meta font-semibold text-primary">Open the forecast →</span>
+          <span className="text-[13px] font-semibold text-primary">Open the forecast →</span>
         </Link>
       )}
 
       {!forecast.hasData ? (
-        <div className="surface-glass rounded-[22px]">
+        <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
           <EmptyState
             icon={<BarChart3 className="size-5" />}
             title="No ledger data yet"
@@ -75,7 +76,7 @@ export default async function CashFlowPage({
             action={
               <Link
                 href="/finance"
-                className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                className="inline-flex h-10 items-center rounded-[10px] border border-border bg-card px-[15px] text-[13px] font-semibold text-foreground hover:border-primary hover:text-primary"
               >
                 Go to Finance
               </Link>
@@ -84,7 +85,7 @@ export default async function CashFlowPage({
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
             <StatTile
               label="Cash now"
               value={formatINR(forecast.cashNow)}
@@ -133,7 +134,7 @@ export default async function CashFlowPage({
             stress={forecast.stress}
           />
 
-          <p className="flex items-start gap-1.5 text-meta text-muted-foreground">
+          <p className="flex items-start gap-1.5 text-[12px] leading-relaxed text-muted-foreground">
             <Info className="mt-px size-3.5 shrink-0" />
             <span>
               Outflow is an <span className="font-medium">estimate</span> — a flat

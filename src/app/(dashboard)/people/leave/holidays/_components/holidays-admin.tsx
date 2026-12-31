@@ -10,6 +10,7 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { upsertHoliday, deleteHoliday } from "@/actions/hr-leave.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export interface Holiday {
   id: string;
@@ -32,10 +33,10 @@ export function HolidaysAdmin({ holidays, year }: { holidays: Holiday[]; year: n
   const years = Array.from({ length: 9 }, (_, i) => thisYear - 3 + i);
 
   return (
-    <div className="surface-glass rounded-[22px] p-5">
+    <div className={`${LOOK_CARD} p-5`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-copy font-semibold">Public holidays</h3>
+          <h3 className={LOOK_CARD_TITLE}>Public holidays</h3>
           <p className="text-detail text-muted-foreground">
             {holidays.length} holiday{holidays.length === 1 ? "" : "s"} in {year}. Add movable festivals and future years here.
           </p>

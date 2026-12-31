@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -133,7 +134,7 @@ export function AutoWelcomeConfig({ initialConfigs }: Props) {
           <div>
             <CardTitle className="text-lg flex items-center gap-2">
               <MessageCircle className="h-5 w-5" />
-              Auto Welcome Messages
+              Auto welcome messages
             </CardTitle>
             <CardDescription>
               Automatically send WhatsApp welcome messages when leads are captured from specific sources
@@ -143,16 +144,16 @@ export function AutoWelcomeConfig({ initialConfigs }: Props) {
             <DialogTrigger asChild>
               <Button size="sm" className="gap-1.5">
                 <Plus className="h-4 w-4" />
-                Add Rule
+                Add rule
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Add Auto Welcome Rule</DialogTitle>
+                <DialogTitle>Add auto welcome rule</DialogTitle>
               </DialogHeader>
               <div className="grid gap-4 py-4">
                 <div className="space-y-2">
-                  <Label>Lead Source</Label>
+                  <Label>Lead source</Label>
                   <Select value={newSource} onValueChange={setNewSource}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select source" />
@@ -169,7 +170,7 @@ export function AutoWelcomeConfig({ initialConfigs }: Props) {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>WhatsApp Template Name</Label>
+                  <Label>WhatsApp template name</Label>
                   <Input
                     placeholder="e.g., welcome_lead_v1"
                     value={newTemplate}

@@ -9,12 +9,8 @@ import {
   MapPinIcon,
 } from "lucide-react";
 
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { COMPETITOR_RATING_COLORS } from "@/lib/constants";
@@ -166,7 +162,7 @@ export function CompetitorComparison({ data }: CompetitorComparisonProps) {
       {/* Summary Comparison Section */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Rating Comparison</CardTitle>
+          <CardTitle className="text-base">Rating comparison</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="space-y-3">
@@ -198,7 +194,7 @@ export function CompetitorComparison({ data }: CompetitorComparisonProps) {
       {allVenueTypes.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Venue Type Coverage</CardTitle>
+            <CardTitle className="text-base">Venue type coverage</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">

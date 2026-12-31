@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { GaugeIcon } from "lucide-react";
 
 import { getScoringRuleSets } from "@/actions/scoring-rule.actions";
 import { PageHeader } from "@/components/layout/page-header";
@@ -14,10 +13,7 @@ export default async function ScoringRulesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Settings · Automation"
-        icon={GaugeIcon}
-        accent="gold"
-        title="Scoring Rules"
+        title="Scoring rules"
         description="Score leads, contacts and deals automatically from your own criteria. Rules run in order and the running total is capped at the rule set's maximum."
       />
       <ScoringRuleSetsTable initialData={ruleSets} />

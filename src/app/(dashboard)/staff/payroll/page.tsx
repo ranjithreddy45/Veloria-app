@@ -4,8 +4,8 @@ import { ArrowLeftIcon } from "lucide-react";
 
 import { getPayroll } from "@/actions/staff.actions";
 import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
 import { PayrollTable } from "../_components/payroll-table";
 import { PayrollToolbar } from "./payroll-toolbar";
 
@@ -33,16 +33,14 @@ export default async function PayrollPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Staff Payroll"
+        title="Staff payroll"
         help={<PageHelp id="staff-payroll" />}
         description="Review and manage monthly payroll entries."
       >
-        <Button variant="outline" asChild>
-          <Link href="/staff">
-            <ArrowLeftIcon className="mr-2 size-4" />
-            Back to Schedule
-          </Link>
-        </Button>
+        <Link href="/staff" className={LOOK_BUTTON}>
+          <ArrowLeftIcon className="size-4" />
+          Back to schedule
+        </Link>
       </PageHeader>
 
       <PayrollToolbar month={month} entryCount={entries.length} />

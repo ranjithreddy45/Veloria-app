@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ChevronRightIcon } from "lucide-react";
 import {
   getTask,
   getTeamMembers,
@@ -8,7 +10,7 @@ import {
 import { PageHeader } from "@/components/layout/page-header";
 import { TaskForm } from "../../_components/task-form";
 
-export const metadata: Metadata = { title: "Edit Task" };
+export const metadata: Metadata = { title: "Edit task" };
 
 // ============================================================
 // Edit Task Page
@@ -38,8 +40,18 @@ export default async function EditTaskPage({ params }: EditTaskPageProps) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit Task"
-        description={`Editing: ${task.title}`}
+        title="Edit task"
+        eyebrow={
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Link href="/tasks" className="transition-colors hover:text-primary">
+              Tasks
+            </Link>
+            <ChevronRightIcon className="size-3 opacity-50" aria-hidden />
+            <Link href={`/tasks/${task.id}`} className="truncate transition-colors hover:text-primary">
+              {task.title}
+            </Link>
+          </span>
+        }
       />
       <div className="max-w-3xl">
         <TaskForm

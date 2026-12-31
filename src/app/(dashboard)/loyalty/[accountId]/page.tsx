@@ -3,13 +3,7 @@ import type React from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
-import {
-  ChevronRightIcon,
-  CoinsIcon,
-  TrendingUpIcon,
-  TrendingDownIcon,
-  SparklesIcon,
-} from "lucide-react";
+import { ChevronRightIcon, CoinsIcon, TrendingUpIcon, TrendingDownIcon } from "lucide-react";
 
 import { getLoyaltyAccountById } from "@/actions/loyalty.actions";
 import { PageHeader } from "@/components/layout/page-header";
@@ -95,7 +89,7 @@ function signedPoints(type: string, points: number) {
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <p className="text-meta uppercase tracking-wide text-muted-foreground">
+      <p className="text-[12px] font-semibold text-muted-foreground">
         {label}
       </p>
       <div className="mt-1 text-sm">{value}</div>
@@ -128,8 +122,6 @@ export default async function LoyaltyAccountDetailPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={SparklesIcon}
-        accent="amber"
         title={contactName}
         eyebrow={
           <span className="flex items-center gap-1.5">
@@ -181,7 +173,7 @@ export default async function LoyaltyAccountDetailPage({
         {/* ============================================================
             Tier progress
             ============================================================ */}
-        <section className="surface-glass rounded-[22px] p-5">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <h2 className="text-copy font-semibold tracking-[-0.01em]">
             Tier progress
           </h2>
@@ -193,7 +185,7 @@ export default async function LoyaltyAccountDetailPage({
 
           <div className="mt-5 space-y-2">
             <Progress value={tierProgress.progress} className="h-2.5" />
-            <div className="flex justify-between text-meta uppercase tracking-wide text-muted-foreground">
+            <div className="flex justify-between text-[12px] font-semibold text-muted-foreground">
               <span>{account.tier}</span>
               <span>{tierProgress.nextTierName ?? "Max tier"}</span>
             </div>
@@ -222,7 +214,7 @@ export default async function LoyaltyAccountDetailPage({
         {/* ============================================================
             Contact
             ============================================================ */}
-        <section className="surface-glass rounded-[22px] p-5">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-copy font-semibold tracking-[-0.01em]">
@@ -297,7 +289,7 @@ export default async function LoyaltyAccountDetailPage({
       {/* ============================================================
           Transaction history
           ============================================================ */}
-      <section className="overflow-hidden surface-glass rounded-[22px]">
+      <section className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
         <div className="flex items-center justify-between gap-3 p-5">
           <div>
             <h2 className="text-copy font-semibold tracking-[-0.01em]">
@@ -325,16 +317,16 @@ export default async function LoyaltyAccountDetailPage({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="text-meta uppercase tracking-wide">
+                  <TableHead className="text-[12px] font-semibold">
                     Activity
                   </TableHead>
-                  <TableHead className="text-meta uppercase tracking-wide">
+                  <TableHead className="text-[12px] font-semibold">
                     Type
                   </TableHead>
-                  <TableHead className="text-meta uppercase tracking-wide">
+                  <TableHead className="text-[12px] font-semibold">
                     Date
                   </TableHead>
-                  <TableHead className="text-right text-meta uppercase tracking-wide">
+                  <TableHead className="text-right text-[12px] font-semibold">
                     Points
                   </TableHead>
                 </TableRow>

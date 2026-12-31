@@ -10,7 +10,6 @@ import { rentalItemSchema, type RentalItemInput } from "@/schemas/rental.schema"
 import { createRentalItem, updateRentalItem } from "@/actions/rental.actions";
 import { RENTAL_CATEGORIES } from "@/lib/constants";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -34,6 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // RentalItemForm Props
@@ -115,7 +115,7 @@ export function RentalItemForm({ item }: RentalItemFormProps) {
         {/* Basic Information */}
         <Card>
           <CardHeader>
-            <CardTitle>Basic Information</CardTitle>
+            <CardTitle>Basic information</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -123,7 +123,7 @@ export function RentalItemForm({ item }: RentalItemFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Item Name *</FormLabel>
+                  <FormLabel>Item name *</FormLabel>
                   <FormControl>
                     <Input placeholder="e.g. 20x40 White Tent" {...field} />
                   </FormControl>
@@ -191,7 +191,7 @@ export function RentalItemForm({ item }: RentalItemFormProps) {
               name="dailyRate"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Daily Rate (INR) *</FormLabel>
+                  <FormLabel>Daily rate (INR) *</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -216,7 +216,7 @@ export function RentalItemForm({ item }: RentalItemFormProps) {
               name="weeklyRate"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Weekly Rate (INR)</FormLabel>
+                  <FormLabel>Weekly rate (INR)</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -242,7 +242,7 @@ export function RentalItemForm({ item }: RentalItemFormProps) {
         {/* Inventory & Condition */}
         <Card>
           <CardHeader>
-            <CardTitle>Inventory & Condition</CardTitle>
+            <CardTitle>Inventory & condition</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -250,7 +250,7 @@ export function RentalItemForm({ item }: RentalItemFormProps) {
               name="quantity"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Total Quantity *</FormLabel>
+                  <FormLabel>Total quantity *</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -275,7 +275,7 @@ export function RentalItemForm({ item }: RentalItemFormProps) {
               name="availableQty"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Available Quantity *</FormLabel>
+                  <FormLabel>Available quantity *</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -338,17 +338,14 @@ export function RentalItemForm({ item }: RentalItemFormProps) {
 
         {/* Actions */}
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={isPending}>
-            {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
-            {isEditing ? "Update Rental Item" : "Create Rental Item"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
+          <button type="submit" className={LOOK_BUTTON_MAIN} disabled={isPending}>
+            {isPending && <Loader2Icon className="size-4 animate-spin" />}
+            {isEditing ? "Update rental item" : "Create rental item"}
+          </button>
+          <button type="button" className={LOOK_BUTTON} onClick={() => router.back()}
           >
             Cancel
-          </Button>
+          </button>
         </div>
       </form>
     </Form>

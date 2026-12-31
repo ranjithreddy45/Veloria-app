@@ -45,6 +45,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { ListBody, ListCard, ListFooter, ListToolbar } from "@/components/ui/list-card";
+import { PageHeader } from "@/components/layout/page-header";
 
 // ============================================================
 // Types — derived from the recruit.actions exports.
@@ -154,6 +157,24 @@ export function JobOpenings({
 
   return (
     <div className="space-y-5">
+      <PageHeader
+        title="Job openings"
+        description="Every role you are hiring for: owners, target dates and live application counts."
+        actions={
+          canWrite ? (
+            <NewOpeningDialog
+              open={dialogOpen}
+              onOpenChange={setDialogOpen}
+              options={options}
+              trigger={
+                <button type="button" className={LOOK_BUTTON_MAIN}>
+                  <Plus className="size-4" strokeWidth={2.4} aria-hidden /> New opening
+                </button>
+              }
+            />
+          ) : undefined
+        }
+      />
       {/* Stat tiles */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
@@ -184,22 +205,6 @@ export function JobOpenings({
         />
       </div>
 
-      {/* New opening */}
-      {canWrite && (
-        <div className="flex justify-end">
-          <NewOpeningDialog
-            open={dialogOpen}
-            onOpenChange={setDialogOpen}
-            options={options}
-            trigger={
-              <Button size="sm">
-                <Plus className="size-4" /> New opening
-              </Button>
-            }
-          />
-        </div>
-      )}
-
       {/* Edit opening — controlled, no trigger; opened from a row action. */}
       {canWrite && (
         <NewOpeningDialog
@@ -212,16 +217,16 @@ export function JobOpenings({
         />
       )}
 
-      {/* Filter rail + table */}
-      <div className="flex flex-col gap-4">
-        <FacetFilterRail
-          items={openings}
-          facets={facets}
-          onChange={handleFiltered}
-        />
-
-        <div className="min-w-0 flex-1">
-          <div className="overflow-hidden surface-glass rounded-[22px]">
+      {/* One list card: the filter, the rows, the count. */}
+      <ListCard>
+        <ListToolbar>
+          <FacetFilterRail
+            items={openings}
+            facets={facets}
+            onChange={handleFiltered}
+          />
+        </ListToolbar>
+        <ListBody>
             {filtered.length === 0 ? (
               <EmptyState
                 icon={<Briefcase className="size-5" />}
@@ -233,24 +238,24 @@ export function JobOpenings({
                 }
                 action={
                   canWrite && openings.length === 0 ? (
-                    <Button size="sm" onClick={() => setDialogOpen(true)}>
-                      <Plus className="size-4" /> New opening
-                    </Button>
+                    <button type="button" className={LOOK_BUTTON_MAIN} onClick={() => setDialogOpen(true)}>
+                      <Plus className="size-4" strokeWidth={2.4} aria-hidden /> New opening
+                    </button>
                   ) : undefined
                 }
               />
             ) : (
               <div className="overflow-x-auto">
                 <Table>
-                  <TableHeader className="sticky top-0 z-10 bg-card">
+                  <TableHeader>
                     <TableRow>
-                      <TableHead>Posting Title</TableHead>
-                      <TableHead>Assigned Recruiter</TableHead>
-                      <TableHead>Target Date</TableHead>
+                      <TableHead>Posting title</TableHead>
+                      <TableHead>Assigned recruiter</TableHead>
+                      <TableHead>Target date</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Department</TableHead>
-                      <TableHead>Hiring Manager</TableHead>
-                      <TableHead className="text-right"># Positions</TableHead>
+                      <TableHead>Hiring manager</TableHead>
+                      <TableHead className="text-right">Positions</TableHead>
                       <TableHead className="text-right">Applications</TableHead>
                       {canWrite && <TableHead className="text-right">Actions</TableHead>}
                     </TableRow>
@@ -329,9 +334,15 @@ export function JobOpenings({
                 </Table>
               </div>
             )}
-          </div>
-        </div>
-      </div>
+        </ListBody>
+        {filtered.length > 0 && (
+          <ListFooter>
+            {filtered.length === openings.length
+              ? `${openings.length.toLocaleString("en-IN")} opening${openings.length === 1 ? "" : "s"}`
+              : `${filtered.length.toLocaleString("en-IN")} of ${openings.length.toLocaleString("en-IN")} openings`}
+          </ListFooter>
+        )}
+      </ListCard>
     </div>
   );
 }

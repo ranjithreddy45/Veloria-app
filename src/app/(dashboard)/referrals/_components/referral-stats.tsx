@@ -31,7 +31,7 @@ export function ReferralStats({ stats }: ReferralStatsProps) {
   return (
     <div className="grid grid-cols-1 gap-4 animate-stagger-1 sm:grid-cols-2 lg:grid-cols-4">
       <StatTile
-        label="Total Referrals"
+        label="Total referrals"
         value={stats.total}
         accent="blue"
         icon={<UsersIcon />}
@@ -49,7 +49,7 @@ export function ReferralStats({ stats }: ReferralStatsProps) {
         icon={<CheckCircleIcon />}
       />
       <StatTile
-        label="Conversion Rate"
+        label="Conversion rate"
         value={`${stats.conversionRate}%`}
         accent="gold"
         icon={<TrendingUpIcon />}

@@ -13,7 +13,7 @@ import {
   TruckIcon,
 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { createBeo } from "@/actions/beo.actions";
 import { createKitchenPlan } from "@/actions/kitchen.actions";
 
@@ -74,70 +74,58 @@ export function BookingOpsLinks({ bookingId, covers, beoId, kitchenPlanId, contr
   return (
     <>
       {beoId ? (
-        <Button variant="outline" size="sm" asChild>
-          <Link href={`/beo/${beoId}`}>
-            <FileTextIcon className="mr-1.5 size-4" />
-            Function Sheet
-          </Link>
-        </Button>
+        <Link href={`/beo/${beoId}`} className={LOOK_BUTTON}>
+          <FileTextIcon className="size-4 text-blue-600 dark:text-blue-400" />
+          Function sheet
+        </Link>
       ) : (
-        <Button variant="outline" size="sm" onClick={makeBeo} disabled={busy !== null}>
+        <button type="button" className={LOOK_BUTTON} onClick={makeBeo} disabled={busy !== null}>
           {busy === "beo" ? (
-            <Loader2Icon className="mr-1.5 size-4 animate-spin" />
+            <Loader2Icon className="size-4 animate-spin" />
           ) : (
-            <FileTextIcon className="mr-1.5 size-4" />
+            <FileTextIcon className="size-4 text-blue-600 dark:text-blue-400" />
           )}
-          Create Function Sheet
-        </Button>
+          Create function sheet
+        </button>
       )}
 
       {kitchenPlanId ? (
-        <Button variant="outline" size="sm" asChild>
-          <Link href={`/kitchen/${kitchenPlanId}`}>
-            <UtensilsCrossedIcon className="mr-1.5 size-4" />
-            Kitchen Plan
-          </Link>
-        </Button>
+        <Link href={`/kitchen/${kitchenPlanId}`} className={LOOK_BUTTON}>
+          <UtensilsCrossedIcon className="size-4 text-emerald-600 dark:text-emerald-400" />
+          Kitchen plan
+        </Link>
       ) : (
-        <Button variant="outline" size="sm" onClick={makeKitchen} disabled={busy !== null}>
+        <button type="button" className={LOOK_BUTTON} onClick={makeKitchen} disabled={busy !== null}>
           {busy === "kitchen" ? (
-            <Loader2Icon className="mr-1.5 size-4 animate-spin" />
+            <Loader2Icon className="size-4 animate-spin" />
           ) : (
-            <UtensilsCrossedIcon className="mr-1.5 size-4" />
+            <UtensilsCrossedIcon className="size-4 text-emerald-600 dark:text-emerald-400" />
           )}
-          Create Kitchen Plan
-        </Button>
+          Create kitchen plan
+        </button>
       )}
 
       {contractId ? (
-        <Button variant="outline" size="sm" asChild>
-          <Link href={`/contracts/${contractId}`}>
-            <FileSignatureIcon className="mr-1.5 size-4" />
-            Contract
-          </Link>
-        </Button>
+        <Link href={`/contracts/${contractId}`} className={LOOK_BUTTON}>
+          <FileSignatureIcon className="size-4 text-violet-600 dark:text-violet-400" />
+          Contract
+        </Link>
       ) : (
-        <Button variant="outline" size="sm" asChild>
-          <Link href={`/contracts/new?bookingId=${bookingId}`}>
-            <FileSignatureIcon className="mr-1.5 size-4" />
-            Create Contract
-          </Link>
-        </Button>
+        <Link href={`/contracts/new?bookingId=${bookingId}`} className={LOOK_BUTTON}>
+          <FileSignatureIcon className="size-4 text-violet-600 dark:text-violet-400" />
+          Create contract
+        </Link>
       )}
 
-      <Button variant="outline" size="sm" asChild>
-        <Link href={`/procurement?bookingId=${bookingId}`}>
-          <ShoppingCartIcon className="mr-1.5 size-4" />
-          Raise Procurement
-        </Link>
-      </Button>
+      <Link href={`/procurement?bookingId=${bookingId}`} className={LOOK_BUTTON}>
+        <ShoppingCartIcon className="size-4 text-orange-600 dark:text-orange-400" />
+        Raise procurement
+      </Link>
 
-      <Button variant="outline" size="sm" asChild>
-        <Link href={`/logistics?bookingId=${bookingId}`}>
-          <TruckIcon className="mr-1.5 size-4" />
-          Create Dispatch
-        </Link>
-      </Button>
+      <Link href={`/logistics?bookingId=${bookingId}`} className={LOOK_BUTTON}>
+        <TruckIcon className="size-4 text-cyan-600 dark:text-cyan-400" />
+        Create dispatch
+      </Link>
     </>
   );
 }

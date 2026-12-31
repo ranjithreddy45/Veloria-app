@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getPackage } from "@/actions/package.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PackageForm } from "../../_components/package-form";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = { title: "Edit Package" };
 
@@ -28,9 +29,9 @@ export default async function EditPackagePage({
   const eventPackage = result.data;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        title="Edit Package"
+        title="Edit package"
         description={`Editing ${eventPackage.name}`}
       />
       <div className="mx-auto max-w-3xl">
