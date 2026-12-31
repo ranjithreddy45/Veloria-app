@@ -82,7 +82,8 @@ export function SoundMenuItems() {
               value={nearestLevel(volume)}
               onValueChange={(v) => {
                 setSoundVolume(Number(v));
-                playSound("tap");
+                // The bell, not the click: a click is too short to judge a level by.
+                playSound("success");
               }}
             >
               {LEVELS.map((l) => (
