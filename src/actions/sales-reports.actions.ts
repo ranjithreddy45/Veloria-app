@@ -6,6 +6,7 @@
 // ============================================================
 
 import { auth } from "@/../auth";
+import { closedDealsIn, winRateTrend } from "@/app/(dashboard)/sales/reports/_lib/closed-deals.server";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { isVenueScopedRole } from "@/lib/roles";
@@ -99,20 +100,20 @@ export async function getSalesRevenueCollections(params: Params): Promise<Result
   const empIds = params.employeeIds?.length ? params.employeeIds : null;
 
   // Payment/Installment have no owner column — scope them by the employee filter
-  // through invoice → booking.createdById so collections/milestones share the
-  // same scope as revenue (which filters on Booking.createdById directly).
+  // through invoice → booking.createdById. Revenue and upsell follow the lead's
+  // owner, as the funnel and team table on the same page do.
   const bookingEmp = empIds ? { booking: { createdById: { in: empIds } } } : {};
   const invoiceEmp = empIds ? { invoice: { booking: { createdById: { in: empIds } } } } : {};
-  const [confirmed, payments, openInvoices, installments] = await Promise.all([
-    prisma.booking.findMany({ where: { status: "CONFIRMED", createdAt: inRange, ...(empIds ? { createdById: { in: empIds } } : {}) }, select: { totalAmount: true, decorCharges: true, otherServices: true } }),
+  const [closedDeals, payments, openInvoices, installments] = await Promise.all([
+    closedDealsIn(inRange, empIds),
     prisma.payment.findMany({ where: { status: "COMPLETED", paidAt: inRange, ...invoiceEmp }, select: { amount: true } }),
     // Pending collection: what customers still OWE (isCollectibleInvoice).
     prisma.invoice.findMany({ where: { status: { in: [...COLLECTIBLE_INVOICE_STATUSES] }, ...bookingEmp }, select: { balanceDue: true } }),
     prisma.installment.findMany({ where: { dueDate: inRange, ...invoiceEmp }, select: { label: true, amount: true, status: true } }),
   ]);
 
-  const revenueBooked = confirmed.reduce((s, b) => s + num(b.totalAmount), 0);
-  const upsellRevenue = confirmed.reduce((s, b) => s + num(b.decorCharges) + num(b.otherServices), 0);
+  const revenueBooked = closedDeals.reduce((s, d) => s + d.value, 0);
+  const upsellRevenue = closedDeals.reduce((s, d) => s + d.upsell, 0);
   const advanceCollected = payments.reduce((s, p) => s + num(p.amount), 0);
   const pendingCollection = openInvoices.reduce((s, i) => s + num(i.balanceDue), 0);
 
@@ -210,19 +211,7 @@ export async function getSalesLostAnalysis(params: Params): Promise<Result<unkno
   for (const r of rows) { const c = byReason.get(r.reason) ?? { count: 0, value: 0 }; c.count++; c.value += r.value; byReason.set(r.reason, c); }
   const reasons = [...byReason.entries()].map(([reason, v]) => ({ reason, count: v.count, value: v.value })).sort((a, b) => b.count - a.count);
 
-  // 6-month win-rate trend (confirmed vs cancelled bookings by month)
-  const now = new Date();
-  const sixAgo = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
-  const [wonB, lostB] = await Promise.all([
-    prisma.booking.findMany({ where: { status: "CONFIRMED", createdAt: { gte: sixAgo }, ...(empIds ? { createdById: { in: empIds } } : {}) }, select: { createdAt: true } }),
-    prisma.booking.findMany({ where: { status: "CANCELLED", updatedAt: { gte: sixAgo }, ...(empIds ? { createdById: { in: empIds } } : {}) }, select: { updatedAt: true } }),
-  ]);
-  const mk = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-  const tmap = new Map<string, { won: number; lost: number }>();
-  for (let i = 0; i < 6; i++) { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + i, 1)); tmap.set(mk(d), { won: 0, lost: 0 }); }
-  for (const w of wonB) { const e = tmap.get(mk(w.createdAt)); if (e) e.won++; }
-  for (const l of lostB) { const e = tmap.get(mk(l.updatedAt)); if (e) e.lost++; }
-  const trend = [...tmap.entries()].map(([month, v]) => ({ month, won: v.won, lost: v.lost, winRate: v.won + v.lost ? Math.round((v.won / (v.won + v.lost)) * 100) : 0 }));
+  const trend = await winRateTrend(empIds);
 
   return { success: true, data: { rows, reasons, trend, totalCount: rows.length, totalValue: rows.reduce((s, r) => s + r.value, 0), range: { label: range.label } } };
 }

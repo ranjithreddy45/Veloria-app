@@ -6,7 +6,7 @@ import type { LucideIcon } from "lucide-react";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { APP_NAME } from "@/lib/constants";
-import { PROJECTS_MODULE_ENABLED } from "./feature-flags";
+import { FRANCHISE_MODULE_ENABLED, PROJECTS_MODULE_ENABLED, TEAM_CHAT_ENABLED } from "./feature-flags";
 import {
   MODULES,
   MODULE_KEYS,
@@ -69,7 +69,7 @@ const NAV_ICONS = navIconsByHref(sidebarNavigation);
  * Projects band leaves navigation.ts and its pages 404, so its navHref has no
  * sidebar icon to compare; its routes still resolve to the module.
  */
-const NAV_FLAGS: Partial<Record<ModuleKey, boolean>> = { projects: PROJECTS_MODULE_ENABLED };
+const NAV_FLAGS: Partial<Record<ModuleKey, boolean>> = { projects: PROJECTS_MODULE_ENABLED, chat: TEAM_CHAT_ENABLED, franchise: FRANCHISE_MODULE_ENABLED };
 const shownInNav = (key: ModuleKey) => NAV_FLAGS[key] !== false;
 const LUCIDE = Lucide as unknown as Record<string, LucideIcon | undefined>;
 

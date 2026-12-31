@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { advanceReachedAt, isSaleOfItsMonth } from "./advances";
+import { advanceReachedAt, firstPaidAt, isSaleOfItsMonth } from "./advances";
 
 const pay = (amount: number, day: string) => ({ amount, paidAt: new Date(`${day}T06:00:00Z`), createdAt: new Date("2026-12-31T00:00:00Z") });
 
@@ -25,4 +25,9 @@ it("money for an event already over before the month is not a sale of the month"
   expect(isSaleOfItsMonth(dec18, null)).toBe(false);
   // 1 December in India, saved at India midnight.
   expect(isSaleOfItsMonth(dec18, new Date("2026-11-30T18:30:00Z"))).toBe(true);
+});
+
+it("the first payment is the earliest one with money in it, in any order", () => {
+  expect(firstPaidAt([pay(70, "2026-12-20"), pay(30, "2026-11-02"), pay(0, "2026-10-01")])?.toISOString().slice(0, 10)).toBe("2026-11-02");
+  expect(firstPaidAt([])).toBeNull();
 });

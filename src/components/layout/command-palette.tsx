@@ -35,6 +35,8 @@ import {
 } from "@/components/ui/command";
 import { globalSearch, type SearchResult } from "@/actions/search.actions";
 import { LEAD_OPS_PAGES_ENABLED, PROJECTS_MODULE_ENABLED } from "@/config/feature-flags";
+import { usePermissions } from "@/hooks/use-permissions";
+import type { Permission } from "@/lib/permissions";
 
 // ============================================================
 // Quick navigation entries (shown on the empty landing view)
@@ -73,7 +75,13 @@ const QUICK_ACTIONS = [
 // Matched instantly client-side (no network round-trip).
 // ============================================================
 
-type PageEntry = { label: string; href: string; keywords: string };
+type PageEntry = {
+  label: string;
+  href: string;
+  keywords: string;
+  /** Only offered to people with this permission (the same one as its menu row). */
+  permission?: Permission;
+};
 
 const PAGE_INDEX: PageEntry[] = [
   // Core
@@ -98,6 +106,7 @@ const PAGE_INDEX: PageEntry[] = [
   { label: "Site Visits", href: "/site-visits", keywords: "venue tour walkthrough visit booking appointment" },
   { label: "Invoices", href: "/invoices", keywords: "billing receivables ar" },
   { label: "Payments", href: "/payments", keywords: "receipts collections razorpay" },
+  { label: "Collections", href: "/collections", keywords: "overdue due dates owed outstanding late payments by salesperson", permission: "invoices:read" },
   { label: "Contracts", href: "/contracts", keywords: "agreements signed" },
   { label: "Tasks", href: "/tasks", keywords: "todo work assignments ops" },
   { label: "Approvals", href: "/approvals", keywords: "maker checker sign off pending" },
@@ -124,10 +133,10 @@ const PAGE_INDEX: PageEntry[] = [
   { label: "Velos", href: "/performance/velos", keywords: "points rewards leaderboard gamification streak" },
   { label: "KRA Scorecards", href: "/performance/kra", keywords: "kpi targets monthly scoring" },
   // BD CRM
-  { label: "BD Leads", href: "/bd/leads", keywords: "acquisition business development properties" },
-  { label: "BD Deals", href: "/bd/deals", keywords: "acquisition pipeline contracts" },
-  { label: "BD Properties", href: "/bd/properties", keywords: "acquisition halls venues" },
-  { label: "Hall Owners", href: "/owners", keywords: "b2b property owners landlords" },
+  { label: "BD Leads", href: "/bd/leads", keywords: "acquisition business development properties", permission: "owners:read" },
+  { label: "BD Deals", href: "/bd/deals", keywords: "acquisition pipeline contracts", permission: "owners:read" },
+  { label: "BD Properties", href: "/bd/properties", keywords: "acquisition halls venues", permission: "owners:read" },
+  { label: "Hall Owners", href: "/owners", keywords: "b2b property owners landlords", permission: "owners:read" },
   // Projects
   // Projects — behind PROJECTS_MODULE_ENABLED (feature-flags.ts).
   ...(PROJECTS_MODULE_ENABLED
@@ -136,6 +145,15 @@ const PAGE_INDEX: PageEntry[] = [
         { label: "Projects Portfolio", href: "/projects/portfolio", keywords: "all projects dashboard" },
       ]
     : []),
+  // Finance controls (finance-ops)
+  { label: "Finance Accountability", href: "/finance/accountability", keywords: "who holds late on time responsible history controls", permission: "finance:read" },
+  { label: "Costs & Margin", href: "/finance/costs", keywords: "margin cost vendor price booking sold profit", permission: "finance:read" },
+  { label: "Finance Today", href: "/finance/today", keywords: "collect chase unpaid due events controls", permission: "payouts:read" },
+  { label: "Daily Close", href: "/finance/daily-close", keywords: "finance bank statement import receipts cash deposit controls", permission: "payouts:read" },
+  { label: "Payment Runs", href: "/finance/payment-runs", keywords: "finance vendor bank account confirm work done controls", permission: "payouts:read" },
+  { label: "Approve Payments", href: "/finance/approve-payments", keywords: "finance md approval vendor payouts controls", permission: "payouts:read" },
+  { label: "Money at a Glance", href: "/finance/money", keywords: "finance bank balance forecast cash five numbers controls", permission: "finance:read" },
+  { label: "Payments Due", href: "/finance/money/known-payments", keywords: "finance tax rent salary utility upcoming controls", permission: "finance:read" },
   // Finance
   { label: "Finance", href: "/finance", keywords: "accounting gl ledger money" },
   { label: "Trial Balance", href: "/finance/trial-balance", keywords: "accounting tb gl report" },
@@ -171,10 +189,10 @@ const PAGE_INDEX: PageEntry[] = [
   { label: "Notifications", href: "/notifications", keywords: "alerts inbox" },
 ];
 
-function matchPages(query: string): PageEntry[] {
+function matchPages(query: string, allowed: (permission: Permission) => boolean): PageEntry[] {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return [];
-  const scored = PAGE_INDEX.map((p) => {
+  const scored = PAGE_INDEX.filter((p) => !p.permission || allowed(p.permission)).map((p) => {
     const hay = `${p.label} ${p.keywords} ${p.href}`.toLowerCase();
     const label = p.label.toLowerCase();
     const all = tokens.every((t) => hay.includes(t));
@@ -359,10 +377,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   }
 
   // Instant page/navigation matches (client-side, no network)
-  const pageMatches = React.useMemo(
-    () => (query.trim().length >= 1 ? matchPages(query) : []),
-    [query]
-  );
+  const { can } = usePermissions();
+  const pageMatches = query.trim().length >= 1 ? matchPages(query, can) : [];
 
   // Group + order search results by type
   const grouped = results.reduce<Record<string, SearchResult[]>>((acc, r) => {

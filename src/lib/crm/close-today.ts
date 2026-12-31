@@ -57,7 +57,7 @@ function place(l: CloseInput, now: Date): CloseItem | null {
   return { id: l.id, score, step: quoted ? "Ask for the advance" : "Give a quotation", reasons };
 }
 
-export function closeToday(leads: readonly CloseInput[], now: Date): { items: CloseItem[]; waiting: number; done: number } {
+export function closeToday(leads: readonly CloseInput[], now: Date, size: number = CLOSE_LIST_SIZE): { items: CloseItem[]; waiting: number; done: number } {
   const today = istDayKey(now);
   const items: CloseItem[] = [];
   let done = 0;
@@ -68,5 +68,5 @@ export function closeToday(leads: readonly CloseInput[], now: Date): { items: Cl
     else if (!l.followUpDate || istDayKey(l.followUpDate) <= today) items.push(item);
   }
   items.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-  return { items: items.slice(0, CLOSE_LIST_SIZE), waiting: items.length, done };
+  return { items: items.slice(0, size), waiting: items.length, done };
 }

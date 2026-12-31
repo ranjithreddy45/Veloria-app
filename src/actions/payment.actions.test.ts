@@ -15,7 +15,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const { db, tx, ordersCreate, authMock, notifyCustomerOfPayment } = vi.hoisted(() => ({
   db: {
     invoice: { findUnique: vi.fn() },
-    payment: { create: vi.fn(), findUnique: vi.fn() },
+    payment: { create: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
+    finPeriod: { findUnique: vi.fn() },
     $transaction: vi.fn(),
   },
   tx: {
@@ -26,6 +27,8 @@ const { db, tx, ordersCreate, authMock, notifyCustomerOfPayment } = vi.hoisted((
   authMock: vi.fn(),
   notifyCustomerOfPayment: vi.fn(),
 }));
+const flagOn = vi.hoisted(() => vi.fn(async () => false));
+vi.mock("@/lib/hr-ops/server/flags", () => ({ isHrOpsFlagOn: flagOn }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/../auth", () => ({ auth: authMock }));
@@ -58,7 +61,8 @@ vi.mock("razorpay", () => ({
   },
 }));
 
-import { createPublicRazorpayOrder, recordPayment, verifyPaymentProof } from "./payment.actions";
+import { createPublicRazorpayOrder, recordPayment, verifyPaymentProof, verifyPublicRazorpayPayment, verifyRazorpayPayment } from "./payment.actions";
+import { applyRazorpayCapture } from "@/lib/payments/apply-capture";
 import { HOLD_FACTS_SELECT } from "@/lib/holds/lapsed-hold";
 import { HOLD_WINDOW_CLOSED_CHECKOUT_ERROR } from "@/lib/holds/checkout-guard";
 
@@ -275,5 +279,133 @@ describe("recordPayment and verifyPaymentProof", () => {
     expect(res.success).toBe(false);
     expect(db.$transaction).not.toHaveBeenCalled();
     expect(notifyCustomerOfPayment).not.toHaveBeenCalled();
+  });
+});
+
+// ---- "Date paid" on a manual payment (owner, 21 Dec 2026) ------------------
+
+describe("recordPayment Date paid", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const istKey = (d: Date) => new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const owed = { id: "inv-1", totalAmount: 10000, paidAmount: 0, balanceDue: 10000, status: "SENT", dueDate: null, issueDate: new Date("2026-01-01T00:00:00Z") };
+
+  beforeEach(() => {
+    // Drop "once" values a refused entry left unread, so tests can't leak into each other.
+    for (const m of [db.invoice.findUnique, db.finPeriod.findUnique, tx.payment.create, tx.invoice.update]) m.mockReset();
+    authMock.mockResolvedValue({ user: { id: "staff-1", role: "ACCOUNTANT" } });
+    db.$transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
+    db.invoice.findUnique.mockResolvedValueOnce(owed).mockResolvedValueOnce(null);
+    tx.payment.create.mockResolvedValueOnce({ id: "pay-manual" });
+    tx.invoice.update.mockResolvedValueOnce({ totalAmount: 10000, paidAmount: 5000 }).mockResolvedValueOnce({});
+  });
+
+  it("an earlier day is saved as noon India time on that day", async () => {
+    const key = istKey(new Date(Date.now() - 3 * DAY));
+    db.finPeriod.findUnique.mockResolvedValueOnce({ status: "OPEN" });
+
+    const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: key });
+
+    expect(res.success).toBe(true);
+    const paidAt = tx.payment.create.mock.calls[0][0].data.paidAt as Date;
+    expect(paidAt.toISOString()).toBe(`${key}T06:30:00.000Z`);
+  });
+
+  it("with Finance controls on, an earlier day is refused (receipts are dated the day they are recorded)", async () => {
+    flagOn.mockResolvedValueOnce(true);
+    const key = istKey(new Date(Date.now() - 3 * DAY));
+    const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: key });
+    expect(res).toMatchObject({ success: false, error: expect.stringMatching(/dated the day it is recorded/) });
+    expect(tx.payment.create).not.toHaveBeenCalled();
+  });
+
+  it("with Finance controls on, cash may still take the previous working day", async () => {
+    flagOn.mockResolvedValue(true);
+    try {
+      const d = new Date(Date.now() + 5.5 * 3600_000);
+      do d.setUTCDate(d.getUTCDate() - 1);
+      while (d.getUTCDay() === 0);
+      const key = d.toISOString().slice(0, 10);
+      db.finPeriod.findUnique.mockResolvedValue({ status: "OPEN" });
+      expect((await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: key })).success).toBe(true);
+      expect(await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "BANK_TRANSFER", paidOn: key })).toMatchObject({ success: false });
+    } finally {
+      flagOn.mockResolvedValue(false);
+    }
+  });
+
+  it("no date (or today) keeps the moment it was recorded", async () => {
+    const before = Date.now();
+    const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH" });
+
+    expect(res.success).toBe(true);
+    const paidAt = tx.payment.create.mock.calls[0][0].data.paidAt as Date;
+    expect(paidAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(db.finPeriod.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("refuses a future date before touching the invoice", async () => {
+    const key = istKey(new Date(Date.now() + 2 * DAY));
+    const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: key });
+
+    expect(res).toEqual({ success: false, error: "Date paid can't be in the future." });
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("refuses a day in a month Finance has closed", async () => {
+    // 2 Jan 2027: 30 Dec is still allowed by the 3-day grace, but December is closed.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-02T04:30:00Z"));
+    try {
+      db.finPeriod.findUnique.mockResolvedValueOnce({ status: "CLOSED" });
+      const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: "2026-12-30" });
+      expect(res.success).toBe(false);
+      expect(!res.success && res.error).toMatch(/are closed/);
+      expect(db.$transaction).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses a day before the invoice date", async () => {
+    db.invoice.findUnique.mockReset();
+    db.invoice.findUnique.mockResolvedValueOnce({ ...owed, issueDate: new Date() });
+    const key = istKey(new Date(Date.now() - 3 * DAY));
+    const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: key });
+    expect(res.success).toBe(false);
+    expect(!res.success && res.error).toMatch(/before the invoice date/);
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("refuses a day before this month once the first days have passed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-21T04:30:00Z"));
+    try {
+      const res = await recordPayment({ invoiceId: "inv-1", amount: 5000, method: "CASH", paidOn: "2026-11-20" });
+      expect(res).toEqual({ success: false, error: "Date paid can't be earlier than 1 Dec 2026. For older payments, ask Finance." });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+// A bad Razorpay signature marks only a checkout still in flight as failed.
+// Before 22 Dec 2026 it failed EVERY payment with that order id, so anyone
+// holding an order id could turn a paid receipt into FAILED without signing in.
+describe("Razorpay verify with a bad signature", () => {
+  const bad = { razorpay_order_id: "order_paid", razorpay_payment_id: "pay_x", razorpay_signature: "forged" };
+
+  it("the public verify fails only a PENDING payment and credits nothing", async () => {
+    const res = await verifyPublicRazorpayPayment(bad);
+    expect(res).toEqual({ success: false, error: "Invalid payment signature" });
+    expect(db.payment.updateMany).toHaveBeenCalledTimes(1);
+    expect(db.payment.updateMany).toHaveBeenCalledWith({ where: { razorpayOrderId: "order_paid", status: "PENDING" }, data: { status: "FAILED" } });
+    expect(applyRazorpayCapture).not.toHaveBeenCalled();
+  });
+
+  it("the signed-in verify does the same", async () => {
+    authMock.mockResolvedValueOnce({ user: { id: "u-fin", role: "FINANCE" } });
+    const res = await verifyRazorpayPayment({ ...bad, invoiceId: "inv-1" });
+    expect(res).toEqual({ success: false, error: "Invalid payment signature" });
+    expect(db.payment.updateMany).toHaveBeenCalledWith({ where: { razorpayOrderId: "order_paid", status: "PENDING" }, data: { status: "FAILED" } });
   });
 });

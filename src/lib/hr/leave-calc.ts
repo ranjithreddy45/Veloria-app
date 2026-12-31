@@ -1,7 +1,9 @@
 // ============================================================
 // Leave working-days calculation — pure & testable.
-// Excludes weekends (Sat/Sun) and holidays. Supports half-day
-// boundaries on the first and/or last day of a range.
+// Excludes holidays. Supports half-day boundaries on the first and/or last
+// day of a range. Saturdays and Sundays are working days (owner, 22 Dec 2026:
+// one week off a week, on any day — lib/hr/work-week). `weekendsOff` is the
+// old Mon–Fri rule, kept only to recount leave requested before that change.
 // ============================================================
 
 export type HalfDayPart = "FULL" | "FIRST_HALF" | "SECOND_HALF";
@@ -18,7 +20,7 @@ function isWeekend(d: Date): boolean {
 
 /**
  * Count chargeable leave days between start and end (inclusive).
- * - weekends and holiday keys are skipped (count 0)
+ * - holiday keys are skipped (count 0); so are Sat/Sun when `weekendsOff`
  * - a non-FULL part on the first or last working day counts 0.5
  * - if start === end, startPart governs (a half part → 0.5)
  */
@@ -27,8 +29,10 @@ export function workingDays(
   end: Date,
   startPart: HalfDayPart = "FULL",
   endPart: HalfDayPart = "FULL",
-  holidayKeys: Set<string> = new Set()
+  holidayKeys: Set<string> = new Set(),
+  opts: { weekendsOff?: boolean } = {}
 ): number {
+  const off = (d: Date) => (opts.weekendsOff === true && isWeekend(d)) || holidayKeys.has(dateKey(d));
   // Normalise to UTC midnight.
   const s = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
   const e = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()));
@@ -37,7 +41,7 @@ export function workingDays(
   const sameDay = dateKey(s) === dateKey(e);
 
   if (sameDay) {
-    if (isWeekend(s) || holidayKeys.has(dateKey(s))) return 0;
+    if (off(s)) return 0;
     return startPart !== "FULL" ? 0.5 : 1;
   }
 
@@ -45,8 +49,7 @@ export function workingDays(
   const cur = new Date(s);
   while (cur <= e) {
     const k = dateKey(cur);
-    const skip = isWeekend(cur) || holidayKeys.has(k);
-    if (!skip) {
+    if (!off(cur)) {
       let val = 1;
       if (k === dateKey(s) && startPart === "SECOND_HALF") val = 0.5;
       else if (k === dateKey(e) && endPart === "FIRST_HALF") val = 0.5;

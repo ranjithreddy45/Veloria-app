@@ -4,6 +4,8 @@ import { hallsForLeads } from "@/lib/crm/lead-hall.server";
 import type { LeadHall } from "@/lib/crm/lead-hall";
 import { invoiceEventDays } from "@/lib/finance/invoice-event-date";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
+import { closedDays } from "@/lib/crm/closed-days.server";
+import { istDayKey } from "@/lib/crm/ist-month";
 import { auth } from "@/../auth";
 import { phoneForExport } from "@/lib/phone";
 import { buildLeadListWhere, type LeadListFilters } from "@/lib/crm/lead-filters";
@@ -376,7 +378,10 @@ export async function exportLeads(filters?: LeadListFilters & { ids?: string[] }
       "Calls",
       "Meetings",
       "Created At",
+      "Closed On",
     ];
+    // The same day the list shows under Won, so wins can be grouped by month in a spreadsheet.
+    const closed = await closedDays(leads.filter((l) => l.status === "WON").map((l) => l.id));
 
     const rows = leads.map((l) => {
       const t = formatTimeline(
@@ -419,6 +424,7 @@ export async function exportLeads(filters?: LeadListFilters & { ids?: string[] }
         t.calls,
         t.meetings,
         l.createdAt.toISOString().split("T")[0],
+        closed.has(l.id) ? istDayKey(closed.get(l.id)!.at) : "",
       ];
     });
 

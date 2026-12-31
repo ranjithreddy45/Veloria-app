@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { SparklesIcon, RefreshCwIcon, ChevronDownIcon } from "lucide-react";
 import { toast } from "sonner";
-import { format } from "date-fns";
+import { formatIstDate, formatIstTime } from "@/lib/crm/follow-up-time";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -124,7 +124,10 @@ export function AIScoreCard({
 
             {aiScoredAt && (
               <p className="numeric mt-2 text-meta text-muted-foreground">
-                Last scored {format(new Date(aiScoredAt), "dd MMM yyyy, hh:mm a")}
+                {/* India time on the server and in the browser alike: the server
+                    runs in UTC, and a time worked out on each side's own clock
+                    made the two disagree when the page loaded. */}
+                Last scored {formatIstDate(new Date(aiScoredAt))}, {formatIstTime(new Date(aiScoredAt))}
               </p>
             )}
 

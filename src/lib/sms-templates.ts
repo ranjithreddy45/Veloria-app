@@ -5,6 +5,7 @@
 // Keep messages concise — SMS has ~160 character limit per segment.
 
 import { APP_NAME } from "@/lib/constants";
+import { maskPhoneName } from "@/lib/crm/lead-name-mask";
 
 // ============================================================
 // Booking Confirmation
@@ -103,5 +104,5 @@ export function leadAssignedSMS(params: {
   leadName: string;
   source: string;
 }): string {
-  return `Hi ${params.assigneeName}, new lead assigned: ${params.leadName} (${params.source}). Follow up soon! - ${APP_NAME}`;
+  return `Hi ${params.assigneeName}, new lead assigned: ${maskPhoneName(params.leadName)} (${params.source}). Follow up soon! - ${APP_NAME}`;
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import {
   FileTextIcon,
   ClockIcon,
@@ -9,6 +10,7 @@ import { auth } from "@/../auth";
 import { getSalesQuotations } from "@/actions/sales-quotation.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { QuickActions, type QuickActionSpec } from "@/components/ui/quick-actions";
+import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { visibleActions } from "@/lib/permission-claims";
 import { hasPermission } from "@/lib/permissions";
@@ -101,7 +103,16 @@ export default async function QuotationsPage() {
         }
         title="Quotations"
         description="Event quotations built with the calculator — submit for approval, then send to the customer."
-        actions={<QuickActions actions={actions} />}
+        actions={
+          <>
+            {hasPermission(session?.user?.role ?? "", "quotes:delete") && (
+              <Button variant="outline" asChild>
+                <Link href="/quotations/removed">Removed quotations</Link>
+              </Button>
+            )}
+            <QuickActions actions={actions} />
+          </>
+        }
       />
 
       {total > 0 && (

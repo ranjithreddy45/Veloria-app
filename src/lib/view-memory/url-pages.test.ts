@@ -26,7 +26,7 @@ describe("address-bar filter pages", () => {
       expect(allFilterKeys(leads!), key).toContain(key);
     }
     // "Created today" must not silently become "created yesterday".
-    expect(leads!.dayKeys).toEqual(["createdFrom", "createdTo", "wonFrom", "wonTo"]);
+    expect(leads!.dayKeys).toEqual(["createdFrom", "createdTo", "wonFrom", "wonTo", "soldFrom", "soldTo"]);
   });
 
   it("does not treat a record page or an unlisted page as a list", () => {

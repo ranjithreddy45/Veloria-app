@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { format } from "date-fns";
 import { toast } from "sonner";
 import {
   ArrowRightIcon,
@@ -16,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { dayKeyToDate, istDayKey } from "@/lib/crm/ist-month";
 import { formatINR } from "@/lib/utils";
 import {
   computeReallocationRun,
@@ -51,6 +53,10 @@ function fmtDateTime(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function fmtDay(iso: string): string {
+  return format(dayKeyToDate(istDayKey(iso)), "d MMM yyyy");
 }
 
 export function ReallocationPanel({
@@ -119,6 +125,12 @@ export function ReallocationPanel({
                 : `As of last nightly rollup · ${fmtDateTime(run.createdAt)}`
               : "No plan computed yet."}
           </p>
+          {run && (
+            <p className="text-xs text-muted-foreground">
+              Based on leads that closed from {fmtDay(run.periodStart)} to {fmtDay(run.periodEnd)}, whenever they came
+              in. Spend is for all time, not only these dates.
+            </p>
+          )}
         </div>
         <Badge variant="outline" className="shrink-0 self-start">
           Advisory · no spend is moved automatically

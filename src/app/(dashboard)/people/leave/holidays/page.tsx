@@ -44,7 +44,7 @@ export default async function HolidaysPage({
       </Link>
       <PageHeader
         title="Holidays"
-        description="Manage the public-holiday calendar. Weekends and these dates are excluded when leave days are counted."
+        description="Manage the public-holiday calendar. These dates are excluded when leave days are counted."
       />
       <HolidaysAdmin holidays={holidays} year={selectedYear} />
     </div>

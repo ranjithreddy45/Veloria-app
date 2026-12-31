@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import { withSentryConfig } from "@sentry/nextjs";
+import { FRAME_HEADER_RULES } from "./src/config/frame-headers";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
@@ -17,6 +18,9 @@ const nextConfig: NextConfig = {
 
   // Production image optimization
   images: {
+    // Serve photos as uploaded and keep the /_next/image resizer off (404).
+    // Only the two gallery pages use it, and it is open to anyone when on.
+    unoptimized: true,
     formats: ["image/avif", "image/webp"],
     remotePatterns: [
       {
@@ -34,8 +38,9 @@ const nextConfig: NextConfig = {
     ],
   },
 
-  // Security headers are set in vercel.json for Vercel deployments
-  // and via middleware for other deployments
+  // Other websites may not show our pages inside theirs. (vercel.json also lists
+  // security headers, but only Vercel reads it and the app no longer runs there.)
+  headers: async () => FRAME_HEADER_RULES,
 
   // Reduce bundle size by enabling tree shaking for server-only modules
   serverExternalPackages: ["bcryptjs", "razorpay", "web-push"],
@@ -53,13 +58,20 @@ const nextConfig: NextConfig = {
     // pm2) that cap is gone, and 4 MB was rejecting real uploads with 413
     // "Body exceeded 4mb limit". 12 MB covers a phone photo batch or a scan.
     serverActions: { bodySizeLimit: "12mb" },
-    // The VPS has 7.7 GB shared with four live app workers. An uncapped
-    // Turbopack build grew past 5 GB and was OOM-killed (4, 8 and 11 Dec 2026),
-    // so the deploy never swapped in. This target makes Turbopack evict its
-    // caches instead (slower build, same output). Override with
-    // TURBOPACK_MEMORY_LIMIT_MB if a machine has more room.
-    turbopackMemoryLimit:
-      (Number(process.env.TURBOPACK_MEMORY_LIMIT_MB) || 2560) * 1024 * 1024,
+    // middleware.ts has its own cap, 10 MB by default. Past it the request is cut
+    // short and the upload fails with a 500. Keep it above the limit just set.
+    proxyClientMaxBodySize: "13mb",
+    // The VPS has 7.7 GB shared with four live app workers and Postgres, and
+    // builds there were OOM-killed on Next 16.1.6 (4, 8, 11 and 23 Dec 2026).
+    // Peak on a 4-CPU GitHub runner: 7.0 GB then, 5.5 GB with the two settings
+    // below, 3.4 GB with them on Next 16.5.3.
+    //
+    // Server source maps: nothing reads them in production (Node runs without
+    // --enable-source-maps, Sentry uploads none). Development keeps them.
+    ...(process.env.NODE_ENV === "production" ? { turbopackSourceMaps: false } : {}),
+    // One worker instead of three to prerender pages while the compiler still
+    // holds its memory. Read only by `next build`.
+    cpus: 1,
     optimizePackageImports: [
       "recharts",
       "lucide-react",

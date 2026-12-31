@@ -187,6 +187,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
             <div className="flex items-center justify-between">
               <div>
                 <CardTitle className="text-base">Payment Settlements</CardTitle>
+                <p className="text-xs text-muted-foreground">Bookings entered in this period</p>
                 <div className="mt-1.5 flex flex-wrap gap-2">
                   <Badge variant="outline" className="text-xs font-normal">
                     Invoiced: {formatINR(settlementData?.totalInvoiced ?? 0)}
@@ -295,7 +296,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
             <div>
               <CardTitle className="text-base">Advance Deposits</CardTitle>
               <p className="text-xs text-muted-foreground">
-                Total deposits: {formatINR(depositData?.totalDeposits ?? 0)}
+                First payment of each booking, by the day it came in. Total: {formatINR(depositData?.totalDeposits ?? 0)}
               </p>
             </div>
             {depositData && (
@@ -306,7 +307,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
                   { key: "contactName", label: "Client" },
                   { key: "amount", label: "Amount" },
                   { key: "method", label: "Method" },
-                  { key: "paidAt", label: "Date" },
+                  { key: "paidAt", label: "Paid on" },
                 ]}
                 filename="advance-deposits"
               />
@@ -362,7 +363,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
                   <TableHead>Client</TableHead>
                   <TableHead className="text-right">Amount (₹)</TableHead>
                   <TableHead>Method</TableHead>
-                  <TableHead>Date</TableHead>
+                  <TableHead>Paid on</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

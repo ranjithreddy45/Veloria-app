@@ -63,7 +63,7 @@ afterAll(async () => {
   }
   if (ids.propertyId) await prisma.acqProperty.deleteMany({ where: { id: ids.propertyId } });
   if (ids.dealId) await prisma.acqDeal.deleteMany({ where: { id: ids.dealId } });
-  if (ids.leadId) await prisma.acqLead.deleteMany({ where: { id: ids.leadId } });
+  await prisma.acqLead.deleteMany({ where: { bdExecutiveId: userId } }); // every lead this test made
   await prisma.acqStageTransition.deleteMany({ where: { actorId: userId } });
   await prisma.notification.deleteMany({ where: { userId } });
   await prisma.activityLog.deleteMany({ where: { userId } });
@@ -89,10 +89,22 @@ describe("BD acquisition pipeline (end-to-end)", () => {
     if (r.success) ids.leadId = r.data.id;
   });
 
-  it("rejects a duplicate mobile and surfaces the existing lead", async () => {
-    const r = await createAcqLead({ ...validLead(), propertyName: "Different Name", locality: "Different" });
+  it("rejects the same property (name + locality) and surfaces the existing lead", async () => {
+    const before = validLead();
+    const r = await createAcqLead({
+      ...before,
+      mobilePrimary: "97450" + String(UNIQUE).slice(-5),
+      propertyName: before.propertyName.toUpperCase(),
+      locality: before.locality.toLowerCase(),
+    });
     expect(r.success).toBe(false);
-    if (!r.success) expect((r as { duplicateOf?: unknown }).duplicateOf).toBeTruthy();
+    if (!r.success) expect((r as { duplicateOf?: { id: string } }).duplicateOf?.id).toBe(ids.leadId);
+  });
+
+  it("lets an owner with the same mobile register another property", async () => {
+    const r = await createAcqLead({ ...validLead(), propertyName: `Second Hall ${UNIQUE}`, locality: `Elsewhere ${UNIQUE}` });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.id).not.toBe(ids.leadId);
   });
 
   it("blocks qualification unless all 4 gates are true", async () => {
@@ -212,8 +224,12 @@ describe("BD acquisition pipeline (end-to-end)", () => {
     expect(property?.status).toBe("AVAILABLE");
     expect(property?.availableAt).toBeTruthy();
 
-    // Now Sales IS notified.
-    const salesNotif = await prisma.notification.count({ where: { userId, title: "New property available" } });
-    expect(salesNotif).toBeGreaterThan(0);
+    // Now Sales IS notified. The notice and the activity entry are written in
+    // the background after the action returns, so wait for them. Exactly one
+    // notice: none was sent earlier, on WON.
+    await vi.waitFor(async () => {
+      expect(await prisma.notification.count({ where: { userId, title: "New property available" } })).toBe(1);
+      expect(await prisma.activityLog.count({ where: { userId, action: "PROPERTY_AVAILABLE" } })).toBe(1);
+    }, { timeout: 10_000, interval: 50 });
   });
 });

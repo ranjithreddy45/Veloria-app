@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import type { NotificationType } from "@prisma/client";
 import { sendPushToUser } from "@/lib/push/send";
+import { bdCrmClosedTo, isBdCrmPath } from "@/lib/acq/rbac";
 
 interface NotifyParams {
   userId: string;
@@ -42,10 +43,14 @@ function pushMirror(params: NotifyParams): Promise<void> {
  * so a stray assignment, mention or approval must never reach one. One small
  * lookup per notification is the price of not trusting every call site.
  */
-async function deliverable(userId: string): Promise<boolean> {
+async function deliverable(userId: string, actionUrl?: string): Promise<boolean> {
   try {
     const u = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-    return !!u && u.role !== "VENUE_OWNER";
+    if (!u || u.role === "VENUE_OWNER") return false;
+    // BD CRM for admins only: an alert that opens a BD page is not sent to
+    // someone who would only reach "not authorized" (BD_CRM_ADMINS_ONLY).
+    if (actionUrl && isBdCrmPath(actionUrl.split(/[?#]/)[0]!) && bdCrmClosedTo(u.role)) return false;
+    return true;
   } catch {
     return true;
   }
@@ -68,6 +73,18 @@ function writeNotification(params: NotifyParams) {
  * Fire-and-forget notification. Writes directly to DB (no revalidatePath).
  * Errors are swallowed and logged so this never breaks the main flow.
  */
+/**
+ * Write the in-app entry only — same Venue-owner guard, NO push mirror — and
+ * return its id, throwing on failure so a caller with its own retry (the HR-ops
+ * outbox) can retry it. Returns null when the recipient may not get
+ * notifications at all. Push is a separate channel there, under quiet hours.
+ */
+export async function writeInAppNotification(params: NotifyParams): Promise<string | null> {
+  if (!(await deliverable(params.userId, params.actionUrl))) return null;
+  const row = await writeNotification(params);
+  return row.id;
+}
+
 export function notify(params: NotifyParams): void {
   void notifyAwait(params);
 }
@@ -78,7 +95,7 @@ export function notify(params: NotifyParams): void {
  * instead of risking the fire-and-forget write being dropped.
  */
 export function notifyAwait(params: NotifyParams): Promise<void> {
-  return deliverable(params.userId)
+  return deliverable(params.userId, params.actionUrl)
     .then(async (ok) => {
       if (!ok) return;
       await writeNotification(params);

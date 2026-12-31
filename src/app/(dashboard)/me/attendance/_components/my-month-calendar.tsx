@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getMyAttendance } from "@/actions/hr-attendance.actions";
+import { PunchDetails } from "@/app/(dashboard)/people/attendance/_components/punch-details";
 
 // ============================================================
 // My Month Calendar — employee self-service attendance grid.
@@ -59,7 +60,7 @@ const STATUS_META: Record<AttendanceStatus, { label: string; cell: string }> = {
   ON_LEAVE: { label: "On leave",  cell: "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300" },
   ABSENT:   { label: "Absent",    cell: "bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300" },
   HOLIDAY:  { label: "Holiday",   cell: "bg-violet-100 text-violet-700 dark:bg-violet-950/50 dark:text-violet-300" },
-  WEEKEND:  { label: "Weekend",   cell: "bg-muted text-muted-foreground" },
+  WEEKEND:  { label: "Week off",  cell: "bg-muted text-muted-foreground" },
 };
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -123,6 +124,12 @@ export function MyMonthCalendar({
   const [year, setYear] = React.useState(initialYear);
   const [month, setMonth] = React.useState(initialMonth); // 0-indexed
   const [records, setRecords] = React.useState<MyAttendanceDay[]>(initialRecords);
+  // A punch refreshes the page: take the new records, or today stays "not recorded".
+  const [lastInitial, setLastInitial] = React.useState(initialRecords);
+  if (lastInitial !== initialRecords) {
+    setLastInitial(initialRecords);
+    if (year === initialYear && month === initialMonth) setRecords(initialRecords);
+  }
   const [selected, setSelected] = React.useState<number | null>(null);
   const [pending, startTransition] = React.useTransition();
 
@@ -278,7 +285,7 @@ export function MyMonthCalendar({
         })}
       </div>
 
-      {/* Selected-day detail line */}
+      {/* Selected-day detail line, then its photos and places below */}
       {selectedRec ? (
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border bg-muted/40 px-3.5 py-2.5 text-detail">
           <span className="font-medium">
@@ -329,6 +336,12 @@ export function MyMonthCalendar({
           No attendance recorded for day {selected}.
         </div>
       ) : null}
+
+      {selectedRec?.checkInAt && (
+        <div className="mt-2">
+          <PunchDetails day={selectedRec.date.slice(0, 10)} version={`${selectedRec.checkInAt}:${selectedRec.checkOutAt ?? ""}`} />
+        </div>
+      )}
 
       {/* Legend */}
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t pt-3 text-meta text-muted-foreground">

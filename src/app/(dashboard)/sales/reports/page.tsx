@@ -86,7 +86,7 @@ interface Analytics {
   leadSources: { source: string; label: string; count: number }[];
   funnel: { key: string; label: string; count: number }[];
   lossReasons: { reason: string; label: string; count: number; value: number }[];
-  conversion: { enquiryToBooking: number; winRate: number };
+  conversion: { enquiryToBooking: number | null; winRate: number };
   avgDaysEnquiryToBooking: number | null;
   avgUpsellPerBooking: number;
 }
@@ -193,7 +193,7 @@ const EMPTY_ANALYTICS: Analytics = {
   leadSources: [],
   funnel: [],
   lossReasons: [],
-  conversion: { enquiryToBooking: 0, winRate: 0 },
+  conversion: { enquiryToBooking: null, winRate: 0 },
   avgDaysEnquiryToBooking: null,
   avgUpsellPerBooking: 0,
 };
@@ -302,7 +302,7 @@ export default async function SalesReportsPage({
       {/* 1. Booking Funnel Overview */}
       <ReportSection
         title="Booking Funnel Overview"
-        description={`Stage-to-stage progression for ${a.range.label}.`}
+        description={`What happened in ${a.range.label}, whenever the lead came in. The % on the right is each row divided by the row above it.`}
       >
         {a.funnel.length === 0 ? (
           <EmptyState
@@ -343,31 +343,31 @@ export default async function SalesReportsPage({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatTile
             label="Enquiry → Booking"
-            value={pct(a.conversion.enquiryToBooking)}
+            value={a.conversion.enquiryToBooking === null ? "—" : pct(a.conversion.enquiryToBooking)}
             accent="blue"
             icon={<Target className="size-4" />}
-            sub="Conversion rate"
+            sub="Bookings closed ÷ new leads, both in these dates. Older leads close too, so it can pass 100%"
           />
           <StatTile
             label="Win rate"
             value={pct(a.conversion.winRate)}
             accent="emerald"
             icon={<Trophy className="size-4" />}
-            sub="Overall win rate"
+            sub="Closed ÷ (closed + lost deals), both in these dates. Leads lost before they became a deal are not counted"
           />
           <StatTile
             label="Avg enquiry → booking"
             value={`${a.avgDaysEnquiryToBooking ?? "—"} days`}
             accent="gold"
             icon={<CalendarClock className="size-4" />}
-            sub="Time to close"
+            sub="From lead to closing day, for bookings closed in these dates"
           />
           <StatTile
             label="Avg upsell / booking"
             value={inr(a.avgUpsellPerBooking)}
             accent="amber"
             icon={<TrendingUp className="size-4" />}
-            sub="Add-on value"
+            sub="Add-ons ÷ bookings closed in these dates"
           />
         </div>
 
@@ -496,7 +496,7 @@ export default async function SalesReportsPage({
             value={inr(revenue.revenueBooked)}
             accent="emerald"
             icon={<Wallet className="size-4" />}
-            sub="Confirmed bookings"
+            sub="Bookings closed in these dates"
           />
           <StatTile
             label="Advance collected"
@@ -517,7 +517,7 @@ export default async function SalesReportsPage({
             value={inr(revenue.upsellRevenue)}
             accent="gold"
             icon={<TrendingUp className="size-4" />}
-            sub="Add-on value"
+            sub="Add-ons on those bookings"
           />
         </div>
 
@@ -635,15 +635,15 @@ export default async function SalesReportsPage({
       {/* 5. Lost Booking Analysis */}
       <ReportSection
         title="Lost Booking Analysis"
-        description={`Losses and win-rate trend for ${lost.range.label || a.range.label}.`}
+        description={`Lost leads last changed in ${lost.range.label || a.range.label}. The win-rate trend always shows the last 6 months and uses the day each deal was lost, so its lost count can differ.`}
       >
         <div className="grid grid-cols-2 gap-3">
           <StatTile
-            label="Bookings lost"
+            label="Leads lost"
             value={lost.totalCount}
             accent="red"
             icon={<XCircle className="size-4" />}
-            sub="In this period"
+            sub="Last changed in these dates"
           />
           <StatTile
             label="Lost value"
@@ -664,7 +664,7 @@ export default async function SalesReportsPage({
                 icon={<ThumbsUp />}
                 tone="success"
                 title="Nothing to break down"
-                description="No bookings were marked lost in this period, so there are no reasons to analyse."
+                description="No leads were lost in this period, so there are no reasons to analyse."
               />
             ) : (
               <TableScroll>
@@ -726,19 +726,22 @@ export default async function SalesReportsPage({
                 })}
               </div>
             )}
+            <p className="mt-2 text-meta text-muted-foreground">
+              Closed ÷ (closed + lost deals), by the month they closed or were lost. Lost leads with no lost day saved are not counted, so the real rate can be lower.
+            </p>
           </div>
         </div>
 
         {/* Lost rows */}
         <div>
-          <h3 className={SUB_HEAD}>Lost bookings</h3>
+          <h3 className={SUB_HEAD}>Lost leads</h3>
           {lost.rows.length === 0 ? (
             <EmptyState
               className="px-0 py-12"
               icon={<ThumbsUp />}
               tone="success"
-              title="No bookings lost in this period"
-              description="Nothing slipped away between these dates. Lost bookings land here with their reason, value and owner."
+              title="No leads lost in this period"
+              description="Nothing slipped away between these dates. Lost leads land here with their reason, value and owner."
             />
           ) : (
             <TableScroll>
@@ -750,7 +753,7 @@ export default async function SalesReportsPage({
                     <Th>Event type</Th>
                     <Th className="text-right">Value</Th>
                     <Th>Owner</Th>
-                    <Th>Lost on</Th>
+                    <Th>Last changed</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -793,7 +796,7 @@ export default async function SalesReportsPage({
                     <tr>
                       <Th>Employee</Th>
                       <Th className="text-right">Bookings closed</Th>
-                      <Th className="text-right">Conv.</Th>
+                      <Th className="text-right">Closed ÷ new leads</Th>
                       <Th className="text-right">Revenue</Th>
                       <Th className="text-right">Avg upsell / bkg</Th>
                       <Th className="text-right">Score</Th>
@@ -804,14 +807,14 @@ export default async function SalesReportsPage({
                       const conv =
                         e.enquiriesTotal > 0
                           ? Math.round((e.bookingsConfirmed / e.enquiriesTotal) * 100)
-                          : 0;
+                          : null;
                       const avgUpsell =
                         e.bookingsConfirmed > 0 ? e.upsellValue / e.bookingsConfirmed : 0;
                       return (
                         <tr key={e.userId} className={ROW}>
                           <Td className="font-medium">{e.name}</Td>
                           <Td className="numeric text-right">{e.bookingsConfirmed}</Td>
-                          <Td className="numeric text-right">{conv}%</Td>
+                          <Td className="numeric text-right">{conv === null ? "—" : `${conv}%`}</Td>
                           <Td className="numeric text-right">{inr(e.revenue)}</Td>
                           <Td className="numeric text-right">{inr(avgUpsell)}</Td>
                           <Td className="numeric text-right font-semibold">{e.salesScore}</Td>
@@ -822,6 +825,9 @@ export default async function SalesReportsPage({
                 </table>
               </TableScroll>
             )}
+            <p className="mt-2 text-meta text-muted-foreground">
+              Bookings closed and revenue count in the month the customer closed, whenever the lead came in. Closed ÷ new leads compares them with the leads that arrived in these dates, so it can pass 100%.
+            </p>
           </div>
 
           {/* Leaderboard */}

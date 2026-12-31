@@ -27,6 +27,8 @@ import Razorpay from "razorpay";
 // CRM venue scope: a no-op for every role except CUSTOMER_RELATIONSHIP_MANAGER.
 import { invoiceInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { razorpayConfigured, razorpayKeyId, razorpayKeySecret } from "@/lib/payments/razorpay-creds";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
+import { unmatchReceiptWithinTx } from "@/lib/finance-ops/server/close";
 
 // ---- Money helpers (paise-exact; never persist a micro-balance) ----
 function toPaise(rupees: number): number {
@@ -434,6 +436,8 @@ export async function approvePaymentCancellation(paymentId: string) {
       return { success: false as const, error: "Only a completed payment can be cancelled" };
     }
 
+    // finance-ops (switch on only): a cancelled receipt gives its bank match back.
+    const financeOps = await isHrOpsFlagOn("finance_ops");
     // Winner-gated flip FIRST: flip the payment CANCELLED (status-guarded so a
     // concurrent approve can't double-decrement AND so only ONE approver goes on
     // to reverse the ledger), remove its amount from the invoice, and recompute
@@ -449,6 +453,7 @@ export async function approvePaymentCancellation(paymentId: string) {
         },
       });
       if (flip.count !== 1) return { done: false as const };
+      if (financeOps) await unmatchReceiptWithinTx(tx, paymentId);
 
       const debited = await tx.invoice.update({
         where: { id: payment.invoiceId },
@@ -652,6 +657,8 @@ export async function refundPayment(paymentId: string, reason: string) {
       }
     }
 
+    // finance-ops (switch on only): a refunded receipt gives its bank match back.
+    const financeOps = await isHrOpsFlagOn("finance_ops");
     const result = await prisma.$transaction(async (tx) => {
       const flip = await tx.payment.updateMany({
         where: { id: paymentId, status: "COMPLETED" },
@@ -664,6 +671,7 @@ export async function refundPayment(paymentId: string, reason: string) {
         },
       });
       if (flip.count !== 1) return { done: false as const };
+      if (financeOps) await unmatchReceiptWithinTx(tx, paymentId);
 
       const debited = await tx.invoice.update({
         where: { id: payment.invoiceId },

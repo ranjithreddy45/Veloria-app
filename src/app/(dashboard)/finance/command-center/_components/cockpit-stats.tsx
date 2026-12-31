@@ -8,7 +8,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { formatINR } from "@/lib/utils";
 
 interface CockpitStatsProps {
-  cashPosition: number;
+  cashPosition: number | null;
   mtdRevenue: number;
   mtdExpense: number;
   mtdNet: number;
@@ -19,10 +19,10 @@ export function CockpitStats({ cashPosition, mtdRevenue, mtdExpense, mtdNet }: C
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <StatTile
         label="Cash position"
-        value={formatINR(cashPosition)}
+        value={cashPosition == null ? "—" : formatINR(cashPosition)}
         accent="emerald"
         icon={<Wallet className="size-4" />}
-        sub="Bank ledger balance"
+        sub={cashPosition == null ? "MD and Finance only" : "Bank ledger balance"}
       />
       <StatTile
         label="Revenue · MTD"

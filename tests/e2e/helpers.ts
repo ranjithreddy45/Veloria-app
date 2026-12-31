@@ -347,7 +347,8 @@ export async function openSalesLeadByTitle(page: Page, title: string): Promise<s
   // new lead to someone else, so search the whole book.
   await page.goto("/leads?scope=all");
   await expect(page.getByRole("heading", { level: 1, name: "Leads" })).toBeVisible();
-  const search = page.getByPlaceholder(/Search name, email or phone/);
+  // The search box renders twice (phone strip + desktop bar); use the visible one.
+  const search = visibleOnly(page.getByPlaceholder(/Search name, phone or email/));
   const link = visibleOnly(page.getByRole("link", { name: title, exact: true }));
   // Typing before React has hydrated the table is silently dropped on a slow CI
   // runner (the lead already exists), so re-type until the search actually runs.
@@ -368,10 +369,18 @@ export async function deleteSalesLead(page: Page, leadUrl: string): Promise<void
   // Delete lives in the lead page's "More" menu (with AI Email, Convert, Edit).
   await visibleOnly(page.getByRole("button", { name: "More actions" })).click();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog.getByText("Delete Lead")).toBeVisible();
-  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
-  await expectToast(page, "Lead deleted successfully");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("will move to Trash")).toBeVisible();
+  // Asks for a reason only while the sales_accountability switch is on.
+  const reason = dialog.getByRole("button", { name: "Test lead" });
+  const confirm = dialog.getByRole("button", { name: "Delete", exact: true });
+  // Delete stays disabled until the dialog knows whether a reason is needed.
+  await expect(async () => {
+    if (await reason.isVisible()) await reason.click();
+    await expect(confirm).toBeEnabled({ timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+  await confirm.click();
+  await expectToast(page, "Lead moved to Trash");
 }
 
 // ------------------------------------------------------------

@@ -1,6 +1,14 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { ROLE_PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { acqHasAnyAccess, acqCan } from "./rbac";
+
+// These pin what each role holds when BD CRM is open to its team. While
+// BD_CRM_ADMINS_ONLY is on, only admins get in (bd-admins-only.test.ts); this
+// file keeps the rules that switching it off gives back.
+vi.mock("@/config/feature-flags", async (original) => ({
+  ...(await original<typeof import("@/config/feature-flags")>()),
+  BD_CRM_ADMINS_ONLY: false,
+}));
 
 // Regression guard for the critical "BD CRM unreachable by its roles" bug:
 // the 4 BD roles must (a) exist in ROLE_PERMISSIONS with owners:read so the

@@ -30,7 +30,7 @@ export default async function OfferLetterPage({
   const data = await getOfferLetter(id);
   if (!data) notFound();
 
-  const { offer, candidate, job, mergedHtml, templateName } = data;
+  const { offer, candidate, job, mergedHtml, templateName, draftReason } = data;
 
   return (
     <div className="space-y-4">
@@ -73,6 +73,12 @@ export default async function OfferLetterPage({
         </div>
       </div>
 
+      {draftReason && (
+        <div className="no-print rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-detail">
+          <strong>Draft.</strong> {draftReason}
+        </div>
+      )}
+
       {/* A4-ish letter sheet */}
       <div
         id="offer-letter-sheet"
@@ -107,6 +113,12 @@ export default async function OfferLetterPage({
             <div className="text-meta text-[#6b5b73]">Private &amp; Confidential</div>
           </div>
         </div>
+
+        {draftReason && (
+          <div className="my-4 rounded border-2 border-dashed border-red-600 px-3 py-2 text-center text-copy font-bold uppercase tracking-[0.2em] text-red-600">
+            Draft — not approved, not to be sent
+          </div>
+        )}
 
         {/* Offer summary chips */}
         <div className="my-6 grid grid-cols-2 gap-x-6 gap-y-2 text-detail sm:grid-cols-3">

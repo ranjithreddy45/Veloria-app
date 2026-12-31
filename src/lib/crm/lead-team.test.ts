@@ -20,6 +20,11 @@ describe("team numbers", () => {
     ]);
     expect(n).toEqual({ leads: 4, uncontacted: 1, replied: 3, medianReplyMin: 10, overdue: 1, stale: 1, visits: 1, won: 1, conversion: 25 });
   });
+  it("Bookings are the leads that closed in the dates, whenever they came in; the share is of the leads that came in", () => {
+    const cameInDecember = [lead([], "WON"), lead([], "NEW")];
+    const closedInDecember = [lead([], "WON"), lead([], "WON"), lead([], "WON")];
+    expect(teamNumbers(cameInDecember, closedInDecember)).toMatchObject({ leads: 2, won: 3, conversion: 50 });
+  });
   it("has no median and no conversion without leads", () => {
     expect(teamNumbers([])).toMatchObject({ leads: 0, medianReplyMin: null, conversion: null });
   });

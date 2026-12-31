@@ -13,12 +13,18 @@ import { releaseLapsedHolds } from "@/lib/holds/release-lapsed-holds";
 import { processDueCallVibePushJobs } from "@/lib/integrations/callvibe/push";
 import { processDueLeadAlerts } from "@/lib/crm/new-lead-alert";
 import { sendMissedFollowUpAlerts } from "@/lib/crm/follow-up-missed";
+import { refreshLeaderItems } from "@/lib/sales-ops/leader-items.server";
 import { retryDueNewLeadWhatsApps } from "@/lib/crm/new-lead-whatsapp";
 import { backfillLeadAreas } from "@/lib/crm/area-backfill";
 import { drainMetaLeadJobs } from "@/lib/meta/queue";
 import { maybeRunMetaBackfill } from "@/lib/meta/schedule";
 import { claimCronLease, releaseCronLease, withCronLease } from "@/lib/cron/lease";
+import { runHrOpsTick } from "@/lib/hr-ops/server/tick";
 import { sendDailySalesReport } from "@/lib/crm/daily-sales-report.server";
+import { runFixList } from "@/lib/fix-list/run.server";
+import { watchWhatsAppChats } from "@/lib/front-desk/chat-watch.server";
+import { sweepWaitingCustomers } from "@/lib/front-desk/waiting.server";
+import { sendMissedCallReplies } from "@/lib/front-desk/missed-call-reply.server";
 
 export const maxDuration = 120;
 
@@ -159,6 +165,37 @@ async function runFast() {
     results.missedFollowUps = `error: ${e instanceof Error ? e.message : "unknown"}`;
   }
   try {
+    // The Head of Sales' list of missed follow-ups. Does nothing while the
+    // sales_accountability switch is off. Sends nothing.
+    results.salesLeaderItems = await refreshLeaderItems();
+  } catch (e) {
+    results.salesLeaderItems = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
+    // Ask AiSensy who is waiting for a reply. First, so the sweep below sees
+    // chats a person has taken over. Off until CHAT_WATCH_MODE is set.
+    results.whatsAppChats = await withCronLease("job:whatsapp-chat-watch", 4 * 60 * 1000, () => watchWhatsAppChats()).then((r) =>
+      r.ran ? r.value : { skipped: "Another run is in progress" },
+    );
+  } catch (e) {
+    results.whatsAppChats = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
+    // A customer who asked the WhatsApp AI agent for a person: close the ones
+    // answered, tell the Head of Sales about the ones nobody answered in 10
+    // working minutes. Off until CUSTOMER_WAITING_MODE=on.
+    results.customerWaiting = await sweepWaitingCustomers();
+  } catch (e) {
+    results.customerWaiting = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
+    // "Sorry we missed your call" to customers we already know (the call push
+    // sends it first; this is the backstop). Off until MISSED_CALL_REPLY_MODE is set.
+    results.missedCallReplies = await sendMissedCallReplies();
+  } catch (e) {
+    results.missedCallReplies = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
     // The 7 PM sales report by email + WhatsApp (src/lib/crm/daily-sales-report.server.ts).
     // Waits until 7 PM India time; each person gets it once a day.
     results.dailySalesReport = await withCronLease("job:daily-sales-report", 4 * 60 * 1000, () => sendDailySalesReport()).then((r) =>
@@ -171,11 +208,33 @@ async function runFast() {
   // a restart cut short. Never throws.
   results.leadWhatsApp = await retryDueNewLeadWhatsApps();
   try {
+    // HR-ops follow-up (docs/hr-ops): reminders, delay explanations, escalations
+    // and the message outbox. Keyed deliveries make a double run harmless; the
+    // lease stops two runs overlapping. Skips itself while HR tasks are off.
+    results.hrOps = await withCronLease("job:hr-ops", 3 * 60 * 1000, () => runHrOpsTick()).then((r) =>
+      r.ran ? r.value : { skipped: "Another run is in progress" },
+    );
+  } catch (e) {
+    results.hrOps = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
     // One-time fill of Lead.area on older leads (crm/area-backfill); a no-op
     // once every lead has been read.
     results.leadAreas = await backfillLeadAreas(500);
   } catch (e) {
     results.leadAreas = `error: ${e instanceof Error ? e.message : "unknown"}`;
+  }
+  try {
+    // The CRM fix list (src/lib/fix-list/run.server.ts): re-check every 15
+    // minutes, and at 10 AM India time remind each person once a day of what
+    // they must fix. Writes only FixListItem. Does nothing while FIX_LIST_MODE is off.
+    // Last in the lane: it stops starting new people after 120 s (the rest go
+    // on the next tick), so it must not hold up the time-sensitive jobs above.
+    results.fixList = await withCronLease("job:fix-list", 4 * 60 * 1000, () => runFixList()).then((r) =>
+      r.ran ? r.value : { skipped: "Another run is in progress" },
+    );
+  } catch (e) {
+    results.fixList = `error: ${e instanceof Error ? e.message : "unknown"}`;
   }
 
   // Surface partial failures with a non-2xx so the lane orchestrator

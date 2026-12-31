@@ -177,6 +177,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
                 workLocation: emp.workLocation,
                 siteIds: Array.from(assignedSet), // includes any legacy single-site assignment
                 attendanceAllSites: emp.attendanceAllSites,
+                excludeFromAttendanceSheet: emp.excludeFromAttendanceSheet,
                 employmentType: emp.employmentType,
                 status: emp.status,
                 legalEntityId: emp.legalEntityId,

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { MapPin, LogIn, LogOut, Loader2, Clock, UserCog, CalendarClock } from "lucide-react";
+import { Camera, MapPin, LogIn, LogOut, Loader2, Clock, UserCog, CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -20,7 +20,9 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { FileUpload } from "@/components/ui/file-upload";
 import { formatDate } from "@/lib/utils";
 import { ATTENDANCE_STATUS_LABELS, ATTENDANCE_STATUS_HUE } from "@/lib/hr/constants";
-import { checkIn, checkOut, markAttendanceManually } from "@/actions/hr-attendance.actions";
+import { checkIn, checkOut, markAttendanceManually, startPunch } from "@/actions/hr-attendance.actions";
+import { PunchCameraDialog, type PunchSession } from "./punch-camera-dialog";
+import { PunchDetails, PunchDetailsDialog, type PunchDay } from "./punch-details";
 import { RegularizeDialog, MyRegularizations, type MyRegnRow } from "./regularize-dialog";
 
 interface Rec {
@@ -36,6 +38,10 @@ function fmtTime(iso: string | null) {
   if (!iso) return "—";
   return new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
 }
+/** The record's calendar day (stored at UTC midnight) as YYYY-MM-DD. */
+function dayOf(date: string | Date): string {
+  return new Date(date).toISOString().slice(0, 10);
+}
 function fmtDur(min: number) {
   if (!min) return "—";
   const h = Math.floor(min / 60), m = min % 60;
@@ -49,6 +55,7 @@ export function AttendanceHome({
   canMarkManually?: boolean; employees?: EmployeeOption[];
   regularizations?: MyRegnRow[];
 }) {
+  const [viewing, setViewing] = React.useState<PunchDay | null>(null);
   return (
     <div className="space-y-5">
       <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
@@ -96,7 +103,18 @@ export function AttendanceHome({
             <TableBody className="[&_td]:py-3.5">
               {records.map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell className="numeric text-detail whitespace-nowrap">{formatDate(r.date)}</TableCell>
+                  <TableCell className="numeric text-detail whitespace-nowrap">
+                    {r.checkInAt ? (
+                      <button
+                        type="button"
+                        onClick={() => setViewing({ day: dayOf(r.date) })}
+                        title="See the photo and place"
+                        className="inline-flex flex-col items-start gap-1 font-medium text-primary hover:underline sm:flex-row sm:items-center sm:gap-1.5"
+                      >
+                        {formatDate(r.date)} <Camera className="size-3.5" />
+                      </button>
+                    ) : formatDate(r.date)}
+                  </TableCell>
                   <TableCell className="numeric text-detail">{fmtTime(r.checkInAt)}</TableCell>
                   <TableCell className="numeric text-detail">{fmtTime(r.checkOutAt)}</TableCell>
                   <TableCell className="numeric text-right text-detail font-medium">{fmtDur(r.workedMinutes)}</TableCell>
@@ -114,6 +132,7 @@ export function AttendanceHome({
       </div>
 
       <MyRegularizations rows={regularizations} />
+      <PunchDetailsDialog target={viewing} onClose={() => setViewing(null)} />
     </div>
   );
 }
@@ -140,6 +159,26 @@ function CheckInCard({ today }: { today: Rec | null }) {
   const [visitType, setVisitType] = React.useState<VisitType>("OFFICE");
   const [pos, setPos] = React.useState<Pos | null>(null);
   const [selfieUrl, setSelfieUrl] = React.useState<string | null>(null);
+  // Photo + location punch: set when the server says this person needs it.
+  const [guarded, setGuarded] = React.useState<{ kind: "IN" | "OUT"; session: PunchSession } | null>(null);
+  const [guardOn, setGuardOn] = React.useState(false);
+
+  // Know up front whether the photo + location punch applies, to hide the old controls.
+  React.useEffect(() => {
+    let live = true;
+    startPunch().then((r) => { if (live && r.success) setGuardOn(r.data.guard); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+
+  /** Ask the server first: if photo + location is required, open the camera. */
+  async function openGuard(kind: "IN" | "OUT"): Promise<boolean> {
+    const r = await startPunch();
+    if (!r.success) { setMsg(r.error); return true; }
+    setGuardOn(r.data.guard);
+    if (!r.data.guard || !r.data.token) return false;
+    setGuarded({ kind, session: { token: r.data.token, serverNowMs: r.data.serverNowMs, name: r.data.name, minAwayReason: r.data.minAwayReason } });
+    return true;
+  }
 
   const checkedIn = !!today?.checkInAt;
   const checkedOut = !!today?.checkOutAt;
@@ -176,6 +215,7 @@ function CheckInCard({ today }: { today: Rec | null }) {
 
   async function doCheckIn() {
     setBusy(true); setMsg(null);
+    if (await openGuard("IN")) { setBusy(false); return; }
     // Client visits need no geo-tag; Office/Field capture GPS for verification.
     // Reuse the pre-acquired fix if we have one, else grab a fresh one.
     const p = needsGps ? (pos ?? await getPosition()) : {};
@@ -201,6 +241,7 @@ function CheckInCard({ today }: { today: Rec | null }) {
   }
   async function doCheckOut() {
     setBusy(true); setMsg(null);
+    if (await openGuard("OUT")) { setBusy(false); return; }
     // Check-out is geo-verified too now. Attempt a fix (optional) — a denial or
     // timeout still lets the punch through; the server flags it if unverified.
     const p = pos ?? await getPosition();
@@ -221,6 +262,14 @@ function CheckInCard({ today }: { today: Rec | null }) {
 
   return (
     <div className="surface-glass rounded-[22px] p-4 sm:p-5">
+      <PunchCameraDialog
+        open={!!guarded}
+        onOpenChange={(v) => { if (!v) setGuarded(null); }}
+        kind={guarded?.kind ?? "IN"}
+        session={guarded?.session ?? null}
+        submit={(p) => (guarded?.kind === "OUT" ? checkOut(p) : checkIn({ ...p, visitType: "OFFICE" }))}
+        onDone={(m) => { setMsg(m); router.refresh(); }}
+      />
       <div className="flex items-center gap-2 text-meta font-semibold uppercase tracking-[0.12em] text-muted-foreground">
         <Clock className="size-3.5" /> Today
       </div>
@@ -241,7 +290,7 @@ function CheckInCard({ today }: { today: Rec | null }) {
           </div>
         )}
       </div>
-      {!checkedIn && (
+      {!checkedIn && !guardOn && (
         <div className="mt-4 space-y-1.5">
           <Label className="text-meta text-muted-foreground">Visit type</Label>
           <Select value={visitType} onValueChange={(v) => setVisitType(v as VisitType)}>
@@ -283,7 +332,11 @@ function CheckInCard({ today }: { today: Rec | null }) {
           </div>
         )}
       </div>
-      {needsGps ? (
+      {guardOn ? (
+        <p className="mt-2 flex items-center gap-1 text-meta text-muted-foreground">
+          <MapPin className="size-3" /> A photo and your location are needed to check in and out. The time is the server&apos;s.
+        </p>
+      ) : needsGps ? (
         <p className="mt-2 flex items-center gap-1 text-meta text-muted-foreground">
           <MapPin className="size-3" /> Location is captured to verify on-site attendance.
         </p>
@@ -292,13 +345,19 @@ function CheckInCard({ today }: { today: Rec | null }) {
           <MapPin className="size-3" /> Client visit — no location tag required.
         </p>
       )}
-      {needsGps && !done && pos?.accuracyM != null && (
+      {!guardOn && needsGps && !done && pos?.accuracyM != null && (
         <p className={`mt-1 text-meta ${poorFix ? "text-warning" : "text-muted-foreground"}`}>
           Location accuracy: ±{Math.round(pos.accuracyM)}m
           {poorFix && ` — this punch will be flagged for review.`}
         </p>
       )}
       {msg && <p className="mt-1.5 text-detail text-muted-foreground">{msg}</p>}
+      {/* What was captured, so a punch never ends in an empty screen. */}
+      {today?.checkInAt && (
+        <div className="mt-4 border-t pt-4">
+          <PunchDetails day={dayOf(today.date)} version={`${new Date(today.checkInAt).getTime()}:${today.checkOutAt ? new Date(today.checkOutAt).getTime() : ""}`} />
+        </div>
+      )}
     </div>
   );
 }
@@ -336,7 +395,7 @@ function MarkManuallyDialog({ employees }: { employees: EmployeeOption[] }) {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Mark attendance manually</DialogTitle>
-          <DialogDescription>HR entry — set or override a day's attendance. Clears any auto-flag on that day.</DialogDescription>
+          <DialogDescription>HR entry: set or override a day&apos;s attendance. When photo and location attendance is on, give a reason; someone else then checks the day.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">
           <div className="space-y-1.5"><Label className="text-detail">Employee</Label>
@@ -359,7 +418,7 @@ function MarkManuallyDialog({ employees }: { employees: EmployeeOption[] }) {
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5"><Label className="text-detail">Note (optional)</Label>
+          <div className="space-y-1.5"><Label className="text-detail">Reason</Label>
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Manual entry reason…" /></div>
         </div>
         {error && <p className="text-sm text-destructive">{error}</p>}

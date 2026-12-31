@@ -40,7 +40,7 @@ export default async function LeavePage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <PageHeader
           title="Leave"
-          description="Apply for time off, track your balances, and see where each request stands. Weekends and holidays are handled for you."
+          description="Apply for time off, track your balances, and see where each request stands. Holidays are handled for you."
         />
         <div className="flex items-center gap-2">
           <Button variant="outline" asChild className="gap-1.5">

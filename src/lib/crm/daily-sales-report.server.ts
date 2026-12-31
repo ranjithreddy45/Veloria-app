@@ -1,25 +1,36 @@
 import "server-only";
+import { accountabilityForReport } from "@/lib/sales-ops/board.server";
+import { wonInWhere } from "@/lib/crm/closed-days.server";
 import { prisma } from "@/lib/prisma";
 import { sendEmail, isEmailConfigured } from "@/lib/email";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
 import { canonicalPhone } from "@/lib/phone";
 import { reportSystemFailure } from "@/lib/ops-alert";
-import { advancesBetween, type Advance } from "@/lib/crm/advances.server";
+import { advancesBetween, closedLeads, type Advance } from "@/lib/crm/advances.server";
 import { monthAgainstTarget, loadSalesHead } from "@/lib/crm/sales-targets.server";
 import { venueKeysForLeads, NO_HALL, OUTSIDE_HALL } from "@/lib/crm/lead-hall.server";
 import { istDayOfMonth, istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { istDateKey, istDayWindow, istHour } from "@/lib/home/ist";
 import { sumMonth } from "@/lib/crm/lead-team";
-import { targetPlan } from "@/lib/crm/target-plan";
+import { targetPlan, type TargetPlan } from "@/lib/crm/target-plan";
 import { SALES_TEAMS, salesTeamLabel } from "@/lib/crm/sales-team";
 import { NO_OWNER } from "@/lib/crm/lead-queue-params";
+import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
+import { groupCollections, summarizeCollections } from "@/lib/finance/collections";
+import { loadPaymentSteps } from "@/lib/finance/collections.server";
+import { chatsForReport } from "@/lib/front-desk/chat-list.server";
+import { fixListMode, fixListWeekOld } from "@/lib/fix-list/run.server";
 import {
   REPORT_HOUR_IST,
   REPORT_LAST_HOUR_IST,
+  collectionsViewer,
   reportEmailHtml,
+  reportForViewer,
   reportSubject,
   reportWhatsAppParams,
   type DailySalesReport,
+  type ReportCollections,
+  type ReportFixListPerson,
   type ReportPerson,
   type ReportTeam,
   type ReportToday,
@@ -31,14 +42,18 @@ import {
 //
 // Who gets it: DAILY_SALES_REPORT_TO, a comma list of email addresses (kept in
 // the server's .env, not the code, because the repository is public). Each
-// address gets the email; a CRM user with that email and a phone on their
-// profile also gets the WhatsApp, once DAILY_SALES_REPORT_WHATSAPP_TEMPLATE
-// names an approved template.
+// address gets the email, built for that reader: a salesperson sees only their
+// own collections row (reportForViewer). A CRM user with that email and a
+// phone on their profile also gets the WhatsApp, once
+// DAILY_SALES_REPORT_WHATSAPP_TEMPLATE names an approved template.
 //
 // Runs from the 5-minute FAST lane. The first run at or after 7 PM India time
 // sends; every address and phone is claimed once per day (CronLaneLease,
 // insert-if-absent), so a doubled run never sends twice. A send that fails
 // gives its claim back and is tried again on the next run, until 9 PM.
+// While the CRM fix list is on (FIX_LIST_MODE=on), the full copy also lists
+// who has fix-list items reminded every morning for 7+ days and still not
+// fixed (counted from the first reminder); a salesperson's copy does not.
 // Reads only: nothing in the CRM is changed.
 // ============================================================
 
@@ -52,8 +67,44 @@ export interface ReportRunResult {
   failed: number;
 }
 
+/** A salesperson's month, with the id the report itself never prints. */
+export type SalesMonthPerson = ReportPerson & { id: string };
+
+/**
+ * The month so far, as the 7 PM report counts it: the team's target, today's
+ * numbers, and each person with a target. The Sales dashboard reads the same
+ * object, so what the owner sees at 9 AM is what the team is sent at 7 PM.
+ */
+export interface SalesMonth {
+  dayStart: Date;
+  dayEnd: Date;
+  monthStart: Date;
+  monthEnd: Date;
+  day: number;
+  days: number;
+  head: { id: string; name: string } | null;
+  /** Every advance this month; `closes` = each lead once, by its first-ever payment. */
+  monthAdvances: Advance[];
+  closes: Advance[];
+  todayCloses: Advance[];
+  leadsMonth: { id: string; createdAt: Date; assignedToId: string | null; salesTeam: string | null; preferredVenueId: string | null }[];
+  quotes: { approvedAt: Date | null; venueId: string | null; lead: { assignedToId: string | null; deletedAt: Date | null } | null }[];
+  wonNoPay: { id: string; assignedToId: string | null }[];
+  /** The whole team against the sum of the targets. Null = nobody has a target. */
+  whole: TargetPlan | null;
+  people: SalesMonthPerson[];
+  todayFor: (uid: string | null) => ReportToday;
+  isToday: (d: Date | null) => boolean;
+}
+
 /** Build today's report. Reads only. */
 export async function buildDailySalesReport(now: Date = new Date()): Promise<DailySalesReport> {
+  const { day, head, closes, leadsMonth, quotes, whole, people, todayFor, isToday, monthStart, monthEnd, dayStart } = await loadSalesMonth(now);
+  return finishDailySalesReport(now, { day, head, closes, leadsMonth, quotes, whole, people, todayFor, isToday, monthStart, monthEnd, dayStart });
+}
+
+/** The month's numbers, shared by the report and the Sales dashboard. Reads only. */
+export async function loadSalesMonth(now: Date = new Date()): Promise<SalesMonth> {
   const { start: dayStart, end: dayEnd } = istDayWindow(now);
   const { year, month } = istMonthOf(now);
   const { start: monthStart, end: monthEnd } = istMonthWindow(year, month);
@@ -61,18 +112,18 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
 
   const [monthAdvances, head] = await Promise.all([advancesBetween(monthStart, monthEnd), loadSalesHead()]);
   const months = await monthAgainstTarget(null, now, monthAdvances);
-  const todayAdvances = monthAdvances.filter((a) => a.at >= dayStart && a.at < dayEnd);
+  // Closed = each lead once, in the month of its first-ever payment. An invoice
+  // raised or settled this month for a lead that first paid earlier is not a close.
+  const closes = closedLeads(monthAdvances, monthStart, monthEnd);
+  const todayCloses = closedLeads(closes, dayStart, dayEnd);
 
   const notHidden = { deletedAt: null };
-  const [leadsMonth, wonMonth, callsToday, quotesMonth, overdue] = await Promise.all([
+  const [leadsMonth, wonNoPay, callsToday, quotesMonth, overdue] = await Promise.all([
     prisma.lead.findMany({
       where: { ...notHidden, createdAt: { gte: monthStart, lt: monthEnd } },
       select: { id: true, createdAt: true, assignedToId: true, salesTeam: true, preferredVenueId: true },
     }),
-    prisma.lead.findMany({
-      where: { ...notHidden, status: "WON", wonAt: { gte: monthStart, lt: monthEnd } },
-      select: { id: true, wonAt: true, assignedToId: true, salesTeam: true },
-    }),
+    wonWithoutPayment(monthStart, monthEnd),
     prisma.callLog.findMany({
       where: { createdAt: { gte: dayStart, lt: dayEnd } },
       select: { agentId: true, durationSeconds: true },
@@ -94,13 +145,12 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
   const todayFor = (uid: string | null): ReportToday => {
     const mine = <T,>(rows: T[], owner: (r: T) => string | null | undefined) => (uid === null ? rows : rows.filter((r) => owner(r) === uid));
     const calls = mine(callsToday, (c) => c.agentId);
-    const adv = mine(todayAdvances, (a) => a.ownerId);
+    const adv = mine(todayCloses, (a) => a.ownerId);
     return {
       newLeads: mine(leadsMonth.filter((l) => isToday(l.createdAt)), (l) => l.assignedToId).length,
       calls: calls.length,
       connected: calls.filter((c) => c.durationSeconds > 0).length,
       quotes: mine(quotes.filter((q) => isToday(q.approvedAt)), (q) => q.lead?.assignedToId).length,
-      won: mine(wonMonth.filter((l) => isToday(l.wonAt)), (l) => l.assignedToId).length,
       advances: adv.length,
       advanceValue: adv.reduce((n, a) => n + a.value, 0),
     };
@@ -114,10 +164,12 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     return p ? [{ id, p }] : [];
   });
   const users = await prisma.user.findMany({ where: { id: { in: withTarget.map((r) => r.id) } }, select: { id: true, name: true, email: true } });
+  const work = await workOf(withTarget.map((r) => r.id), monthStart, dayStart, now);
   const nameOf = new Map(users.map((u) => [u.id, u.name ?? u.email ?? "Unknown"]));
   const overdueOf = new Map(overdue.map((o) => [o.assignedToId, o._count._all]));
-  const people: ReportPerson[] = withTarget
+  const people: SalesMonthPerson[] = withTarget
     .map(({ id, p }) => ({
+      id,
       name: nameOf.get(id) ?? "Unknown",
       unit: p.unit,
       target: p.target,
@@ -126,11 +178,29 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
       toGo: p.toGo,
       overdue: overdueOf.get(id) ?? 0,
       ...todayFor(id),
+      engagedToday: work.engagedToday.get(id) ?? 0,
+      leadsMonth: leadsMonth.filter((l) => l.assignedToId === id).length,
+      engagedMonth: work.engagedMonth.get(id) ?? 0,
+      quotesMonth: quotes.filter((q) => q.lead?.assignedToId === id).length,
+      bookedMonth: closes.filter((a) => a.ownerId === id).length,
+      wonNoPay: wonNoPay.filter((l) => l.assignedToId === id).length,
+      cold: work.cold.get(id) ?? 0,
     }))
-    .sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name));
+    .sort((a, b) => b.pct - a.pct || b.achieved - a.achieved || b.bookedMonth - a.bookedMonth || a.name.localeCompare(b.name));
 
+  return { dayStart, dayEnd, monthStart, monthEnd, day, days, head, monthAdvances, closes, todayCloses, leadsMonth, quotes, wonNoPay, whole, people, todayFor, isToday };
+}
+
+/** The rest of the report: teams, venues, collections, and the sections that may be missing. */
+async function finishDailySalesReport(
+  now: Date,
+  { day, head, closes, leadsMonth, quotes, whole, people, todayFor, isToday, monthStart, monthEnd, dayStart }: Pick<
+    SalesMonth,
+    "day" | "head" | "closes" | "leadsMonth" | "quotes" | "whole" | "people" | "todayFor" | "isToday" | "monthStart" | "monthEnd" | "dayStart"
+  >,
+): Promise<DailySalesReport> {
   // ---- Each sales team ---------------------------------------------------
-  const advLeadIds = [...new Set(monthAdvances.flatMap((a) => (a.leadId ? [a.leadId] : [])))];
+  const advLeadIds = [...new Set(closes.flatMap((a) => (a.leadId ? [a.leadId] : [])))];
   const advLeads = advLeadIds.length
     ? await prisma.lead.findMany({ where: { id: { in: advLeadIds } }, select: { id: true, salesTeam: true, preferredVenueId: true } })
     : [];
@@ -139,21 +209,40 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
   const teamOf = (v: string | null | undefined) => (v && teamKeys.includes(v) ? v : "UNSORTED");
   const teams: ReportTeam[] = teamKeys
     .map((key) => {
-      const adv = monthAdvances.filter((a) => teamOf(a.leadId ? advLead.get(a.leadId)?.salesTeam : null) === key);
+      const adv = closes.filter((a) => teamOf(a.leadId ? advLead.get(a.leadId)?.salesTeam : null) === key);
       const leads = leadsMonth.filter((l) => teamOf(l.salesTeam) === key);
       return {
         label: key === "UNSORTED" ? "Unsorted" : salesTeamLabel(key),
         newLeadsToday: leads.filter((l) => isToday(l.createdAt)).length,
         leadsMonth: leads.length,
-        wonMonth: wonMonth.filter((l) => teamOf(l.salesTeam) === key).length,
         advancesMonth: adv.length,
         valueMonth: adv.reduce((n, a) => n + a.value, 0),
       };
     })
-    .filter((t) => t.leadsMonth + t.wonMonth + t.advancesMonth > 0);
+    .filter((t) => t.leadsMonth + t.advancesMonth > 0);
 
   // ---- Each venue ---------------------------------------------------------
-  const venues = await venueRows(leadsMonth, quotes, monthAdvances, advLead, isToday);
+  const venues = await venueRows(leadsMonth, quotes, closes, advLead, isToday);
+
+  // ---- Collections (company-wide). A failure here must not stop the report.
+  const collections = await collectionsFor(now, monthStart, monthEnd, dayStart).catch((e) => {
+    console.error("[DAILY_SALES_REPORT] collections could not be loaded; sending without them", e);
+    return undefined;
+  });
+
+  // Fix-list items not fixed for a week (only while the fix list is on). A
+  // failure here must not stop the report either: it goes without the section.
+  const fixList = await fixListFor(now);
+  const chats = await chatsForReport(now).catch((e) => {
+    console.error("[DAILY_SALES_REPORT] WhatsApp chats could not be loaded; sending without them", e);
+    return undefined;
+  });
+
+  // What waits for the Head of Sales (only while sales accountability is on).
+  const accountability = await accountabilityForReport(now).catch((e) => {
+    console.error("[DAILY_SALES_REPORT] sales accountability could not be loaded; sending without it", e);
+    return undefined;
+  });
 
   const fmtDay = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
   const fmtMonth = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", month: "long" });
@@ -161,6 +250,7 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     day: fmtDay.format(now).replace(",", ""),
     month: fmtMonth.format(now),
     head: head?.name ?? null,
+    dayOfMonth: day,
     team: whole && {
       unit: whole.unit,
       target: whole.target,
@@ -175,7 +265,156 @@ export async function buildDailySalesReport(now: Date = new Date()): Promise<Dai
     people,
     teams,
     venues,
+    ...(collections ? { collections } : {}),
+    ...(fixList ? { fixList } : {}),
+    ...(chats ? { chats } : {}),
+    ...(accountability ? { accountability } : {}),
   };
+}
+
+/** "Not fixed for a week": undefined while the fix list is not on, or when it could not be read. */
+async function fixListFor(now: Date): Promise<ReportFixListPerson[] | undefined> {
+  if (fixListMode() !== "on") return undefined;
+  try {
+    return (await fixListWeekOld(now)).map((p) => ({ name: p.name, count: p.count, oldestDays: p.oldestDays }));
+  } catch (e) {
+    console.error("[DAILY_SALES_REPORT] fix list could not be loaded; sending without it", e);
+    return undefined;
+  }
+}
+
+/**
+ * Money in and money still owed, for the whole company: the same payment steps
+ * as the Collections panel (collections.server.ts), with no scope. Only amounts,
+ * counts and staff names leave this function; the steps' customer names do not.
+ */
+async function collectionsFor(now: Date, monthStart: Date, monthEnd: Date, dayStart: Date): Promise<ReportCollections> {
+  const [{ steps, todayKey }, paid] = await Promise.all([
+    loadPaymentSteps(now),
+    // Cash recorded this India month, by the date paid (else when it was recorded).
+    prisma.payment.findMany({
+      where: {
+        status: "COMPLETED",
+        OR: [{ paidAt: { gte: monthStart, lt: monthEnd } }, { paidAt: null, createdAt: { gte: monthStart, lt: monthEnd } }],
+      },
+      select: { amount: true, paidAt: true, createdAt: true },
+    }),
+  ]);
+  const summary = summarizeCollections(steps, todayKey);
+  const rows = groupCollections(steps, todayKey, (s) => s.ownerId);
+  const ownerIds = rows.flatMap((r) => (r.key ? [r.key] : []));
+  const users = ownerIds.length
+    ? await prisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, email: true } })
+    : [];
+  const nameOf = new Map(users.map((u) => [u.id, u.name ?? u.email ?? "Unknown"]));
+  return {
+    collectedToday: Math.round(paid.filter((p) => (p.paidAt ?? p.createdAt) >= dayStart).reduce((n, p) => n + Number(p.amount), 0)),
+    collectedMonth: Math.round(paid.reduce((n, p) => n + Number(p.amount), 0)),
+    outstanding: summary.outstanding,
+    overdue: summary.overdue,
+    overdueSteps: summary.overdueSteps,
+    overdueAfterEvent: summary.overdueAfterEvent,
+    dueNext7: summary.dueNext7,
+    onTime: { pct: summary.onTime.pct, onTime: summary.onTime.onTime, total: summary.onTime.total },
+    ageing: summary.ageing.map((a) => ({ label: a.label, amount: a.amount, count: a.count })),
+    people: rows.map((r) => ({
+      userId: r.key ?? null,
+      name: r.key ? (nameOf.get(r.key) ?? "Unknown") : null,
+      outstanding: r.outstanding,
+      overdue: r.overdue,
+      overdueSteps: r.overdueSteps,
+      dueNext30: r.dueNext30,
+      onTimePct: r.onTime.pct,
+    })),
+  };
+}
+
+/**
+ * Leads won this month (closing day, closed-day.ts) with no completed payment on any invoice raised
+ * from their quotations. They are not closed; the report lists them so they get
+ * a payment entered or their status corrected.
+ */
+export async function wonWithoutPayment(monthStart: Date, monthEnd: Date): Promise<{ id: string; assignedToId: string | null }[]> {
+  const won = await prisma.lead.findMany({
+    where: { deletedAt: null, ...(await wonInWhere({ gte: monthStart, lt: monthEnd })) },
+    select: { id: true, assignedToId: true },
+  });
+  if (won.length === 0) return [];
+  const quotes = await prisma.salesQuotation.findMany({
+    where: { leadId: { in: won.map((l) => l.id) } },
+    select: { id: true, leadId: true, invoiceId: true },
+  });
+  const paid = quotes.length
+    ? await prisma.invoice.findMany({
+        where: {
+          OR: [{ id: { in: quotes.flatMap((q) => q.invoiceId ?? []) } }, { salesQuotationId: { in: quotes.map((q) => q.id) } }],
+          payments: { some: { status: "COMPLETED", amount: { gt: 0 } } },
+        },
+        select: { id: true, salesQuotationId: true },
+      })
+    : [];
+  const paidLeads = new Set(
+    quotes.filter((q) => paid.some((i) => i.id === q.invoiceId || i.salesQuotationId === q.id)).map((q) => q.leadId),
+  );
+  return won.filter((l) => !paidLeads.has(l.id));
+}
+
+/**
+ * Per person: different leads they worked (a call that counts as contact, or a
+ * note) this month and today, and their open leads nobody has worked in 7 days.
+ * Leads are counted by client (contact), so two calls to one client are one lead.
+ */
+async function workOf(ids: string[], monthStart: Date, dayStart: Date, now: Date) {
+  const engagedMonth = new Map<string, number>();
+  const engagedToday = new Map<string, number>();
+  const cold = new Map<string, number>();
+  if (ids.length === 0) return { engagedMonth, engagedToday, cold };
+  const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const [calls, notes, open] = await Promise.all([
+    prisma.callLog.findMany({
+      where: { agentId: { in: ids }, createdAt: { gte: monthStart }, ...QUALIFYING_CALL },
+      select: { agentId: true, contactId: true, createdAt: true },
+    }),
+    prisma.crmNote.findMany({
+      where: { authorId: { in: ids }, createdAt: { gte: monthStart }, leadId: { not: null } },
+      select: { authorId: true, leadId: true, createdAt: true },
+    }),
+    prisma.lead.findMany({
+      where: { assignedToId: { in: ids }, deletedAt: null, status: OPEN },
+      select: { id: true, contactId: true, assignedToId: true },
+    }),
+  ]);
+  const noteLeads = await prisma.lead.findMany({
+    where: { id: { in: [...new Set(notes.map((n) => n.leadId!))] } },
+    select: { id: true, contactId: true },
+  });
+  const contactOf = new Map(noteLeads.map((l) => [l.id, l.contactId]));
+  const touches = [
+    ...calls.map((c) => ({ uid: c.agentId, contactId: c.contactId, at: c.createdAt })),
+    ...notes.flatMap((n) => {
+      const c = contactOf.get(n.leadId!);
+      return c ? [{ uid: n.authorId, contactId: c, at: n.createdAt }] : [];
+    }),
+  ];
+  for (const id of ids) {
+    const mine = touches.filter((t) => t.uid === id);
+    engagedMonth.set(id, new Set(mine.map((t) => t.contactId)).size);
+    engagedToday.set(id, new Set(mine.filter((t) => t.at >= dayStart).map((t) => t.contactId)).size);
+  }
+
+  // Going cold: worked by nobody (any rep, call or note) in the last 7 days.
+  const contacts = [...new Set(open.map((l) => l.contactId))];
+  const [recentCalls, recentNotes] = await Promise.all([
+    prisma.callLog.findMany({ where: { contactId: { in: contacts }, createdAt: { gte: weekAgo }, ...QUALIFYING_CALL }, select: { contactId: true }, distinct: ["contactId"] }),
+    prisma.crmNote.findMany({ where: { leadId: { in: open.map((l) => l.id) }, createdAt: { gte: weekAgo } }, select: { leadId: true }, distinct: ["leadId"] }),
+  ]);
+  const warmContacts = new Set(recentCalls.map((c) => c.contactId));
+  const warmLeads = new Set(recentNotes.map((n) => n.leadId));
+  for (const l of open) {
+    if (!l.assignedToId || warmContacts.has(l.contactId) || warmLeads.has(l.id)) continue;
+    cold.set(l.assignedToId, (cold.get(l.assignedToId) ?? 0) + 1);
+  }
+  return { engagedMonth, engagedToday, cold };
 }
 
 async function venueRows(
@@ -285,7 +524,7 @@ export async function sendDailySalesReport(now: Date = new Date()): Promise<Repo
 
   const users = await prisma.user.findMany({
     where: { isActive: true, email: { in: to, mode: "insensitive" } },
-    select: { email: true, phone: true },
+    select: { id: true, email: true, phone: true, role: true },
   });
   const phones = template
     ? [...new Set(users.flatMap((u) => (u.phone?.trim() ? [canonicalPhone(u.phone)] : [])).filter((p) => p.replace(/\D/g, "").length >= 10))]
@@ -298,10 +537,21 @@ export async function sendDailySalesReport(now: Date = new Date()): Promise<Repo
   const done = new Set((await prisma.cronLaneLease.findMany({ where: { lane: { in: lanes } }, select: { lane: true } })).map((l) => l.lane));
   if (lanes.every((l) => done.has(l))) return { day, ...none };
 
-  const report = await buildDailySalesReport(now);
+  const [report, head] = await Promise.all([buildDailySalesReport(now), loadSalesHead()]);
   const subject = reportSubject(report);
-  const html = reportEmailHtml(report, appUrl());
   const params = reportWhatsAppParams(report);
+  // Each reader's email: full, or trimmed to their own collections row.
+  const userOf = new Map(users.flatMap((u) => (u.email ? [[u.email.toLowerCase(), u] as const] : [])));
+  const htmlBy = new Map<string | null, string>();
+  const htmlFor = (email: string) => {
+    const own = collectionsViewer(userOf.get(email), head?.id ?? null);
+    let html = htmlBy.get(own);
+    if (html === undefined) {
+      html = reportEmailHtml(reportForViewer(report, own), appUrl());
+      htmlBy.set(own, html);
+    }
+    return html;
+  };
 
   let emails = 0;
   let whatsapps = 0;
@@ -311,7 +561,7 @@ export async function sendDailySalesReport(now: Date = new Date()): Promise<Repo
     for (const email of to) {
       const key = lane("email", email);
       if (done.has(key) || !(await claim(key, until))) continue;
-      const res = await sendEmail({ to: email, subject, html }).catch((e) => ({ success: false, error: e instanceof Error ? e.message : "unknown" }));
+      const res = await sendEmail({ to: email, subject, html: htmlFor(email) }).catch((e) => ({ success: false, error: e instanceof Error ? e.message : "unknown" }));
       if (res.success) emails++;
       else {
         await giveBack(key);

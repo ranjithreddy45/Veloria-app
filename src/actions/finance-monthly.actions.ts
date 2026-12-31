@@ -49,6 +49,7 @@ import {
   shiftMonthKey,
   type BillPaymentInput,
 } from "@/app/(dashboard)/finance/monthly/_lib/monthly";
+import { MONEY_REFUSED, moneyRefused } from "@/lib/finance-ops/server/actor";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -164,6 +165,8 @@ const prettyCategory = (s: string | null | undefined) =>
 export async function getMonthlyTransactions(monthKey: string): Promise<Result<MonthlyData>> {
   const me = await viewer();
   if (!me?.canRead) return { success: false, error: "You don't have access to Finance." };
+  // Bank statements and money paid out: with finance_ops on, the MD and Finance only (F19).
+  if (await moneyRefused()) return { success: false, error: MONEY_REFUSED };
   const parts = parseMonthKey(monthKey);
   if (!parts) return { success: false, error: "That month isn't valid. Use the form 2026-12." };
   const key = monthKeyOf(parts);

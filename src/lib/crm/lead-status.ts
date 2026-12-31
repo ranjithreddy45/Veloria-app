@@ -13,6 +13,7 @@
 // a human can act on, or the timestamps to merge into its own update.
 // ============================================================
 
+import { closedOnForWin } from "@/lib/crm/closed-days.server";
 import type { Prisma, PrismaClient } from "@prisma/client";
 
 import {
@@ -29,6 +30,8 @@ type Db = PrismaClient | Prisma.TransactionClient;
 export interface StatusStamps {
   qualifiedAt?: Date;
   wonAt?: Date;
+  /** Set only when a lead that was Won before is Won again. */
+  closedOn?: Date | null;
   /** Set only when the lead becomes a working lead with no follow-up at all. */
   followUpDate?: Date;
 }
@@ -54,6 +57,11 @@ export interface AllowedLead {
   stamps: StatusStamps;
 }
 
+async function winDay(nextStatus: string, lead: Parameters<typeof closedOnForWin>[0], now: Date): Promise<{ closedOn?: Date | null }> {
+  const closedOn = nextStatus === "WON" ? await closedOnForWin(lead, now) : undefined;
+  return closedOn === undefined ? {} : { closedOn };
+}
+
 export type LeadStatusGuard =
   /** `from` is the status the lead had when checked, for its history row. */
   | { ok: true; from: string; stamps: StatusStamps }
@@ -74,6 +82,8 @@ export async function guardLeadStatusChange(
   const lead = await db.lead.findUnique({
     where: { id: leadId },
     select: {
+      id: true,
+      closedOn: true,
       status: true,
       eventDate: true,
       guestCount: true,
@@ -100,6 +110,7 @@ export async function guardLeadStatusChange(
     stamps: {
       ...stampsForStatus(nextStatus, { qualifiedAt: lead.qualifiedAt, wonAt: lead.wonAt }, now),
       ...followUpStamp(nextStatus, lead.followUpDate, now),
+      ...(await winDay(nextStatus, lead, now)),
     },
   };
 }
@@ -124,6 +135,7 @@ export async function guardLeadStatusChangeMany(
     where: { id: { in: leadIds } },
     select: {
       id: true,
+      closedOn: true,
       leadQuality: true,
       qualityReason: true,
       lostReason: true,
@@ -161,6 +173,7 @@ export async function guardLeadStatusChangeMany(
       stamps: {
         ...stampsForStatus(nextStatus, { qualifiedAt: lead.qualifiedAt, wonAt: lead.wonAt }, now),
         ...followUpStamp(nextStatus, lead.followUpDate, now),
+        ...(await winDay(nextStatus, lead, now)),
       },
     });
   }

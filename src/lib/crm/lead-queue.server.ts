@@ -1,8 +1,11 @@
 import "server-only";
 import { LeadSource, LeadStatus, type Prisma } from "@prisma/client";
+import { mayChangeTargets } from "@/lib/sales-ops/access.server";
 import { prisma } from "@/lib/prisma";
 import { serialize, type Serialized } from "@/lib/utils";
-import { canChangeLead, buildLeadListWhere, type LeadScope, type LeadViewer } from "@/lib/crm/lead-filters";
+import { canChangeLead, buildLeadListWhere, istDayWindow, type LeadScope, type LeadViewer } from "@/lib/crm/lead-filters";
+import { isNewThisWeek, trendOf } from "./lead-trend";
+import { closedDays } from "@/lib/crm/closed-days.server";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
 import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
 import { hallsForLeads, NO_HALL, OUTSIDE_HALL, venueKeysForLeads } from "@/lib/crm/lead-hall.server";
@@ -10,7 +13,7 @@ import { shortHallName } from "@/lib/crm/lead-hall";
 import { loadLeadRules } from "@/lib/crm/lead-rules.server";
 import type { LeadRuleSet } from "@/lib/crm/lead-rules";
 import { OWN_SHOW_AROUND } from "@/lib/crm/visit-task";
-import { advancesBetween } from "@/lib/crm/advances.server";
+import { advancesBetween, closedLeads } from "@/lib/crm/advances.server";
 import { istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { loadSalesHead, monthAgainstTarget } from "@/lib/crm/sales-targets.server";
 import { groupLeads, NO_MONTH, sumMonth, teamNumbers, type TeamNumbers, type TeamRow, type TeamTarget } from "@/lib/crm/lead-team";
@@ -18,7 +21,8 @@ import { buildOccasionOptions } from "@/lib/crm/occasion";
 import { campaignLabel } from "@/lib/crm/campaign-label";
 import { istAt, istDateKeyOf } from "@/lib/crm/follow-up-time";
 import { compareQueue, queueItem, QUEUE_VIEWS, type QueueGroup, type QueueItem, type QueueView } from "@/lib/crm/lead-queue";
-import { NO_OWNER, type LeadQueueParams } from "@/lib/crm/lead-queue-params";
+import { NO_OWNER, type LeadQueueParams, type QueueLayout } from "@/lib/crm/lead-queue-params";
+import { agendaDay, agendaStrip, type AgendaStrip } from "@/lib/crm/lead-agenda";
 
 // ============================================================
 // Loads one page of the Leads queue.
@@ -70,7 +74,7 @@ const ROW = {
   leadQuality: true,
   callerType: true,
   contact: { select: { id: true, firstName: true, lastName: true, email: true, phone: true } },
-  assignedTo: { select: { id: true, name: true, isActive: true } },
+  assignedTo: { select: { id: true, name: true, isActive: true, image: true } },
   attribution: {
     select: {
       gadsCampaignId: true,
@@ -91,18 +95,20 @@ type FullRow = Prisma.LeadGetPayload<{ select: typeof ROW }>;
 async function fullRows(placed: Placed[], viewer: LeadViewer) {
   const ids = placed.map((l) => l.id);
   if (ids.length === 0) return [];
-  const [rows, halls] = await Promise.all([
+  const wonIds = placed.filter((p) => p.status === "WON").map((p) => p.id);
+  const [rows, halls, closed] = await Promise.all([
     prisma.lead.findMany({ where: { id: { in: ids } }, select: ROW }),
     // A missing hall name must not cost the whole list.
     hallsForLeads(ids).catch((e: unknown) => {
       console.error("[LEAD_QUEUE_HALLS_ERROR]", e);
       return new Map<string, never>();
     }),
+    closedDays(wonIds),
   ]);
   const byId = new Map<string, FullRow>(rows.map((r) => [r.id, r]));
   return placed.flatMap((p) => {
     const row = byId.get(p.id);
-    return row ? [{ ...row, hall: halls.get(p.id) ?? null, group: p.q.group, action: p.q.action, staleSince: p.q.staleSince, goodFit: p.q.goodFit, canChange: canChangeLead(viewer, row) }] : [];
+    return row ? [{ ...row, hall: halls.get(p.id) ?? null, closedAt: closed.get(p.id)?.at ?? null, group: p.q.group, action: p.q.action, staleSince: p.q.staleSince, goodFit: p.q.goodFit, canChange: canChangeLead(viewer, row) }] : [];
   });
 }
 
@@ -201,7 +207,8 @@ async function placedLeads(where: Prisma.LeadWhereInput, now: Date, rules?: Lead
     rules ?? loadLeadRules(),
     advancesBetween(start, end),
   ]);
-  const advanced = new Set(advances.map((a) => a.leadId));
+  // The leads the target's "Achieved" counts: each once, in the month of its first-ever payment.
+  const advanced = new Set(closedLeads(advances, start, end).flatMap((a) => (a.leadId ? [a.leadId] : [])));
   const open = leads.filter((l) => !CLOSED.has(l.status));
   // The property is only worth looking up when some property has its own number.
   const [contacted, venues] = await Promise.all([
@@ -297,6 +304,14 @@ export interface LeadQueueStats {
   won: number;
   lost: number;
   pipelineValue: number;
+  /** Neither Won nor Lost: the leads the pipeline value adds up. */
+  open: number;
+  /** Came in during the last seven days. */
+  newThisWeek: number;
+  /** Hot leads whose next step is due today. */
+  hotDueToday: number;
+  /** Twelve three-day steps ending today: arrivals, hot leads' arrivals, closings. */
+  trends: { created: number[]; hot: number[]; won: number[] };
 }
 
 /** The manager strip: totals for everyone, and the open table. */
@@ -308,9 +323,19 @@ export interface LeadTeam {
   rows: TeamRow[];
   /** By person only: the Head of Sales, who leads the list with the team's numbers. */
   head: { id: string; name: string } | null;
+  /** May the viewer open Rules and targets? */
+  canSetUp: boolean;
+  /** The dates the numbers are for: `closed` = picked as closing days. Null = both kinds are set, and the numbers follow the list. */
+  period: { from: string | null; to: string | null; closed: boolean } | null;
 }
 
 export interface LeadQueueData {
+  /** The view drawn: what the address asked for, unless the switch for it is off. */
+  layout: QueueLayout;
+  /** Leads in the list the rows are a page of. Equal to `total`, except on the agenda, where it is one day's leads. */
+  listed: number;
+  /** Set for the agenda: the day shown, the days around it, and what has no day. */
+  agenda: AgendaStrip | null;
   rows: LeadQueueRow[];
   /** Set for the board: cards and true totals per status. */
   board: { status: string; total: number; rows: LeadQueueRow[] }[] | null;
@@ -339,21 +364,72 @@ export interface LeadQueueData {
   now: string;
 }
 
+/** The dates the strip's numbers are for: came-in dates if set, else closing dates. An unreadable day is no date. */
+export function stripPeriod(f: LeadQueueParams["filters"]): LeadTeam["period"] {
+  const day = (v?: string) => (v && istDayWindow(v) ? v : null);
+  const came = { from: day(f.createdFrom), to: day(f.createdTo) };
+  const won = { from: day(f.wonFrom), to: day(f.wonTo) };
+  const hasWon = !!(f.wonFrom || f.wonTo);
+  if ((came.from || came.to) && hasWon) return null;
+  return hasWon ? { ...won, closed: true } : { ...came, closed: false };
+}
+
+/** The strip's two groups. `closed` null = no dates to tell them apart: count Won among the same leads. */
+interface StripLeads {
+  cameIn: Placed[];
+  closed: Placed[] | null;
+}
+
+/**
+ * A lead that came in in September and closed in December is a December
+ * booking (owner, 29 Dec 2026). So with dates chosen, Bookings needs the leads
+ * that closed in them, and every other number the leads that came in. `all` is
+ * the list's own leads, one of the two; the other is read through the same filters.
+ */
+async function stripLeads(viewer: LeadViewer, p: LeadQueueParams, all: Placed[] | null, period: LeadTeam["period"], now: Date, rules: LeadRuleSet): Promise<StripLeads> {
+  const read = async (filters: LeadQueueParams["filters"]) => placedLeads((await whereFor(viewer, { ...p, filters })).where, now, rules);
+  const kept = (leads: Placed[]) => leads.filter((l) => passes(l, p, "owner", "status", "show"));
+  if (!period || (!period.from && !period.to)) return { cameIn: kept(all ?? (await read(p.filters))), closed: null };
+  const from = period.from ?? undefined;
+  const to = period.to ?? undefined;
+  const none = { createdFrom: undefined, createdTo: undefined, wonFrom: undefined, wonTo: undefined };
+  const [cameIn, closed] = await Promise.all([
+    (!period.closed && all) || read({ ...p.filters, ...none, createdFrom: from, createdTo: to }),
+    (period.closed && all) || read({ ...p.filters, ...none, wonFrom: from, wonTo: to }),
+  ]);
+  return { cameIn: kept(cameIn), closed: kept(closed) };
+}
+
+/** Both groups under every key either of them has. */
+function groupStrip(leads: StripLeads, keys: (l: Placed) => readonly string[], always: Iterable<string> = []): Map<string, StripLeads> {
+  const came = groupLeads(leads.cameIn, keys);
+  const closed = leads.closed && groupLeads(leads.closed, keys);
+  const all = new Set([...came.keys(), ...(closed?.keys() ?? []), ...always]);
+  return new Map([...all].map((k) => [k, { cameIn: came.get(k) ?? [], closed: closed && (closed.get(k) ?? []) }]));
+}
+
 /**
  * Counted over the list's own filters except owner, status and quick filter,
  * which are what each number sets when it is pressed.
  */
 async function loadTeam(viewer: LeadViewer, all: Placed[], p: LeadQueueParams, everyone: boolean, now: Date, rules: LeadRuleSet): Promise<LeadTeam> {
-  const base = all.filter((l) => passes(l, p, "owner", "status", "show"));
-  const numbers = (leads: Placed[]) => teamNumbers(leads.map((l) => ({ ...l, views: l.q.views })));
+  const period = stripPeriod(p.filters);
+  const numbers = ({ cameIn, closed }: StripLeads) => {
+    const slim = (leads: Placed[]) => leads.map((l) => ({ ...l, views: l.q.views }));
+    return teamNumbers(slim(cameIn), closed ? slim(closed) : undefined);
+  };
+  const base = await stripLeads(viewer, p, all, period, now, rules);
   const by = everyone ? p.by : null;
-  const [month, head] = await Promise.all([monthAgainstTarget(everyone ? null : viewer.id, now), by === "person" ? loadSalesHead() : null]);
+  const [month, head, canSetUp] = await Promise.all([
+    monthAgainstTarget(everyone ? null : viewer.id, now),
+    by === "person" ? loadSalesHead() : null,
+    everyone ? mayChangeTargets(viewer) : false,
+  ]);
 
   let rows: TeamRow[] = [];
   if (by === "person") {
-    const groups = groupLeads(base, (l) => [l.assignedToId ?? NO_OWNER]);
     // Someone with a target or a booking this month shows even with no lead in these dates.
-    for (const id of month.keys()) if (!groups.has(id)) groups.set(id, []);
+    const groups = groupStrip(base, (l) => [l.assignedToId ?? NO_OWNER], month.keys());
     const users = await prisma.user.findMany({
       where: { id: { in: [...groups.keys()] } },
       select: { id: true, name: true, email: true, isActive: true },
@@ -368,19 +444,17 @@ async function loadTeam(viewer: LeadViewer, all: Placed[], p: LeadQueueParams, e
   } else if (by === "property") {
     // Pressing a row sets the Property filter, so the rows are counted without it.
     const anywhere = p.filters.venueId
-      ? (await placedLeads((await whereFor(viewer, { ...p, filters: { ...p.filters, venueId: undefined } })).where, now, rules)).filter((l) =>
-          passes(l, p, "owner", "status", "show"),
-        )
+      ? await stripLeads(viewer, { ...p, filters: { ...p.filters, venueId: undefined } }, null, period, now, rules)
       : base;
-    const keys = await venueKeysForLeads(anywhere);
-    const groups = groupLeads(anywhere, (l) => keys.get(l.id) ?? [NO_HALL]);
+    const keys = await venueKeysForLeads([...anywhere.cameIn, ...(anywhere.closed ?? [])]);
+    const groups = groupStrip(anywhere, (l) => keys.get(l.id) ?? [NO_HALL]);
     const venues = await prisma.venue.findMany({ where: { id: { in: [...groups.keys()] } }, select: { id: true, name: true } });
     const names = new Map([...venues.map((v) => [v.id, shortHallName(v.name)] as const), [NO_HALL, "No property recorded"], [OUTSIDE_HALL, "Outside hall"]]);
     rows = [...groups].map(([key, leads]) => ({ key, label: names.get(key) ?? "Unknown", numbers: numbers(leads), month: null }));
   }
   const last = (r: TeamRow) => (r.key === NO_OWNER || r.key === NO_HALL || r.key === OUTSIDE_HALL ? 1 : 0);
   rows.sort((a, b) => last(a) - last(b) || b.numbers.leads - a.numbers.leads || a.label.localeCompare(b.label));
-  return { by, total: numbers(base), month: everyone ? sumMonth(month.values()) : (month.get(viewer.id) ?? NO_MONTH), rows, head };
+  return { by, total: numbers(base), month: everyone ? sumMonth(month.values()) : (month.get(viewer.id) ?? NO_MONTH), rows, head, canSetUp, period };
 }
 
 export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, now: Date = new Date()): Promise<LeadQueueData> {
@@ -390,24 +464,44 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
   const all = await placedLeads(where, now, rules);
   const matched = all.filter((l) => passes(l, p));
 
-  const pageCount = Math.max(1, Math.ceil(matched.length / p.rows));
-  const page = Math.min(p.page, pageCount);
-
-  const stats: LeadQueueStats = { total: matched.length, hot: 0, won: 0, lost: 0, pipelineValue: 0 };
-  for (const l of matched) {
-    if (l.q.views.includes("hot")) stats.hot += 1;
-    if (l.status === "WON") stats.won += 1;
-    else if (l.status === "LOST") stats.lost += 1;
-    else stats.pipelineValue += Number(l.estimatedValue ?? 0);
-  }
-
+  // The cards follow every filter except the quick one, so each opens as many leads as it says.
   const forViews = all.filter((l) => passes(l, p, "show"));
+  const hot = forViews.filter((l) => l.q.views.includes("hot"));
+  const won = forViews.filter((l) => l.status === "WON");
+  const open = forViews.filter((l) => !CLOSED.has(l.status));
+  const stats: LeadQueueStats = {
+    total: forViews.length,
+    hot: hot.length,
+    won: won.length,
+    lost: forViews.length - won.length - open.length,
+    pipelineValue: open.reduce((sum, l) => sum + Number(l.estimatedValue ?? 0), 0),
+    open: open.length,
+    newThisWeek: forViews.filter((l) => isNewThisWeek(l.createdAt, now)).length,
+    hotDueToday: hot.filter((l) => l.q.views.includes("today")).length,
+    trends: {
+      created: trendOf(forViews.map((l) => l.createdAt), now),
+      hot: trendOf(hot.map((l) => l.createdAt), now),
+      won: trendOf([...(await closedDays(won.map((l) => l.id)))].map(([, day]) => day.at), now),
+    },
+  };
+
   const views = tally(forViews, (l) => l.q.views);
   const ownerCounts = tally(all.filter((l) => passes(l, p, "owner")), (l) => [l.assignedToId ?? NO_OWNER]);
   // A ticked owner with no leads left still filters the list, so it stays visible at 0.
   for (const id of p.owners) ownerCounts[id] ??= 0;
 
   const ordered = await sorted(matched, p);
+  // The agenda lists one day: the leads whose next step is due on it, earliest first.
+  const steps = matched.map((l) => ({ l, dueAt: l.q.action?.dueAt ?? null, closed: CLOSED.has(l.status) }));
+  const agenda = p.layout === "agenda" ? agendaStrip(steps, { day: p.day, from: p.from }, now) : null;
+  const listed = agenda
+    ? steps
+        .filter((s) => agendaDay(s) === agenda.day)
+        .sort((a, b) => a.dueAt!.localeCompare(b.dueAt!) || a.l.id.localeCompare(b.l.id))
+        .map((s) => s.l)
+    : ordered;
+  const pageCount = Math.max(1, Math.ceil(listed.length / p.rows));
+  const page = Math.min(p.page, pageCount);
   // Names only for owners of leads this viewer can see, never for an id put in the address.
   const seen = new Set(all.map((l) => l.assignedToId));
   const ownerIds = Object.keys(ownerCounts).filter((id) => seen.has(id));
@@ -418,7 +512,7 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
   const occasions = new Map<string | null, number>();
   for (const l of forOccasions) if (passes(l, p)) occasions.set(l.eventType, (occasions.get(l.eventType) ?? 0) + 1);
   const [rows, board, owners, team] = await Promise.all([
-    p.layout === "list" ? fullRows(ordered.slice((page - 1) * p.rows, page * p.rows), viewer) : [],
+    p.layout === "board" ? [] : fullRows(listed.slice((page - 1) * p.rows, page * p.rows), viewer),
     p.layout === "board" ? boardColumns(ordered, viewer) : null,
     prisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, email: true, isActive: true } }),
     loadTeam(viewer, all, p, manages && scope === "all", now, rules),
@@ -426,6 +520,9 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
   const ownerName = new Map(owners.map((u) => [u.id, `${u.name ?? u.email}${u.isActive ? "" : " (left)"}`]));
 
   return {
+    layout: p.layout,
+    listed: listed.length,
+    agenda,
     rows: serialize(rows),
     board: board && serialize(board),
     total: matched.length,

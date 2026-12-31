@@ -23,6 +23,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { formatINR } from "@/lib/utils";
+import { paidOnBounds } from "@/lib/finance/paid-on";
 
 // ============================================================
 // Types
@@ -55,6 +56,19 @@ export function RecordPaymentDialog({
   const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [transactionId, setTransactionId] = useState("");
   const [notes, setNotes] = useState("");
+  // "Date paid": India's today by default; the server applies the same rules
+  // (src/lib/finance/paid-on.ts). Bounds are refreshed each time the dialog opens.
+  const [bounds, setBounds] = useState(() => paidOnBounds(new Date()));
+  const [paidOn, setPaidOn] = useState(bounds.max);
+
+  const handleOpenChange = (next: boolean) => {
+    if (next) {
+      const fresh = paidOnBounds(new Date());
+      setBounds(fresh);
+      setPaidOn(fresh.max);
+    }
+    setOpen(next);
+  };
 
   const handleSubmit = () => {
     const parsedAmount = parseFloat(amount);
@@ -69,6 +83,11 @@ export function RecordPaymentDialog({
       return;
     }
 
+    if (!paidOn) {
+      toast.error("Please enter the date paid");
+      return;
+    }
+
     startTransition(async () => {
       const result = await recordPayment({
         invoiceId,
@@ -76,6 +95,7 @@ export function RecordPaymentDialog({
         method,
         transactionId: transactionId || undefined,
         notes: notes || undefined,
+        paidOn,
       });
 
       if (result.success) {
@@ -89,7 +109,7 @@ export function RecordPaymentDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button size="sm">
           <CreditCardIcon className="mr-2 size-4" />
@@ -118,6 +138,22 @@ export function RecordPaymentDialog({
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"
             />
+          </div>
+
+          {/* Date paid */}
+          <div className="space-y-2">
+            <Label htmlFor="paidOn">Date paid *</Label>
+            <Input
+              id="paidOn"
+              type="date"
+              min={bounds.min}
+              max={bounds.max}
+              value={paidOn}
+              onChange={(e) => setPaidOn(e.target.value)}
+            />
+            <p className="text-meta text-muted-foreground">
+              The day the customer paid. Leave it as today if the money came in today.
+            </p>
           </div>
 
           {/* Payment Method */}

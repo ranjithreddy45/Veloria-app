@@ -10,6 +10,7 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { formatINR } from "@/lib/utils";
 import { BillsTable } from "./_components/bills-table";
 import { NewBillButton } from "./_components/new-bill-button";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 
 export const metadata = {
   title: "Vendor Bills",
@@ -20,12 +21,14 @@ export default async function VendorBillsPage() {
   const role = session?.user?.role ?? "";
   if (!hasPermission(role, "payouts:read")) redirect("/payouts");
 
-  const [bills, billable, vendorsResult] = await Promise.all([
+  const [bills, billable, vendorsResult, financeOps] = await Promise.all([
     listVendorBills(),
     getBillableBookingVendors(),
     // The Manual tab needs the vendor DIRECTORY. It previously reused the
     // billable lines, so with every agreed line billed the picker was empty.
     getVendors({ status: "ACTIVE", limit: 500 }),
+    // finance-ops step 3: bill due dates are shown only while Finance controls are on.
+    isHrOpsFlagOn("finance_ops"),
   ]);
 
   // getVendors returns { data: { data, total, ... } } — the rows are nested one
@@ -37,6 +40,7 @@ export default async function VendorBillsPage() {
       }))
     : [];
 
+  const moneyHidden = bills.some((b) => b.moneyHidden);
   const totalOutstanding = bills.reduce((s, b) => s + (b.outstanding ?? 0), 0);
   const awaitingApproval = bills.filter((b) => b.effectiveStatus === "DRAFT").length;
   const approvedOutstanding = bills.filter(
@@ -52,17 +56,17 @@ export default async function VendorBillsPage() {
         title="Vendor Bills"
         description="Accrue what vendors are owed and reconcile against payouts."
       >
-        <NewBillButton billable={billable} vendors={vendors} />
+        <NewBillButton billable={billable} vendors={vendors} showDueDate={financeOps} />
       </PageHeader>
 
       {/* Stat strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatTile
           label="Total Outstanding"
-          value={formatINR(totalOutstanding)}
+          value={moneyHidden ? "Hidden" : formatINR(totalOutstanding)}
           accent="rose"
           icon={<IndianRupeeIcon className="size-4" />}
-          sub={`${bills.length} bill${bills.length === 1 ? "" : "s"}`}
+          sub={moneyHidden ? "MD and Finance only" : `${bills.length} bill${bills.length === 1 ? "" : "s"}`}
         />
         <StatTile
           label="Awaiting Approval"
@@ -73,14 +77,14 @@ export default async function VendorBillsPage() {
         />
         <StatTile
           label="Approved · Owing"
-          value={approvedOutstanding}
+          value={moneyHidden ? "Hidden" : approvedOutstanding}
           accent="emerald"
           icon={<FileCheck2Icon className="size-4" />}
-          sub="Accrued, not yet fully paid"
+          sub={moneyHidden ? "MD and Finance only" : "Accrued, not yet fully paid"}
         />
       </div>
 
-      <BillsTable data={bills} />
+      <BillsTable data={bills} showDueDate={financeOps} />
     </div>
   );
 }

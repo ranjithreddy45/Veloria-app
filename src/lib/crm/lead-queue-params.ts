@@ -19,6 +19,22 @@ export type QueueSort =
 
 export const ROWS_OPTIONS = [25, 50, 100] as const;
 
+/** How the same leads are drawn. Focus and Agenda sit behind the leads_views switch. */
+export const QUEUE_LAYOUTS = ["list", "board", "focus", "agenda"] as const;
+export type QueueLayout = (typeof QUEUE_LAYOUTS)[number];
+
+export function isQueueLayout(v: unknown): v is QueueLayout {
+  return typeof v === "string" && (QUEUE_LAYOUTS as readonly string[]).includes(v);
+}
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar day written yyyy-mm-dd. */
+export function isDayKey(v: unknown): v is string {
+  if (typeof v !== "string" || !DAY_KEY.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
 /** Owner filter value for a lead nobody owns. */
 export const NO_OWNER = "NONE";
 
@@ -32,7 +48,10 @@ export interface LeadQueueParams {
   click: "yes" | "no" | null;
   show: QueueView | null;
   sort: QueueSort;
-  layout: "list" | "board";
+  layout: QueueLayout;
+  /** Agenda: the India day shown (yyyy-mm-dd), and the first day of its strip. Null = today. */
+  day: string | null;
+  from: string | null;
   /** The manager table, when open. */
   by: "person" | "property" | null;
   page: number;
@@ -73,6 +92,9 @@ export function parseLeadQueueParams(raw: RawParams): LeadQueueParams {
   const page = Number(one(raw, "page"));
   const rows = Number(one(raw, "rows"));
   const by = one(raw, "by");
+  const layout = one(raw, "layout");
+  const day = one(raw, "day");
+  const from = one(raw, "from");
   return {
     filters: {
       search: one(raw, "q"),
@@ -87,6 +109,8 @@ export function parseLeadQueueParams(raw: RawParams): LeadQueueParams {
       createdTo: one(raw, "createdTo"),
       wonFrom: one(raw, "wonFrom"),
       wonTo: one(raw, "wonTo"),
+      soldFrom: one(raw, "soldFrom"),
+      soldTo: one(raw, "soldTo"),
       enquirySource: one(raw, "channel"),
       occasion: one(raw, "occasion"),
       due: one(raw, "due"),
@@ -98,7 +122,9 @@ export function parseLeadQueueParams(raw: RawParams): LeadQueueParams {
     click: click === "yes" || click === "no" ? click : null,
     show: isQueueView(show) ? show : null,
     sort: parseQueueSort(one(raw, "sort")),
-    layout: one(raw, "layout") === "board" ? "board" : "list",
+    layout: isQueueLayout(layout) ? layout : "list",
+    day: isDayKey(day) ? day : null,
+    from: isDayKey(from) ? from : null,
     by: by === "person" || by === "property" ? by : null,
     page: Number.isInteger(page) && page > 0 ? page : 1,
     rows: (ROWS_OPTIONS as readonly number[]).includes(rows) ? rows : ROWS_OPTIONS[0],
@@ -108,5 +134,5 @@ export function parseLeadQueueParams(raw: RawParams): LeadQueueParams {
 /** The address keys that narrow the list (what "Clear filters" clears). */
 export const QUEUE_FILTER_KEYS = [
   "q", "show", "status", "source", "owner", "campaign", "click", "venue", "area", "quality",
-  "eventFrom", "eventTo", "createdFrom", "createdTo", "wonFrom", "wonTo", "channel", "occasion", "due",
+  "eventFrom", "eventTo", "createdFrom", "createdTo", "wonFrom", "wonTo", "soldFrom", "soldTo", "channel", "occasion", "due",
 ] as const;

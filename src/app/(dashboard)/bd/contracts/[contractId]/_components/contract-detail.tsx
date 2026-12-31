@@ -147,6 +147,9 @@ export function ContractDetail({ contract, userRole }: { contract: ContractFull;
           <Button
             variant="outline"
             size="sm"
+            // Staff link: authenticated by the signed-in session (owners:read).
+            // The owner's copy is the tokenised link sendAcqContractToOwner mails
+            // or WhatsApps them — see src/lib/acq/pdf-access.ts.
             onClick={() => window.open(`/api/bd/contracts/${contract.id}/pdf`, "_blank")}
           >
             <FileDown className="size-3.5" /> Preview / Download PDF

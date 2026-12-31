@@ -36,7 +36,7 @@ export const URL_FILTER_PAGES: readonly UrlFilterPage[] = [
       "scope", "team", "status", "venue", "area", "quality", "channel", "occasion", "sort", "due", "eventFrom", "eventTo",
       "q", "show", "source", "owner", "campaign", "click", "rows", "layout", "by",
     ],
-    dayKeys: ["createdFrom", "createdTo", "wonFrom", "wonTo"],
+    dayKeys: ["createdFrom", "createdTo", "wonFrom", "wonTo", "soldFrom", "soldTo"],
   },
   { path: "/contacts", keys: ["status", "venue", "source", "repeat"], dayKeys: ["from", "to"] },
   { path: "/calendar", keys: ["view"], dayKeys: ["month", "year"] },
@@ -58,7 +58,9 @@ export const URL_FILTER_PAGES: readonly UrlFilterPage[] = [
   { path: "/bd/reports", ...BD_BAR },
   // ---- Finance ---------------------------------------------------------------
   { path: "/invoices", keys: ["q"] },
-  { path: "/payments", keys: ["q"] },
+  // from/to: the dashboard's "Cash collected" links; a remembered search
+  // must not narrow a list whose total is meant to equal the tile.
+  { path: "/payments", keys: ["q"], dayKeys: ["from", "to"] },
   { path: "/payouts/vendor-payments", keys: ["status", "vendor", "q"], dayKeys: ["month"] },
   { path: "/finance/reports/event-profitability", keys: ["venue", "status"], dayKeys: ["from", "to"] },
   { path: "/finance/anomalies", keys: ["status"] },

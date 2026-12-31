@@ -4,6 +4,7 @@
 // and by the Roles & Permissions admin UI.
 // ============================================================
 
+import { bdCrmClosedTo, isBdCrmPermission } from "@/lib/acq/rbac";
 import { prisma } from "@/lib/prisma";
 import { ROLE_PERMISSIONS } from "@/lib/permissions";
 
@@ -38,6 +39,10 @@ export async function getEffectivePermissions(role: string): Promise<string[]> {
     }
   } catch {
     // Never break auth on a DB hiccup — fall back to static defaults.
+  }
+  // BD CRM for admins only: an override cannot hand it to another role.
+  if (bdCrmClosedTo(role)) {
+    for (const p of effective) if (isBdCrmPermission(p)) effective.delete(p);
   }
   return [...effective];
 }

@@ -66,6 +66,8 @@ import {
   Calculator,
   Swords,
   ClipboardList,
+  ListChecks,
+  NotebookPen,
   Inbox,
   Copy,
   Store,
@@ -106,6 +108,8 @@ import { usePermissions } from "@/hooks/use-permissions";
 import {
   sidebarNavigation,
   filterNavigationByPermissions,
+  applyHrOpsMenu,
+  type HrOpsMenu,
   type NavItem,
 } from "@/config/navigation";
 import { foldRarelyUsed, isInMoreTools, type MoreToolsSection } from "@/config/nav-more-tools";
@@ -154,6 +158,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const iconMap: Record<string, LucideIcon> = {
   BookOpen,
+  Gem,
   UserCheck,
   CheckCircle2,
   LayoutDashboard,
@@ -213,6 +218,8 @@ const iconMap: Record<string, LucideIcon> = {
   Calculator,
   Swords,
   ClipboardList,
+  ListChecks,
+  NotebookPen,
   Inbox,
   Copy,
   Store,
@@ -248,7 +255,7 @@ const iconMap: Record<string, LucideIcon> = {
 // <Icon/>: a capitalised local picked at render time reads to React's compiler
 // lint as "component created during render" (react-hooks/static-components).
 // The map lookup returns a stable module-level component, so nothing remounts.
-function NavIcon({ name, ...props }: { name: string } & React.ComponentProps<LucideIcon>) {
+export function NavIcon({ name, ...props }: { name: string } & React.ComponentProps<LucideIcon>) {
   return React.createElement(iconMap[name] || LayoutDashboard, props);
 }
 
@@ -292,12 +299,17 @@ const SECTIONS: Record<string, string> = {
   // made the "Sales & CRM" band header render a SECOND time further down.
   "/support": "Delivery & Ops",
   "/recruitment": "People",
+  "/hr-ops/tasks": "People",
+  // HR-ops short menu (simple_home on): the "HR" group's own href.
+  "/hr-ops/today": "People",
   "/people": "People",
   "/people/attendance": "People",
   "/people/performance": "People",
   "/people/analytics": "People",
   "/packages": "Catalog",
-  // Finance split into 4 banded sub-modules (like People).
+  // Finance split into banded sub-modules (like People).
+  "/finance/accountability": "Finance",
+  "/finance/costs": "Finance",
   "/finance": "Finance",
   "/finance/command-center": "Finance",
   "/invoices": "Finance",
@@ -317,7 +329,7 @@ const SECTIONS: Record<string, string> = {
 // Role display map
 // ============================================================
 
-const ROLE_LABELS: Record<string, string> = {
+export const ROLE_LABELS: Record<string, string> = {
   SUPER_ADMIN: "Super Admin",
   ADMIN: "Admin",
   SALES_EXEC: "Sales Executive",
@@ -523,7 +535,7 @@ function SidebarCollapsibleItem({
   }
 
   return (
-    <Collapsible defaultOpen={isGroupActive} className="group/collapsible">
+    <Collapsible defaultOpen={isGroupActive || item.defaultOpen} className="group/collapsible">
       <SidebarMenuItem>
         <CollapsibleTrigger asChild>
           <SidebarMenuButton
@@ -754,7 +766,8 @@ function SidebarSkeleton() {
 // Main AppSidebar Component
 // ============================================================
 
-export function AppSidebar() {
+/** `hrOpsMenu` comes from the server layout (src/lib/hr-ops/server/menu.ts); absent = the release-1 menu. */
+export function AppSidebar({ hrOpsMenu }: { hrOpsMenu?: HrOpsMenu } = {}) {
   const pathname = usePathname();
   const { user, isLoading } = useCurrentUser();
   const { permissions } = usePermissions();
@@ -777,7 +790,7 @@ export function AppSidebar() {
 
   // Filter navigation based on user permissions
   const filteredNavigation = filterNavigationByPermissions(
-    sidebarNavigation,
+    applyHrOpsMenu(sidebarNavigation, hrOpsMenu),
     permissions,
     user?.role
   );

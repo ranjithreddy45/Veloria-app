@@ -1,0 +1,619 @@
+/* ============================================================
+   Split menu — the owner's "B · Split menu" (30 Dec 2026)
+   ============================================================
+   A plum strip of icons and a cream panel of pages, in the app's own plum
+   (the owner asked for it in place of the design's green on 30 Dec 2026).
+   Sizes are read off the owner's design file. Everything hangs off .split-menu, so removing this file and the
+   component undoes the look. */
+
+.split-menu {
+  --sm-rail-ink: rgb(247 229 238);
+  --sm-rail-gold: rgb(249 212 150);
+  --sm-tile-on-ink: rgb(84 18 52);
+  --sm-panel: rgb(255 253 245);
+  --sm-ink: rgb(66 20 45);
+  --sm-muted: rgb(114 95 104);
+  --sm-line: rgb(233 228 211);
+  --sm-hover: rgb(66 20 45 / 0.07);
+  --sm-soft: rgb(247 233 240);
+  --sm-row-on-ink: rgb(255 250 240);
+  --sm-row-on: linear-gradient(110deg, rgb(138 32 82), rgb(104 22 62));
+  --sm-gold-ink: rgb(134 96 34);
+  /* Keyboard focus is the app's own outline (globals.css); here in the menu's plum. */
+  --ring: rgb(138 32 82);
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  color: var(--sm-ink);
+}
+
+.dark .split-menu {
+  --sm-panel: rgb(31 14 24);
+  --sm-ink: rgb(245 229 237);
+  --sm-muted: rgb(180 153 166);
+  --sm-line: rgb(255 255 255 / 0.09);
+  --sm-hover: rgb(255 255 255 / 0.07);
+  --sm-soft: rgb(255 255 255 / 0.07);
+  --sm-row-on: linear-gradient(110deg, rgb(162 52 106), rgb(122 34 78));
+  --sm-gold-ink: rgb(249 212 150);
+  --ring: rgb(236 156 194);
+}
+
+/* On a phone the menu is a drawer. The shared drawer is 288px wide, which
+   leaves the panel too narrow for a page name and its star, so this menu's
+   drawer is wider. (An unlayered rule, so it wins over the width utility.) */
+[data-sidebar="sidebar"][data-mobile="true"]:has(.split-menu) {
+  width: min(21.5rem, calc(100vw - 2.75rem));
+}
+
+/* ---- The strip ------------------------------------------------------- */
+
+.sm-rail {
+  display: flex;
+  width: 83px;
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  color: var(--sm-rail-ink);
+  /* Gold shows on the plum strip; the panel's plum would not. */
+  --ring: rgb(249 212 150);
+  background-image:
+    radial-gradient(220% 39% at 20% 0%, rgb(152 42 94), transparent 78%),
+    linear-gradient(177deg, rgb(120 27 71), rgb(88 18 54) 68%, rgb(70 14 44));
+  padding-top: max(var(--sat, 0px), 0px);
+  padding-bottom: max(var(--sab, 0px), 0px);
+}
+
+.sm-mark {
+  display: flex;
+  height: 86px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid rgb(255 255 255 / 0.09);
+  margin: 0 12px;
+  color: var(--sm-rail-gold);
+}
+
+.sm-rail-scroll {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 6px 6px;
+  scrollbar-width: none;
+}
+
+.sm-rail-foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 6px 10px;
+}
+
+.sm-tile {
+  position: relative;
+  display: flex;
+  width: 71px;
+  min-height: 66px;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 14px;
+  padding: 10px 0;
+  font-size: 11px;
+  font-weight: 530;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--sm-rail-ink);
+  outline: none;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.sm-tile:hover {
+  background-color: rgb(255 255 255 / 0.09);
+}
+
+.sm-tile[data-on="true"] {
+  background-image: linear-gradient(165deg, rgb(253 241 209), rgb(242 207 151));
+  color: var(--sm-tile-on-ink);
+  font-weight: 680;
+  letter-spacing: -0.03em;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 4px 14px rgb(40 8 26 / 0.2);
+}
+
+/* The panel shows this area although you are on a page of another one. */
+.sm-tile[data-open="true"]:not([data-on="true"]) {
+  background-color: rgb(255 255 255 / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+
+.sm-tile[data-gold="true"] {
+  color: var(--sm-rail-gold);
+  min-height: 58px;
+}
+
+.sm-tile-badge {
+  position: absolute;
+  top: 5px;
+  right: 14px;
+  display: flex;
+  min-width: 17px;
+  height: 17px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0 4px;
+  background: rgb(249 212 150);
+  color: rgb(84 18 52);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- The panel ------------------------------------------------------- */
+
+.sm-panel {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  background: var(--sm-panel);
+  padding-top: max(var(--sat, 0px), 0px);
+}
+
+.sm-brand {
+  display: flex;
+  height: 86px;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0 15px;
+  border-bottom: 1px solid var(--sm-line);
+  outline: none;
+}
+
+.sm-brand-name {
+  font-family: var(--brand-serif);
+  font-size: 22px;
+  font-weight: 540;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--sm-ink);
+}
+
+.sm-brand-sub {
+  margin-top: 5px;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--sm-gold-ink);
+}
+
+.sm-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 22px 15px 10px 24px;
+}
+
+.sm-title {
+  margin: 0;
+  font-family: var(--brand-serif);
+  font-size: 23px;
+  font-weight: 535;
+  line-height: 1.16;
+  letter-spacing: -0.045em;
+  color: var(--sm-ink);
+}
+
+.sm-icon-btn {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  color: var(--sm-muted);
+  outline: none;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.sm-icon-btn:hover {
+  background: var(--sm-hover);
+  color: var(--sm-ink);
+}
+
+.sm-scroll {
+  min-height: 0;
+  flex: 1 1 0%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 15px 12px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sm-line) transparent;
+}
+
+.sm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Two columns in the "All apps" window. Written here, not as a Tailwind class:
+   this file is unlayered, so .sm-list's display would win over a utility. */
+@media (min-width: 640px) {
+  .sm-list.sm-two {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+}
+
+.sm-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+}
+
+.sm-row {
+  display: flex;
+  min-width: 0;
+  min-height: 42px;
+  flex: 1 1 0%;
+  align-items: center;
+  gap: 11px;
+  border-radius: 12px;
+  padding: 6px 34px 6px 11px;
+  font-size: 13.5px;
+  font-weight: 525;
+  line-height: 1.2;
+  letter-spacing: -0.008em;
+  color: var(--sm-ink);
+  outline: none;
+  transition: background-color 150ms ease;
+}
+
+.sm-row[data-depth="1"] {
+  min-height: 36px;
+  margin-left: 18px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sm-row:hover {
+  background: var(--sm-hover);
+}
+
+.sm-row[data-on="true"] {
+  background-image: var(--sm-row-on);
+  color: var(--sm-row-on-ink);
+  font-weight: 650;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 4px 10px rgb(70 14 44 / 0.09);
+}
+
+.sm-row-icon {
+  flex: none;
+  opacity: 0.72;
+}
+
+.sm-row[data-on="true"] .sm-row-icon {
+  opacity: 1;
+}
+
+.sm-row-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sm-star {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: flex;
+  width: 28px;
+  height: 28px;
+  transform: translateY(-50%);
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--sm-muted);
+  opacity: 0;
+  outline: none;
+  transition: opacity 150ms ease, color 150ms ease;
+}
+
+.sm-slot:hover .sm-star,
+.sm-star:focus-visible,
+.sm-star[data-pinned="true"] {
+  opacity: 1;
+}
+
+.sm-star[data-pinned="true"] {
+  color: rgb(201 148 51);
+}
+
+.sm-slot:has(.sm-row[data-on="true"]) .sm-star {
+  color: rgb(255 250 240 / 0.8);
+}
+
+.sm-slot:has(.sm-row[data-on="true"]) .sm-star[data-pinned="true"] {
+  color: rgb(249 212 150);
+}
+
+@media (pointer: coarse) {
+  .sm-row {
+    min-height: 46px;
+    padding-right: 46px;
+    font-size: 15px;
+  }
+
+  .sm-row[data-depth="1"] {
+    min-height: 44px;
+    font-size: 14.5px;
+  }
+
+  .sm-star {
+    width: 44px;
+    height: 44px;
+    right: 0;
+    opacity: 1;
+  }
+
+  .sm-group {
+    min-height: 44px;
+  }
+}
+
+.sm-group {
+  display: flex;
+  width: 100%;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  border-radius: 10px;
+  padding: 4px 8px 4px 11px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--sm-muted);
+  outline: none;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.sm-group:hover {
+  background: var(--sm-hover);
+  color: var(--sm-ink);
+}
+
+.sm-group[data-on="true"] {
+  color: var(--sm-ink);
+}
+
+.sm-group-caret {
+  flex: none;
+  transition: transform 200ms ease;
+}
+
+.sm-group[aria-expanded="true"] .sm-group-caret {
+  transform: rotate(90deg);
+}
+
+.sm-note {
+  margin: 4px 11px 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--sm-muted);
+}
+
+.sm-foot {
+  flex: none;
+  margin: 0 15px;
+  border-top: 1px solid var(--sm-line);
+  padding: 10px 0 max(12px, var(--sab, 0px));
+}
+
+.sm-foot .sm-row {
+  padding-right: 11px;
+  font-size: 13px;
+  font-weight: 570;
+  color: var(--sm-muted);
+}
+
+.sm-foot .sm-row:hover {
+  color: var(--sm-ink);
+}
+
+/* The venue picture under a short list (owner's design). Left out when the
+   window is too short for it. */
+.sm-arch {
+  position: relative;
+  display: none;
+  width: 164px;
+  height: 196px;
+  flex: none;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
+  margin: 18px auto 14px;
+  border: 1px solid rgb(178 145 93 / 0.59);
+  border-radius: 150px 150px 13px 13px;
+  box-shadow: 0 -5px 0 -1px var(--sm-panel), 0 -5px 0 0 rgb(198 159 99 / 0.33);
+  color: rgb(255 247 229);
+  outline: none;
+}
+
+@media (min-height: 780px) {
+  .sm-arch {
+    display: flex;
+  }
+}
+
+.sm-arch img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 400ms ease;
+}
+
+.sm-arch:hover img {
+  transform: scale(1.04);
+}
+
+.sm-arch-label {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 34px 4px 14px;
+  background-image: linear-gradient(to top, rgb(40 8 26 / 0.78), transparent);
+  font-size: 12px;
+  font-weight: 570;
+}
+
+/* ---- All apps -------------------------------------------------------- */
+
+.sm-apps {
+  --sm-ink: rgb(66 20 45);
+  --sm-muted: rgb(114 95 104);
+  --sm-line: rgb(233 228 211);
+  --sm-hover: rgb(66 20 45 / 0.07);
+  --sm-soft: rgb(247 233 240);
+  --sm-gold-ink: rgb(134 96 34);
+  --sm-row-on: linear-gradient(110deg, rgb(138 32 82), rgb(104 22 62));
+  --sm-row-on-ink: rgb(255 250 240);
+  --ring: rgb(138 32 82);
+  color: var(--sm-ink);
+}
+
+.dark .sm-apps {
+  --sm-ink: rgb(245 229 237);
+  --sm-muted: rgb(180 153 166);
+  --sm-line: rgb(255 255 255 / 0.1);
+  --sm-hover: rgb(255 255 255 / 0.07);
+  --sm-soft: rgb(255 255 255 / 0.07);
+  --sm-gold-ink: rgb(249 212 150);
+  --sm-row-on: linear-gradient(110deg, rgb(162 52 106), rgb(122 34 78));
+  --ring: rgb(236 156 194);
+}
+
+.sm-apps-title {
+  margin: 0;
+  font-family: var(--brand-serif);
+  font-size: 26px;
+  font-weight: 535;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+  color: var(--sm-ink);
+}
+
+.sm-apps-search {
+  display: flex;
+  height: 46px;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--sm-line);
+  border-radius: 12px;
+  padding: 0 14px;
+  color: var(--sm-muted);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.sm-apps-search:focus-within {
+  border-color: rgb(138 32 82 / 0.7);
+  box-shadow: 0 0 0 3px rgb(138 32 82 / 0.14);
+}
+
+/* The field around it shows the focus, so the input drops the app's own
+   outline. It needs !important and this much weight to beat that rule. */
+.sm-apps-search input.no-ring:focus-visible {
+  outline: none !important;
+}
+
+.sm-apps-search input {
+  min-width: 0;
+  flex: 1 1 0%;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  color: var(--sm-ink);
+}
+
+.sm-apps-search input::placeholder {
+  color: var(--sm-muted);
+}
+
+.sm-apps-label {
+  margin: 0 0 6px;
+  padding: 0 11px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--sm-gold-ink);
+}
+
+.sm-apps-cat {
+  display: flex;
+  min-height: 40px;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  border-radius: 11px;
+  padding: 6px 11px;
+  font-size: 13.5px;
+  font-weight: 540;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--sm-ink);
+  outline: none;
+  transition: background-color 150ms ease;
+}
+
+/* A row of chips that scrolls sideways on a phone; a column beside the list from 640px. */
+@media (min-width: 640px) {
+  .sm-apps-cat {
+    width: 100%;
+  }
+}
+
+.sm-apps-cat:hover {
+  background: var(--sm-hover);
+}
+
+.sm-apps-cat[data-on="true"] {
+  background: var(--sm-soft);
+  font-weight: 650;
+}
+
+.sm-apps-count {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--sm-muted);
+}

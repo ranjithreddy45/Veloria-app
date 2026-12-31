@@ -80,8 +80,9 @@ export function BookingReports({ range }: BookingReportsProps) {
           <CardContent className="p-6">
             <div className="flex items-start justify-between">
               <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Total Bookings</p>
+                <p className="text-sm font-medium text-muted-foreground">Bookings Entered</p>
                 <p className="text-2xl font-bold">{data.totalBookings}</p>
+                <p className="text-xs text-muted-foreground">Booking records of every status, by the day they were typed in</p>
               </div>
               <div className="flex size-10 items-center justify-center rounded-lg bg-blue-100">
                 <CalendarCheck className="size-5 text-blue-600" />
@@ -95,6 +96,7 @@ export function BookingReports({ range }: BookingReportsProps) {
               <div className="space-y-2">
                 <p className="text-sm font-medium text-muted-foreground">Completion Rate</p>
                 <p className="text-2xl font-bold">{data.completionRate}%</p>
+                <p className="text-xs text-muted-foreground">Completed, out of the bookings entered in this period</p>
               </div>
               <div className="flex size-10 items-center justify-center rounded-lg bg-green-100">
                 <CheckCircle className="size-5 text-green-600" />
@@ -109,11 +111,11 @@ export function BookingReports({ range }: BookingReportsProps) {
         {/* Bookings by Month */}
         <Card className="lg:col-span-8">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Bookings Over Time</CardTitle>
-            <p className="text-xs text-muted-foreground">Monthly booking count</p>
+            <CardTitle className="text-base">Bookings Entered Over Time</CardTitle>
+            <p className="text-xs text-muted-foreground">Booking records by the month they were typed in, not the month the deal closed</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
-            <ChartContainer config={{ count: { label: "Bookings", color: "hsl(217, 91%, 60%)" } }} className="h-[300px] w-full">
+            <ChartContainer config={{ count: { label: "Bookings entered", color: "hsl(217, 91%, 60%)" } }} className="h-[300px] w-full">
               <AreaChart data={data.bookingsByMonth} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="bookingsGrad" x1="0" y1="0" x2="0" y2="1">
@@ -135,7 +137,7 @@ export function BookingReports({ range }: BookingReportsProps) {
         <Card className="lg:col-span-4">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Bookings by Status</CardTitle>
-            <p className="text-xs text-muted-foreground">Current distribution</p>
+            <p className="text-xs text-muted-foreground">Status now of the bookings entered in this period</p>
           </CardHeader>
           <CardContent className="pb-4">
             {data.bookingsByStatus.length > 0 ? (
@@ -183,10 +185,10 @@ export function BookingReports({ range }: BookingReportsProps) {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Bookings by Venue</CardTitle>
-            <p className="text-xs text-muted-foreground">Distribution across venues</p>
+            <p className="text-xs text-muted-foreground">Booking records entered in this period</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
-            <ChartContainer config={{ count: { label: "Bookings", color: "hsl(142, 71%, 45%)" } }} className="h-[200px] w-full">
+            <ChartContainer config={{ count: { label: "Bookings entered", color: "hsl(142, 71%, 45%)" } }} className="h-[200px] w-full">
               <BarChart data={data.bookingsByVenue} layout="vertical" margin={{ top: 0, right: 10, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="hsl(240, 5%, 92%)" />
                 <XAxis type="number" allowDecimals={false} fontSize={12} />
@@ -199,12 +201,12 @@ export function BookingReports({ range }: BookingReportsProps) {
         </Card>
       )}
 
-      {/* Bookings by Lead Source */}
+      {/* Deals Closed by Lead Source */}
       {sourceData && sourceData.sources.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Bookings by Lead Source</CardTitle>
-            <p className="text-xs text-muted-foreground">Where bookings originate from</p>
+            <CardTitle className="text-base">Deals Closed by Lead Source</CardTitle>
+            <p className="text-xs text-muted-foreground">Won leads by the day they closed, whenever the lead came in</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
             <ChartContainer
@@ -258,7 +260,7 @@ export function BookingReports({ range }: BookingReportsProps) {
                     Cancelled Bookings: {cancelledCount} ({cancelledPct}%)
                   </p>
                   <p className="text-xs text-red-500">
-                    Out of {data.totalBookings} total bookings in the selected period
+                    Out of {data.totalBookings} bookings entered in the selected period
                   </p>
                 </div>
               </div>

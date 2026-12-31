@@ -17,7 +17,7 @@ vi.mock("next/server", async (orig) => {
 });
 
 import { prisma } from "@/lib/prisma";
-import { PAYMENT_TERMS } from "@/lib/sales/quotation-calc";
+import { PAYMENT_TERMS, REDUCED_ADVANCE_PCT } from "@/lib/sales/quotation-calc";
 import { createSalesQuotation, submitSalesQuotation, approveSalesQuotation } from "./sales-quotation.actions";
 import { blockSlotFromQuotation } from "./quotation-booking.actions";
 import { createBookingInvoiceFromQuotation } from "./booking-invoice.actions";
@@ -33,6 +33,10 @@ let quotationId: string;
 let bookingId: string;
 let invoiceId: string;
 const TEST_EVENT_TYPE = `TESTEVT-${U}`;
+// Always ahead of today, so the test doesn't age into booking a past date.
+const EVENT_DATE = `${new Date().getFullYear() + 1}-09-01`;
+/** The smallest part payment Finance may block a slot on, for the ₹1,40,574 quote. */
+const REDUCED = Math.ceil(140574 * (REDUCED_ADVANCE_PCT / 100));
 
 const setActor = (id: string, role: string) => authMock.mockResolvedValue({ user: { id, role, name: role } });
 
@@ -132,7 +136,7 @@ describe("Sales quotation → booking → payment → confirm → ops (E2E)", ()
   it("creates and approves a quotation built from the planner", async () => {
     const created = await createSalesQuotation(
       { guestCount: 120, foodPackageId: "veg_gold", decorId: "babyshower_premium", photographyId: "bday" },
-      { clientName: "Ravi Kumar", clientPhone: "+919812345678", clientEmail: `cust-${U}@t.local`, occasion: TEST_EVENT_TYPE, eventDate: "2026-09-01", contactId, venueId }
+      { clientName: "Ravi Kumar", clientPhone: "+919812345678", clientEmail: `cust-${U}@t.local`, occasion: TEST_EVENT_TYPE, eventDate: EVENT_DATE, contactId, venueId }
     );
     expect(created.success).toBe(true);
     if (!created.success) return;
@@ -150,48 +154,6 @@ describe("Sales quotation → booking → payment → confirm → ops (E2E)", ()
     const approved = await prisma.salesQuotation.findUnique({ where: { id: quotationId }, select: { status: true, outputsJson: true } });
     expect(approved!.status).toBe("APPROVED");
     expect(approved!.outputsJson).toBeTruthy(); // frozen snapshot
-  });
-
-  it("blocks the slot (creates a HOLD booking)", async () => {
-    // Proforma-first: blocking a slot BEFORE the 20% advance is received is a
-    // Super-Admin override (see the advance gate in quotation-booking.actions).
-    // The normal HOLD → CONFIRMED transition is driven by the advance payment
-    // in the final subtest, so we override here to create the pending HOLD.
-    setActor(adminId, "SUPER_ADMIN");
-    const res = await blockSlotFromQuotation(quotationId, { venueId, dateISO: "2026-09-01", timeSlot: "EVENING" });
-    setActor(adminId, "ADMIN");
-    expect(res.success).toBe(true);
-    if (!res.success) return;
-    bookingId = res.data.bookingId;
-    const b = await prisma.booking.findUnique({ where: { id: bookingId }, select: { status: true, timeSlot: true } });
-    expect(b!.status).toBe("HOLD");
-    expect(b!.timeSlot).toBe("EVENING");
-  });
-
-  it("rejects a double-book of the same venue/date/slot", async () => {
-    const res = await blockSlotFromQuotation(quotationId, { venueId, dateISO: "2026-09-01", timeSlot: "EVENING" });
-    expect(res.success).toBe(false); // quote already has a booking
-  });
-
-  it("rejects a FULL_DAY block that overlaps an existing partial-slot booking", async () => {
-    // A second quote tries to take the WHOLE day the EVENING slot is already on.
-    const q2 = await createSalesQuotation(
-      { guestCount: 50, foodPackageId: "veg_silver" },
-      { clientName: "Overlap Test", contactId, venueId, eventDate: "2026-09-01" }
-    );
-    expect(q2.success).toBe(true);
-    if (!q2.success) return;
-    await submitSalesQuotation(q2.data.id);
-    setActor(approverId, "ADMIN");
-    await approveSalesQuotation(q2.data.id);
-    // Super-Admin override so we clear the advance gate and actually exercise
-    // the FULL_DAY-vs-EVENING availability conflict (not the advance gate).
-    setActor(adminId, "SUPER_ADMIN");
-    const res = await blockSlotFromQuotation(q2.data.id, { venueId, dateISO: "2026-09-01", timeSlot: "FULL_DAY" });
-    setActor(adminId, "ADMIN");
-    expect(res.success).toBe(false); // FULL_DAY conflicts with the existing EVENING booking
-    await prisma.salesQuotationTransition.deleteMany({ where: { quotationId: q2.data.id } });
-    await prisma.salesQuotation.delete({ where: { id: q2.data.id } });
   });
 
   it("generates a 5%-tax, per-plate invoice on the canonical payment terms", async () => {
@@ -221,10 +183,79 @@ describe("Sales quotation → booking → payment → confirm → ops (E2E)", ()
     );
   });
 
+  it("nobody blocks the slot with nothing paid, not even Super Admin", async () => {
+    for (const role of ["ADMIN", "FINANCE", "SUPER_ADMIN"]) {
+      setActor(adminId, role);
+      const res = await blockSlotFromQuotation(quotationId, { venueId, dateISO: EVENT_DATE, timeSlot: "EVENING" });
+      expect(res.success).toBe(false);
+      if (!res.success) expect(res.error).toMatch(/advance|received/i);
+    }
+    setActor(adminId, "ADMIN");
+    expect(await prisma.booking.count({ where: { contactId } })).toBe(0);
+  });
+
+  it("on the reduced advance Finance blocks the slot (a HOLD booking); Sales still can't", async () => {
+    const pay = await recordPayment({ invoiceId, amount: REDUCED, method: "UPI", notes: "Part advance" });
+    expect(pay.success).toBe(true);
+
+    setActor(adminId, "SALES_EXEC");
+    const sales = await blockSlotFromQuotation(quotationId, { venueId, dateISO: EVENT_DATE, timeSlot: "EVENING" });
+    expect(sales.success).toBe(false);
+
+    setActor(adminId, "FINANCE");
+    const res = await blockSlotFromQuotation(quotationId, { venueId, dateISO: EVENT_DATE, timeSlot: "EVENING" });
+    setActor(adminId, "ADMIN");
+    expect(res.success ? null : res.error).toBeNull();
+    if (!res.success) return;
+    bookingId = res.data.bookingId;
+    const b = await prisma.booking.findUnique({ where: { id: bookingId }, select: { status: true, timeSlot: true } });
+    expect(b!.status).toBe("HOLD"); // confirmed only once the full advance is in
+    expect(b!.timeSlot).toBe("EVENING");
+  });
+
+  it("rejects a double-book of the same venue/date/slot", async () => {
+    const res = await blockSlotFromQuotation(quotationId, { venueId, dateISO: EVENT_DATE, timeSlot: "EVENING" });
+    expect(res.success).toBe(false); // quote already has a booking
+  });
+
+  it("rejects a FULL_DAY block that overlaps an existing partial-slot booking", async () => {
+    // A second quote tries to take the WHOLE day the EVENING slot is already on.
+    const q2 = await createSalesQuotation(
+      { guestCount: 50, foodPackageId: "veg_silver" },
+      { clientName: "Overlap Test", contactId, venueId, eventDate: EVENT_DATE }
+    );
+    expect(q2.success).toBe(true);
+    if (!q2.success) return;
+    await submitSalesQuotation(q2.data.id);
+    setActor(approverId, "ADMIN");
+    await approveSalesQuotation(q2.data.id);
+    setActor(adminId, "ADMIN");
+    // Pay its full advance, so the refusal below is the taken slot and not the
+    // advance gate.
+    const inv2 = await createBookingInvoiceFromQuotation(q2.data.id);
+    expect(inv2.success).toBe(true);
+    if (!inv2.success) return;
+    const { totalAmount } = await prisma.invoice.findUniqueOrThrow({ where: { id: inv2.data.invoiceId }, select: { totalAmount: true } });
+    const pay = await recordPayment({
+      invoiceId: inv2.data.invoiceId,
+      amount: Math.ceil(Number(totalAmount) * (PAYMENT_TERMS[0].pct / 100)),
+      method: "UPI",
+    });
+    expect(pay.success).toBe(true);
+
+    const res = await blockSlotFromQuotation(q2.data.id, { venueId, dateISO: EVENT_DATE, timeSlot: "FULL_DAY" });
+    expect(res.success).toBe(false); // FULL_DAY conflicts with the existing EVENING booking
+    if (!res.success) expect(res.error).not.toMatch(/advance|received/i);
+    expect(await prisma.booking.count({ where: { venueId } })).toBe(1);
+    // The refused quote is left free to block another date.
+    const after = await prisma.salesQuotation.findUniqueOrThrow({ where: { id: q2.data.id }, select: { slotBlockedAt: true, bookingId: true } });
+    expect(after).toEqual({ slotBlockedAt: null, bookingId: null });
+  });
+
   it("auto-confirms the slot and stamps ops tasks once the advance is paid", async () => {
-    // The advance is the FIRST canonical installment (30% → 42,172).
+    // The rest of the FIRST canonical installment (30% → 42,172 in all).
     const advance = Math.round(140574 * (PAYMENT_TERMS[0].pct / 100));
-    const pay = await recordPayment({ invoiceId, amount: advance, method: "UPI", notes: "Booking advance" });
+    const pay = await recordPayment({ invoiceId, amount: advance - REDUCED, method: "UPI", notes: "Booking advance" });
     expect(pay.success).toBe(true);
 
     // BookMyShow-style: booking flips HOLD → CONFIRMED.

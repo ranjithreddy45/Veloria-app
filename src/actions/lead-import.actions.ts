@@ -1,5 +1,7 @@
 "use server";
 
+import { salesAccountabilityOn } from "@/lib/sales-ops/access.server";
+import { recordDeletion } from "@/lib/sales-ops/deletions.server";
 import { normalizeLeadSlot } from "@/schemas/lead.schema";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
@@ -160,6 +162,8 @@ export async function importSalesLeads(
     };
 
     const ownersGiven: LeadChange[] = [];
+    const replacedAt = new Date();
+    const recordWhy = opts.replaceExisting && (await salesAccountabilityOn());
     await prisma.$transaction(
       async (tx) => {
         if (opts.replaceExisting) {
@@ -173,9 +177,10 @@ export async function importSalesLeads(
               deal: { is: null },
               status: { notIn: ["WON", "LOST"] },
             },
-            data: { deletedAt: new Date() },
+            data: { deletedAt: replacedAt },
           });
           summary.replaced = del.count;
+          if (recordWhy) await recordDeletion(tx, replacedAt, { reason: "OTHER", note: "Replaced by an imported file" }, { id: session.user.id as string, name: session.user.name });
         }
 
         for (let i = 0; i < rows.length; i++) {
@@ -201,7 +206,6 @@ export async function importSalesLeads(
               const candidates = await tx.contact.findMany({
                 where: { AND: [{ deletedAt: null }, where] },
                 select: { id: true, email: true, phone: true },
-                take: 25,
               });
               const matched = matchesContactKey(candidates, null, phone);
               if (matched.length > 0) {
@@ -250,7 +254,9 @@ export async function importSalesLeads(
           const allowed = validateLeadStatusChange(mapped, importFacts).ok;
           if (!allowed) summary.statusDowngraded = (summary.statusDowngraded ?? 0) + 1;
           const status = allowed ? mapped : "CONTACTED";
-          const stamps = stampsForStatus(status, {}, enquiry ?? new Date());
+          // The sheet has no closing day, and neither the enquiry day nor today is one:
+          // left empty, the first payment dates the win, or a person enters the day.
+          const { qualifiedAt } = stampsForStatus(status, {}, enquiry ?? new Date());
 
           const placement = scopedImportPlacement(resolveOwner(r.owner), resolveVenue(r.hall));
           const imported = await tx.lead.create({
@@ -261,7 +267,7 @@ export async function importSalesLeads(
               ...placement,
               ...(placement.assignedToId ? { assignedAt: new Date() } : {}),
               status: status as never,
-              ...stamps,
+              ...(qualifiedAt ? { qualifiedAt } : {}),
               ...(status === "WON" && importedValue ? { bookingValue: importedValue } : {}),
               source: "WALK_IN" as never,
               eventType: eventType ?? null,

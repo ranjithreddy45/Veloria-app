@@ -188,8 +188,26 @@ function headline(
   }
 }
 
+/**
+ * The STAFF link. It authenticates through the signed-in session (owners:read),
+ * so it opens for the BD team and nobody else — see src/lib/acq/pdf-access.ts.
+ * The owner's copy is a different link: an unguessable ?token= the server mints
+ * when the projection is sent, which sendAcqProjection hands back as ownerLink.
+ */
 function pdfUrl(id: string): string {
   return `/api/bd/projections/${id}/pdf`;
+}
+
+/** Put the owner's tokenised link on the clipboard, or show it if that is blocked. */
+async function copyOwnerLink(ownerLink: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(ownerLink);
+    toast.success("Projection sent — owner link copied", {
+      description: "Paste it to the owner. It opens without a login and expires in 90 days.",
+    });
+  } catch {
+    toast.success("Projection sent", { description: `Owner link: ${ownerLink}` });
+  }
 }
 
 // ============================================================
@@ -1259,7 +1277,14 @@ function SendDialog({
       return;
     }
     onOpenChange(false);
-    toast.success("Projection sent");
+    if (mode === "MANUAL_DOWNLOAD") {
+      // The tab that just opened is the staff copy and needs a login. What the
+      // owner gets has to be the tokenised link, so put it on the clipboard
+      // ready to paste into WhatsApp / SMS.
+      await copyOwnerLink(res.data.ownerLink);
+    } else {
+      toast.success("Projection sent");
+    }
     onSent();
   }
 

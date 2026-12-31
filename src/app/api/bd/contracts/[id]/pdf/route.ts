@@ -1,14 +1,22 @@
 import { prisma } from "@/lib/prisma";
 import { defaultManagementAgreement } from "@/lib/acq/contract-template";
 import { auth } from "@/../auth";
-import { acqHasAnyAccess } from "@/lib/acq/rbac";
+import {
+  BD_PDF_PRIVATE_HEADERS,
+  bdPdfRefusal,
+  decideContractPdfAccess,
+} from "@/lib/acq/pdf-access";
 
 export const runtime = "nodejs";
 
 // ============================================================
 // Contract — branded, print-to-PDF agreement document.
-// Accessible by the unguessable id so it can be shared with the owner
-// (who has no login) for review and signing.
+//
+// The id alone opens NOTHING. It used to: any SENT or SIGNED agreement — the
+// owner's name, phone, and every commercial term — was served to whoever held
+// the id. @/lib/acq/pdf-access now decides: a team login holding owners:read,
+// or the ?token= of the owner link minted on THIS contract when BD sent it
+// (the owner has no login). A refusal is the same 404 as an unknown id.
 // ============================================================
 
 const PLUM = "#2D1B3D";
@@ -52,31 +60,29 @@ function renderBody(body: string): string {
   return out.join("\n");
 }
 
-export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+/** "No such agreement" and "not yours" are one answer, word for word. */
+function notAvailable(): Response {
+  return bdPdfRefusal(
+    "This agreement isn't available. Open it from the Veloria Grand app, or from the link we sent you."
+  );
+}
+
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const c = await prisma.acqContract.findFirst({ where: { id, deletedAt: null } });
-  if (!c) return new Response("Not found", { status: 404 });
+  if (!c) return notAvailable();
 
-  // Access control: an internal BD user may view any contract. An
-  // unauthenticated owner (share-by-link) may view ONLY a contract that has
-  // actually been sent for signature or is finalized — never an internal
-  // DRAFT/APPROVED/NEGOTIATED document (which would leak terms + owner PII).
+  // Who is asking. A session that still owes its second factor counts as signed out.
   const session = await auth();
-  const role = (session?.user as { role?: string } | undefined)?.role;
-  const isInternal = !!session?.user && acqHasAnyAccess(role);
-  // Only genuinely shareable e-sign states may reach an unauthenticated owner —
-  // never a declined/voided/expired document (which would leak stale terms + PII).
-  const SHAREABLE_ESIGN = new Set(["SENT", "SIGNED", "COMPLETED"]);
-  const ownerShareable =
-    (c.esignStatus != null && SHAREABLE_ESIGN.has(c.esignStatus.toUpperCase())) ||
-    c.status === "SIGNED" ||
-    c.status === "ACTIVE";
-  if (!isInternal && !ownerShareable) {
-    return new Response("Not found", { status: 404 });
-  }
+  const user = session?.user?.id && !session.user.twoFactorPending ? session.user : null;
+  const access = decideContractPdfAccess({
+    viewer: user ? { role: user.role, perms: user.perms } : null,
+    token: new URL(req.url).searchParams.get("token"),
+    shared: { token: c.shareToken, expiresAt: c.shareTokenExpiresAt },
+    status: c.status,
+    now: new Date(),
+  });
+  if (!access.allowed) return notAvailable();
 
   const body =
     c.body && c.body.trim().length > 0
@@ -137,5 +143,7 @@ export async function GET(
   <script class="noprint">window.onload = () => { setTimeout(() => window.print(), 350); };</script>
 </body></html>`;
 
-  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  return new Response(html, {
+    headers: { ...BD_PDF_PRIVATE_HEADERS, "Content-Type": "text/html; charset=utf-8" },
+  });
 }

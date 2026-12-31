@@ -149,32 +149,39 @@ async function handleFallbackQuery(
   }
 
   // Detect intent and call appropriate CRM tool
-  if (q.includes("lead") && (q.includes("how many") || q.includes("count") || q.includes("this month") || q.includes("new"))) {
+  const asksWins = /\b(won(?!['’]t)|win|wins|closed)\b/.test(q) && !/search|revenue|pipeline|task/.test(q);
+  if (asksWins || (q.includes("lead") && (q.includes("how many") || q.includes("count") || q.includes("this month") || q.includes("new")))) {
     sendToolCall("getLeadsData");
-    const data = await executeCRMTool("getLeadsData", { dateRange: "this_month" });
+    const lastMonth = q.includes("last month");
+    const dateRange = lastMonth ? "last_month" : "this_month";
+    const month = lastMonth ? "last month" : "this month";
+    const [data, wonData] = await Promise.all([
+      executeCRMTool("getLeadsData", { dateRange }),
+      executeCRMTool("getLeadsData", { status: "WON", dateRange }),
+    ]);
     const parsed = JSON.parse(data);
-    const count = parsed.count ?? parsed.leads?.length ?? 0;
-    send(`📊 **Leads This Month**\n\nYou have **${count} leads** this month, ${userName}.\n\n`);
-    if (parsed.leads && Array.isArray(parsed.leads)) {
+    const won = JSON.parse(wonData).count;
+    const count = parsed.count ?? 0;
+    const wonLine = `**Won ${month} (by closing day):** ${won ?? "could not be read"}\n\n`;
+    if (asksWins) send(wonLine);
+    send(`📊 **New leads ${month}, by where they stand now**\n\n${userName}, **${count} new leads** came in ${month}.\n\n`);
+    if (parsed.byStatus) {
       const STATUS_COLORS: Record<string, string> = {
         NEW: "#3b82f6", CONTACTED: "#8b5cf6", QUALIFIED: "#06b6d4",
         PROPOSAL_SENT: "#f59e0b", WON: "#22c55e", LOST: "#ef4444",
         JUNK: "#6b7280", UNKNOWN: "#9ca3af",
       };
-      const statusCounts: Record<string, number> = {};
-      for (const lead of parsed.leads) {
-        const status = lead.status ?? "UNKNOWN";
-        statusCounts[status] = (statusCounts[status] || 0) + 1;
-      }
+      const statusCounts: Record<string, number> = parsed.byStatus;
       const chartData = Object.entries(statusCounts).map(([name, value]) => ({
         name, value, fill: STATUS_COLORS[name] ?? "#8884d8",
       }));
-      sendChart({ type: "pie", data: chartData, title: "Leads by Status" });
-      send("**By Status:**\n");
+      sendChart({ type: "pie", data: chartData, title: "New leads by status now" });
+      send("**By status now:**\n");
       for (const [status, cnt] of Object.entries(statusCounts)) {
         send(`- ${status}: ${cnt}\n`);
       }
     }
+    if (!asksWins) send(`\n${wonLine}`);
   } else if (q.includes("pipeline") || (q.includes("deal") && q.includes("summary"))) {
     sendToolCall("getPipelineSummary");
     const data = await executeCRMTool("getPipelineSummary", {});
@@ -298,6 +305,7 @@ async function handleFallbackQuery(
     send(`👋 Hi ${userName}! I'm **Veloria AI**, your CRM assistant.\n\n`);
     send(`I'm running in **Smart Mode** (without OpenAI). Here's what I can help with:\n\n`);
     send(`- 📊 **"How many leads this month?"** — Lead stats\n`);
+    send(`- 🏆 **"How many did we win this month?"**: Deals closed\n`);
     send(`- 📈 **"Show me the pipeline summary"** — Deal pipeline overview\n`);
     send(`- 💰 **"Revenue stats"** — Revenue & invoicing data\n`);
     send(`- 📅 **"Upcoming events"** — Bookings in next 30 days\n`);

@@ -344,32 +344,32 @@ enum ReminderStatus {
 
 model User {
   // Customer app: set when the phone number is proven by a WhatsApp code; UI language (en, kn, hi)
-  phoneVerifiedAt   DateTime?
-  preferredLanguage String?
-  id                      String    @id @default(cuid())
+  phoneVerifiedAt         DateTime?
+  preferredLanguage       String?
+  id                      String               @id @default(cuid())
   name                    String?
-  email                   String    @unique
+  email                   String               @unique
   emailVerified           DateTime?
   image                   String?
   hashedPassword          String?
   phone                   String?
-  role                    UserRole  @default(CLIENT)
-  isActive                Boolean   @default(true)
+  role                    UserRole             @default(CLIENT)
+  isActive                Boolean              @default(true)
   /// Legacy, never used by any code. Venue-owner access is VenueOwnerAccess.
-  isVenueOwner            Boolean   @default(false)
+  isVenueOwner            Boolean              @default(false)
   /// Legacy, never used by any code. Venue-owner access is VenueOwnerAccess.
   ownedVenueIds           String[]
   /// The sales team this person works in ("WEDDING" | "CORPORATE" | "SOCIAL");
   /// they see that team's leads. Managed at Settings → Sales teams.
   salesTeam               String?
-  venueOwnerAccess        VenueOwnerAccess[] @relation("VenueOwnerAccessUser")
+  venueOwnerAccess        VenueOwnerAccess[]   @relation("VenueOwnerAccessUser")
   crmVenues               VenueCrmAssignment[] @relation("VenueCrmUser")
   // User notification preferences (per-event-type email/SMS toggles).
   // Shape: Array<{ key: string; emailEnabled: boolean; smsEnabled: boolean }>
   // Null = use system defaults.
   notificationPreferences Json?
-  createdAt               DateTime  @default(now())
-  updatedAt               DateTime  @updatedAt
+  createdAt               DateTime             @default(now())
+  updatedAt               DateTime             @updatedAt
 
   accounts            Account[]
   sessions            Session[]
@@ -438,6 +438,7 @@ model User {
   salesQuotationsApproved    SalesQuotation[]           @relation("SalesQuotationApprovedBy")
   salesQuotationsSent        SalesQuotation[]           @relation("SalesQuotationSentBy")
   salesQuotationTransitions  SalesQuotationTransition[] @relation("SalesQuotationTransitionActor")
+  salesQuoteLineCostsSet     SalesQuoteLineCost[]       @relation("SalesQuoteLineCostSetBy")
   projectsManaged            AcqOnboardingProject[]     @relation("ProjectManager")
   projectsAudited            AcqOnboardingProject[]     @relation("ProjectOpsAuditor")
   projectsHandedOver         AcqOnboardingProject[]     @relation("ProjectHandover")
@@ -450,6 +451,9 @@ model User {
   projectSignOffs            ProjectSignOff[]           @relation("SignOffApprover")
   // HR / People module — the Employee master record links back to this identity.
   hrEmployee                 Employee?                  @relation("EmployeeUser")
+  // HR-ops (docs/hr-ops): role grants and tasks this user assigned. Virtual back-relations — no column on User.
+  hrOpsRoleGrants            HrOpsRoleGrant[]           @relation("HrOpsGrantUser")
+  hrOpsTasksAssigned         HrTask[]                   @relation("HrTaskAssignedBy")
   // Velos motivation system
   velosLedger                VelosLedger[]
   kudosGiven                 Kudos[]                    @relation("KudosFrom")
@@ -463,6 +467,7 @@ model User {
   chatMemberships            ChatChannelMember[]        @relation("ChatMemberships")
   chatMessagesSent           ChatMessage[]              @relation("ChatMessagesSent")
   chatChannelsCreated        ChatChannel[]              @relation("ChatChannelCreatedBy")
+  staffPhoto                 StaffPhoto?
 
   @@index([email])
   @@index([role])
@@ -633,20 +638,20 @@ model Contact {
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
 
-  leads              Lead[]
-  bookings           Booking[]
-  invoices           Invoice[]
-  quotes             Quote[]
-  contracts          Contract[]
-  communications     Communication[]
-  whatsappMessages   WhatsAppMessage[]
-  referrals          Referral[]
-  loyaltyAccount     LoyaltyAccount?
-  reviews            Review[]
-  callLogs           CallLog[]
-  salesQuotations    SalesQuotation[]
-  reviewRequests     ReviewRequest[]
-  callVibePushJobs   CallVibePushJob[]
+  leads            Lead[]
+  bookings         Booking[]
+  invoices         Invoice[]
+  quotes           Quote[]
+  contracts        Contract[]
+  communications   Communication[]
+  whatsappMessages WhatsAppMessage[]
+  referrals        Referral[]
+  loyaltyAccount   LoyaltyAccount?
+  reviews          Review[]
+  callLogs         CallLog[]
+  salesQuotations  SalesQuotation[]
+  reviewRequests   ReviewRequest[]
+  callVibePushJobs CallVibePushJob[]
 
   // CallVibe write side (lead push). CallVibe keys leads by phone, so the phone
   // we last pushed under is what identifies the lead there; the id is kept only
@@ -722,9 +727,9 @@ model Lead {
   // Denormalised rather than computed on read because the whole point is to
   // SORT and FILTER the lead list by them ("who has gone quiet?"), which a
   // three-table union cannot do in a single Prisma query.
-  touchCount       Int       @default(0)
-  lastTouchedAt    DateTime?
-  lastTouchKind    String? // NOTE | CALL | EMAIL | SMS | WHATSAPP | MEETING
+  touchCount    Int       @default(0)
+  lastTouchedAt DateTime?
+  lastTouchKind String? // NOTE | CALL | EMAIL | SMS | WHATSAPP | MEETING
 
   // WHO last reached the customer, and WHO last edited the record. Two
   // different questions that a single "updated" timestamp cannot answer, and
@@ -742,12 +747,12 @@ model Lead {
   lastModifiedAt     DateTime?
   lastModifiedById   String?
   lastModifiedByName String?
-  deletedAt        DateTime? // soft-delete; auto-purged after 30 days by cron
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
+  deletedAt          DateTime? // soft-delete; auto-purged after 30 days by cron
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   contactId         String
-  contact           Contact            @relation(fields: [contactId], references: [id])
+  contact           Contact               @relation(fields: [contactId], references: [id])
   preferredVenueId  String?
   /// Where in Bengaluru the customer wants the event: a key from
   /// src/lib/crm/areas.ts (LEAD_AREAS) or a team-added "C:<name>" key
@@ -755,14 +760,14 @@ model Lead {
   area              String?
   /// How area was decided: given | form | venue | text | manual | none.
   areaSource        String?
-  preferredVenue    Venue?             @relation("LeadPreferredVenue", fields: [preferredVenueId], references: [id])
+  preferredVenue    Venue?                @relation("LeadPreferredVenue", fields: [preferredVenueId], references: [id])
   assignedToId      String?
   /// When the CURRENT owner got this lead. Null when nobody owns it, and null on
   /// leads assigned before this column shipped: the date is never guessed.
   assignedAt        DateTime?
-  assignedTo        User?              @relation("AssignedTo", fields: [assignedToId], references: [id])
+  assignedTo        User?                 @relation("AssignedTo", fields: [assignedToId], references: [id])
   createdById       String
-  createdBy         User               @relation("CreatedBy", fields: [createdById], references: [id])
+  createdBy         User                  @relation("CreatedBy", fields: [createdById], references: [id])
   deal              Deal?
   quotes            Quote[]
   salesQuotations   SalesQuotation[]
@@ -770,7 +775,7 @@ model Lead {
   utmMedium         String?
   utmCampaign       String?
   attribution       LeadAttribution?
-  metaCapture       MetaLeadCapture[] @relation("LeadMetaCapture")
+  metaCapture       MetaLeadCapture[]     @relation("LeadMetaCapture")
   conversionExports ConversionExportLog[] @relation("LeadConversionExports")
   firstResponse     LeadFirstResponse?
   intent            String?
@@ -791,6 +796,10 @@ model Lead {
   // toggled later. qualifiedAt (below) is the same idea for QUALIFIED and is
   // reused rather than duplicated — it already means "first qualified at".
   wonAt               DateTime?
+  /// The day the customer really confirmed, when a person entered it (12 noon India time).
+  /// Null = worked out from the first payment, see src/lib/crm/closed-day.ts. wonAt stays the
+  /// moment Won was pressed: Google Ads is sent that one.
+  closedOn            DateTime?
   leadQuality         LeadQuality  @default(UNREVIEWED)
   qualityReason       String?
   qualifiedAt         DateTime?
@@ -807,7 +816,7 @@ model Lead {
   salesTeam        String?
   /// True once a person moved the lead between teams — auto-sorting then
   /// never overrides that choice.
-  salesTeamManual  Boolean   @default(false)
+  salesTeamManual  Boolean     @default(false)
   /// "Who was this call?" (src/lib/crm/caller-type.ts): CUSTOMER | VENDOR |
   /// STAFF | OTHER; null = nobody has said yet. A lead marked anything but
   /// CUSTOMER is closed and hidden with deletedAt, but is NOT in Trash and is
@@ -817,6 +826,12 @@ model Lead {
   callerTypeById   String?
   /// The status it had before it was marked, so Undo puts it back.
   callerPrevStatus LeadStatus?
+
+  // Push API (/api/v1/push/*): external ids that resolve to this lead, and every
+  // marketing touch it arrived through. Relations only — no columns on Lead.
+  externalRefs LeadExternalRef[]
+  touches      LeadTouch[]
+
   @@index([callerType])
   @@index([salesTeam])
   @@index([preferredVenueId]) // venue portal: leads per venue
@@ -834,11 +849,6 @@ model Lead {
   @@index([leadQuality, qualifiedAt])
   @@index([qlUploadStatus])
   @@index([bookingUploadStatus])
-
-  // Push API (/api/v1/push/*): external ids that resolve to this lead, and every
-  // marketing touch it arrived through. Relations only — no columns on Lead.
-  externalRefs LeadExternalRef[]
-  touches      LeadTouch[]
 }
 
 /// Every change of a lead's status or owner: from, to, who and when. Written
@@ -868,19 +878,19 @@ model LeadHistory {
 /// Rules for the Leads page, set by a Sales Head or Admin on the page itself.
 /// One row, id "default"; a missing row means the defaults here.
 model LeadRules {
-  id            String   @id @default("default")
+  id               String   @id @default("default")
   /// A new lead nobody has contacted is stale after this many hours.
-  staleNewHours Int      @default(24)
+  staleNewHours    Int      @default(24)
   /// An open lead with no call, note or message is stale after this many days.
-  staleOpenDays Int      @default(7)
+  staleOpenDays    Int      @default(7)
   /// Guests needed for "Good fit", unless the property has its own number.
-  minGuests     Int      @default(50)
+  minGuests        Int      @default(50)
   /// Head of Sales: the person accountable for the team's target. Plain ref.
-  salesHeadId   String?
+  salesHeadId      String?
   /// Counts the leads shared out between the default lead owners, so they take turns.
-  defaultOwnerTurn Int   @default(0)
-  updatedById   String?
-  updatedAt     DateTime @default(now()) @updatedAt
+  defaultOwnerTurn Int      @default(0)
+  updatedById      String?
+  updatedAt        DateTime @default(now()) @updatedAt
 }
 
 /// A property that needs a different guest count for "Good fit". venueId is a plain ref.
@@ -892,17 +902,17 @@ model LeadPropertyRule {
 
 /// One salesperson's target for an India calendar month. userId is a plain ref.
 model SalesTarget {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   userId       String
   year         Int
   month        Int // 1-12
-  bookings     Int      @default(0)
-  bookingValue Decimal  @default(0) @db.Decimal(14, 2)
+  bookings     Int       @default(0)
+  bookingValue Decimal   @default(0) @db.Decimal(14, 2)
   achieved     Decimal?  @db.Decimal(14, 2) // typed by a manager; null = count the Won leads
   achievedAt   DateTime? // when it was typed
   setById      String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @default(now()) @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
 
   @@unique([userId, year, month])
   @@index([year, month])
@@ -1010,31 +1020,31 @@ model Venue {
   directionsNote String?  @db.Text
   videoUrl       String?
   virtualTourUrl String?
-  id            String   @id @default(cuid())
-  name          String
-  description   String?  @db.Text
-  capacity      Int
-  pricePerSlot  Decimal  @db.Decimal(10, 2)
-  amenities     String[]
-  isActive      Boolean  @default(true)
+  id             String   @id @default(cuid())
+  name           String
+  description    String?  @db.Text
+  capacity       Int
+  pricePerSlot   Decimal  @db.Decimal(10, 2)
+  amenities      String[]
+  isActive       Boolean  @default(true)
   // What kind of property this is, which is what decides the GST rate. A 4- or
   // 5-star hotel is a "specified premises" under GST (it let rooms above the
   // ₹7,500/night threshold), so its banquet and catering package carries 18%
   // with input credit, while an ordinary banquet hall or lawn is 5% without it.
   // Stored as a plain string, not an enum, so adding a category later needs no
   // migration — the accepted values live in src/lib/sales/property-type.ts.
-  propertyType String?
+  propertyType   String?
 
   // In-house catering requirement: some halls (e.g. HHI) don't charge hall rent
   // but require food to be purchased from their own caterer. Surfaces an advisory
   // on the quote so the correct in-house food vendor is used.
-  inHouseCateringRequired Boolean @default(false)
-  inHouseCateringNote     String? @db.Text
-  parentVenueId String?
-  parentVenue   Venue?   @relation("VenueHierarchy", fields: [parentVenueId], references: [id])
-  childVenues   Venue[]  @relation("VenueHierarchy")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  inHouseCateringRequired Boolean  @default(false)
+  inHouseCateringNote     String?  @db.Text
+  parentVenueId           String?
+  parentVenue             Venue?   @relation("VenueHierarchy", fields: [parentVenueId], references: [id])
+  childVenues             Venue[]  @relation("VenueHierarchy")
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
 
   bookings            Booking[]
   blackoutDates       BlackoutDate[]
@@ -1155,8 +1165,8 @@ model Booking {
   otherServices         Decimal?  @db.Decimal(12, 2)
 
   venueGroupId String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
   // When the booking first became CONFIRMED (advance met). Null for bookings
   // confirmed before this column existed: venue targets fall back to createdAt.
   confirmedAt  DateTime?
@@ -1796,13 +1806,13 @@ model Vendor {
   isArchived        Boolean  @default(false)
 
   // Vendor classification + hall/venue scope (Vendor module spec).
-  vendorType String?  @default("EXTERNAL") // EXTERNAL | PROPERTY_OWNER | BILLION_EVENTS
-  venueIds   String[] @default([]) // specific halls/venues this vendor is assigned to
-  allVenues  Boolean  @default(false) // true ⇒ applies to ALL halls/venues (overrides venueIds)
+  vendorType      String?  @default("EXTERNAL") // EXTERNAL | PROPERTY_OWNER | BILLION_EVENTS
+  venueIds        String[] @default([]) // specific halls/venues this vendor is assigned to
+  allVenues       Boolean  @default(false) // true ⇒ applies to ALL halls/venues (overrides venueIds)
   // In-house catering: the hall's own mandatory food/catering vendor (e.g. HHI —
   // hall is free but food must be bought from them). Flags the vendor for clear
   // identification + correct-vendor selection on quotes.
-  inHouseCatering Boolean @default(false)
+  inHouseCatering Boolean  @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2686,11 +2696,24 @@ model Payout {
   proofUrl       String?   @db.Text
   recordedById   String?
 
+  // --- finance-ops payment runs (docs/finance-ops, F3/F4). Null until the run
+  // feature touches the payout; the finance_ops switch decides whether they bind.
+  runId                String? // FinPaymentRun.id
+  runAddedById         String? // who put it in the run (a preparer; never its approver)
+  approvedAt           DateTime? // set with approvedById by the MD's approval
+  approvedAmount       Decimal?  @db.Decimal(12, 2) // amount as approved; a change cancels the approval
+  bankAccountId        String? // FinVendorBankAccount.id the money goes to, fixed at approval
+  holdReason           String? // why the system holds it (bank changed, …); null = not held
+  heldAt               DateTime?
+  approvalCancelledAt  DateTime?
+  approvalCancelReason String?
+
   @@index([status])
   @@index([vendorId])
   @@index([paidOn])
   @@index([bookingId])
   @@index([billId])
+  @@index([runId])
 }
 
 // Vendor BILL — the accounts-payable accrual missing from the payout flow. Captures
@@ -2716,6 +2739,9 @@ model VendorBill {
   // netted advance reduces what's still owed and can never be double-paid.
   nettedAdvanceAmount   Decimal   @default(0) @db.Decimal(12, 2)
   notes                 String?   @db.Text
+  // finance-ops step 3: the day the vendor must be paid (IST calendar day).
+  // Nullable, additive; existing bills stay null (no due date).
+  dueDate               DateTime? @db.Date
   createdById           String?
   approvedById          String?
   approvedAt            DateTime?
@@ -4378,12 +4404,12 @@ model AutoWelcomeConfig {
 // dedicated CallVibe user for the integration, not a person's own login.
 // ============================================================
 model CallVibeConfig {
-  id      String @id @default(cuid())
+  id        String  @id @default(cuid())
   /// API base. Constant for every CallVibe tenant; overridable for staging.
-  baseUrl String @default("https://api.callvibe.ai")
+  baseUrl   String  @default("https://api.callvibe.ai")
   /// CallVibe account the sync signs in as (POST /auth/signin).
-  email    String
-  password String
+  email     String
+  password  String
   /// Tenant id, read from GET /api/tenant/info. Only needed to PUSH call logs
   /// into CallVibe via POST /webhooks/calls/{tenantId}.
   tenantId  String?
@@ -4391,13 +4417,13 @@ model CallVibeConfig {
   pushToken String?
 
   /// Pull the call history on the cron lane.
-  syncEnabled Boolean @default(true)
+  syncEnabled     Boolean   @default(true)
   /// How far back each run looks when there is no cursor yet.
-  syncWindowHours Int @default(24)
+  syncWindowHours Int       @default(24)
   /// Cursor: the start time of the most recent call already imported.
-  lastCallAt   DateTime?
-  lastSyncAt   DateTime?
-  lastSyncNote String?   @db.Text
+  lastCallAt      DateTime?
+  lastSyncAt      DateTime?
+  lastSyncNote    String?   @db.Text
 
   // Lead push (write side). Off until someone turns it on.
   /// Push every newly created lead's contact to CallVibe automatically.
@@ -4426,29 +4452,29 @@ model CallVibeConfig {
 /// dedupeKey holds the contact id while a push is outstanding, so a contact
 /// never has two pushes queued at once; it is cleared when the job finishes.
 model CallVibePushJob {
-  id          String    @id @default(cuid())
-  contactId   String
-  contact     Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  id             String    @id @default(cuid())
+  contactId      String
+  contact        Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
   /// manual | bulk | auto | lead_button
-  trigger     String
+  trigger        String
   /// PENDING | RUNNING | RETRY | SUCCESS | FAILED
-  status      String    @default("PENDING")
-  attempts    Int       @default(0)
-  maxAttempts Int       @default(6)
-  nextRunAt   DateTime  @default(now())
+  status         String    @default("PENDING")
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(6)
+  nextRunAt      DateTime  @default(now())
   /// A running attempt's lease; an expired lease means the worker died.
-  lockedUntil DateTime?
-  lastError   String?   @db.Text
-  lastStatus  Int?
-  dedupeKey   String?   @unique
+  lockedUntil    DateTime?
+  lastError      String?   @db.Text
+  lastStatus     Int?
+  dedupeKey      String?   @unique
   /// Another push was asked for while this one was running: queue it once this settles.
-  rerunRequested Boolean @default(false)
+  rerunRequested Boolean   @default(false)
   /// Token of the attempt holding the lease; a finish only counts if it still matches.
   leaseId        String?
-  requestedById String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  completedAt DateTime?
+  requestedById  String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  completedAt    DateTime?
 
   @@index([status, nextRunAt])
   @@index([contactId, createdAt])
@@ -4544,11 +4570,11 @@ model WhatsAppTemplate {
 
   /// The BODY text as approved, with {{1}} placeholders left intact so the UI
   /// can preview exactly what the customer receives.
-  body String? @db.Text
+  body          String? @db.Text
   /// How many {{n}} placeholders the body takes. Sending the wrong number of
   /// params is the most common template failure and it is silent from the
   /// caller's side, so it is stored and checked rather than guessed.
-  variableCount Int @default(0)
+  variableCount Int     @default(0)
 
   /// Raw components payload, kept for headers/buttons/footers we do not model.
   components Json?
@@ -4566,27 +4592,27 @@ model WhatsAppConfig {
   otpTemplateLanguage       String?  @default("en")
   bookingUpdateTemplateName String?
   guestInviteTemplateName   String?
-  id                String   @id @default(cuid())
+  id                        String   @id @default(cuid())
   // "META" (Cloud API) or "WATI" (wati.io). Legacy rows default to META.
-  provider          String   @default("META")
-  accessToken       String   @db.Text
+  provider                  String   @default("META")
+  accessToken               String   @db.Text
   // Meta-only fields — nullable so a WATI config row doesn't need them.
-  phoneNumberId     String?
-  businessAccountId String?
-  appSecret         String?
+  phoneNumberId             String?
+  businessAccountId         String?
+  appSecret                 String?
   // Weflux API base, e.g. https://app.weflux.in/api/public/v1
-  apiEndpoint       String?
+  apiEndpoint               String?
   // ---- Weflux CRM sync (all in-app, no env vars) ----
   // Where WE push new leads so Weflux creates the contact + runs automations.
-  crmWebhookUrl     String?
+  crmWebhookUrl             String?
   // Secret we sign our lead pushes with (wfx_crm_…).
-  crmWebhookSecret  String?
+  crmWebhookSecret          String?
   // Secret we VERIFY the events Weflux sends to /api/webhooks/weflux with (wfx_sub_…).
-  eventSigningSecret String?
-  verifyToken       String   @default("veloria_whatsapp_verify")
-  isActive          Boolean  @default(true)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  eventSigningSecret        String?
+  verifyToken               String   @default("veloria_whatsapp_verify")
+  isActive                  Boolean  @default(true)
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
 
   createdById String
   createdBy   User   @relation("UserWhatsAppConfigs", fields: [createdById], references: [id])
@@ -4976,21 +5002,25 @@ model AcqLead {
 // the BD exec knows who they are talking to.
 // ============================================================
 model AcqLeadContact {
-  id          String   @id @default(cuid())
-  leadId      String
-  lead        AcqLead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  name        String
-  designation String // OWNER | CO_OWNER | MANAGER | ACCOUNTANT | CARETAKER | BROKER | OTHER
-  /** Free-text title when designation is OTHER (e.g. "Estate lawyer"). */
+  id               String   @id @default(cuid())
+  leadId           String
+  lead             AcqLead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  name             String
+  designation      String // OWNER | CO_OWNER | MANAGER | ACCOUNTANT | CARETAKER | BROKER | OTHER
+  /**
+   * Free-text title when designation is OTHER (e.g. "Estate lawyer").
+   */
   designationOther String?
-  phone       String?
-  email       String?
-  /** The main person to call. At most one per lead is enforced in the action. */
-  isPrimary   Boolean  @default(false)
-  notes       String?  @db.Text
-  createdById String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  phone            String?
+  email            String?
+  /**
+   * The main person to call. At most one per lead is enforced in the action.
+   */
+  isPrimary        Boolean  @default(false)
+  notes            String?  @db.Text
+  createdById      String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@index([leadId])
 }
@@ -5036,9 +5066,11 @@ model AcqSiteVisit {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  /** Running log of what happened. `outcomeNotes` above stays the single summary
-   *  field; these are the timestamped, appendable entries the BD team asked for. */
-  visitNotes     AcqVisitNote[]
+  /**
+   * Running log of what happened. `outcomeNotes` above stays the single summary
+   * field; these are the timestamped, appendable entries the BD team asked for.
+   */
+  visitNotes AcqVisitNote[]
 
   @@index([leadId])
   @@index([dealId])
@@ -5107,14 +5139,20 @@ model AcqDeal {
   // them would make the approval floors (which read the pct fields) meaningless.
   // basePrice = what the owner is guaranteed; bestPrice = what we expect to sell
   // at. The margin we surface is the spread. No opex participates in this model.
-  rmBasePrice   Decimal? @db.Decimal(12, 2)
-  rmBestPrice   Decimal? @db.Decimal(12, 2)
-  /** PER_EVENT | PER_PAX — whether the prices above are per event or per head. */
-  rmPriceBasis  String?
-  /** Hall capacity used to cap per-pax volume. */
+  rmBasePrice    Decimal? @db.Decimal(12, 2)
+  rmBestPrice    Decimal? @db.Decimal(12, 2)
+  /**
+   * PER_EVENT | PER_PAX — whether the prices above are per event or per head.
+   */
+  rmPriceBasis   String?
+  /**
+   * Hall capacity used to cap per-pax volume.
+   */
   rmHallCapacity Int?
-  /** Per-pax only: the minimum billable head-count, whatever actually turns up. */
-  rmMinimumPax  Int?
+  /**
+   * Per-pax only: the minimum billable head-count, whatever actually turns up.
+   */
+  rmMinimumPax   Int?
 
   // Scoring
   evalScore  Int?
@@ -5162,7 +5200,7 @@ model AcqDeal {
   attachments AcqAttachment[]
   notes       AcqDealNote[]
   projections AcqProjection[]
-  siteVisits  AcqSiteVisit[] @relation("AcqDealVisits")
+  siteVisits  AcqSiteVisit[]  @relation("AcqDealVisits")
 
   @@index([stage])
   @@index([bdExecutiveId])
@@ -5199,9 +5237,9 @@ model AcqProperty {
   fssaiNumber         String?
   fssaiExpiry         DateTime?
 
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
-  deletedAt         DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 
   onboardingProject AcqOnboardingProject?
 
@@ -5298,11 +5336,17 @@ model AcqContract {
   esignRequestId String?
   esignStatus    String? // SENT | SIGNED | DECLINED
 
+  // Owner's no-login PDF link: /api/bd/contracts/<id>/pdf?token=<shareToken>.
+  // Minted by sendAcqContractToOwner, compared in constant time by
+  // src/lib/acq/pdf-access.ts. Not @unique — see AcqProjection.shareToken.
+  shareToken          String?
+  shareTokenExpiresAt DateTime?
+
   // How this contract gets signed. DIGITAL routes through the e-sign provider;
   // MANUAL means printed/signed offline and the scan is uploaded here, which is
   // what flips the deal to Won and provisions the hall.
   signingMode        String? // DIGITAL | MANUAL
-  signedContractUrl  String? @db.Text // uploaded scan (data-URL) for MANUAL
+  signedContractUrl  String?   @db.Text // uploaded scan (data-URL) for MANUAL
   signedUploadedById String?
   signedUploadedAt   DateTime?
 
@@ -5703,6 +5747,15 @@ model AcqProjection {
   outputsJson Json? // full 5yr base+best grid; frozen at APPROVED
   pdfUrl      String?
 
+  // Owner's no-login PDF link: /api/bd/projections/<id>/pdf?token=<shareToken>.
+  // Minted when the projection is sent to the owner, and compared in constant
+  // time by src/lib/acq/pdf-access.ts. Deliberately NOT @unique: the token is
+  // only ever checked against the row the id already found, never looked up
+  // across the table, and adding a unique index to a populated table fails the
+  // production `prisma db push`.
+  shareToken          String?
+  shareTokenExpiresAt DateTime?
+
   // approval
   submittedById  String?
   submittedBy    User?     @relation("AcqProjectionSubmittedBy", fields: [submittedById], references: [id])
@@ -5778,21 +5831,21 @@ model SalesQuotation {
   outputsJson Json? // QuotationResult, frozen at APPROVED
 
   // Denormalised headline figures for list views / sorting
-  clientName  String?
-  clientPhone String?
-  clientEmail String?
+  clientName    String?
+  clientPhone   String?
+  clientEmail   String?
   /// Client address for the quotation header — pre-filled from the enquiry
   /// (Contact address/city/state/pincode), editable on the quotation.
-  clientAddress String? @db.Text
-  occasion    String?
-  eventDate   DateTime?
-  timeSlot    String?
-  guestCount  Int       @default(0)
-  subtotal    Decimal   @default(0) @db.Decimal(12, 2)
-  discountPct Decimal   @default(0) @db.Decimal(5, 2)
-  taxAmount   Decimal   @default(0) @db.Decimal(12, 2)
-  grandTotal  Decimal   @default(0) @db.Decimal(12, 2)
-  notes       String?   @db.Text
+  clientAddress String?   @db.Text
+  occasion      String?
+  eventDate     DateTime?
+  timeSlot      String?
+  guestCount    Int       @default(0)
+  subtotal      Decimal   @default(0) @db.Decimal(12, 2)
+  discountPct   Decimal   @default(0) @db.Decimal(5, 2)
+  taxAmount     Decimal   @default(0) @db.Decimal(12, 2)
+  grandTotal    Decimal   @default(0) @db.Decimal(12, 2)
+  notes         String?   @db.Text
 
   pdfUrl String?
 
@@ -5821,12 +5874,12 @@ model SalesQuotation {
   sentAt      DateTime?
 
   // Relations
-  leadId      String?
-  lead        Lead?    @relation(fields: [leadId], references: [id])
-  contactId   String?
-  contact     Contact? @relation(fields: [contactId], references: [id])
-  venueId     String?
-  venue       Venue?   @relation("SalesQuotationVenue", fields: [venueId], references: [id])
+  leadId          String?
+  lead            Lead?    @relation(fields: [leadId], references: [id])
+  contactId       String?
+  contact         Contact? @relation(fields: [contactId], references: [id])
+  venueId         String?
+  venue           Venue?   @relation("SalesQuotationVenue", fields: [venueId], references: [id])
   /// A venue typed by hand because it is not one of ours (an outside hall or
   /// hotel we arrange). Only ever set when venueId is null — the server keeps
   /// the two exclusive. Such a quote has no slot to block and must carry a GST
@@ -5840,7 +5893,7 @@ model SalesQuotation {
   taxSlabId   String?
   taxSlab     VenueTaxSlab? @relation("SalesQuotationTaxSlab", fields: [taxSlabId], references: [id])
   createdById String
-  createdBy   User     @relation("SalesQuotationCreatedBy", fields: [createdById], references: [id])
+  createdBy   User          @relation("SalesQuotationCreatedBy", fields: [createdById], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -5848,7 +5901,7 @@ model SalesQuotation {
   transitions    SalesQuotationTransition[]
   revisions      SalesQuotationRevision[]
   /// How many in-place revisions (edits after approval) this quote has had.
-  revisionCount  Int       @default(0)
+  revisionCount  Int                        @default(0)
   lastRevisedAt  DateTime?
   /// Set on an older copy when "New version" made a newer quote for the same
   /// event; superseded quotes are left out of every quoted-value total.
@@ -5858,10 +5911,35 @@ model SalesQuotation {
   tierLabel      String?
   shareLinkToken String?
 
+  /// Costs Finance recorded for this quote's lines (margin only; never a vendor bill).
+  lineCosts SalesQuoteLineCost[] @relation("SalesQuoteLineCosts")
+
   @@index([status])
   @@index([leadId])
   @@index([contactId])
   @@index([createdAt])
+}
+
+/// The cost of one line of an approved quotation, as Finance recorded it for the
+/// margin at sale (added 28 Dec 2026). Internal only: no customer document, share
+/// page or message reads this table. It never raises a vendor bill or payout;
+/// those keep reading the cost frozen on the package line.
+model SalesQuoteLineCost {
+  id          String         @id @default(cuid())
+  quotationId String
+  quotation   SalesQuotation @relation("SalesQuoteLineCosts", fields: [quotationId], references: [id], onDelete: Cascade)
+  /// Which line: hall | food | decor | activity | cake | photography | drinks | rooms | custom:<id> | pkg:<line key>
+  lineKey     String
+  /// The whole line's cost for this booking, in rupees.
+  cost        Decimal        @db.Decimal(12, 2)
+  note        String?
+  setById     String
+  setBy       User           @relation("SalesQuoteLineCostSetBy", fields: [setById], references: [id])
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([quotationId, lineKey])
+  @@index([quotationId])
 }
 
 model SalesQuotationTransition {
@@ -5910,7 +5988,16 @@ model LegalEntity {
   updatedAt      DateTime   @default(now()) @updatedAt
   employees      Employee[]
 
-  statutoryConfig HrStatutoryConfig?
+  statutoryConfig      HrStatutoryConfig?
+  // HR-ops (docs/hr-ops): virtual back-relations.
+  hrOpsTasks           HrTask[]
+  hrWorkCalendars      HrWorkCalendar[]
+  hrOpsRoleGrants      HrOpsRoleGrant[]
+  hrChecklistTemplates HrChecklistTemplate[]
+  hrChecklistInstances HrChecklistInstance[]
+  hrTaskRecurrences    HrTaskRecurrence[]
+  recRequisitions      RecRequisition[]
+  recBenchRoles        RecBenchRole[]
 
   @@index([isActive])
 }
@@ -6052,22 +6139,25 @@ model Employee {
   designation        HrDesignation?    @relation(fields: [designationId], references: [id])
   gradeId            String? // → HrGrade (in-memory join; no relation, keeps HrGrade back-relation-free)
 
-  employmentType     EmploymentType  @default(FULL_TIME)
-  dateOfJoining      DateTime?
+  employmentType             EmploymentType  @default(FULL_TIME)
+  dateOfJoining              DateTime?
   /// Monthly fuel reimbursement limit in rupees; null = no cap. Set per person
   /// from HR → Payroll → Reimbursement approvers (standard ₹5,500 ≈ 50 litres).
-  fuelMonthlyCap     Decimal?  @db.Decimal(12, 2)
-  dateOfExit         DateTime?
-  workLocation       String? // legacy free-text label; the site assignment below resolves the geofence
+  fuelMonthlyCap             Decimal?        @db.Decimal(12, 2)
+  dateOfExit                 DateTime?
+  workLocation               String? // legacy free-text label; the site assignment below resolves the geofence
   // Assigned attendance sites — a check-in is accepted if it matches ANY of these
   // (radius / IP allow-list / WFH). Staff who float across venues get several.
-  siteIds            String[]        @default([]) // AttendanceSite ids this employee may punch from
-  attendanceAllSites Boolean         @default(false) // true ⇒ may punch from ANY active site
+  siteIds                    String[]        @default([]) // AttendanceSite ids this employee may punch from
+  attendanceAllSites         Boolean         @default(false) // true ⇒ may punch from ANY active site
+  // true ⇒ left off the monthly attendance sheet (e.g. a founder who doesn't punch):
+  // no sheet row means no loss-of-pay, so payroll pays the month in full.
+  excludeFromAttendanceSheet Boolean         @default(false)
   // Legacy single-site reference (pre multi-site). Kept for back-compat and folded
   // into the effective set; new assignments write siteIds / attendanceAllSites.
-  siteId             String?
-  site               AttendanceSite? @relation(fields: [siteId], references: [id])
-  status             EmployeeStatus  @default(ONBOARDING)
+  siteId                     String?
+  site                       AttendanceSite? @relation(fields: [siteId], references: [id])
+  status                     EmployeeStatus  @default(ONBOARDING)
 
   // Org chart / approval routing — self relation.
   reportingManagerId String?
@@ -6080,27 +6170,33 @@ model Employee {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @default(now()) @updatedAt
 
-  statutory         EmployeeStatutory?
-  emergencyContacts EmergencyContact[]
-  education         EmployeeEducation[]
-  workHistory       EmployeeWorkHistory[]
-  leaveBalances     LeaveBalance[]
-  leaveRequests     LeaveRequest[]            @relation("LeaveEmployee")
-  leaveApprovals    LeaveRequest[]            @relation("LeaveApprover")
-  compOffs          CompOff[]
-  attendance        AttendanceRecord[]
-  advances          HrAdvance[]
-  arrears           HrArrear[]
-  regularizations   Regularization[]          @relation("RegnEmployee")
-  documents         HrDocument[]
-  docAcks           DocumentAcknowledgement[]
-  journeys          EmployeeJourney[]
-  goals             Goal[]
-  reviewsAbout      AppraisalReview[]         @relation("ReviewSubject")
-  reviewsGiven      AppraisalReview[]         @relation("ReviewAuthor")
-  shiftAssignments  ShiftAssignment[]
-  swapRequests      ShiftSwapRequest[]        @relation("SwapRequester")
-  swapTargets       ShiftSwapRequest[]        @relation("SwapTarget")
+  statutory            EmployeeStatutory?
+  emergencyContacts    EmergencyContact[]
+  education            EmployeeEducation[]
+  workHistory          EmployeeWorkHistory[]
+  leaveBalances        LeaveBalance[]
+  leaveRequests        LeaveRequest[]            @relation("LeaveEmployee")
+  leaveApprovals       LeaveRequest[]            @relation("LeaveApprover")
+  compOffs             CompOff[]
+  attendance           AttendanceRecord[]
+  advances             HrAdvance[]
+  arrears              HrArrear[]
+  regularizations      Regularization[]          @relation("RegnEmployee")
+  documents            HrDocument[]
+  docAcks              DocumentAcknowledgement[]
+  journeys             EmployeeJourney[]
+  goals                Goal[]
+  reviewsAbout         AppraisalReview[]         @relation("ReviewSubject")
+  reviewsGiven         AppraisalReview[]         @relation("ReviewAuthor")
+  shiftAssignments     ShiftAssignment[]
+  swapRequests         ShiftSwapRequest[]        @relation("SwapRequester")
+  swapTargets          ShiftSwapRequest[]        @relation("SwapTarget")
+  // HR-ops (docs/hr-ops): virtual back-relations — no column on Employee (DECISIONS D23).
+  hrOpsTasks           HrTask[]                  @relation("HrTaskAssignee")
+  hrChecklistItems     HrChecklistInstance[]     @relation("HrChecklistOwner")
+  hrEodReports         HrEodReport[]             @relation("HrEodEmployee")
+  hrTaskRecurrences    HrTaskRecurrence[]        @relation("HrRecurrenceAssignee")
+  hrWorkCalendarMember HrWorkCalendarMember?
 
   @@index([legalEntityId])
   @@index([businessVerticalId])
@@ -6414,6 +6510,23 @@ model AttendanceRecord {
   flagClearedAt     DateTime?
   flagClearNote     String?
 
+  // --- Photo + location punch (attendance_guard switch) ---
+  // A random id the browser keeps, so one phone punching for two people shows.
+  checkInDeviceId   String?
+  checkOutDeviceId  String?
+  // SHA-256 of the punch photo: the same photo sent twice is refused.
+  checkInPhotoHash  String?
+  checkOutPhotoHash String?
+  // Punched outside the site (or with a coarse fix): the person's reason, and
+  // the review. PENDING / APPROVED / REJECTED. Rejected = the day is ABSENT.
+  awayReason        String?
+  awayStatus        String?
+  awayDecidedById   String?
+  awayDecidedAt     DateTime?
+  awayDecisionNote  String?
+  // Who entered this day by hand; they can never also clear its review.
+  markedById        String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
@@ -6423,6 +6536,9 @@ model AttendanceRecord {
   @@index([employeeId])
   @@index([date])
   @@index([status])
+  @@index([date, checkInDeviceId])
+  @@index([checkInPhotoHash])
+  @@index([checkOutPhotoHash])
 }
 
 enum RegularizationStatus {
@@ -6453,9 +6569,9 @@ model Regularization {
   // when requestedStatus = ON_LEAVE. One day is reserved as `pending` on the
   // balance at request time and moved to `used` on approval, when an APPROVED
   // LeaveRequest is created so calendar, balances and payroll all see it.
-  leaveTypeId        String?
-  leaveType          LeaveType?           @relation(fields: [leaveTypeId], references: [id])
-  leaveRequestId     String?
+  leaveTypeId    String?
+  leaveType      LeaveType? @relation(fields: [leaveTypeId], references: [id])
+  leaveRequestId String?
 
   // The day as it was BEFORE this regularization was applied: the audit trail
   // of the original punches, and what a cancellation restores.
@@ -6467,6 +6583,13 @@ model Regularization {
   originalIsRegularized Boolean?
   cancelledAt           DateTime?
   cancelledById         String?
+
+  // attendance_guard: past the monthly limit (or the person is themself an
+  // attendance approver) only Management decides. Who actually decided, as a
+  // user (Management may have no employee record, so approverId can't say).
+  needsManagement     Boolean @default(false)
+  monthCountAtRequest Int?
+  decidedByUserId     String?
 
   @@index([employeeId])
   @@index([status])
@@ -7231,16 +7354,16 @@ model FinSequence {
 
 // A real-world bank account, mapped to its GL cash/bank account (1020 etc.).
 model FinBankAccount {
-  id             String       @id @default(cuid())
-  entityId       String       @default("BILLION")
+  id             String             @id @default(cuid())
+  entityId       String             @default("BILLION")
   name           String
   bankName       String?
   accountNo      String? // last 4 / masked
   glAccountId    String
-  glAccount      FinAccount   @relation("FinBankGl", fields: [glAccountId], references: [id])
-  openingBalance Decimal      @default(0) @db.Decimal(18, 2)
-  isActive       Boolean      @default(true)
-  createdAt      DateTime     @default(now())
+  glAccount      FinAccount         @relation("FinBankGl", fields: [glAccountId], references: [id])
+  openingBalance Decimal            @default(0) @db.Decimal(18, 2)
+  isActive       Boolean            @default(true)
+  createdAt      DateTime           @default(now())
   txns           FinBankTxn[]
   statements     FinBankStatement[]
 
@@ -7348,28 +7471,34 @@ model RecJobOpening {
   updatedAt           DateTime     @updatedAt
 
   applications RecApplication[]
+  /// HR-ops Phase 4: the position's requisition (deadlines, approval, owner), when one is raised.
+  requisition  RecRequisition?
 
   @@index([status])
   @@index([department])
 }
 
 model RecCandidate {
-  id          String            @id @default(cuid())
-  entityId    String            @default("BILLION")
-  firstName   String
-  lastName    String
-  email       String?
-  phone       String?
-  city        String?
-  source      String? // Imported, Referral, Career site, LinkedIn…
-  rating      Int               @default(0) // 0–5
-  stage       RecCandidateStage @default(NEW)
-  ownerId     String? // User id
-  resumeUrl   String?           @db.Text
-  notes       String?           @db.Text
-  createdById String?
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
+  id                   String            @id @default(cuid())
+  entityId             String            @default("BILLION")
+  firstName            String
+  lastName             String
+  email                String?
+  phone                String?
+  city                 String?
+  source               String? // Imported, Referral, Career site, LinkedIn…
+  rating               Int               @default(0) // 0–5
+  stage                RecCandidateStage @default(NEW)
+  ownerId              String? // User id
+  resumeUrl            String?           @db.Text
+  notes                String?           @db.Text
+  /// HR-ops Phase 4 (nullable): who referred the candidate, when the source is a referral.
+  referralName         String?
+  /// HR-ops Phase 4 (nullable): the referring employee, when they work here (their login is then conflicted).
+  referredByEmployeeId String?
+  createdById          String?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
 
   applications RecApplication[]
 
@@ -7384,6 +7513,9 @@ model RecApplication {
   jobOpeningId String
   jobOpening   RecJobOpening @relation(fields: [jobOpeningId], references: [id], onDelete: Cascade)
   stage        RecAppStage   @default(SCREENING)
+  /// HR-ops Phase 4 (nullable): the spec 6.1 stage (src/lib/hr-ops/recruitment.ts SPEC_STAGES). Changed only
+  /// together with a RecStageEvent row (DB guard). Null = never moved since the recruitment switch went on.
+  hrStage      String?
   rating       Int           @default(0)
   createdById  String?
   createdAt    DateTime      @default(now())
@@ -7588,15 +7720,17 @@ enum RecOfferStatus {
 }
 
 model RecOffer {
-  id           String         @id @default(cuid())
-  candidateId  String
-  jobOpeningId String?
-  ctc          Decimal        @db.Decimal(18, 2)
-  joiningDate  DateTime?
-  status       RecOfferStatus @default(DRAFT)
-  notes        String?        @db.Text
-  createdById  String?
-  createdAt    DateTime       @default(now())
+  id              String         @id @default(cuid())
+  candidateId     String
+  jobOpeningId    String?
+  ctc             Decimal        @db.Decimal(18, 2)
+  joiningDate     DateTime?
+  status          RecOfferStatus @default(DRAFT)
+  notes           String?        @db.Text
+  /// HR-ops Phase 4 (nullable): the documented selection reason, required before the offer is released.
+  selectionReason String?        @db.Text
+  createdById     String?
+  createdAt       DateTime       @default(now())
 
   @@index([candidateId])
 }
@@ -7700,24 +7834,24 @@ model BeoIncident {
 // Kitchen / F&B production planning + food-costing
 // ============================================================
 model KitchenPlan {
-  id             String            @id @default(cuid())
-  bookingId      String
-  beoId          String?
-  covers         Int               @default(0)
+  id              String            @id @default(cuid())
+  bookingId       String
+  beoId           String?
+  covers          Int               @default(0)
   // Same three sources as Beo.coversSource — the kitchen must be able to say
   // whether it is cooking to a contract or to real replies.
   coversSource    String? // CONTRACTED | RSVP_CONFIRMED | MANUAL
   coversUpdatedAt DateTime?
-  status         String            @default("PLANNED") // PLANNED | IN_PROGRESS | COMPLETED
-  estFoodCost    Decimal           @default(0) @db.Decimal(12, 2)
-  actualFoodCost Decimal           @default(0) @db.Decimal(12, 2)
-  notes          String?           @db.Text
-  createdById    String
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
-  items          KitchenPlanItem[]
-  operationId    String?
-  operation      EventOperation?   @relation("OperationKitchenPlan", fields: [operationId], references: [id])
+  status          String            @default("PLANNED") // PLANNED | IN_PROGRESS | COMPLETED
+  estFoodCost     Decimal           @default(0) @db.Decimal(12, 2)
+  actualFoodCost  Decimal           @default(0) @db.Decimal(12, 2)
+  notes           String?           @db.Text
+  createdById     String
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  items           KitchenPlanItem[]
+  operationId     String?
+  operation       EventOperation?   @relation("OperationKitchenPlan", fields: [operationId], references: [id])
 
   @@index([bookingId])
   @@index([status])
@@ -8141,36 +8275,36 @@ model MetaLeadJob {
 /// campaign/ad names, and `metaLeadId` is the unique key everything dedupes on
 /// — it is also the id Meta needs back when a lead's stage is reported.
 model MetaLeadCapture {
-  id         String   @id @default(cuid())
-  metaLeadId String   @unique
+  id         String  @id @default(cuid())
+  metaLeadId String  @unique
   leadId     String?
-  lead       Lead?    @relation("LeadMetaCapture", fields: [leadId], references: [id], onDelete: SetNull)
+  lead       Lead?   @relation("LeadMetaCapture", fields: [leadId], references: [id], onDelete: SetNull)
   /// The BD (acquisition) lead a venue-owner form created instead of a sales
   /// lead. Plain id, no relation: AcqLead rows are hard-deleted on purge and a
   /// dangling id here is harmless.
   acqLeadId  String?
 
-  formId     String?
-  formName   String?
-  campaignId String?
-  campaignName String?
-  adsetId    String?
-  adsetName  String?
-  adId       String?
-  adName     String?
-  platform   String? // fb | ig
+  formId        String?
+  formName      String?
+  campaignId    String?
+  campaignName  String?
+  adsetId       String?
+  adsetName     String?
+  adId          String?
+  adName        String?
+  platform      String? // fb | ig
   /// Parsed out of the ad set name, e.g. "P | Bellandur | …" → Bellandur.
-  venueLabel String?
+  venueLabel    String?
   /// event | owner_partnership
-  pipeline   String   @default("event")
-  isTest     Boolean  @default(false)
-  isOrganic  Boolean  @default(false)
+  pipeline      String    @default("event")
+  isTest        Boolean   @default(false)
+  isOrganic     Boolean   @default(false)
   /// Meta's own created_time for the lead.
   metaCreatedAt DateTime?
   /// The answers exactly as Meta sent them.
   rawFieldData  Json?
-  receivedAt DateTime @default(now())
-  processedAt DateTime?
+  receivedAt    DateTime  @default(now())
+  processedAt   DateTime?
 
   @@index([pipeline, receivedAt])
   @@index([formId])
@@ -8218,23 +8352,23 @@ model LeadAreaOption {
 }
 
 model LeadAttribution {
-  id            String   @id @default(cuid())
+  id             String   @id @default(cuid())
   // First-touch UTM / source snapshot captured at lead creation
-  source        String? // raw source label (FB/Google/webform/referral/...)
-  medium        String?
-  campaign      String? // utm_campaign string
-  term          String?
-  content       String?
-  utmSource     String?
-  utmMedium     String?
-  utmCampaign   String?
-  referrerUrl   String?  @db.Text
-  landingUrl    String?  @db.Text
-  gclid         String? // Google click id
-  gbraid        String? // Google click id for iOS app→web (privacy-safe)
-  wbraid        String? // Google click id for iOS web→web (privacy-safe)
-  fbclid        String? // Facebook click id
-  clientId      String? // GA/analytics client id
+  source         String? // raw source label (FB/Google/webform/referral/...)
+  medium         String?
+  campaign       String? // utm_campaign string
+  term           String?
+  content        String?
+  utmSource      String?
+  utmMedium      String?
+  utmCampaign    String?
+  referrerUrl    String?  @db.Text
+  landingUrl     String?  @db.Text
+  gclid          String? // Google click id
+  gbraid         String? // Google click id for iOS app→web (privacy-safe)
+  wbraid         String? // Google click id for iOS web→web (privacy-safe)
+  fbclid         String? // Facebook click id
+  clientId       String? // GA/analytics client id
   // Google Ads ValueTrack ids (from the webhook's campaign_id/adgroup_id/
   // creative_id and the site's {campaignid}/{adgroupid}/{keyword}/… params).
   gadsCampaignId String?
@@ -8245,9 +8379,9 @@ model LeadAttribution {
   gadsNetwork    String?
   gadsDevice     String?
   // Closed-loop denormalised outcome (refreshed by cron from Lead→Booking)
-  bookedRevenue Decimal? @db.Decimal(12, 2)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  bookedRevenue  Decimal? @db.Decimal(12, 2)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   leadId      String             @unique
   lead        Lead               @relation(fields: [leadId], references: [id])
@@ -8292,16 +8426,16 @@ model LeadExternalRef {
 /// One row per Idempotency-Key, per API key. A retry with the same body gets the
 /// stored response back; the same key with a different body is refused.
 model PushIdempotencyRecord {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   apiKeyId       String
-  apiKey         ApiKey   @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+  apiKey         ApiKey    @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
   /// Integration scope (ApiKey.lineageId), so a retry after key rotation still replays.
   lineageId      String
   idempotencyKey String
   /// SHA-256 of the canonical JSON body.
   requestHash    String
   /// PROCESSING while the first request is in flight, then COMPLETED.
-  state          String   @default("PROCESSING")
+  state          String    @default("PROCESSING")
   responseStatus Int?
   responseBody   Json?
   resourceType   String?
@@ -8310,8 +8444,8 @@ model PushIdempotencyRecord {
   /// (crash, deploy, timeout) and a retry may take it over.
   lockedUntil    DateTime?
   expiresAt      DateTime
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@unique([lineageId, idempotencyKey])
   @@index([expiresAt])
@@ -9746,14 +9880,14 @@ model HrArrear {
 /// FAILS LOUDLY rather than truncating. Moving to object storage would remove
 /// that ceiling; until then it is enforced and visible instead of silent.
 model HrClaimAttachment {
-  id      String              @id @default(cuid())
+  id      String               @id @default(cuid())
   claimId String
   claim   HrReimbursementClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
 
   /// Original file name, so HR sees "hotel-invoice.pdf" not a cuid.
-  fileName String
+  fileName  String
   /// image/jpeg | image/png | image/webp | application/pdf
-  mimeType String
+  mimeType  String
   /// Approximate decoded size in bytes — used to enforce the per-claim budget
   /// without decoding every attachment on every check.
   sizeBytes Int    @default(0)
@@ -9809,17 +9943,17 @@ model HrReimbursementRoute {
 }
 
 model HrClaimEvent {
-  id      String              @id @default(cuid())
+  id      String               @id @default(cuid())
   claimId String
   claim   HrReimbursementClaim @relation(fields: [claimId], references: [id], onDelete: Cascade)
 
   /// SUBMITTED | INFO_REQUESTED | RESUBMITTED | EDITED | APPROVED | REJECTED | PAID | WITHDRAWN
-  action String
+  action     String
   /// Status before and after, so the trail is readable without replaying it.
   fromStatus String?
   toStatus   String?
   /// What HR asked for, or what the employee changed.
-  note String? @db.Text
+  note       String? @db.Text
 
   actorId   String?
   actorName String?
@@ -9853,11 +9987,11 @@ model HrPayslipDocument {
   sizeBytes Int    @default(0)
   data      String @db.Text
 
-  note         String?
-  uploadedById String?
+  note           String?
+  uploadedById   String?
   uploadedByName String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   @@unique([employeeId, year, month])
   @@index([employeeId, year, month])
@@ -9946,9 +10080,9 @@ model HrReimbursementClaim {
   stageIndex    Int?
   /// Multiple supporting documents. `billUrl` above is kept for claims raised
   /// before this existed — read it as "the first attachment".
-  attachments HrClaimAttachment[]
+  attachments   HrClaimAttachment[]
   /// Full status trail: who asked for what, and when it was supplied.
-  events      HrClaimEvent[]
+  events        HrClaimEvent[]
 
   @@index([employeeId, status])
   @@index([entityId, status])
@@ -10348,17 +10482,17 @@ model ConsentRecord {
   policyKey     String?
   policyVersion Int?
   bookingId     String?
-  id          String   @id @default(cuid())
-  subjectType String // CONTACT | GUEST | CANDIDATE | EMPLOYEE
-  subjectId   String? // id of the Contact / Guest / RecCandidate / User row, when known
-  email       String?
-  phone       String?
-  purpose     String // ENQUIRY_RESPONSE | RSVP | SITE_VISIT | DATE_HOLD | JOB_APPLICATION | DRAW_WHATSAPP
-  source      String // form slug / route that captured it, e.g. "/visit", "/form/event-inquiry"
-  consentText String   @db.Text // the sentence the person actually ticked
-  givenAt     DateTime @default(now())
-  ipHash      String? // sha256(PRIVACY_IP_SALT + ip) — never the raw IP
-  userAgent   String?
+  id            String   @id @default(cuid())
+  subjectType   String // CONTACT | GUEST | CANDIDATE | EMPLOYEE
+  subjectId     String? // id of the Contact / Guest / RecCandidate / User row, when known
+  email         String?
+  phone         String?
+  purpose       String // ENQUIRY_RESPONSE | RSVP | SITE_VISIT | DATE_HOLD | JOB_APPLICATION | DRAW_WHATSAPP
+  source        String // form slug / route that captured it, e.g. "/visit", "/form/event-inquiry"
+  consentText   String   @db.Text // the sentence the person actually ticked
+  givenAt       DateTime @default(now())
+  ipHash        String? // sha256(PRIVACY_IP_SALT + ip) — never the raw IP
+  userAgent     String?
 
   @@index([subjectId])
   @@index([phone])
@@ -10501,6 +10635,21 @@ model StoredFile {
 
   @@index([ownerType, ownerId])
   @@index([createdAt])
+}
+
+/// A staff member's profile photo, one per login. The picture lives only here:
+/// User.image and Employee.photoUrl hold its short address
+/// (/api/staff-photo/<userId>?v=<version>), because User.image is copied into
+/// the sign-in cookie and a picture there would lock the person out.
+model StaffPhoto {
+  userId    String   @id
+  data      Bytes
+  mimeType  String
+  version   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // ============================================================
@@ -10760,4 +10909,1892 @@ model LeadPlanVendor {
 
   @@unique([planId, vendorPackageId])
   @@index([leadId])
+}
+
+// ============================================================
+// HR-ops: accountability, tasks, follow-up (docs/hr-ops/SPEC.md).
+// Phase 1 — foundations and tasks. All tables are new and additive; the
+// event tables are append-only at database level and completion times are
+// set by the database (src/lib/hr-ops/db-guards.ts). DATA_MODEL.md has the plan.
+// ============================================================
+
+enum HrOpsRole {
+  CEO
+  MANAGEMENT
+  HR_HEAD
+  HR_EXECUTIVE
+  RECRUITER
+  DEPARTMENT_HEAD
+  AUDITOR
+  VERIFIER
+  POSH_COMMITTEE
+  // finance-ops (docs/finance-ops/DECISIONS.md F1): the MD is the CEO grant.
+  FINANCE // prepares payments; never approves them
+  EVENT_OPERATIONS // confirms a vendor's work was done
+}
+
+enum HrOpsSource {
+  UI
+  API
+  SYSTEM
+}
+
+/// The spec's nine statuses (3.2). "Overdue" is computed, never stored.
+enum HrTaskStatus {
+  ASSIGNED
+  ACKNOWLEDGED
+  IN_PROGRESS
+  AWAITING_INFO
+  BLOCKED
+  SUBMITTED
+  COMPLETED
+  REOPENED
+  CANCELLED
+}
+
+enum HrTaskPriority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum HrVerificationStatus {
+  NOT_SUBMITTED
+  PENDING
+  VERIFIED
+  REJECTED
+  AUTO_VERIFIED
+}
+
+enum HrExtensionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Runtime module switches — every one off until management turns it on.
+model HrOpsFlag {
+  key         String   @id
+  enabled     Boolean  @default(false)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+/// Every configurable threshold (EOD times, caps, retries, due times …).
+model HrOpsSetting {
+  key         String   @id
+  value       Json
+  version     Int      @default(1)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+/// Retention per record type. keepMonths null = keep everything; nothing is
+/// deleted until the owner approves a period (spec 2.1, open item 5).
+model HrRetentionPolicy {
+  recordType   String    @id
+  keepMonths   Int?
+  approvedById String?
+  approvedAt   DateTime?
+  updatedAt    DateTime  @updatedAt
+}
+
+/// One person may hold several HR-ops roles, each optionally scoped to a
+/// company / department / location. Resolved on the server per request.
+model HrOpsRoleGrant {
+  id            String       @id @default(cuid())
+  userId        String
+  user          User         @relation("HrOpsGrantUser", fields: [userId], references: [id], onDelete: Cascade)
+  role          HrOpsRole
+  legalEntityId String?
+  /// Restrict: deleting a company must never silently turn a company-scoped grant into "all companies".
+  legalEntity   LegalEntity? @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  departmentId  String?
+  location      String?
+  grantedById   String?
+  createdAt     DateTime     @default(now())
+  revokedAt     DateTime?
+
+  @@index([userId, role])
+  @@index([role])
+}
+
+/// Working hours and weekly offs per company, optionally per team.
+model HrWorkCalendar {
+  id            String                 @id @default(cuid())
+  legalEntityId String?
+  legalEntity   LegalEntity?           @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  teamKey       String?
+  name          String
+  workStart     String                 @default("10:00") // IST, HH:MM
+  workEnd       String                 @default("19:00")
+  weeklyOffs    Int[]                  @default([0]) // 0 = Sunday … 6 = Saturday
+  isDefault     Boolean                @default(false)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  members       HrWorkCalendarMember[]
+
+  @@index([legalEntityId, teamKey])
+}
+
+model HrWorkCalendarMember {
+  id         String         @id @default(cuid())
+  calendarId String
+  calendar   HrWorkCalendar @relation(fields: [calendarId], references: [id], onDelete: Cascade)
+  employeeId String         @unique
+  employee   Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+/// Append-only audit: who changed what, old and new, when, from where.
+/// Also records views and exports of confidential records. UPDATE and
+/// DELETE are rejected by a database trigger; createdAt is set by the DB.
+model HrOpsAuditEvent {
+  id           String      @id @default(cuid())
+  entityType   String
+  entityId     String
+  action       String
+  field        String?
+  oldValue     String?     @db.Text
+  newValue     String?     @db.Text
+  actorId      String?
+  source       HrOpsSource @default(UI)
+  reason       String?     @db.Text
+  approvedById String?
+  createdAt    DateTime    @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+}
+
+model HrTaskCategory {
+  id               String             @id @default(cuid())
+  key              String             @unique
+  name             String
+  /// Management-controlled: tasks in this category verify themselves on submit.
+  autoVerify       Boolean            @default(false)
+  evidenceRequired Boolean            @default(false)
+  isActive         Boolean            @default(true)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  tasks            HrTask[]
+  recurrences      HrTaskRecurrence[]
+}
+
+model HrTask {
+  id                    String               @id @default(cuid())
+  /// Human-readable id, e.g. HR-000123 (database sequence).
+  code                  String               @unique
+  title                 String
+  description           String?              @db.Text
+  categoryId            String
+  category              HrTaskCategory       @relation(fields: [categoryId], references: [id])
+  legalEntityId         String
+  legalEntity           LegalEntity          @relation(fields: [legalEntityId], references: [id])
+  departmentId          String?
+  location              String?
+  assignedById          String
+  assignedBy            User                 @relation("HrTaskAssignedBy", fields: [assignedById], references: [id])
+  assigneeEmployeeId    String
+  assignee              Employee             @relation("HrTaskAssignee", fields: [assigneeEmployeeId], references: [id])
+  assignedAt            DateTime             @default(now())
+  priority              HrTaskPriority       @default(MEDIUM)
+  /// Never changes after creation (DB guard). The current due date changes only by an approved extension.
+  originalDueAt         DateTime
+  currentDueAt          DateTime
+  extensionCount        Int                  @default(0)
+  estimatedMinutes      Int?
+  status                HrTaskStatus         @default(ASSIGNED)
+  latestUpdate          String?              @db.Text
+  evidenceRequired      Boolean              @default(false)
+  dependsOnText         String?
+  dependsOnEmployeeId   String?
+  dependsOnDepartmentId String?
+  delayReason           String?              @db.Text
+  /// Server-set times (DB guard): set from now() when first written, never altered.
+  acknowledgedAt        DateTime?
+  submittedAt           DateTime?
+  completedAt           DateTime?
+  verificationStatus    HrVerificationStatus @default(NOT_SUBMITTED)
+  verifiedById          String?
+  verifiedAt            DateTime?
+  managementComment     String?              @db.Text
+  cancelledReason       String?              @db.Text
+  cancelledAt           DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  /// Set when generated from a recurring task (Phase 3). One task per period is held by HrTaskRecurrenceRun.
+  recurrenceId  String?
+  recurrence    HrTaskRecurrence?    @relation(fields: [recurrenceId], references: [id], onDelete: Restrict)
+  recurrenceRun HrTaskRecurrenceRun?
+
+  events      HrTaskEvent[]
+  attachments HrTaskAttachment[]
+  extensions  HrTaskExtension[]
+  exclusions  HrTaskExclusion[]
+
+  @@index([recurrenceId])
+  @@index([assigneeEmployeeId, status])
+  @@index([legalEntityId, status])
+  @@index([currentDueAt])
+  @@index([status])
+}
+
+/// Full task history. Append-only (DB trigger).
+model HrTaskEvent {
+  id         String      @id @default(cuid())
+  taskId     String
+  task       HrTask      @relation(fields: [taskId], references: [id])
+  kind       String // CREATED | STATUS | UPDATE | EVIDENCE | EXTENSION_REQUESTED | EXTENSION_DECIDED | REASSIGNED | COMMENT | EXCLUSION | CORRECTION
+  fromStatus String?
+  toStatus   String?
+  field      String?
+  oldValue   String?     @db.Text
+  newValue   String?     @db.Text
+  note       String?     @db.Text
+  actorId    String?
+  source     HrOpsSource @default(UI)
+  createdAt  DateTime    @default(now())
+
+  @@index([taskId, createdAt])
+}
+
+model HrTaskAttachment {
+  id           String   @id @default(cuid())
+  taskId       String
+  task         HrTask   @relation(fields: [taskId], references: [id])
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  /// Storage value from storeIncomingFile (object-storage ref or data-URL).
+  data         String   @db.Text
+  uploadedById String
+  createdAt    DateTime @default(now())
+
+  @@index([taskId])
+}
+
+/// A new deadline is a request; the task's current due date changes only on approval.
+model HrTaskExtension {
+  id             String            @id @default(cuid())
+  taskId         String
+  task           HrTask            @relation(fields: [taskId], references: [id])
+  requestedById  String
+  requestedDueAt DateTime
+  reason         String            @db.Text
+  status         HrExtensionStatus @default(PENDING)
+  decidedById    String?
+  decidedAt      DateTime?
+  decisionNote   String?           @db.Text
+  /// When the decision is due (approval clock, default 24 h).
+  dueAt          DateTime
+  createdAt      DateTime          @default(now())
+
+  @@index([taskId])
+  @@index([status, dueAt])
+}
+
+/// Confirmed external-dependency periods, excluded from the task clock (spec 3.2, 8.3).
+model HrTaskExclusion {
+  id            String    @id @default(cuid())
+  taskId        String
+  task          HrTask    @relation(fields: [taskId], references: [id])
+  startedAt     DateTime
+  endedAt       DateTime?
+  reason        String    @db.Text
+  confirmedById String
+  createdAt     DateTime  @default(now())
+
+  @@index([taskId])
+}
+
+// ============================================================
+// HR-ops Phase 2 — follow-up engine (spec §4, §2.4). New tables only.
+// ============================================================
+
+/// Reminder and escalation rules (spec 4.1), editable by management. Each
+/// change bumps `version` and is audited; changes apply from then on.
+model HrOpsReminderRule {
+  key         String   @id
+  label       String
+  /// UNACKNOWLEDGED | BEFORE_DUE | DUE | OVERDUE_EXPLAIN | ESCALATE_MANAGER | ESCALATE_MANAGEMENT | ESCALATE_CEO | DAILY_SUMMARY | APPROVAL_DUE | APPROVAL_ESCALATE
+  trigger     String
+  /// How many `unit`s: MINUTES | HOURS | WORKING_DAYS (working days are always working time).
+  amount      Int
+  unit        String   @default("MINUTES")
+  /// For MINUTES/HOURS: count working time only (else clock time).
+  workingTime Boolean  @default(true)
+  active      Boolean  @default(true)
+  version     Int      @default(1)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+/// Every HR-ops message, stored with its status (spec 2.4). The dedupe key
+/// (record + rule + occurrence + recipient + channel) makes a repeated job a no-op.
+model HrOpsDelivery {
+  id             String    @id @default(cuid())
+  dedupeKey      String    @unique
+  userId         String
+  /// IN_APP | EMAIL | WHATSAPP | PUSH
+  channel        String
+  /// CRITICAL | HIGH | NORMAL | LOW (LOW goes into the daily digest)
+  priority       String    @default("NORMAL")
+  /// REMINDER | OVERDUE | EXPLANATION | ESCALATION | DIGEST | APPROVAL | ASSIGNMENT | LEAVE_REASSIGN
+  kind           String
+  entityType     String
+  entityId       String
+  title          String
+  link           String
+  /// QUEUED | HELD | SENT | DELIVERED | FAILED | SANDBOXED | SKIPPED
+  status         String    @default("QUEUED")
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  claimedUntil   DateTime?
+  lastError      String?   @db.Text
+  sentAt         DateTime?
+  notificationId String?
+  adminFlaggedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+}
+
+/// A person's channel choices for HR-ops messages. Escalations ignore them (spec 2.4).
+model HrNotificationPref {
+  id        String   @id @default(cuid())
+  userId    String
+  channel   String
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, channel])
+}
+
+/// The seven-question delay explanation (spec 4.2). Append-only (DB guard).
+/// `dueAtExplained` is the deadline it explains: a new deadline needs a new explanation.
+model HrDelayExplanation {
+  id                 String    @id @default(cuid())
+  taskId             String
+  dueAtExplained     DateTime
+  whyNotCompleted    String    @db.Text
+  completedSoFar     String    @db.Text
+  whatIsPreventing   String    @db.Text
+  responsibleOther   String?   @db.Text
+  actionsTaken       String    @db.Text
+  proposedCompletion DateTime?
+  managementNeeded   Boolean   @default(false)
+  submittedById      String
+  createdAt          DateTime  @default(now())
+
+  /// One explanation per deadline: a double submit can't leave two permanent rows.
+  @@unique([taskId, dueAtExplained])
+  @@index([taskId, createdAt])
+}
+
+// ============================================================
+// HR-ops Phase 3 — recurring checklists, recurring tasks and the end-of-day
+// report (docs/hr-ops/SPEC.md §5, §3.4, §7). New tables only; guards in
+// src/lib/hr-ops/db-guards.ts. Down SQL: docs/hr-ops/migrations/phase-3.down.sql.
+// ============================================================
+
+enum HrChecklistFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+/// How completion is proven (spec 5.1: every item has a verification mechanism).
+enum HrChecklistVerification {
+  /// The system's own data proves it (autoRuleKey); it can't be ticked by hand.
+  AUTO
+  /// The owner attaches proof — a note or a file — that anyone reviewing can check.
+  EVIDENCE
+  /// A verifier (never the owner) confirms it.
+  VERIFIER
+}
+
+enum HrChecklistStatus {
+  OPEN
+  /// Done by its deadline.
+  DONE
+  /// Done by its deadline, proven by the system's data.
+  AUTO_DONE
+  /// Done after its deadline — never counts as on time.
+  LATE_DONE
+  /// Not done when its period ended. Stays visible; can still be closed late.
+  MISSED
+}
+
+/// A named group of checklist items with one owner role (spec 5.1), e.g. "HR daily".
+model HrChecklistTemplate {
+  id            String                    @id @default(cuid())
+  /// Seed key, so the spec 5.2 templates are seeded once. Null for templates made in the UI.
+  key           String?                   @unique
+  name          String
+  /// Who owns the items: every holder of this HR-ops role gets them.
+  ownerRole     HrOpsRole
+  /// Only this company; null = every company the owner covers.
+  legalEntityId String?
+  legalEntity   LegalEntity?              @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  active        Boolean                   @default(true)
+  version       Int                       @default(1)
+  createdById   String?
+  updatedById   String?
+  createdAt     DateTime                  @default(now())
+  updatedAt     DateTime                  @updatedAt
+  items         HrChecklistTemplateItem[]
+}
+
+model HrChecklistTemplateItem {
+  id                 String                  @id @default(cuid())
+  key                String?                 @unique
+  templateId         String
+  template           HrChecklistTemplate     @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  title              String
+  frequency          HrChecklistFrequency
+  completionCriteria String                  @db.Text
+  verification       HrChecklistVerification
+  /// For AUTO: which data rule proves it (src/lib/hr-ops/checklist.ts AUTO_RULES).
+  autoRuleKey        String?
+  /// NONE | NOTE | FILE — what the owner must attach when completing.
+  evidenceRule       String                  @default("NONE")
+  /// WEEKLY: 1 = Monday … 7 = Sunday; MONTHLY: day 1–28. Null = the last working day of the period.
+  dueDay             Int?
+  /// "HH:MM" IST. Null = the end of the owner's working day.
+  dueTime            String?
+  sortOrder          Int                     @default(0)
+  active             Boolean                 @default(true)
+  version            Int                     @default(1)
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  instances          HrChecklistInstance[]
+
+  @@index([templateId])
+}
+
+/// One item for one owner, company and period. Generation is idempotent on the unique key (AC 5).
+model HrChecklistInstance {
+  id                 String                  @id @default(cuid())
+  itemId             String
+  item               HrChecklistTemplateItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  /// The item version it was generated from; later edits apply to later periods only.
+  itemVersion        Int
+  title              String
+  frequency          HrChecklistFrequency
+  /// Copied from the item when generated, so a later template edit never changes an item already made.
+  verification       HrChecklistVerification @default(EVIDENCE)
+  evidenceRule       String                  @default("NONE")
+  completionCriteria String                  @default("") @db.Text
+  autoRuleKey        String?
+  ownerEmployeeId    String
+  owner              Employee                @relation("HrChecklistOwner", fields: [ownerEmployeeId], references: [id], onDelete: Restrict)
+  legalEntityId      String
+  legalEntity        LegalEntity             @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  /// "2026-12-21" (daily), "2026-W52" (weekly), "2026-12" (monthly).
+  periodKey          String
+  dueAt              DateTime
+  periodEndsAt       DateTime
+  status             HrChecklistStatus       @default(OPEN)
+  /// Server-set (DB guard); cleared only when a verifier rejects the completion.
+  completedAt        DateTime?
+  /// Null when the system completed it.
+  completedById      String?
+  /// What the system saw (AUTO), or why it is still open.
+  autoDetail         String?
+  note               String?                 @db.Text
+  verificationStatus HrVerificationStatus    @default(NOT_SUBMITTED)
+  verifiedById       String?
+  verifiedAt         DateTime?
+  verifierComment    String?                 @db.Text
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  attachments        HrChecklistAttachment[]
+
+  @@unique([itemId, ownerEmployeeId, legalEntityId, periodKey])
+  @@index([ownerEmployeeId, status])
+  @@index([legalEntityId, periodKey])
+  @@index([status, periodEndsAt])
+  @@index([dueAt])
+}
+
+model HrChecklistAttachment {
+  id           String              @id @default(cuid())
+  instanceId   String
+  instance     HrChecklistInstance @relation(fields: [instanceId], references: [id], onDelete: Restrict)
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  data         String              @db.Text
+  uploadedById String
+  createdAt    DateTime            @default(now())
+
+  @@index([instanceId])
+}
+
+/// One short reason per owner per day for that day's missed daily items (spec 5.1). Append-only.
+model HrMissedDayReason {
+  id              String   @id @default(cuid())
+  ownerEmployeeId String
+  dayKey          String
+  reason          String   @db.Text
+  createdById     String
+  createdAt       DateTime @default(now())
+
+  @@unique([ownerEmployeeId, dayKey])
+}
+
+/// A task that repeats (spec 3.4): one HrTask per period, made by the same generator as checklists.
+model HrTaskRecurrence {
+  id                 String                @id @default(cuid())
+  title              String
+  description        String?               @db.Text
+  categoryId         String
+  category           HrTaskCategory        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  legalEntityId      String
+  legalEntity        LegalEntity           @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  assigneeEmployeeId String
+  assignee           Employee              @relation("HrRecurrenceAssignee", fields: [assigneeEmployeeId], references: [id], onDelete: Restrict)
+  priority           HrTaskPriority        @default(MEDIUM)
+  frequency          HrChecklistFrequency
+  dueDay             Int?
+  dueTime            String?
+  evidenceRequired   Boolean               @default(false)
+  active             Boolean               @default(true)
+  version            Int                   @default(1)
+  /// The assigner of every generated task.
+  createdById        String
+  updatedById        String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  tasks              HrTask[]
+  runs               HrTaskRecurrenceRun[]
+
+  @@index([active])
+}
+
+/// One row per recurring task per period: the key that stops a repeated or overlapping run making a second task.
+model HrTaskRecurrenceRun {
+  id           String           @id @default(cuid())
+  recurrenceId String
+  recurrence   HrTaskRecurrence @relation(fields: [recurrenceId], references: [id], onDelete: Restrict)
+  periodKey    String
+  taskId       String           @unique
+  task         HrTask           @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  createdAt    DateTime         @default(now())
+
+  @@unique([recurrenceId, periodKey])
+}
+
+/// The end-of-day report (spec 7). Written once on submit — the DB refuses any change; corrections are HrEodAppendix rows.
+model HrEodReport {
+  id            String          @id @default(cuid())
+  employeeId    String
+  employee      Employee        @relation("HrEodEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  legalEntityId String
+  dayKey        String
+  dueAt         DateTime
+  /// What the system filled in from the CRM at submit time.
+  generated     Json
+  explanation   String?         @db.Text
+  supportNeeded String?         @db.Text
+  otherWork     String?         @db.Text
+  submittedById String
+  /// Server-set (DB guard).
+  submittedAt   DateTime        @default(now())
+  createdAt     DateTime        @default(now())
+  appendices    HrEodAppendix[]
+
+  @@unique([employeeId, dayKey])
+  @@index([dayKey])
+}
+
+model HrEodAppendix {
+  id        String      @id @default(cuid())
+  reportId  String
+  report    HrEodReport @relation(fields: [reportId], references: [id], onDelete: Restrict)
+  note      String      @db.Text
+  actorId   String
+  createdAt DateTime    @default(now())
+
+  @@index([reportId])
+}
+
+// ============================================================
+// HR-ops Phase 4 — recruitment (docs/hr-ops/SPEC.md 6.1–6.3). Extends the
+// Rec* ATS: new tables, plus nullable columns on RecCandidate, RecApplication
+// and RecOffer (no unique key on any existing table). History, declarations
+// and scorecards are append-only at database level; decisions, clocks and
+// flags are stamped by the database (src/lib/hr-ops/db-guards.ts, version 5).
+// ============================================================
+
+/// Role band (spec 6.2): A frontline, B executive, C manager, D head, LAUNCH new-venue Relationship Manager.
+enum RecBand {
+  A
+  B
+  C
+  D
+  LAUNCH
+}
+
+enum RecUrgency {
+  NORMAL
+  URGENT
+}
+
+enum RecComplexity {
+  STANDARD
+  COMPLEX
+}
+
+/// The position pipeline (spec 6.1). "Candidate sourcing" starts by itself when the first candidate is added.
+enum RecRequisitionStatus {
+  RAISED
+  APPROVED
+  JD_FINALISED
+  PUBLISHED
+  SOURCING
+  ON_HOLD
+  FILLED
+  CANCELLED
+}
+
+/// Management clocks (spec 6.2): logged per requisition, excluded from HR's figures.
+enum RecClockKind {
+  REQUISITION_DECISION
+  INTERVIEW_SLOT
+  FEEDBACK
+}
+
+enum RecConflictSource {
+  /// The person declared a relationship with the candidate.
+  DECLARED
+  /// The person referred the candidate.
+  REFERRAL
+  /// The candidate's phone or email equals an employee's record (never a surname).
+  HARD_MATCH
+}
+
+enum RecConflictStatus {
+  /// A hard match not reviewed yet — blocks the matched person until management reviews it.
+  OPEN
+  /// Blocks the person from evaluating, approving, negotiating or deciding for the candidate.
+  CONFIRMED
+  /// Reviewed: no relationship. Only a hard match can be dismissed.
+  DISMISSED
+}
+
+enum RecApprovalKind {
+  SKIP_STAGE
+  OFFER_DEPT_HEAD
+  OFFER_BUDGET
+  OFFER_ABOVE_BAND
+  OFFER_LETTER
+}
+
+enum RecApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RecDelayKind {
+  SHORTLIST_DUE
+  OFFER_DUE
+  JOIN_DUE
+  INACTIVE
+}
+
+enum RecDeclarationContext {
+  /// The candidate's own declaration of any relationship with an employee (recorded by HR).
+  CANDIDATE
+  /// An HR person, interviewer or approver, before evaluating.
+  EVALUATION
+  /// Repeated at the offer stage (spec 6.3).
+  OFFER
+}
+
+enum RecRelationship {
+  NONE
+  FAMILY
+  PERSONAL
+}
+
+/// Hiring deadlines per band (spec 6.2), in calendar days, editable by band, urgency and complexity.
+model RecBandPolicy {
+  id             String         @id @default(cuid())
+  /// "band|urgency|complexity", "*" = any — the most specific active row wins.
+  key            String         @unique
+  band           RecBand
+  urgency        RecUrgency?
+  complexity     RecComplexity?
+  /// Calendar days to the first shortlist. 0 = from the bench, the same day (new venue launch).
+  shortlistDays  Int
+  offerDays      Int
+  joinDays       Int
+  /// APPROVAL — the clock starts when management approves; SIGNING — from the venue's signing date (new venue launch).
+  countFrom      String         @default("APPROVAL")
+  /// Spec stage keys this band may skip without approval.
+  optionalStages String[]       @default([])
+  active         Boolean        @default(true)
+  version        Int            @default(1)
+  updatedById    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+/// One per job opening: the position's approval, owner and deadlines (spec 6.1, 6.2).
+model RecRequisition {
+  id               String                @id @default(cuid())
+  jobOpeningId     String                @unique
+  jobOpening       RecJobOpening         @relation(fields: [jobOpeningId], references: [id], onDelete: Restrict)
+  legalEntityId    String
+  legalEntity      LegalEntity           @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  /// The position's department (a `Department` id), chosen when it was raised. Wins over the ATS opening's free-text department (DECISIONS D191). Null on rows raised before it: the opening's text is matched instead.
+  departmentId     String?
+  band             RecBand
+  urgency          RecUrgency            @default(NORMAL)
+  complexity       RecComplexity         @default(STANDARD)
+  /// The accountable recruiter (User id).
+  ownerUserId      String
+  status           RecRequisitionStatus  @default(RAISED)
+  /// Why the position is needed.
+  reason           String                @db.Text
+  /// The top of the salary band (annual CTC). An offer above it — or any offer when it is empty — needs management approval.
+  ctcBandMax       Decimal?              @db.Decimal(18, 2)
+  /// New venue launch: the venue's signing date (the clock counts from it).
+  signingDate      DateTime?
+  /// The repeat role whose bench supplies the shortlist (new venue launch).
+  benchRoleId      String?
+  benchRole        RecBenchRole?         @relation(fields: [benchRoleId], references: [id], onDelete: Restrict)
+  raisedById       String
+  /// Server-set (DB guard).
+  raisedAt         DateTime              @default(now())
+  decidedById      String?
+  /// Server-set when management approves (DB guard); the hiring clock starts here (or at signing).
+  approvedAt       DateTime?
+  decisionNote     String?               @db.Text
+  /// The band policy row and the days it gave, frozen at approval.
+  policyKey        String?
+  shortlistDays    Int?
+  offerDays        Int?
+  joinDays         Int?
+  clockStartAt     DateTime?
+  shortlistDueAt   DateTime?
+  offerDueAt       DateTime?
+  joinDueAt        DateTime?
+  /// Milestones, set once from the stage history.
+  firstShortlistAt DateTime?
+  offersAcceptedAt DateTime?
+  joinedAt         DateTime?
+  jdFinalisedAt    DateTime?
+  publishedAt      DateTime?
+  heldAt           DateTime?
+  holdReason       String?               @db.Text
+  /// Total time on hold; every deadline moves by exactly this much (DB guard).
+  heldMinutes      Int                   @default(0)
+  closedAt         DateTime?
+  closeReason      String?               @db.Text
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  events           RecRequisitionEvent[]
+  clocks           RecManagementClock[]
+  delayFlags       RecDelayFlag[]
+
+  @@index([status])
+  @@index([ownerUserId])
+  @@index([legalEntityId])
+}
+
+/// Position history (append-only): raised, decided, JD, published, hold, resume, filled, cancelled.
+model RecRequisitionEvent {
+  id            String         @id @default(cuid())
+  requisitionId String
+  requisition   RecRequisition @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+  kind          String
+  fromStatus    String?
+  toStatus      String?
+  note          String?        @db.Text
+  actorId       String?
+  source        String         @default("UI")
+  createdAt     DateTime       @default(now())
+
+  @@index([requisitionId, createdAt])
+}
+
+/// Candidate pipeline history (append-only, spec 6.3 "complete audit history").
+model RecStageEvent {
+  id            String   @id @default(cuid())
+  candidateId   String
+  applicationId String?
+  /// Denormalised for the inactivity check and the requisition's history.
+  requisitionId String?
+  /// ADDED | STAGE | EXIT | INTERVIEW_HELD | OFFER | POOL_STAGE
+  kind          String
+  fromStage     String?
+  toStage       String?
+  /// REJECTED | WITHDRAWN | NO_SHOW | OFFER_DECLINED | FAILED_TO_JOIN
+  exitKind      String?
+  reason        String?  @db.Text
+  /// Counts as meaningful activity (spec 6.2): moved stage, added, interviewed, received an offer.
+  meaningful    Boolean  @default(false)
+  /// The approval that allowed a skip of a mandatory stage.
+  approvalId    String?
+  actorId       String?
+  source        String   @default("UI")
+  createdAt     DateTime @default(now())
+
+  @@index([requisitionId, createdAt])
+  @@index([applicationId, createdAt])
+  @@index([candidateId])
+  @@index([actorId, createdAt])
+}
+
+/// Requisition decision 24 h, interview slot 48 h, interview feedback 24 h (spec 6.2). Time past dueAt is lost to management.
+model RecManagementClock {
+  id            String         @id @default(cuid())
+  requisitionId String
+  requisition   RecRequisition @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+  kind          RecClockKind
+  /// The requisition (decision), the shortlisted application (slot) or the interview (feedback).
+  subjectId     String
+  /// Who owes it (User id); null = management covering the company.
+  ownerUserId   String?
+  startedAt     DateTime
+  dueAt         DateTime
+  /// Server-set (DB guard), once.
+  metAt         DateTime?
+  /// Set (DB time, once) when the requisition was filled or cancelled with the clock still open — it stops there, unmet.
+  closedAt      DateTime?
+  createdAt     DateTime       @default(now())
+
+  @@unique([kind, subjectId])
+  @@index([requisitionId])
+  @@index([metAt])
+}
+
+/// A delay the system found (AC 9): a missed deadline or no meaningful activity. One row per occurrence.
+model RecDelayFlag {
+  id            String         @id @default(cuid())
+  requisitionId String
+  requisition   RecRequisition @relation(fields: [requisitionId], references: [id], onDelete: Restrict)
+  kind          RecDelayKind
+  /// The deadline (ISO) or, for inactivity, the last meaningful activity (ISO).
+  occurrence    String
+  /// The deadline, or the moment inactivity began.
+  dueAt         DateTime
+  /// Server-set (DB guard).
+  raisedAt      DateTime       @default(now())
+  resolvedAt    DateTime?
+  /// The owner's reason for the delay (written once).
+  reason        String?        @db.Text
+  reasonById    String?
+  reasonAt      DateTime?
+
+  @@unique([requisitionId, kind, occurrence])
+  @@index([resolvedAt])
+}
+
+/// Relationship declarations (append-only; the latest per person and context counts).
+model RecDeclaration {
+  id                String                @id @default(cuid())
+  candidateId       String
+  context           RecDeclarationContext
+  /// Who declared (for CANDIDATE: the HR person recording the candidate's answer).
+  declarerUserId    String
+  relationship      RecRelationship
+  /// CANDIDATE: the employee the candidate is related to.
+  relatedEmployeeId String?
+  detail            String?               @db.Text
+  createdAt         DateTime              @default(now())
+
+  @@index([candidateId, declarerUserId])
+}
+
+/// A person who may not evaluate, approve, negotiate or decide for a candidate (spec 6.3). Never deleted.
+model RecConflict {
+  id           String            @id @default(cuid())
+  candidateId  String
+  /// candidate|source|person|field — one row per finding.
+  dedupeKey    String            @unique
+  /// The conflicted login (null when the matched employee has none).
+  userId       String?
+  employeeId   String?
+  source       RecConflictSource
+  /// What matched or was declared — never the value itself.
+  detail       String
+  status       RecConflictStatus
+  reviewedById String?
+  reviewedAt   DateTime?
+  reviewNote   String?           @db.Text
+  createdAt    DateTime          @default(now())
+
+  @@index([candidateId])
+  @@index([userId])
+  @@index([status])
+}
+
+/// The independent evaluator management assigns when someone involved is conflicted.
+model RecEvaluatorAssignment {
+  id           String    @id @default(cuid())
+  candidateId  String
+  userId       String
+  reason       String    @db.Text
+  assignedById String
+  createdAt    DateTime  @default(now())
+  revokedAt    DateTime?
+
+  @@index([candidateId])
+}
+
+/// Structured interview scorecard (append-only). Others' scores stay hidden until the interviewer submits their own.
+model RecScorecard {
+  id                String   @id @default(cuid())
+  interviewId       String
+  candidateId       String
+  applicationId     String?
+  interviewerUserId String
+  /// { criterion: 1–5 }
+  ratings           Json
+  overall           Int
+  /// STRONG_YES | YES | NO | STRONG_NO
+  recommendation    String
+  notes             String?  @db.Text
+  /// Server-set (DB guard) — the submission time.
+  createdAt         DateTime @default(now())
+
+  @@unique([interviewId, interviewerUserId])
+  @@index([candidateId])
+}
+
+/// Skips of mandatory stages and the offer prerequisites (spec 6.1, 6.3). Decided once; never by the requester (DB guard).
+model RecApproval {
+  id            String            @id @default(cuid())
+  /// SKIP|application|history-length or OFFER_x|offer — stops a duplicate request.
+  subjectKey    String            @unique
+  kind          RecApprovalKind
+  candidateId   String
+  applicationId String?
+  offerId       String?
+  requisitionId String?
+  /// SKIP_STAGE: { from, to, skipped[] }.
+  detail        Json?
+  reason        String            @db.Text
+  status        RecApprovalStatus @default(PENDING)
+  requestedById String
+  requestedAt   DateTime          @default(now())
+  dueAt         DateTime
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?           @db.Text
+
+  @@index([status])
+  @@index([offerId])
+  @@index([candidateId])
+}
+
+/// A repeat role that keeps a bench of pre-screened candidates (spec 5.2: 3 per repeat role).
+model RecBenchRole {
+  id            String           @id @default(cuid())
+  key           String           @unique
+  name          String
+  legalEntityId String?
+  legalEntity   LegalEntity?     @relation(fields: [legalEntityId], references: [id], onDelete: Restrict)
+  target        Int              @default(3)
+  active        Boolean          @default(true)
+  createdById   String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  entries       RecBenchEntry[]
+  requisitions  RecRequisition[]
+}
+
+model RecBenchEntry {
+  id              String       @id @default(cuid())
+  roleId          String
+  role            RecBenchRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  candidateId     String
+  prescreenedById String
+  /// Server-set (DB guard).
+  prescreenedAt   DateTime     @default(now())
+  note            String?      @db.Text
+  active          Boolean      @default(true)
+  removedAt       DateTime?
+  removedById     String?
+  removedReason   String?      @db.Text
+
+  @@index([roleId, active])
+  @@index([candidateId])
+}
+
+// ============================================================
+// HR-ops Phase 5 — quality of hire, the HR scorecard and integrity checks
+// (docs/hr-ops/SPEC.md 6.4, 8, 9). New tables only: no column on and no
+// relation to an existing table (ids are plain strings). Snapshots, versions,
+// feedback, hire links, notices, corrections and appendices are append-only;
+// reviews, disputes, flags, filings, grievances, probation and exit types are
+// stamped by the database and decided once (src/lib/hr-ops/db-guards.ts,
+// version 6). The undo is docs/hr-ops/migrations/phase-5.down.sql.
+// ============================================================
+
+enum HrScoreDisputeStatus {
+  /// Waiting for management.
+  OPEN
+  /// The record is taken out of the score (a new snapshot revision).
+  UPHELD
+  REJECTED
+  /// An explanation: context only, never changes the score.
+  NOTED
+}
+
+enum HrIntegrityFlagStatus {
+  OPEN
+  EXPLAINED
+  CORRECTED
+  /// Only a confirmed flag may change a score (spec 9).
+  CONFIRMED
+}
+
+enum HrGrievanceType {
+  GENERAL
+  DISCIPLINE
+  /// Visible only to the POSH Internal Committee; never counted, named or loaded elsewhere.
+  POSH
+}
+
+/// The scorecard's weights, targets and limits (a ScorecardDefinition). A new version for every change; never edited.
+model HrScorecardVersion {
+  id            String                @id @default(cuid())
+  version       Int                   @unique
+  definition    Json
+  /// First month ("YYYY-MM") this version scores.
+  effectiveFrom String
+  note          String                @db.Text
+  createdById   String
+  createdAt     DateTime              @default(now())
+  snapshots     HrScorecardSnapshot[]
+}
+
+/// One person's scorecard for one month, with the exact inputs it was scored from (AC 12). Append-only: a recalculation is a new revision.
+model HrScorecardSnapshot {
+  id                String             @id @default(cuid())
+  versionId         String
+  version           HrScorecardVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  subjectEmployeeId String
+  subjectUserId     String?
+  legalEntityId     String
+  periodKey         String
+  revision          Int                @default(1)
+  supersedesId      String?
+  revisionReason    String?            @db.Text
+  asOf              DateTime
+  /// { facts, integrityFlags, disputes, shadow, companies } — everything the engine was given.
+  inputs            Json
+  /// ScorecardResult (all companies covered).
+  result            Json
+  /// ScorecardResult per company.
+  breakdown         Json
+  indicators        Json
+  status            String
+  score             Float?
+  rating            String?
+  shadow            Boolean
+  measuredPoints    Float
+  earnedPoints      Float
+  createdById       String?
+  createdAt         DateTime           @default(now())
+  disputes          HrScoreDispute[]
+
+  @@unique([subjectEmployeeId, periodKey, revision])
+  @@index([periodKey])
+  @@index([legalEntityId, periodKey])
+}
+
+/// The person scored disputes a record (decided by management, spec 8.3) or explains a number (context only).
+model HrScoreDispute {
+  id               String               @id @default(cuid())
+  snapshotId       String
+  snapshot         HrScorecardSnapshot  @relation(fields: [snapshotId], references: [id], onDelete: Restrict)
+  /// DISPUTE | EXPLANATION
+  kind             String               @default("DISPUTE")
+  kpiKey           String
+  recordType       String?
+  /// Null for an explanation of the KPI as a whole.
+  recordId         String?
+  reason           String               @db.Text
+  status           HrScoreDisputeStatus @default(OPEN)
+  raisedById       String
+  raisedAt         DateTime             @default(now())
+  decidedById      String?
+  decidedAt        DateTime?
+  decisionNote     String?              @db.Text
+  /// The snapshot revision made when it was upheld.
+  resultSnapshotId String?
+
+  @@index([snapshotId])
+  @@index([status])
+}
+
+/// Something an integrity check found (spec 9). Neutral wording; reviewed once, never by the person concerned.
+model HrIntegrityFlag {
+  id                String                @id @default(cuid())
+  dedupeKey         String                @unique
+  kind              String
+  /// LOW | MEDIUM | HIGH
+  severity          String
+  subjectUserId     String?
+  subjectEmployeeId String?
+  legalEntityId     String?
+  title             String
+  detail            String                @db.Text
+  /// Ref[] — the records that show what was seen.
+  evidence          Json
+  /// Records whose counted outcome a confirmed review may change.
+  recordIds         String[]              @default([])
+  status            HrIntegrityFlagStatus @default(OPEN)
+  raisedAt          DateTime              @default(now())
+  /// The person concerned may add one explanation.
+  subjectNote       String?               @db.Text
+  subjectNoteAt     DateTime?
+  reviewedById      String?
+  reviewedAt        DateTime?
+  outcomeNote       String?               @db.Text
+
+  @@index([status, raisedAt])
+  @@index([subjectUserId])
+  @@index([legalEntityId])
+}
+
+/// A new employee's review at day 7, 15, 30, 60, 90 or 180 (spec 6.4, AC 11). Answers frozen once submitted.
+model HrHireReview {
+  id               String                 @id @default(cuid())
+  employeeId       String
+  legalEntityId    String
+  milestoneDay     Int
+  dueAt            DateTime
+  /// The reporting manager; null = management covering the company.
+  ownerEmployeeId  String?
+  /// SHORT | FULL
+  form             String
+  answers          Json?
+  /// Attendance and retention filled by the system at submit (never typed).
+  system           Json?
+  overall          String?
+  probationOutcome String?
+  submittedById    String?
+  /// Server-set (DB guard).
+  submittedAt      DateTime?
+  createdAt        DateTime               @default(now())
+  appendices       HrHireReviewAppendix[]
+
+  @@unique([employeeId, milestoneDay])
+  @@index([ownerEmployeeId, submittedAt])
+  @@index([dueAt])
+}
+
+model HrHireReviewAppendix {
+  id        String       @id @default(cuid())
+  reviewId  String
+  review    HrHireReview @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+  note      String       @db.Text
+  actorId   String
+  createdAt DateTime     @default(now())
+
+  @@index([reviewId])
+}
+
+/// The new employee's own view at day 30 and 90 (spec 6.4). Written once.
+model HrNewHireFeedback {
+  id                String   @id @default(cuid())
+  employeeId        String
+  legalEntityId     String
+  milestoneDay      Int
+  onboardingQuality Int
+  managementSupport Int
+  roleClarity       Int
+  comment           String?  @db.Text
+  createdById       String
+  createdAt         DateTime @default(now())
+
+  @@unique([employeeId, milestoneDay])
+}
+
+/// Which recruitment brought an employee in (for quality of hire). Written by the hire hook; never changed.
+model HrHireLink {
+  id              String   @id @default(cuid())
+  employeeId      String   @unique
+  candidateId     String
+  applicationId   String?
+  requisitionId   String?
+  offerId         String?
+  recruiterUserId String?
+  source          String?
+  role            String?
+  createdById     String?
+  createdAt       DateTime @default(now())
+
+  @@index([candidateId])
+  @@index([recruiterUserId])
+}
+
+/// The minimum probation record (spec 13): its end date and the decision, made once.
+model HrEmployeeProbation {
+  id               String    @id @default(cuid())
+  employeeId       String    @unique
+  legalEntityId    String
+  probationEndDate DateTime
+  /// CONFIRMED | EXTENDED | NOT_CONFIRMED
+  outcome          String?
+  note             String?   @db.Text
+  decidedById      String?
+  decidedAt        DateTime?
+  createdById      String
+  createdAt        DateTime  @default(now())
+}
+
+/// Resignation or not, for an exit journey (KPI 11). Corrected at most once, by management, with a note.
+model HrExitDetail {
+  id                String    @id @default(cuid())
+  journeyId         String    @unique
+  employeeId        String
+  legalEntityId     String
+  /// VOLUNTARY | INVOLUNTARY
+  exitType          String
+  recordedById      String
+  correctedById     String?
+  correctedAt       DateTime?
+  correctionNote    String?   @db.Text
+  createdAt         DateTime  @default(now())
+  /// D121: INVOLUNTARY recorded by the HR Head → counts as voluntary until management confirms it.
+  needsConfirmation Boolean   @default(false)
+  confirmedById     String?
+  /// Server-set (DB guard).
+  confirmedAt       DateTime?
+
+  @@index([employeeId])
+}
+
+/// A statutory filing due (PF, ESI, Professional Tax, Labour Welfare Fund, Shops & Establishments). Filed once, with proof.
+model HrStatutoryFiling {
+  id                String    @id @default(cuid())
+  legalEntityId     String
+  /// PF | ESI | PT | LWF | SE
+  kind              String
+  periodKey         String
+  dueDate           DateTime
+  /// Server-set (DB guard) when marked filed.
+  filedAt           DateTime?
+  filedById         String?
+  proofName         String?
+  proofMime         String?
+  proofData         String?   @db.Text
+  note              String?   @db.Text
+  createdById       String
+  createdAt         DateTime  @default(now())
+  /// D121: a due date the HR Head typed (no statutory rule) → counts only once management confirms it.
+  needsConfirmation Boolean   @default(false)
+  confirmedById     String?
+  /// Server-set (DB guard).
+  confirmedAt       DateTime?
+
+  @@unique([legalEntityId, kind, periodKey])
+  @@index([dueDate])
+}
+
+/// A statutory notice or penalty received (KPI 6). Append-only.
+model HrStatutoryNotice {
+  id            String   @id @default(cuid())
+  legalEntityId String
+  filingId      String?
+  /// NOTICE | PENALTY
+  kind          String
+  receivedAt    DateTime
+  detail        String   @db.Text
+  recordedById  String
+  createdAt     DateTime @default(now())
+
+  @@index([legalEntityId, receivedAt])
+}
+
+/// A correction made after a payroll run (KPI 7b). One row each; append-only. No amounts.
+model HrPayrollCorrection {
+  id            String   @id @default(cuid())
+  legalEntityId String
+  payrollRunId  String
+  employeeId    String?
+  reason        String   @db.Text
+  recordedById  String
+  createdAt     DateTime @default(now())
+
+  @@index([legalEntityId, createdAt])
+  @@index([payrollRunId])
+}
+
+/// The minimum grievance record (spec 13). Closed once, with an outcome; its type never changes.
+model HrGrievance {
+  id                 String          @id @default(cuid())
+  legalEntityId      String
+  type               HrGrievanceType
+  raisedByEmployeeId String?
+  aboutEmployeeId    String?
+  summary            String          @db.Text
+  /// Server-set (DB guard).
+  raisedAt           DateTime        @default(now())
+  /// 7 working days from raising (spec 8.1 KPI 12).
+  dueAt              DateTime
+  closedAt           DateTime?
+  closedById         String?
+  outcomeNote        String?         @db.Text
+  recordedById       String
+  createdAt          DateTime        @default(now())
+  /// D121: recorded by the HR Head with a value they are scored on → counts only once management confirms it.
+  needsConfirmation  Boolean         @default(false)
+  confirmedById      String?
+  /// Server-set (DB guard).
+  confirmedAt        DateTime?
+
+  @@index([legalEntityId, type, raisedAt])
+}
+
+// ============================================================
+// HR-ops Phase 6 — dashboards and reports (docs/hr-ops/SPEC.md 10, 11).
+// Four new tables, no change to any existing table. Reversible with
+// docs/hr-ops/migrations/phase-6.down.sql. Guards in src/lib/hr-ops/db-guards.ts.
+// ============================================================
+
+/// A report's delivery schedule (spec 11). Management edits it; every change is audited. Never deleted: switch it off.
+model HrReportSchedule {
+  id               String        @id @default(cuid())
+  /// src/lib/hr-ops/reports.ts ReportKey.
+  reportKey        String
+  /// Null = every company.
+  legalEntityId    String?
+  /// DAILY | WEEKLY | MONTHLY.
+  frequency        String
+  /// WEEKLY: 0 = Sunday … 6 = Saturday.
+  weekday          Int?
+  /// MONTHLY: 1–28.
+  monthDay         Int?
+  /// "HH:MM" IST.
+  time             String
+  workingDaysOnly  Boolean       @default(true)
+  recipientRoles   String[]      @default([])
+  recipientUserIds String[]      @default([])
+  /// IN_APP, EMAIL.
+  channels         String[]      @default(["IN_APP"])
+  active           Boolean       @default(false)
+  createdById      String?
+  updatedById      String?
+  /// Server-set (DB guard).
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  runs             HrReportRun[]
+
+  @@index([active])
+  @@index([reportKey])
+}
+
+/// One scheduled (or saved on-demand) run of a report: what it counted, by record id, and who was told. Append-only.
+model HrReportRun {
+  id               String            @id @default(cuid())
+  /// Null = saved on demand by management.
+  scheduleId       String?
+  schedule         HrReportSchedule? @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  reportKey        String
+  legalEntityId    String?
+  /// DAY | WEEK | MONTH | CUSTOM and its key (dashboards.ts DateRange).
+  rangeKind        String
+  rangeKey         String
+  /// The scheduled time this run is for (or the moment it was saved).
+  runFor           DateTime
+  /// OK | FAILED (FAILED = it did not reconcile with its records, or could not be built; nothing was sent).
+  status           String
+  recipientUserIds String[]          @default([])
+  /// reports.ts runDigest: each figure's value and its sorted record ids. No names, no text.
+  digest           Json
+  /// reports.ts reconcileReport: the problems found (empty when it matched its records, AC 13).
+  reconcileErrors  Json
+  error            String?           @db.Text
+  createdById      String?
+  /// Server-set (DB guard).
+  createdAt        DateTime          @default(now())
+
+  @@unique([scheduleId, rangeKind, rangeKey])
+  @@index([reportKey, createdAt])
+}
+
+/// A recruitment cost for cost per hire (spec 10.2). Never a salary or an offer figure. Append-only: a correction is a reversing row.
+model HrRecruitmentCost {
+  id            String   @id @default(cuid())
+  legalEntityId String
+  requisitionId String?
+  /// AGENCY | JOB_BOARD | REFERRAL_BONUS | ASSESSMENT | ADVERTISING | OTHER.
+  kind          String
+  /// Rupees; negative only on a reversing row.
+  amount        Decimal  @db.Decimal(12, 2)
+  /// The IST day the cost was incurred (stored as that date at 00:00 UTC).
+  incurredOn    DateTime @db.Date
+  note          String   @db.Text
+  /// The row this one reverses (its amount is the negative of that row's).
+  /// Unique on this new table: a cost is reversed once, even under two clicks at once.
+  reversesId    String?  @unique
+  recordedById  String
+  /// Server-set (DB guard).
+  createdAt     DateTime @default(now())
+
+  @@index([legalEntityId, incurredOn])
+  @@index([requisitionId])
+}
+
+/// A person's saved dashboard filter (a query string, checked before it is saved and before it is used). Theirs alone.
+model HrSavedView {
+  id        String   @id @default(cuid())
+  userId    String
+  /// "home" | "recruitment" | "metrics".
+  page      String
+  name      String
+  query     String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([userId, page])
+}
+
+// ============================================================
+// finance-ops: payment runs, vendor bank accounts, work-done confirmations.
+// Spec docs/finance-ops/SPEC.md; decisions docs/finance-ops/DECISIONS.md.
+// Additive tables with plain id references (no relations into existing models).
+// ============================================================
+
+/// A Monday/Thursday payment run (or one payment outside a run, with a reason).
+/// Finance prepares it; the MD approves the payouts in it.
+model FinPaymentRun {
+  id           String    @id @default(cuid())
+  runDate      DateTime  @db.Date // the Monday or Thursday it is for (IST day)
+  kind         String    @default("RUN") // RUN | OUTSIDE_RUN (statutory or emergency, needs reason)
+  reason       String?
+  status       String    @default("OPEN") // OPEN | SUBMITTED | DECIDED
+  preparedById String
+  submittedAt  DateTime?
+  decidedById  String?
+  decidedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([runDate])
+  @@index([status])
+}
+
+/// Where a vendor is paid. Adding or changing one holds every unpaid payout to
+/// that vendor until a call on the number already on file is recorded and the
+/// MD approves the account (F8).
+model FinVendorBankAccount {
+  id           String    @id @default(cuid())
+  vendorId     String
+  holderName   String
+  accountNo    String?
+  ifsc         String?
+  upiId        String?
+  status       String    @default("PENDING") // PENDING | ACTIVE | RETIRED
+  createdById  String
+  createdAt    DateTime  @default(now())
+  phoneOnFile  String? // Vendor.phone when the account was added (set by the database); the call must be to this number
+  calledById   String?
+  calledAt     DateTime?
+  calledPhone  String? // the number already on file that was called
+  callNote     String?
+  approvedById String?
+  approvedAt   DateTime?
+  retiredAt    DateTime?
+
+  @@index([vendorId, status])
+}
+
+/// Event Operations confirms that the work on a vendor bill was done (F7).
+model FinWorkConfirmation {
+  id            String   @id @default(cuid())
+  billId        String   @unique // VendorBill.id
+  confirmedById String
+  confirmedAt   DateTime @default(now())
+  note          String?
+}
+
+/// Fix list (docs/fix-list/SPEC.md): one row per problem a check found
+/// (invoice marked Paid but not covered, paid lead not Won, …). The CRM reminds
+/// the owner daily until the data is fixed; the row then gets resolvedAt.
+/// Additive table — nothing else references it.
+model FixListItem {
+  id              String    @id @default(cuid())
+  checkKey        String
+  recordType      String
+  recordId        String
+  ownerUserId     String
+  label           String
+  href            String
+  /// When the problem began (the check's `since`, else first seen). Drives escalation.
+  since           DateTime
+  firstSeenAt     DateTime  @default(now())
+  lastSeenAt      DateTime  @default(now())
+  /// Set when a run no longer finds the problem; cleared if it comes back.
+  resolvedAt      DateTime?
+  /// "This is correct" — reminders stop; reason is required and visible to managers.
+  dismissedAt     DateTime?
+  dismissedById   String?
+  dismissReason   String?   @db.Text
+  /// IST day (YYYY-MM-DD) of the last digest that listed it.
+  lastNotifiedDay String?
+  /// First time a delivered digest (mode "on") listed it for the CURRENT owner.
+  /// Escalation counts from here. Reset to null when the owner changes.
+  firstNotifiedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([checkKey, recordId])
+  @@index([ownerUserId, resolvedAt])
+  @@index([resolvedAt, dismissedAt])
+}
+
+// ---- finance-ops step 3 ----
+// Chasing, customer reminders, bank matching and the Daily close
+// (docs/finance-ops/SPEC.md §5, §7; docs/finance-ops/STEP3.md). New tables
+// only, plain id references, nothing on existing tables. Undo:
+// docs/finance-ops/migrations/step-3.down.sql.
+
+/// One thing that slipped (spec §5 "What slipped"), kept while it is true.
+/// Made and resolved by the finance-ops tick; Finance acts on it once: do it,
+/// ask the person responsible (who then gets an HR task), or give a date.
+model FinChaseItem {
+  id               String    @id @default(cuid())
+  /// rule|entityId|occurrence: the same slip is one row however often the tick runs.
+  key              String    @unique
+  rule             String
+  entityType       String // Invoice | Payment | FinBankTxn | Payout | VendorBill
+  entityId         String
+  occurrence       String
+  title            String
+  detail           String?
+  amount           Decimal?  @db.Decimal(12, 2)
+  eventDay         String? // YYYY-MM-DD (IST) of the event, when there is one
+  link             String?
+  /// When Finance should have acted, and when it reaches the MD.
+  dueAt            DateTime
+  mdAt             DateTime?
+  status           String    @default("OPEN") // OPEN | RESOLVED
+  firstSeenAt      DateTime  @default(now())
+  resolvedAt       DateTime?
+  resolvedHow      String?
+  lastAction       String? // CALLED | DONE | ASKED | DATE_GIVEN | MD_PAY_BY | MD_ALLOWED
+  lastActionAt     DateTime?
+  lastActionById   String?
+  lastActionNote   String?
+  callCount        Int       @default(0)
+  waitingForUserId String?
+  waitingTaskId    String? // HrTask.id
+  askedAt          DateTime?
+  promisedDate     DateTime? @db.Date
+  /// 1 = a date was given, 2 = it was moved once (no more moves).
+  dateSetCount     Int       @default(0)
+  mdDecision       String? // PAY_BY | ALLOWED
+  mdDecidedAt      DateTime?
+  mdDecidedById    String?
+  salesHeadAskedAt DateTime?
+  updatedAt        DateTime  @updatedAt
+
+  @@index([status, rule])
+  @@index([entityType, entityId])
+}
+
+/// A payment reminder to the customer 15, 7 or 3 days before the event, with the
+/// amount and the payment link. One per invoice and stage. Logged, not sent,
+/// until the owner approves a WhatsApp template (STEP3.md).
+model FinCustomerReminder {
+  id        String    @id @default(cuid())
+  invoiceId String
+  stage     Int // 15 | 7 | 3 days before the event
+  eventDay  String // YYYY-MM-DD (IST)
+  amount    Decimal   @db.Decimal(12, 2)
+  dueDay    String? // the day that amount is due
+  link      String
+  text      String
+  channel   String    @default("WHATSAPP")
+  // LOGGED  = written down only (sending was off when it was made; never sent later)
+  // QUEUED  = sending was on when it was made; waiting for the sender
+  // SENDING = claimed by one worker (at most once: never retried)
+  // SENT | FAILED | SKIPPED (re-check refused: paid, cancelled, no phone, opted out, too old)
+  status    String    @default("LOGGED")
+  template  String? // WhatsApp template name used, when queued
+  claimedAt DateTime?
+  sentAt    DateTime?
+  messageId String?
+  error     String? // why it failed or was skipped
+  createdAt DateTime  @default(now())
+
+  @@unique([invoiceId, stage])
+  @@index([status])
+}
+
+/// A receipt (Payment) matched to a bank line or a gateway entry. One per
+/// receipt: a receipt is never matched twice.
+model FinReceiptMatch {
+  id          String   @id @default(cuid())
+  paymentId   String   @unique
+  bankTxnId   String? // FinBankTxn.id; null for a gateway (Razorpay) entry
+  how         String // REFERENCE | AMOUNT_DATE | CONFIRMED | GATEWAY
+  matchedById String? // null = matched by the system
+  matchedAt   DateTime @default(now())
+  note        String?
+
+  @@index([bankTxnId])
+}
+
+/// Finance's answer, in the Daily close, for something that did not match.
+model FinReceiptExplanation {
+  id      String   @id @default(cuid())
+  dayKey  String // YYYY-MM-DD (IST) of the Daily close
+  kind    String // BANK_NO_RECEIPT | CASH_NOT_BANKED | RECEIPT_NO_MONEY
+  refId   String // FinBankTxn.id or Payment.id
+  answer  String // MATCHED | ASK | NOT_A_RECEIPT | DEPOSITED | BANK_TOMORROW | BANK_DELAYED
+  note    String?
+  slipRef String? // deposit slip number for cash
+  byId    String
+  at      DateTime @default(now())
+
+  @@unique([kind, refId, dayKey])
+  @@index([refId])
+}
+
+/// One per day Finance closed. A day without one is a missing close.
+model FinDailyClose {
+  id         String   @id @default(cuid())
+  dayKey     String   @unique // YYYY-MM-DD (IST)
+  closedById String
+  closedAt   DateTime @default(now())
+  receipts   Int      @default(0)
+  matched    Int      @default(0)
+  explained  Int      @default(0)
+}
+
+// ---- finance-ops step 4 ----
+// Forecast, event profit, the five numbers (docs/finance-ops/SPEC.md §4, §7;
+// docs/finance-ops/STEP4.md). Additive tables with plain id references. The
+// MD's targets, warning level and trial month live in HrOpsSetting
+// (keys finops.*), not here. Undo: docs/finance-ops/migrations/step-4.down.sql.
+
+/// A corporate customer's purchase order and credit date for one invoice.
+/// Counts only once the MD approved it: the event is then due on the credit
+/// date, not 3 days before (spec §4, test 9).
+model FinCorporateCredit {
+  id           String    @id @default(cuid())
+  invoiceId    String // Invoice.id
+  poNumber     String
+  creditDate   DateTime  @db.Date // IST day the money is due
+  note         String?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  approvedById String? // the MD
+  approvedAt   DateTime?
+  revokedAt    DateTime?
+
+  @@index([invoiceId])
+}
+
+/// A known payment going out that is not a payout yet: tax, rent, salaries,
+/// utilities or an owner payout. (A vendor bill's due date is VendorBill.dueDate,
+/// or 7 days after approval when it has none: F19.) Feeds the cash
+/// forecast and number 3 (paid on time). Marking it paid records the day; it is
+/// never back-dated.
+model FinDuePayment {
+  id           String    @id @default(cuid())
+  kind         String // TAX | RENT | SALARY | UTILITY | OWNER_PAYOUT | OTHER
+  label        String
+  amount       Decimal   @db.Decimal(12, 2)
+  dueDate      DateTime  @db.Date // IST day
+  payoutId     String? // Payout.id that pays it, when paid through a run
+  venueId      String? // owner payouts: the property
+  createdById  String
+  createdAt    DateTime  @default(now())
+  paidAt       DateTime? // when Finance marked it paid (what the on-time number uses)
+  bankPaidOn   DateTime? @db.Date // IST day the money left the bank, for the bank figure only
+  paidById     String?
+  cancelledAt  DateTime?
+  cancelReason String?
+
+  @@index([dueDate])
+}
+
+/// Finance closes an event with its final cost (number 4). Never changed; the
+/// figures are what the records said when it was closed.
+model FinEventClose {
+  id         String   @id @default(cuid())
+  eventKey   String   @unique // b:<bookingId> | l:<leadId> | i:<invoiceId>
+  eventDate  DateTime @db.Date
+  billed     Decimal  @db.Decimal(12, 2)
+  vendorCost Decimal  @db.Decimal(12, 2)
+  foodCost   Decimal  @db.Decimal(12, 2)
+  staffCost  Decimal  @db.Decimal(12, 2)
+  otherCost  Decimal  @db.Decimal(12, 2)
+  ownerShare Decimal  @db.Decimal(12, 2)
+  note       String?
+  closedById String
+  closedAt   DateTime @default(now())
+}
+
+/// A customer who asked the WhatsApp AI agent for a person, and whether someone
+/// has answered them. No relations on purpose: leadId/ownerId are plain ids, so
+/// deleting or merging a lead is never blocked by this. Additive (23 Dec 2026).
+model ChatHandover {
+  id          String    @id @default(cuid())
+  leadId      String
+  reason      String?   @db.Text
+  createdAt   DateTime  @default(now())
+  /// Who was told, and when. Null until the first alert goes out.
+  alertedAt   DateTime?
+  alertedToId String?
+  /// When the Head of Sales was told nobody had answered.
+  escalatedAt DateTime?
+  answeredAt  DateTime?
+  /// "call" | "note" | "button" | "whatsapp"
+  answeredVia String?
+  answeredById String?
+
+  @@index([leadId, createdAt])
+  @@index([answeredAt, createdAt])
+}
+
+/// What AiSensy says about a lead's WhatsApp chat, copied every few minutes by
+/// the chat watch (src/lib/front-desk/chat-watch.server.ts). Times and flags
+/// only; AiSensy does not give the message text this way.
+model WhatsAppChatState {
+  /// Last 10 digits: one person, however the number is written.
+  phoneKey       String    @id
+  contactId      String
+  leadId         String
+  /// The customer's last message / the last message from either side.
+  lastCustomerAt DateTime?
+  lastMessageAt  DateTime?
+  /// When the customer asked for a person. Null once a person takes over.
+  askedAt        DateTime?
+  takenOver      Boolean   @default(false)
+  closed         Boolean   @default(false)
+  /// The last time a person is known to have dealt with this chat in AiSensy.
+  handledAt      DateTime?
+  /// "asked" | "quiet"; null = nobody is waiting.
+  waitKind       String?
+  waitingSince   DateTime?
+  /// The wait already shown to the owner in preview.
+  previewedSince DateTime?
+  checkedAt      DateTime
+
+  @@index([contactId])
+  @@index([lastCustomerAt])
+  @@index([waitKind, waitingSince])
+}
+
+// ============================================================
+// Sales accountability (behind the `sales_accountability` switch).
+// Plain ids, no relations: leads can be deleted, the record of who did what stays.
+// ============================================================
+
+/// One missed follow-up the Head of Sales has to act on. One per lead per follow-up time.
+model SalesLeaderItem {
+  id          String    @id @default(cuid())
+  leadId      String
+  /// The follow-up time that was missed, as stored on the lead then.
+  followUpAt  DateTime
+  /// When it fell due (a date with no time falls due at 6 PM).
+  dueAt       DateTime
+  /// Who held the lead when it was raised.
+  ownerId     String?
+  raisedAt    DateTime  @default(now())
+  /// Last time the Head of Sales or management did something about it.
+  lastActedAt DateTime?
+  clearedAt   DateTime?
+  /// CONTACTED | MOVED | CLOSED | DELETED
+  clearedHow  String?
+
+  actions SalesLeaderAction[]
+
+  @@unique([leadId, followUpAt])
+  @@index([clearedAt, raisedAt])
+}
+
+/// What was done about it. Rows are only ever added.
+model SalesLeaderAction {
+  id        String          @id @default(cuid())
+  itemId    String
+  item      SalesLeaderItem @relation(fields: [itemId], references: [id])
+  /// SPOKE | CALLED_CUSTOMER | OTHER
+  kind      String
+  note      String?         @db.Text
+  byId      String
+  byName    String?
+  createdAt DateTime        @default(now())
+
+  @@index([itemId])
+  @@index([createdAt])
+}
+
+/// Why a lead was deleted, and whether that was agreed. One row per deletion.
+model LeadDeletion {
+  id            String    @id @default(cuid())
+  leadId        String
+  /// A value from DELETE_REASONS, or null when it was deleted before reasons were asked for.
+  reason        String?
+  note          String?   @db.Text
+  deletedById   String?
+  deletedByName String?
+  deletedAt     DateTime
+  /// AGREED | RESTORED; null = waiting for review
+  decision      String?
+  decidedById   String?
+  decidedByName String?
+  decidedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([leadId, deletedAt])
+  @@index([decision, decidedAt])
+}
+
+/// Why a Won lead has no payment yet. One current answer per lead.
+model LeadWonUnpaid {
+  leadId     String    @id
+  /// A value from UNPAID_REASONS
+  reason     String
+  note       String?   @db.Text
+  expectedAt DateTime?
+  byId       String?
+  byName     String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+/// A quotation Finance or an admin took off because it was wrong. The whole
+/// record is kept in `snapshot`, so it can be put back exactly as it was.
+/// Plain refs on purpose: the quotation row itself is gone (lib/sales/quote-removal.server.ts).
+model RemovedQuotation {
+  id               String    @id @default(cuid())
+  quotationId      String
+  quoteNumber      String
+  leadId           String?
+  clientName       String?
+  grandTotal       Decimal   @default(0) @db.Decimal(12, 2)
+  status           String
+  /// A value from REMOVE_QUOTE_REASONS.
+  reason           String
+  note             String?   @db.Text
+  /// The unpaid invoice that was cancelled with it.
+  cancelledInvoice String?
+  snapshot         Json
+  removedById      String
+  removedByName    String?
+  removedAt        DateTime  @default(now())
+  restoredById     String?
+  restoredByName   String?
+  restoredAt       DateTime?
+
+  @@index([quotationId])
+  @@index([quoteNumber])
+  @@index([restoredAt, removedAt])
 }

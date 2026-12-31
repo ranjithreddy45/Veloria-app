@@ -18,6 +18,7 @@ import { isVenueScopedRole } from "@/lib/roles";
 const DENIED_PREFIXES = [
   "/sales/dashboard", // company sales dashboard: revenue, advance, per-rep figures
   "/sales/reports", // same engine, report form
+  "/sales/sprint", // the month's race and every salesperson's figures (its pages refuse the CRM too)
   "/sales/teams", // every sales team's pipeline
   "/analytics", // BI, budgets and forecasts (/analytics/budget, /analytics/forecast, ...)
   "/reports", // company reports, GST report, any client's ledger
@@ -27,6 +28,7 @@ const DENIED_PREFIXES = [
   "/concierge", // customer-app inbox for every booking
   "/admin/draw", // Guest Draw register (every entrant's contact details)
   "/approvals", // company approval queue and history
+  "/collections", // money owed and collected across every venue and salesperson
   "/settings", // company configuration (personal pages allowed below)
 ] as const;
 

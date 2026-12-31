@@ -30,6 +30,9 @@ import { TOUR_SCREENS, measurePageHeader, settleLayout, type PageHeaderGeometry 
 
 const ROUTES = TOUR_SCREENS.map((s) => s.path).filter((p) => p !== "/dashboard");
 
+/** /leads has the owner's own heading row (31 Dec 2026): a title with no module chip and no line above it. */
+const OWN_HEADING = new Set(["/leads"]);
+
 /** Sub-pixel rounding between routes. */
 const SAME_X = 1;
 /** The global focus outline reaches 4px past an element: 2px wide at a 2px offset (globals.css). */
@@ -76,12 +79,14 @@ test.describe("header geometry · 1440", () => {
         rows.push({ route, geometry: g });
 
         // R2: exactly one module chip, at the content edge.
-        expect.soft(g.visibleChips, `${route}: visible module chips`).toBe(1);
+        const own = OWN_HEADING.has(route);
+        expect.soft(g.visibleChips, `${route}: visible module chips`).toBe(own ? 0 : 1);
         // R1/R15: every header has an eyebrow above its title row (the page's
         // own or, when it passes none, the module's name). The loading
         // skeletons put their title box under one, so a header without it
         // makes the title jump up when the page lands.
-        expect.soft(g.eyebrow, `${route}: no eyebrow above the title row`).not.toBeNull();
+        if (!own) expect.soft(g.eyebrow, `${route}: no eyebrow above the title row`).not.toBeNull();
+        if (own && g.h1) expect.soft(Math.abs(g.h1.left - g.contentLeft), `${route}: h1 x ${px(g.h1.left)}, content edge ${px(g.contentLeft)}`).toBeLessThanOrEqual(SAME_X);
         if (!g.chip || !g.h1) return;
         expect.soft(Math.abs(g.chip.left - g.contentLeft), `${route}: chip x ${px(g.chip.left)}, content edge ${px(g.contentLeft)}`).toBeLessThanOrEqual(SAME_X);
 
@@ -118,7 +123,7 @@ test.describe("header geometry · 1440", () => {
     // page, whatever module it belongs to. Every h1 is compared, chip or not,
     // so a page that lost its chip shows up as the title jump it causes.
     const chips = rows.flatMap(({ route, geometry: g }) => (g.chip ? [{ route, x: g.chip.left }] : []));
-    const h1s = rows.flatMap(({ route, geometry: g }) => (g.h1 ? [{ route, x: g.h1.left }] : []));
+    const h1s = rows.flatMap(({ route, geometry: g }) => (g.h1 && !OWN_HEADING.has(route) ? [{ route, x: g.h1.left }] : []));
     expect(h1s.length, "routes with an h1 to compare").toBeGreaterThan(1);
     const chipX = median(chips.map((c) => c.x));
     const h1X = median(h1s.map((h) => h.x));
@@ -150,7 +155,7 @@ test.describe("header geometry · 390", () => {
 
         // R2/R10: the chip is hidden below sm, so the title takes the gutter.
         expect.soft(g.visibleChips, `${route}: module chips visible at 390px`).toBe(0);
-        expect.soft(g.eyebrow, `${route}: no eyebrow above the title row`).not.toBeNull();
+        if (!OWN_HEADING.has(route)) expect.soft(g.eyebrow, `${route}: no eyebrow above the title row`).not.toBeNull();
         if (!g.h1) return;
         expect.soft(Math.abs(g.h1.left - GUTTER), `${route}: h1 x ${px(g.h1.left)}, expected ${GUTTER}px`).toBeLessThanOrEqual(SAME_X);
         if (g.eyebrow) {
@@ -178,43 +183,69 @@ test.describe("header geometry · 390", () => {
     expect(rows.length, "routes measured at 390px").toBeGreaterThan(1);
   });
 
-  // The /dashboard hub is left out of the walk above (it has no module chip),
-  // but its pill row gets a phone check of its own. It is the one exception to
-  // R10's two-row limit: the owner chose to have all five hub pills wrap
-  // rather than fold some into a menu, and five pills take three rows at
-  // 390px. Every pill must still be on screen, inside the gutters.
-  test("the /dashboard hub's pills wrap to at most three rows, inside the gutters", async ({ page }) => {
+  // /dashboard is left out of the walk above: it has its own heading, two
+  // buttons and five tabs (option A, 31 Dec 2026) instead of a pill row. On a
+  // phone every tab must be on screen, inside the gutters, and must open.
+  test("the /dashboard tabs fit a phone and each one opens", async ({ page }) => {
     test.slow();
-    const g = await openAndMeasure(page, "/dashboard");
-    if (!g) return;
-    await test.info().attach("header-geometry-390-dashboard.json", {
-      body: JSON.stringify(g, null, 2),
-      contentType: "application/json",
-    });
-
-    expect(g.lists.length, "/dashboard: rendered \"Page actions\" lists").toBe(1);
-    const pills = g.lists[0].pills;
-    // The shared session is the seeded SUPER_ADMIN, who can open all five
-    // destinations: on a phone all five stay visible pills, none in a menu.
-    expect(pills.map((p) => p.label), "/dashboard: visible hub pills").toHaveLength(5);
-
-    // A new row starts when a pill's top is clearly below the current row's
-    // (more than half a pill), so sub-pixel differences never count as rows.
-    let rows = 0;
-    let rowTop = -Infinity;
-    for (const top of pills.map((p) => p.box.top).sort((a, b) => a - b)) {
-      if (top > rowTop + 20) {
-        rows += 1;
-        rowTop = top;
-      }
+    await page.goto("/dashboard");
+    const tabs = page.getByRole("tablist", { name: "Dashboard" }).getByRole("tab");
+    // The shared session is the seeded SUPER_ADMIN, who has all five.
+    await expect(tabs).toHaveCount(5);
+    for (const tab of await tabs.all()) {
+      const box = await tab.boundingBox();
+      const label = (await tab.innerText()).trim();
+      expect(box, `/dashboard: "${label}" is on screen`).not.toBeNull();
+      expect.soft(box!.x, `/dashboard: "${label}" starts left of the ${GUTTER}px gutter`).toBeGreaterThanOrEqual(GUTTER - SAME_X);
+      expect.soft(box!.x + box!.width, `/dashboard: "${label}" ends past ${RIGHT_LIMIT}px`).toBeLessThanOrEqual(RIGHT_LIMIT + SAME_X);
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tabpanel")).toHaveCount(1);
     }
-    expect(rows, `/dashboard: hub rows at 390px (${pills.map((p) => p.label).join(", ")})`).toBeLessThanOrEqual(3);
+    await expect(page).toHaveURL(/tab=team/);
+  });
 
-    for (const pill of pills) {
-      expect.soft(pill.box.left, `/dashboard: "${pill.label}" starts at ${px(pill.box.left)}, left of the ${GUTTER}px gutter`).toBeGreaterThanOrEqual(GUTTER - SAME_X);
-      expect.soft(pill.box.right, `/dashboard: "${pill.label}" ends at ${px(pill.box.right)}, past ${RIGHT_LIMIT}px`).toBeLessThanOrEqual(RIGHT_LIMIT + SAME_X);
-      expect.soft(pill.clippedBy, `/dashboard: "${pill.label}" is clipped by an ancestor`).toBeNull();
-    }
+  // The phone bottom bar (owner's design): Dashboard, Leads, Create, My work,
+  // Menu. It is pinned to the bottom edge, so the page must end above it.
+  test("the bottom bar holds its five buttons, each works, and the page ends above it", async ({ page }) => {
+    test.slow();
+    await page.goto("/dashboard");
+    const bar = page.getByRole("navigation", { name: "Quick navigation" });
+    await expect(bar).toBeVisible();
+    // The shared session is the seeded SUPER_ADMIN, who has Leads and My work.
+    await expect(bar.getByRole("link")).toHaveText(["Dashboard", "Leads", "My work"]);
+    await expect(bar.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
+    const box = (await bar.boundingBox())!;
+    expect(Math.round(box.y + box.height), "the bar sits on the bottom edge").toBe(844);
+    expect(Math.round(box.width), "the bar is as wide as the screen").toBe(390);
+
+    // The last thing on the page stops above the bar.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const end = await page.evaluate(() => document.getElementById("main-content")!.firstElementChild!.getBoundingClientRect().bottom);
+    expect(end, "the page's content ends above the bar").toBeLessThanOrEqual(box.y);
+
+    await bar.getByRole("button", { name: "Create new" }).click();
+    await expect(page.getByRole("menuitem")).toHaveCount(5);
+    await page.keyboard.press("Escape");
+
+    await bar.getByRole("button", { name: "Menu" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await bar.getByRole("link", { name: "Leads" }).click();
+    await expect(page).toHaveURL(/\/leads(\?|$)/);
+    await expect(bar.getByRole("link", { name: "Leads" })).toHaveAttribute("aria-current", "page");
+  });
+});
+
+test.describe("phone bottom bar · 1440", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("there is no bottom bar on a laptop", async ({ page }) => {
+    await page.goto("/dashboard");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Quick navigation" })).toBeHidden();
   });
 });
 

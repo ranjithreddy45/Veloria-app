@@ -25,7 +25,9 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { Prisma } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
+import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { logActivity } from "@/lib/activity-logger";
+import { refused } from "@/lib/finance-ops/server/refused";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
 import { storeIncomingFile } from "@/lib/storage/data-url";
 import { VENDOR_MODULE_CATEGORY_LABELS } from "@/lib/constants";
@@ -48,6 +50,7 @@ import {
 } from "@/lib/finance/vendor-payables-plan";
 
 import { isVenueScopedRole } from "@/lib/roles";
+import { MONEY_REFUSED, moneyRefused } from "@/lib/finance-ops/server/actor";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string; code?: string };
 
@@ -153,6 +156,7 @@ const groupStatus = (amount: number, paid: number) => vendorPaymentSummary({ amo
 export async function getVendorPayments(filters: VendorPaymentFilters = {}): Promise<Result<VendorPaymentsData>> {
   const u = await gate("payouts:read");
   if (!u) return { success: false, error: "You don't have access to vendor payments." };
+  if (await moneyRefused()) return { success: false, error: MONEY_REFUSED };
 
   try {
     const where: Prisma.VendorBillWhereInput = { status: { not: "CANCELLED" } };
@@ -395,6 +399,11 @@ function payoutReference(): string {
 export async function recordVendorPayment(input: RecordVendorPaymentInput): Promise<Result<RecordVendorPaymentResult>> {
   const u = await gate("payouts:approve");
   if (!u) return { success: false, error: "Only Finance or an admin can record vendor payments." };
+  // Finance controls on (docs/finance-ops, lock 1): no one-step pay; the payment
+  // goes into a run, the MD approves it, then Finance marks it paid.
+  if (await isHrOpsFlagOn("finance_ops")) {
+    return refused(u.id, "VendorBill", typeof input?.billId === "string" ? input.billId : "", "Vendor payments now go through a payment run: create the payment, put it in the run, and the MD approves it before it is paid.");
+  }
 
   const billId = typeof input?.billId === "string" ? input.billId.trim() : "";
   if (!billId) return { success: false, error: "Pick the vendor bill this payment is for." };

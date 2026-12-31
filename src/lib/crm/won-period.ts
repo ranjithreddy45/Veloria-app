@@ -2,15 +2,16 @@
 // "Won this month" = leads WON this month, whenever they came in.
 //
 // Owner, 21 Dec 2026: an October lead that closes in December is a December
-// win. The day it was won is Lead.wonAt (stamped once, when it first reaches
-// Won). Counting Won by createdAt dropped every lead that came in earlier;
+// win. The day it was won is its closing day (closed-day.ts), NOT Lead.wonAt,
+// which is only when someone pressed Won: a November close marked in December
+// is a November win (owner, 28 Dec 2026). Callers put the closing day in
+// `wonAt`; database counts use wonInWhere (closed-days.server.ts). Counting Won by createdAt dropped every lead that came in earlier;
 // counting by updatedAt moved a win into whatever month someone last edited it.
 //
 // "Came in this month" stays the right axis for one thing only: conversion of
 // that month's leads (of the leads we got in October, how many became bookings).
 //
-// Leads marked Won before 5 Dec 2026 have no won date (marking Won was blocked
-// until then), so they are in no month; "all time" still counts them by status.
+// A Won lead with no known closing day is in no month; "all time" still counts it.
 // ============================================================
 
 export interface WonLead {
@@ -31,9 +32,4 @@ export function countWonIn(leads: readonly WonLead[], start: Date | null, end: D
   let n = 0;
   for (const l of leads) if (isWonIn(l, start, end)) n++;
   return n;
-}
-
-/** Prisma filter for "won in this period" (a date filter on wonAt), or plain status for all time. */
-export function wonInWhere(range?: { gte?: Date; lte?: Date; lt?: Date }): { status: "WON"; wonAt?: { gte?: Date; lte?: Date; lt?: Date } } {
-  return range && Object.keys(range).length > 0 ? { status: "WON", wonAt: range } : { status: "WON" };
 }

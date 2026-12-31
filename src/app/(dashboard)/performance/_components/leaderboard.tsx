@@ -41,7 +41,7 @@ type Metric = "revenue" | "bookings" | "leads";
 type Period = "month" | "quarter" | "year";
 
 const METRIC_LABELS: Record<Metric, string> = {
-  revenue: "Revenue",
+  revenue: "Booked value",
   bookings: "Bookings",
   leads: "Leads Won",
 };
@@ -126,7 +126,7 @@ function getInitials(name: string): string {
 
 export function Leaderboard({ initialData }: LeaderboardProps) {
   const [metric, setMetric] = useRememberedState<Metric>("leaderboard:metric", "revenue", {
-    accept: (v) => v === "revenue" || v === "bookings" || v === "leads",
+    accept: (v) => v === "revenue" || v === "leads",
   });
   const [period, setPeriod] = useRememberedState<Period>("leaderboard:period", "month", {
     accept: (v) => v === "month" || v === "quarter" || v === "year",
@@ -184,8 +184,7 @@ export function Leaderboard({ initialData }: LeaderboardProps) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="revenue">Revenue</SelectItem>
-                <SelectItem value="bookings">Bookings</SelectItem>
+                <SelectItem value="revenue">Booked value</SelectItem>
                 <SelectItem value="leads">Leads Won</SelectItem>
               </SelectContent>
             </Select>

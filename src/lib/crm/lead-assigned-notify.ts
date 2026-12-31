@@ -8,6 +8,7 @@ import { canonicalPhone } from "@/lib/phone";
 import { sendLeadAssignedEmail } from "@/lib/crm/lead-assigned-email";
 import { LEAD_SOURCE_LABELS } from "@/lib/constants";
 import { isPhoneLead } from "@/lib/crm/call-lead";
+import { maskPhoneName } from "@/lib/crm/lead-name-mask";
 
 // ============================================================
 // "A lead has been assigned to you" — on every channel, at once.
@@ -188,16 +189,18 @@ export async function notifyLeadsAssigned(
     if (assignee.role === "VENUE_OWNER") return { skipped: "Venue owners get no lead notifications" };
     if (leadRows.length === 0) return { skipped: "Leads not found" };
 
+    // A name or title that is the caller's phone number shows only its last
+    // 4 digits on every channel. The phone field itself is separate.
     const leads: LeadCard[] = leadRows.map((l) => ({
       id: l.id,
-      title: l.title,
+      title: maskPhoneName(l.title),
       source: String(l.source),
       eventType: l.eventType,
       eventDate: l.eventDate,
       guestCount: l.guestCount,
       guestBand: l.guestBand,
       area: l.area,
-      name: `${l.contact?.firstName ?? ""} ${l.contact?.lastName ?? ""}`.trim(),
+      name: maskPhoneName(`${l.contact?.firstName ?? ""} ${l.contact?.lastName ?? ""}`.trim()),
       phone: l.contact?.phone ?? null,
     }));
 

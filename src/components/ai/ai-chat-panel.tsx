@@ -31,6 +31,7 @@ import {
   Pie,
   Legend,
 } from "recharts";
+import { OPEN_AI_CHAT_EVENT } from "./ai-chat-events";
 
 // ============================================================
 // Derive the record the user is looking at from the URL, so the
@@ -236,6 +237,13 @@ export function AIChatPanel() {
     }
   }, [open]);
 
+  // Opened from elsewhere (the profile menu on a phone, see ai-chat-events.ts).
+  useEffect(() => {
+    const openFromOutside = () => setOpen(true);
+    window.addEventListener(OPEN_AI_CHAT_EVENT, openFromOutside);
+    return () => window.removeEventListener(OPEN_AI_CHAT_EVENT, openFromOutside);
+  }, []);
+
   // Keyboard shortcut: Cmd+J / Ctrl+J to toggle
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -411,15 +419,10 @@ export function AIChatPanel() {
 
   return (
     <>
-      {/* Floating trigger button */}
-      <Button
-        onClick={() => setOpen(true)}
-        className="fixed bottom-[calc(5.75rem+max(var(--sab),0px))] right-4 z-50 h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all duration-200 bg-primary hover:bg-primary/90 sm:bottom-[calc(1.5rem+max(var(--sab),0px))] sm:right-6"
-        size="icon"
-        aria-label="Open Veloria AI Assistant"
-      >
-        <Sparkles className="h-6 w-6" />
-      </Button>
+      {/* No button of its own: it used to float over the bottom-right corner
+          of every page, on top of whatever was there. It opens from "Ask
+          Veloria" in the header (a tablet up) and from the profile menu (a
+          phone), both through OPEN_AI_CHAT_EVENT. */}
 
       {/* Chat Sheet */}
       <Sheet open={open} onOpenChange={setOpen}>

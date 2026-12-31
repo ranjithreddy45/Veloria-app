@@ -8,6 +8,8 @@
 // ============================================================
 
 import { auth } from "@/../auth";
+import { advancesBetween, closedLeads } from "@/lib/crm/advances.server";
+import { istMonthWindow } from "@/lib/crm/ist-month";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
@@ -25,20 +27,39 @@ async function requireManager() {
 const num = (x: unknown) => Number(x ?? 0) || 0;
 const IST = 5.5 * 3600 * 1000;
 
-// "YYYY-MM" → absolute UTC [start,end] of that IST month.
+// "YYYY-MM" → [start, end) of that India month.
 function monthBounds(period: string): { start: Date; end: Date } | null {
-  const m = /^(\d{4})-(\d{2})$/.exec(period);
-  if (!m) return null;
-  const y = Number(m[1]); const mo = Number(m[2]) - 1;
-  const start = new Date(Date.UTC(y, mo, 1) - IST);
-  const end = new Date(Date.UTC(mo === 11 ? y + 1 : y, (mo + 1) % 12, 1) - IST - 1);
-  return { start, end };
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(period);
+  return m ? istMonthWindow(Number(m[1]), Number(m[2])) : null;
+}
+
+/** leadId → decor and other services on its live bookings, each booking once. */
+async function upsellByLead(leadIds: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (leadIds.length === 0) return out;
+  const quotes = await prisma.salesQuotation.findMany({
+    where: { leadId: { in: leadIds }, bookingId: { not: null } },
+    select: { leadId: true, bookingId: true },
+  });
+  const leadOf = new Map(quotes.map((q) => [q.bookingId, q.leadId]));
+  const bookings = await prisma.booking.findMany({
+    where: {
+      status: { in: ["CONFIRMED", "IN_PROGRESS", "COMPLETED"] },
+      OR: [{ id: { in: quotes.flatMap((q) => q.bookingId ?? []) } }, { deal: { is: { leadId: { in: leadIds } } } }],
+    },
+    select: { id: true, decorCharges: true, otherServices: true, deal: { select: { leadId: true } } },
+  });
+  for (const b of bookings) {
+    const leadId = leadOf.get(b.id) ?? b.deal?.leadId;
+    if (leadId) out.set(leadId, (out.get(leadId) ?? 0) + num(b.decorCharges) + num(b.otherServices));
+  }
+  return out;
 }
 
 export interface IncentiveRule {
   period: string; // YYYY-MM
   upsellPct: number; // % of upsell value paid as incentive
-  perBookingBonus: number; // ₹ per confirmed booking
+  perBookingBonus: number; // ₹ per booking closed
   revenueThreshold: number; // ₹ — revenue above this earns...
   revenuePct: number; // ...this % of the excess
 }
@@ -62,19 +83,18 @@ export async function computeIncentiveSuggestions(rule: IncentiveRule): Promise<
   const bounds = monthBounds(rule.period);
   if (!bounds) return { success: false, error: "Pick a valid month." };
 
-  const bookings = await prisma.booking.findMany({
-    where: { status: "CONFIRMED", createdAt: { gte: bounds.start, lte: bounds.end } },
-    select: { createdById: true, totalAmount: true, decorCharges: true, otherServices: true },
-  });
+  // The same closings and values as the sales target, for the owner of the lead.
+  const closed = closedLeads(await advancesBetween(bounds.start, bounds.end), bounds.start, bounds.end);
+  const upsell = await upsellByLead(closed.flatMap((c) => (c.leadId && c.ownerId ? [c.leadId] : [])));
 
   const agg = new Map<string, { bookings: number; revenue: number; upsell: number }>();
-  for (const b of bookings) {
-    if (!b.createdById) continue;
-    const r = agg.get(b.createdById) ?? { bookings: 0, revenue: 0, upsell: 0 };
+  for (const c of closed) {
+    if (!c.ownerId) continue;
+    const r = agg.get(c.ownerId) ?? { bookings: 0, revenue: 0, upsell: 0 };
     r.bookings++;
-    r.revenue += num(b.totalAmount);
-    r.upsell += num(b.decorCharges) + num(b.otherServices);
-    agg.set(b.createdById, r);
+    r.revenue += c.value;
+    r.upsell += (c.leadId && upsell.get(c.leadId)) || 0;
+    agg.set(c.ownerId, r);
   }
 
   const ids = [...agg.keys()];

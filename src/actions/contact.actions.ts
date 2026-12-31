@@ -410,7 +410,6 @@ export async function updateContact(id: string, data: ContactInput) {
         const candidates = await prisma.contact.findMany({
           where: { AND: [{ deletedAt: null }, { id: { not: id } }, coarse] },
           select: { id: true, email: true, phone: true },
-          take: 25,
         });
         const dups = matchesContactKey(
           candidates,

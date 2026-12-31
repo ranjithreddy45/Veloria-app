@@ -5,6 +5,17 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
 import { Prisma } from "@prisma/client";
+import {
+  gateInterviewOutcome,
+  gateInterviewSchedule,
+  gateOfferCreate,
+  gateOfferStatus,
+  hiddenInterviewScores,
+  hookInterviewOutcome,
+  hookInterviewScheduled,
+  hookOfferCreated,
+  hookOfferStatus,
+} from "@/lib/hr-ops/server/recruit-hooks";
 
 // Application-level ceiling for CTC (annual, in currency units).
 // Decimal(18,2) can store far more, but a sane cap catches fat-finger entries.
@@ -102,6 +113,8 @@ export async function getCandidateDetail(id: string) {
   ]);
   const jobTitle = new Map(jobs.map((j) => [j.id, j.postingTitle]));
   const userName = new Map(users.map((x) => [x.id, x.name ?? "—"]));
+  // HR-ops Phase 4 (switch on): blind scorecards — an interviewer who still owes theirs sees no one else's scores.
+  const hidden = await hiddenInterviewScores(candidate.id, u!.id);
 
   return {
     candidate: {
@@ -132,8 +145,8 @@ export async function getCandidateDetail(id: string) {
       interviewerId: iv.interviewerId,
       interviewerName: iv.interviewerId ? userName.get(iv.interviewerId) ?? null : null,
       status: iv.status,
-      rating: iv.rating,
-      feedback: iv.feedback,
+      rating: hidden.has(iv.id) ? 0 : iv.rating,
+      feedback: hidden.has(iv.id) ? null : iv.feedback,
     })),
     offers: offers.map((o) => ({
       id: o.id,
@@ -190,6 +203,8 @@ export async function scheduleInterview(input: {
       return { success: false, error: "Application not found for this candidate." };
     }
   }
+  const refused = await gateInterviewSchedule(input.candidateId, input.interviewerId || null, u!.id);
+  if (refused) return { success: false, error: refused };
 
   try {
     const created = await prisma.recInterview.create({
@@ -204,6 +219,7 @@ export async function scheduleInterview(input: {
       },
       select: { id: true },
     });
+    await hookInterviewScheduled({ candidateId: input.candidateId, applicationId: input.applicationId || null });
     revalidatePath(`/recruitment/candidates/${input.candidateId}`);
     return { success: true, data: created };
   } catch (e) {
@@ -233,6 +249,8 @@ export async function setInterviewOutcome(
       select: { candidateId: true },
     });
     if (!existing) return { success: false, error: "Interview not found." };
+    const refused = await gateInterviewOutcome({ interviewId: id, actorId: u!.id, rating: input.rating, feedback: input.feedback });
+    if (refused) return { success: false, error: refused };
 
     await prisma.recInterview.update({
       where: { id },
@@ -245,6 +263,7 @@ export async function setInterviewOutcome(
         feedback: input.feedback !== undefined ? input.feedback : undefined,
       },
     });
+    await hookInterviewOutcome(id, status, u!.id);
     revalidatePath(`/recruitment/candidates/${existing.candidateId}`);
     return { success: true, data: { id } };
   } catch (e) {
@@ -282,6 +301,8 @@ export async function createOffer(input: {
     select: { id: true },
   });
   if (!candidate) return { success: false, error: "Candidate not found." };
+  const refused = await gateOfferCreate(input.candidateId, input.jobOpeningId || null, u!.id);
+  if (refused) return { success: false, error: refused };
 
   try {
     const created = await prisma.recOffer.create({
@@ -295,6 +316,7 @@ export async function createOffer(input: {
       },
       select: { id: true },
     });
+    await hookOfferCreated({ offerId: created.id, candidateId: input.candidateId, jobOpeningId: input.jobOpeningId || null, actorId: u!.id });
     revalidatePath(`/recruitment/candidates/${input.candidateId}`);
     return { success: true, data: created };
   } catch (e) {
@@ -337,7 +359,12 @@ export async function setOfferStatus(
       }
     }
 
+    if (current !== next) {
+      const refused = await gateOfferStatus(id, next, u!.id);
+      if (refused) return { success: false, error: refused };
+    }
     await prisma.recOffer.update({ where: { id }, data: { status: next } });
+    if (current !== next) await hookOfferStatus(id, next, u!.id);
     revalidatePath(`/recruitment/candidates/${existing.candidateId}`);
     return { success: true, data: { id } };
   } catch (e) {

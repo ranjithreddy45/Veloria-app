@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { sendEmail, isEmailConfigured } from "@/lib/email";
 import { LEAD_SOURCE_LABELS } from "@/lib/constants";
+import { maskPhoneName } from "@/lib/crm/lead-name-mask";
 
 const IST_DATE = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
@@ -105,7 +106,10 @@ export async function sendLeadAssignedEmail(
     if (!user?.email) return { sent: false, reason: "Assignee has no email address" };
     if (user.isActive === false) return { sent: false, reason: "Assignee is deactivated" };
 
-    const who = `${lead.contact.firstName} ${lead.contact.lastName}`.trim();
+    // A name or title that is just the caller's number shows its last 4 digits
+    // (subject lines show on lock screens). The Phone row below still has it.
+    const who = maskPhoneName(`${lead.contact.firstName} ${lead.contact.lastName}`.trim());
+    const title = maskPhoneName(lead.title);
     const link = appUrl(`/leads/${lead.id}`);
     const isNew = opts.isNew !== false;
     const money = lead.estimatedValue != null ? Number(lead.estimatedValue) : null;
@@ -158,7 +162,7 @@ export async function sendLeadAssignedEmail(
     const html = `
       <div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:560px;color:#111">
         <h2 style="margin:0 0 4px;font-size:18px">${isNew ? "A new lead is assigned to you" : "A lead has been assigned to you"}</h2>
-        <p style="margin:0 0 16px;color:#555;font-size:14px">${esc(lead.title)}</p>
+        <p style="margin:0 0 16px;color:#555;font-size:14px">${esc(title)}</p>
         <table style="border-collapse:collapse;width:100%;font-size:14px">
           ${rows
             .map(
@@ -183,7 +187,7 @@ export async function sendLeadAssignedEmail(
 
     const res = await sendEmail({
       to: user.email,
-      subject: `${isNew ? "New lead assigned" : "Lead assigned to you"}: ${who || lead.title}`,
+      subject: `${isNew ? "New lead assigned" : "Lead assigned to you"}: ${who || title}`,
       html,
     });
 

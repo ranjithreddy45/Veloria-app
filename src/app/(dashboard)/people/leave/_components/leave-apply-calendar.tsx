@@ -13,8 +13,9 @@ import { getHolidays } from "@/actions/hr-leave.actions";
 // across the viewer's timezone — LeaveRequest and Holiday dates are stored at
 // UTC midnight, and this must line up with them exactly.
 // Click a day to set the range start, click a second day to set the end (a
-// second click before the start restarts the selection). Weekends (Sat/Sun)
-// and holidays are greyed and not selectable. Completing a range calls back to
+// second click before the start restarts the selection). Holidays are greyed
+// and not selectable; Saturdays and Sundays are working days (one week off a
+// week, on any day — lib/hr/work-week). Completing a range calls back to
 // open the existing Apply-leave dialog, prefilled.
 // ============================================================
 
@@ -73,10 +74,8 @@ export function LeaveApplyCalendar({
 
   function dayMeta(day: number) {
     const key = ymd(view.year, view.month, day);
-    const weekday = new Date(Date.UTC(view.year, view.month, day)).getUTCDay();
-    const isWeekend = weekday === 0 || weekday === 6;
     const isHoliday = holidayKeys.has(key);
-    return { key, isWeekend, isHoliday, disabled: isWeekend || isHoliday };
+    return { key, isHoliday, disabled: isHoliday };
   }
 
   function pick(key: string) {
@@ -128,7 +127,7 @@ export function LeaveApplyCalendar({
         ))}
         {cells.map((day, i) => {
           if (day == null) return <div key={`b${i}`} />;
-          const { key, isWeekend, isHoliday, disabled } = dayMeta(day);
+          const { key, isHoliday, disabled } = dayMeta(day);
           const selected = inRange(key);
           const isStart = key === start;
           const isEnd = key === end;
@@ -139,7 +138,7 @@ export function LeaveApplyCalendar({
               type="button"
               disabled={disabled}
               onClick={() => pick(key)}
-              title={isHoliday ? "Holiday" : isWeekend ? "Weekend" : undefined}
+              title={isHoliday ? "Holiday" : undefined}
               className={cn(
                 "relative flex h-9 items-center justify-center rounded-md text-body tabular-nums transition-colors",
                 disabled && "cursor-not-allowed text-muted-foreground/40 line-through",
@@ -157,7 +156,7 @@ export function LeaveApplyCalendar({
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-primary" /> Selected</span>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-muted-foreground/30" /> Weekend / holiday</span>
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-muted-foreground/30" /> Holiday</span>
         <span>Click a day to start, click another to set the range.</span>
       </div>
     </div>

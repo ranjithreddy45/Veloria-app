@@ -29,7 +29,7 @@ export function CallerTypeMenu({ leadId, who }: { leadId: string; who: string })
           {pending ? <Loader2 className="size-3 animate-spin" /> : <ChevronDown className="size-3" />}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56" onClick={(e) => e.stopPropagation()}>
+      <DropdownMenuContent align="start" className="leads-menu w-56" onClick={(e) => e.stopPropagation()}>
         <DropdownMenuLabel>Who was this call?</DropdownMenuLabel>
         {CALLER_OPTIONS.map((o) => (
           <DropdownMenuItem key={o.type} onSelect={() => void mark(o.type)} className="gap-2.5">

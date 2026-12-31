@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ChevronDown, Settings2, Target } from "lucide-react";
+import { ArrowUpRight, Settings2, Trophy } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -17,9 +17,10 @@ import { compactINR } from "../leads-stat-strip";
 import { LeadSetupDialog } from "./lead-setup-dialog";
 import { useNow } from "./now-context";
 import { useQueueNav } from "./use-queue-nav";
+import "./lead-views.css";
 
 /** What a number opens. Every one clears the three things the strip ignores, then sets its own. */
-type Open = { show?: QueueView; status?: string };
+type Open = { show?: QueueView; status?: string; closed?: boolean };
 const COLUMNS: { label: string; text: (n: TeamNumbers) => string; opens: Open; alarm?: (n: TeamNumbers) => boolean; title: string }[] = [
   { label: "New leads", text: (n) => num(n.leads), opens: {}, title: "Leads that came in during the dates chosen" },
   { label: "Uncontacted", text: (n) => num(n.uncontacted), opens: { show: "uncontacted" }, alarm: (n) => n.uncontacted > 0, title: "Nobody has called or messaged yet" },
@@ -27,11 +28,18 @@ const COLUMNS: { label: string; text: (n: TeamNumbers) => string; opens: Open; a
   { label: "Overdue", text: (n) => num(n.overdue), opens: { show: "overdue" }, alarm: (n) => n.overdue > 0, title: "Follow-ups that have passed" },
   { label: "Stale", text: (n) => num(n.stale), opens: { show: "stale" }, title: "Nothing has happened for too long" },
   { label: "Site visits", text: (n) => num(n.visits), opens: { show: "visited" }, title: "Leads with a site visit booked or done" },
-  { label: "Bookings", text: (n) => num(n.won), opens: { status: "WON" }, title: "Leads now marked Won" },
-  { label: "Conversion", text: (n) => (n.conversion === null ? "–" : `${n.conversion}%`), opens: { status: "WON" }, title: "Bookings out of these leads" },
+  { label: "Bookings", text: (n) => num(n.won), opens: { status: "WON", closed: true }, title: "Leads that closed in the dates chosen, whenever they came in" },
+  { label: "Of these, won", text: (n) => (n.conversion === null ? "–" : `${n.conversion}%`), opens: { status: "WON" }, title: "Of the leads that came in during these dates, how many are Won so far. Bookings goes by the day a lead closed, so the two can differ" },
 ];
 
 const num = (n: number) => n.toLocaleString("en-IN");
+
+const SEGMENTS = "flex items-center gap-px rounded-[10px] bg-[#f1edee] p-[3px] dark:bg-[#362b34]";
+const segment = (on: boolean) =>
+  cn(
+    "h-[36px] shrink-0 whitespace-nowrap rounded-lg px-3 text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:h-[31px]",
+    on ? "bg-card font-bold text-foreground shadow-[0_1px_3px_rgba(49,32,43,0.11)]" : "font-medium text-muted-foreground hover:text-primary",
+  );
 
 const DATES = [
   { label: "All time", days: null },
@@ -41,55 +49,120 @@ const DATES = [
   { label: "This month", days: "month" },
 ] as const;
 
-/** Managers on All leads: the team's numbers. Everyone else: their own month against target. */
-export function TeamStrip({ data }: { data: LeadQueueData }) {
+/**
+ * Managers on All leads: the team's numbers. Everyone else: their own month
+ * against target. `onOpened` runs when a number has opened its list.
+ */
+export function TeamStrip({ data, onOpened }: { data: LeadQueueData; onOpened?: () => void }) {
   const perms = useLeadPerms();
+  const { go } = useQueueNav();
   const { team } = data;
-  if (!data.manages || data.scope !== "all") return <OwnMonth month={team.month} />;
-  return <ManagerStrip data={data} canSetUp={perms.canAssign} />;
+  if (data.manages && data.scope === "all") return <ManagerStrip data={data} canSetUp={perms.canAssign && team.canSetUp} onOpened={onOpened} />;
+  return (
+    <div className="space-y-3">
+      <OwnMonth month={team.month} />
+      {data.manages && (
+        <p className="text-[13px] text-muted-foreground">
+          The team&apos;s numbers show under All leads.{" "}
+          <button type="button" className="font-semibold text-primary hover:underline" onClick={() => go({ scope: "all" })}>
+            Show the team&apos;s numbers
+          </button>
+        </p>
+      )}
+    </div>
+  );
 }
 
 function OwnMonth({ month }: { month: TeamTarget }) {
   const { day, days } = istDayOfMonth(useNow());
   const plan = targetPlan(month, day, days);
   const amount = (n: number) => (plan?.unit === "value" ? compactINR(Math.round(n)) : num(Math.ceil(n)));
-  if (!month.bookings && !month.value && !month.targetBookings && !month.targetValue) return null;
+  if (!month.bookings && !month.value && !month.targetBookings && !month.targetValue) {
+    return <p className="rounded-xl border border-dashed border-border px-4 py-5 text-[13px] text-muted-foreground">No bookings yet this month, and no target set for you.</p>;
+  }
   return (
-    <div className="surface-glass flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border px-3 py-2 text-body">
-      <span className="inline-flex items-center gap-1.5 font-medium">
-        <Target className="size-4 text-primary" aria-hidden />
-        Your month
-      </span>
-      <MonthCell month={month} wide />
+    <GoalStrip month={month} whose="Your ">
       {plan && plan.toGo > 0 && (
-        <span className="whitespace-nowrap tabular-nums">
-          <strong className="font-semibold">{amount(plan.toGo)} to go</strong>
-          <span className="text-muted-foreground">: {amount(plan.perDay)} a day for {plan.daysLeft} {plan.daysLeft === 1 ? "day" : "days"}</span>
+        <span className="mt-1.5 block text-[12px] tabular-nums text-white/80">
+          <strong className="font-semibold text-white">{amount(plan.toGo)} to go</strong>: {amount(plan.perDay)} a day for {plan.daysLeft} {plan.daysLeft === 1 ? "day" : "days"}
         </span>
       )}
-    </div>
+    </GoalStrip>
   );
 }
 
 /**
- * "₹5.8 L of ₹15 L" with a bar, and the number of bookings. An amount that
- * starts from a typed figure says when, and leaves the count out.
- * A total with typed amounts in it says so, unless bookings are what is aimed at.
+ * How far along a month is, and the words beside it. An amount that starts from
+ * a typed figure says when, and leaves the count out. A total with typed
+ * amounts in it says so, unless bookings are what is aimed at.
  */
-function MonthCell({ month, wide }: { month: TeamTarget | null; wide?: boolean }) {
-  if (!month) return <span className="text-muted-foreground">–</span>;
+function monthFacts(month: TeamTarget): { pct: number | null; note: string } {
   const typed = month.enteredAt !== null;
   const byHand = !!month.partTyped && month.targetBookings === 0;
   const pct = (typed || (month.partTyped && month.targetValue > 0) ? null : targetPct(month.bookings, month.targetBookings)) ?? targetPct(month.value, month.targetValue);
   const count = `${num(month.bookings)}${month.targetBookings ? ` of ${num(month.targetBookings)}` : ""} ${month.bookings === 1 && !month.targetBookings ? "booking" : "bookings"}`;
+  return { pct, note: typed ? `Entered ${dayLabel(month.enteredAt!)} + new bookings` : byHand ? "Some entered by hand" : count };
+}
+
+const MONTH = new Intl.DateTimeFormat("en-IN", { month: "long", timeZone: "Asia/Kolkata" });
+
+/** The month against its target. With `onOpen` the whole strip opens the leads behind it. */
+function GoalStrip({ month, whose = "", onOpen, children }: { month: TeamTarget; whose?: string; onOpen?: () => void; children?: React.ReactNode }) {
+  const now = useNow();
+  const { pct, note } = monthFacts(month);
+  const body = (
+    <>
+      <Trophy className="size-[23px] shrink-0 text-[#ffe2a6]" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12.5px] font-bold tabular-nums sm:text-[14px]" title={formatINR(month.value)}>
+          {whose}{MONTH.format(now)} · {compactINR(month.value)}
+          {month.targetValue > 0 && ` of ${compactINR(month.targetValue)}`}
+        </span>
+        <span className="block text-[12px] tabular-nums text-white/80">{note}</span>
+        {pct !== null && (
+          <span className="mt-2 block h-[5px] overflow-hidden rounded-full bg-white/20" aria-hidden>
+            <span className="block h-full rounded-full bg-[#ffdc92]" style={{ width: `${pct}%` }} />
+          </span>
+        )}
+        {children}
+      </span>
+      {pct !== null && (
+        <strong className="shrink-0 text-[19px] font-bold tabular-nums tracking-[-0.03em] sm:text-[23px]">
+          {pct}%<span className="sr-only"> of target</span>
+        </strong>
+      )}
+      {onOpen && <ArrowUpRight className="size-4 shrink-0 text-[#ffe2a6]" aria-hidden />}
+    </>
+  );
+  const shell = "leads-goal-strip flex w-full items-center gap-3 rounded-[14px] p-3.5 text-left text-white sm:gap-4 sm:p-5";
+  return onOpen ? (
+    <button
+      type="button"
+      title="Everyone's bookings this month against the targets, without GST: each lead once, by its first advance. Opens those leads"
+      onClick={onOpen}
+      className={cn(shell, FOCUS, "transition-shadow hover:shadow-[0_3px_12px_rgba(18,57,49,0.25)]")}
+    >
+      {body}
+    </button>
+  ) : (
+    <div className={shell}>{body}</div>
+  );
+}
+
+const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card";
+
+/** One person's month in the table: "₹5.8 L of ₹15 L" with a bar, and the bookings. */
+function MonthCell({ month }: { month: TeamTarget | null }) {
+  if (!month) return <span className="text-muted-foreground">–</span>;
+  const { pct, note } = monthFacts(month);
   return (
-    <span className={cn("flex min-w-0 gap-x-3", wide ? "flex-wrap items-center" : "flex-col")}>
+    <span className="flex min-w-0 flex-col">
       <span className="whitespace-nowrap font-semibold tabular-nums" title={formatINR(month.value)}>
         {compactINR(month.value)}
         {month.targetValue > 0 && <span className="font-normal text-muted-foreground"> of {compactINR(month.targetValue)}</span>}
       </span>
-      {pct !== null && <Progress value={pct} className={cn("h-1.5", wide ? "w-28" : "my-0.5 w-24")} aria-label={`${pct}% of target`} />}
-      <span className="whitespace-nowrap text-meta tabular-nums text-muted-foreground">{typed ? `Entered ${dayLabel(month.enteredAt!)} + new advances` : byHand ? "Some entered by hand" : count}</span>
+      {pct !== null && <Progress value={pct} className="my-0.5 h-1.5 w-24" aria-label={`${pct}% of target`} />}
+      <span className="whitespace-nowrap text-meta tabular-nums text-muted-foreground">{note}</span>
     </span>
   );
 }
@@ -97,7 +170,7 @@ function MonthCell({ month, wide }: { month: TeamTarget | null; wide?: boolean }
 const DAY = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 const dayLabel = (d: Date) => DAY.format(new Date(d));
 
-function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boolean }) {
+function ManagerStrip({ data, canSetUp, onOpened }: { data: LeadQueueData; canSetUp: boolean; onOpened?: () => void }) {
   const { sp, go, pending } = useQueueNav();
   const now = useNow();
   const [setup, setSetup] = React.useState(false);
@@ -105,8 +178,12 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
   const by = sp.get("by");
 
   const today = istDayKey(now);
-  const from = sp.get("createdFrom") ?? "";
-  const to = sp.get("createdTo") ?? "";
+  // The closing dates are in use once Bookings is pressed, or when only Won leads are listed and no came-in date is set.
+  const byClosing = team.period?.closed || (sp.get("status") === "WON" && !sp.get("createdFrom") && !sp.get("createdTo"));
+  const from = sp.get("wonFrom") ?? sp.get("createdFrom") ?? "";
+  const to = sp.get("wonTo") ?? sp.get("createdTo") ?? "";
+  const dates = (from: string | null, to: string | null, closed: boolean) =>
+    closed ? { wonFrom: from, wonTo: to, createdFrom: null, createdTo: null } : { createdFrom: from, createdTo: to, wonFrom: null, wonTo: null };
   const startOf = (d: (typeof DATES)[number]["days"]) => (d === null ? "" : d === "month" ? `${today.slice(0, 7)}-01` : shiftDayKey(today, -d));
   // On the 1st, "Today" and "This month" are the same day: the first match is the one shown.
   const chosen = DATES.find((d) => from === startOf(d.days) && (to === "" || to === today))?.label;
@@ -116,87 +193,74 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
       owner: null,
       show: what.show ?? null,
       status: what.status ?? null,
+      ...(team.period && dates(team.period.from, team.period.to, !!what.closed)),
       ...(row ? { [by === "property" ? "venue" : "owner"]: row.key } : {}),
+      // The table is part of the panel, which closes now.
+      by: null,
     });
-    toList();
+    onOpened?.();
   }
   /** This month is about the day the advance came in, so every other filter would hide some of it. */
   function openMonth(row?: TeamRow) {
-    go({ ...Object.fromEntries(QUEUE_FILTER_KEYS.map((k) => [k, null])), team: null, show: "advance", ...(row ? { owner: row.key } : {}) });
-    toList();
+    go({ ...Object.fromEntries(QUEUE_FILTER_KEYS.map((k) => [k, null])), team: null, by: null, show: "advance", ...(row ? { owner: row.key } : {}) });
+    onOpened?.();
   }
-  const toList = () => document.getElementById("lead-list")?.scrollIntoView({ block: "start", behavior: "smooth" });
 
   return (
-    <section aria-label="Team numbers" className={cn("surface-glass overflow-hidden rounded-2xl border border-border", pending && "opacity-70")}>
-      <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5">
-        <div role="group" aria-label="Leads that came in" className="-mx-1 flex min-w-0 max-w-full gap-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <section aria-label="Team numbers" className={cn("min-w-0 transition-opacity", pending && "opacity-70")} aria-busy={pending}>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <strong className="text-[13px] font-semibold">{byClosing ? "Closed" : "Came in"}</strong>
+        <div role="group" aria-label={byClosing ? "Leads that closed" : "Leads that came in"} className={cn(SEGMENTS, "min-w-0 max-w-full overflow-x-auto [scrollbar-width:none] max-sm:order-last max-sm:w-full [&::-webkit-scrollbar]:hidden")}>
           {DATES.map((d) => (
             <button
               key={d.label}
               type="button"
               aria-pressed={chosen === d.label}
-              onClick={() => go({ createdFrom: startOf(d.days) || null, createdTo: null })}
-              className={cn(
-                "h-9 shrink-0 whitespace-nowrap rounded-lg px-2.5 text-detail font-medium transition-colors md:h-7",
-                chosen === d.label ? "bg-primary/12 text-primary" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-              )}
+              onClick={() => go(dates(startOf(d.days) || null, null, byClosing))}
+              className={cn(segment(chosen === d.label), "max-sm:flex-1 max-sm:px-2")}
             >
               {d.label}
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-1.5 md:ml-auto">
-          {(["person", "property"] as const).map((v) => (
-            <Button
-              key={v}
-              variant={by === v ? "default" : "outline"}
-              size="sm"
-              className="h-9 gap-1 md:h-7"
-              aria-expanded={by === v}
-              onClick={() => go({ by: by === v ? null : v })}
-            >
-              {v === "person" ? "By person" : "By property"}
-              <ChevronDown className={cn("size-3.5 transition-transform", by === v && "rotate-180")} aria-hidden />
-            </Button>
-          ))}
-          {canSetUp && (
-            <Button variant="outline" size="sm" className="h-9 gap-1 md:h-7" onClick={() => setSetup(true)}>
-              <Settings2 className="size-3.5" aria-hidden />
-              <span className="sr-only sm:not-sr-only">Rules and targets</span>
-            </Button>
-          )}
-        </div>
+        {canSetUp && (
+          <Button variant="outline" size="sm" className="ml-auto h-10 gap-1.5 rounded-[10px] text-[12.5px] sm:h-9" onClick={() => setSetup(true)}>
+            <Settings2 className="size-4" aria-hidden />
+            Rules and targets
+          </Button>
+        )}
       </div>
 
-      <div className="flex gap-1 overflow-x-auto px-2 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="my-4 grid grid-cols-2 gap-[7px] sm:my-5 sm:grid-cols-4 sm:gap-2.5">
         {COLUMNS.map((c) => (
           <button
             key={c.label}
             type="button"
             title={c.title}
             onClick={() => open(c.opens)}
-            className="flex min-w-20 flex-1 flex-col rounded-lg px-2 py-1 text-left transition-colors hover:bg-muted/60"
+            className={cn("group relative flex min-w-0 flex-col items-start gap-0.5 rounded-xl border border-border p-2.5 text-left transition-colors hover:bg-accent sm:p-3", FOCUS)}
           >
-            <span className="block whitespace-nowrap text-meta text-muted-foreground">{c.label}</span>
-            <span className={cn("block whitespace-nowrap text-lede font-bold tabular-nums leading-tight", c.alarm?.(team.total) && "text-destructive")}>{c.text(team.total)}</span>
+            <span className="text-[12px] text-muted-foreground">{c.label}</span>
+            <b className={cn("whitespace-nowrap text-[20px] font-bold leading-tight tracking-[-0.035em] tabular-nums sm:text-[22px]", c.alarm?.(team.total) && "text-destructive")}>{c.text(team.total)}</b>
+            <ArrowUpRight className="absolute bottom-3.5 right-2.5 size-4 text-muted-foreground/60 group-hover:text-primary" aria-hidden />
           </button>
         ))}
-        <button
-          type="button"
-          title="Everyone's bookings this month against the targets. Opens the leads whose advance came in this month"
-          onClick={() => openMonth()}
-          className="order-first flex min-w-32 flex-1 flex-col rounded-lg md:order-none px-2 py-1 text-left transition-colors hover:bg-muted/60"
-        >
-          <span className="block whitespace-nowrap text-meta text-muted-foreground">This month</span>
-          <MonthCell month={team.month} />
-        </button>
+      </div>
+
+      <GoalStrip month={team.month} onOpen={() => openMonth()} />
+
+      <div role="group" aria-label="Split the numbers" className={cn(SEGMENTS, "mt-4 w-fit max-sm:w-full")}>
+        {(["person", "property"] as const).map((v) => (
+          <button key={v} type="button" aria-pressed={by === v} onClick={() => go({ by: by === v ? null : v })} className={cn(segment(by === v), "max-sm:flex-1")}>
+            {v === "person" ? "By person" : "By property"}
+          </button>
+        ))}
       </div>
 
       {team.by && (
-        <div className="max-h-[26rem] overflow-auto border-t bg-card">
+        <div className="mt-3 overflow-x-auto rounded-xl border border-border bg-card" tabIndex={0} role="region" aria-label={team.by === "person" ? "Numbers by person" : "Numbers by property"}>
           <table className="w-full border-collapse text-body">
-            <thead className="sticky top-0 z-20 bg-card">
+            <thead>
               <tr className="text-left text-meta text-muted-foreground">
                 <th scope="col" className="sticky left-0 bg-card px-3 py-2 font-medium">
                   {team.by === "person" ? "Person" : "Property"}
@@ -232,7 +296,7 @@ function ManagerStrip({ data, canSetUp }: { data: LeadQueueData; canSetUp: boole
               ))}
             </tbody>
           </table>
-          {team.rows.length === 0 && <p className="px-3 py-4 text-body text-muted-foreground">No leads came in during these dates.</p>}
+          {team.rows.length === 0 && <p className="px-3 py-4 text-body text-muted-foreground">No leads came in or closed during these dates.</p>}
         </div>
       )}
       {canSetUp && <LeadSetupDialog open={setup} onOpenChange={setSetup} />}
@@ -274,7 +338,7 @@ function TeamRowView({ name, note, row, person, onOpen, onMonth }: { name: strin
       })}
       {person && (
         <td className="px-1 py-0.5">
-          <button type="button" aria-label={`${name}, advances received this month`} onClick={onMonth} className="rounded-md px-2 py-1 text-left hover:bg-muted">
+          <button type="button" aria-label={`${name}, sold this month`} onClick={onMonth} className="rounded-md px-2 py-1 text-left hover:bg-muted">
             <MonthCell month={row.month} />
           </button>
         </td>

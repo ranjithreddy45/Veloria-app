@@ -21,8 +21,9 @@ export interface TeamNumbers {
   overdue: number;
   stale: number;
   visits: number;
+  /** Leads that closed in the dates chosen, whenever they came in. */
   won: number;
-  /** Bookings out of the leads counted, as a percentage with one decimal. */
+  /** Of the leads that came in during the dates, the share now Won, with one decimal. */
   conversion: number | null;
 }
 
@@ -75,13 +76,14 @@ export function median(values: number[]): number | null {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-export function teamNumbers(leads: readonly TeamLead[]): TeamNumbers {
+/** `leads` came in during the dates; `closed` closed in them (no dates: the same leads). */
+export function teamNumbers(leads: readonly TeamLead[], closed?: readonly TeamLead[]): TeamNumbers {
   const count = (v: QueueView) => leads.filter((l) => l.views.includes(v)).length;
   const replies = leads
     .filter((l) => l.views.includes("replied"))
     // A call just before the lead was saved is an answer at once, not a minus time.
     .map((l) => Math.max(0, (l.firstRespondedAt!.getTime() - l.createdAt.getTime()) / 60_000));
-  const won = leads.filter((l) => l.status === "WON").length;
+  const wonOf = (xs: readonly TeamLead[]) => xs.filter((l) => l.status === "WON").length;
   return {
     leads: leads.length,
     uncontacted: count("uncontacted"),
@@ -90,8 +92,8 @@ export function teamNumbers(leads: readonly TeamLead[]): TeamNumbers {
     overdue: count("overdue"),
     stale: count("stale"),
     visits: count("visited"),
-    won,
-    conversion: leads.length ? Math.round((won / leads.length) * 1000) / 10 : null,
+    won: wonOf(closed ?? leads),
+    conversion: leads.length ? Math.round((wonOf(leads) / leads.length) * 1000) / 10 : null,
   };
 }
 

@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { leadHasClickId } from "@/lib/marketing/click-id";
+import type { UnpaidAnswer } from "@/lib/sales-ops/rules";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -14,6 +15,10 @@ type Db = PrismaClient | Prisma.TransactionClient;
 export interface WonBookingInput {
   bookingValue: number;
   guestCount?: number;
+  /** Why there is no payment yet, when none is recorded (sales accountability). */
+  unpaid?: UnpaidAnswer;
+  /** The day the customer confirmed (YYYY-MM-DD), when it was not today. */
+  closedOn?: string;
 }
 
 /** Decimal(12,2) ceiling — anything at or above this cannot be stored. */

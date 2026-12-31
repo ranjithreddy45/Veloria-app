@@ -77,7 +77,7 @@ const MAX_DESCRIPTION_CHARS = 20_000;
  * the raw source string, and every existing rule and webhook says
  * "facebook_ads" — so a Meta push must too, or it silently misses those rules.
  */
-const CAPTURE_SOURCE_ALIAS: Record<string, string> = { meta_ads: "facebook_ads" };
+const CAPTURE_SOURCE_ALIAS: Record<string, string> = { meta_ads: "facebook_ads", whatsapp_ai: "whatsapp" };
 
 export interface IngestOptions {
   /**
@@ -86,6 +86,17 @@ export interface IngestOptions {
    * push overrides it from the call itself, so a missed inbound ring alerts.
    */
   fromCall?: boolean;
+  /**
+   * The push comes out of one ongoing chat (the WhatsApp AI agent), which may
+   * send the same person several times as they talk. For this many hours their
+   * open lead from the same source is reused even if the date or event changed
+   * mid-chat; without it "the 12th... no, the 13th" became two leads.
+   */
+  sameChatHours?: number;
+  /** A vendor, our staff, or a number marked "not a customer" makes no lead (always so for calls). */
+  skipNonCustomers?: boolean;
+  /** The customer is already being answered: send them nothing automatic for a new lead. */
+  holdCustomerMessages?: boolean;
 }
 
 export async function ingestPushLead(lead: PushLead, ctx: IngestContext, opts: IngestOptions = {}): Promise<IngestResult | NotACustomerResult> {
@@ -108,7 +119,7 @@ async function ingestLocked(lead: PushLead, ctx: IngestContext, opts: IngestOpti
   let match: { id: string; contactId: string } | null = byRef;
   let matchedBy: MatchedBy | null = byRef ? "external_id" : null;
   if (!match) {
-    match = await findRecentOpenLead(lead, ctx.dedupWindowHours);
+    match = await findRecentOpenLead(lead, ctx.dedupWindowHours, opts.sameChatHours);
     if (match) matchedBy = "recent_contact";
   }
 
@@ -130,7 +141,7 @@ async function ingestLocked(lead: PushLead, ctx: IngestContext, opts: IngestOpti
 
   // A CALL from a vendor, our own staff or a number someone marked "not a
   // customer" never becomes a lead. Form and ad enquiries are not asked.
-  if (isCallLeadSource(lead.source)) {
+  if (opts.skipNonCustomers || isCallLeadSource(lead.source)) {
     const known = await findNonCustomer(lead.phone);
     if (known) return { notACustomer: known.kind };
   }
@@ -169,6 +180,7 @@ async function ingestLocked(lead: PushLead, ctx: IngestContext, opts: IngestOpti
     fromCall: opts.fromCall ?? isCallLeadSource(lead.source),
     // Nobody authorised a WhatsApp message unless consent says so.
     suppressAutoWelcome: lead.consent !== true,
+    holdCustomerMessages: opts.holdCustomerMessages,
     // Answer once the lead is saved; welcome, workflows and notifications run after.
     deferTail: true,
     // The external-id link, the touch and lead.created commit WITH the lead or
@@ -265,7 +277,7 @@ export function eventsCompatible(
  * compatible event. Matched on email or full phone only — never on name, never
  * across countries, never a won/lost/deleted lead.
  */
-async function findRecentOpenLead(lead: PushLead, windowHours: number) {
+async function findRecentOpenLead(lead: PushLead, windowHours: number, sameChatHours?: number) {
   const last10 = lead.phone ? lead.phone.replace(/\D/g, "").slice(-10) : null;
   // Exact comparisons in SQL, with no row cap: the old "phone contains the last
   // 4 digits, take 25" pre-filter could drop the real contact from the set.
@@ -293,7 +305,20 @@ async function findRecentOpenLead(lead: PushLead, windowHours: number) {
     take: 20,
   });
   const hit = openLeads.find((l) => eventsCompatible(lead, l));
-  return hit ? { id: hit.id, contactId: hit.contactId } : null;
+  if (hit) return { id: hit.id, contactId: hit.contactId };
+  if (!sameChatHours) return null;
+  // Still the same chat: the details changed, not the enquiry.
+  const touch = await prisma.leadTouch.findFirst({
+    where: {
+      leadId: { in: openLeads.map((l) => l.id) },
+      source: lead.source,
+      createdAt: { gte: new Date(Date.now() - sameChatHours * 3_600_000) },
+    },
+    orderBy: { createdAt: "desc" },
+    select: { leadId: true },
+  });
+  const chat = touch && openLeads.find((l) => l.id === touch.leadId);
+  return chat ? { id: chat.id, contactId: chat.contactId } : null;
 }
 
 /**

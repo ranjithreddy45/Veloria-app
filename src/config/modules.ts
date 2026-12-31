@@ -70,6 +70,7 @@ import {
   Inbox,
   IndianRupee,
   Kanban,
+  ListChecks,
   Megaphone,
   MessagesSquare,
   Network,
@@ -127,6 +128,8 @@ export interface ModuleDef {
 const MODULE_DEFS = {
   // ---- Hub ---------------------------------------------------
   "my-work": { label: "My work", section: "Workspace", prefixes: ["/my-work"], icon: ClipboardList, hue: "indigo", navHref: "/my-work" },
+  // CRM records each person must correct (docs/fix-list/SPEC.md).
+  "fix-list": { label: "Fix list", section: "Workspace", prefixes: ["/fix-list"], icon: ListChecks, hue: "emerald", navHref: "/fix-list" },
   chat: { label: "Team chat", section: "Workspace", prefixes: ["/chat"], icon: MessagesSquare, hue: "blue", navHref: "/chat" },
   playbook: { label: "Playbook", section: "Workspace", prefixes: ["/playbook"], icon: Workflow, hue: "teal", navHref: "/playbook" },
   // Not in the sidebar; reached from the header bell.
@@ -167,6 +170,8 @@ const MODULE_DEFS = {
 
   // ---- People ------------------------------------------------
   recruitment: { label: "Recruitment", section: "People", prefixes: ["/recruitment"], icon: Briefcase, hue: "teal", navHref: "/recruitment" },
+  // HR accountability: tasks, follow-up, checklists, scorecard (docs/hr-ops).
+  "hr-ops": { label: "HR", section: "People", prefixes: ["/hr-ops"], icon: ClipboardList, hue: "amber", navHref: "/hr-ops/tasks" },
   // Employee self-service. Lives under /me because /people/* is hr:read-gated.
   me: { label: "My HR", section: "People", prefixes: ["/me"], icon: Contact, hue: "indigo", navHref: "/me/attendance" },
   people: { label: "People", section: "People", prefixes: ["/people"], icon: Users, hue: "gold", navHref: "/people" },
@@ -204,7 +209,7 @@ const MODULE_DEFS = {
   // payroll and assets) is Finance, so a sub-page always matches its parent.
   finance: { label: "Finance", section: "Finance", prefixes: ["/finance"], icon: Scale, hue: "emerald", navHref: "/finance" },
   invoices: { label: "Invoices", section: "Finance", prefixes: ["/invoices"], icon: FileText, hue: "gold", navHref: "/invoices" },
-  payments: { label: "Payments", section: "Finance", prefixes: ["/payments"], icon: CreditCard, hue: "cyan", navHref: "/payments" },
+  payments: { label: "Payments", section: "Finance", prefixes: ["/payments", "/collections"], icon: CreditCard, hue: "cyan", navHref: "/payments" },
   payouts: {
     label: "Payables & assets",
     section: "Finance",

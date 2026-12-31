@@ -2,7 +2,7 @@
 // Sidebar Navigation Configuration
 // ============================================================
 
-import { LEAD_OPS_PAGES_ENABLED, PROJECTS_MODULE_ENABLED } from "@/config/feature-flags";
+import { FRANCHISE_MODULE_ENABLED, LEAD_OPS_PAGES_ENABLED, PROJECTS_MODULE_ENABLED, TEAM_CHAT_ENABLED } from "@/config/feature-flags";
 import { isVenueScopedRole } from "@/lib/roles";
 import { isCompanyWidePath } from "@/lib/crm-denials/routes";
 
@@ -12,6 +12,10 @@ export interface NavItem {
   icon: string;
   permissions: string[];
   children?: NavItem[];
+  /** A group that starts open in the sidebar even when you are not on one of its pages. */
+  defaultOpen?: boolean;
+  /** Hidden from anyone holding one of these: for an entry those people already have inside a group. */
+  unlessPermissions?: string[];
 }
 
 export const sidebarNavigation: NavItem[] = [
@@ -27,17 +31,44 @@ export const sidebarNavigation: NavItem[] = [
     icon: "ClipboardList",
     permissions: ["dashboard:read"],
   },
+  // Fix list (22 Dec 2026, docs/fix-list/SPEC.md): every staff member's CRM
+  // records that need correcting. Empty permissions = shown to everyone; the
+  // page decides what each person sees (src/lib/fix-list/access.ts). While
+  // FIX_LIST_MODE is not "on" the dashboard layout sets hideFixList for
+  // anyone but admins / management (applyHrOpsMenu drops this entry).
   {
-    title: "Team Chat",
-    href: "/chat",
-    icon: "MessagesSquare",
-    permissions: ["dashboard:read"],
+    title: "Fix list",
+    href: "/fix-list",
+    icon: "ListChecks",
+    permissions: [],
   },
+  // Team Chat — behind TEAM_CHAT_ENABLED (see src/config/feature-flags.ts).
+  ...(TEAM_CHAT_ENABLED
+    ? [
+        {
+          title: "Team Chat",
+          href: "/chat",
+          icon: "MessagesSquare",
+          permissions: ["dashboard:read"],
+        } satisfies NavItem,
+      ]
+    : []),
   {
     title: "Playbook",
     href: "/playbook",
     icon: "Workflow",
     permissions: ["dashboard:read"],
+  },
+  // Sales sprint for everyone (owner, 30 Dec 2026: "Open Sales sprint to all
+  // staff"). People who can open leads already have it under Sales CRM, so
+  // this top-level entry is only for those who cannot. Dropped with the
+  // other one while the `sales_sprint` switch is off.
+  {
+    title: "Sales sprint",
+    href: "/sales/sprint",
+    icon: "Zap",
+    permissions: [],
+    unlessPermissions: ["leads:read"],
   },
   {
     title: "BD CRM",
@@ -96,6 +127,13 @@ export const sidebarNavigation: NavItem[] = [
         permissions: ["leads:read"],
       },
       {
+        // Today's short version of the month. Dropped while the `sales_sprint` switch is off.
+        title: "Sales sprint",
+        href: "/sales/sprint",
+        icon: "Zap",
+        permissions: ["leads:read"],
+      },
+      {
         // One CRM per team: Wedding / Corporate / Social side by side.
         title: "Team Dashboard",
         href: "/sales/teams",
@@ -106,6 +144,13 @@ export const sidebarNavigation: NavItem[] = [
         title: "Reports",
         href: "/sales/reports",
         icon: "BarChart3",
+        permissions: ["leads:read"],
+      },
+      {
+        // Head of Sales and management only, while sales_accountability is on.
+        title: "Accountability",
+        href: "/sales/accountability",
+        icon: "ClipboardList",
         permissions: ["leads:read"],
       },
       {
@@ -125,6 +170,14 @@ export const sidebarNavigation: NavItem[] = [
         href: "/leads",
         icon: "UserPlus",
         permissions: ["leads:read"],
+      },
+      {
+        // Who is waiting for a reply on WhatsApp (docs/whatsapp-front-desk/SPEC.md).
+        // Hidden while CHAT_WATCH_MODE is not "on", except for the owner.
+        title: "WhatsApp Chats",
+        href: "/whatsapp/chats",
+        icon: "MessagesSquare",
+        permissions: ["whatsapp:read"],
       },
       // Lead-ops sub-modules — behind LEAD_OPS_PAGES_ENABLED (see
       // src/config/feature-flags.ts). Flip the flag to bring them back.
@@ -339,13 +392,6 @@ export const sidebarNavigation: NavItem[] = [
     permissions: ["tasks:read", "vendors:read", "resources:read", "staff:read", "bookings:read"],
     children: [
       {
-        // CR-001: same Bookings dataset, second entry point under Operations.
-        title: "Bookings / Event List",
-        href: "/bookings",
-        icon: "CalendarCheck",
-        permissions: ["bookings:read"],
-      },
-      {
         title: "Tasks",
         href: "/tasks",
         icon: "CheckSquare",
@@ -427,6 +473,33 @@ export const sidebarNavigation: NavItem[] = [
       { title: "Background Checks", href: "/recruitment/bgv", icon: "ShieldCheck", permissions: ["recruit:read"] },
     ],
   },
+  // HR accountability (docs/hr-ops). The menu shows to hr:read holders (HR,
+  // admins); what each person may see and do is decided by HR-ops role grants
+  // on the server. Assignees without hr:read reach their tasks from the
+  // notification link. Behind the "tasks" switch (HR-ops settings).
+  {
+    title: "HR accountability",
+    href: "/hr-ops/tasks",
+    icon: "ClipboardList",
+    permissions: ["hr:read"],
+    children: [
+      // Phase 6 (behind the "dashboards" and "reports" switches; while
+      // "dashboards" is off, /hr-ops still opens the task list).
+      { title: "HR dashboard", href: "/hr-ops", icon: "LayoutDashboard", permissions: ["hr:read"] },
+      { title: "Management attention", href: "/hr-ops/attention", icon: "AlertTriangle", permissions: ["hr:read"] },
+      { title: "Recruitment dashboard", href: "/hr-ops/recruitment/dashboard", icon: "BarChart3", permissions: ["hr:read"] },
+      { title: "HR reports", href: "/hr-ops/reports", icon: "BarChart3", permissions: ["hr:read"] },
+      { title: "HR tasks", href: "/hr-ops/tasks", icon: "ClipboardList", permissions: ["hr:read"] },
+      { title: "HR checklists", href: "/hr-ops/checklists", icon: "ListChecks", permissions: ["hr:read"] },
+      { title: "End-of-day report", href: "/hr-ops/eod", icon: "NotebookPen", permissions: ["hr:read"] },
+      { title: "New-employee reviews", href: "/hr-ops/reviews", icon: "UserCheck", permissions: ["hr:read"] },
+      { title: "HR scorecard", href: "/hr-ops/scorecard", icon: "Gauge", permissions: ["hr:read"] },
+      { title: "Integrity review", href: "/hr-ops/integrity", icon: "ShieldCheck", permissions: ["hr:read"] },
+      { title: "HR records", href: "/hr-ops/records", icon: "FileText", permissions: ["hr:read"] },
+      { title: "HR approvals", href: "/hr-ops/approvals", icon: "CheckCircle2", permissions: ["hr:read"] },
+      { title: "HR-ops settings", href: "/hr-ops/settings", icon: "Settings", permissions: ["hr:read"] },
+    ],
+  },
   // Employee self-service — visible to EVERY signed-in employee (empty
   // permissions = always shown), independent of the HR-admin nav below.
   // These MUST live under /me, not /people: ROUTE_PERMISSIONS gates the whole
@@ -438,12 +511,25 @@ export const sidebarNavigation: NavItem[] = [
     icon: "Contact",
     permissions: [],
     children: [
+      { title: "My profile", href: "/me/profile", icon: "Contact", permissions: [] },
       { title: "My Attendance", href: "/me/attendance", icon: "Clock", permissions: [] },
       { title: "My Leave", href: "/me/leave", icon: "CalendarCheck", permissions: [] },
       { title: "My Payslips", href: "/me/payslips", icon: "FileText", permissions: [] },
       // KRA sheet from HR / the manager + the employee's supporting documents.
       // HR, KRA managers and reporting managers switch employees on the page.
       { title: "My KRA", href: "/me/kra", icon: "Target", permissions: [] },
+      // HR-ops Phase 6 (A5): one's own tasks, checklist and scorecard figures,
+      // and a manager's team. /hr-ops is not hr:read-gated (middleware lets
+      // every internal user in; the page checks HR-ops grants), so staff
+      // reach it here. Says so when the "dashboards" switch is off.
+      { title: "My HR view", href: "/hr-ops/me", icon: "LayoutDashboard", permissions: [] },
+      // HR-ops hiring, for people who take part without hr:read: Department
+      // Heads raise and follow their department's requests; approvers,
+      // interviewers and evaluators do their part. Same pattern as My HR view:
+      // no menu permission, the page checks HR-ops grants and says what to do
+      // when the person has no part. Says so when "recruitment" is off.
+      { title: "Hiring requests", href: "/hr-ops/recruitment", icon: "Briefcase", permissions: [] },
+      { title: "My part in hiring", href: "/hr-ops/recruitment/my-part", icon: "UserCheck", permissions: [] },
       { title: "My Reimbursements", href: "/me/reimbursements", icon: "Receipt", permissions: [] },
       // Claims waiting on THIS user's approval (level 1 / level 2 approvers).
       { title: "My Approvals", href: "/me/approvals", icon: "CheckCircle2", permissions: [] },
@@ -457,14 +543,15 @@ export const sidebarNavigation: NavItem[] = [
       // The handbook is for everyone. Its route is open (dashboard:read
       // override in permissions.ts) but it used to be linked only from the
       // hr:read-gated People section, so ordinary staff never saw it exist.
+      // This is its only row: the People copy went on 31 Dec 2026 (listed twice).
       { title: "Employee Handbook", href: "/people/handbook", icon: "BookOpen", permissions: [] },
       { title: "Help Desk", href: "/me/helpdesk", icon: "MessageCircle", permissions: [] },
       // Self-service two-factor enrolment. Lives under /me so every staff role
       // can reach it (the /settings tree is settings:read-gated in middleware).
       { title: "Security & 2FA", href: "/me/security", icon: "ShieldCheck", permissions: [] },
       // Own email switches (e.g. Employee Punch-ins). The route is open to all
-      // staff (dashboard:read override in permissions.ts); the Settings menu
-      // that also lists it is hidden from most roles.
+      // staff (dashboard:read override in permissions.ts); the Settings menu is
+      // hidden from most roles, so this is its only row.
       { title: "My Notifications", href: "/settings/notifications", icon: "Bell", permissions: [] },
       // Online / Busy / Away for lead routing. The header chip is hidden on
       // phones and sales roles have no Settings menu.
@@ -482,9 +569,6 @@ export const sidebarNavigation: NavItem[] = [
       { title: "Org Chart", href: "/people/org", icon: "Network", permissions: ["hr:read"] },
       { title: "Joining & Exits", href: "/people/lifecycle", icon: "UserPlus", permissions: ["hr:read"] },
       { title: "Documents", href: "/people/documents", icon: "FileText", permissions: ["hr:read"] },
-      // Readable by ALL staff (route override in permissions.ts) — a handbook
-      // that only HR can open defeats its purpose.
-      { title: "Employee Handbook", href: "/people/handbook", icon: "FileText", permissions: ["dashboard:read"] },
     ],
   },
   {
@@ -605,6 +689,31 @@ export const sidebarNavigation: NavItem[] = [
   },
   // Finance split into focused sub-modules (banded under one "Finance" section
   // in the sidebar) so the long single dropdown is easy to scan.
+  // finance-ops (docs/finance-ops): the daily money screens in one group, first in
+  // the Finance band and open by default, so they aren't buried under Payables.
+  // The group leaves the menu while the `finance_ops` switch is off, and the pages
+  // themselves say who they are for.
+  {
+    title: "Finance controls",
+    href: "/finance/accountability",
+    icon: "ShieldCheck",
+    permissions: ["finance:read", "payouts:read"],
+    defaultOpen: true,
+    children: [
+      // Who holds what, who acted on time, and the full history (MD and Finance).
+      { title: "Accountability", href: "/finance/accountability", icon: "ClipboardList", permissions: ["finance:read"] },
+      { title: "Finance today", href: "/finance/today", icon: "CalendarCheck", permissions: ["payouts:read"] },
+      { title: "Daily close", href: "/finance/daily-close", icon: "Receipt", permissions: ["payouts:read"] },
+      { title: "Payment runs", href: "/finance/payment-runs", icon: "Wallet", permissions: ["payouts:read"] },
+      { title: "Approve payments", href: "/finance/approve-payments", icon: "ShieldCheck", permissions: ["payouts:read"] },
+      // The MD's money screen (MD and Finance; the page says so to anyone else).
+      { title: "Money at a glance", href: "/finance/money", icon: "Gauge", permissions: ["finance:read"] },
+      { title: "Payments due", href: "/finance/money/known-payments", icon: "CalendarRange", permissions: ["finance:read"] },
+      // Margin on each booking sold this month and the costs still to record. Listed here for
+      // Finance; every team member reaches the same page from the Sales dashboard's Margin tile.
+      { title: "Costs & margin", href: "/finance/costs", icon: "Percent", permissions: ["finance:read"] },
+    ],
+  },
   {
     title: "Accounting",
     href: "/finance",
@@ -642,6 +751,12 @@ export const sidebarNavigation: NavItem[] = [
     children: [
       { title: "Invoices", href: "/invoices", icon: "FileText", permissions: ["invoices:read"] },
       { title: "Payments", href: "/payments", icon: "CreditCard", permissions: ["payments:read"] },
+      // What is owed, when it falls due and by salesperson (owner, 30 Dec 2026: off the dashboard).
+      // Shown to the people the page itself lets in (collectionsScopeFor): Finance and management,
+      // and the sales team. The route still needs invoices:read.
+      { title: "Collections", href: "/collections", icon: "CalendarClock", permissions: ["finance:read", "quotes:create"] },
+      // finance-ops step 4: property leads see money due on their own events (the page says so to other roles).
+      { title: "Money due on events", href: "/collections/events", icon: "Wallet", permissions: ["invoices:read"] },
     ],
   },
   {
@@ -896,26 +1011,31 @@ export const sidebarNavigation: NavItem[] = [
     icon: "Image",
     permissions: ["gallery:read"],
   },
-  {
-    title: "Franchise",
-    href: "/franchise",
-    icon: "Network",
-    permissions: ["franchise:read"],
-    children: [
-      {
-        title: "Partners",
-        href: "/franchise",
-        icon: "Store",
-        permissions: ["franchise:read"],
-      },
-      {
-        title: "New Partner",
-        href: "/franchise/new",
-        icon: "UserPlus",
-        permissions: ["franchise:onboard"],
-      },
-    ],
-  },
+  // Franchise — behind FRANCHISE_MODULE_ENABLED (see src/config/feature-flags.ts).
+  ...(FRANCHISE_MODULE_ENABLED
+    ? [
+        {
+          title: "Franchise",
+          href: "/franchise",
+          icon: "Network",
+          permissions: ["franchise:read"],
+          children: [
+            {
+              title: "Partners",
+              href: "/franchise",
+              icon: "Store",
+              permissions: ["franchise:read"],
+            },
+            {
+              title: "New Partner",
+              href: "/franchise/new",
+              icon: "UserPlus",
+              permissions: ["franchise:onboard"],
+            },
+          ],
+        } satisfies NavItem,
+      ]
+    : []),
   {
     title: "Settings",
     href: "/settings",
@@ -1029,12 +1149,6 @@ export const sidebarNavigation: NavItem[] = [
         permissions: ["emergency:read"],
       },
       {
-        title: "Notifications",
-        href: "/settings/notifications",
-        icon: "Bell",
-        permissions: ["dashboard:read"],
-      },
-      {
         title: "Activity Log",
         href: "/settings/activity-log",
         icon: "History",
@@ -1073,12 +1187,6 @@ export const sidebarNavigation: NavItem[] = [
         href: "/settings/sales-teams",
         icon: "Users",
         permissions: ["leads:assign"],
-      },
-      {
-        title: "Rep Availability",
-        href: "/settings/rep-availability",
-        icon: "UserCog",
-        permissions: ["leads:read"],
       },
       {
         title: "WhatsApp Auto-Catalog",
@@ -1120,6 +1228,135 @@ export const sidebarNavigation: NavItem[] = [
   },
 ];
 
+// ============================================================
+// HR-ops short menu (release 2, docs/hr-ops/release/SIMPLE_HR_BRIEF.md §2).
+// Behind the HR-ops switch `simple_home`; off = the release-1 menu above,
+// exactly. The server works out the switch and the viewer's HR-ops roles once
+// per load (src/lib/hr-ops/server/menu.ts) and passes them in as plain data.
+// Showing an entry is never the access check: every page keeps its own.
+// ============================================================
+
+/** What the sidebar needs to know about HR-ops. Plain data, built on the server. */
+export interface HrOpsMenu {
+  /** The `simple_home` switch. */
+  simpleHome: boolean;
+  /** canAdministerHrOps: unscoped CEO/Management, or a Super Admin while nobody holds that (bootstrap). */
+  isAdmin: boolean;
+  /** The viewer's HR-ops roles, any scope (for showing entries only). */
+  roles: string[];
+  /**
+   * Drop the "Fix list" entry: set on the server (fixListHiddenInMenu) while
+   * FIX_LIST_MODE is not "on" for anyone but admins / management.
+   */
+  hideFixList?: boolean;
+  /** Drop "WhatsApp Chats" while the chat watch is not on (chatWatchVisible in src/lib/front-desk/mode.ts). */
+  hideWhatsAppChats?: boolean;
+  /** Is the viewer the Head of Sales or management, with `sales_accountability` on? Otherwise its page is dropped. */
+  salesAccountability?: boolean;
+  /** The `finance_ops` switch. false drops its pages from the menu; absent leaves the menu alone. */
+  financeOps?: boolean;
+  /** The `sales_sprint` switch. false drops its page from the menu; absent leaves the menu alone. */
+  salesSprint?: boolean;
+}
+
+/** Pages that only work while the `finance_ops` switch is on. */
+export const FINANCE_OPS_HREFS = new Set([
+  "/finance/today",
+  "/finance/daily-close",
+  "/finance/payment-runs",
+  "/finance/approve-payments",
+  "/finance/money",
+  "/finance/money/known-payments",
+  "/finance/accountability",
+  "/finance/costs",
+  "/collections/events",
+]);
+
+/** Shown only when `HrOpsMenu.salesAccountability` is true. */
+export const SALES_ACCOUNTABILITY_HREF = "/sales/accountability";
+
+/** Shown unless `HrOpsMenu.salesSprint` is false. In the menu twice: under Sales CRM, and at the top for people without leads. */
+export const SALES_SPRINT_HREF = "/sales/sprint";
+
+/** The fix list's sidebar entry (hidden by `HrOpsMenu.hideFixList`). */
+export const FIX_LIST_HREF = "/fix-list";
+/** Hidden by `HrOpsMenu.hideWhatsAppChats`. */
+export const WHATSAPP_CHATS_HREF = "/whatsapp/chats";
+
+/** The release-1 group the short menu replaces, and the My HR rows it folds in. */
+const HR_OPS_GROUP_HREF = "/hr-ops/tasks";
+const FOLDED_INTO_HIRING = new Set(["/hr-ops/recruitment", "/hr-ops/recruitment/my-part"]);
+/** Tasks: HR roles, Verifier, Management, Auditor (brief §2). */
+const TASK_ROLES = ["CEO", "MANAGEMENT", "HR_HEAD", "HR_EXECUTIVE", "RECRUITER", "VERIFIER", "AUDITOR"];
+/** Numbers: the HR dashboard's readers (dashboards.ts HR_READ_ROLES). */
+const NUMBERS_ROLES = ["CEO", "MANAGEMENT", "HR_HEAD", "VERIFIER", "AUDITOR"];
+
+/** The short HR group for this viewer. */
+export function hrShortMenu(m: HrOpsMenu): NavItem {
+  const has = (roles: string[]) => m.roles.some((r) => roles.includes(r));
+  const children: NavItem[] = [
+    // Today works for everyone: HR staff get "Do today", management "To decide", anyone else their own part.
+    { title: "Today", href: "/hr-ops/today", icon: "CalendarCheck", permissions: [] },
+    // A task role shows it; otherwise the release-1 rule (hr:read) still does. Assignees also reach it from My Work.
+    { title: "Tasks", href: "/hr-ops/tasks", icon: "ClipboardList", permissions: has(TASK_ROLES) ? [] : ["hr:read"] },
+    // Department Heads, approvers, interviewers and evaluators take part without hr:read; the page checks.
+    { title: "Hiring", href: "/hr-ops/recruitment", icon: "Briefcase", permissions: [] },
+  ];
+  if (has(NUMBERS_ROLES)) children.push({ title: "Numbers", href: "/hr-ops", icon: "BarChart3", permissions: [] });
+  if (m.isAdmin) children.push({ title: "Settings", href: "/hr-ops/settings", icon: "Settings", permissions: [] });
+  return { title: "HR", href: "/hr-ops/today", icon: "ClipboardList", permissions: [], children };
+}
+
+/**
+ * The menu with HR-ops applied: unchanged while `simple_home` is off; with it
+ * on, the HR accountability group becomes the short "HR" group and My HR's
+ * hiring rows fold into its Hiring entry.
+ */
+export function applyHrOpsMenu(items: NavItem[], m: HrOpsMenu | null | undefined): NavItem[] {
+  let base = m?.hideFixList ? items.filter((item) => item.href !== FIX_LIST_HREF) : items;
+  if (m?.hideWhatsAppChats) {
+    base = base.map((item) =>
+      item.children?.some((c) => c.href === WHATSAPP_CHATS_HREF)
+        ? { ...item, children: item.children.filter((c) => c.href !== WHATSAPP_CHATS_HREF) }
+        : item
+    );
+  }
+  if (m?.salesAccountability === false) {
+    base = base.map((item) =>
+      item.children?.some((c) => c.href === SALES_ACCOUNTABILITY_HREF)
+        ? { ...item, children: item.children.filter((c) => c.href !== SALES_ACCOUNTABILITY_HREF) }
+        : item
+    );
+  }
+  if (m?.salesSprint === false) {
+    base = base
+      .filter((item) => item.href !== SALES_SPRINT_HREF)
+      .map((item) =>
+        item.children?.some((c) => c.href === SALES_SPRINT_HREF)
+          ? { ...item, children: item.children.filter((c) => c.href !== SALES_SPRINT_HREF) }
+          : item
+      );
+  }
+  if (m?.financeOps === false) {
+    base = base
+      .map((item) =>
+        item.children?.some((c) => FINANCE_OPS_HREFS.has(c.href))
+          ? { ...item, children: item.children.filter((c) => !FINANCE_OPS_HREFS.has(c.href)) }
+          : item
+      )
+      // "Finance controls" holds nothing else, so the whole group goes with them.
+      .filter((item) => item.children?.length !== 0);
+  }
+  if (!m?.simpleHome) return base;
+  return base.map((item) => {
+    if (item.href === HR_OPS_GROUP_HREF && item.children) return hrShortMenu(m);
+    if (item.children?.some((c) => FOLDED_INTO_HIRING.has(c.href))) {
+      return { ...item, children: item.children.filter((c) => !FOLDED_INTO_HIRING.has(c.href)) };
+    }
+    return item;
+  });
+}
+
 /**
  * Filter navigation items based on user's permissions.
  * An item is visible if the user has ANY of its required permissions.
@@ -1141,6 +1378,7 @@ export function filterNavigationByPermissions(
       item.permissions.length === 0 ||
       item.permissions.some((p) => userPermissions.includes(p))
     )
+    .filter((item) => !item.unlessPermissions?.some((p) => userPermissions.includes(p)))
     .filter((item) => !(hideCompanyWide && !item.children && item.href && isCompanyWidePath(item.href)))
     .map((item) => ({
       ...item,

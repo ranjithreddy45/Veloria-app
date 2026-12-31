@@ -1,5 +1,6 @@
 "use server";
 
+import { fillLeadValue } from "@/lib/sales-ops/status-gate.server";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
@@ -23,6 +24,7 @@ import {
   resolveQuoteTax,
   type QuotationMeta,
 } from "@/lib/sales/quote-pricing";
+import { quoteSeq } from "@/lib/sales/quote-removal";
 import { stripVendorCosts } from "@/lib/sales/quote-revision";
 import { ensureQuoteShareLink, quotationPdfShareUrl } from "@/lib/quote-radar/share-link";
 import { canonicalPhone } from "@/lib/phone";
@@ -54,9 +56,6 @@ async function requireUser() {
 
 function can(role: string | undefined, perm: string) {
   return !!role && hasPermission(role, perm);
-}
-function isAdmin(role?: string) {
-  return role === "SUPER_ADMIN" || role === "ADMIN";
 }
 
 // CRM venue scope: true when this quotation is outside the caller's venues
@@ -95,6 +94,7 @@ async function syncLeadFromQuotation(
     if (deal && value > 0) {
       await updateDeal(deal.id, { value });
     }
+    await fillLeadValue(leadId);
     // Advance the lead to PROPOSAL_SENT (no-op if already there or further).
     const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { status: true } });
     const FUNNEL_ORDER = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL_SENT", "NEGOTIATION", "WON"];
@@ -138,7 +138,13 @@ async function createQuotationRow(
             orderBy: { quoteNumber: "desc" },
             select: { quoteNumber: true },
           });
-          const lastSeq = last ? parseInt(last.quoteNumber.split("-").pop() || "0", 10) : 0;
+          // A removed quotation keeps its number: customers and invoices may still carry it.
+          const removed = await tx.removedQuotation.findFirst({
+            where: { quoteNumber: { startsWith: "VG-Q-" } },
+            orderBy: { quoteNumber: "desc" },
+            select: { quoteNumber: true },
+          });
+          const lastSeq = Math.max(quoteSeq(last?.quoteNumber), quoteSeq(removed?.quoteNumber));
           const quoteNumber = `VG-Q-${String(lastSeq + 1).padStart(5, "0")}`;
           const row = await tx.salesQuotation.create({
             data: buildData(quoteNumber),
@@ -1141,33 +1147,4 @@ export async function newSalesQuotationVersion(id: string): Promise<Result<{ id:
   revalidatePath(`/quotations/${id}`);
   if (row.leadId) revalidatePath(`/leads/${row.leadId}`);
   return { success: true, data: { id: clone.id } };
-}
-
-// ------------------------------------------------------------
-// Delete a draft (housekeeping).
-// ------------------------------------------------------------
-export async function deleteSalesQuotation(id: string): Promise<Result<{ id: string }>> {
-  const user = await requireUser();
-  if (!user || !can(user.role, "quotes:delete")) return { success: false, error: "Unauthorized" };
-  const row = await prisma.salesQuotation.findUnique({ where: { id } });
-  if (!row) return { success: false, error: "Quotation not found" };
-  // CRM venue scope.
-  if (await quoteOutOfScope(user, row.id)) return { success: false, error: "Quotation not found" };
-  // A quotation with a blocked slot owns a booking — deleting it would orphan
-  // that booking (and leave the slot held). Refuse for everyone, admins included.
-  if (row.bookingId)
-    return { success: false, error: "This quotation has a blocked slot — cancel the booking before deleting." };
-  if (row.status !== "DRAFT" && !isAdmin(user.role))
-    return { success: false, error: "Only a draft quotation can be deleted." };
-  // Deleting a newer version hands the event back to the quote it replaced.
-  await prisma.$transaction([
-    prisma.salesQuotation.updateMany({
-      where: { supersededById: id },
-      data: { supersededById: null, supersededAt: null },
-    }),
-    prisma.salesQuotationTransition.deleteMany({ where: { quotationId: id } }),
-    prisma.salesQuotation.delete({ where: { id } }),
-  ]);
-  revalidatePath("/quotations");
-  return { success: true, data: { id } };
 }

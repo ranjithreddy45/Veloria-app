@@ -2,6 +2,7 @@
 
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
+import { gateCandidateDecision } from "@/lib/hr-ops/server/recruit-hooks";
 import { revalidatePath } from "next/cache";
 import { hasPermission } from "@/lib/permissions";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
@@ -171,6 +172,9 @@ export async function createBgvCheck(input: {
     select: { id: true },
   });
   if (!candidate) return { success: false, error: "Candidate not found." };
+  // HR-ops Phase 4 (switch on): verification is evaluation — a conflicted or undeclared person can't run it.
+  const refused = await gateCandidateDecision(input.candidateId, u!.id, "EVALUATION");
+  if (refused) return { success: false, error: refused };
 
   try {
     const created = await prisma.recBgvCheck.create({
@@ -246,9 +250,11 @@ export async function updateBgvCheck(
   try {
     const existing = await prisma.recBgvCheck.findUnique({
       where: { id },
-      select: { completedAt: true },
+      select: { completedAt: true, candidateId: true },
     });
     if (!existing) return { success: false, error: "Check not found." };
+    const refused = await gateCandidateDecision(existing.candidateId, u!.id, "EVALUATION");
+    if (refused) return { success: false, error: refused };
 
     // If moving to terminal without an explicit date and none on record, stamp now.
     if (isTerminal && completedAt === undefined && !existing.completedAt) {
@@ -287,9 +293,11 @@ export async function deleteBgvCheck(id: string): Promise<Result<{ id: string }>
   try {
     const existing = await prisma.recBgvCheck.findUnique({
       where: { id },
-      select: { id: true },
+      select: { id: true, candidateId: true },
     });
     if (!existing) return { success: false, error: "Check not found." };
+    const refused = await gateCandidateDecision(existing.candidateId, u!.id, "EVALUATION");
+    if (refused) return { success: false, error: refused };
 
     await prisma.recBgvCheck.delete({ where: { id } });
     revalidatePath("/recruitment/bgv");

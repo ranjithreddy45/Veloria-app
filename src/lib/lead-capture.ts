@@ -171,6 +171,14 @@ interface ExternalLeadData {
   /** Don't send the automatic WhatsApp welcome message for this lead. */
   suppressAutoWelcome?: boolean;
   /**
+   * Send the customer nothing automatic for this lead: no welcome, no instant
+   * first response, no nurture enrolment. For a customer who is in the middle
+   * of a WhatsApp chat with the AI agent, where a canned "thanks for getting in
+   * touch" would land inside the conversation. Staff alerts, the owner and the
+   * first-response clock are unchanged.
+   */
+  holdCustomerMessages?: boolean;
+  /**
    * The lead was made from a phone call the team handled (CallVibe creates one
    * when a rep talks to, or dials, a number we hold no lead for). Nobody needs
    * telling: no first-response clock (so no SLA warnings or escalations), no
@@ -341,9 +349,10 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
     if (cleanEmail || cleanPhone) {
       const where = coarseContactWhere(cleanEmail, cleanPhone);
       if (where) {
+        // No `take`: see coarseContactWhere. A cap here made a repeat customer a
+        // second contact whenever 25 others shared their last four digits.
         const candidates = await prisma.contact.findMany({
           where: { ...where, deletedAt: null },
-          take: 25,
         });
         const matched = matchesContactKey(candidates, cleanEmail, cleanPhone);
         // COUNTRY GUARD. matchesContactKey compares the LAST 10 DIGITS, which is
@@ -841,7 +850,7 @@ export async function captureLeadFromExternal(data: ExternalLeadData) {
       // A call alone never messages the caller: it may be a vendor or our own
       // staff. The welcome goes when someone marks them as a customer
       // ("Who was this call?", crm/caller-type).
-      const holdCustomerMessages = isPhoneLead(String(lead.source));
+      const holdCustomerMessages = data.holdCustomerMessages === true || isPhoneLead(String(lead.source));
 
       // Automated Welcome Email to customer if email is provided
       const customerEmail = contact.email || cleanEmail;

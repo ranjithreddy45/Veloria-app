@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { expectToast } from "./helpers";
+import { expectToast, visibleOnly } from "./helpers";
 import {
   CANCELLATION_POLICY,
   MONEY,
@@ -248,9 +248,14 @@ test.describe("Customer app and team side share one source of truth", () => {
 
     await test.step("team booking page: Payment summary counts issued invoices only", async () => {
       await page.goto(`/bookings/${w.booking.id}`);
-      const summary = page
-        .getByText("Payment summary", { exact: true })
-        .locator("xpath=ancestor::*[@data-slot='card'][1]");
+      // While the page streams in, React parks the finished card in a hidden
+      // holder before swapping it in, so for a moment there are two. Take the
+      // visible one.
+      const summary = visibleOnly(
+        page
+          .getByText("Payment summary", { exact: true })
+          .locator("xpath=ancestor::*[@data-slot='card'][1]"),
+      );
       await expect(summary).toBeVisible();
       const figure = (label: string) =>
         summary.getByText(label, { exact: true }).locator("xpath=following-sibling::p[1]");

@@ -232,7 +232,12 @@ function ScheduleInterviewDialog({
 // ============================================================
 // Set-outcome dialog (per interview)
 // ============================================================
-function OutcomeDialog({ interview }: { interview: InterviewView }) {
+/**
+ * blindScores (HR-ops recruitment switch on): ratings and feedback go on each
+ * interviewer's own blind scorecard, so this dialog records the status only
+ * and leaves any earlier saved rating/feedback untouched.
+ */
+function OutcomeDialog({ interview, blindScores = false }: { interview: InterviewView; blindScores?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
@@ -243,11 +248,10 @@ function OutcomeDialog({ interview }: { interview: InterviewView }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setPending(true);
-    const res = await setInterviewOutcome(interview.id, {
-      status,
-      rating: Number(rating) || 0,
-      feedback,
-    });
+    const res = await setInterviewOutcome(
+      interview.id,
+      blindScores ? { status } : { status, rating: Number(rating) || 0, feedback }
+    );
     setPending(false);
     if (res.success) {
       toast.success("Outcome saved.");
@@ -269,7 +273,11 @@ function OutcomeDialog({ interview }: { interview: InterviewView }) {
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>{interview.round} — outcome</DialogTitle>
-            <DialogDescription>Record the result and feedback for this round.</DialogDescription>
+            <DialogDescription>
+              {blindScores
+                ? "Record whether the round happened. Ratings and feedback go on the interviewer's own scorecard (HR accountability → My part in hiring)."
+                : "Record the result and feedback for this round."}
+            </DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3 py-4">
             <div className="space-y-1.5">
@@ -287,6 +295,7 @@ function OutcomeDialog({ interview }: { interview: InterviewView }) {
                 </SelectContent>
               </Select>
             </div>
+            {!blindScores && (<>
             <div className="space-y-1.5">
               <Label htmlFor="rating">Rating</Label>
               <Select value={rating} onValueChange={setRating}>
@@ -313,6 +322,7 @@ function OutcomeDialog({ interview }: { interview: InterviewView }) {
                 className="resize-none text-body"
               />
             </div>
+            </>)}
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
@@ -552,9 +562,11 @@ function ApplicationsPanel({ applications }: { applications: ApplicationView[] }
 function InterviewsPanel({
   interviews,
   canWrite,
+  blindScores,
 }: {
   interviews: InterviewView[];
   canWrite: boolean;
+  blindScores: boolean;
 }) {
   if (interviews.length === 0) {
     return (
@@ -587,20 +599,20 @@ function InterviewsPanel({
                 hue={INTERVIEW_STATUS_HUE[iv.status] ?? "neutral"}
                 size="xs"
               />
-              <MiniStars value={iv.rating} />
+              {!blindScores && <MiniStars value={iv.rating} />}
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-detail text-muted-foreground">
               <span className="tabular-nums">{formatDateTime(iv.scheduledAt)}</span>
               {iv.interviewerName && <span>· {iv.interviewerName}</span>}
             </div>
-            {iv.feedback && (
+            {!blindScores && iv.feedback && (
               <p className="whitespace-pre-wrap rounded-md bg-muted/50 px-3 py-2 text-detail text-foreground/80">
                 {iv.feedback}
               </p>
             )}
             {canWrite && (
               <div className="pt-0.5">
-                <OutcomeDialog interview={iv} />
+                <OutcomeDialog interview={iv} blindScores={blindScores} />
               </div>
             )}
           </div>
@@ -673,6 +685,7 @@ export function CandidateActivity({
   offers,
   jobOptions,
   canWrite,
+  blindScores = false,
 }: {
   candidateId: string;
   applications: ApplicationView[];
@@ -680,6 +693,8 @@ export function CandidateActivity({
   offers: OfferView[];
   jobOptions: JobOption[];
   canWrite: boolean;
+  /** HR-ops recruitment switch on: interview ratings/feedback live on blind scorecards. */
+  blindScores?: boolean;
 }) {
   return (
     <Tabs defaultValue="interviews" className="min-w-0">
@@ -717,7 +732,7 @@ export function CandidateActivity({
           </div>
         )}
         <Card className="overflow-hidden p-0">
-          <InterviewsPanel interviews={interviews} canWrite={canWrite} />
+          <InterviewsPanel interviews={interviews} canWrite={canWrite} blindScores={blindScores} />
         </Card>
       </TabsContent>
 

@@ -5,6 +5,7 @@ import { OCCASION_NONE } from "@/lib/crm/occasion";
 import { resolveBdRange, istDateStr } from "@/lib/acq/analytics-range";
 import { isSalesTeam, UNSORTED } from "@/lib/crm/sales-team";
 import { areaFilterKeys } from "@/lib/crm/areas";
+import { SLA_WATCHED_STATUSES } from "@/lib/crm/sla-statuses";
 
 // ============================================================
 // ONE definition of "which leads match these filters".
@@ -80,13 +81,24 @@ export interface LeadListFilters {
   createdFrom?: string;
   createdTo?: string;
   /**
-   * Won period — IST yyyy-mm-dd, inclusive. Matches the day the lead was marked
-   * Won (Lead.wonAt), whenever it came in: an October lead closed in December
-   * is a December win (owner, 21 Dec 2026). Leads won before 5 Dec 2026 have no
-   * won date and so never match a won period.
+   * Won period — IST yyyy-mm-dd, inclusive. Matches the day the lead really
+   * closed (lib/crm/closed-day), whenever it came in and whenever someone got
+   * round to marking it Won (owner, 28 Dec 2026). The day depends on payments,
+   * so the action resolves the period to `wonLeadIds` (lib/crm/occasion-values).
    */
   wonFrom?: string;
   wonTo?: string;
+  wonLeadIds?: string[];
+  /**
+   * Sold period — IST yyyy-mm-dd, inclusive. A lead is sold in the month its
+   * FIRST advance came in, each lead once (the 7 PM report's "closed" and the
+   * dashboard's "Sold this month": lib/crm/advances.server closedLeads). The
+   * payments live on invoices, so the action resolves the period to
+   * `soldLeadIds` (lib/crm/occasion-values) and THIS builder stays pure.
+   */
+  soldFrom?: string;
+  soldTo?: string;
+  soldLeadIds?: string[];
   /**
    * Marketing channel, from `Contact.enquirySource` — the axis ad spend is
    * reconciled against. "NONE" = no channel recorded.
@@ -96,6 +108,11 @@ export interface LeadListFilters {
    * The two worklist buckets the leads strip counts.
    *   "overdue"   — follow-up date has passed, lead still open
    *   "untouched" — open and never engaged at all (worse: never even started)
+   *   "late"      — past the first-response deadline and never answered (the
+   *                 dashboard's "past deadline": SLA_WATCHED_STATUSES, no first
+   *                 response, firstContactDue passed)
+   *   "waiting"   — "late" or "overdue", each lead once (the dashboard's
+   *                 Needs attention › Follow-ups)
    * These exist so the strip's numbers and the links behind them resolve to the
    * SAME set. A counter that opens a different list than it counted is the
    * silent-mismatch bug this codebase keeps producing.
@@ -194,7 +211,7 @@ export function leadSearchConditions(search: string): Record<string, unknown>[] 
  * the shared BD range resolver so leads use the same IST (+5:30) day boundaries
  * as every other date filter in the app — no bespoke timezone maths here.
  */
-function istDayWindow(iso: string | undefined): { start: Date; end: Date } | null {
+export function istDayWindow(iso: string | undefined): { start: Date; end: Date } | null {
   if (!iso || !ISO_DAY_RE.test(iso)) return null;
   const r = resolveBdRange("custom", iso, iso);
   // resolveBdRange falls back to "this month" when the pair won't parse, and
@@ -338,6 +355,29 @@ export function buildLeadListWhere(
     if (filters.due === "overdue") where.followUpDate = { not: null, lt: new Date() };
     else where.lastTouchedAt = null;
   }
+  if (filters?.due === "late") {
+    // The same leads the dashboard counts as "past deadline", narrowed by any
+    // status the viewer picked (a status outside the watched ones matches nothing).
+    const watched: string[] = SLA_WATCHED_STATUSES;
+    const open = statuses.filter((v) => watched.includes(v));
+    where.status = statuses.length === 0 ? { in: watched } : open.length === 1 ? open[0] : { in: open };
+    where.firstRespondedAt = null;
+    where.firstContactDue = { not: null, lt: new Date() };
+  }
+
+  if (filters?.due === "waiting") {
+    const now = new Date();
+    const existing: unknown[] = where.AND == null ? [] : Array.isArray(where.AND) ? where.AND : [where.AND];
+    where.AND = [
+      ...existing,
+      {
+        OR: [
+          { status: { in: SLA_WATCHED_STATUSES }, firstRespondedAt: null, firstContactDue: { not: null, lt: now } },
+          { status: { in: OPEN_STATUSES }, followUpDate: { not: null, lt: now } },
+        ],
+      },
+    ];
+  }
 
   const channel = filters?.enquirySource?.trim();
   if (channel === "NONE") {
@@ -370,13 +410,20 @@ export function buildLeadListWhere(
   const createdRange = istRangeFilter(filters?.createdFrom, filters?.createdTo);
   if (createdRange) where.createdAt = createdRange;
 
-  // Won period: the day it was won, not the day it came in. Only leads still
+  // Won period: the day it closed, not the day it came in. Only leads still
   // Won: one won and later marked Lost is not a win (same rule as every "won
-  // in a period" count, lib/crm/won-period). AND, so a status filter narrows it.
-  const wonRange = istRangeFilter(filters?.wonFrom, filters?.wonTo);
-  if (wonRange) {
+  // in a period" count, lib/crm/closed-days.server). AND, so a status filter
+  // narrows it. A period never resolved to ids matches nothing.
+  if (filters?.wonFrom || filters?.wonTo) {
     const existing: unknown[] = where.AND == null ? [] : Array.isArray(where.AND) ? where.AND : [where.AND];
-    where.AND = [...existing, { status: "WON", wonAt: wonRange }];
+    where.AND = [...existing, { status: "WON", id: { in: filters.wonLeadIds ?? [] } }];
+  }
+
+  // Sold period: resolved to lead ids by the action. A period whose ids were
+  // never resolved matches nothing rather than every lead.
+  if (filters?.soldFrom || filters?.soldTo) {
+    const existing: unknown[] = where.AND == null ? [] : Array.isArray(where.AND) ? where.AND : [where.AND];
+    where.AND = [...existing, { id: { in: filters.soldLeadIds ?? [] } }];
   }
 
   // Hall/Property (preferred venue). "UNASSIGNED" is the no-venue bucket; any

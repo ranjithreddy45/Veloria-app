@@ -21,6 +21,7 @@ describe("isDeniedForVenueScopedRole", () => {
       "/admin/draw",
       "/approvals",
       "/approvals/abc123",
+      "/collections",
       "/settings",
       "/settings/users",
       "/settings/venue-crm",

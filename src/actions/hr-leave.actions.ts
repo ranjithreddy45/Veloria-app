@@ -385,7 +385,8 @@ function workingDaysByYear(
   end: Date,
   startPart: HalfDayPart,
   endPart: HalfDayPart,
-  holidays: Set<string>
+  holidays: Set<string>,
+  opts: { weekendsOff?: boolean } = {}
 ): Map<number, number> {
   const byYear = new Map<number, number>();
   const startYear = start.getUTCFullYear();
@@ -397,7 +398,7 @@ function workingDaysByYear(
     // Half-day parts apply only on the genuine first/last day of the whole range.
     const segStartPart = y === startYear ? startPart : "FULL";
     const segEndPart = y === endYear ? endPart : "FULL";
-    const d = workingDays(segStart, segEnd, segStartPart, segEndPart, holidays);
+    const d = workingDays(segStart, segEnd, segStartPart, segEndPart, holidays, opts);
     if (d > 0) byYear.set(y, d);
   }
   return byYear;
@@ -426,6 +427,7 @@ async function requestDaysByYear(req: {
   endDate: Date;
   startPart: string;
   endPart: string;
+  days: number;
 }): Promise<Map<number, number>> {
   const startYear = req.startDate.getUTCFullYear();
   const endYear = req.endDate.getUTCFullYear();
@@ -433,13 +435,23 @@ async function requestDaysByYear(req: {
   for (let y = startYear; y <= endYear; y++) {
     for (const k of await holidayKeySet(y)) holidays.add(k);
   }
-  return workingDaysByYear(
-    req.startDate,
-    req.endDate,
-    req.startPart as HalfDayPart,
-    req.endPart as HalfDayPart,
-    holidays
-  );
+  const split = (weekendsOff: boolean) =>
+    workingDaysByYear(req.startDate, req.endDate, req.startPart as HalfDayPart, req.endPart as HalfDayPart, holidays, { weekendsOff });
+  const now = split(false);
+  // A request made before Saturdays and Sundays became working days (22 Dec
+  // 2026) reserved its days without them: move exactly what it reserved, or
+  // approving / cancelling it would shift balances by its weekend days.
+  if (Math.abs(sumDays(now) - req.days) > 1e-9) {
+    const before = split(true);
+    if (Math.abs(sumDays(before) - req.days) <= 1e-9) return before;
+  }
+  return now;
+}
+
+function sumDays(byYear: Map<number, number>): number {
+  let n = 0;
+  for (const d of byYear.values()) n += d;
+  return n;
 }
 
 // ============================================================
@@ -528,7 +540,7 @@ export async function applyLeave(input: ApplyLeaveInput): Promise<Result<{ id: s
     for (const k of await holidayKeySet(y)) holidays.add(k);
   }
   const days = workingDays(start, end, startPart, endPart, holidays);
-  if (days <= 0) return { success: false, error: "The selected dates are all weekends/holidays — no working days to apply." };
+  if (days <= 0) return { success: false, error: "The selected dates are all holidays — no working days to apply." };
 
   // Per-year breakdown so a range crossing a year boundary charges each year's
   // own LeaveBalance row (and is validated against that year's entitlement).

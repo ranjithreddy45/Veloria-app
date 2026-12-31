@@ -164,6 +164,32 @@ describe("notifyLeadsAssigned", () => {
     expect(res).toMatchObject({ email: { sent: true }, whatsapp: { sent: true } });
   });
 
+  it("a lead named after the caller's number shows only its last 4 digits", async () => {
+    const phoneNamed = {
+      ...leadRow("l1"),
+      title: "PHONE_INQUIRY Lead — 9876543210",
+      contact: { firstName: "9876543210", lastName: "", phone: "+919876543210" },
+    };
+    db.lead.findMany.mockResolvedValue([phoneNamed, { ...phoneNamed, id: "l2", contact: { ...phoneNamed.contact, firstName: "+91 98765 11112" } }]);
+    await notifyLeadsAssigned({ leadIds: ["l1", "l2"], assigneeId: "rep", assignedById: "head" });
+    const bell = m.notifyAwait.mock.calls[0][0];
+    expect(bell.message).toContain("Caller ••••3210");
+    expect(bell.message).toContain("Caller ••••1112");
+    expect(bell.message).not.toContain("9876543210");
+    const html = m.sendEmail.mock.calls[0][0].html as string;
+    expect(html).toContain("Caller ••••3210");
+    // WhatsApp keeps its five values in order; only the name inside {{4}} changes.
+    const p = Object.values(m.sendWhatsApp.mock.calls[0][0].params) as string[];
+    expect(p).toHaveLength(5);
+    expect(p[1]).toBe("2 leads");
+    expect(p[3]).toContain("Caller ••••3210");
+
+    db.lead.findMany.mockResolvedValue([phoneNamed]);
+    m.notifyAwait.mockClear();
+    await notifyLeadsAssigned({ leadIds: ["l1"], assigneeId: "rep", assignedById: "head", isNew: false });
+    expect(m.notifyAwait.mock.calls[0][0].title).toBe("Lead assigned to you: Caller ••••3210");
+  });
+
   it("one channel failing never stops the others", async () => {
     m.sendLeadAssignedEmail.mockRejectedValue(new Error("SMTP down"));
     m.notifyAwait.mockRejectedValue(new Error("db"));

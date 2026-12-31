@@ -13,6 +13,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { getCashForecast } from "@/actions/finance-cashflow.actions";
 import { StressToggle } from "../_components/cash-stress-toggle";
 import { CashFlowTable } from "../_components/cash-flow-table";
+import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
+import { canSeeMoney } from "@/lib/finance-ops/server/money";
+import { NotForYou } from "../money/_components/money-bits";
 
 export const metadata = { title: "Cash Flow · Veloria Grand" };
 
@@ -24,6 +27,11 @@ export default async function CashFlowPage({
   const session = await auth();
   const role = (session?.user as { role?: string } | undefined)?.role;
   if (!role || !hasPermission(role, "finance:read")) redirect("/dashboard");
+
+  // Finance controls on (docs/finance-ops spec §7): the forecast is for the MD
+  // and Finance only, and the dated forecast from records comes first.
+  const finOps = await financeOpsOn();
+  if (finOps && !canSeeMoney(await getFinActor())) return <NotForYou />;
 
   const { stress: stressParam } = await searchParams;
   const stress = stressParam === "1" || stressParam === "true";
@@ -47,6 +55,16 @@ export default async function CashFlowPage({
       >
         <StressToggle stress={stress} />
       </PageHeader>
+
+      {finOps && (
+        <Link href="/finance/money/forecast" className="surface-glass flex flex-wrap items-center justify-between gap-3 rounded-[22px] p-5">
+          <span>
+            <span className="block text-body font-semibold">Daily cash forecast to month end</span>
+            <span className="block text-meta text-muted-foreground">From the imported bank statement, money due from events with an advance, and approved and known payments. The 13-week view below is a ledger estimate.</span>
+          </span>
+          <span className="text-meta font-semibold text-primary">Open the forecast →</span>
+        </Link>
+      )}
 
       {!forecast.hasData ? (
         <div className="surface-glass rounded-[22px]">

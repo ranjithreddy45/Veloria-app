@@ -23,7 +23,13 @@ interface Row {
   originalCheckIn?: string | null;
   originalCheckOut?: string | null;
   decidedAt?: string | null;
+  // Attendance guard: past the monthly limit, and why this viewer can't decide.
+  needsManagement?: boolean;
+  monthCountAtRequest?: number | null;
+  blockedWhy?: string | null;
 }
+
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
 
 export function RegnQueue({ rows, linkEmployee = true }: { rows: Row[]; linkEmployee?: boolean }) {
   if (rows.length === 0) {
@@ -107,8 +113,15 @@ function Card({ row, linkEmployee, mode = "pending" }: { row: Row; linkEmployee:
             <span className="font-medium">{regnAsk(row)}</span>
           </p>
           <p className="text-detail text-muted-foreground">“{row.reason}”</p>
+          {mode === "pending" && row.monthCountAtRequest != null && row.monthCountAtRequest > 1 && (
+            <p className={row.needsManagement ? "text-detail font-medium text-warning" : "text-detail text-muted-foreground"}>
+              {ordinal(row.monthCountAtRequest)} correction this month{row.needsManagement ? ": past the limit, so Management decides" : ""}
+            </p>
+          )}
         </div>
-        {mode === "pending" ? (
+        {mode === "pending" && row.blockedWhy ? (
+          <p className="max-w-[16rem] text-detail text-muted-foreground">{row.blockedWhy}</p>
+        ) : mode === "pending" ? (
           <div className="flex gap-2">
             <Button variant="outline" size="sm" className="gap-1.5" disabled={!!busy} onClick={() => decide("REJECTED")}>
               {busy === "REJECTED" ? <Loader2 className="size-3.5 animate-spin" /> : <X className="size-3.5" />} Reject

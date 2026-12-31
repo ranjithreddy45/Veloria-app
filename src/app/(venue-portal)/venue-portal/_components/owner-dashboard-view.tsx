@@ -41,6 +41,8 @@ export function OwnerDashboardView({
   const selectedVenue = scope.venues.find((v) => v.id === selected);
   const title = selectedVenue?.name ?? (scope.venues.length === 1 ? scope.venues[0].name : "All your venues");
   const phrase = PERIOD_PHRASE[period];
+  // The count is by closing day; the percentage is of the leads that came in.
+  const convertedSub = `Closed ${phrase}. Of the leads received ${phrase}, ${dash.conversionPct}% are booked so far.`;
   const trendTotal = dash.trend.reduce((n, m) => n + m.leads + m.converted + m.bookings, 0);
 
   const venueSegments = [
@@ -86,7 +88,7 @@ export function OwnerDashboardView({
           value={dash.converted}
           accent="indigo"
           icon={<Trophy className="size-4" />}
-          sub={`${dash.conversionPct}% conversion`}
+          sub={convertedSub}
           className="sm:hidden"
         />
         <StatTile
@@ -95,7 +97,7 @@ export function OwnerDashboardView({
           accent="indigo"
           icon={<Trophy className="size-4" />}
           pct={dash.conversionPct}
-          sub={`${dash.conversionPct}% conversion`}
+          sub={convertedSub}
           className="hidden sm:block"
         />
         <StatTile
@@ -130,7 +132,8 @@ export function OwnerDashboardView({
             {/* A plain <p>, not CardDescription + className: cn() would read
                 text-body as a colour and drop the muted ink. */}
             <p className="text-body text-muted-foreground">
-              Enquiries received and converted by the month they came in; bookings by the month of the event.
+              Enquiries by the month they came in, converted by the month they closed, and bookings by the month of the
+              event.
             </p>
           </CardHeader>
           <CardContent className="px-3 sm:px-6">
@@ -160,7 +163,8 @@ export function OwnerDashboardView({
               </li>
               <li>
                 <span className="font-medium text-foreground">Converted</span> means the enquiry became a confirmed
-                booking (advance paid) at this venue.
+                booking (advance paid) at this venue. It counts in the month it closed, even if the enquiry came in
+                earlier.
               </li>
               <li>
                 <span className="font-medium text-foreground">Bookings</span> are confirmed events (advance paid),

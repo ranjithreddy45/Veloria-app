@@ -44,7 +44,6 @@ export async function resolveQuotationContact(q: QuotationClientIdentity): Promi
     const candidates = await prisma.contact.findMany({
       where: { AND: [{ deletedAt: null }, coarse] },
       select: { id: true, email: true, phone: true },
-      take: 25,
     });
     const matched = matchesContactKey(candidates, email, phone);
     if (matched.length > 0) return matched[0].id;

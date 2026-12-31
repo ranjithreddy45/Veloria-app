@@ -4,10 +4,11 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2 as Loader2Icon, PhoneOff as PhoneOffIcon, RefreshCw as RefreshCwIcon, Trash2 as Trash2Icon } from "lucide-react";
+import { ChartNoAxesCombined, CircleHelp, Loader2 as Loader2Icon, PhoneOff as PhoneOffIcon, RefreshCw as RefreshCwIcon, Trash2 as Trash2Icon, Upload as UploadIcon } from "lucide-react";
 
 import { deleteTestLeads, runLeadEngagementRepair } from "@/actions/lead.actions";
 import { PageMoreMenuTrigger } from "@/components/ui/quick-actions";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,10 +25,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { openTeamInsights } from "./queue/team-insights";
 
 // ============================================================
 // LeadsMoreMenu: the "More actions" menu at the end of the /leads cluster.
 // ------------------------------------------------------------
+// "What is a lead?", insights and Import show here on a phone, where the header
+// has no room for them or shows only an icon.
+//
 // "Not customers" (everyone): callers marked vendor / staff / other, with Undo.
 //
 // The leads page's two maintenance tools live here, not as header buttons:
@@ -53,9 +58,15 @@ interface LeadsMoreMenuProps {
   canDeleteLeads: boolean;
   /** How many "[TEST]" leads exist. The cleanup item shows only while there are some. */
   testLeadCount: number;
+  /** The header shows an Import pill: on a phone the pill is hidden and Import is offered here. */
+  canImport: boolean;
+  /** "Team insights", or "My insights" for someone who only has their own. */
+  insightsLabel: string;
+  /** The "What is a lead?" words: a "?" beside the title on a laptop, offered here on a phone. */
+  help: React.ReactNode;
 }
 
-export function LeadsMoreMenu({ canViewAll, canDeleteLeads, testLeadCount }: LeadsMoreMenuProps) {
+export function LeadsMoreMenu({ canViewAll, canDeleteLeads, testLeadCount, canImport, insightsLabel, help }: LeadsMoreMenuProps) {
   const router = useRouter();
   const triggerRef = React.useRef<HTMLButtonElement>(null);
 
@@ -70,6 +81,8 @@ export function LeadsMoreMenu({ canViewAll, canDeleteLeads, testLeadCount }: Lea
   // Set when an item hands off to the dialog, so the closing menu does not
   // pull focus back to its trigger while the dialog is taking it.
   const handingToDialog = React.useRef(false);
+
+  const [helpOpen, setHelpOpen] = React.useState(false);
 
   const showRecompute = canViewAll;
   const showCleanup = canDeleteLeads && testLeadCount > 0;
@@ -109,11 +122,14 @@ export function LeadsMoreMenu({ canViewAll, canDeleteLeads, testLeadCount }: Lea
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <PageMoreMenuTrigger ref={triggerRef} aria-busy={recomputing || cleaning || undefined} />
+          <PageMoreMenuTrigger
+            ref={triggerRef}
+            className="h-10 w-9 border-transparent bg-transparent p-0 pointer-coarse:min-h-10 pointer-coarse:min-w-9 sm:w-[30px]"
+            aria-busy={recomputing || cleaning || undefined} />
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className="min-w-56"
+          className="leads-menu min-w-56"
           onCloseAutoFocus={(event) => {
             if (handingToDialog.current) {
               handingToDialog.current = false;
@@ -121,6 +137,34 @@ export function LeadsMoreMenu({ canViewAll, canDeleteLeads, testLeadCount }: Lea
             }
           }}
         >
+          <DropdownMenuItem
+            className="sm:hidden"
+            onSelect={() => {
+              handingToDialog.current = true;
+              setHelpOpen(true);
+            }}
+          >
+            <CircleHelp />
+            What is a lead?
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            className="sm:hidden"
+            onSelect={() => {
+              handingToDialog.current = true;
+              openTeamInsights();
+            }}
+          >
+            <ChartNoAxesCombined />
+            {insightsLabel}
+          </DropdownMenuItem>
+          {canImport && (
+            <DropdownMenuItem asChild className="sm:hidden">
+              <Link href="/leads/import">
+                <UploadIcon />
+                Import leads
+              </Link>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem asChild>
             <Link href="/leads/not-customers">
               <PhoneOffIcon />
@@ -153,6 +197,23 @@ export function LeadsMoreMenu({ canViewAll, canDeleteLeads, testLeadCount }: Lea
         </DropdownMenuContent>
       </DropdownMenu>
 
+      <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+        <DialogContent
+          className="bg-card"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            triggerRef.current?.focus();
+          }}
+        >
+          <DialogHeader className="text-left">
+            <DialogTitle>What is a lead?</DialogTitle>
+            <DialogDescription asChild>
+              <div className="space-y-2">{help}</div>
+            </DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      </Dialog>
+
       {showCleanup && (
         <AlertDialog open={cleanupOpen} onOpenChange={setCleanupOpen}>
           <AlertDialogContent
@@ -168,7 +229,7 @@ export function LeadsMoreMenu({ canViewAll, canDeleteLeads, testLeadCount }: Lea
               <AlertDialogDescription>
                 This moves the {testLeadCount} <strong>[TEST]</strong> lead{testLeadCount === 1 ? "" : "s"} (from Google Ads
                 test data and integration checks) to Trash, so they stop skewing your reporting. Only leads
-                tagged &ldquo;[TEST]&rdquo; are affected — never a real enquiry — and they&rsquo;re recoverable
+                tagged &ldquo;[TEST]&rdquo; are affected, never a real enquiry, and they&rsquo;re recoverable
                 from Settings → Trash for 30 days.
               </AlertDialogDescription>
             </AlertDialogHeader>

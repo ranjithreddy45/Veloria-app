@@ -10,23 +10,28 @@ import { describe, expect, it } from "vitest";
 // prefetch the segment in a second request. A click that lands while that
 // request is in flight commits the new URL with an empty page segment that
 // never fills: no h1, no error, nothing in the server log
-// (vercel/next.js#98684, open). Thirteen boundaries added only to line
+// (vercel/next.js#98684). Thirteen boundaries added only to line
 // skeletons up with their headers triggered it in the e2e suite, so they were
 // removed. The files below are the ones that were already on main. Changing
 // what one of them draws does not change prefetching, so they stay.
 //
 // A new loading file anywhere under src/app fails the first test until it is
 // added to ALLOWED. Before adding it, check whether the installed Next fixes
-// #98684. The second test fails once Next is no longer 16.1.6, so that check
-// happens on the upgrade.
+// #98684. The second test fails once Next is no longer the version checked
+// here, so that check happens on every upgrade.
+//
+// Checked on 16.5.3 (Dec 2026): Next closed #98684 as fixed in 16.5.0. Clicks
+// made while the early request was held open all filled in, but the same clicks
+// also worked on 16.1.6, so our own test did not prove the fix. The list stays
+// pinned: add a boundary only with the e2e suite green on its first attempt.
 // ============================================================
 
 const APP_DIR = fileURLToPath(new URL("./", import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 const RACE = "vercel/next.js#98684";
-/** The Next version the race was confirmed on, and this allowlist checked against. */
-const CHECKED_NEXT_VERSION = "16.1.6";
+/** The Next version this allowlist was last checked against. */
+const CHECKED_NEXT_VERSION = "16.5.3";
 
 /** Every route loading boundary allowed under src/app, relative to src/app. */
 const ALLOWED = [
@@ -73,8 +78,8 @@ describe("route loading boundaries", () => {
     expect(
       added,
       `New loading file(s) under src/app: ${added.join(", ")}. Adding a route loading.tsx exposes ` +
-        `Next.js router race ${RACE} (Link clicked mid-prefetch commits an empty page) on Next ` +
-        `${CHECKED_NEXT_VERSION}; check whether the installed Next version fixes it before adding to ` +
+        `Next.js router race ${RACE} (Link clicked mid-prefetch commits an empty page), closed as fixed ` +
+        `in 16.5.0 but not proven here; run the e2e suite and see it pass first time before adding to ` +
         `the allowlist (ALLOWED in src/app/route-loading-boundaries.test.ts).`
     ).toEqual([]);
     expect(

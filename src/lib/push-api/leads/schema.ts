@@ -21,6 +21,8 @@ export const PUSH_SOURCE_TO_LEAD_SOURCE: Record<string, string> = {
   instagram: "INSTAGRAM",
   linkedin_ads: "ADVERTISEMENT",
   whatsapp: "WHATSAPP",
+  // The AiSensy AI agent, through /api/v1/push/ai-chat.
+  whatsapp_ai: "WHATSAPP",
   walk_in: "WALK_IN",
   phone: "PHONE_INQUIRY",
   email: "EMAIL",

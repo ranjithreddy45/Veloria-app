@@ -3,10 +3,14 @@
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
-import { subDays, subMonths, format, startOfMonth, endOfMonth } from "date-fns";
+import { addMonths, subDays, subMonths, format, startOfMonth, endOfMonth } from "date-fns";
 import { hasPermission } from "@/lib/permissions";
 import { isVenueScopedRole } from "@/lib/roles";
 import { bookingBalance, isIssuedInvoice, NOT_ISSUED_INVOICE_STATUSES } from "@/lib/finance/issued-invoices";
+import { MONEY_REFUSED, moneyRefused } from "@/lib/finance-ops/server/actor";
+import { wonLeadsIn } from "@/lib/crm/closed-days.server";
+import { dayKeyToDate, istDayKey } from "@/lib/crm/ist-month";
+import { istDayWindow } from "@/lib/crm/lead-filters";
 
 // ============================================================
 // Types
@@ -116,7 +120,7 @@ export type VIPClientData = {
 };
 
 export type ClientTypeReportData = {
-  types: { type: string; bookingCount: number; revenue: number; fill: string }[];
+  types: { type: string; dealCount: number; value: number; fill: string }[];
   totalClients: number;
 };
 
@@ -183,9 +187,9 @@ export type TaskCompletionReportData = {
 // --- Booking Enhanced Types ---
 
 export type BookingsBySourceReportData = {
-  sources: { source: string; count: number; revenue: number; fill: string }[];
-  totalBookings: number;
-  totalRevenue: number;
+  sources: { source: string; count: number; value: number; fill: string }[];
+  totalDeals: number;
+  totalValue: number;
 };
 
 // ============================================================
@@ -263,6 +267,19 @@ function getDateBounds(range: DateRange) {
     case "12m":
       return { start: subMonths(now, 12), end: now };
   }
+}
+
+/**
+ * The same period in whole India days, for wins, losses and first payments. A
+ * closing day entered by hand is kept as 12 noon, so ending the period "now"
+ * would hide this morning's win until midday.
+ */
+function getDayBounds(range: DateRange) {
+  const { start, end } = getDateBounds(range);
+  return {
+    start: istDayWindow(istDayKey(start))?.start ?? start,
+    end: istDayWindow(istDayKey(end))?.end ?? end,
+  };
 }
 
 // ============================================================
@@ -454,16 +471,14 @@ export async function getBookingReport(range: DateRange = "12m") {
       .map(([venue, count]) => ({ venue, count }))
       .sort((a, b) => b.count - a.count);
 
-    // By month
+    // By India month, oldest first, with every month the period touches
     const monthMap = new Map<string, number>();
-    const months = range === "12m" ? 12 : range === "90d" ? 3 : 1;
-    for (let i = months - 1; i >= 0; i--) {
-      const d = subMonths(end, i);
-      const key = format(startOfMonth(d), "MMM yyyy");
-      monthMap.set(key, 0);
+    const today = dayKeyToDate(istDayKey(end));
+    for (let d = startOfMonth(dayKeyToDate(istDayKey(start))); d <= today; d = addMonths(d, 1)) {
+      monthMap.set(format(d, "MMM yyyy"), 0);
     }
     for (const b of bookings) {
-      const key = format(new Date(b.createdAt), "MMM yyyy");
+      const key = format(dayKeyToDate(istDayKey(b.createdAt)), "MMM yyyy");
       monthMap.set(key, (monthMap.get(key) ?? 0) + 1);
     }
     const bookingsByMonth = Array.from(monthMap.entries()).map(([month, count]) => ({
@@ -507,19 +522,24 @@ export async function getPipelineReport(range: DateRange = "12m") {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
-    const { start, end } = getDateBounds(range);
+    const { start, end } = getDayBounds(range);
 
-    const [deals, stages, leads] = await Promise.all([
+    // Won = leads by the day they closed; lost = deals by the day they were
+    // lost; open deals by the day they were opened.
+    const [won, deals, leads] = await Promise.all([
+      wonLeadsIn({ gte: start, lte: end }),
       prisma.deal.findMany({
-        where: { lead: { deletedAt: null }, createdAt: { gte: start, lte: end } },
+        where: {
+          lead: { deletedAt: null, status: { not: "WON" } },
+          OR: [
+            { stage: { isWonStage: false, isLostStage: false }, createdAt: { gte: start, lte: end } },
+            { stage: { isLostStage: true }, lostDate: { gte: start, lte: end } },
+          ],
+        },
         select: {
           value: true,
-          stage: { select: { name: true, color: true, isWonStage: true, isLostStage: true } },
+          stage: { select: { name: true, color: true, isLostStage: true } },
         },
-      }),
-      prisma.pipelineStage.findMany({
-        orderBy: { order: "asc" },
-        select: { name: true, color: true },
       }),
       prisma.lead.findMany({
         where: { deletedAt: null, createdAt: { gte: start, lte: end } },
@@ -535,18 +555,22 @@ export async function getPipelineReport(range: DateRange = "12m") {
       existing.value += Number(d.value);
       stageMap.set(d.stage.name, existing);
     }
+    const wonValue = won.reduce((sum, l) => sum + l.value, 0);
+    // Named "Won" like the tile: the board calls this stage "Event Executed", but the event can still be to come.
+    if (won.length > 0) stageMap.set("Won", { count: won.length, value: wonValue, color: "hsl(142, 71%, 45%)" });
     const dealsByStage = Array.from(stageMap.entries()).map(([stage, data]) => ({
       stage,
       ...data,
     }));
 
-    const wonDeals = deals.filter((d) => d.stage.isWonStage).length;
+    const wonDeals = won.length;
     const lostDeals = deals.filter((d) => d.stage.isLostStage).length;
     const totalDecided = wonDeals + lostDeals;
     const conversionRate = totalDecided > 0 ? Math.round((wonDeals / totalDecided) * 100) : 0;
 
-    const totalPipelineValue = deals.reduce((sum, d) => sum + Number(d.value), 0);
-    const averageDealValue = deals.length > 0 ? totalPipelineValue / deals.length : 0;
+    const totalPipelineValue = deals.reduce((sum, d) => sum + Number(d.value), wonValue);
+    const dealCount = deals.length + wonDeals;
+    const averageDealValue = dealCount > 0 ? totalPipelineValue / dealCount : 0;
 
     // Leads by source
     const sourceMap = new Map<string, number>();
@@ -741,10 +765,13 @@ export async function getDepositReport(range: DateRange = "12m") {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
-    const { start, end } = getDateBounds(range);
+    const { start, end } = getDayBounds(range);
 
+    // By the day the first payment came in, not the day the booking was typed in.
     const bookingsWithPayments = await prisma.booking.findMany({
-      where: { createdAt: { gte: start, lte: end } },
+      where: {
+        invoices: { some: { payments: { some: { status: "COMPLETED", paidAt: { gte: start, lte: end } } } } },
+      },
       select: {
         id: true,
         eventName: true,
@@ -774,6 +801,8 @@ export async function getDepositReport(range: DateRange = "12m") {
         )[0];
 
         if (!firstPayment || !firstPayment.paidAt) return null;
+        // Paid again in the period, but the first payment was earlier.
+        if (firstPayment.paidAt < start || firstPayment.paidAt > end) return null;
 
         return {
           bookingId: b.id,
@@ -781,10 +810,11 @@ export async function getDepositReport(range: DateRange = "12m") {
           contactName: `${b.contact.firstName} ${b.contact.lastName}`,
           amount: Number(firstPayment.amount),
           method: firstPayment.method,
-          paidAt: format(new Date(firstPayment.paidAt), "yyyy-MM-dd"),
+          paidAt: istDayKey(firstPayment.paidAt),
         };
       })
-      .filter((d): d is NonNullable<typeof d> => d !== null);
+      .filter((d): d is NonNullable<typeof d> => d !== null)
+      .sort((a, b) => b.paidAt.localeCompare(a.paidAt));
 
     const totalDeposits = deposits.reduce((sum, d) => sum + d.amount, 0);
 
@@ -1092,34 +1122,33 @@ export async function getClientTypeReport(range: DateRange = "12m") {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
-    const { start, end } = getDateBounds(range);
+    const { start, end } = getDayBounds(range);
 
-    const bookings = await prisma.booking.findMany({
-      where: { createdAt: { gte: start, lte: end } },
-      select: {
-        totalAmount: true,
-        contact: { select: { id: true, type: true } },
-      },
+    const won = await wonLeadsIn({ gte: start, lte: end });
+    const contactIds = [...new Set(won.map((l) => l.contactId))];
+    const contacts = await prisma.contact.findMany({
+      where: { id: { in: contactIds } },
+      select: { id: true, type: true },
     });
+    const typeOf = new Map<string, string>(contacts.map((c) => [c.id, c.type]));
 
-    const typeMap = new Map<string, { bookingCount: number; revenue: number; contacts: Set<string> }>();
-    for (const b of bookings) {
-      const type = b.contact.type;
-      const existing = typeMap.get(type) ?? { bookingCount: 0, revenue: 0, contacts: new Set<string>() };
-      existing.bookingCount += 1;
-      existing.revenue += Number(b.totalAmount);
-      existing.contacts.add(b.contact.id);
+    const typeMap = new Map<string, { dealCount: number; value: number }>();
+    for (const l of won) {
+      const type = typeOf.get(l.contactId) ?? "INDIVIDUAL";
+      const existing = typeMap.get(type) ?? { dealCount: 0, value: 0 };
+      existing.dealCount += 1;
+      existing.value += l.value;
       typeMap.set(type, existing);
     }
 
     const types = Array.from(typeMap.entries()).map(([type, data]) => ({
       type,
-      bookingCount: data.bookingCount,
-      revenue: data.revenue,
+      dealCount: data.dealCount,
+      value: data.value,
       fill: CLIENT_TYPE_COLORS[type] ?? CLIENT_TYPE_COLORS.INDIVIDUAL,
     }));
 
-    const totalClients = new Set(bookings.map((b) => b.contact.id)).size;
+    const totalClients = contactIds.length;
 
     return serialize({
       success: true as const,
@@ -1146,6 +1175,8 @@ export async function getVendorPaymentReport(range: DateRange = "12m") {
     if (!hasPermission(role, "analytics:read") || isVenueScopedRole(role)) { // CRM venue scope: company-wide BI
       return { success: false as const, error: "Insufficient permissions" };
     }
+
+    if (await moneyRefused()) return { success: false as const, error: MONEY_REFUSED };
 
     const { start, end } = getDateBounds(range);
 
@@ -1538,7 +1569,7 @@ export async function getTaskCompletionReport(range: DateRange = "12m") {
 }
 
 // ============================================================
-// Bookings by Source Report
+// Deals Closed by Lead Source Report
 // ============================================================
 
 export async function getBookingsBySourceReport(range: DateRange = "12m") {
@@ -1553,59 +1584,33 @@ export async function getBookingsBySourceReport(range: DateRange = "12m") {
       return { success: false as const, error: "Insufficient permissions" };
     }
 
-    const { start, end } = getDateBounds(range);
+    const { start, end } = getDayBounds(range);
 
-    const [bookings, leads] = await Promise.all([
-      prisma.booking.findMany({
-        where: { createdAt: { gte: start, lte: end } },
-        select: {
-          contactId: true,
-          totalAmount: true,
-        },
-      }),
-      prisma.lead.findMany({
-        where: { createdAt: { gte: start, lte: end } },
-        select: {
-          contactId: true,
-          source: true,
-        },
-      }),
-    ]);
+    const won = await wonLeadsIn({ gte: start, lte: end });
 
-    // Build a map of contactId -> lead source
-    const contactSourceMap = new Map<string, string>();
-    for (const l of leads) {
-      // Use the first lead source found for each contact
-      if (!contactSourceMap.has(l.contactId)) {
-        contactSourceMap.set(l.contactId, l.source);
-      }
-    }
-
-    // Group bookings by lead source (via contactId)
-    const sourceMap = new Map<string, { count: number; revenue: number }>();
-    for (const b of bookings) {
-      const source = contactSourceMap.get(b.contactId) ?? "OTHER";
-      const existing = sourceMap.get(source) ?? { count: 0, revenue: 0 };
+    const sourceMap = new Map<string, { count: number; value: number }>();
+    for (const l of won) {
+      const existing = sourceMap.get(l.source) ?? { count: 0, value: 0 };
       existing.count += 1;
-      existing.revenue += Number(b.totalAmount);
-      sourceMap.set(source, existing);
+      existing.value += l.value;
+      sourceMap.set(l.source, existing);
     }
 
     const sources = Array.from(sourceMap.entries())
       .map(([source, data]) => ({
         source,
         count: data.count,
-        revenue: data.revenue,
+        value: data.value,
         fill: SOURCE_COLORS[source] ?? SOURCE_COLORS.OTHER,
       }))
       .sort((a, b) => b.count - a.count);
 
-    const totalBookings = bookings.length;
-    const totalRevenue = bookings.reduce((sum, b) => sum + Number(b.totalAmount), 0);
+    const totalDeals = won.length;
+    const totalValue = won.reduce((sum, l) => sum + l.value, 0);
 
     return serialize({
       success: true as const,
-      data: { sources, totalBookings, totalRevenue } satisfies BookingsBySourceReportData,
+      data: { sources, totalDeals, totalValue } satisfies BookingsBySourceReportData,
     });
   } catch (error) {
     console.error("[BOOKINGS_BY_SOURCE_REPORT_ERROR]", error);

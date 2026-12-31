@@ -1,3 +1,6 @@
+import { BD_CRM_ADMINS_ONLY } from "@/config/feature-flags";
+import { bdCrmClosedTo, isBdCrmPermission } from "@/lib/acq/rbac";
+
 // ============================================================
 // Permission Definitions
 // ============================================================
@@ -1321,6 +1324,18 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
   ],
 };
 
+// BD CRM for admins only (BD_CRM_ADMINS_ONLY, feature-flags.ts): while that is
+// on, no other role holds an owners:* permission. Taken away here, once, so
+// the menu, the route guard and every hasPermission() check agree. The lists
+// above stay as written, which is what switching it off gives back.
+if (BD_CRM_ADMINS_ONLY) {
+  for (const role of Object.keys(ROLE_PERMISSIONS)) {
+    if (bdCrmClosedTo(role)) {
+      ROLE_PERMISSIONS[role] = ROLE_PERMISSIONS[role].filter((p) => !isBdCrmPermission(p));
+    }
+  }
+}
+
 // ============================================================
 // Route → required permission (enforced in middleware, edge-safe).
 // Most-specific (longest) prefix wins. Routes not listed are open to any
@@ -1363,6 +1378,7 @@ export const ROUTE_PERMISSIONS: { prefix: string; permission: Permission }[] = [
   { prefix: "/tasks", permission: "tasks:read" },
   { prefix: "/invoices", permission: "invoices:read" },
   { prefix: "/payments", permission: "payments:read" },
+  { prefix: "/collections", permission: "invoices:read" }, // who owes what and when; the page scopes rows itself (collections.server.ts)
   { prefix: "/finance", permission: "finance:read" },
   { prefix: "/beo", permission: "beo:read" },
   { prefix: "/kitchen", permission: "kitchen:read" },

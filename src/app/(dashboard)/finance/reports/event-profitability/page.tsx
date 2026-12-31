@@ -10,6 +10,9 @@ import {
   type ProfitabilityStatusFilter,
 } from "@/actions/finance-profitability.actions";
 import { EventProfitabilityReport } from "./_components/event-profitability-report";
+import Link from "next/link";
+import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
+import { canSeeMoney } from "@/lib/finance-ops/server/money";
 
 export const metadata = { title: "Event Profitability · Veloria Grand" };
 
@@ -33,10 +36,13 @@ export default async function EventProfitabilityPage({
   const venueId = sp.venue || undefined;
   const status = (sp.status && STATUS_FILTERS.has(sp.status) ? sp.status : "ACTIVE") as ProfitabilityStatusFilter;
 
-  const [report, venues] = await Promise.all([
+  const [report, venues, finOps] = await Promise.all([
     getEventProfitability({ from, to, venueId, status }),
     getProfitabilityVenues(),
+    financeOpsOn(),
   ]);
+  // Finance controls on: the per-event profit that also covers won leads with no booking (DECISIONS F6).
+  const showFinOps = finOps && canSeeMoney(await getFinActor());
 
   return (
     <div className="space-y-6">
@@ -47,6 +53,15 @@ export default async function EventProfitabilityPage({
         title="Event Profitability"
         description="Per-event margin by event date: invoiced (accrual) and collected (cash) revenue against vendor, commission and referral costs — paid vs committed, with the gaps called out."
       />
+      {showFinOps && (
+        <Link href="/finance/money/events" className="surface-glass flex flex-wrap items-center justify-between gap-3 rounded-[22px] p-5">
+          <span>
+            <span className="block text-body font-semibold">Event profit, before owner share and overheads</span>
+            <span className="block text-meta text-muted-foreground">Billed minus vendor, food, staff and other direct cost, for every event held this month, won leads without a booking included. Finance closes each event with its final cost.</span>
+          </span>
+          <span className="text-meta font-semibold text-primary">Open event profit →</span>
+        </Link>
+      )}
       <EventProfitabilityReport
         filters={{ from, to, venueId: venueId ?? "", status }}
         venues={venues.success ? venues.data : []}

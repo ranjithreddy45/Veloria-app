@@ -4,9 +4,11 @@ import { checkAdvance } from "@/lib/sales/advance-gate";
 // ============================================================
 // When did a booking's advance come in? Pure.
 // ------------------------------------------------------------
-// "Achieved" for the sales team is the value of the bookings whose advance is
-// received (owner, 19 Dec 2026), not the leads somebody marked Won. The advance
-// is the same share that confirms a slot (advance-gate.ts).
+// "Achieved" for the sales team is the value of the bookings the customer has
+// paid for, not the leads somebody marked Won (owner, 19 Dec 2026). A booking
+// counts on the day its FIRST payment came in (owner, 21 Dec 2026): a balance
+// paid months after a small token is not a new booking. advanceReachedAt is
+// the 30% that confirms a slot (advance-gate.ts).
 // ============================================================
 
 export interface Money {
@@ -25,6 +27,17 @@ export function advanceReachedAt(total: number, payments: readonly Money[]): Dat
     if (checkAdvance({ bookingTotal: total, paid }).ok) return p.at;
   }
   return null;
+}
+
+/** When the customer first paid anything. Null = nothing paid yet. */
+export function firstPaidAt(payments: readonly Money[]): Date | null {
+  let first: Date | null = null;
+  for (const p of payments) {
+    if (!(Number(p.amount) > 0)) continue;
+    const at = p.paidAt ?? p.createdAt;
+    if (!first || at < first) first = at;
+  }
+  return first;
 }
 
 /**

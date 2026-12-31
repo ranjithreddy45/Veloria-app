@@ -1,413 +1,184 @@
 import type { Metadata } from "next";
-import {
-  Users, MapPin, FileText, Link2, Wallet, CheckCircle2, XCircle,
-  Sparkles, TrendingUp, Trophy, Flame, Megaphone, Inbox,
-  AlertTriangle, CalendarRange, Gauge, PieChart, ThumbsUp,
-} from "lucide-react";
+import Link from "next/link";
+import { BarChart3, CalendarDays, HandCoins, ListChecks, ShieldCheck } from "lucide-react";
 import { redirect } from "next/navigation";
 import { auth } from "@/../auth";
 import { isVenueScopedRole } from "@/lib/roles";
-import { getSalesAnalytics, getSalesExecutives } from "@/actions/sales-analytics.actions";
-import { getMyIncentiveWallet } from "@/actions/incentive-calc.actions";
 import { sessionAllows } from "@/lib/permission-claims";
-import { loadTargetBoard } from "@/lib/crm/sales-targets.server";
-import { TargetIncentiveWalletCard } from "@/app/(dashboard)/performance/_components/target-incentive-wallet-card";
-import { TopPerformers } from "./_components/top-performers";
+import { loadSalesDashboard } from "@/lib/crm/sales-dashboard.server";
+import { dayGoal, daysLeftText, overdueHref, paceOf, plural, soldHref } from "@/lib/crm/sales-dashboard";
+import { pace as paceOfPerson } from "@/lib/crm/daily-sales-report";
+import { shortRupees } from "@/components/finance/collections-parts";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
-import { StatTile, type Accent } from "@/components/ui/stat-tile";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
-import { BdFilterBar } from "@/app/(dashboard)/bd/_components/bd-filter-bar";
-import { SalesEmployeeChart, type SalesEmployeeRow } from "./_components/sales-employee-chart";
+import { Button } from "@/components/ui/button";
+import { WeeklyClosures } from "@/components/crm/weekly-closures";
+import { GamePlanPanel } from "@/components/crm/arena/game-plan";
+import { MissionHero } from "@/components/crm/arena/mission-hero";
+import { LatestWins, TeamQuests } from "@/components/crm/arena/team-quests";
+import { gameMoney, latestWins, teamQuests } from "@/lib/crm/dashboard-game";
+import { gamePlan, nextMoveOf, planListHref } from "@/lib/crm/game-plan";
+import { MoneyTiles } from "./_components/money-tiles";
+import { TodayPanel } from "./_components/today-panel";
+import { TeamRace } from "./_components/team-race";
+import { AttentionCard } from "./_components/attention-card";
+import { CloseNext } from "./_components/close-next";
+import { SourcesCard } from "./_components/sources-card";
+import { cn } from "@/lib/utils";
+
+// ============================================================
+// Sales dashboard: the screen the owner and the Head of Sales open first
+// thing. The target as a mission with four levels, with one sentence on
+// where the month stands; the game plan (what gets the team to the target);
+// the month in money; then the race with each person's next move, today's
+// goal, what needs a push, what is closest to closing, closures by week and
+// where the leads came from. When the money is due, how late it is and the
+// by-salesperson table are on /collections only (owner, 30 Dec 2026).
+//
+// Nothing here is counted afresh. The target is the home page's target
+// board; sold = each lead once, by its first-ever payment (lib/crm/advances);
+// the team rows are the 7 PM report's; the cash tiles are the Collections
+// page's; the close list is each person's "Close today" rules, for the
+// whole team; the mission, the game plan, the quests and the latest wins are
+// the home page's (lib/crm/dashboard-game, lib/crm/game-plan), so the two
+// pages can never disagree. Every figure opens the list it was counted from.
+// The game layer only shows and suggests: it awards no points or pay.
+//
+// Sources, the funnel and loss reasons in full stay on Sales → Reports.
+// ============================================================
 
 export const metadata: Metadata = { title: "Sales Dashboard" };
 export const dynamic = "force-dynamic";
 
-interface Analytics {
-  range: { key: string; label: string; from: string; to: string };
-  totals: {
-    enquiriesCold: number; enquiriesCampaign: number; enquiriesTotal: number;
-    siteVisits: number; quotationsSent: number; paymentLinksSent: number;
-    advanceCollected: number; bookingsConfirmed: number; bookingsLost: number;
-    upsellValue: number; revenueBooked: number; lostValue: number; salesScore: number;
-    /** Contact rows created in range (date range only — Contact has no owner column). */
-    enquiriesCreated: number;
-    /** Lead rows created in range, employee-filtered by Lead.assignedToId. */
-    leadsCreated: number;
-  };
-  employees: SalesEmployeeRow[];
-  leaderboard: { userId: string; name: string; salesScore: number }[];
-  leadSources: { source: string; label: string; count: number }[];
-  funnel: { key: string; label: string; count: number }[];
-  lossReasons: { reason: string; label: string; count: number; value: number }[];
-  conversion: { enquiryToBooking: number; winRate: number };
-  avgDaysEnquiryToBooking: number | null;
-  avgUpsellPerBooking: number;
-  lastMonthRevenue: number | null;
-}
+export default async function SalesDashboardPage() {
+  const session = await auth();
+  const user = session?.user;
+  if (!user?.id) redirect("/sign-in");
+  // Venue-scoped roles (hall managers, venue owners) have their own home.
+  if (isVenueScopedRole(user.role)) redirect("/dashboard");
 
-const pct = (n: number) => `${Math.round((n || 0) * 100)}%`;
-const inr = (n: number) => "₹" + Math.round(n || 0).toLocaleString("en-IN");
+  const canOpenLeads = sessionAllows(session, "leads:read");
+  const canOpenPayments = sessionAllows(session, "payments:read");
+  const canOpenCollections = sessionAllows(session, "invoices:read");
 
-/** Quiet card heading, shared by every panel on this page. */
-const PANEL_TITLE = "text-body font-semibold tracking-[-0.01em] text-foreground";
-/** Micro field label. */
-const MICRO_LABEL = "text-meta uppercase tracking-wide text-muted-foreground";
+  const data = await loadSalesDashboard({ ...user, id: user.id, role: user.role ?? "" });
+  const { month, board, collections, todayKey, monthStartKey: from, monthEndKey: to, monthName, dayLabel } = data;
+  const today = month.todayFor(null);
+  const wonUnpaid = month.wonNoPay.length;
+  const daysLeft = board?.plan.daysLeft ?? Math.max(0, month.days - month.day + 1);
 
-function FunnelBar({ label, count, max, conv }: { label: string; count: number; max: number; conv: string | null }) {
-  const w = max > 0 ? Math.min(100, Math.round((count / max) * 100)) : 0;
+  // The game layer (30 Dec 2026), read off what the page already loaded.
+  const pipes = data.plan;
+  const plan = board && pipes ? gamePlan({ plan: board.plan, pipeline: pipes.all, each: board.bookings?.each ?? null, team: pipes.team, money: gameMoney }) : null;
+  const nameOf = new Map([...month.people, ...(board?.people ?? [])].map((p) => [p.id, p.name]));
+  const moves = pipes ? new Map(month.people.map((p) => [p.id, nextMoveOf(p, pipes.byOwner.get(p.id), gameMoney)])) : null;
+  const whole = month.whole;
+  const quests = whole && month.people.length > 0 ? teamQuests({ team: whole, racers: month.people, weekTotals: data.weekly?.totals ?? null, money: whole.unit === "value" ? gameMoney : (n) => plural(Math.ceil(n), "booking") }) : [];
+  const wins = month.people.length > 0 ? latestWins(data.weekly) : [];
+
   return (
-    <div className="flex items-center gap-3">
-      <div className="w-28 shrink-0 truncate text-body text-muted-foreground sm:w-36">{label}</div>
-      <div className="relative h-8 flex-1 overflow-hidden rounded-lg border border-border/70 bg-muted/25">
-        <div className="h-full bg-primary/25" style={{ width: `${w}%` }} />
-        <div className="numeric absolute inset-0 flex items-center px-3 text-body font-medium text-foreground">
-          {count.toLocaleString("en-IN")}
+    <div className="space-y-5 sm:space-y-6">
+      <PageHeader
+        eyebrow={`Sales · ${monthName}`}
+        title="Sales dashboard"
+        description={board ? "The target, the plan to reach it, the race, then what needs a push. Every figure opens its list." : <Verdict data={data} canOpenLeads={canOpenLeads} canOpenCollections={canOpenCollections} viewerId={user.id} />}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm"><Link href="/leads"><ListChecks className="size-3.5" aria-hidden />Leads</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href="/sales/reports"><BarChart3 className="size-3.5" aria-hidden />Reports</Link></Button>
+            {data.leader && <Button asChild variant="outline" size="sm"><Link href="/sales/accountability"><ShieldCheck className="size-3.5" aria-hidden />Accountability</Link></Button>}
+            {canOpenCollections && <Button asChild variant="outline" size="sm"><Link href="/collections"><HandCoins className="size-3.5" aria-hidden />Collections</Link></Button>}
+          </div>
+        }
+      >
+        <span className="inline-flex items-center gap-1.5 text-detail font-medium text-muted-foreground">
+          <CalendarDays className="size-3.5 text-emerald-600 dark:text-emerald-300" aria-hidden />
+          {dayLabel} · day {month.day} of {month.days} · {daysLeftText(daysLeft)}
+        </span>
+      </PageHeader>
+
+      {board && <MissionHero board={board} canOpenLeads={canOpenLeads} sentence={<Verdict data={data} canOpenLeads={canOpenLeads} canOpenCollections={canOpenCollections} viewerId={user.id} onDark />} />}
+
+      {plan && pipes && (
+        <GamePlanPanel
+          plan={plan}
+          team={pipes.team}
+          canOpenLeads={canOpenLeads}
+          listHref={(list) => planListHref(list, pipes.team ? pipes.owners : "mine", { from, to: todayKey })}
+          ownerName={(id) => (id ? (nameOf.get(id) ?? null) : null)}
+        />
+      )}
+
+      <MoneyTiles month={month} collections={collections} margin={data.margin} monthName={monthName} from={from} to={to} canOpenLeads={canOpenLeads} />
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
+        <div className="flex min-w-0 flex-col gap-5 lg:gap-6">
+          <TeamRace month={month} headId={month.head?.id ?? null} from={from} to={to} viewerId={user.id} weekly={data.weekly} moves={moves} />
+          {data.close && <CloseNext close={data.close} dayLabel={dayLabel} />}
+        </div>
+        <div className="flex flex-col gap-5 lg:gap-6">
+          <TodayPanel today={today} dayLabel={dayLabel} todayKey={todayKey} collectedToday={collections?.collectedToday ?? null} canOpenLeads={canOpenLeads} canOpenPayments={canOpenPayments} goal={dayGoal(whole, today)} />
+          <AttentionCard
+            pipeline={data.pipeline}
+            attention={data.attention}
+            wonUnpaid={wonUnpaid}
+            overdueMoney={collections?.summary.overdue ?? null}
+            overduePayments={collections?.summary.overdueSteps ?? null}
+            from={from}
+            to={to}
+            canOpenLeads={canOpenLeads}
+            canOpenCollections={canOpenCollections}
+          />
+          <TeamQuests quests={quests} />
+          <LatestWins wins={wins} today={todayKey} />
+          <SourcesCard sources={data.sources} total={month.leadsMonth.length} from={from} to={to} canOpenLeads={canOpenLeads} />
         </div>
       </div>
-      <div className="numeric w-12 shrink-0 text-right text-detail text-muted-foreground">{conv ?? "—"}</div>
+
+      {data.weekly && data.weekly.rows.length > 0 && <WeeklyClosures data={data.weekly} viewerId={user.id} />}
     </div>
   );
 }
 
-const MEDAL = ["🥇", "🥈", "🥉"];
-
-export default async function SalesDashboardPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ range?: string; from?: string; to?: string; emp?: string }>;
-}) {
-  const sp = await searchParams;
-  const range = sp.range ?? "month";
-  const employeeIds = sp.emp ? sp.emp.split(",").filter(Boolean) : null;
-  const params = { rangeKey: range, from: sp.from ?? null, to: sp.to ?? null, employeeIds };
-  // Contact (enquiry) rows carry no owner column, so the enquiry count is always
-  // all-staff. Flag it on the tile when an employee filter is active.
-  const empFiltered = !!employeeIds?.length;
-
-  const [execRes, aRes, session, walletRes] = await Promise.all([
-    getSalesExecutives(),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    getSalesAnalytics(params as any),
-    auth(),
-    getMyIncentiveWallet(),
-  ]);
-  // CRM venue scope: company-wide sales figures; a venue-scoped CRM has its
-  // own venue home (middleware redirects too; the actions above refuse it).
-  if (isVenueScopedRole(session?.user?.role)) redirect("/dashboard");
-  const wallet = walletRes.success ? walletRes.data : null;
-  const board = session?.user?.id && sessionAllows(session, "leads:read") ? await loadTargetBoard({ id: session.user.id, role: session.user.role ?? "" }).catch(() => null) : null;
-  // So the board can mark the viewer's own card and tell them their real gap.
-  const viewerId = session?.user?.id ?? null;
-  const execs = execRes.success ? (execRes.data as { id: string; name: string }[]) : [];
-  const a = (aRes.success ? (aRes.data as Analytics) : null) as Analytics | null;
-
-  const t = a?.totals;
-  const funnelMax = a?.funnel[0]?.count ?? 0;
-
-  const period = a?.range.label ?? "This period";
-
-  const withPeriod = (extra?: string) => (extra ? `${extra} · ${period}` : period);
-
-  const kpis: { label: string; value: number; icon: React.ComponentType<{ className?: string }>; accent: Accent; sub?: string }[] = t
-    ? [
-        // Two distinct counts — previously conflated under a single "Enquiries"
-        // tile that actually showed the Lead count.
-        // Every tile is scoped to the selected period; the Enquiry and Leads
-        // LISTS are not. Same trap as the BD dashboard: without the period
-        // printed on the tile, "Leads created 8" next to a list of 43 reads as
-        // two screens disagreeing rather than two different questions.
-        { label: "Enquiries created", value: t.enquiriesCreated, icon: Inbox, accent: "cyan", sub: withPeriod(empFiltered ? "All staff — not employee-filtered" : "New enquiries (contacts)") },
-        { label: "Leads created", value: t.leadsCreated, icon: Users, accent: "indigo", sub: withPeriod(`${t.enquiriesCold} cold · ${t.enquiriesCampaign} campaign`) },
-        { label: "Site Visits", value: t.siteVisits, icon: MapPin, accent: "pink", sub: withPeriod() },
-        { label: "Quotations Sent", value: t.quotationsSent, icon: FileText, accent: "blue", sub: withPeriod() },
-        { label: "Payment Links", value: t.paymentLinksSent, icon: Link2, accent: "teal", sub: withPeriod() },
-        { label: "Advance Collected", value: t.advanceCollected, icon: Wallet, accent: "emerald", sub: withPeriod(inr(t.advanceCollected)) },
-        { label: "Bookings Confirmed", value: t.bookingsConfirmed, icon: CheckCircle2, accent: "gold", sub: withPeriod() },
-        { label: "Bookings Lost", value: t.bookingsLost, icon: XCircle, accent: "rose", sub: withPeriod() },
-        { label: "Upsell Value", value: t.upsellValue, icon: TrendingUp, accent: "amber", sub: withPeriod(inr(t.upsellValue)) },
-        { label: "Sales Score", value: t.salesScore, icon: Sparkles, accent: "gold", sub: withPeriod() },
-      ]
-    : [];
-
-  // Ratio strip under the funnel — both ratios are computed off Lead rows, not
-  // Contact rows.
-  const funnelStats: { label: string; value: string }[] = a
-    ? [
-        { label: "Lead → booking", value: pct(a.conversion.enquiryToBooking) },
-        { label: "Win rate", value: pct(a.conversion.winRate) },
-        { label: "Avg lead → booking", value: a.avgDaysEnquiryToBooking != null ? `${a.avgDaysEnquiryToBooking} days` : "—" },
-        { label: "Avg upsell / booking", value: inr(a.avgUpsellPerBooking) },
-      ]
-    : [];
-
+/**
+ * One sentence on where the month stands, each phrase a link: the target's
+ * pace, how many people are below it, money overdue, and the follow-ups
+ * waiting. Reads from the same blocks the cards below draw.
+ */
+function Verdict({ data, canOpenLeads, canOpenCollections, viewerId, onDark }: { data: Awaited<ReturnType<typeof loadSalesDashboard>>; canOpenLeads: boolean; canOpenCollections: boolean; viewerId: string; onDark?: boolean }) {
+  const { board, month, collections, attention, pipeline, monthStartKey: from, monthEndKey: to } = data;
+  const parts: { text: string; href: string | null; bad: boolean }[] = [];
+  if (board) {
+    const p = board.plan;
+    const pace = paceOf(p);
+    const unit = (n: number) => (p.unit === "value" ? gameMoney(n) : `${Math.ceil(n)} bookings`);
+    const href = canOpenLeads ? soldHref(from, to, board.team ? null : viewerId) : null;
+    if (pace === "done") parts.push({ text: "Target reached", href, bad: false });
+    else if (pace === "behind") parts.push({ text: `${unit(p.behind)} behind pace with ${plural(p.daysLeft, "day")} left`, href, bad: true });
+    else parts.push({ text: `On track for the target with ${plural(p.daysLeft, "day")} left`, href, bad: false });
+  }
+  const expected = month.whole?.expectedPct ?? null;
+  const below = month.people.filter((x) => paceOfPerson(x, expected) === "behind").length;
+  if (month.people.length > 1) parts.push({ text: below === 0 ? "nobody below pace" : `${below} of ${month.people.length} people below pace`, href: "#team", bad: below > 0 });
+  if (collections && canOpenCollections) {
+    const o = collections.summary.overdue;
+    parts.push({ text: o > 0 ? `${shortRupees(o)} overdue` : "no money overdue", href: "/collections#overdue", bad: o > 0 });
+  }
+  if (attention) parts.push({ text: attention.waiting > 0 ? `${plural(attention.waiting, "missed follow-up")} waiting` : "no missed follow-ups waiting", href: "/sales/accountability#missed", bad: attention.waiting > 0 });
+  else if (pipeline && canOpenLeads) parts.push({ text: pipeline.overdue > 0 ? `${plural(pipeline.overdue, "follow-up")} overdue` : "no follow-ups overdue", href: overdueHref(), bad: pipeline.overdue > 0 });
+  if (parts.length === 0) return <>Money first, then who is doing what and what needs a push. Every figure opens its list.</>;
   return (
-    <div className="space-y-6">
-      <PageHeader
-        aura
-        eyebrow="Sales · Bookings"
-        icon={Gauge}
-        accent="gold"
-        title="Sales Dashboard"
-        description="Employee-wise sales funnel, activity and leaderboard."
-        help={
-          a ? (
-            <span className="numeric inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-2.5 py-1 text-meta font-medium text-muted-foreground">
-              <CalendarRange className="size-3.5" aria-hidden />
-              {a.range.label}
-            </span>
-          ) : undefined
-        }
-      >
-        <BdFilterBar employees={execs} />
-      </PageHeader>
-
-      <TargetIncentiveWalletCard wallet={wallet} board={board} />
-
-      {!a ? (
-        <Card className="gap-0 py-0">
-          <CardContent className="px-5 py-5">
-            <EmptyState
-              icon={<AlertTriangle />}
-              tone="warning"
-              title="We couldn't load the sales analytics"
-              description="The report service didn't return data for this period. Try a different date range, or refresh the page in a moment."
-            />
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          {/* First thing on the page: who closed how many, for everyone to see.
-              Reads the same per-person rows as the table below — no recount. */}
-          <TopPerformers employees={a.employees} period={a.range.label} viewerId={viewerId} />
-
-          {/* KPI row */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {kpis.map((k) => (
-              <StatTile key={k.label} label={k.label} value={k.value} accent={k.accent} icon={<k.icon className="size-4" />} sub={k.sub} />
-            ))}
-          </div>
-
-          {/* Employee chart + funnel */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Card className="gap-0 py-0 lg:col-span-2">
-              <CardContent className="space-y-4 px-5 py-5">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 className={PANEL_TITLE}>Employee performance</h2>
-                  <span className={MICRO_LABEL}>Top 12</span>
-                </div>
-                <SalesEmployeeChart employees={a.employees} />
-              </CardContent>
-            </Card>
-
-            <Card className="gap-0 py-0">
-              <CardContent className="space-y-4 px-5 py-5">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 className={PANEL_TITLE}>Funnel</h2>
-                  <span className={MICRO_LABEL}>Step conv.</span>
-                </div>
-                {a.funnel.length === 0 ? (
-                  <EmptyState
-                    className="px-0 py-10"
-                    icon={<PieChart />}
-                    title="No funnel activity yet"
-                    description="Once leads move through site visits and quotations, the stage-by-stage drop-off shows up here."
-                  />
-                ) : (
-                  <div className="space-y-2">
-                    {a.funnel.map((row, i) => {
-                      const prev = i > 0 ? a.funnel[i - 1].count : 0;
-                      const conv = i > 0 && prev > 0 ? pct(row.count / prev) : null;
-                      return <FunnelBar key={row.key} label={row.label} count={row.count} max={funnelMax} conv={conv} />;
-                    })}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border/60 pt-4">
-                  {funnelStats.map((s) => (
-                    <div key={s.label} className="space-y-1">
-                      <div className={MICRO_LABEL}>{s.label}</div>
-                      <div className="numeric text-copy font-semibold text-foreground">{s.value}</div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Goal-gradient: small remaining distance to beat last month's booked revenue */}
-                {a.lastMonthRevenue != null && a.lastMonthRevenue > 0 && (
-                  t!.revenueBooked < a.lastMonthRevenue ? (
-                    <div className="numeric bg-warning/10 text-warning ring-warning/20 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-detail font-medium ring-1 ring-inset">
-                      <TrendingUp className="size-3.5" aria-hidden />
-                      {inr(a.lastMonthRevenue - t!.revenueBooked)} to beat last month
-                    </div>
-                  ) : (
-                    <div className="numeric bg-success/10 text-success ring-success/20 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-detail font-medium ring-1 ring-inset">
-                      🎉 Last month beaten by {inr(t!.revenueBooked - a.lastMonthRevenue)}
-                    </div>
-                  )
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Employee table + leaderboard */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Card className="gap-0 py-0 lg:col-span-2">
-              <CardContent className="space-y-3 px-5 py-5">
-                <h2 className={PANEL_TITLE}>By employee</h2>
-                {a.employees.length === 0 ? (
-                  <EmptyState
-                    className="px-0 py-12"
-                    icon={<Users />}
-                    title="No employee activity in this period"
-                    description="Widen the date range or clear the employee filter to see how the team performed."
-                  />
-                ) : (
-                  <Table className="text-detail">
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="px-3">Employee</TableHead>
-                        <TableHead className="px-3 text-right">Leads</TableHead>
-                        <TableHead className="px-3 text-right">Site visits</TableHead>
-                        <TableHead className="px-3 text-right">Quotes</TableHead>
-                        <TableHead className="px-3 text-right">Confirmed</TableHead>
-                        <TableHead className="px-3 text-right">Lost</TableHead>
-                        <TableHead className="px-3 text-right">Advance ₹</TableHead>
-                        <TableHead className="px-3 text-right">Upsell ₹</TableHead>
-                        <TableHead className="px-3 text-right">Revenue ₹</TableHead>
-                        <TableHead className="px-3 text-right">Score</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {a.employees.map((e) => (
-                        <TableRow key={e.userId} className="border-border/60">
-                          <TableCell className="px-3 py-2.5 font-medium text-foreground">{e.name}</TableCell>
-                          <TableCell className="numeric px-3 py-2.5 text-right">{e.enquiriesTotal}</TableCell>
-                          <TableCell className="numeric px-3 py-2.5 text-right">{e.siteVisits}</TableCell>
-                          <TableCell className="numeric px-3 py-2.5 text-right">{e.quotationsSent}</TableCell>
-                          <TableCell className="numeric text-success px-3 py-2.5 text-right">{e.bookingsConfirmed}</TableCell>
-                          <TableCell className="numeric text-destructive px-3 py-2.5 text-right">{e.bookingsLost}</TableCell>
-                          <TableCell className="numeric px-3 py-2.5 text-right">{inr(e.advanceCollected)}</TableCell>
-                          <TableCell className="numeric px-3 py-2.5 text-right">{inr(e.upsellValue)}</TableCell>
-                          <TableCell className="numeric px-3 py-2.5 text-right">{inr(e.revenue)}</TableCell>
-                          <TableCell className="numeric px-3 py-2.5 text-right font-semibold text-foreground">{e.salesScore}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Leaderboard */}
-            <Card className="gap-0 py-0">
-              <CardContent className="space-y-3 px-5 py-5">
-                <h2 className={`flex items-center gap-1.5 ${PANEL_TITLE}`}>
-                  <Trophy className="size-4 text-amber-500" aria-hidden /> Leaderboard · Sales score
-                </h2>
-                {a.leaderboard.filter((l) => l.salesScore !== 0).length === 0 ? (
-                  <EmptyState
-                    className="px-0 py-10"
-                    icon={<Trophy />}
-                    title="No points awarded yet"
-                    description="Sales scores appear here as the team logs site visits, quotations and confirmed bookings."
-                  />
-                ) : (
-                  <ol className="space-y-1">
-                    {a.leaderboard.slice(0, 10).map((l, i, arr) => {
-                      // Goal-gradient: surface the small remaining gap to the row above.
-                      const chaseGap = i > 0 ? arr[i - 1].salesScore - l.salesScore + 1 : null;
-                      return (
-                        <li
-                          key={l.userId}
-                          className={`rounded-xl px-2.5 py-2 text-body transition-colors hover:bg-muted/50 ${i === 0 ? "bg-amber-500/8" : "odd:bg-muted/25"}`}
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="flex min-w-0 items-center gap-2">
-                              <span className="numeric w-6 shrink-0 text-center text-muted-foreground">{MEDAL[i] ?? i + 1}</span>
-                              <span className="truncate font-medium text-foreground">{l.name}</span>
-                            </span>
-                            <span className="numeric shrink-0 font-semibold text-foreground">{l.salesScore.toLocaleString("en-IN")}</span>
-                          </div>
-                          {chaseGap !== null && (
-                            <div className="numeric pl-8 text-meta text-muted-foreground">▲ {chaseGap.toLocaleString("en-IN")} pts to #{i}</div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ol>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Source split + loss reasons */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Card className="gap-0 py-0">
-              <CardContent className="space-y-4 px-5 py-5">
-                <h2 className={PANEL_TITLE}>Leads by source</h2>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 transition-shadow hover:shadow-card-hover">
-                    <div className="flex items-center gap-1.5 text-detail text-muted-foreground">
-                      <Flame className="size-3.5 text-orange-500" aria-hidden /> Cold
-                    </div>
-                    <div className="numeric mt-1.5 text-title font-semibold leading-none text-foreground">{t!.enquiriesCold}</div>
-                  </div>
-                  <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 transition-shadow hover:shadow-card-hover">
-                    <div className="flex items-center gap-1.5 text-detail text-muted-foreground">
-                      <Megaphone className="size-3.5 text-indigo-500" aria-hidden /> Campaign
-                    </div>
-                    <div className="numeric mt-1.5 text-title font-semibold leading-none text-foreground">{t!.enquiriesCampaign}</div>
-                  </div>
-                </div>
-                {a.leadSources.length === 0 ? (
-                  <EmptyState
-                    className="px-0 py-8"
-                    icon={<Inbox />}
-                    title="No source breakdown yet"
-                    description="Tag incoming leads with a source to see which channels actually fill the funnel."
-                  />
-                ) : (
-                  <ul className="divide-y divide-border/50">
-                    {a.leadSources.map((s) => (
-                      <li key={s.source} className="flex items-center justify-between gap-3 py-2 text-body">
-                        <span className="truncate text-muted-foreground">{s.label}</span>
-                        <span className="numeric font-medium text-foreground">{s.count.toLocaleString("en-IN")}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="gap-0 py-0">
-              <CardContent className="space-y-3 px-5 py-5">
-                <h2 className={PANEL_TITLE}>Loss reasons</h2>
-                {a.lossReasons.length === 0 ? (
-                  <EmptyState
-                    className="px-0 py-10"
-                    icon={<ThumbsUp />}
-                    tone="success"
-                    title="No bookings lost in this period"
-                    description="Nothing slipped away — when a booking is marked lost, the reason and its value land here."
-                  />
-                ) : (
-                  <ul className="divide-y divide-border/50">
-                    {a.lossReasons.map((r) => (
-                      <li key={r.reason} className="flex items-center justify-between gap-3 py-2 text-body">
-                        <span className="truncate text-muted-foreground">{r.label}</span>
-                        <span className="numeric font-medium text-foreground">{r.count} · {inr(r.value)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        </>
-      )}
-    </div>
+    <>
+      {parts.map((p, i) => {
+        const cls = cn("font-semibold", onDark ? (p.bad ? "text-rose-200" : "text-emerald-200") : p.bad ? "text-rose-600 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300");
+        const text = i === 0 ? p.text.charAt(0).toUpperCase() + p.text.slice(1) : p.text;
+        return (
+          <span key={p.text}>
+            {i > 0 && (i === parts.length - 1 ? " and " : ", ")}
+            {p.href ? <Link href={p.href} className={cn(cls, "hover:underline")}>{text}</Link> : <span className={cls}>{text}</span>}
+          </span>
+        );
+      })}
+      .
+    </>
   );
 }

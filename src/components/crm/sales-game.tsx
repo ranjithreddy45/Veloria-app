@@ -38,7 +38,12 @@ function Race({ game }: { game: Game }) {
 
       <ol className="mt-3 space-y-1">
         {game.racers.map((r) => (
-          <li key={r.id} className={cn("flex items-center gap-3 rounded-xl px-2 py-2", r.id === game.viewerId && "bg-primary/6")}>
+          <li key={r.id}>
+          {/* The bookings behind this person's figure: leads sold this month, each once. */}
+          <Link
+            href={`/leads?scope=all&show=advance&owner=${encodeURIComponent(r.id)}`}
+            className={cn("flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-muted/50", r.id === game.viewerId && "bg-primary/6")}
+          >
             <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-full text-detail font-bold tabular-nums", (r.place && MEDAL[r.place]) || "bg-muted text-muted-foreground")}>
               <span className="sr-only">Place </span>
               {r.place ?? "–"}
@@ -59,26 +64,30 @@ function Race({ game }: { game: Game }) {
                 <span>{r.points.toLocaleString("en-IN")} points</span>
               </div>
             </div>
+          </Link>
           </li>
         ))}
       </ol>
 
       <p className="mt-3 border-t border-border pt-3 text-detail text-muted-foreground">
-        Ranked by share of each person&apos;s own target. Whole team: <span className="font-semibold text-foreground">{formatINR(Math.round(game.team.achieved))}</span> of {formatINR(game.team.target)}.
-        A booking counts once its advance is received.
+        Ranked by share of each person&apos;s own target. Whole team:{" "}
+        <Link href="/leads?scope=all&show=advance" className="font-semibold text-foreground hover:underline">{formatINR(Math.round(game.team.achieved))}</Link> of {formatINR(game.team.target)}.
+        A booking counts once, in the month its lead first pays an advance. GST is not counted.
       </p>
     </section>
   );
 }
 
-function chase(me: Racer, players: number): string {
+/** The viewer's own next step in the race, in one sentence. */
+export function chase(me: Racer, players: number): string {
   if (me.toPass) return `${formatINR(me.toPass.amount)} more in advance-paid bookings puts you ahead of ${me.toPass.name}.`;
   if (me.place === null) return "No advance yet this month. The first one puts you on the board.";
   if (me.pct >= 100) return "You are in front, with your target done.";
   return players > 1 ? `You are in front. ${formatINR(Math.ceil(me.target - me.achieved))} more completes your target.` : `${formatINR(Math.ceil(me.target - me.achieved))} more completes your target.`;
 }
 
-function CloseToday({ close }: { close: NonNullable<Game["close"]> }) {
+/** The viewer's own leads nearest to closing. */
+export function CloseToday({ close }: { close: NonNullable<Game["close"]> }) {
   const more = close.waiting - close.items.length;
   return (
     <section aria-label="Close today" className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5">

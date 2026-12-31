@@ -17,6 +17,7 @@
 // ============================================================
 
 import { CALLER_UNKNOWN_REASON } from "@/lib/crm/caller-type";
+import { isPhoneLead, PHONE_LEAD_SOURCE } from "@/lib/crm/call-lead";
 import { prisma } from "@/lib/prisma";
 import { notify } from "@/lib/notify";
 import { sendWhatsApp } from "@/lib/integrations/whatsapp";
@@ -31,6 +32,9 @@ import { slotLikelyFree } from "@/lib/sales/slot-availability-internal";
 // message already sent by captureLeadFromExternal) counts as the first
 // response — so we don't double-message the same contact.
 const RECENT_OUTBOUND_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
+
+/** Why nothing was sent for a lead the WhatsApp AI agent handed over. */
+export const ALREADY_CHATTING_REASON = "The AI assistant is already chatting with this customer on WhatsApp.";
 
 interface SpeedToLeadLead {
   id: string;
@@ -63,7 +67,7 @@ interface RunSpeedToLeadArgs {
    * keeps its owner.
    */
   ownerIsFallback?: boolean;
-  /** Route the lead but send nothing: nobody has said the caller is a customer. */
+  /** Route the lead but send nothing: nobody has said the caller is a customer, or the AI agent is already chatting to them. */
   holdMessage?: boolean;
 }
 
@@ -214,18 +218,19 @@ export async function runSpeedToLead(
     const phone = contact?.phone?.trim() || "";
 
     if (args.holdMessage) {
+      const heldReason = isPhoneLead(String(lead.source ?? PHONE_LEAD_SOURCE)) ? CALLER_UNKNOWN_REASON : ALREADY_CHATTING_REASON;
       await prisma.leadFirstResponse.create({
         data: {
           leadId: lead.id,
           status: "SKIPPED",
           channel: "WHATSAPP",
-          failReason: CALLER_UNKNOWN_REASON,
+          failReason: heldReason,
           latencyMs: Date.now() - startedAt,
           assignedToId,
           assignedViaRuleId,
         },
       });
-      return { ok: true, status: "SKIPPED", reason: CALLER_UNKNOWN_REASON };
+      return { ok: true, status: "SKIPPED", reason: heldReason };
     }
 
     if (!phone) {

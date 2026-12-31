@@ -229,25 +229,25 @@ export function ClientReports({ range }: ClientReportsProps) {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Client Type Breakdown</CardTitle>
-            <p className="text-xs text-muted-foreground">Individual vs Corporate clients</p>
+            <p className="text-xs text-muted-foreground">Deals closed in this period, individual and corporate clients</p>
           </CardHeader>
           <CardContent className="pb-4">
-            {/* KPI: Total Clients */}
+            {/* KPI: Clients with a closed deal */}
             <div className="mb-4 flex items-center gap-3">
               <div className="flex size-10 items-center justify-center rounded-lg bg-violet-100">
                 <Users className="size-5 text-violet-600" />
               </div>
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Total Clients</p>
+                <p className="text-sm font-medium text-muted-foreground">Clients With a Closed Deal</p>
                 <p className="text-xl font-bold">{typeData.totalClients}</p>
               </div>
             </div>
 
             {typeData.types.length > 0 ? (
               <div className="grid gap-6 md:grid-cols-2">
-                {/* Bookings Pie */}
+                {/* Deals Closed Pie */}
                 <div>
-                  <p className="mb-2 text-center text-xs font-medium text-muted-foreground">Bookings</p>
+                  <p className="mb-2 text-center text-xs font-medium text-muted-foreground">Deals Closed</p>
                   <ChartContainer config={typeConfig} className="mx-auto h-[200px] w-full">
                     <PieChart>
                       <Tooltip content={<ChartTooltipContent hideLabel />} />
@@ -258,7 +258,7 @@ export function ClientReports({ range }: ClientReportsProps) {
                         innerRadius={40}
                         outerRadius={75}
                         paddingAngle={2}
-                        dataKey="bookingCount"
+                        dataKey="dealCount"
                         nameKey="type"
                         stroke="white"
                         strokeWidth={2}
@@ -271,9 +271,9 @@ export function ClientReports({ range }: ClientReportsProps) {
                   </ChartContainer>
                 </div>
 
-                {/* Revenue Pie */}
+                {/* Value Pie */}
                 <div>
-                  <p className="mb-2 text-center text-xs font-medium text-muted-foreground">Revenue</p>
+                  <p className="mb-2 text-center text-xs font-medium text-muted-foreground">Value of Deals Closed</p>
                   <ChartContainer config={typeConfig} className="mx-auto h-[200px] w-full">
                     <PieChart>
                       <Tooltip content={<ChartTooltipContent hideLabel formatter={(v) => formatINR(Number(v))} />} />
@@ -284,7 +284,7 @@ export function ClientReports({ range }: ClientReportsProps) {
                         innerRadius={40}
                         outerRadius={75}
                         paddingAngle={2}
-                        dataKey="revenue"
+                        dataKey="value"
                         nameKey="type"
                         stroke="white"
                         strokeWidth={2}
@@ -298,7 +298,7 @@ export function ClientReports({ range }: ClientReportsProps) {
                 </div>
               </div>
             ) : (
-              <p className="py-8 text-center text-sm text-muted-foreground">No client data</p>
+              <p className="py-8 text-center text-sm text-muted-foreground">No deals closed in this period</p>
             )}
 
             {typeData.types.length > 0 && (
@@ -307,8 +307,8 @@ export function ClientReports({ range }: ClientReportsProps) {
                   <div key={item.type} className="flex items-center gap-2">
                     <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.fill }} />
                     <span className="text-xs text-muted-foreground">{item.type}</span>
-                    <span className="text-xs font-medium">{item.bookingCount} bookings</span>
-                    <span className="text-xs text-muted-foreground">({formatINR(item.revenue)})</span>
+                    <span className="text-xs font-medium">{item.dealCount} {item.dealCount === 1 ? "deal" : "deals"}</span>
+                    <span className="text-xs text-muted-foreground">({formatINR(item.value)})</span>
                   </div>
                 ))}
               </div>

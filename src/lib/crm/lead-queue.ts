@@ -66,7 +66,7 @@ export const QUEUE_VIEW_LABEL: Record<QueueView, string> = {
   backlog: "Old backlog",
   replied: "Replied to",
   visited: "Site visit booked or done",
-  advance: "Advance received this month",
+  advance: "Sold this month (first advance)",
 };
 
 export function isQueueView(v: unknown): v is QueueView {
@@ -98,7 +98,7 @@ export interface QueueInput extends WorklistInput {
   /** The property the lead is about, for that property's guest rule. */
   venueId?: string | null;
   firstRespondedAt?: Date | null;
-  /** The advance for its booking came in this month. */
+  /** Sold this month: the lead's first-ever payment came in this month. */
   advanceThisMonth?: boolean;
 }
 

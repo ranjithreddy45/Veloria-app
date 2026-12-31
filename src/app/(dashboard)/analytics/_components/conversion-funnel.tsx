@@ -58,7 +58,9 @@ const STAGE_LABELS: Record<string, string> = {
 export function ConversionFunnel({ data, className }: ConversionFunnelProps) {
   const maxCount = Math.max(...data.map((d) => d.count), 1);
 
-  // Calculate conversion rates between sequential stages (excluding LOST)
+  // Every rate is out of all the leads that came in, Lost ones included.
+  const total = data.reduce((sum, d) => sum + d.count, 0);
+  const wonCount = data.find((d) => d.stage === "WON")?.count ?? 0;
   const funnelStages = data.filter((d) => d.stage !== "LOST");
   const lostStage = data.find((d) => d.stage === "LOST");
 
@@ -67,19 +69,15 @@ export function ConversionFunnel({ data, className }: ConversionFunnelProps) {
       <CardHeader>
         <CardTitle>Lead Conversion Funnel</CardTitle>
         <CardDescription>
-          Lead progression through pipeline stages
+          Where the leads that came in during these dates stand now
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {funnelStages.map((stage, idx) => {
+        {funnelStages.map((stage) => {
           const widthPercent = maxCount > 0
             ? Math.max((stage.count / maxCount) * 100, 4)
             : 4;
-          const prevCount = idx > 0 ? funnelStages[idx - 1].count : 0;
-          const conversionRate =
-            idx > 0 && prevCount > 0
-              ? ((stage.count / prevCount) * 100).toFixed(1)
-              : null;
+          const share = total > 0 ? ((stage.count / total) * 100).toFixed(1) : null;
 
           return (
             <div key={stage.stage} className="space-y-1.5">
@@ -88,9 +86,9 @@ export function ConversionFunnel({ data, className }: ConversionFunnelProps) {
                   {STAGE_LABELS[stage.stage] ?? stage.stage}
                 </span>
                 <div className="flex items-baseline gap-2">
-                  {conversionRate && (
+                  {share && (
                     <span className="numeric text-meta text-muted-foreground">
-                      {conversionRate}% from prev
+                      {share}% of leads
                     </span>
                   )}
                   <span className="numeric text-body font-semibold text-foreground">
@@ -138,17 +136,10 @@ export function ConversionFunnel({ data, className }: ConversionFunnelProps) {
           <div className="mt-4 border-t pt-4">
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-body text-muted-foreground">
-                Overall conversion — New to Won
+                Won, out of all the leads that came in
               </span>
               <span className="numeric text-lede font-semibold text-emerald-600 dark:text-emerald-400">
-                {funnelStages[0].count > 0
-                  ? (
-                      ((funnelStages[funnelStages.length - 1]?.count ?? 0) /
-                        funnelStages[0].count) *
-                      100
-                    ).toFixed(1)
-                  : "0.0"}
-                %
+                {total > 0 ? ((wonCount / total) * 100).toFixed(1) : "0.0"}%
               </span>
             </div>
           </div>

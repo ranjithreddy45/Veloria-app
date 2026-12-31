@@ -1,7 +1,9 @@
 import "server-only";
 import { advanceReachedAt } from "@/lib/crm/advances";
-import { closeToday, type CloseItem } from "@/lib/crm/close-today";
-import { istDayOfMonth } from "@/lib/crm/ist-month";
+import { CLOSE_LIST_SIZE, closeToday, type CloseItem } from "@/lib/crm/close-today";
+import { wonWithoutPayment } from "@/lib/crm/daily-sales-report.server";
+import { pipelineOf, type OpenLead, type Pipeline } from "@/lib/crm/game-plan";
+import { istDayOfMonth, istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { lastContacts } from "@/lib/crm/lead-queue.server";
 import { sumMonth } from "@/lib/crm/lead-team";
 import { rankRace, type Racer } from "@/lib/crm/sales-race";
@@ -53,11 +55,49 @@ export async function loadSalesGame(viewerId: string, now: Date = new Date()): P
   };
 }
 
+/** One of the team's leads nearest to closing, with who holds it. */
+export interface TeamCloseLead extends CloseLead {
+  ownerId: string;
+  ownerName: string;
+  eventDate: Date | null;
+}
+
+/**
+ * The whole sales team's leads nearest to closing (the same rules as each
+ * person's "Close today", lib/crm/close-today), for the Sales dashboard. Only
+ * leads held by a salesperson. `size` = how many to list; `waiting` says how
+ * many qualified.
+ */
+export async function loadTeamClose(now: Date = new Date(), size = 8): Promise<{ items: TeamCloseLead[]; waiting: number; done: number }> {
+  const sales = await prisma.user.findMany({ where: { isActive: true, role: { in: ["SALES_EXEC", "SALES_HEAD"] } }, select: { id: true, name: true, email: true } });
+  const nameOf = new Map(sales.map((u) => [u.id, u.name ?? u.email ?? "Unnamed"]));
+  const close = await loadClose({ in: sales.map((u) => u.id) }, now, size);
+  if (!close) return { items: [], waiting: 0, done: 0 };
+  return {
+    ...close,
+    items: close.items.map((i) => ({ ...i, ownerId: i.ownerId ?? "", ownerName: i.ownerId ? (nameOf.get(i.ownerId) ?? "Unknown") : "Nobody" })),
+  };
+}
+
 async function loadCloseToday(userId: string, now: Date): Promise<SalesGame["close"]> {
+  const close = await loadClose(userId, now, CLOSE_LIST_SIZE);
+  // Drop the team-only fields (ownerId, eventDate) a person's own list never shows.
+  return close && { ...close, items: close.items.map(({ id, name, phone, quoteTotal, step, reasons, score }) => ({ id, name, phone, quoteTotal, step, reasons, score })) };
+}
+
+type Owner = string | { in: string[] };
+
+/**
+ * The open leads these people hold whose advance is not in yet, with each
+ * one's waiting quotation and last contact. The one read behind "Close today"
+ * and the game plan, so the two can never disagree about a lead. Null = they
+ * hold no open lead at all.
+ */
+async function openLeadFacts(owner: Owner) {
   const leads = await prisma.lead.findMany({
-    where: { assignedToId: userId, deletedAt: null, status: { notIn: ["WON", "LOST"] } },
+    where: { assignedToId: owner, deletedAt: null, status: { notIn: ["WON", "LOST"] } },
     select: {
-      id: true, contactId: true, status: true, title: true, eventDate: true, followUpDate: true, lastTouchedAt: true,
+      id: true, contactId: true, status: true, title: true, eventDate: true, followUpDate: true, lastTouchedAt: true, assignedToId: true,
       contact: { select: { firstName: true, lastName: true, phone: true } },
     },
   });
@@ -68,7 +108,7 @@ async function loadCloseToday(userId: string, now: Date): Promise<SalesGame["clo
     prisma.salesQuotation.findMany({
       where: { leadId: { in: leads.map((l) => l.id) }, status: { in: ["APPROVED", "SENT", "CONVERTED"] }, supersededById: null },
       orderBy: { createdAt: "asc" },
-      select: { leadId: true, invoiceId: true, grandTotal: true, approvedAt: true, sentAt: true },
+      select: { leadId: true, invoiceId: true, grandTotal: true, taxAmount: true, approvedAt: true, sentAt: true },
     }),
   ]);
   // The advance is in: closed, even if nobody has marked the lead Won yet.
@@ -79,26 +119,89 @@ async function loadCloseToday(userId: string, now: Date): Promise<SalesGame["clo
   const paid = new Set(invoices.filter((i) => advanceReachedAt(Number(i.totalAmount), i.payments)).map((i) => i.id));
   const closed = new Set(quotes.filter((q) => q.invoiceId && paid.has(q.invoiceId)).map((q) => q.leadId));
   const quoteOf = new Map(quotes.map((q) => [q.leadId, q]));
-  const byId = new Map(leads.map((l) => [l.id, l]));
-  const list = closeToday(
-    leads.filter((l) => !closed.has(l.id)).map((l) => {
+  return leads
+    .filter((l) => !closed.has(l.id))
+    .map((l) => {
       const q = quoteOf.get(l.id);
       const called = contacts.get(l.id);
       return {
         ...l,
+        name: `${l.contact.firstName} ${l.contact.lastName ?? ""}`.trim() || l.title,
         lastContactAt: called && (!l.lastTouchedAt || called > l.lastTouchedAt) ? called : l.lastTouchedAt,
         quoteTotal: q ? Number(q.grandTotal) : null,
+        /** Without GST, the way a target counts it. */
+        quoteValue: q ? Math.max(0, Number(q.grandTotal) - Number(q.taxAmount)) : null,
         quotedAt: q?.sentAt ?? q?.approvedAt ?? null,
       };
-    }),
-    now,
-  );
+    });
+}
+
+async function loadClose(
+  owner: Owner,
+  now: Date,
+  size: number,
+): Promise<{ items: (CloseLead & { ownerId: string | null; eventDate: Date | null })[]; waiting: number; done: number } | null> {
+  const leads = await openLeadFacts(owner);
+  if (!leads) return null;
+  const byId = new Map(leads.map((l) => [l.id, l]));
+  const list = closeToday(leads, now, size);
   return {
     ...list,
     items: list.items.map((i) => {
       const l = byId.get(i.id)!;
-      const q = quoteOf.get(i.id);
-      return { ...i, name: `${l.contact.firstName} ${l.contact.lastName ?? ""}`.trim() || l.title, phone: l.contact.phone, quoteTotal: q ? Number(q.grandTotal) : null };
+      return { ...i, name: l.name, phone: l.contact.phone, quoteTotal: l.quoteTotal, ownerId: l.assignedToId, eventDate: l.eventDate };
     }),
   };
+}
+
+/**
+ * These people's leads marked Won this month with no payment recorded (the
+ * 7 PM report's rule, so the count is the report's "won, unpaid"), each with
+ * its quotation without GST. They are not open leads, so the open-lead read
+ * above never sees them; the game plan puts collecting them first.
+ */
+async function wonUnpaidFacts(ownerIds: string[], now: Date): Promise<OpenLead[]> {
+  const { year, month } = istMonthOf(now);
+  const { start, end } = istMonthWindow(year, month);
+  const owners = new Set(ownerIds);
+  const ids = (await wonWithoutPayment(start, end)).filter((l) => l.assignedToId !== null && owners.has(l.assignedToId)).map((l) => l.id);
+  if (ids.length === 0) return [];
+  const [leads, quotes] = await Promise.all([
+    prisma.lead.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, eventDate: true, assignedToId: true, lastTouchedAt: true, contact: { select: { firstName: true, lastName: true } } } }),
+    prisma.salesQuotation.findMany({
+      where: { leadId: { in: ids }, status: { in: ["APPROVED", "SENT", "CONVERTED"] }, supersededById: null },
+      orderBy: { createdAt: "asc" },
+      select: { leadId: true, grandTotal: true, taxAmount: true },
+    }),
+  ]);
+  const quoteOf = new Map(quotes.map((q) => [q.leadId, q]));
+  return leads.map((l) => {
+    const q = quoteOf.get(l.id);
+    return {
+      id: l.id,
+      name: `${l.contact.firstName} ${l.contact.lastName ?? ""}`.trim() || l.title,
+      ownerId: l.assignedToId,
+      status: "WON",
+      eventDate: l.eventDate,
+      followUpDate: null,
+      lastTouchedAt: l.lastTouchedAt,
+      lastContactAt: l.lastTouchedAt,
+      quoteValue: q ? Math.max(0, Number(q.grandTotal) - Number(q.taxAmount)) : null,
+    };
+  });
+}
+
+/**
+ * What these people have in hand to reach the target: leads marked Won with
+ * no payment, quotations waiting for an advance, quiet ones, warm leads with
+ * no quotation, follow-ups past due (lib/crm/game-plan). `all` is everyone
+ * together; `byOwner` each on their own.
+ */
+export async function loadPipelines(ownerIds: string[], now: Date = new Date(), /** The people `all` adds up. Default: everyone asked for. */ allOf?: readonly string[], /** How many leads each list of `all` names (the sprint's calculator wants more than the plan's three). */ size = 3): Promise<{ all: Pipeline; byOwner: Map<string, Pipeline> }> {
+  if (ownerIds.length === 0) return { all: pipelineOf([], now), byOwner: new Map() };
+  const [open, won] = await Promise.all([openLeadFacts({ in: ownerIds }), wonUnpaidFacts(ownerIds, now)]);
+  const leads: OpenLead[] = [...(open ?? []).map((l) => ({ ...l, ownerId: l.assignedToId })), ...won];
+  const byOwner = new Map(ownerIds.map((id) => [id, pipelineOf(leads.filter((l) => l.ownerId === id), now)]));
+  const team = allOf ? new Set(allOf) : null;
+  return { all: pipelineOf(team ? leads.filter((l) => l.ownerId !== null && team.has(l.ownerId)) : leads, now, size), byOwner };
 }

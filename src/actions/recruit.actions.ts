@@ -7,6 +7,8 @@ import { hasPermission } from "@/lib/permissions";
 import { Prisma } from "@prisma/client";
 import { REC_APP_STAGES, REC_CANDIDATE_STAGES, REC_JOB_STATUSES } from "@/lib/recruit/constants";
 import { isSafeReceiptUrl } from "@/lib/sales/receipt";
+import { gateCandidatePoolStage, gateJobStatus, hookApplicationCreated, hookCandidateCreated, hookLegacyAppStage } from "@/lib/hr-ops/server/recruit-hooks";
+import type { LegacyAppStage } from "@/lib/hr-ops/recruitment";
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
@@ -221,6 +223,8 @@ export async function setJobStatus(id: string, status: string): Promise<Result<{
   if (!(REC_JOB_STATUSES as readonly string[]).includes(status)) return { success: false, error: "Invalid status." };
   const exists = await prisma.recJobOpening.findUnique({ where: { id }, select: { id: true } });
   if (!exists) return { success: false, error: "Job opening not found." };
+  const refused = await gateJobStatus(id, status);
+  if (refused) return { success: false, error: refused };
   await prisma.recJobOpening.update({
     where: { id },
     // Only stamp filledAt when filling; leave it untouched on other transitions
@@ -271,6 +275,8 @@ export async function createCandidate(input: {
       source: input.source?.trim() || "Direct", resumeUrl: resumeCheck.value, ownerId: u!.id, createdById: u!.id,
     },
   });
+  // HR-ops Phase 4 (switch on): look for undeclared links to employees. No-op when off.
+  await hookCandidateCreated(c.id);
   revalidatePath("/recruitment/candidates");
   return { success: true, data: { id: c.id } };
 }
@@ -306,6 +312,9 @@ export async function setCandidateStage(id: string, stage: string): Promise<Resu
   if (!(REC_CANDIDATE_STAGES as readonly string[]).includes(stage)) return { success: false, error: "Invalid stage." };
   const exists = await prisma.recCandidate.findUnique({ where: { id }, select: { id: true } });
   if (!exists) return { success: false, error: "Candidate not found." };
+  // HR-ops Phase 4 (switch on): a conflicted or undeclared person can't decide for this candidate.
+  const refused = await gateCandidatePoolStage(id, u!.id, stage);
+  if (refused) return { success: false, error: refused };
   await prisma.recCandidate.update({ where: { id }, data: { stage: stage as Prisma.RecCandidateUpdateInput["stage"] } });
   revalidatePath("/recruitment/candidates");
   return { success: true, data: { ok: true } };
@@ -338,7 +347,10 @@ export async function setApplicationStage(id: string, stage: string): Promise<Re
   if (!(REC_APP_STAGES as readonly string[]).includes(stage)) return { success: false, error: "Invalid stage." };
   const exists = await prisma.recApplication.findUnique({ where: { id }, select: { id: true } });
   if (!exists) return { success: false, error: "Application not found." };
-  await prisma.recApplication.update({ where: { id }, data: { stage: stage as Prisma.RecApplicationUpdateInput["stage"] } });
+  // HR-ops Phase 4 (switch on): the move goes through the stage rules and is recorded in the history.
+  const hr = await hookLegacyAppStage(id, stage as LegacyAppStage, u!.id);
+  if (hr && !hr.ok) return { success: false, error: hr.error };
+  if (!hr) await prisma.recApplication.update({ where: { id }, data: { stage: stage as Prisma.RecApplicationUpdateInput["stage"] } });
   revalidatePath("/recruitment/applications");
   revalidatePath("/recruitment");
   return { success: true, data: { ok: true } };
@@ -400,9 +412,11 @@ export async function createApplication(
         data: { firstName, lastName, source: "Direct", ownerId: u!.id, createdById: u!.id },
       });
       candidateId = c.id;
+      await hookCandidateCreated(c.id);
     }
 
     const a = await prisma.recApplication.create({ data: { candidateId, jobOpeningId, createdById: u!.id } });
+    await hookApplicationCreated(a.id, u!.id, "LEGACY");
     revalidatePath("/recruitment/applications");
     revalidatePath("/recruitment/candidates");
     return { success: true, data: { id: a.id } };
