@@ -166,19 +166,25 @@ function Verdict({ data, canOpenLeads, canOpenCollections, viewerId, onDark }: {
   if (attention) parts.push({ text: attention.waiting > 0 ? `${plural(attention.waiting, "missed follow-up")} waiting` : "no missed follow-ups waiting", href: "/sales/accountability#missed", bad: attention.waiting > 0 });
   else if (pipeline && canOpenLeads) parts.push({ text: pipeline.overdue > 0 ? `${plural(pipeline.overdue, "follow-up")} overdue` : "no follow-ups overdue", href: overdueHref(), bad: pipeline.overdue > 0 });
   if (parts.length === 0) return <>Money first, then who is doing what and what needs a push. Every figure opens its list.</>;
+  // On a touch screen the sentence becomes a row of chips, one a phrase, each
+  // 32px tall: four links inside three wrapped lines of 14px text are 17px tall
+  // to a thumb, and padding them would reach the line above. The commas, the
+  // "and" and the full stop are hidden there. A mouse sees the sentence as before.
+  const CHIP = "pointer-coarse:inline-block pointer-coarse:rounded-full pointer-coarse:px-3 pointer-coarse:py-1.5 pointer-coarse:leading-5 pointer-coarse:first-letter:uppercase";
   return (
-    <>
+    <span className="pointer-coarse:flex pointer-coarse:flex-wrap pointer-coarse:gap-1.5">
       {parts.map((p, i) => {
         const cls = cn("font-semibold", onDark ? (p.bad ? "text-rose-200" : "text-emerald-200") : p.bad ? "text-rose-600 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300");
+        const chip = `${CHIP} ${onDark ? "pointer-coarse:bg-white/12 pointer-coarse:ring-1 pointer-coarse:ring-white/15" : p.bad ? "pointer-coarse:bg-rose-500/10" : "pointer-coarse:bg-emerald-500/10"}`;
         const text = i === 0 ? p.text.charAt(0).toUpperCase() + p.text.slice(1) : p.text;
         return (
-          <span key={p.text}>
-            {i > 0 && (i === parts.length - 1 ? " and " : ", ")}
-            {p.href ? <Link href={p.href} className={cn(cls, "hover:underline")}>{text}</Link> : <span className={cls}>{text}</span>}
+          <span key={p.text} className="pointer-coarse:contents">
+            {i > 0 && <span className="pointer-coarse:hidden">{i === parts.length - 1 ? " and " : ", "}</span>}
+            {p.href ? <Link href={p.href} className={`${cls} hover:underline ${chip}`}>{text}</Link> : <span className={`${cls} ${chip}`}>{text}</span>}
           </span>
         );
       })}
-      .
-    </>
+      <span className="pointer-coarse:hidden">.</span>
+    </span>
   );
 }

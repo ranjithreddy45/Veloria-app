@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CalendarHeart, Check, Flame, Medal, PartyPopper, Swords, Zap } from "lucide-react";
 
 import { Panel } from "@/app/(dashboard)/sales/dashboard/_components/panel";
+import { PROSE_TAP } from "@/components/crm/arena/race-arena";
 import { Donut } from "@/components/ui/donut";
 import type { Quest, TeamRecord } from "@/lib/crm/dashboard-game";
 import { firstName } from "@/lib/crm/sales-dashboard";
@@ -58,11 +59,11 @@ export function LatestWins({ wins, today }: { wins: Win[]; /** "2026-12-30", Ind
     <Panel icon={PartyPopper} hue="pink" title="Latest wins" note="By first payment">
       <ol className="flex flex-col divide-y divide-border/60">
         {wins.map((w, i) => (
-          <li key={w.leadId ?? `none-${i}`} className="flex items-baseline justify-between gap-3 py-2 first:pt-0 last:pb-0">
+          <li key={w.leadId ?? `none-${i}`} className="flex items-baseline justify-between gap-3 py-2 first:pt-0 last:pb-0 pointer-coarse:py-3">
             <p className="min-w-0 text-body">
               <span className="font-semibold text-foreground">{w.closer ? firstName(w.closer) : "Someone"}</span> <span className="text-muted-foreground">closed</span>{" "}
               {w.leadId ? (
-                <Link href={`/leads/${w.leadId}`} className="font-medium text-primary hover:underline">
+                <Link href={`/leads/${w.leadId}`} className={`font-medium text-primary hover:underline ${PROSE_TAP}`}>
                   {w.customer}
                 </Link>
               ) : (

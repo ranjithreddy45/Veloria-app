@@ -12,6 +12,14 @@ import type { TargetPlan } from "@/lib/crm/target-plan";
 import type { WeeklyClosures } from "@/lib/crm/weekly-closures";
 import { cn, formatINR } from "@/lib/utils";
 
+/**
+ * A link inside a sentence, on a touch screen: 12px of padding above and below
+ * makes it about 40px tall to a thumb. On an inline element that padding takes
+ * no room, so the sentence does not move. (The app-wide 32px rule skips links
+ * inside a paragraph on purpose.)
+ */
+export const PROSE_TAP = "pointer-coarse:py-3";
+
 // ============================================================
 // The month's race: a podium for the first three, then one lane a person.
 // Ranked as before, by share of each person's OWN target (lib/crm/sales-race),
@@ -45,14 +53,16 @@ export function RaceArena({ game, board, weekly, split }: { game: SalesGame; boa
 
       <p className="border-t border-border pt-3 text-detail text-muted-foreground">
         Whole team:{" "}
-        <Link href={achievedHref("team")} className="font-semibold text-foreground hover:underline">
+        <Link href={achievedHref("team")} className={`font-semibold text-foreground hover:underline ${PROSE_TAP}`}>
           {formatINR(Math.round(game.team.achieved))}
         </Link>{" "}
         of {formatINR(game.team.target)}. A booking counts once, in the month its lead first pays an advance. GST is not counted.{" "}
         {board && board.others > 0 && `${gameMoney(board.others)} of the total came from bookings of people without a target. `}
         {board?.typed && "Some amounts start from a figure entered by hand; every booking closed after that is added. "}
+        {/* On a touch screen the link takes its own line: wrapped over two lines,
+            its enlarged tap area would reach the amount link above. */}
         {board?.team && (
-          <Link href="/leads?scope=all&by=person" className="font-medium text-primary hover:underline">
+          <Link href="/leads?scope=all&by=person" className={`font-medium text-primary hover:underline pointer-coarse:block pointer-coarse:w-fit ${PROSE_TAP}`}>
             Change targets on the Leads page
           </Link>
         )}

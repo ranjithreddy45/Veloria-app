@@ -26,7 +26,10 @@ export function CloseNext({ close, dayLabel }: { close: { items: TeamCloseLead[]
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   <Link href={`/leads/${l.id}`} className="truncate text-body font-semibold text-foreground hover:underline">{l.name}</Link>
-                  <Link href={openHref(l.ownerId)} className="text-meta text-muted-foreground hover:underline">{firstName(l.ownerName)}</Link>
+                  {/* A first name is about 28px wide. On a touch screen 8px of padding each
+                      side makes it 44px to a thumb; the matching negative margin keeps it
+                      where it was. */}
+                  <Link href={openHref(l.ownerId)} className="text-meta text-muted-foreground hover:underline pointer-coarse:-mx-2 pointer-coarse:px-2">{firstName(l.ownerName)}</Link>
                 </div>
                 <p className="text-detail font-medium text-primary">
                   {l.step}
