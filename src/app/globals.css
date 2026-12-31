@@ -987,8 +987,12 @@ select.no-ring:focus-visible {
      * selectors are safe: none of them can match inline prose.
      * Opt out with `.tap-exempt` where a control is deliberately tiny and
      * absolutely positioned (e.g. a remove-badge on an image thumbnail), since a
-     * min-height there would burst its parent. */
-    button:not(.tap-exempt),
+     * min-height there would burst its parent.
+     * Checkboxes, switches and radio buttons are <button>s too (Radix). They are
+     * left out here: a 44px min-height drew each one as a tall pill, 16px wide
+     * and 44px high. They keep their drawn size and take the invisible 44px hit
+     * area further down instead. `:where()` keeps this selector's weight as it was. */
+    button:not(.tap-exempt):where(:not([data-slot="checkbox"], [data-slot="switch"], [data-slot="radio-group-item"])),
     [role="button"]:not(.tap-exempt),
     select:not(.tap-exempt),
     [data-slot="select-trigger"],
