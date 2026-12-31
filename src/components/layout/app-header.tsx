@@ -15,10 +15,6 @@ import {
   BookOpen,
   Sparkles,
   Plus,
-  UserPlus,
-  FileText,
-  CalendarCheck,
-  Users,
   ShieldCheck,
   Circle,
   ChevronDown,
@@ -37,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
 import { usePermissions } from "@/hooks/use-permissions";
 import { OPEN_AI_CHAT_EVENT } from "@/components/ai/ai-chat-events";
+import { CREATE_ACTIONS } from "@/components/layout/create-actions";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { BackButton } from "@/components/layout/back-button";
 import { Separator } from "@/components/ui/separator";
@@ -240,7 +237,7 @@ export function AppHeader() {
           <DropdownMenuTrigger asChild>
             <Button
               size="sm"
-              className="h-9 shrink-0 gap-1.5 rounded-full px-3 shadow-sm"
+              className="h-9 shrink-0 gap-1.5 rounded-full px-3 shadow-sm max-md:hidden"
               title="Create new"
             >
               <Plus className="size-4" />
@@ -251,21 +248,11 @@ export function AppHeader() {
             <DropdownMenuLabel>Create new</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem asChild>
-                <Link href="/leads/new" className="cursor-pointer"><UserPlus className="mr-2 size-4" /> Enquiry / Lead</Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/quotations/new" className="cursor-pointer"><FileText className="mr-2 size-4" /> Quotation</Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/bookings/new" className="cursor-pointer"><CalendarCheck className="mr-2 size-4" /> Booking</Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/contacts/new" className="cursor-pointer"><Users className="mr-2 size-4" /> Contact</Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/invoices/new" className="cursor-pointer"><FileText className="mr-2 size-4" /> Invoice</Link>
-              </DropdownMenuItem>
+              {CREATE_ACTIONS.map((a) => (
+                <DropdownMenuItem key={a.href} asChild>
+                  <Link href={a.href} className="cursor-pointer"><a.icon className="mr-2 size-4" /> {a.label}</Link>
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>

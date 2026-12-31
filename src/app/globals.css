@@ -1187,6 +1187,18 @@ select.no-ring:focus-visible {
   }
 }
 
+/* The phone bottom bar's height (phone-bottom-bar.tsx). 0 from 768px up, where
+ * there is no bar. The page's bottom padding and every other bar pinned to the
+ * bottom add it, so nothing sits underneath. */
+.workspace-ground {
+  --phone-bar: 0px;
+}
+@media (max-width: 767.98px) {
+  .workspace-ground {
+    --phone-bar: 3.75rem;
+  }
+}
+
 /* ============================================================
    Plum workspace (owner's design, 30 Dec 2026).
    The team app only: every rule hangs off `.workspace-ground`, the class on

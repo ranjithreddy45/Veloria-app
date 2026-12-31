@@ -14,6 +14,7 @@ import { chatWatchVisible } from "@/lib/front-desk/mode";
 import { fixListHiddenInMenu } from "@/lib/fix-list/page-data.server";
 import { AppHeader } from "@/components/layout/app-header";
 import { AIChatWrapper } from "@/components/ai/ai-chat-wrapper";
+import { PhoneBottomBar } from "@/components/layout/phone-bottom-bar";
 import { TwoFactorGate } from "@/components/security/two-factor-gate";
 import { SessionRevalidator } from "@/components/auth/session-revalidator";
 import { RouteStage } from "@/components/motion/route-stage";
@@ -95,14 +96,18 @@ export default async function DashboardLayout({
             purpose: main stays the scroll container, so a module that still
             overflows scrolls inside this box instead of making the whole
             document slide sideways — and nothing is silently clipped out of
-            reach. */}
-        <main id="main-content" className="flex-1 overflow-auto px-4 pt-4 pb-[calc(1rem+max(var(--sab),0px))] sm:px-6 sm:pt-6 sm:pb-[calc(1.5rem+max(var(--sab),0px))] lg:px-8 lg:pt-8 lg:pb-[calc(2rem+max(var(--sab),0px))]">
+            reach.
+            --phone-bar is the phone bottom bar's height (0 from 768px up),
+            so the last row of a page ends above it. */}
+        <main id="main-content" className="flex-1 overflow-auto px-4 pt-4 pb-[calc(1rem+var(--phone-bar)+max(var(--sab),0px))] sm:px-6 sm:pt-6 sm:pb-[calc(1.5rem+var(--phone-bar)+max(var(--sab),0px))] lg:px-8 lg:pt-8 lg:pb-[calc(2rem+max(var(--sab),0px))]">
           <RouteStage className="mx-auto min-w-0 max-w-[1400px]">
             {children}
           </RouteStage>
         </main>
       </SidebarInset>
       <AIChatWrapper />
+      {/* Phones only: Dashboard, Leads, Create, My work, Menu. */}
+      <PhoneBottomBar hrOpsMenu={hrOpsMenu} />
     </SidebarProvider>
     </ViewMemoryProvider>
   );

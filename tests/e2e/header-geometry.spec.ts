@@ -199,6 +199,49 @@ test.describe("header geometry · 390", () => {
     }
     await expect(page).toHaveURL(/tab=team/);
   });
+
+  // The phone bottom bar (owner's design): Dashboard, Leads, Create, My work,
+  // Menu. It is pinned to the bottom edge, so the page must end above it.
+  test("the bottom bar holds its five buttons, each works, and the page ends above it", async ({ page }) => {
+    test.slow();
+    await page.goto("/dashboard");
+    const bar = page.getByRole("navigation", { name: "Quick navigation" });
+    await expect(bar).toBeVisible();
+    // The shared session is the seeded SUPER_ADMIN, who has Leads and My work.
+    await expect(bar.getByRole("link")).toHaveText(["Dashboard", "Leads", "My work"]);
+    await expect(bar.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
+    const box = (await bar.boundingBox())!;
+    expect(Math.round(box.y + box.height), "the bar sits on the bottom edge").toBe(844);
+    expect(Math.round(box.width), "the bar is as wide as the screen").toBe(390);
+
+    // The last thing on the page stops above the bar.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const end = await page.evaluate(() => document.getElementById("main-content")!.firstElementChild!.getBoundingClientRect().bottom);
+    expect(end, "the page's content ends above the bar").toBeLessThanOrEqual(box.y);
+
+    await bar.getByRole("button", { name: "Create new" }).click();
+    await expect(page.getByRole("menuitem")).toHaveCount(5);
+    await page.keyboard.press("Escape");
+
+    await bar.getByRole("button", { name: "Menu" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await bar.getByRole("link", { name: "Leads" }).click();
+    await expect(page).toHaveURL(/\/leads(\?|$)/);
+    await expect(bar.getByRole("link", { name: "Leads" })).toHaveAttribute("aria-current", "page");
+  });
+});
+
+test.describe("phone bottom bar · 1440", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("there is no bottom bar on a laptop", async ({ page }) => {
+    await page.goto("/dashboard");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Quick navigation" })).toBeHidden();
+  });
 });
 
 // ------------------------------------------------------------
