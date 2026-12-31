@@ -32,12 +32,15 @@ interface Figure {
   tone: Tone;
 }
 
+/** How many across in the one-strip layout, by how many figures this person sees. */
+const ROW: Readonly<Record<number, string>> = { 4: "lg:grid-cols-4", 5: "xl:grid-cols-5", 6: "xl:grid-cols-6" };
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
 
 const changeText = (pct: number) => (pct === 0 ? "Same as last month" : `${pct > 0 ? "+" : "−"}${Math.round(Math.abs(pct)).toLocaleString("en-IN")}% on last month`);
 
 /** The month in up to six figures. A figure this person may not see is left out, not shown empty. */
-export function Figures({ data, collections, margin, canOpen, className }: { data: DashboardFullData; collections: CollectionsData | null; margin: MarginSummary | null; canOpen: DashboardLinks; className?: string }) {
+export function Figures({ data, collections, margin, canOpen, row, className }: { data: DashboardFullData; collections: CollectionsData | null; margin: MarginSummary | null; canOpen: DashboardLinks; /** One strip across the page on a wide screen. */ row?: boolean; className?: string }) {
   const { kpis, days } = data;
   const breached = kpis.openLeads.breachedCount;
   const change = kpis.cashCollected.changePercent;
@@ -124,9 +127,9 @@ export function Figures({ data, collections, margin, canOpen, className }: { dat
   return (
     <section id="figures" aria-label="This month in figures" className={cn("scroll-mt-24 overflow-hidden rounded-[22px] border border-border bg-card shadow-card", className)}>
       {/* The hairlines are the gap between cells, so they stay right however the grid wraps. */}
-      <ul className={cn("grid h-full grid-cols-2 gap-px bg-border", figures.length === 4 ? "" : "sm:grid-cols-3")}>
+      <ul className={cn("grid h-full grid-cols-2 gap-px bg-border", figures.length === 4 ? "" : "sm:grid-cols-3", row && ROW[figures.length])}>
         {figures.map((f) => (
-          <li key={f.key} className={cn("flex min-w-0 flex-col gap-1.5 bg-card p-4 sm:px-6 sm:pt-[22px]", figures.length === 5 && "last:max-sm:col-span-2")}>
+          <li key={f.key} className={cn("flex min-w-0 flex-col gap-1.5 bg-card p-4 sm:px-6 sm:pt-[22px]", figures.length === 5 && "last:max-sm:col-span-2", row && "xl:px-4 2xl:px-6")}>
             <MaybeLink href={f.href} title={f.exact} className="group flex flex-col gap-1.5 rounded-lg">
               <span className="flex items-center gap-2 text-body font-medium text-muted-foreground">
                 <f.icon className={cn("size-[18px] shrink-0", f.ink)} aria-hidden />

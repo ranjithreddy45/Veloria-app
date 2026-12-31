@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronLeft, ChevronRight, CircleCheckBig, FileCheck2, PhoneOutgoing, Users, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, CircleCheckBig, FileCheck2, PhoneOutgoing, Users, Wallet, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { getFollowUpsFor } from "@/actions/dashboard-attention.actions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -27,6 +27,20 @@ export interface AttentionData {
   people: { id: string; name: string }[];
   /** Whose list it opens on; null = everyone's. */
   startWith: string | null;
+}
+
+/**
+ * What the list opens on, mixed and in order: the "Up next" card walks the same
+ * rows, so the two always agree.
+ */
+export function openingRows(data: AttentionData): { rows: AttentionRow[]; total: number; lists: number } {
+  const owner = data.startWith;
+  const own = (rows: AttentionRow[]) => (owner ? rows.filter((r) => r.ownerId === owner) : rows);
+  const payments = data.payments && (!owner || !data.paymentsOf || data.paymentsOf === owner) ? own(data.payments) : null;
+  const approvals = data.approvals ? own(data.approvals.rows) : null;
+  const lists = [data.followups?.rows, payments, approvals].filter((l): l is AttentionRow[] => !!l);
+  const total = (data.followups?.total ?? 0) + (payments?.length ?? 0) + (approvals ? (owner ? approvals.length : data.approvals!.total) : 0);
+  return { rows: mixRows(lists), total, lists: lists.length };
 }
 
 type Filter = "all" | AttentionKind;
@@ -92,7 +106,7 @@ export function AttentionList({ data, viewerId, today }: { data: AttentionData; 
   return (
     <Sheet
       id="attention"
-      title="Needs attention"
+      title="Work queue"
       className="h-full"
       aside={
         data.people.length > 1 && (
@@ -167,15 +181,15 @@ export function AttentionList({ data, viewerId, today }: { data: AttentionData; 
 
         {rows.length > 0 && (
           <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3">
-            <p className="numeric text-body text-muted-foreground" aria-live="polite">
-              {start + 1}–{start + shown.length} of {total.toLocaleString("en-IN")}
-            </p>
-            <div className="flex items-center gap-2">
-              {(current || last) && (
-                <Link href={current?.href ?? "/my-work"} className={`${TEXT_LINK} mr-1`}>
-                  {current ? "Open the full list" : "My work"}
-                </Link>
-              )}
+            <Link href={current?.href ?? "/my-work"} className={`${TEXT_LINK} min-w-0`}>
+              {/* A count only where the page it opens holds that list; "My work" is the viewer's own. */}
+              <span className="truncate">{current ? `All ${total.toLocaleString("en-IN")} ${total === 1 ? current.label.toLowerCase().replace(/s$/, "") : current.label.toLowerCase()}` : "My work"}</span>
+              <ArrowRight className="size-4 shrink-0" aria-hidden />
+            </Link>
+            <div className="flex shrink-0 items-center gap-2">
+              <p className="numeric mr-1 text-body text-muted-foreground max-sm:sr-only" aria-live="polite">
+                {start + 1}–{start + shown.length} of {total.toLocaleString("en-IN")}
+              </p>
               <button type="button" aria-label="Previous" disabled={start === 0} onClick={() => setPage(page - 1)} className={`${OUTLINE_BUTTON} size-10 justify-center !px-0 disabled:opacity-40`}>
                 <ChevronLeft className="size-4" aria-hidden />
               </button>

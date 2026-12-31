@@ -13,19 +13,28 @@ import { MODULES, resolveModule } from "@/config/modules";
 import type { CollectionsData } from "@/lib/finance/collections.server";
 import type { MarginSummary } from "@/lib/finance/sales-margin";
 import { cn } from "@/lib/utils";
-import { AttentionList, type AttentionData } from "./attention-list";
+import type { Racer } from "@/lib/crm/sales-race";
+import { AttentionList, openingRows, type AttentionData } from "./attention-list";
 import { EventsCard, HallGrid, useEventDay, WeekStrip } from "./events-panel";
 import { Figures } from "./figures";
-import type { DashboardLinks } from "./links";
+import { leadsHref, type DashboardLinks } from "./links";
 import { OverdueCard, ProofsCard } from "./money-lists";
 import { FOCUS, OUTLINE_BUTTON } from "./parts";
+import { RaceMini } from "./race-mini";
 import { EventTypesCard, PipelineCard, TrendCard } from "./sales-charts";
-import { TargetCard, type TargetSummary } from "./target-card";
+import type { TargetSummary } from "./target-card";
+import { TargetTrendCard } from "./target-trend-card";
+import { UpNextCard } from "./up-next-card";
 
 // ============================================================
 // The team dashboard, in five tabs (owner's option A, 31 Dec 2026). Overview
 // answers "where are we, and what needs me"; everything slower sits one tab
 // away under its own name instead of further down one long page.
+//
+// Overview follows the owner's Combined layout (Focus + Performance, 31 Dec
+// 2026): the next thing to do, the target with sold and collected, the work
+// queue, the race's first three, the day's schedule, then the month's figures
+// in one strip. On a phone the queue comes straight after "Up next".
 //
 // The open tab is in the address (?tab=sales), so Back returns to it and it can
 // be sent to someone. A tab this person has nothing in is not shown.
@@ -65,6 +74,8 @@ interface Props {
   /** Sales tools, the race, quests, wins, records, closures and Velos. */
   team: React.ReactNode;
   teamSections: [string, string][];
+  /** The month's race, ranked; empty = this person sees no race. */
+  racers: readonly Racer[];
   children?: React.ReactNode;
 }
 
@@ -75,7 +86,11 @@ function greetingFor(asOf: string) {
   return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 }
 
-export function FullDashboardView({ data, quickActions, canOpen, collections, margin, attention, target, sales, money, team, teamSections, children }: Props) {
+export function FullDashboardView({ data, quickActions, canOpen, collections, margin, attention, target, sales, money, team, teamSections, racers, children }: Props) {
+  // "Up next" walks the list the work queue opens on.
+  const upNext = React.useMemo(() => openingRows(attention), [attention]);
+  const hasQueue = upNext.lists > 0;
+  const hasRace = !!team && (racers.length > 0 || data.velosLeaderboard.length > 0);
   const eventDay = useEventDay(data);
   // A role that may not see hall bookings gets no hall rows from the server.
   const showHalls = data.hallOccupancy.length > 0;
@@ -86,7 +101,7 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ma
       short: "Overview",
       title: `${greetingFor(data.asOf)}, ${data.user.name.trim().split(/\s+/)[0]}`,
       action: "/leads/new",
-      sections: [...(target ? ([["target", `${target.month} target`]] as [string, string][]) : []), ["figures", "This month in figures"], ["attention", "Needs attention"], ["events", "Events"]],
+      sections: [...(hasQueue ? ([["upnext", "Up next"]] as [string, string][]) : []), ["target", target ? `${target.month} target` : "Sold and collected"], ["attention", "Work queue"], ...(hasRace ? ([["race-mini", "Team race"]] as [string, string][]) : []), ["events", "Schedule"], ["figures", "This month in figures"]],
     },
     { key: "sales", label: "Sales", short: "Sales", title: "Sales overview", action: "/leads/new", sections: [...(sales ? ([["plan", "Game plan"]] as [string, string][]) : []), ["pipeline", "Lead pipeline"], ["event-types", "Sold by event type"]] },
     { key: "events", label: "Events & halls", short: "Events", title: "Events & halls", action: "/site-visits", sections: [["week", "The week"], ["events", "Events of the day"], ...(showHalls ? ([["halls", "Hall occupancy"]] as [string, string][]) : [])] },
@@ -213,20 +228,24 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ma
       </div>
 
       <Panel value="overview">
-        {/* On a phone the figures come last: what is waiting matters first. */}
+        {/* On a phone: up next, the queue, the target, the race, the schedule, the figures. */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {target && (
-            <div className="grid min-w-0 lg:col-span-5">
-              <TargetCard target={target} canOpenLeads={canOpen.leads} onPlan={canOpen.leads && sales ? () => open("sales", "plan") : undefined} />
+          {hasQueue && (
+            <div className="grid min-w-0 lg:col-span-7">
+              <UpNextCard className="h-full" rows={upNext.rows} total={upNext.total} viewerId={data.user.id} today={data.days.today} canOpenLeads={canOpen.leads} moreHref={canOpen.leads && attention.followups ? leadsHref({ due: "waiting", owner: attention.startWith }) : null} />
             </div>
           )}
-          <Figures data={data} collections={collections} margin={margin} canOpen={canOpen} className={cn("order-last lg:order-none", target ? "lg:col-span-7" : "lg:col-span-12")} />
-          <div className="min-w-0 lg:col-span-7">
+          <div className={cn("grid min-w-0 max-lg:order-3", hasQueue ? "lg:col-span-5" : "lg:col-span-12")}>
+            <TargetTrendCard className="h-full" target={target} data={data} canOpen={canOpen} onPlan={target && canOpen.leads && sales ? () => open("sales", "plan") : undefined} />
+          </div>
+          <div className="min-w-0 max-lg:order-2 lg:col-span-7">
             <AttentionList data={attention} viewerId={data.user.id} today={data.days.today} />
           </div>
-          <div className="min-w-0 lg:col-span-5">
-            <EventsCard value={eventDay} canOpen={canOpen} limit={4} picker slots={quickActions.some((a) => a.href === "/availability")} className="h-full" />
+          <div className="flex min-w-0 flex-col gap-5 max-lg:order-4 lg:col-span-5">
+            {hasRace && <RaceMini racers={racers} velos={data.velosLeaderboard} viewerId={data.user.id} canOpen={canOpen} onStandings={() => open("team", teamSections.some(([id]) => id === "race") ? "race" : "velos")} />}
+            <EventsCard value={eventDay} canOpen={canOpen} limit={3} title="Schedule" picker slots={quickActions.some((a) => a.href === "/availability")} className="flex-1" />
           </div>
+          <Figures data={data} collections={collections} margin={margin} canOpen={canOpen} row className="max-lg:order-5 lg:col-span-12" />
         </div>
       </Panel>
 

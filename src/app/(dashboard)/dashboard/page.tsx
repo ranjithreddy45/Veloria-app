@@ -313,6 +313,7 @@ export default async function DashboardPage() {
         )
       }
       teamSections={teamSections}
+      racers={canOpenLeads && hasRace ? racers : []}
     >
       {game && (board || racers.length > 0) && (
         <ArenaCelebration
