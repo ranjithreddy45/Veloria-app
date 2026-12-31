@@ -30,7 +30,7 @@ describe("split menu areas", () => {
     const sprintExtra = SPRINT_TABS.map((t) => t.href).filter((h) => h !== "/sales/sprint");
     for (const role of STAFF_ROLES) {
       const old = menuFor(role);
-      // Today's menu lists a few pages in two groups under two names (Bookings, the handbook); those stay as they are.
+      // A page listed in two groups counts once.
       const pages = [...new Set(buildMenuAreas(old).flatMap(pagesOf).map((p) => p.href))];
       const hasSprint = oldPages(old).includes("/sales/sprint");
       expect(pages.sort(), role).toEqual([...oldPages(old), ...(hasSprint ? sprintExtra : [])].sort());
