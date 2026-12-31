@@ -2,8 +2,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const CARD = "rounded-[22px] border border-border bg-card p-4 sm:p-6";
 
-// The Overview tab in outline (heading, tabs, target + figures, needs attention
-// + events), so nothing jumps when the real page streams in.
+// The Overview tab in outline (heading, tabs, up next + target, work queue +
+// race and schedule, the figures), so nothing jumps when the real page streams in.
 export default function DashboardLoading() {
   return (
     <div className="flex w-full min-w-0 flex-col gap-5" aria-busy="true" aria-label="Loading your dashboard">
@@ -23,9 +23,9 @@ export default function DashboardLoading() {
         ))}
       </div>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <Skeleton className="h-[264px] rounded-[22px] lg:col-span-5" />
-        <Skeleton className="order-last h-[264px] rounded-[22px] lg:order-none lg:col-span-7" />
-        <div className={`${CARD} lg:col-span-7`}>
+        <Skeleton className="h-[264px] rounded-[22px] lg:col-span-7" />
+        <Skeleton className="h-[264px] rounded-[22px] max-lg:order-3 lg:col-span-5" />
+        <div className={`${CARD} max-lg:order-2 lg:col-span-7`}>
           <Skeleton className="h-5 w-36" />
           <div className="mt-5 flex flex-col gap-2.5">
             {Array.from({ length: 5 }, (_, i) => (
@@ -33,7 +33,7 @@ export default function DashboardLoading() {
             ))}
           </div>
         </div>
-        <div className={`${CARD} lg:col-span-5`}>
+        <div className={`${CARD} max-lg:order-4 lg:col-span-5`}>
           <Skeleton className="h-5 w-24" />
           <div className="mt-5 flex flex-col gap-2.5">
             {Array.from({ length: 4 }, (_, i) => (
@@ -41,6 +41,7 @@ export default function DashboardLoading() {
             ))}
           </div>
         </div>
+        <Skeleton className="h-[120px] rounded-[22px] max-lg:order-5 lg:col-span-12" />
       </div>
     </div>
   );
