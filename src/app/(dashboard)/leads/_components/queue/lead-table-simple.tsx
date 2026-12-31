@@ -1,10 +1,9 @@
 "use client";
 
-import * as React from "react";
 import Link from "next/link";
 
 import { Checkbox } from "@/components/ui/checkbox";
-import { QUEUE_GROUP_LABEL, type QueueGroup } from "@/lib/crm/lead-queue";
+import { shortSpan } from "@/lib/crm/lead-queue";
 import type { LeadQueueRow } from "@/lib/crm/lead-queue.server";
 import { cn } from "@/lib/utils";
 import { EventPicture, shortDay } from "./event-picture";
@@ -24,19 +23,20 @@ import {
   WhatsAppButton,
 } from "./lead-row-parts";
 import { useNow } from "./now-context";
+import { useQueueNav } from "./use-queue-nav";
 
 // ============================================================
 // The simple leads table: six roomy columns, for working the list rather
 // than studying it. Who, what they want, where it stands, what to do next,
 // whose it is, and the buttons to do it. Clicking a row opens the lead.
 //
-// Same rows, order, headings and selection as the full table (lead-table.tsx),
+// Same rows, order and selection as the full table (lead-table.tsx),
 // which stays one click away under Columns for source, budget, scores and
 // the rest.
 // ============================================================
 
-/** What kind of event, when and where. Guests and fit are one hover away. */
-export function EventCell({ lead, className }: { lead: LeadQueueRow; className?: string }) {
+/** What kind of event, when and where. Guests, fit and stale are one hover away, or a third line where asked. */
+export function EventCell({ lead, className, facts }: { lead: LeadQueueRow; className?: string; /** "touch": only where there is no mouse to hover with. */ facts?: "touch" | "always" }) {
   const now = useNow();
   const { display } = displayFor(lead);
   const day = lead.eventDate ? shortDay(new Date(lead.eventDate), now) : null;
@@ -47,6 +47,9 @@ export function EventCell({ lead, className }: { lead: LeadQueueRow; className?:
     guestText(lead),
     lead.goodFit ? "Good fit: a real event date, and enough guests for the property" : null,
   ].filter(Boolean);
+  const line = facts
+    ? [lead.staleSince && `Stale ${shortSpan(now.getTime() - new Date(lead.staleSince).getTime())}`, lead.goodFit && "Good fit", guestText(lead)].filter(Boolean).join(" · ")
+    : "";
   return (
     <div className={cn("flex min-w-0 items-center gap-2.5", className)} title={more.join("\n") || undefined}>
       <EventPicture eventType={display.eventType} />
@@ -57,6 +60,7 @@ export function EventCell({ lead, className }: { lead: LeadQueueRow; className?:
           {display.eventType && day && <span className="shrink-0 whitespace-pre font-medium"> · {day}</span>}
         </p>
         <p className="mt-[3px] truncate text-[12px] text-muted-foreground">{property.main ?? "Venue not chosen"}</p>
+        {line && <p className={cn("truncate text-[11.5px] font-medium text-amber-800 dark:text-amber-300", facts === "touch" && "hidden pointer-coarse:block")}>{line}</p>}
       </div>
     </div>
   );
@@ -64,17 +68,18 @@ export function EventCell({ lead, className }: { lead: LeadQueueRow; className?:
 
 export function LeadTableSimple({
   rows,
-  groupCounts,
   selected,
   onSelect,
 }: {
   rows: LeadQueueRow[];
-  groupCounts: Partial<Record<QueueGroup, number>> | null;
   selected: Set<string>;
   onSelect: (ids: string[], on: boolean) => void;
 }) {
   const ids = rows.filter((r) => r.canChange).map((r) => r.id);
   const chosen = ids.filter((id) => selected.has(id)).length;
+  // Under Stale or Good fit, a row says why it is there.
+  const show = useQueueNav().sp.get("show");
+  const facts = show === "stale" || show === "fit" ? "always" : "touch";
   const cell = "px-[11px]";
 
   return (
@@ -116,19 +121,11 @@ export function LeadTableSimple({
             </tr>
           </thead>
           <tbody>
-            {rows.map((lead, i) => {
+            {rows.map((lead) => {
               const { fullName, display } = displayFor(lead);
-              const starts = groupCounts && lead.group !== rows[i - 1]?.group;
               return (
-                <React.Fragment key={lead.id}>
-                  {starts && (
-                    <tr className="border-b border-border bg-muted/40">
-                      <th scope="colgroup" colSpan={7} className="px-[19px] py-1.5 text-[12px] font-semibold text-foreground/80">
-                        {QUEUE_GROUP_LABEL[lead.group]} <span className="font-normal tabular-nums text-muted-foreground">{groupCounts[lead.group]}</span>
-                      </th>
-                    </tr>
-                  )}
                   <tr
+                    key={lead.id}
                     onClick={openLeadFromRow}
                     className={cn("h-[70px] cursor-pointer border-b border-border last:border-0 hover:bg-muted/40", selected.has(lead.id) && "bg-primary/5 hover:bg-primary/5")}
                   >
@@ -168,7 +165,7 @@ export function LeadTableSimple({
                       </div>
                     </td>
                     <td className={cell}>
-                      <EventCell lead={lead} className="@max-[900px]:[&_img]:hidden" />
+                      <EventCell lead={lead} facts={facts} className="@max-[900px]:[&_img]:hidden" />
                     </td>
                     <td className={cell}>
                       <StatusPicker lead={lead} variant="soft" />
@@ -187,7 +184,6 @@ export function LeadTableSimple({
                       </div>
                     </td>
                   </tr>
-                </React.Fragment>
               );
             })}
           </tbody>

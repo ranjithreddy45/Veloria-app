@@ -48,7 +48,7 @@ import { LeadTableSimple } from "./lead-table-simple";
 import { NowProvider } from "./now-context";
 import { QueueTabs, ViewSwitch } from "./queue-bars";
 import { TeamInsightsPanel } from "./team-insights";
-import { QueueNavProvider, useQueueNav } from "./use-queue-nav";
+import { useQueueNav } from "./use-queue-nav";
 
 /** Two more ways to look at the same leads, behind the leads_views switch. They are opened from the list tools. */
 const OTHER_VIEWS: { value: QueueLayout; label: string; hint: string; icon: LucideIcon }[] = [
@@ -82,13 +82,11 @@ type LeadsQueueProps = {
 
 export function LeadsQueue(props: LeadsQueueProps) {
   return (
-    <QueueNavProvider>
-      <NowProvider serverNow={props.data.now}>
-        <AfterCallProvider>
-          <Queue {...props} />
-        </AfterCallProvider>
-      </NowProvider>
-    </QueueNavProvider>
+    <NowProvider serverNow={props.data.now}>
+      <AfterCallProvider>
+        <Queue {...props} />
+      </AfterCallProvider>
+    </NowProvider>
   );
 }
 
@@ -185,7 +183,7 @@ function Queue({
         )}
       >
         {simple ? (
-          <LeadTableSimple rows={data.rows} groupCounts={null} selected={selected} onSelect={select} />
+          <LeadTableSimple rows={data.rows} selected={selected} onSelect={select} />
         ) : (
           <LeadTable rows={data.rows} visible={columns} groupCounts={groupCounts} selected={selected} onSelect={select} />
         )}

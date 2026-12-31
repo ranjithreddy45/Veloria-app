@@ -255,7 +255,8 @@ export function QueueTabs({ data, unassignedCount }: { data: LeadQueueData; unas
           {t.node}
         </span>
       ))}
-      <span className="flex shrink-0 max-md:pr-3" data-current={inMore ? "" : undefined}>
+      {/* Kept in sight from md up: it is the only way to the queues inside it. */}
+      <span className="flex shrink-0 max-md:pr-3 md:sticky md:right-0 md:bg-card md:pl-2 md:shadow-[-10px_0_8px_-4px_var(--card)]" data-current={inMore ? "" : undefined}>
         <DropdownMenu>
           <DropdownMenuTrigger
             className={cn(TAB, inMore ? TAB_ON : TAB_OFF)}

@@ -103,6 +103,19 @@ export function Blank({ title }: { title?: string }) {
   );
 }
 
+// Pressing outside an open menu or popover only closes it. It has gone by the
+// time the click arrives, so whether one was open is noted on the press.
+let closedSomething = false;
+if (typeof window !== "undefined") {
+  window.addEventListener(
+    "pointerdown",
+    () => {
+      closedSomething = !!document.querySelector("[data-radix-popper-content-wrapper] > :is([role=dialog],[role=menu],[role=listbox])");
+    },
+    true,
+  );
+}
+
 /**
  * Clicking anywhere on a row or card opens the lead, through its own name link.
  * Controls keep their own click, and menus or dialogs opened from the row
@@ -110,7 +123,7 @@ export function Blank({ title }: { title?: string }) {
  */
 export function openLeadFromRow(e: React.MouseEvent<HTMLElement>) {
   const target = e.target as Element;
-  if (e.defaultPrevented || !e.currentTarget.contains(target)) return;
+  if (closedSomething || e.defaultPrevented || !e.currentTarget.contains(target)) return;
   if (target.closest("a, button, input, select, textarea, label")) return;
   if (window.getSelection()?.toString()) return;
   const link = e.currentTarget.querySelector<HTMLAnchorElement>("a[data-lead-link]");
@@ -208,13 +221,17 @@ function nextWhen(lead: LeadQueueRow, now: Date): { text: string; tone: "late" |
   if (lead.group === "NEW") {
     const clock = responseClock(new Date(lead.createdAt), due, now);
     const text = clock.text.charAt(0).toUpperCase() + clock.text.slice(1);
-    return clock.late ? { text: `${text.replace(/, late$/, "")} · Overdue`, tone: "late" } : { text, tone: "now" };
+    return clock.late ? { text: `${text.replace(/, late$/, "")} · Late`, tone: "late" } : { text, tone: "now" };
   }
   const key = istDateKeyOf(due);
   const today = key === istDateKeyOf(now);
   const day = today ? "Today" : key === istDateKeyOf(now, -1) ? "Yesterday" : key === istDateKeyOf(now, 1) ? "Tomorrow" : shortDay(due, now);
   const untimed = !lead.followUpDate || isUntimedFollowUp(new Date(lead.followUpDate));
-  if (a.tone === "late" || now > due) return { text: `${today && !untimed ? formatIstTime(due) : day} · Overdue`, tone: "late" };
+  // "Overdue" only where the Overdue tab counts it: a follow-up missed on an earlier day.
+  if (a.tone === "late" || now > due) {
+    const word = lead.group === "OVERDUE" ? "Overdue" : lead.group === "BACKLOG" ? "Old backlog" : "Late";
+    return { text: `${today && !untimed ? formatIstTime(due) : day} · ${word}`, tone: "late" };
+  }
   const time = !untimed ? formatIstTime(due) : today ? `by ${formatIstTime(due)}` : null;
   return { text: time ? `${day} · ${time}` : day, tone: "calm" };
 }
@@ -232,7 +249,7 @@ function PlainNextAction({ lead, now, className }: { lead: LeadQueueRow; now: Da
   const Icon = !when ? (lead.status === "WON" ? CircleCheck : CircleMinus) : lead.group === "NEW" ? PhoneOutgoing : lead.group === "NO_STEP" ? CircleDashed : Phone;
   const verb = !lead.action ? (lead.status === "WON" ? "Booked" : "Closed") : lead.group === "NEW" ? "First call" : lead.action.verb;
   const more = [
-    lead.action?.when,
+    lead.action?.when || when?.text,
     activity ? `Last: ${activity.what} (${activity.who})` : lead.action ? NOT_LOGGED : null,
     lead.staleSince ? `Stale: nothing has happened for ${shortSpan(now.getTime() - new Date(lead.staleSince).getTime())}` : null,
   ].filter(Boolean);

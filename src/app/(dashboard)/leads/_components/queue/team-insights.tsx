@@ -18,7 +18,7 @@ export function openTeamInsights() {
 
 export function TeamInsightsButton({ label = "Team insights", className }: { label?: string; className?: string }) {
   return (
-    <button type="button" aria-haspopup="dialog" aria-label={label} title={label} onClick={openTeamInsights} className={cn("tap-exempt", className)}>
+    <button type="button" data-insights-button aria-haspopup="dialog" aria-label={label} title={label} onClick={openTeamInsights} className={cn("tap-exempt", className)}>
       <ChartNoAxesCombined className="size-4 shrink-0" aria-hidden />
       <span className="max-sm:hidden">{label}</span>
     </button>
@@ -30,10 +30,20 @@ export function TeamInsightsPanel({ data, yourDay }: { data: LeadQueueData; your
   const { current, go } = useQueueNav();
   // Links elsewhere open this page with ?by=person to show the table, so they open the panel.
   const [open, setOpen] = React.useState(data.team.by !== null);
+  const [by, setBy] = React.useState(data.team.by);
+  // The browser's Back button can return to such an address too.
+  if (by !== data.team.by) {
+    setBy(data.team.by);
+    if (by === null) setOpen(true);
+  }
   const toList = React.useRef(false);
+  const opener = React.useRef<Element | null>(null);
 
   React.useEffect(() => {
-    const show = () => setOpen(true);
+    const show = () => {
+      opener.current = document.activeElement;
+      setOpen(true);
+    };
     window.addEventListener(OPEN_EVENT, show);
     return () => window.removeEventListener(OPEN_EVENT, show);
   }, []);
@@ -52,7 +62,12 @@ export function TeamInsightsPanel({ data, yourDay }: { data: LeadQueueData; your
           "block bg-card max-sm:bottom-0 max-sm:top-auto max-sm:max-h-[92dvh] max-sm:max-w-none max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]",
           team ? "sm:max-w-5xl" : "sm:max-w-2xl",
         )}
-        onCloseAutoFocus={() => {
+        onCloseAutoFocus={(e) => {
+          // Back to what opened it. A menu item has gone by now, so the header button stands in for it.
+          e.preventDefault();
+          const from = opener.current;
+          const back = from instanceof HTMLElement && from !== document.body && from.isConnected ? from : document.querySelector<HTMLElement>("[data-insights-button]");
+          back?.focus({ preventScroll: true });
           // Once the page can scroll again.
           if (!toList.current) return;
           toList.current = false;

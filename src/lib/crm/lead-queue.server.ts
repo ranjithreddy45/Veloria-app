@@ -464,26 +464,27 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
   const all = await placedLeads(where, now, rules);
   const matched = all.filter((l) => passes(l, p));
 
-  const hot = matched.filter((l) => l.q.views.includes("hot"));
-  const won = matched.filter((l) => l.status === "WON");
-  const open = matched.filter((l) => !CLOSED.has(l.status));
+  // The cards follow every filter except the quick one, so each opens as many leads as it says.
+  const forViews = all.filter((l) => passes(l, p, "show"));
+  const hot = forViews.filter((l) => l.q.views.includes("hot"));
+  const won = forViews.filter((l) => l.status === "WON");
+  const open = forViews.filter((l) => !CLOSED.has(l.status));
   const stats: LeadQueueStats = {
-    total: matched.length,
+    total: forViews.length,
     hot: hot.length,
     won: won.length,
-    lost: matched.length - won.length - open.length,
+    lost: forViews.length - won.length - open.length,
     pipelineValue: open.reduce((sum, l) => sum + Number(l.estimatedValue ?? 0), 0),
     open: open.length,
-    newThisWeek: matched.filter((l) => isNewThisWeek(l.createdAt, now)).length,
+    newThisWeek: forViews.filter((l) => isNewThisWeek(l.createdAt, now)).length,
     hotDueToday: hot.filter((l) => l.q.views.includes("today")).length,
     trends: {
-      created: trendOf(matched.map((l) => l.createdAt), now),
+      created: trendOf(forViews.map((l) => l.createdAt), now),
       hot: trendOf(hot.map((l) => l.createdAt), now),
       won: trendOf([...(await closedDays(won.map((l) => l.id)))].map(([, day]) => day.at), now),
     },
   };
 
-  const forViews = all.filter((l) => passes(l, p, "show"));
   const views = tally(forViews, (l) => l.q.views);
   const ownerCounts = tally(all.filter((l) => passes(l, p, "owner")), (l) => [l.assignedToId ?? NO_OWNER]);
   // A ticked owner with no leads left still filters the list, so it stays visible at 0.

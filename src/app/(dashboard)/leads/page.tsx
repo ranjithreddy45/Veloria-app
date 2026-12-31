@@ -22,6 +22,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { salesTeamLabel } from "@/lib/crm/sales-team";
 import { QUEUE_FILTER_KEYS, type RawParams } from "@/lib/crm/lead-queue-params";
 import { LeadsQueue } from "./_components/queue/leads-queue";
+import { QueueNavProvider } from "./_components/queue/use-queue-nav";
 import { LeadsStatStrip } from "./_components/leads-stat-strip";
 import { WorkStrip } from "./_components/work-strip";
 import { LeadsMoreMenu } from "./_components/leads-more-menu";
@@ -98,7 +99,7 @@ export default async function LeadsPage({
   const { canViewAll, manages, scope, viewerTeam, teamFilter } = queue;
   const asked = (...keys: string[]) => keys.some((k) => !!first(sp[k]));
   const filtersActive = asked(...QUEUE_FILTER_KEYS);
-  const totalLeads = queue.stats.total;
+  const totalLeads = queue.total;
 
   // An empty list says whether there are leads elsewhere. "No leads" beside a
   // full pipeline reads as a broken app, and filters that match only other
@@ -161,6 +162,7 @@ export default async function LeadsPage({
   );
 
   return (
+    <QueueNavProvider>
     <div className="space-y-3 sm:space-y-5">
       <header className="flex flex-wrap items-center gap-x-1.5 gap-y-2.5 sm:gap-x-3">
         <h1 className="text-[29px] font-[560] leading-none tracking-[-0.048em] text-foreground sm:text-[35px]">
@@ -221,6 +223,7 @@ export default async function LeadsPage({
             <div className="space-y-3 sm:space-y-4">
               <LeadsStatStrip
                 stats={queue.stats}
+                layout={queue.layout}
                 dates={asked("wonFrom", "wonTo") ? "closed" : asked("createdFrom", "createdTo") ? "came" : undefined}
                 onlySome={asked("wonFrom", "wonTo", "soldFrom", "soldTo", "status")}
               />
@@ -381,5 +384,6 @@ export default async function LeadsPage({
         />
       </div>
     </div>
+    </QueueNavProvider>
   );
 }

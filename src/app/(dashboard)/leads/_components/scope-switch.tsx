@@ -1,11 +1,9 @@
 "use client";
 
-import * as React from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-
 import { salesTeamLabel } from "@/lib/crm/sales-team";
 import type { LeadQueueData } from "@/lib/crm/lead-queue.server";
 import { cn } from "@/lib/utils";
+import { useQueueNav } from "./queue/use-queue-nav";
 
 type Scope = LeadQueueData["scope"];
 
@@ -26,12 +24,8 @@ export function ScopeSwitch({
   /** A venue-scoped viewer (Customer Relationship Manager): venue / mine. */
   isVenueViewer: boolean;
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const sp = useSearchParams();
-  const [pending, startTransition] = React.useTransition();
-  const [shown, setShown] = React.useOptimistic(scope);
-
+  // The page's one address keeper, so a tab and a scope pressed one after the other both count.
+  const { sp, go, pending } = useQueueNav();
   const venue = isVenueViewer || scope === "venue";
   if (!venue && !canViewAll) return null;
 
@@ -43,16 +37,9 @@ export function ScopeSwitch({
     ...(scope === "unassigned" ? [{ value: "unassigned" as const, label: "No owner" }] : []),
   ];
 
-  function pick(next: Scope) {
-    const params = new URLSearchParams(sp.toString());
-    // A page number belongs to the list it was on.
-    params.delete("page");
-    params.set("scope", next);
-    startTransition(() => {
-      setShown(next);
-      router.push(`${pathname}?${params}`, { scroll: false });
-    });
-  }
+  // While a press is loading, show the choice asked for. After that, what the server allowed.
+  const asked = options.find((o) => o.value === sp.get("scope"))?.value;
+  const shown = pending && asked ? asked : scope;
 
   const wide = options.length > 2;
   return (
@@ -71,7 +58,7 @@ export function ScopeSwitch({
           key={o.value}
           type="button"
           aria-pressed={shown === o.value}
-          onClick={() => pick(o.value)}
+          onClick={() => shown !== o.value && go({ scope: o.value })}
           className={cn(
             "tap-exempt relative h-[34px] whitespace-nowrap rounded-lg before:absolute before:-inset-y-[3px] before:inset-x-0 px-[7px] text-[11.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-[31px] sm:px-[13px] sm:text-[12.5px]",
             wide ? "max-sm:flex-1" : "max-[374px]:flex-1",

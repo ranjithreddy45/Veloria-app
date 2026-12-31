@@ -2,9 +2,9 @@
 
 // ============================================================
 // The four cards above the leads: total, hot or qualified, won, and what the
-// open leads are worth, for every lead the filters match (counted on the server
-// with the list itself). Pressing a card shows those leads and keeps the rest
-// of the address.
+// open leads are worth, for every lead the filters match, whichever quick
+// filter tab is open (counted on the server with the list itself). Pressing a
+// card shows those leads and keeps the rest of the address.
 // ============================================================
 
 import * as React from "react";
@@ -15,6 +15,7 @@ import { ArrowUpRight, Flame, IndianRupee, Trophy, UsersRound, type LucideIcon }
 import { cn, formatINR } from "@/lib/utils";
 import { QUEUE_RULES } from "@/lib/crm/lead-queue";
 import { OPEN_STATUSES } from "@/lib/crm/sales-dashboard";
+import type { QueueLayout } from "@/lib/crm/lead-queue-params";
 import type { LeadQueueStats } from "@/lib/crm/lead-queue.server";
 import { useQueueNav } from "./queue/use-queue-nav";
 import "./queue/lead-views.css";
@@ -136,13 +137,16 @@ function StatCard({
 
 const CHART = "The chart shows the last 36 days in 3-day steps";
 
-/** Counts for exactly the leads the list shows, across all its pages. */
-export function LeadsStatStrip({ stats, dates, onlySome }: { stats: LeadQueueStats; dates?: "came" | "closed"; /** A filter leaves lost leads out, so a win rate would always read 100%. */ onlySome?: boolean }) {
+/** Counts for the leads the filters match, across all pages. A quick filter tab does not change them. */
+export function LeadsStatStrip({ stats, layout, dates, onlySome }: { stats: LeadQueueStats; /** The view that is open. */ layout: QueueLayout; dates?: "came" | "closed"; /** A filter leaves lost leads out, so a win rate would always read 100%. */ onlySome?: boolean }) {
   const { sp } = useQueueNav();
   // Win rate = won / closed. Open leads must not dilute it, and with no closed
   // leads there is no rate to show yet.
   const closed = stats.won + stats.lost;
   const winRate = closed > 0 && !onlySome ? Math.round((stats.won / closed) * 100) : null;
+
+  // The Agenda shows one day, never all the leads a card counted, so a card leaves it for the list.
+  const all = { show: null, ...(layout === "agenda" && { layout: "list", day: null, from: null }) };
 
   // A card opens the leads it counted. Where the filters in use leave it at 0,
   // they are dropped, so Won is still one tap from Hot.
@@ -156,13 +160,13 @@ export function LeadsStatStrip({ stats, dates, onlySome }: { stats: LeadQueueSta
         <StatCard
           label="Total leads"
           value={num(stats.total)}
-          sub={`${num(stats.newThisWeek)} new this week`}
+          sub={`${num(stats.newThisWeek)} new in 7 days`}
           icon={UsersRound}
           iconClass="text-[#15574a] dark:text-[#7fdac1]"
           trend={stats.trends.created}
           trendClass="text-[#18896f] dark:text-[#4fc7a8]"
           says={`${CHART}: leads that came in`}
-          set={{ show: null, status: null }}
+          set={{ ...all, ...(stats.total === 0 && { status: null }) }}
         />
         <StatCard
           label="Hot & qualified"
@@ -173,18 +177,18 @@ export function LeadsStatStrip({ stats, dates, onlySome }: { stats: LeadQueueSta
           trend={stats.trends.hot}
           trendClass="text-[#ea7747]"
           says={`Open leads that score ${QUEUE_RULES.hotScore} or more, or are qualified. ${CHART}: when these leads came in`}
-          set={{ show: "hot", ...(stats.hot === 0 && { status: null }) }}
+          set={{ ...all, show: "hot", ...(stats.hot === 0 && { status: null }) }}
         />
         <StatCard
           label="Won"
           value={num(stats.won)}
-          sub={dates === "closed" ? "Closed in these dates" : dates === "came" ? "Of these leads" : winRate !== null ? `${winRate}% win rate` : closed > 0 ? "In this list" : "No closed leads yet"}
+          sub={dates === "closed" ? "Closed in these dates" : dates === "came" ? "Of these leads" : winRate !== null ? `${winRate}% win rate` : closed > 0 || onlySome ? "In this list" : "No closed leads yet"}
           icon={Trophy}
           iconClass="text-[#a36e23] dark:text-[#f1c37f]"
           trend={stats.trends.won}
           trendClass="text-[#ac8032] dark:text-[#d9ab5c]"
           says={`${winRate !== null && !dates ? "Win rate is won out of all closed leads. " : ""}${CHART}: leads that closed`}
-          set={{ status: "WON", ...(stats.won === 0 && { show: null }) }}
+          set={{ ...all, status: "WON" }}
         />
         <StatCard
           label="Pipeline value"
@@ -192,7 +196,7 @@ export function LeadsStatStrip({ stats, dates, onlySome }: { stats: LeadQueueSta
           sub={`${num(stats.open)} open ${stats.open === 1 ? "lead" : "leads"}`}
           icon={IndianRupee}
           says={`${formatINR(stats.pipelineValue)}: the estimated value of every open lead, without Won and Lost`}
-          set={{ status: openOnly, ...(stats.open === 0 && { show: null }) }}
+          set={{ ...all, status: openOnly }}
           palace
         />
       </div>
