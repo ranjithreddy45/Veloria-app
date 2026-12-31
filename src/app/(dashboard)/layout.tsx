@@ -84,7 +84,7 @@ export default async function DashboardLayout({
       </a>
       {splitMenu ? <SplitMenu hrOpsMenu={hrOpsMenu} /> : <AppSidebar hrOpsMenu={hrOpsMenu} />}
       <SidebarInset className="bg-transparent">
-        <AppHeader />
+        <AppHeader hrOpsMenu={hrOpsMenu} />
         {/* Two-factor: bounces a Google/WhatsApp session that still owes a code
             to /two-factor, and shows the "required for your role" banner. */}
         <TwoFactorGate />

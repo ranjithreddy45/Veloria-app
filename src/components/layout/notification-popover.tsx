@@ -253,7 +253,7 @@ export function NotificationPopover() {
         >
           <Bell className="size-4" />
           {unreadCount > 0 && (
-            <Badge className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border-0 px-1 text-[10px] leading-none font-medium text-white shadow-sm bg-primary">
+            <Badge className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border-0 px-1 text-[10px] leading-none font-medium text-primary-foreground shadow-sm bg-primary">
               {unreadCount > 99 ? "99+" : unreadCount}
             </Badge>
           )}
