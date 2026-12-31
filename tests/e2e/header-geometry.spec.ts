@@ -30,6 +30,9 @@ import { TOUR_SCREENS, measurePageHeader, settleLayout, type PageHeaderGeometry 
 
 const ROUTES = TOUR_SCREENS.map((s) => s.path).filter((p) => p !== "/dashboard");
 
+/** /leads has the owner's own heading row (31 Dec 2026): a title with no module chip and no line above it. */
+const OWN_HEADING = new Set(["/leads"]);
+
 /** Sub-pixel rounding between routes. */
 const SAME_X = 1;
 /** The global focus outline reaches 4px past an element: 2px wide at a 2px offset (globals.css). */
@@ -76,12 +79,14 @@ test.describe("header geometry · 1440", () => {
         rows.push({ route, geometry: g });
 
         // R2: exactly one module chip, at the content edge.
-        expect.soft(g.visibleChips, `${route}: visible module chips`).toBe(1);
+        const own = OWN_HEADING.has(route);
+        expect.soft(g.visibleChips, `${route}: visible module chips`).toBe(own ? 0 : 1);
         // R1/R15: every header has an eyebrow above its title row (the page's
         // own or, when it passes none, the module's name). The loading
         // skeletons put their title box under one, so a header without it
         // makes the title jump up when the page lands.
-        expect.soft(g.eyebrow, `${route}: no eyebrow above the title row`).not.toBeNull();
+        if (!own) expect.soft(g.eyebrow, `${route}: no eyebrow above the title row`).not.toBeNull();
+        if (own && g.h1) expect.soft(Math.abs(g.h1.left - g.contentLeft), `${route}: h1 x ${px(g.h1.left)}, content edge ${px(g.contentLeft)}`).toBeLessThanOrEqual(SAME_X);
         if (!g.chip || !g.h1) return;
         expect.soft(Math.abs(g.chip.left - g.contentLeft), `${route}: chip x ${px(g.chip.left)}, content edge ${px(g.contentLeft)}`).toBeLessThanOrEqual(SAME_X);
 
@@ -118,7 +123,7 @@ test.describe("header geometry · 1440", () => {
     // page, whatever module it belongs to. Every h1 is compared, chip or not,
     // so a page that lost its chip shows up as the title jump it causes.
     const chips = rows.flatMap(({ route, geometry: g }) => (g.chip ? [{ route, x: g.chip.left }] : []));
-    const h1s = rows.flatMap(({ route, geometry: g }) => (g.h1 ? [{ route, x: g.h1.left }] : []));
+    const h1s = rows.flatMap(({ route, geometry: g }) => (g.h1 && !OWN_HEADING.has(route) ? [{ route, x: g.h1.left }] : []));
     expect(h1s.length, "routes with an h1 to compare").toBeGreaterThan(1);
     const chipX = median(chips.map((c) => c.x));
     const h1X = median(h1s.map((h) => h.x));
@@ -150,7 +155,7 @@ test.describe("header geometry · 390", () => {
 
         // R2/R10: the chip is hidden below sm, so the title takes the gutter.
         expect.soft(g.visibleChips, `${route}: module chips visible at 390px`).toBe(0);
-        expect.soft(g.eyebrow, `${route}: no eyebrow above the title row`).not.toBeNull();
+        if (!OWN_HEADING.has(route)) expect.soft(g.eyebrow, `${route}: no eyebrow above the title row`).not.toBeNull();
         if (!g.h1) return;
         expect.soft(Math.abs(g.h1.left - GUTTER), `${route}: h1 x ${px(g.h1.left)}, expected ${GUTTER}px`).toBeLessThanOrEqual(SAME_X);
         if (g.eyebrow) {

@@ -4,6 +4,7 @@ import { mayChangeTargets } from "@/lib/sales-ops/access.server";
 import { prisma } from "@/lib/prisma";
 import { serialize, type Serialized } from "@/lib/utils";
 import { canChangeLead, buildLeadListWhere, istDayWindow, type LeadScope, type LeadViewer } from "@/lib/crm/lead-filters";
+import { isNewThisWeek, trendOf } from "./lead-trend";
 import { closedDays } from "@/lib/crm/closed-days.server";
 import { withOccasionValues } from "@/lib/crm/occasion-values";
 import { QUALIFYING_CALL } from "@/lib/crm/lead-worklist";
@@ -73,7 +74,7 @@ const ROW = {
   leadQuality: true,
   callerType: true,
   contact: { select: { id: true, firstName: true, lastName: true, email: true, phone: true } },
-  assignedTo: { select: { id: true, name: true, isActive: true } },
+  assignedTo: { select: { id: true, name: true, isActive: true, image: true } },
   attribution: {
     select: {
       gadsCampaignId: true,
@@ -303,6 +304,14 @@ export interface LeadQueueStats {
   won: number;
   lost: number;
   pipelineValue: number;
+  /** Neither Won nor Lost: the leads the pipeline value adds up. */
+  open: number;
+  /** Came in during the last seven days. */
+  newThisWeek: number;
+  /** Hot leads whose next step is due today. */
+  hotDueToday: number;
+  /** Twelve three-day steps ending today: arrivals, hot leads' arrivals, closings. */
+  trends: { created: number[]; hot: number[]; won: number[] };
 }
 
 /** The manager strip: totals for everyone, and the open table. */
@@ -455,15 +464,27 @@ export async function loadLeadQueue(viewer: LeadViewer, asked: LeadQueueParams, 
   const all = await placedLeads(where, now, rules);
   const matched = all.filter((l) => passes(l, p));
 
-  const stats: LeadQueueStats = { total: matched.length, hot: 0, won: 0, lost: 0, pipelineValue: 0 };
-  for (const l of matched) {
-    if (l.q.views.includes("hot")) stats.hot += 1;
-    if (l.status === "WON") stats.won += 1;
-    else if (l.status === "LOST") stats.lost += 1;
-    else stats.pipelineValue += Number(l.estimatedValue ?? 0);
-  }
-
+  // The cards follow every filter except the quick one, so each opens as many leads as it says.
   const forViews = all.filter((l) => passes(l, p, "show"));
+  const hot = forViews.filter((l) => l.q.views.includes("hot"));
+  const won = forViews.filter((l) => l.status === "WON");
+  const open = forViews.filter((l) => !CLOSED.has(l.status));
+  const stats: LeadQueueStats = {
+    total: forViews.length,
+    hot: hot.length,
+    won: won.length,
+    lost: forViews.length - won.length - open.length,
+    pipelineValue: open.reduce((sum, l) => sum + Number(l.estimatedValue ?? 0), 0),
+    open: open.length,
+    newThisWeek: forViews.filter((l) => isNewThisWeek(l.createdAt, now)).length,
+    hotDueToday: hot.filter((l) => l.q.views.includes("today")).length,
+    trends: {
+      created: trendOf(forViews.map((l) => l.createdAt), now),
+      hot: trendOf(hot.map((l) => l.createdAt), now),
+      won: trendOf([...(await closedDays(won.map((l) => l.id)))].map(([, day]) => day.at), now),
+    },
+  };
+
   const views = tally(forViews, (l) => l.q.views);
   const ownerCounts = tally(all.filter((l) => passes(l, p, "owner")), (l) => [l.assignedToId ?? NO_OWNER]);
   // A ticked owner with no leads left still filters the list, so it stays visible at 0.

@@ -1,21 +1,13 @@
 "use client";
 
 // ============================================================
-// Leads filter bar — ownership scope + event-date period + creation period +
-// status. Writes state to the URL (?scope=&status=&eventFrom=&eventTo=
-// &createdFrom=&createdTo=) so the server page re-queries with fresh data.
-// Mirrors the BdFilterBar pattern (URL as the single source of filter truth).
+// Leads filter bar: search, team, status and every other filter, plus the
+// chips that say what is on. Writes to the URL so the server page re-queries
+// with fresh data (the URL is the single source of filter truth).
 //
-// The scope toggle is DISPLAY ONLY: `getLeads` re-resolves the scope from the
-// signed-in user's role, so hiding "All leads" here is a courtesy, not the guard.
-//
-// MOBILE LAYOUT — four controls (status, venue, two date ranges) add up to well
-// over 900px, so below `md` the rail collapses to a single "Filters" button with
-// an active-count badge that opens a bottom sheet. The controls themselves are
-// declared ONCE (`controls` below) and rendered into whichever container the
-// breakpoint reveals, so the two layouts can never drift apart. Every control
-// carries `w-full md:w-[…]` — full-width and thumb-sized inside the sheet, the
-// original fixed width in the desktop rail.
+// The filter controls are declared ONCE (`controls` below) and rendered into a
+// bottom sheet on a phone or a popover from `md`, so the two can never drift
+// apart. Whose leads are shown (?scope) is chosen beside the page title.
 // ============================================================
 
 import { useMemo, useState, type ReactNode } from "react";
@@ -24,10 +16,8 @@ import {
   CalendarDays,
   CalendarPlus,
   Trophy,
-  Loader2,
   SlidersHorizontal,
   Users,
-  User,
   X,
 } from "lucide-react";
 
@@ -52,18 +42,17 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { ViewTabs } from "@/components/ui/view-tabs";
 import { ENQUIRY_SOURCE_OPTIONS } from "@/lib/enquiry-source";
-import { SALES_TEAMS, salesTeamLabel, UNSORTED } from "@/lib/crm/sales-team";
+import { SALES_TEAMS, UNSORTED } from "@/lib/crm/sales-team";
 import { areaFilterOptions } from "@/lib/crm/areas";
 import { useCustomLeadAreas } from "@/components/crm/lead-area-select";
 import { CommitDateInput } from "@/components/ui/commit-date-input";
 import { getLeadCampaignOptions } from "@/actions/lead-queue.actions";
-import { QUEUE_FILTER_KEYS } from "@/lib/crm/lead-queue-params";
+import { NO_OWNER, parseQueueSort, QUEUE_FILTER_KEYS, type QueueSortColumn } from "@/lib/crm/lead-queue-params";
 import type { LeadQueueData } from "@/lib/crm/lead-queue.server";
-import { AD_QUALITY_LABEL, STATUS_TABS, titleCase } from "./queue/labels";
+import { AD_QUALITY_LABEL, STATUS_TABS, statusLabel, titleCase } from "./queue/labels";
 import { MultiPick, type PickOption } from "./queue/multi-pick";
-import { QueueSearch } from "./queue/queue-bars";
+import { hasOwnTab, QueueSearch, StatusFilter, TOOL_BUTTON, TOOL_CHOSEN } from "./queue/queue-bars";
 import { useQueueNav } from "./queue/use-queue-nav";
 
 // Hall/Property sentinels (same reason — no empty SelectItem value).
@@ -95,6 +84,18 @@ const NO_CHANNEL = "NONE";
 // The sold period comes only from the dashboard and shows as a chip instead.
 const PANEL_KEYS = QUEUE_FILTER_KEYS.filter((k) => k !== "q" && k !== "show" && k !== "due" && k !== "soldFrom" && k !== "soldTo");
 
+const SORT_LABEL: Record<QueueSortColumn, string> = {
+  name: "lead",
+  event: "event date",
+  value: "budget",
+  score: "score",
+  ai: "AI score",
+  touches: "touches",
+  touched: "last activity",
+  modified: "last modified",
+  created: "came in",
+};
+
 const DUE_LABEL: Record<string, string> = {
   overdue: "Follow-up overdue",
   untouched: "Never contacted",
@@ -110,15 +111,9 @@ function chipDay(iso: string): string {
 }
 
 export interface LeadsFilterBarProps {
-  /** Server-resolved: may this viewer switch to "All leads" / "Unassigned"? */
-  canViewAll: boolean;
   manages: boolean;
   /** Server-resolved effective scope (a downgraded "all" shows as "mine"). */
   scope: "mine" | "team" | "all" | "unassigned" | "venue";
-  /** The viewer's own sales team — adds the "Team leads" tab. */
-  viewerTeam?: string | null;
-  /** A venue-scoped viewer (Customer Relationship Manager): venue / mine tabs. */
-  isVenueViewer?: boolean;
   /** The team a manager narrowed to (a key or UNSORTED), or null for every team. */
   teamFilter?: string | null;
   /** Active halls/properties for the venue filter. */
@@ -128,25 +123,22 @@ export interface LeadsFilterBarProps {
    * rows picking it will show under the current scope and filters.
    */
   occasions?: { value: string; label: string; count: number }[];
-  /** Status, source and owner choices with the number of leads each would show. */
-  counts: Pick<LeadQueueData, "statusCounts" | "sourceCounts" | "ownerOptions">;
+  /** Status, source and owner choices with the number of leads each would show, and the leads in the list. */
+  counts: Pick<LeadQueueData, "statusCounts" | "sourceCounts" | "ownerOptions" | "total">;
   /** Saved views, columns and tools, at the end of the same row. */
   tools?: ReactNode;
 }
 
 export function LeadsFilterBar({
-  canViewAll,
   manages,
   scope,
-  viewerTeam = null,
-  isVenueViewer = false,
   teamFilter = null,
   venues,
   occasions = [],
   counts,
   tools,
 }: LeadsFilterBarProps) {
-  const { sp, go: push, pending } = useQueueNav();
+  const { sp, go: push } = useQueueNav();
   const [campaigns, setCampaigns] = useState<PickOption[] | null>(null);
   const picked = (key: string) => (sp.get(key) ?? "").split(",").filter(Boolean);
 
@@ -166,46 +158,48 @@ export function LeadsFilterBar({
   const wonTo = sp.get("wonTo") ?? "";
 
   const activeCount = PANEL_KEYS.filter((k) => !!sp.get(k)).length + (coldFirst ? 1 : 0);
-  // "Clear filters" also clears the search and the quick filter, and any
-  // sort, so nothing can keep changing the list unseen.
-  const filtersActive = !!sp.get("sort") || QUEUE_FILTER_KEYS.some((k) => !!sp.get(k));
+  const sort = parseQueueSort(sp.get("sort") ?? undefined);
+  // "Clear all" also clears the search and the quick filter, and any sort, so
+  // nothing can keep changing the list unseen.
+  const filtersActive = sort.by !== "todo" || QUEUE_FILTER_KEYS.some((k) => !!sp.get(k));
+  // A quick filter with its own tab is already named by the tab.
+  const showsRow = sort.by !== "todo" || !hasOwnTab(sp.get("show")) || QUEUE_FILTER_KEYS.some((k) => k !== "show" && !!sp.get(k));
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  // "Follow-up overdue" / "Never contacted" arrive from the work strip and have
-  // no control in the panel, so they show as a chip you can remove.
-  const due = sp.get("due");
-  const dueChip = due && DUE_LABEL[due] ? (
-    <button
-      type="button"
-      onClick={() => push({ due: null })}
-      className="inline-flex h-9 shrink-0 animate-chip-in items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3 text-detail font-medium text-primary hover:bg-primary/15"
-      aria-label={`Remove filter: ${DUE_LABEL[due]}`}
-    >
-      {DUE_LABEL[due]}
-      <X className="size-3.5" />
-    </button>
-  ) : null;
+  const teamName = teamFilter === UNSORTED ? "Unsorted" : (SALES_TEAMS.find((t) => t.key === teamFilter)?.short ?? "All teams");
+  const labelIn = (options: { value: string; label: string }[], value: string) => options.find((o) => o.value === value)?.label ?? value;
+  const some = (key: string, label: (v: string) => string) => {
+    const values = picked(key);
+    return values.length > 2 ? `${label(values[0])} and ${values.length - 1} more` : values.map(label).join(", ");
+  };
+  const period = (word: string, from: string | null, to: string | null) =>
+    from && to ? `${word} ${chipDay(from)} – ${chipDay(to)}` : from ? `${word} from ${chipDay(from)}` : to ? `${word} until ${chipDay(to)}` : null;
 
-  // "Sold" (first advance in the period) arrives from the dashboard and has no
-  // control in the panel either.
-  const soldFrom = sp.get("soldFrom");
-  const soldTo = sp.get("soldTo");
-  const soldLabel =
-    soldFrom || soldTo
-      ? `Sold ${soldFrom && soldTo ? `${chipDay(soldFrom)} – ${chipDay(soldTo)}` : soldFrom ? `from ${chipDay(soldFrom)}` : `until ${chipDay(soldTo!)}`}`
-      : null;
-  const soldChip = soldLabel ? (
-    <button
-      type="button"
-      onClick={() => push({ soldFrom: null, soldTo: null })}
-      className="inline-flex h-9 shrink-0 animate-chip-in items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3 text-detail font-medium text-primary hover:bg-primary/15"
-      aria-label={`Remove filter: ${soldLabel}`}
-      title="First advance received in this period, each booking once"
-    >
-      {soldLabel}
-      <X className="size-3.5" />
-    </button>
-  ) : null;
+  // Everything that is narrowing the list, each with its own way off. "due"
+  // and "sold" arrive from other pages and have no control in the panel.
+  const due = sp.get("due");
+  const chips: { keys: string[]; label: string | null | undefined; title?: string }[] = [
+    { keys: ["due"], label: due && DUE_LABEL[due] },
+    {
+      keys: ["soldFrom", "soldTo"],
+      label: period("Sold", sp.get("soldFrom"), sp.get("soldTo")),
+      title: "First advance received in this period, each booking once",
+    },
+    { keys: ["status"], label: some("status", statusLabel) },
+    { keys: ["owner"], label: some("owner", (v) => (v === NO_OWNER ? "Unassigned" : labelIn(counts.ownerOptions, v))) },
+    { keys: ["source"], label: some("source", titleCase) },
+    { keys: ["campaign"], label: sp.get("campaign") },
+    { keys: ["click"], label: sp.get("click") && (sp.get("click") === "yes" ? "Click ID captured" : "No click ID") },
+    { keys: ["quality"], label: sp.get("quality") && labelIn(QUALITY_OPTIONS, quality) },
+    { keys: ["venue"], label: sp.get("venue") && (venue === UNASSIGNED_VENUE ? "No hall chosen" : (venues.find((v) => v.id === venue)?.name ?? "Hall")) },
+    { keys: ["area"], label: sp.get("area") && labelIn(areaOptions, area) },
+    { keys: ["occasion"], label: sp.get("occasion") && labelIn(occasions, occasion) },
+    { keys: ["channel"], label: sp.get("channel") && (channel === NO_CHANNEL ? "Channel not recorded" : labelIn([...ENQUIRY_SOURCE_OPTIONS], channel)) },
+    { keys: ["eventFrom", "eventTo"], label: period("Event", eventFrom, eventTo) },
+    { keys: ["createdFrom", "createdTo"], label: period("Came in", createdFrom, createdTo) },
+    { keys: ["wonFrom", "wonTo"], label: period("Won", wonFrom, wonTo) },
+    { keys: ["sort"], label: sort.by === "cold" ? "Needs follow-up" : sort.by !== "todo" ? `Sorted by ${SORT_LABEL[sort.by]} ${"desc" in sort && sort.desc ? "↓" : "↑"}` : null },
+  ];
 
   const clearFilters = () => {
     push({ ...Object.fromEntries(QUEUE_FILTER_KEYS.map((k) => [k, null])), sort: null });
@@ -429,38 +423,6 @@ export function LeadsFilterBar({
     </>
   );
 
-  // Ownership scope: My / (Team) / All for everyone, plus the team picker for
-  // managers (Unassigned is a quick filter just below, so it can stand out).
-  // This is a view switch, not a filter, so it stays OUT of the mobile sheet
-  // and one tap away. The scope is always written explicitly because the
-  // default differs by person ("team" for a rep in a team, "mine" otherwise).
-  const teamTab = viewerTeam
-    ? [{ value: "team" as const, label: `${salesTeamLabel(viewerTeam)} team`, icon: Users }]
-    : [];
-  // A Customer Relationship Manager: their venues' leads (default) / My leads,
-  // plus every lead in the company when they hold leads:assign.
-  const scopeTabs = isVenueViewer || scope === "venue" ? (
-    <ViewTabs
-      value={scope}
-      onValueChange={(v) => push({ scope: v })}
-      options={[
-        { value: "venue", label: "My venue leads", icon: Users },
-        { value: "mine", label: "My leads", icon: User },
-        ...(canViewAll ? [{ value: "all" as const, label: "All leads", icon: Users }] : []),
-      ]}
-    />
-  ) : canViewAll ? (
-    <ViewTabs
-      value={scope}
-      onValueChange={(v) => push({ scope: v })}
-      options={[
-        { value: "mine", label: "My leads", icon: User },
-        ...teamTab,
-        { value: "all", label: "All leads", icon: Users },
-      ]}
-    />
-  ) : null;
-
   // Managers look at one team's CRM at a time (or all of them). Picking a
   // team from "My leads" widens to All, or the switch would show only the
   // manager's own leads of that team.
@@ -475,11 +437,14 @@ export function LeadsFilterBar({
           })
         }
       >
-        <SelectTrigger className={cn("h-9", className)} aria-label="Sales team">
+        <SelectTrigger className={className} aria-label="Sales team">
           {/* Written out so the name is there on the first paint. */}
-          <SelectValue>{teamFilter === UNSORTED ? "Unsorted" : (SALES_TEAMS.find((t) => t.key === teamFilter)?.short ?? "All teams")}</SelectValue>
+          <SelectValue>
+            <Users className="size-[15px]" aria-hidden />
+            {teamName}
+          </SelectValue>
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent position="popper">
           <SelectItem value={ANY_TEAM}>All teams</SelectItem>
           {SALES_TEAMS.map((t) => (
             <SelectItem key={t.key} value={t.key}>
@@ -491,114 +456,105 @@ export function LeadsFilterBar({
       </Select>
     ) : null;
 
-  return (
-    <div className="space-y-2 md:space-y-0">
-      {/* Phone: whose leads, and which team, on one line. */}
-      {scopeTabs && (
-        <div className="flex items-center gap-2 md:hidden">
-          <div className="min-w-0 flex-1">{scopeTabs}</div>
-          {teamPicker("w-32 shrink-0")}
-        </div>
+  const filtersFace = (
+    <>
+      <SlidersHorizontal className="size-[15px]" aria-hidden />
+      Filters
+      {activeCount > 0 && (
+        <span key={activeCount} className="numeric animate-chip-in rounded-md bg-primary/12 px-1.5 py-px text-[11px] font-bold text-primary">
+          {activeCount}
+        </span>
       )}
+    </>
+  );
 
-      {/* Mobile: one "Filters" button + a bottom sheet holding the controls. */}
-      <div className="flex items-center gap-2 md:hidden">
-        <QueueSearch className="min-w-0 flex-1" />
+  return (
+    <>
+      <div className="relative flex items-center gap-[7px] py-3 md:flex-wrap md:gap-[9px] md:px-[18px] md:py-3.5">
+        <QueueSearch className="min-w-0 flex-1 md:mr-auto md:min-w-48 md:max-w-[410px]" />
+
+        {teamPicker(cn(TOOL_BUTTON, "hidden md:flex md:data-[size=default]:h-[38px] dark:bg-card dark:hover:bg-primary/5 [&_svg]:text-current [&>svg]:opacity-100", teamFilter && TOOL_CHOSEN))}
+        <StatusFilter data={counts} className="hidden md:inline-flex" />
+
+        {/* Phone: a bottom sheet, which also holds the team. */}
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <SheetTrigger asChild>
-            <Button variant="outline" className="h-9 shrink-0 px-3" aria-label="Filters">
-              <SlidersHorizontal className="size-4" />
-              {activeCount > 0 && (
-                <span key={activeCount} className="numeric animate-chip-in rounded-full bg-primary/12 px-2 py-0.5 text-meta font-semibold text-primary">
-                  {activeCount}
-                </span>
-              )}
-            </Button>
-          </SheetTrigger>
-          <SheetContent
-            side="bottom"
-            className="max-h-[85dvh] overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]"
-          >
+          <SheetTrigger className={cn(TOOL_BUTTON, "md:hidden", activeCount > 0 && TOOL_CHOSEN)}>{filtersFace}</SheetTrigger>
+          <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]">
             <SheetHeader className="pb-0">
               <SheetTitle>Filter leads</SheetTitle>
             </SheetHeader>
-            <div className="space-y-4 px-5">{controls}</div>
+            <div className="space-y-4 px-5">
+              {teamPicker("w-full")}
+              {controls}
+            </div>
             <div className="flex gap-2 px-5 pb-5">
               {filtersActive && (
-                <Button
-                  variant="outline"
-                  className="flex-1"
-                  onClick={clearFilters}
-                >
+                <Button variant="outline" className="h-11 flex-1" onClick={clearFilters}>
                   <X className="size-3.5" />
                   Clear all
                 </Button>
               )}
-              <Button className="flex-1" onClick={() => setSheetOpen(false)}>
+              <Button className="h-11 flex-1" onClick={() => setSheetOpen(false)}>
                 Show results
               </Button>
             </div>
           </SheetContent>
         </Sheet>
-        {tools}
-      </div>
-      {/* Their own line: beside the search they squeezed it to nothing. */}
-      {filtersActive && (
-        <div className="flex flex-wrap items-center gap-2 md:hidden">
-          {dueChip}
-          {soldChip}
-          <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={clearFilters}>
-            <X className="size-3.5" />
-            Clear filters
-          </Button>
-        </div>
-      )}
-
-      {/* Desktop: Apple-style editing — scope tabs stay one tap away, and the
-          five filter controls collapse behind ONE "Filters" button with an
-          active-count badge (the same pattern mobile already uses). The page
-          opens with content, not a wall of dropdowns. The List/Board switch
-          (LeadsViews) sits at the right end of this same row. */}
-      <div className="hidden flex-wrap items-center gap-2 md:flex">
-        {scopeTabs}
-        {teamPicker("w-32")}
-        <QueueSearch className="min-w-44 max-w-80 flex-1" />
 
         <Popover>
-          <PopoverTrigger asChild>
-            <Button variant="outline" className="h-9">
-              <SlidersHorizontal className="size-4" />
-              Filters
-              {activeCount > 0 && (
-                <span key={activeCount} className="numeric animate-chip-in rounded-full bg-primary/12 px-2 py-0.5 text-meta font-semibold text-primary">
-                  {activeCount}
-                </span>
-              )}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" sideOffset={8} className="max-h-[70dvh] w-80 space-y-3 overflow-y-auto p-4">
+          <PopoverTrigger className={cn(TOOL_BUTTON, "hidden md:inline-flex", activeCount > 0 && TOOL_CHOSEN)}>{filtersFace}</PopoverTrigger>
+          <PopoverContent align="end" sideOffset={8} className="max-h-[70dvh] w-80 space-y-3 overflow-y-auto p-4">
             {controls}
           </PopoverContent>
         </Popover>
 
-        {dueChip}
-          {soldChip}
-        {filtersActive && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-9 text-muted-foreground"
-            onClick={clearFilters}
-          >
-            <X className="size-3.5" />
-            Clear filters
-          </Button>
-        )}
-
-        {pending && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
-        <div className="ml-auto flex items-center gap-2">{tools}</div>
+        {tools}
       </div>
-    </div>
+
+      {(showsRow || teamFilter) && (
+        // A team alone is named by its own button on a laptop, so the row is only for the phone then.
+        <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1.5 pb-2.5 text-[12px] md:px-5 md:pb-3", !showsRow && "md:hidden")}>
+          <span className="mr-1 font-bold tabular-nums" role="status">
+            {counts.total.toLocaleString("en-IN")} {counts.total === 1 ? "result" : "results"}
+          </span>
+          {teamFilter && (
+            <span className="contents md:hidden">
+              <FilterChip label={`${teamName} team`} onRemove={() => push({ team: null })} />
+            </span>
+          )}
+          {chips.map(
+            (c) =>
+              c.label && (
+                <FilterChip key={c.keys[0]} label={c.label} title={c.title} onRemove={() => push(Object.fromEntries(c.keys.map((k) => [k, null])))} />
+              ),
+          )}
+          {filtersActive && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="ml-auto inline-flex h-10 items-center gap-1 rounded-md px-1 text-[12px] font-semibold text-primary outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 md:h-7"
+            >
+              Clear all <X className="size-[13px]" aria-hidden />
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function FilterChip({ label, title, onRemove }: { label: string; title?: string; onRemove: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onRemove}
+      title={title}
+      aria-label={`Remove filter: ${label}`}
+      className="inline-flex h-10 min-w-0 max-w-64 animate-chip-in items-center gap-1.5 rounded-lg bg-primary/10 px-2.5 text-[12px] font-semibold text-primary outline-none hover:bg-primary/15 focus-visible:ring-[3px] focus-visible:ring-ring/50 md:h-7"
+    >
+      <span className="truncate">{label}</span>
+      <X className="size-[13px] shrink-0" aria-hidden />
+    </button>
   );
 }
 

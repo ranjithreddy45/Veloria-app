@@ -369,11 +369,11 @@ export function LeadDetail({ lead, bare }: { lead: LeadQueueRow; /** Inside an a
       {!bare && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <StatusPicker lead={lead} />
+            <StatusPicker lead={lead} variant="soft" />
             <GoodFitFlag lead={lead} />
           </div>
           <div className="flex items-center gap-1">
-            <Owner lead={lead} />
+            <Owner lead={lead} variant="row" />
             <RowMenu lead={lead} />
           </div>
         </div>

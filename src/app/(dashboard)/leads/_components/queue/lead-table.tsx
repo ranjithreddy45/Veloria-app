@@ -38,6 +38,9 @@ import {
 } from "./lead-row-parts";
 import { useQueueNav } from "./use-queue-nav";
 
+/** The square tick box both tables use. */
+export const BOX = "lead-tick tap-exempt block size-[15px] rounded-[4px] [&_svg]:size-3";
+
 interface Column {
   id: string;
   label: string;
@@ -90,7 +93,7 @@ export const LEAD_COLUMNS: readonly Column[] = [
       <div className="flex items-center gap-1 @[1380px]:gap-1.5">
         <CallLink lead={lead} className="size-7 shrink-0 p-0 @[1380px]:size-8" />
         <WhatsAppButton lead={lead} className="size-7 shrink-0 p-0 @[1380px]:size-8" />
-        <NextAction lead={lead} className="w-34 @[1280px]:w-40 @[1380px]:w-46" />
+        <NextAction lead={lead} variant="plain" className="w-34 @[1280px]:w-40 @[1380px]:w-46" />
       </div>
     ),
   },
@@ -100,8 +103,8 @@ export const LEAD_COLUMNS: readonly Column[] = [
     base: true,
     // "Contact not Connected" takes two lines on a small laptop rather than pushing Owner off the edge.
     cell: ({ lead }) => (
-      <div className="max-w-28 @max-[1280px]:[&_[title]]:whitespace-normal @max-[1280px]:[&_[title]]:text-left @max-[1280px]:[&_[title]]:leading-tight @max-[1280px]:[&_span:has(>[title])]:h-auto @max-[1280px]:[&_span:has(>[title])]:min-h-5 @max-[1280px]:[&_span:has(>[title])]:rounded-xl @max-[1280px]:[&_span:has(>[title])]:py-0.5 @[1280px]:max-w-none">
-        <StatusPicker lead={lead} />
+      <div className="w-28 @[1280px]:w-36">
+        <StatusPicker lead={lead} variant="soft" />
       </div>
     ),
   },
@@ -236,6 +239,7 @@ export function LeadTable({
             <th scope="col" className={cn("py-2 pl-3 pr-1 font-medium @[1280px]:pr-3", pinned)}>
               <span className="flex items-center gap-3">
                 <Checkbox
+                  className={BOX}
                   checked={chosen === 0 ? false : chosen === ids.length ? true : "indeterminate"}
                   onCheckedChange={(v) => onSelect(ids, v === true)}
                   disabled={ids.length === 0}
@@ -274,6 +278,7 @@ export function LeadTable({
                   <td className={cn("py-2 pl-3 pr-1 @[1280px]:pr-3", pinned)}>
                     <div className="flex items-center gap-3">
                       <Checkbox
+                        className={BOX}
                         checked={selected.has(lead.id)}
                         onCheckedChange={(v) => onSelect([lead.id], v === true)}
                         disabled={!lead.canChange}
