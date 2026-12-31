@@ -211,10 +211,10 @@ export function ActiveAlertsPopup() {
           <AlertTriangle className="size-4" />
           <Badge
             className={cn(
-              "absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border-0 px-1 text-[10px] leading-none font-medium text-white shadow-sm",
+              "absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full border-0 px-1 text-[10px] leading-none font-medium shadow-sm",
               overdueCount > 0
-                ? "bg-destructive"
-                : "bg-primary"
+                ? "bg-destructive text-white"
+                : "bg-primary text-primary-foreground"
             )}
           >
             {data.total > 99 ? "99+" : data.total}

@@ -105,7 +105,7 @@ export function WhatsNew() {
         <Button
           variant="ghost"
           size="icon"
-          className="relative size-9 rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground active:scale-[0.94]"
+          className="relative h-auto min-h-9 w-10 rounded-xl text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground active:scale-[0.94]"
           title="What's new"
         >
           <Gift className="size-4" />

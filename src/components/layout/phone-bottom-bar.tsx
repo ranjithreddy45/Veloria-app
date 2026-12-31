@@ -13,11 +13,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useCurrentUser } from "@/hooks/use-current-user";
-import { usePermissions } from "@/hooks/use-permissions";
-import { sidebarNavigation, filterNavigationByPermissions, applyHrOpsMenu, type HrOpsMenu } from "@/config/navigation";
-import { buildMenuAreas, pagesOf } from "@/config/menu-areas";
-import { HIDE_NOTHING } from "@/config/nav-more-tools";
+import type { HrOpsMenu } from "@/config/navigation";
+import { useMyPages } from "@/components/layout/use-my-pages";
 import { CREATE_ACTIONS } from "@/components/layout/create-actions";
 
 /**
@@ -50,13 +47,8 @@ function PageLink({ href, label, icon: Icon, on }: { href: string; label: string
 
 export function PhoneBottomBar({ hrOpsMenu }: { hrOpsMenu?: HrOpsMenu } = {}) {
   const pathname = usePathname();
-  const { user } = useCurrentUser();
-  const { permissions } = usePermissions();
   const { openMobile, setOpenMobile } = useSidebar();
-
-  // The same filter as the menu, pages hidden under "More tools" included.
-  const filtered = filterNavigationByPermissions(applyHrOpsMenu(sidebarNavigation, hrOpsMenu), permissions, user?.role);
-  const mine = new Set(buildMenuAreas(filtered, HIDE_NOTHING).flatMap((a) => pagesOf(a).map((p) => p.href)));
+  const mine = useMyPages(hrOpsMenu);
   const at = (href: string) => pathname === href || pathname.startsWith(href + "/");
 
   return (

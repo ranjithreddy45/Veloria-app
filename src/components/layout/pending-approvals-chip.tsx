@@ -63,14 +63,12 @@ export function PendingApprovalsChip() {
           href={primaryHref(breakdown, hasPermission("hr:read"))}
           aria-label={`${total} item${total === 1 ? "" : "s"} awaiting your approval`}
           className={cn(
-            "group/appr hidden items-center whitespace-nowrap gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-detail font-semibold text-warning shadow-card backdrop-blur transition-all duration-200 hover:-translate-y-px hover:border-warning/60 hover:bg-warning/15 active:scale-[0.97] sm:inline-flex"
+            "group/appr hidden h-9 items-center whitespace-nowrap gap-1.5 rounded-xl px-1.5 text-body @[600px]/bar:gap-2 @[600px]/bar:px-2.5 font-semibold text-foreground transition-colors duration-200 hover:bg-accent active:scale-[0.97] sm:inline-flex"
           )}
         >
-          <CheckSquare className="size-3.5 shrink-0 transition-transform duration-200 group-hover/appr:scale-110" />
-          <span className="tabular-nums">{total}</span>
-          <span className="hidden text-warning/80 md:inline">
-            to approve
-          </span>
+          <CheckSquare className="size-[18px] shrink-0 text-warning transition-transform duration-200 group-hover/appr:scale-110" />
+          <span className="hidden @[1200px]/bar:inline">Approvals</span>
+          <span className="rounded-full bg-warning/15 px-2 py-0.5 text-detail font-bold tabular-nums leading-4 text-warning">{total}</span>
         </Link>
       </TooltipTrigger>
       <TooltipContent>

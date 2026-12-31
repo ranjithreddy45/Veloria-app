@@ -32,33 +32,41 @@ type Status = "ONLINE" | "BUSY" | "AWAY" | "OFFLINE";
 
 const STATUS_META: Record<
   Status,
-  { label: string; dot: string; text: string }
+  { label: string; dot: string; text: string; /** On the dark top bar. */ onDark: string }
 > = {
   ONLINE: {
     label: "Online",
     dot: "fill-emerald-500 text-emerald-500",
     text: "text-emerald-600 dark:text-emerald-400",
+    onDark: "text-emerald-300",
   },
   BUSY: {
     label: "Busy",
     dot: "fill-amber-500 text-amber-500",
     text: "text-amber-600 dark:text-amber-400",
+    onDark: "text-amber-300",
   },
   AWAY: {
     label: "Away",
     dot: "fill-slate-400 text-muted-foreground",
     text: "text-slate-500 dark:text-slate-400",
+    onDark: "text-muted-foreground",
   },
   OFFLINE: {
     label: "Offline",
     dot: "fill-muted-foreground text-muted-foreground",
     text: "text-muted-foreground",
+    onDark: "text-muted-foreground",
   },
 };
 
 const HEARTBEAT_MS = 2 * 60 * 1000; // every 2 min keeps lastSeenAt fresh
 
-export function AvailabilityToggle() {
+/**
+ * `chip` (default): a pill button. `line`: one small line of text, for under
+ * the person's name in the top bar; it carries its own larger hit area.
+ */
+export function AvailabilityToggle({ variant = "chip" }: { variant?: "chip" | "line" } = {}) {
   const { user } = useCurrentUser();
   const [status, setStatus] = React.useState<Status>("OFFLINE");
   const [loading, setLoading] = React.useState(true);
@@ -118,18 +126,25 @@ export function AvailabilityToggle() {
         <Button
           variant="ghost"
           size="sm"
-          className={cn(
-            "h-9 gap-1.5 rounded-full px-2.5 text-detail font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted active:scale-[0.98]",
-            meta.text
-          )}
+          className={
+            variant === "line"
+              ? cn(
+                  "tap-exempt relative h-4 gap-1 rounded px-0 py-0 text-[11.5px] font-medium leading-none hover:bg-transparent hover:underline has-[>svg]:px-0 after:absolute after:inset-x-0 after:-bottom-2 after:top-0 after:content-['']",
+                  meta.onDark
+                )
+              : cn(
+                  "h-9 gap-1.5 rounded-full px-2.5 text-detail font-medium text-muted-foreground transition-colors duration-150 hover:bg-muted active:scale-[0.98]",
+                  meta.text
+                )
+          }
           title="Set your routing availability"
         >
           {loading || saving ? (
             <Loader2 className="size-3 animate-spin" />
           ) : (
-            <Circle className={cn("size-2.5", meta.dot)} />
+            <Circle className={cn(variant === "line" ? "size-2" : "size-2.5", meta.dot)} />
           )}
-          <span className="hidden sm:inline-block">{meta.label}</span>
+          <span className={variant === "line" ? undefined : "hidden sm:inline-block"}>{meta.label}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className="w-44">
