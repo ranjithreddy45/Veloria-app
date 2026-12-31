@@ -64,13 +64,13 @@ function AgendaRow({ lead, open, onToggle }: { lead: LeadQueueRow; open: boolean
         </div>
 
         <div className="col-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 md:col-start-auto">
-          <StatusPicker lead={lead} />
+          <StatusPicker lead={lead} variant="soft" />
           <span className="md:hidden">
-            <Owner lead={lead} />
+            <Owner lead={lead} variant="row" />
           </span>
         </div>
         <div className="hidden md:block">
-          <Owner lead={lead} />
+          <Owner lead={lead} variant="row" />
         </div>
 
         <div className="col-start-3 row-span-3 row-start-1 flex flex-col items-center gap-1.5 self-start sm:flex-row sm:justify-end sm:gap-1 md:col-start-auto md:row-span-1 md:row-start-auto md:self-center">

@@ -8,8 +8,8 @@ import { getSalesWorkStrip } from "@/actions/sales-worklist.actions";
 //
 // The scoreboard lives on eleven pages under /performance. A rep working their
 // list had to leave it to see their standing, so nobody looked and the
-// competition did nothing. A scoreboard you navigate to is a report; a
-// scoreboard beside the work is an incentive.
+// competition did nothing. It sits in the Team insights panel, one press from
+// the list.
 //
 // "Follow-ups overdue" and "Never contacted" used to be here too, counted by a
 // rule of their own that did not match the list. They are now quick filters
@@ -36,10 +36,10 @@ function Stat({
       <span className="text-muted-foreground">{label}</span>
     </>
   );
-  const shell = "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/8 px-2.5 py-1 text-detail";
+  const shell = "inline-flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/8 px-3 py-1 text-[12.5px]";
   // Only a figure that leads somewhere looks clickable.
   return href ? (
-    <Link href={href} className={cn(shell, "hover:bg-primary/15")}>
+    <Link href={href} className={cn(shell, "transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-10")}>
       {body}
     </Link>
   ) : (
@@ -55,7 +55,8 @@ export async function WorkStrip() {
   if (d.todayPoints === 0 && d.callsToday === 0 && d.quotesToday === 0 && d.rank === null) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5" aria-label="Your day">
+    <section aria-label="Your day" className="flex flex-wrap items-center gap-1.5">
+      <strong className="mr-1 text-[13px] font-semibold">Your day</strong>
       <Stat icon={<Flame />} value={d.todayPoints} label="points today" />
       <Stat
         icon={<Trophy />}
@@ -66,6 +67,6 @@ export async function WorkStrip() {
       />
       <Stat icon={<Phone />} value={d.callsToday} label="calls logged today" />
       <Stat icon={<FileText />} value={d.quotesToday} label="quotes sent today" />
-    </div>
+    </section>
   );
 }

@@ -27,3 +27,37 @@
     overscroll-behavior: contain;
   }
 }
+
+/* The Pipeline value card: the palace photo under the brand's plum. */
+.leads-palace-card {
+  background:
+    linear-gradient(95deg, #460f2dfa 3%, #661b3ad9 34%, #6e213963 70%, #63072614),
+    linear-gradient(transparent, #1d042942),
+    url("/dashboard/mission-palace.webp") 78% 57% / cover no-repeat,
+    #460f2d;
+  box-shadow: 0 2px 5px #40151f1c;
+}
+
+/* This month against the target, in the Team insights panel. */
+.leads-goal-strip {
+  background:
+    linear-gradient(100deg, #142f2bec, #11382ed9),
+    url("/dashboard/mission-palace.webp") 80% center / cover no-repeat,
+    #142f2b;
+}
+
+/* "Some are ticked" is a dash, so it never reads as "all are ticked". */
+.lead-tick[data-state="indeterminate"] {
+  border-color: var(--primary);
+  background: linear-gradient(var(--primary-foreground), var(--primary-foreground)) center / 7px 1.7px no-repeat, var(--primary);
+}
+.lead-tick[data-state="indeterminate"] svg {
+  display: none;
+}
+
+/* An open menu takes the focus itself, which draws the app's focus ring around
+   the whole menu. Its items keep their own ring for the keyboard. Repeated to
+   outrank the app's rule. */
+.leads-menu.leads-menu:focus-visible {
+  outline: none !important;
+}

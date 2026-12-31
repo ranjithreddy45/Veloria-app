@@ -4,8 +4,6 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 
-import { DotAvatar } from "@/components/shared/dot-avatar";
-import { LeadStatusPill } from "@/components/shared/status-pill";
 import { Button } from "@/components/ui/button";
 import { formatIstTime, istDateKeyOf } from "@/lib/crm/follow-up-time";
 import { dayParts } from "@/lib/crm/lead-agenda";
@@ -13,7 +11,7 @@ import { QUEUE_GROUP_LABEL, responseClock } from "@/lib/crm/lead-queue";
 import type { LeadQueueData, LeadQueueRow } from "@/lib/crm/lead-queue.server";
 import { cn } from "@/lib/utils";
 import { LeadDetail } from "./lead-detail";
-import { displayFor, eventDay, propertyText } from "./lead-row-parts";
+import { displayFor, eventDay, LeadFace, propertyText, SoftStatus } from "./lead-row-parts";
 import { useNow } from "./now-context";
 import { useQueueNav } from "./use-queue-nav";
 import "./lead-views.css";
@@ -60,7 +58,7 @@ function FocusRow({ lead, on, onPick }: { lead: LeadQueueRow; on: boolean; onPic
           on ? "border-primary bg-primary/[0.07]" : "border-transparent hover:bg-muted/60",
         )}
       >
-        <DotAvatar seed={lead.contact.id} name={fullName || display.primary} size="sm" />
+        <LeadFace seed={lead.contact.id} name={fullName || display.primary} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-body font-semibold text-foreground" title={lead.title}>
             {display.primary}
@@ -71,7 +69,7 @@ function FocusRow({ lead, on, onPick }: { lead: LeadQueueRow; on: boolean; onPic
           {due ? (
             <span className={cn("whitespace-nowrap text-meta font-medium tabular-nums", due.late ? "text-destructive" : "text-muted-foreground")}>{due.text}</span>
           ) : null}
-          <LeadStatusPill status={lead.status} size="xs" />
+          <SoftStatus status={lead.status} />
         </span>
       </button>
     </li>

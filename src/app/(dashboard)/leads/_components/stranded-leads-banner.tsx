@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { UserXIcon, ArrowRightIcon } from "lucide-react";
+import { ArrowRight, UserRoundX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -23,8 +23,8 @@ import { reassignLeadsFromInactiveStaff } from "@/actions/stranded-leads.actions
 // The Leads page's slim, one-line version of StrandedLeadsCard
 // (src/components/crm/stranded-leads-card.tsx). Same sentence, same names, same
 // "Move leads" dialog and the same server action (reassignLeadsFromInactiveStaff)
-// — only the shell is a ~44px banner instead of a ~110px card, so the leads
-// themselves start on the first screen.
+// — only the shell is a slim amber bar instead of a ~110px card, so the leads
+// themselves start on the first screen. The whole bar opens the dialog.
 //
 // A local copy rather than a variant prop because the card is shared with
 // Settings → Users, which keeps the full card exactly as it is. If the dialog's
@@ -77,11 +77,11 @@ export function StrandedLeadsBanner({
 
   if (owners.length === 0) return null;
 
-  const headline = `${total === 1 ? "1 open lead is" : `${total} open leads are`} still with people who have left`;
-  const detail = `Nobody is reminded about them and nobody calls. ${owners
+  const headline = total === 1 ? "1 lead needs an owner" : `${total} leads need an owner`;
+  const detail = `Still with people who have left: ${owners
     .slice(0, 4)
     .map((o) => `${o.name ?? o.email} (${o.openLeads})`)
-    .join(", ")}${owners.length > 4 ? ` and ${owners.length - 4} more` : ""}.`;
+    .join(", ")}${owners.length > 4 ? ` and ${owners.length - 4} more` : ""}. Nobody is reminded about them and nobody calls.`;
 
   function toggle(id: string, on: boolean) {
     setSelected((prev) => {
@@ -115,30 +115,29 @@ export function StrandedLeadsBanner({
 
   return (
     <>
-      <div
-        className="flex flex-col gap-2 rounded-2xl border border-amber-300/60 bg-amber-50/60 px-3.5 py-2 sm:flex-row sm:items-center sm:gap-3 dark:border-amber-500/30 dark:bg-amber-500/5"
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        title={`${headline}. ${detail}`}
+        className="flex min-h-10 w-full items-center gap-2 rounded-[10px] bg-[#fff4df] px-3.5 py-2 text-left text-[12px] text-[#794718] transition-colors hover:bg-[#ffecc8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-[#3a2c18] dark:text-[#f1cf98] dark:hover:bg-[#46361f]"
       >
-        <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
-          <UserXIcon className="mt-0.5 size-4 shrink-0 text-amber-600 sm:mt-0 dark:text-amber-400" />
-          {/* One line from `sm` up (full text kept as a tooltip and, owner by
-              owner, in the dialog); wraps normally on a phone. */}
-          <p className="min-w-0 text-body sm:truncate" title={`${headline}. ${detail}`}>
-            <span className="font-medium text-foreground">{headline}</span>
-            <span className="text-muted-foreground"> · {detail}</span>
-          </p>
-        </div>
-        <Button size="sm" onClick={() => setOpen(true)} className="shrink-0 self-start sm:self-auto">
-          Move leads
-          <ArrowRightIcon className="size-3.5" />
-        </Button>
-      </div>
+        <UserRoundX className="size-4 shrink-0" aria-hidden />
+        <span className="shrink-0 font-semibold">{headline}</span>
+        {/* The names are in the dialog too, so a narrow screen can leave them out. */}
+        <span className="min-w-0 truncate opacity-85 max-md:hidden">{detail}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2 font-bold">
+          Reassign
+          <ArrowRight className="size-3.5" aria-hidden />
+        </span>
+      </button>
 
       <Dialog open={open} onOpenChange={(v) => !saving && setOpen(v)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Move leads from people who have left</DialogTitle>
             <DialogDescription>
-              Their open tasks and deals on these leads move too. The new owners are notified once, with the
+              Nobody is reminded about these leads and nobody calls. Their open tasks and deals on these leads move too. The new owners are notified once, with the
               full list. Won and lost leads stay where they are.
             </DialogDescription>
           </DialogHeader>
