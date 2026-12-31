@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import { withSentryConfig } from "@sentry/nextjs";
+import { FRAME_HEADER_RULES } from "./src/config/frame-headers";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
@@ -37,8 +38,9 @@ const nextConfig: NextConfig = {
     ],
   },
 
-  // Security headers are set in vercel.json for Vercel deployments
-  // and via middleware for other deployments
+  // Other websites may not show our pages inside theirs. (vercel.json also lists
+  // security headers, but only Vercel reads it and the app no longer runs there.)
+  headers: async () => FRAME_HEADER_RULES,
 
   // Reduce bundle size by enabling tree shaking for server-only modules
   serverExternalPackages: ["bcryptjs", "razorpay", "web-push"],
