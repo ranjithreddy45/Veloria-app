@@ -128,8 +128,8 @@ export function EventsCard({ value, canOpen, limit, title = "Events", picker, sl
         {loading ? (
           <Rows n={3} className="h-[58px]" />
         ) : events.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 py-10 text-center">
-            <CalendarDays className="size-7 text-muted-foreground" aria-hidden />
+          <div className="flex flex-1 items-center justify-center gap-2 py-10 text-center max-sm:py-5 sm:flex-col">
+            <CalendarDays className="size-7 shrink-0 text-muted-foreground max-sm:size-5" aria-hidden />
             <p className="text-copy font-semibold text-foreground">No events {day === today ? "today" : `on ${SHORT.format(at(day))}`}</p>
           </div>
         ) : (

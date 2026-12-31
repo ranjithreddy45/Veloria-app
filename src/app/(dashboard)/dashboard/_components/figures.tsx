@@ -115,7 +115,7 @@ export function Figures({ data, collections, margin, canOpen, row, className }: 
       key: "overdue",
       icon: AlarmClock,
       ink: "text-rose-600 dark:text-rose-300",
-      label: "Overdue",
+      label: collections?.scope === "own" ? "My overdue" : "Overdue",
       value: gameMoney(overdue.overdue),
       exact: formatINR(Math.round(overdue.overdue)),
       href: canOpen.collections ? "/collections#overdue" : null,
@@ -125,9 +125,11 @@ export function Figures({ data, collections, margin, canOpen, row, className }: 
   }
 
   return (
-    <section id="figures" aria-label="This month in figures" className={cn("scroll-mt-24 overflow-hidden rounded-[22px] border border-border bg-card shadow-card", className)}>
+    <section id="figures" aria-label="This month in figures" className={cn("flex scroll-mt-24 flex-col overflow-hidden rounded-[22px] border border-border bg-card shadow-card", className)}>
+      {/* A salesperson's target above is their own; these are not, so the strip says whose they are. */}
+      <p className="border-b border-border px-4 py-2.5 text-detail font-medium text-muted-foreground sm:px-6 xl:px-4 2xl:px-6">Whole company, this month</p>
       {/* The hairlines are the gap between cells, so they stay right however the grid wraps. */}
-      <ul className={cn("grid h-full grid-cols-2 gap-px bg-border", figures.length === 4 ? "" : "sm:grid-cols-3", row && ROW[figures.length])}>
+      <ul className={cn("grid flex-1 grid-cols-2 gap-px bg-border", figures.length === 4 ? "" : "sm:grid-cols-3", row && ROW[figures.length])}>
         {figures.map((f) => (
           <li key={f.key} className={cn("flex min-w-0 flex-col gap-1.5 bg-card p-4 sm:px-6 sm:pt-[22px]", figures.length === 5 && "last:max-sm:col-span-2", row && "xl:px-4 2xl:px-6")}>
             <MaybeLink href={f.href} title={f.exact} className="group flex flex-col gap-1.5 rounded-lg">

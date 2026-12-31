@@ -145,6 +145,7 @@ function TargetHead({ target, title, canOpenLeads, onPlan }: { target: TargetSum
   const pct = Math.min(100, Math.max(0, plan.pct));
   const level = levelOf(plan.achieved, plan.target);
   const tick = plan.toGo > 0 && plan.expectedPct > 0 ? Math.min(100, plan.expectedPct) : null;
+  const daysLeft = plan.daysLeft === 1 ? "Last day" : `${plan.daysLeft} days left`;
   const figure = (
     <>
       <span className="text-[30px] font-bold leading-none tracking-[-0.03em] text-foreground sm:text-[34px]">{plan.unit === "value" ? <GameCount value={plan.achieved} /> : amount(plan.achieved)}</span>
@@ -193,40 +194,51 @@ function TargetHead({ target, title, canOpenLeads, onPlan }: { target: TargetSum
             ) : (
               <p className="numeric mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">{figure}</p>
             )}
+            {/* On a phone the days left sit under the figure; from a tablet up, at the right. */}
+            <p className="numeric text-body text-muted-foreground sm:hidden">{daysLeft}</p>
           </div>
         </div>
-        <div className="ml-auto flex shrink-0 flex-col items-end">
+        {/* On a phone these two sit in the line below, not on rows of their own. */}
+        <div className="ml-auto flex shrink-0 flex-col items-end max-sm:hidden">
           {onPlan && (
             <button type="button" onClick={onPlan} className={TEXT_LINK}>
               Game plan
               <ArrowUpRight className="size-4" aria-hidden />
             </button>
           )}
-          <p className="numeric text-body text-muted-foreground">{plan.daysLeft === 1 ? "Last day" : `${plan.daysLeft} days left`}</p>
+          <p className="numeric text-body text-muted-foreground">{daysLeft}</p>
         </div>
       </div>
 
-      <p className="numeric mt-3 text-body text-muted-foreground">
-        {plan.toGo > 0 ? (
-          <>
-            <b className="font-semibold text-foreground">{amount(plan.toGo)}</b> to go
-            {plan.daysLeft > 1 && (
-              <>
-                <span aria-hidden className="mx-1.5">·</span>
-                {amount(plan.perDay)} a day
-              </>
-            )}
-            {target.bookingsLeft !== null && (
-              <>
-                <span aria-hidden className="mx-1.5">·</span>
-                about {target.bookingsLeft} {target.bookingsLeft === 1 ? "booking" : "bookings"}
-              </>
-            )}
-          </>
-        ) : (
-          <b className="font-semibold text-emerald-700 dark:text-emerald-300">Target done</b>
+      <div className="mt-3 flex items-center justify-between gap-3 max-sm:mt-2">
+        <p className="numeric min-w-0 text-body text-muted-foreground">
+          {plan.toGo > 0 ? (
+            <>
+              <b className="font-semibold text-foreground">{amount(plan.toGo)}</b> to go
+              {plan.daysLeft > 1 && (
+                <>
+                  <span aria-hidden className="mx-1.5">·</span>
+                  {amount(plan.perDay)} a day
+                </>
+              )}
+              {target.bookingsLeft !== null && (
+                <>
+                  <span aria-hidden className="mx-1.5">·</span>
+                  about {target.bookingsLeft} {target.bookingsLeft === 1 ? "booking" : "bookings"}
+                </>
+              )}
+            </>
+          ) : (
+            <b className="font-semibold text-emerald-700 dark:text-emerald-300">Target done</b>
+          )}
+        </p>
+        {onPlan && (
+          <button type="button" onClick={onPlan} className={`${TEXT_LINK} shrink-0 whitespace-nowrap sm:hidden`}>
+            Game plan
+            <ArrowUpRight className="size-4" aria-hidden />
+          </button>
         )}
-      </p>
+      </div>
       {target.chase && <p className="mt-0.5 text-body font-medium text-primary">{target.chase}</p>}
     </>
   );
