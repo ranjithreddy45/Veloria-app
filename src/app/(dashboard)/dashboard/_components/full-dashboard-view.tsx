@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowUpRight, ChevronDown, LayoutGrid, Zap } from "lucide-react";
+import { ArrowUpRight, CalendarDays, ChevronDown, LayoutDashboard, LayoutGrid, MoonStar, Sun, Sunrise, TrendingUp, Trophy, Wallet, Zap } from "lucide-react";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import type { DashboardFullData } from "@/actions/dashboard-full.actions";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -46,7 +46,7 @@ export type TabKey = (typeof TAB_KEYS)[number];
 interface TabSpec {
   key: TabKey;
   label: string;
-  /** On a phone. */
+  /** On a phone and a tablet. */
   short: string;
   title: string;
   /** The page's main button here: the first of these this person has. */
@@ -144,22 +144,29 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ma
   React.useEffect(land, [tab]);
 
   const main = quickActions.find((a) => a.href === current.action) ?? quickActions.find((a) => a.primary);
+  const DayIcon = DAY_ICON[greetingFor(data.asOf)] ?? Sun;
   const others = quickActions.filter((a) => a !== main);
 
   return (
     <TabsPrimitive.Root value={current.key} onValueChange={(v) => open(v as TabKey)} className="flex w-full min-w-0 flex-col gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0">
-          <p className="text-body font-medium text-muted-foreground">{data.todayFormatted}</p>
-          <h1 className="large-title mt-1 text-[28px] text-foreground [overflow-wrap:anywhere] sm:text-[40px]">{current.title}</h1>
+      {/* One row (owner's design). On a phone the heading is smaller and may
+          take two lines beside the buttons, not a row above them; from a tablet
+          up the buttons drop below a heading that does not fit beside them. */}
+      <header className="flex items-end justify-between gap-x-2.5 gap-y-3 sm:flex-wrap sm:gap-x-4">
+        <div className="min-w-0 max-sm:flex-1">
+          <p className="flex items-center gap-1.5 text-body font-medium text-muted-foreground">
+            <DayIcon className="size-4 shrink-0 text-gold" aria-hidden />
+            <span className="truncate">{data.todayFormatted}</span>
+          </p>
+          <h1 className="large-title mt-1 text-[22px] leading-[1.15] text-foreground [overflow-wrap:anywhere] sm:text-[34px] xl:text-[40px]">{current.title}</h1>
         </div>
-        <div className="flex shrink-0 items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           {others.length > 0 && (
             <DropdownMenu>
-              <DropdownMenuTrigger aria-label="Quick actions" className={`${OUTLINE_BUTTON} !min-h-11`}>
+              <DropdownMenuTrigger aria-label="Quick actions" className={`${OUTLINE_BUTTON} !min-h-11 max-sm:w-10 max-sm:justify-center max-sm:px-0`}>
                 <Zap className="size-[18px] text-primary" aria-hidden />
                 <span className="hidden sm:inline">Quick actions</span>
-                <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
+                <ChevronDown className="size-4 text-muted-foreground max-sm:hidden" aria-hidden />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
                 {others.map((a) => {
@@ -186,9 +193,10 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ma
       <div className="flex items-stretch justify-between gap-1 border-b sm:gap-2 border-border">
         <TabsPrimitive.List aria-label="Dashboard" className="-mb-px flex min-w-0 overflow-x-auto [scrollbar-width:none] sm:gap-5">
           {tabs.map((t) => (
-            <TabsPrimitive.Trigger key={t.key} value={t.key} className="min-h-12 shrink-0 whitespace-nowrap rounded-t-lg border-b-[3px] border-transparent px-[7px] text-copy font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-primary/8 data-[state=active]:border-primary data-[state=active]:font-semibold data-[state=active]:text-primary sm:px-1">
-              <span className="hidden sm:inline">{t.label}</span>
-              <span className="sm:hidden">{t.short}</span>
+            <TabsPrimitive.Trigger key={t.key} value={t.key} className="min-h-12 shrink-0 whitespace-nowrap rounded-t-lg border-b-[3px] border-transparent px-[7px] text-copy font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:bg-primary/8 data-[state=active]:border-primary data-[state=active]:font-semibold data-[state=active]:text-primary sm:px-1 xl:inline-flex xl:items-center xl:gap-2">
+              <TabIcon tab={t.key} />
+              <span className="hidden lg:inline">{t.label}</span>
+              <span className="lg:hidden">{t.short}</span>
             </TabsPrimitive.Trigger>
           ))}
         </TabsPrimitive.List>
@@ -298,11 +306,20 @@ function Panel({ value, children }: { value: TabKey; children: React.ReactNode }
   );
 }
 
+const DAY_ICON: Readonly<Record<string, typeof Sun>> = { "Good morning": Sunrise, "Good afternoon": Sun, "Good evening": MoonStar };
+const TAB_ICON = { overview: LayoutDashboard, sales: TrendingUp, events: CalendarDays, finance: Wallet, team: Trophy } as const;
+
+/** A tab's glyph, from a wide laptop up: below that the five names need the row to themselves. */
+function TabIcon({ tab }: { tab: keyof typeof TAB_ICON }) {
+  const Icon = TAB_ICON[tab];
+  return <Icon className="hidden size-[17px] shrink-0 xl:block" aria-hidden />;
+}
+
 function MainAction({ action }: { action: HubActionSpec }) {
   const mod = resolveModule(action.module ?? action.href);
   const Icon = mod ? MODULES[mod].icon : ArrowUpRight;
   return (
-    <Link href={action.href} className={`inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-body font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 sm:px-5 ${FOCUS} focus-visible:ring-offset-2`}>
+    <Link href={action.href} className={`inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-primary px-3 text-body font-semibold max-sm:gap-1.5 text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 sm:px-5 ${FOCUS} focus-visible:ring-offset-2`}>
       <Icon className="size-[18px]" aria-hidden />
       {action.label}
     </Link>

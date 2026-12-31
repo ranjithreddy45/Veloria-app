@@ -419,18 +419,10 @@ export function AIChatPanel() {
 
   return (
     <>
-      {/* Floating trigger button, from a tablet up. On a phone it covered the
-          right edge of the page under it (a link, a time, an edit pencil), and
-          at the foot of a page there was no scrolling out from under it. There
-          the assistant opens from the profile menu in the header instead. */}
-      <Button
-        onClick={() => setOpen(true)}
-        className="fixed bottom-[calc(1.5rem+max(var(--sab),0px))] right-6 z-50 h-14 w-14 rounded-full shadow-lg hover:shadow-xl transition-all duration-200 bg-primary hover:bg-primary/90 max-sm:hidden"
-        size="icon"
-        aria-label="Open Veloria AI Assistant"
-      >
-        <Sparkles className="h-6 w-6" />
-      </Button>
+      {/* No button of its own: it used to float over the bottom-right corner
+          of every page, on top of whatever was there. It opens from "Ask
+          Veloria" in the header (a tablet up) and from the profile menu (a
+          phone), both through OPEN_AI_CHAT_EVENT. */}
 
       {/* Chat Sheet */}
       <Sheet open={open} onOpenChange={setOpen}>
