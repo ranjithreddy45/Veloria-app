@@ -6,6 +6,7 @@
 // ============================================================
 
 import { createHmac, createHash, timingSafeEqual } from "node:crypto";
+import { hasPermission } from "@/lib/permissions";
 
 /** A punch photo is a small JPEG taken in the app (about 30–60 KB). */
 export const MAX_PUNCH_PHOTO_CHARS = 400_000;
@@ -117,6 +118,16 @@ export type DecisionPeople = {
   /** The day was entered by hand by this user. */
   markedByUserId?: string | null;
 };
+
+/**
+ * Does this login role make someone an attendance approver, so that only
+ * Management decides theirs? Finance carries every admin permission (owner, 28
+ * Sep 2026) but does not do HR's work, so HR reviews Finance's days like anyone
+ * else's (owner, 31 Dec 2026). An HR role granted to a Finance person still counts.
+ */
+export function roleApprovesAttendance(role: string): boolean {
+  return role !== "FINANCE" && (hasPermission(role, "hr:approve") || hasPermission(role, "hr:admin"));
+}
 
 /** Nobody decides their own; HR's own and over-the-limit ones go to Management. */
 export function mayDecideAttendance(p: DecisionPeople): { ok: true } | { ok: false; error: string } {

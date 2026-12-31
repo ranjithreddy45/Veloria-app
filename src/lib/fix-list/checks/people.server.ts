@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { loadSalesHead } from "@/lib/crm/sales-targets.server";
 import { roleHolders } from "@/lib/hr-ops/server/people";
+import { roleApprovesAttendance } from "@/lib/hr/attendance-guard";
 
 export { loadSalesHead };
 
@@ -37,9 +38,27 @@ export async function hrHeadIds(): Promise<string[]> {
 /**
  * Active Management role holders, then the CEO: who decides what HR can't
  * (HR's own attendance). Management comes first so the owner is the last resort.
+ * Read from the grants themselves: Management logins have no employee record, so
+ * roleHolders leaves them out and nobody was found. Someone who has left is not picked.
  */
 export async function managementIds(): Promise<string[]> {
-  const hs = await roleHolders(["MANAGEMENT", "CEO"]);
+  const grants = await prisma.hrOpsRoleGrant.findMany({
+    where: {
+      revokedAt: null,
+      role: { in: ["MANAGEMENT", "CEO"] },
+      user: { isActive: true },
+    },
+    select: { userId: true, role: true, createdAt: true },
+  });
+  const left = new Set(
+    (
+      await prisma.employee.findMany({
+        where: { userId: { in: grants.map((g) => g.userId) }, OR: [{ deletedAt: { not: null } }, { status: "EXITED" }] },
+        select: { userId: true },
+      })
+    ).map((e) => e.userId),
+  );
+  const hs = grants.filter((g) => !left.has(g.userId)).map((g) => ({ role: g.role, userId: g.userId, since: g.createdAt }));
   const mgmt = hs.filter((h) => h.role === "MANAGEMENT").sort(bySince);
   const ceo = hs.filter((h) => h.role === "CEO").sort(bySince);
   return [...new Set([...mgmt, ...ceo].map((h) => h.userId))];
@@ -61,7 +80,7 @@ export async function attendanceApprovers(userIds: Iterable<string | null | unde
     }),
   ]);
   const out = new Set(grants.map((g) => g.userId));
-  for (const u of users) if (hasPermission(u.role, "hr:approve") || hasPermission(u.role, "hr:admin")) out.add(u.id);
+  for (const u of users) if (roleApprovesAttendance(u.role)) out.add(u.id);
   return out;
 }
 
