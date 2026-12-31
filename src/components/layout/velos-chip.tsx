@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Sparkles, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { getVelosHeaderSummary } from "@/actions/velos.actions";
 import { useCurrentUser } from "@/hooks/use-current-user";
 import { CountUp } from "@/components/ui/count-up";
@@ -70,16 +70,18 @@ export function VelosChip() {
           href="/performance/velos"
           aria-label={`Velos: ${data.points} points this month, rank ${rankLabel}`}
           className={cn(
-            "group/velos hidden items-center gap-1.5 rounded-full px-2.5 py-1 text-detail font-semibold transition-colors duration-150 hover:bg-muted active:scale-[0.98] sm:inline-flex"
+            "group/velos tap-exempt hidden items-center gap-2 rounded-xl px-3 text-body font-semibold transition-colors duration-150 hover:bg-accent active:scale-[0.98] sm:inline-flex"
           )}
         >
-          <Sparkles className="size-3.5 text-primary" />
-          <span className="tabular-nums text-primary">
+          <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#ffe9a8] to-[#e8a83a] text-[11px] font-black leading-none text-[#5a2a0a] ring-1 ring-[#fff3c4]/60">
+            V
+          </span>
+          <span className="tabular-nums text-foreground">
             <CountUp value={data.points} />
           </span>
-          <span className="hidden text-muted-foreground md:inline">pts</span>
+          <span className="hidden font-medium text-muted-foreground md:inline">pts</span>
           {data.rank && (
-            <span className="inline-flex items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-meta text-primary">
+            <span className="hidden items-center gap-0.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-meta text-primary @[1200px]/bar:inline-flex">
               <Trophy className="size-3" />
               {rankLabel}
             </span>

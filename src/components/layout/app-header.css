@@ -1,0 +1,79 @@
+/* ============================================================
+   The "Regent" top bar (owner's design, 31 Dec 2026): one dark bar with
+   gold for what you act on. The owner's mock is green; the app is plum (his
+   choice, twice), so the bar is the app's own wine.
+
+   The bar is a dark island on a light page. Rather than restyle every chip
+   inside it, the bar re-declares the colour tokens: whatever sits in it
+   (menu button, back, approvals, points, alerts, bell) reads light-on-dark
+   through the tokens it already uses. Menus and popovers open on <body>, so
+   they keep the page's own colours.
+
+   The bar is dark in both themes, so the same tokens serve both.
+   To undo the look: drop `regent-bar` from the <header> in app-header.tsx
+   and put `surface-glass` back.
+   ============================================================ */
+.regent-bar {
+  --foreground: #fff9f2;
+  --muted-foreground: #ead7e0;      /* 10:1 on the bar */
+  --accent: rgb(255 255 255 / 0.12);
+  --accent-foreground: #ffffff;
+  --muted: rgb(255 255 255 / 0.09);
+  --border: rgb(255 255 255 / 0.18);
+  --input: rgb(255 255 255 / 0.2);
+  --primary: #ffdc97;               /* gold: 10.6:1 on the bar */
+  --primary-foreground: #33121f;    /* ink on gold */
+  --ring: #ffe3a8;
+  --warning: #ffd88a;
+  --background: #55152f;            /* what a "ring-background" cut-out should match */
+
+  color: var(--foreground);
+  background:
+    radial-gradient(ellipse 45% 330% at 30% -100%, #8d2b5b, transparent),
+    linear-gradient(102deg, #4b1029 2%, #5b1633 30%, #521230 63%, #3c0d25);
+  box-shadow: inset 0 -1px rgb(222 178 104 / 0.32), 0 12px 28px -18px rgb(70 15 40 / 0.6);
+}
+.dark .regent-bar {
+  --background: #2c1226;
+  background: linear-gradient(108deg, #35152b, #2c1226 50%, #1f0f1c);
+  box-shadow: inset 0 -1px rgb(222 178 104 / 0.24), 0 12px 28px -18px rgb(0 0 0 / 0.7);
+}
+
+/* The gold button. */
+.regent-bar .regent-gold {
+  color: #33121f;
+  background: linear-gradient(180deg, #ffe9b4, #f7c96b);
+  box-shadow: inset 0 1px rgb(255 255 255 / 0.55), 0 6px 16px -8px rgb(20 4 12 / 0.7);
+}
+.regent-bar .regent-gold:hover {
+  background: linear-gradient(180deg, #fff0c8, #f9d27f);
+}
+
+/* The palace line drawing between the buttons and search, on wide screens. */
+.regent-bar .regent-vista {
+  background: url(/dashboard/header-vista.svg) center bottom -12px / auto 78px no-repeat;
+  opacity: 0.38;
+  mask-image: linear-gradient(90deg, transparent, #000 25%, #000 75%, transparent);
+  pointer-events: none;
+}
+
+/* Points and "what's new" share one pill. */
+.regent-bar .regent-perks {
+  border: 1px solid var(--border);
+  background: rgb(255 240 200 / 0.07);
+}
+.regent-bar .regent-perks > * + * {
+  border-left: 1px solid var(--border);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.regent-bar .regent-perks > *:not(:last-child) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+@media print {
+  .regent-bar {
+    display: none;
+  }
+}
