@@ -54,7 +54,7 @@ kbd { display:inline-block; white-space:nowrap; padding:3px 6px; font:inherit; f
 
 /* Measured page area. .stage and .dock are the two containers. */
 .stage { container:playbook / inline-size; margin-inline:-8px; }
-.dock { container:playbook / inline-size; position:fixed; z-index:20; left:var(--dock-left,0); width:var(--dock-width,100%); bottom:0; pointer-events:none; }
+.dock { container:playbook / inline-size; position:fixed; z-index:20; left:var(--dock-left,0); width:var(--dock-width,100%); bottom:var(--phone-bar,0px); pointer-events:none; }
 .dock-inner { position:relative; }
 .dock :is(.tour,.player) { pointer-events:auto; }
 .canvas { display:flex; flex-direction:column; min-width:0; isolation:isolate; }
@@ -312,7 +312,7 @@ dialog::backdrop { background: #2b0c1c66; backdrop-filter: blur(4px); }
 .options button span { display: grid; text-align: left; gap: 6px; }
 .options small { color: var(--dim); font-size: 13px; font-weight: 450; }
 .toast {
-  position: fixed; bottom: 20px; left: 50%; z-index: 6; transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
+  position: fixed; bottom: calc(20px + var(--phone-bar,0px)); left: 50%; z-index: 6; transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
   display: flex; align-items: center; justify-content: center; gap: 9px; background: #3d1127; font-size: 14px; color: #fff;
   border-radius: 10px; padding: 12px 19px; white-space: nowrap; transition: transform .18s, opacity .18s;
 }
@@ -409,7 +409,7 @@ dialog::backdrop { background: #2b0c1c66; backdrop-filter: blur(4px); }
 
 /* A handoff stays alongside its route and links to both ends. */
 .tour {
-  max-height:55dvh; overflow:auto; z-index:5; position:fixed; bottom:22px; left:50%; transform:translateX(-50%); width:min(956px,100% - 56px);
+  max-height:55dvh; overflow:auto; z-index:5; position:fixed; bottom:calc(22px + var(--phone-bar,0px)); left:50%; transform:translateX(-50%); width:min(956px,100% - 56px);
   display:flex; align-items:center; gap:24px; padding:19px 55px 19px 24px;
   border:1px solid var(--line); border-radius:18px; background:var(--panel);
   box-shadow:0 12px 50px -18px #3d11273d,0 1px 3px #3d112717;
@@ -774,7 +774,7 @@ dialog::backdrop { background: #2b0c1c66; backdrop-filter: blur(4px); }
 .listening .board-foot { display:none; }
 .listening .title-actions .listen-all { min-width:110px; }
 .player-wrap {
-  position:fixed; z-index:7; left:0; right:0; bottom:0; padding:16px var(--gutter) max(17px,env(safe-area-inset-bottom));
+  position:fixed; z-index:7; left:0; right:0; bottom:var(--phone-bar,0px); padding:16px var(--gutter) max(17px,env(safe-area-inset-bottom));
   background:linear-gradient(transparent, var(--bg) 94%); pointer-events:none;
 }
 .player {
