@@ -158,7 +158,7 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ma
             <DayIcon className="size-4 shrink-0 text-gold" aria-hidden />
             <span className="truncate">{data.todayFormatted}</span>
           </p>
-          <h1 className="large-title mt-1 text-[22px] leading-[1.15] text-foreground [overflow-wrap:anywhere] sm:text-[34px] xl:text-[40px]">{current.title}</h1>
+          <h1 className="large-title mt-1 text-[22px] leading-[1.15] text-foreground [overflow-wrap:anywhere] max-[379px]:text-[19px] sm:text-[34px] xl:text-[40px]">{current.title}</h1>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           {others.length > 0 && (
