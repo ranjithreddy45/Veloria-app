@@ -41,6 +41,7 @@ export function UpNextCard({
   viewerId,
   today,
   canOpenLeads,
+  moreHref,
   className,
 }: {
   /** Already mixed (mixRows), most urgent first; may be empty. */
@@ -51,20 +52,26 @@ export function UpNextCard({
   /** India day key, yyyy-MM-dd. */
   today: string;
   canOpenLeads: boolean;
+  /** Where the rows beyond the loaded ones are; null = nowhere this person may open. */
+  moreHref?: string | null;
   className?: string;
 }) {
   const [index, setIndex] = React.useState(0);
   // The list can get shorter under us (a refresh after a call is logged).
   const at = Math.min(index, Math.max(0, rows.length - 1));
   const r = rows[at] ?? null;
-  const count = Math.max(total, rows.length);
+  // Without a page that holds the rest, the count is what can be walked here.
+  const count = moreHref ? Math.max(total, rows.length) : rows.length;
 
   const kind = r ? KIND[r.kind] : null;
   const Icon = kind?.icon ?? CircleCheckBig;
   const who = r ? (r.ownerId === viewerId ? "You" : r.ownerName ? first(r.ownerName) : null) : null;
   const late = !!r?.dueKey && r.dueKey < today;
   // Only a lead's own page has the call logger; an invoice or the approvals page does not.
-  const logCall = r && r.kind === "followup" && r.href.startsWith("/leads/") && !r.href.includes("#") ? `${r.href}${CALL_LOGGER}` : null;
+  // And only the person who holds the lead is sure to be able to write on it.
+  const logCall = r && r.kind === "followup" && r.ownerId === viewerId && r.href.startsWith("/leads/") && !r.href.includes("#") ? `${r.href}${CALL_LOGGER}` : null;
+  // More are waiting than were loaded: after the last one, the arrow opens the full list.
+  const onward = at >= rows.length - 1 && count > rows.length ? (moreHref ?? null) : null;
 
   return (
     <section
@@ -151,9 +158,15 @@ export function UpNextCard({
               <span className="sr-only">Item </span>
               {at + 1} / {count.toLocaleString("en-IN")}
             </p>
-            <button type="button" aria-label="Next" disabled={at >= rows.length - 1} onClick={() => setIndex(at + 1)} className={STEP}>
-              <ChevronRight className="size-4" aria-hidden />
-            </button>
+            {onward ? (
+              <Link href={onward} aria-label="Open the full list" title="Open the full list" className={STEP}>
+                <ChevronRight className="size-4" aria-hidden />
+              </Link>
+            ) : (
+              <button type="button" aria-label="Next" disabled={at >= rows.length - 1} onClick={() => setIndex(at + 1)} className={STEP}>
+                <ChevronRight className="size-4" aria-hidden />
+              </button>
+            )}
           </div>
         )}
       </div>

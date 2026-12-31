@@ -33,7 +33,11 @@ interface Step {
   title?: string;
   href: string | null;
   avatar: React.ReactNode;
+  /** The place to print: two people level on share of target are both first. */
+  place: number;
 }
+
+const WORD: Readonly<Record<number, string>> = { 1: "1st", 2: "2nd", 3: "3rd" };
 
 /** Index 0 = first place. Drawn second, first, third. */
 const LOOK = [
@@ -76,11 +80,12 @@ export function RaceMini({
   let steps: (Step | null)[];
   if (mode === "target") {
     const laneOf = lanePicker(racers);
-    steps = podiumOf(racers).map((r) =>
+    steps = podiumOf(racers).map((r, i) =>
       r
         ? {
             id: r.id,
             name: r.name,
+            place: r.place ?? i + 1,
             value: `${r.pct}%`,
             spoken: `${r.pct}% of target`,
             title: `${gameMoney(r.achieved)} of ${gameMoney(r.target)}`,
@@ -101,6 +106,7 @@ export function RaceMini({
       return {
         id: v.userId,
         name: v.name,
+        place: v.rank || i + 1,
         value: `${points} V`,
         spoken: `${points} Velos`,
         title: `${points} Velos`,
@@ -160,7 +166,7 @@ export function RaceMini({
               const column = "flex w-full min-w-0 flex-col items-center rounded-t-xl";
               const inner = (
                 <>
-                  {s && <span className="sr-only">{`${look.word}: ${firstName(s.name)}${me ? " (you)" : ""}, ${s.spoken}`}</span>}
+                  {s && <span className="sr-only">{`${WORD[s.place] ?? look.word}: ${firstName(s.name)}${me ? " (you)" : ""}, ${s.spoken}`}</span>}
                   {!s && <span className="sr-only">{`${look.word}: nobody yet`}</span>}
                   <span aria-hidden className="flex w-full min-w-0 flex-col items-center">
                     {i === 0 && <Crown className="mb-0.5 size-5 text-gold" fill="currentColor" />}
@@ -170,13 +176,13 @@ export function RaceMini({
                       ) : (
                         <span className="block size-full rounded-full border-2 border-dashed border-border" />
                       )}
-                      {s && <span className={`numeric absolute -bottom-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full text-[11px] font-bold ring-2 ring-card ${MEDAL[i + 1]}`}>{i + 1}</span>}
+                      {s && <span className={`numeric absolute -bottom-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full text-[11px] font-bold ring-2 ring-card ${MEDAL[s.place] ?? MEDAL[i + 1]}`}>{s.place}</span>}
                     </span>
                     <span className="mt-1.5 flex w-full min-w-0 items-center justify-center gap-1 px-0.5">
                       <span className={`truncate text-body font-semibold ${s ? "text-foreground" : "text-muted-foreground"}`}>{s ? firstName(s.name) : "–"}</span>
                       {me && <span className="shrink-0 rounded-md bg-primary px-1.5 py-px text-[11px] font-semibold leading-tight text-primary-foreground">You</span>}
                     </span>
-                    <span className={cn("numeric mt-1.5 flex w-full items-center justify-center rounded-t-xl px-1 text-body font-bold", look.height, look.block, !s && "opacity-40")}>
+                    <span className={`numeric mt-1.5 flex w-full items-center justify-center rounded-t-xl px-1 text-body font-bold ${look.height} ${look.block} ${s ? "" : "opacity-40"}`}>
                       <span className="truncate">{s?.value ?? ""}</span>
                     </span>
                   </span>

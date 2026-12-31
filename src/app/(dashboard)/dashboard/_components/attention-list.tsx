@@ -182,7 +182,8 @@ export function AttentionList({ data, viewerId, today }: { data: AttentionData; 
         {rows.length > 0 && (
           <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3">
             <Link href={current?.href ?? "/my-work"} className={`${TEXT_LINK} min-w-0`}>
-              <span className="truncate">{current ? `All ${total.toLocaleString("en-IN")} ${current.label.toLowerCase()}` : `View all ${total.toLocaleString("en-IN")} ${total === 1 ? "task" : "tasks"}`}</span>
+              {/* A count only where the page it opens holds that list; "My work" is the viewer's own. */}
+              <span className="truncate">{current ? `All ${total.toLocaleString("en-IN")} ${total === 1 ? current.label.toLowerCase().replace(/s$/, "") : current.label.toLowerCase()}` : "My work"}</span>
               <ArrowRight className="size-4 shrink-0" aria-hidden />
             </Link>
             <div className="flex shrink-0 items-center gap-2">

@@ -66,7 +66,7 @@ export function TargetTrendCard({ target, data, canOpen, onPlan, className }: { 
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-body font-medium text-muted-foreground">
-          <TextLink href={soldHref(data.days.monthStart, today)} className="inline-flex min-h-9 items-center gap-2">
+          <TextLink href={soldHref(months.length > 0 ? monthDays(months[0]!.monthKey, today).from : data.days.monthStart, today)} className="inline-flex min-h-9 items-center gap-2">
             <span className="size-2.5 shrink-0 rounded-full" style={{ background: SOLD }} aria-hidden />
             Sold
           </TextLink>

@@ -17,7 +17,7 @@ import type { Racer } from "@/lib/crm/sales-race";
 import { AttentionList, openingRows, type AttentionData } from "./attention-list";
 import { EventsCard, HallGrid, useEventDay, WeekStrip } from "./events-panel";
 import { Figures } from "./figures";
-import type { DashboardLinks } from "./links";
+import { leadsHref, type DashboardLinks } from "./links";
 import { OverdueCard, ProofsCard } from "./money-lists";
 import { FOCUS, OUTLINE_BUTTON } from "./parts";
 import { RaceMini } from "./race-mini";
@@ -232,7 +232,7 @@ export function FullDashboardView({ data, quickActions, canOpen, collections, ma
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {hasQueue && (
             <div className="grid min-w-0 lg:col-span-7">
-              <UpNextCard className="h-full" rows={upNext.rows} total={upNext.total} viewerId={data.user.id} today={data.days.today} canOpenLeads={canOpen.leads} />
+              <UpNextCard className="h-full" rows={upNext.rows} total={upNext.total} viewerId={data.user.id} today={data.days.today} canOpenLeads={canOpen.leads} moreHref={canOpen.leads && attention.followups ? leadsHref({ due: "waiting", owner: attention.startWith }) : null} />
             </div>
           )}
           <div className={cn("grid min-w-0 max-lg:order-3", hasQueue ? "lg:col-span-5" : "lg:col-span-12")}>
