@@ -12,7 +12,6 @@ import {
   LogOut,
   Sun,
   Moon,
-  CircleHelp,
   BookOpen,
   Sparkles,
   Plus,
@@ -22,6 +21,7 @@ import {
   Users,
   ShieldCheck,
   Circle,
+  ChevronDown,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { NotificationPopover } from "@/components/layout/notification-popover";
@@ -185,6 +185,17 @@ export function AppHeader() {
           booking, etc. Hidden on sidebar pages. See lib/nav/back-target. */}
       <BackButton />
 
+      {/* Phone: the brand, as the owner's design has it. The bar's other
+          controls come and go by role (approvals, alerts), so the name is the
+          second item of a one-line wrapping box: when it does not fit whole it
+          drops to a second line that is clipped, instead of being cut short. */}
+      <div className="flex h-7 min-w-0 flex-1 flex-wrap overflow-hidden md:hidden">
+        <span className="h-7 w-0" aria-hidden />
+        <Link href="/dashboard" className="tap-exempt large-title flex h-7 shrink-0 items-center whitespace-nowrap pl-0.5 text-[19px] leading-none text-foreground">
+          Veloria Grand
+        </Link>
+      </div>
+
       {/* Decorative only — drop it on phones to buy back horizontal room. */}
       <Separator orientation="vertical" className="mr-1 hidden h-4 bg-border/60 md:block" />
 
@@ -207,8 +218,22 @@ export function AppHeader() {
         </div>
       </div>
 
-      {/* Spacer */}
-      <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
+      {/* Search, from a wide laptop up: on the left beside the page's name
+          (owner's design, 31 Dec 2026). It shrinks before anything else does;
+          below that width the magnifier in the cluster opens the same palette. */}
+      <Button
+        variant="outline"
+        className="group/search relative ml-2 hidden h-9 min-w-40 max-w-[360px] flex-1 justify-start rounded-full border-border/70 bg-muted/40 pl-9! text-body font-normal text-muted-foreground shadow-none transition-all duration-200 hover:border-primary/30 hover:bg-muted/70 xl:flex"
+        onClick={() => setCommandOpen(true)}
+      >
+        <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground transition-colors group-hover/search:text-primary" />
+        <span className="truncate">Search workspace</span>
+        <kbd className="pointer-events-none absolute right-2 top-1/2 flex h-5 -translate-y-1/2 select-none items-center gap-0.5 rounded-md border border-border bg-background/60 px-1.5 font-sans text-meta font-medium text-muted-foreground">
+          <span>⌘</span>K
+        </kbd>
+      </Button>
+
+      <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1 sm:gap-2">
         {/* Quick create — visible shortcut to the most common "new X" forms,
             so staff (esp. on mobile) don't need to hunt for create buttons. */}
         <DropdownMenu>
@@ -219,7 +244,7 @@ export function AppHeader() {
               title="Create new"
             >
               <Plus className="size-4" />
-              <span className="hidden sm:inline">Create</span>
+              <span className="hidden xl:inline">Create</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-52" align="end" sideOffset={8}>
@@ -245,26 +270,14 @@ export function AppHeader() {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        {/* Search trigger — opens command palette */}
-        <Button
-          variant="outline"
-          className="group/search relative hidden h-9 w-64 justify-start rounded-full border-border/70 bg-muted/40 pl-9! text-body font-normal text-muted-foreground shadow-none transition-all duration-200 hover:border-primary/30 hover:bg-muted/70 lg:flex"
-          onClick={() => setCommandOpen(true)}
-        >
-          <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground transition-colors group-hover/search:text-primary" />
-          Search...
-          <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 hidden h-5 select-none items-center gap-0.5 rounded-md border border-border bg-background/60 px-1.5 font-sans text-meta font-medium text-muted-foreground sm:flex">
-            <span>⌘</span>K
-          </kbd>
-        </Button>
-
         {/* Search icon for mobile — search is the fastest route to any of the
             ~80 modules on a phone, so it survives at every width. */}
         <Button
           variant="ghost"
           size="icon"
-          className="size-9 shrink-0 rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground active:scale-[0.94] lg:hidden"
+          className="size-9 shrink-0 rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground active:scale-[0.94] xl:hidden"
           onClick={() => setCommandOpen(true)}
+          aria-label="Search"
         >
           <Search className="size-4" />
         </Button>
@@ -277,89 +290,38 @@ export function AppHeader() {
             and it is an action queue, so it earns a slot even at 375px. */}
         <PendingApprovalsChip />
 
-        {/* ------------------------------------------------------------------
-            Secondary controls — hidden below `sm`.
-            At 375px there is room for roughly five 44px targets. These four
-            (availability, Velos, theme, help, what's-new) are ambient rather
-            than task-driven, so on a phone they collapse: theme and the
-            playbook reappear inside the avatar menu below, availability and
-            Velos have their own full pages one tap away in the nav.
-            ------------------------------------------------------------------ */}
+        {/* Ambient controls. The bar holds only what a person acts on many
+            times a day; the rest is one tap away in the profile menu (theme,
+            playbook) so the bar fits a 1024px window with every chip showing.
+            Availability from a tablet up (it drives lead routing); points and
+            what's-new from a wide laptop up. On a phone availability is in the
+            profile menu, and Velos has its own page in the nav. */}
         <div className="hidden items-center gap-2 sm:flex">
-          {/* Self-serve availability toggle — flips the user's own rep availability
-              and keeps lastSeenAt fresh via heartbeat (smart-routing). */}
           <AvailabilityToggle />
-
-          {/* Velos engagement chip — live points + rank, celebrates on earn */}
-          <VelosChip />
-
-          {/* Theme toggle */}
-          {mounted && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-9 rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground active:scale-[0.94]"
-              onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-              title={resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            >
-              {resolvedTheme === "dark" ? (
-                <Sun className="size-4" />
-              ) : (
-                <Moon className="size-4" />
-              )}
-            </Button>
-          )}
-
-          {/* Help & Guidance launcher — always available to every user, ungated */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-9 rounded-full text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground active:scale-[0.94]"
-                title="Help & guidance"
-              >
-                <CircleHelp className="size-4" />
-                <span className="sr-only">Help & guidance</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="w-60" align="end" sideOffset={8}>
-              <DropdownMenuLabel>Help & guidance</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem asChild>
-                  <Link href="/playbook" className="cursor-pointer">
-                    <BookOpen className="mr-2 size-4" />
-                    Guided Playbook
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/dashboard" className="cursor-pointer">
-                    <Sparkles className="mr-2 size-4" />
-                    Getting started
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="cursor-pointer"
-                  onSelect={() => setCommandOpen(true)}
-                >
-                  <Search className="mr-2 size-4" />
-                  Search & shortcuts
-                  <kbd className="pointer-events-none ml-auto flex h-5 select-none items-center gap-0.5 rounded-md border border-border bg-background/60 px-1.5 font-sans text-meta font-medium text-muted-foreground">
-                    <span>⌘</span>K
-                  </kbd>
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                Need help? Ask your admin.
-              </div>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {/* What's new — recent releases; unread dot until first opened */}
-          <WhatsNew />
+          {/* Stays mounted when hidden: it is what celebrates new points. */}
+          <div className="hidden items-center gap-2 xl:flex">
+            <VelosChip />
+            {/* What's new — recent releases; unread dot until first opened */}
+            <WhatsNew />
+          </div>
         </div>
+
+        {/* The assistant, from a tablet up (owner's design: "Ask Veloria" in
+            the bar, not a button floating over the page). On a phone it opens
+            from the profile menu. Same gate as the panel: ai-chat-wrapper.tsx. */}
+        {canUseAssistant && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="hidden h-9 shrink-0 gap-1.5 rounded-full border-primary/25 bg-primary/8 px-2.5 font-semibold text-primary shadow-none hover:bg-primary/15 hover:text-primary sm:inline-flex 2xl:px-3.5"
+            onClick={() => window.dispatchEvent(new Event(OPEN_AI_CHAT_EVENT))}
+            aria-label="Open Veloria AI Assistant"
+            title="Ask Veloria"
+          >
+            <Sparkles className="size-4" />
+            <span className="hidden 2xl:inline">Ask Veloria</span>
+          </Button>
+        )}
 
         {/* Must-act items for THIS user. Renders nothing when the list is
             empty, so it costs no header space on a clear day. Sits beside the
@@ -378,9 +340,9 @@ export function AppHeader() {
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              size="icon"
+              aria-label="Your profile and settings"
               className={cn(
-                "relative size-9 shrink-0 rounded-full transition-all duration-200 active:scale-[0.97]",
+                "relative h-9 min-w-9 shrink-0 gap-2 rounded-full p-0 transition-all duration-200 active:scale-[0.97] 2xl:pr-2.5",
                 "hover:bg-accent"
               )}
             >
@@ -398,6 +360,8 @@ export function AppHeader() {
                     .slice(0, 2) || "VG"}
                 </AvatarFallback>
               </Avatar>
+              {user?.name && <span className="hidden max-w-28 truncate text-body font-semibold text-foreground 2xl:inline">{user.name.trim().split(/\s+/)[0]}</span>}
+              <ChevronDown className="hidden size-3.5 text-muted-foreground 2xl:block" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -458,18 +422,16 @@ export function AppHeader() {
             <DropdownMenuSeparator />
             <SoundMenuItems />
 
-            {/* Phone-only rescue of the two header controls that get hidden
-                below `sm`. This menu is already the one thing every user can
-                reach on mobile, so it is the natural overflow home — and
-                nesting them here avoids a second "..." button competing for
-                the same 375px. */}
-            <DropdownMenuSeparator className="sm:hidden" />
-            <DropdownMenuGroup className="sm:hidden">
+            {/* What the bar does not hold. Theme and the playbook at every
+                width; the assistant and availability only on a phone, where
+                their own controls are hidden. */}
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
               {/* The assistant's floating button is not shown on a phone (it
                   covered the page under it); this is its way in there. Same
                   gate as the button: ai-chat-wrapper.tsx. */}
               {canUseAssistant && (
-                <DropdownMenuItem className="cursor-pointer" onSelect={() => (assistantPicked.current = true)}>
+                <DropdownMenuItem className="cursor-pointer sm:hidden" onSelect={() => (assistantPicked.current = true)}>
                   <Sparkles className="mr-2 size-4" />
                   Veloria AI Assistant
                 </DropdownMenuItem>
@@ -478,7 +440,7 @@ export function AppHeader() {
                   no Settings menu: this is their way to go Online / Away. */}
               {user?.role && hasPermission(user.role, "leads:read") && (
                 <DropdownMenuItem asChild>
-                  <Link href="/settings/rep-availability" className="cursor-pointer">
+                  <Link href="/settings/rep-availability" className="cursor-pointer sm:hidden">
                     <Circle className="mr-2 size-4" />
                     Set availability (Online / Away)
                   </Link>
