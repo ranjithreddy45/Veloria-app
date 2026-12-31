@@ -21,8 +21,8 @@ describe("eventPictureIndex", () => {
     expect(eventPictureIndex("Griha Pravesh Puja")).toBe(4);
     expect(eventPictureIndex("engagement party")).toBe(1);
   });
-  it("uses the wedding stage when the event is not known", () => {
-    for (const t of [null, undefined, "", "xyz"]) expect(eventPictureIndex(t)).toBe(0);
+  it("has no picture when the event is not known", () => {
+    for (const t of [null, undefined, "", "xyz"]) expect(eventPictureIndex(t)).toBeNull();
   });
 });
 

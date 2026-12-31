@@ -42,6 +42,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { useLeadPerms } from "@/hooks/use-lead-perms";
+import { guestLabel } from "@/lib/crm/guest-band";
 import { areaLabel } from "@/lib/crm/areas";
 import { whatsAppLink } from "@/lib/crm/after-call";
 import { callerUnknown } from "@/lib/crm/caller-type";
@@ -163,7 +164,8 @@ export function eventDay(lead: LeadQueueRow): string | null {
 
 export function guestText(lead: LeadQueueRow): string | null {
   // The band is what the customer picked; the count beside it is only its lower end.
-  if (lead.guestBand) return `${lead.guestBand} guests`;
+  // It often says "Guests" already ("100-200 Guests").
+  if (lead.guestBand) return guestLabel(lead);
   return lead.guestCount ? `${lead.guestCount.toLocaleString("en-IN")} guests` : null;
 }
 
