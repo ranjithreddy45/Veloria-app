@@ -24,6 +24,7 @@ import type { CtqResult } from "@/actions/quality.actions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { LOOK_CARD, LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // QualityDetail — interactive drill-down for a chosen CTQ. A segmented control
@@ -324,9 +325,9 @@ export function QualityDetail({ ctqs }: QualityDetailProps) {
       </div>
 
       {/* Active metric strip */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 surface-glass rounded-[22px] px-5 py-3.5">
+      <div className={`flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-3.5 ${LOOK_CARD}`}>
         <div>
-          <p className="text-meta uppercase tracking-[0.08em] text-muted-foreground">{active.domain}</p>
+          <p className={LOOK_LABEL}>{active.domain}</p>
           <p className="text-copy font-semibold text-foreground">{active.label}</p>
         </div>
         <div className="h-8 w-px bg-border/70" />

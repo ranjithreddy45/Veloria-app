@@ -60,7 +60,7 @@ function Stat({
     </div>
   );
 
-  const shell = "relative flex flex-col surface-glass rounded-xl p-4";
+  const shell = "relative flex flex-col rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-4";
   // Only counters that lead somewhere look clickable — a tile that appears
   // interactive and does nothing teaches people to stop clicking tiles.
   return href ? (

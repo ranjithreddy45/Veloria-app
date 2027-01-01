@@ -90,7 +90,7 @@ export function InsurancePolicyActions({
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Insurance Policy</AlertDialogTitle>
+            <AlertDialogTitle>Delete insurance policy</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete policy{" "}
               <span className="font-medium">{policyNumber}</span>? This action

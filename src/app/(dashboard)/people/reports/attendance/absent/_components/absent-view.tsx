@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { Download, UserX, Users, CheckCircle2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill } from "@/components/shared/status-pill";
@@ -13,6 +12,8 @@ import {
 } from "@/actions/hr-report-attendance.actions";
 import { DateRangeControls, MethodNote } from "../../_components/shared";
 import { fmtDay, fmtDayIso } from "../../_lib/format";
+import { LOOK_CARD, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { listToolClass } from "@/components/ui/list-card";
 
 export function AbsentView({
   initialFrom,
@@ -55,10 +56,10 @@ export function AbsentView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <DateRangeControls from={from} to={to} onApply={load} loading={loading} />
-        <Button variant="outline" size="sm" onClick={handleExport} disabled={rows.length === 0}>
-          <Download className="size-4" />
+        <button type="button" className={listToolClass()} onClick={handleExport} disabled={rows.length === 0}>
+          <Download className="size-4 text-emerald-600" aria-hidden />
           Export CSV
-        </Button>
+        </button>
       </div>
 
       <MethodNote>
@@ -69,21 +70,21 @@ export function AbsentView({
       </MethodNote>
 
       {t && (
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <StatTile label="Absent days" value={t.total} accent="red" icon={<UserX />} sub="In selected range" />
           <StatTile label="Employees affected" value={t.employees} accent="amber" icon={<Users />} sub="Distinct people" />
           <StatTile label="Regularized" value={t.regularized} accent="emerald" icon={<CheckCircle2 />} sub="Since corrected" />
         </div>
       )}
 
-      <div className="overflow-clip surface-glass rounded-[22px]">
+      <div className={`${LOOK_CARD} overflow-clip`}>
         {rows.length === 0 ? (
           <EmptyState icon={<UserX />} title="No absences recorded" description="No ABSENT rows in this range. Widen the range to look further back." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-body">
               <thead>
-                <tr className="border-b text-left text-meta uppercase tracking-wide text-muted-foreground">
+                <tr className={LOOK_THEAD_ROW}>
                   <th className="px-5 py-2.5 font-medium">Date</th>
                   <th className="px-3 py-2.5 font-medium">Employee</th>
                   <th className="px-3 py-2.5 font-medium">Department</th>

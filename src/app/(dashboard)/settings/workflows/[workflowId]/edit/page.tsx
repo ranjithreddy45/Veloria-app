@@ -38,7 +38,7 @@ export default async function EditWorkflowPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit Workflow"
+        title="Edit workflow"
         description={`Editing ${workflow.name}`}
       />
       <div className="mx-auto max-w-3xl">

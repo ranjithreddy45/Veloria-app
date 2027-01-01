@@ -26,6 +26,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { createHrTask, type getHrTaskFormOptions } from "@/actions/hr-ops-task.actions";
 import { HR_TASK_PRIORITY_LABEL, type HrTaskPriority } from "@/lib/hr-ops/labels";
 import { cn } from "@/lib/utils";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 /** What getHrTaskFormOptions() returns on success: companies, categories and people the viewer may assign. */
 export type HrTaskFormOptions = Extract<Awaited<ReturnType<typeof getHrTaskFormOptions>>, { success: true }>["data"];
@@ -116,7 +117,7 @@ export function NewHrTaskDialog({ options, label = "New task", size = "sm", clas
 
   return (
     <>
-      <Button size={size} className={cn("gap-1.5", className)} onClick={() => setOpen(true)}><Plus className="size-4" /> {label}</Button>
+      <button type="button" data-size={size} className={cn(LOOK_BUTTON_MAIN, className)} onClick={() => setOpen(true)}><Plus className="size-4" strokeWidth={2.4} aria-hidden /> {label}</button>
       <Dialog open={open} onOpenChange={(o) => { if (!busy) setOpen(o); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>

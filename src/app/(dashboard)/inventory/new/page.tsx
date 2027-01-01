@@ -12,7 +12,7 @@ export default function NewInventoryItemPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Inventory Item"
+        title="New inventory item"
         description="Add a new item to your inventory."
       />
       <div className="mx-auto max-w-3xl">

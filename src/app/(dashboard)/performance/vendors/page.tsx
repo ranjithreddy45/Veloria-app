@@ -10,7 +10,6 @@ import {
 import { getPerformanceScores } from "@/actions/performance-score.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
   Card,
@@ -18,6 +17,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = {
   title: "Vendor Performance",
@@ -50,15 +50,13 @@ export default async function VendorPerformancePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Vendor Performance"
+        title="Vendor performance"
         description="Performance overview for all vendor partners."
       >
-        <Button variant="outline" asChild>
-          <Link href="/performance/scores">
-            <ArrowLeftIcon className="mr-2 size-4" />
+        <Link href="/performance/scores" className={LOOK_BUTTON}>
+            <ArrowLeftIcon className="size-4" />
             All Scores
           </Link>
-        </Button>
       </PageHeader>
 
       {uniqueVendors.length === 0 ? (

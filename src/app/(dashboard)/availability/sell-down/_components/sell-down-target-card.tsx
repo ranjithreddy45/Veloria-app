@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { markSellDownTargetStatus } from "@/actions/sell-down.actions";
 import type { SellDownTargetView } from "@/lib/sales/sell-down";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 function fmtDate(iso: string): string {
   // iso is a UTC day key "YYYY-MM-DD" — format in UTC to avoid TZ drift.
@@ -66,7 +67,7 @@ export function SellDownTargetCard({
   return (
     <div
       className={cn(
-        "surface-glass rounded-[22px] p-4 transition-shadow hover:shadow-card-hover",
+        `${LOOK_CARD} p-4 transition-shadow hover:shadow-card-hover`,
         isClosed && "opacity-70"
       )}
     >
@@ -90,7 +91,7 @@ export function SellDownTargetCard({
           </div>
         </div>
         <div className="shrink-0 text-right">
-          <div className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Occupancy</div>
+          <div className="text-meta font-medium text-muted-foreground">Occupancy</div>
           <div className="text-title font-bold tabular-nums leading-none">{pct}%</div>
         </div>
       </div>

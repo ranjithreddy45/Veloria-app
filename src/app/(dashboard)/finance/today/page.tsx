@@ -8,6 +8,7 @@ import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
 import { runFinanceOpsTick } from "@/lib/finance-ops/server/chase-runner";
 import { todayView } from "@/lib/finance-ops/server/today";
 import { FinanceToday } from "./_components/finance-today";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata = { title: "Finance: Today · Veloria Grand" };
 export const dynamic = "force-dynamic";
@@ -35,7 +36,7 @@ export default async function FinanceTodayPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <PageHeader
-        eyebrow="Money"
+        className={HEAD_BUTTONS}
         title="Finance: Today"
         actions={
           <Button variant="outline" size="sm" asChild>

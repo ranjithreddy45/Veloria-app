@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { PlugZap, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
+import { CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
@@ -64,10 +64,7 @@ export default async function IntegrationHealthPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={PlugZap}
-        accent="blue"
-        eyebrow="Settings · Integrations"
-        title="Integration Health"
+        title="Integration health"
         description="Which external services this deployment is actually connected to — and exactly what is missing for the ones it is not."
       />
 
@@ -124,7 +121,7 @@ export default async function IntegrationHealthPage() {
                       )}
                     />
                     <span className="font-semibold text-foreground">{r.label}</span>
-                    <span className="text-meta uppercase tracking-wide text-muted-foreground">
+                    <span className="text-[12px] font-semibold text-muted-foreground">
                       {tone.label}
                     </span>
                   </div>

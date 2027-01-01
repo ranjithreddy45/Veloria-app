@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { CodeIcon } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { CopyButtonClient } from "@/app/(dashboard)/settings/webforms/_components/copy-button-client";
 
 export const metadata: Metadata = { title: "Website enquiry form" };
@@ -41,9 +41,6 @@ export default function WebsiteFormPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={CodeIcon}
-        accent="gold"
-        eyebrow="Integrations · Website"
         title="Website enquiry form"
         description="Paste one snippet into your website or landing page. Every submission lands in the CRM as a contact and a lead, with its campaign attribution attached."
       />

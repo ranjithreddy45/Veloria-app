@@ -40,7 +40,6 @@ export default async function Page() {
       <PageHeader
         aura
         title="Timesheets"
-        eyebrow="People · HR"
         description="Log your weekly hours against projects, then submit for approval."
       />
       <TimesheetGrid initial={initial} initialApprovals={initialApprovals} canApprove={canApprove} />

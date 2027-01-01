@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { RepeatIcon } from "lucide-react";
 import { getCadences } from "@/actions/cadence.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
+import { CARDS_IN_LOOK } from "@/app/(dashboard)/contacts/_components/page-look";
 import { CadencesTable } from "./_components/cadences-table";
 
 export const metadata: Metadata = { title: "Sales Cadences" };
@@ -12,14 +12,10 @@ export default async function CadencesPage() {
   const cadences = result.success ? result.data : [];
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${CARDS_IN_LOOK}`}>
       <PageHeader
-        aura
-        icon={RepeatIcon}
-        accent="gold"
-        eyebrow="CRM"
-        title="Sales Cadences"
-        description="Create and manage automated outreach sequences for leads and contacts."
+        title="Sales cadences"
+        description="Automated outreach sequences for leads and contacts."
         help={<PageHelp id="cadences" />}
       />
 

@@ -15,7 +15,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
@@ -23,7 +23,8 @@ import { cn } from "@/lib/utils";
 import {
   upsertShift, assignShift, removeAssignment, requestShiftSwap, decideShiftSwap,
 } from "@/actions/hr-shifts.actions";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 interface Shift { id: string; name: string; startTime: string; endTime: string; color: string; isActive: boolean }
 interface Emp { id: string; firstName: string; lastName: string; empCode: string; department?: { name: string } | null }
@@ -43,21 +44,21 @@ export function ShiftsHome({
 }) {
   return (
     <RememberedTabs name="shifts-home:tab" defaultValue="mine" values={canAdmin ? ["mine", "roster", "swaps", "types"] : ["mine", "roster", "swaps"]}>
-      <TabsList className={TAB_LIST_SCROLL}>
-        <TabsTrigger value="mine" className="gap-1.5"><Clock className="size-3.5" /> My shifts</TabsTrigger>
-        <TabsTrigger value="roster" className="gap-1.5"><CalendarRange className="size-3.5" /> Roster</TabsTrigger>
-        <TabsTrigger value="swaps" className="gap-1.5"><ArrowLeftRight className="size-3.5" /> Swaps{swaps.length ? ` (${swaps.length})` : ""}</TabsTrigger>
-        {canAdmin && <TabsTrigger value="types" className="gap-1.5"><Settings2 className="size-3.5" /> Shift types</TabsTrigger>}
-      </TabsList>
+      <ListTabsList className="md:px-0">
+        <ListTabsTrigger value="mine" className="gap-1.5"><Clock className="size-3.5" /> My shifts</ListTabsTrigger>
+        <ListTabsTrigger value="roster" className="gap-1.5"><CalendarRange className="size-3.5" /> Roster</ListTabsTrigger>
+        <ListTabsTrigger value="swaps" className="gap-1.5"><ArrowLeftRight className="size-3.5" /> Swaps{swaps.length ? ` (${swaps.length})` : ""}</ListTabsTrigger>
+        {canAdmin && <ListTabsTrigger value="types" className="gap-1.5"><Settings2 className="size-3.5" /> Shift types</ListTabsTrigger>}
+      </ListTabsList>
 
       {/* MY SHIFTS */}
       <TabsContent value="mine" className="space-y-3">
         {myShifts.length === 0 ? (
-          <div className="rounded-[22px] border border-dashed bg-card/40 p-10 text-center text-body text-muted-foreground">No upcoming shifts assigned.</div>
+          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No upcoming shifts assigned.</div>
         ) : (
           <div className="space-y-2.5">
             {myShifts.map((s) => (
-              <div key={s.id} className="flex items-center justify-between surface-glass rounded-[22px] p-4">
+              <div key={s.id} className={`${LOOK_CARD} flex items-center justify-between p-4`}>
                 <div className="flex items-center gap-3">
                   <span className={cn("size-2.5 rounded-full", HUE_DOT[s.shift.color] ?? "bg-zinc-500")} />
                   <div>
@@ -80,7 +81,7 @@ export function ShiftsHome({
       {/* SWAPS */}
       <TabsContent value="swaps" className="space-y-3">
         {swaps.length === 0 ? (
-          <div className="rounded-[22px] border border-dashed bg-card/40 p-10 text-center text-body text-muted-foreground">No pending swap requests.</div>
+          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No pending swap requests.</div>
         ) : (
           swaps.map((s) => <SwapRowCard key={s.id} row={s} />)
         )}
@@ -91,11 +92,11 @@ export function ShiftsHome({
         <TabsContent value="types" className="space-y-3">
           <div className="flex justify-end"><ShiftTypeDialog /></div>
           {shifts.length === 0 ? (
-            <div className="rounded-[22px] border border-dashed bg-card/40 p-10 text-center text-body text-muted-foreground">No shift types yet. Add Morning, General, Night…</div>
+            <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No shift types yet. Add Morning, General, Night…</div>
           ) : (
             <div className="space-y-2.5">
               {shifts.map((sh) => (
-                <div key={sh.id} className="flex items-center justify-between surface-glass rounded-[22px] p-4">
+                <div key={sh.id} className={`${LOOK_CARD} flex items-center justify-between p-4`}>
                   <div className="flex items-center gap-3">
                     <span className={cn("size-2.5 rounded-full", HUE_DOT[sh.color] ?? "bg-zinc-500")} />
                     <span className="font-medium">{sh.name}</span>
@@ -128,7 +129,7 @@ function RosterGrid({
   }
 
   return (
-    <div className="overflow-clip surface-glass rounded-[22px]">
+    <div className={`${LOOK_CARD} overflow-clip`}>
       <div className="flex items-center justify-between border-b px-4 py-2.5">
         <span className="text-body font-semibold">Week of {formatDate(weekStart)}</span>
         <div className="flex gap-1.5">
@@ -273,7 +274,7 @@ function SwapRowCard({ row }: { row: SwapRow }) {
     router.refresh();
   }
   return (
-    <div className="surface-glass rounded-[22px] p-4">
+    <div className={`${LOOK_CARD} p-4`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="font-medium">{row.requester.firstName} {row.requester.lastName} <span className="text-detail font-normal text-muted-foreground">wants to swap</span></div>

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/list-card";
 import { getHrDashboard, listSavedViews } from "@/actions/hr-ops-dashboard.actions";
 import { canSeeHrDashboard, type MetricKey, type MetricValue, type PerformanceSummary } from "@/lib/hr-ops/dashboards";
 import { filterQuery } from "@/lib/hr-ops/dashboard-query";
@@ -86,25 +86,21 @@ export default async function HrOpsHome({ searchParams }: { searchParams: Promis
       <MetricTable metrics={rest} filter={f} />
 
       {model.performance.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-copy">Monthly score</CardTitle>
-            <CardDescription>The score kept each month. It helps decisions; it never changes pay or starts any action on its own.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
+        <SectionCard title="Monthly score" description="The score kept each month. It helps decisions; it never changes pay or starts any action on its own." flush>
+          <div className="divide-y divide-border border-t border-border">
             {model.performance.map((p) => {
               const flagged = p.indicators.filter((i) => i.needsAttention).length;
               return (
-                <Link key={p.employeeId} href={`/hr-ops/scorecard?employee=${p.employeeId}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-detail hover:bg-muted/40">
-                  <span className="font-medium">{p.label}</span>
+                <Link key={p.employeeId} href={`/hr-ops/scorecard?employee=${p.employeeId}`} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-detail hover:bg-muted/40">
+                  <span className="font-semibold">{p.label}</span>
                   <span>{scoreLine(p)}</span>
                   {p.previous && <span className="text-muted-foreground">Month before: {p.previous.score ?? "no score"}</span>}
                   {flagged > 0 && <span className="text-amber-700 dark:text-amber-400">{flagged} discipline measure{flagged === 1 ? "" : "s"} to look at</span>}
                 </Link>
               );
             })}
-          </CardContent>
-        </Card>
+          </div>
+        </SectionCard>
       )}
       <p className="text-meta text-muted-foreground">As of {f.asOf.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST. &ldquo;Right now&rdquo; numbers describe the records as they are now; the rest cover {f.range.label}.</p>
     </div>

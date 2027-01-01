@@ -27,7 +27,8 @@ import {
   type RevenueBreakdownData,
   type DiscountReportData,
 } from "@/actions/report.actions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -128,14 +129,14 @@ export function FinancialReports({ range }: FinancialReportsProps) {
         {/* Card 1: Payment Method Breakdown */}
         <Card className="lg:col-span-4">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Payment Method Breakdown</CardTitle>
+            <CardTitle className="text-base">Payment method breakdown</CardTitle>
             <p className="text-xs text-muted-foreground">Distribution by payment method</p>
           </CardHeader>
           <CardContent className="pb-4">
             {/* KPI */}
             <div className="mb-4 flex items-start justify-between rounded-lg bg-muted p-3">
               <div className="space-y-1">
-                <p className="text-xs font-medium text-muted-foreground">Total Payments Collected</p>
+                <p className="text-xs font-medium text-muted-foreground">Total payments collected</p>
                 <p className="text-xl font-bold">{formatINR(paymentData?.total ?? 0)}</p>
               </div>
               <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-100">
@@ -186,7 +187,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <div>
-                <CardTitle className="text-base">Payment Settlements</CardTitle>
+                <CardTitle className="text-base">Payment settlements</CardTitle>
                 <p className="text-xs text-muted-foreground">Bookings entered in this period</p>
                 <div className="mt-1.5 flex flex-wrap gap-2">
                   <Badge variant="outline" className="text-xs font-normal">
@@ -253,7 +254,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Event Name</TableHead>
+                    <TableHead>Event name</TableHead>
                     <TableHead className="text-right">Invoiced (₹)</TableHead>
                     <TableHead className="text-right">Paid (₹)</TableHead>
                     <TableHead className="text-right">Outstanding (₹)</TableHead>
@@ -294,7 +295,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-base">Advance Deposits</CardTitle>
+              <CardTitle className="text-base">Advance deposits</CardTitle>
               <p className="text-xs text-muted-foreground">
                 First payment of each booking, by the day it came in. Total: {formatINR(depositData?.totalDeposits ?? 0)}
               </p>
@@ -388,7 +389,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
       {breakdownData && breakdownData.categories.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Revenue by Category</CardTitle>
+            <CardTitle className="text-base">Revenue by category</CardTitle>
             <p className="text-xs text-muted-foreground">Breakdown across service categories</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
@@ -418,7 +419,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-base">Discounts Applied</CardTitle>
+              <CardTitle className="text-base">Discounts applied</CardTitle>
               <p className="text-xs text-muted-foreground">
                 Total discounts given: {formatINR(discountData?.totalDiscounts ?? 0)}
               </p>
@@ -475,7 +476,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
                   <TableHead>Event</TableHead>
                   <TableHead className="text-right">Subtotal (₹)</TableHead>
                   <TableHead className="text-right">Discount %</TableHead>
-                  <TableHead className="text-right">Discount Amount (₹)</TableHead>
+                  <TableHead className="text-right">Discount amount (₹)</TableHead>
                   <TableHead>Client</TableHead>
                 </TableRow>
               </TableHeader>

@@ -15,6 +15,7 @@ import {
   upsertWorkHistory, deleteWorkHistory,
   type EmergencyContactRow, type EducationRow, type WorkHistoryRow,
 } from "@/actions/hr-profile-extras.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 type SaveResult = { success: true } | { success: false; error: string };
 
@@ -124,11 +125,11 @@ function Section<T>({
 }) {
   const [open, setOpen] = React.useState(false);
   return (
-    <div className="surface-glass rounded-[22px] p-5">
+    <div className={`${LOOK_CARD} p-5`}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           {icon}
-          <h3 className="text-meta font-semibold uppercase tracking-[0.12em] text-muted-foreground">{title}</h3>
+          <h3 className={LOOK_CARD_TITLE}>{title}</h3>
         </div>
         {canWrite && (
           <>

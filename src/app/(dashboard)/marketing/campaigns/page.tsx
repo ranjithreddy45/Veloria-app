@@ -6,8 +6,8 @@ import { PlusIcon } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { getMarketingCampaigns } from "@/actions/marketing-campaign.actions";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 
 import { MarketingCampaignTable } from "./_components/marketing-campaign-table";
 
@@ -40,17 +40,15 @@ export default async function MarketingCampaignsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={`MARKETING · ${campaigns.length} campaigns · ${active} active`}
-        title="Marketing Campaigns"
+        eyebrow={`${campaigns.length} campaigns · ${active} active`}
+        title="Marketing campaigns"
         description="Track ad spend per channel/campaign so the attribution cockpit can compute CAC and ROAS. One campaign should own a given utm_campaign string."
       >
         {canManage && (
-          <Button asChild>
-            <Link href="/marketing/campaigns/new">
-              <PlusIcon className="mr-2 size-4" />
-              New Campaign
-            </Link>
-          </Button>
+          <Link href="/marketing/campaigns/new" className={LOOK_BUTTON_MAIN}>
+            <PlusIcon className="size-4" aria-hidden />
+            New campaign
+          </Link>
         )}
       </PageHeader>
 

@@ -220,7 +220,7 @@ export function PhaseCard({ phase, planStatus, bookingId }: PhaseCardProps) {
                 <DialogTrigger asChild>
                   <Button variant="outline" size="sm" className="w-full">
                     <PlusIcon className="mr-1 size-4" />
-                    Add Task
+                    Add task
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="max-w-lg">
@@ -289,7 +289,7 @@ export function PhaseCard({ phase, planStatus, bookingId }: PhaseCardProps) {
                     </div>
                     <div className="space-y-2">
                       <label className="text-sm font-medium">
-                        Estimated Minutes
+                        Estimated minutes
                       </label>
                       <Input
                         type="number"
@@ -348,7 +348,7 @@ export function PhaseCard({ phase, planStatus, bookingId }: PhaseCardProps) {
                       {isPending && (
                         <Loader2Icon className="mr-1 size-4 animate-spin" />
                       )}
-                      Add Task
+                      Add task
                     </Button>
                   </DialogFooter>
                 </DialogContent>

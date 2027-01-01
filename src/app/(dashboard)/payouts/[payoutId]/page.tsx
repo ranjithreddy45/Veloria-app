@@ -9,7 +9,6 @@ import {
   UserIcon,
   TagIcon,
   ArrowLeftIcon,
-  WalletIcon,
 } from "lucide-react";
 
 import { getPayoutById } from "@/actions/payout.actions";
@@ -29,8 +28,9 @@ import { formatINR } from "@/lib/utils";
 import { PayoutActions } from "./_components/payout-actions";
 import { ViewProofButton } from "../_components/payment-details-fields";
 import { VENDOR_PAYMENT_MODE_LABEL as PAYMENT_MODE_LABEL } from "@/lib/finance/vendor-payables-plan";
+import { CARD_LOOK, HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
-export const metadata: Metadata = { title: "Payout Details" };
+export const metadata: Metadata = { title: "Payout details" };
 
 // ============================================================
 // Payout Detail Page
@@ -60,7 +60,7 @@ export default async function PayoutDetailPage({
           variant="ghost"
           size="sm"
           asChild
-          className="-ml-2 h-7 text-body text-muted-foreground"
+          className="-ml-2 h-10 text-[13px] text-muted-foreground sm:h-8"
         >
           <Link href="/payouts">
             <ArrowLeftIcon className="mr-1.5 size-3.5" />
@@ -68,15 +68,14 @@ export default async function PayoutDetailPage({
           </Link>
         </Button>
         <PageHeader
-          icon={WalletIcon}
-          accent="teal"
+          className={HEAD_BUTTONS}
           eyebrow={
             <span>
               {PAYOUT_TYPE_LABELS[payout.type] || payout.type} ·{" "}
               <span className="numeric">{formatINR(payout.amount)}</span>
             </span>
           }
-          title={payout.referenceNumber || "Payout Details"}
+          title={payout.referenceNumber || "Payout details"}
         >
           <StatusBadge status={payout.status} colorMap={PAYOUT_STATUS_COLORS} />
           <PayoutActions payoutId={payout.id} status={payout.status} />
@@ -86,15 +85,15 @@ export default async function PayoutDetailPage({
       {/* Detail Cards */}
       <div className="grid gap-6 md:grid-cols-2">
         {/* Payout Information */}
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardHeader>
-            <CardTitle className="text-base">Payout Information</CardTitle>
+            <CardTitle className="text-base">Payout information</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center gap-3">
               <IndianRupeeIcon className="text-muted-foreground size-4 shrink-0" />
               <div>
-                <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Amount</p>
+                <p className="text-meta font-medium text-muted-foreground">Amount</p>
                 <p className="numeric text-title font-bold text-success">
                   {formatINR(payout.amount)}
                 </p>
@@ -103,7 +102,7 @@ export default async function PayoutDetailPage({
             <div className="flex items-center gap-3">
               <TagIcon className="text-muted-foreground size-4 shrink-0" />
               <div>
-                <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Type</p>
+                <p className="text-meta font-medium text-muted-foreground">Type</p>
                 <Badge variant="outline" className="mt-0.5">
                   {PAYOUT_TYPE_LABELS[payout.type] || payout.type}
                 </Badge>
@@ -112,7 +111,7 @@ export default async function PayoutDetailPage({
             <div className="flex items-center gap-3">
               <FileTextIcon className="text-muted-foreground size-4 shrink-0" />
               <div>
-                <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Reference Number</p>
+                <p className="text-meta font-medium text-muted-foreground">Reference number</p>
                 <p className="numeric text-body font-medium">
                   {payout.referenceNumber || "--"}
                 </p>
@@ -122,7 +121,7 @@ export default async function PayoutDetailPage({
               <>
                 <Separator />
                 <div>
-                  <p className="mb-1 text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">
+                  <p className="mb-1 text-meta font-medium text-muted-foreground">
                     Description
                   </p>
                   <p className="text-sm">{payout.description}</p>
@@ -131,7 +130,7 @@ export default async function PayoutDetailPage({
             )}
             {payout.notes && (
               <div>
-                <p className="mb-1 text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Notes</p>
+                <p className="mb-1 text-meta font-medium text-muted-foreground">Notes</p>
                 <p className="text-sm whitespace-pre-wrap text-muted-foreground">
                   {payout.notes}
                 </p>
@@ -141,15 +140,15 @@ export default async function PayoutDetailPage({
         </Card>
 
         {/* Status & Dates */}
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardHeader>
-            <CardTitle className="text-base">Status & Timeline</CardTitle>
+            <CardTitle className="text-base">Status & timeline</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center gap-3">
               <div className="size-4 shrink-0" />
               <div>
-                <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Status</p>
+                <p className="text-meta font-medium text-muted-foreground">Status</p>
                 <StatusBadge
                   status={payout.status}
                   colorMap={PAYOUT_STATUS_COLORS}
@@ -160,7 +159,7 @@ export default async function PayoutDetailPage({
             <div className="flex items-center gap-3">
               <CalendarIcon className="text-muted-foreground size-4 shrink-0" />
               <div>
-                <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Created At</p>
+                <p className="text-meta font-medium text-muted-foreground">Created at</p>
                 <p className="numeric text-body">
                   {format(new Date(payout.createdAt), "dd MMM yyyy, hh:mm a")}
                 </p>
@@ -169,7 +168,7 @@ export default async function PayoutDetailPage({
             <div className="flex items-center gap-3">
               <CalendarIcon className="text-muted-foreground size-4 shrink-0" />
               <div>
-                <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Last Updated</p>
+                <p className="text-meta font-medium text-muted-foreground">Last updated</p>
                 <p className="numeric text-body">
                   {format(new Date(payout.updatedAt), "dd MMM yyyy, hh:mm a")}
                 </p>
@@ -179,7 +178,7 @@ export default async function PayoutDetailPage({
               <div className="flex items-center gap-3">
                 <CalendarIcon className="text-muted-foreground size-4 shrink-0" />
                 <div>
-                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Paid At</p>
+                  <p className="text-meta font-medium text-muted-foreground">Paid at</p>
                   <p className="numeric text-body font-medium text-success">
                     {format(new Date(payout.paidAt), "dd MMM yyyy, hh:mm a")}
                   </p>
@@ -190,7 +189,7 @@ export default async function PayoutDetailPage({
               <div className="flex items-center gap-3">
                 <UserIcon className="text-muted-foreground size-4 shrink-0" />
                 <div>
-                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Approved By</p>
+                  <p className="text-meta font-medium text-muted-foreground">Approved by</p>
                   <p className="text-sm">{payout.approvedByName ?? payout.approvedById}</p>
                 </div>
               </div>
@@ -200,37 +199,37 @@ export default async function PayoutDetailPage({
 
         {/* Vendor Card */}
         {payout.vendor && (
-          <Card>
+          <Card className={CARD_LOOK}>
             <CardHeader>
               <CardTitle className="text-base flex items-center justify-between">
                 <span>Vendor</span>
                 <Button variant="ghost" size="sm" asChild>
                   <Link href={`/vendors/${payout.vendor.id}`}>
-                    View Vendor
+                    View vendor
                   </Link>
                 </Button>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div>
-                <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Name</p>
+                <p className="text-meta font-medium text-muted-foreground">Name</p>
                 <p className="text-sm font-medium">{payout.vendor.name}</p>
               </div>
               {payout.vendor.email && (
                 <div>
-                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Email</p>
+                  <p className="text-meta font-medium text-muted-foreground">Email</p>
                   <p className="text-sm">{payout.vendor.email}</p>
                 </div>
               )}
               {payout.vendor.phone && (
                 <div>
-                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Phone</p>
+                  <p className="text-meta font-medium text-muted-foreground">Phone</p>
                   <p className="text-sm">{payout.vendor.phone}</p>
                 </div>
               )}
               {payout.vendor.category && (
                 <div>
-                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Category</p>
+                  <p className="text-meta font-medium text-muted-foreground">Category</p>
                   <p className="text-sm">{payout.vendor.category}</p>
                 </div>
               )}
@@ -240,31 +239,31 @@ export default async function PayoutDetailPage({
 
         {/* Booking Card */}
         {payout.booking && (
-          <Card>
+          <Card className={CARD_LOOK}>
             <CardHeader>
               <CardTitle className="text-base flex items-center justify-between">
                 <span>Booking</span>
                 <Button variant="ghost" size="sm" asChild>
                   <Link href={`/bookings/${payout.booking.id}`}>
-                    View Booking
+                    View booking
                   </Link>
                 </Button>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div>
-                <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Booking Number</p>
+                <p className="text-meta font-medium text-muted-foreground">Booking number</p>
                 <p className="numeric text-body font-medium">
                   {payout.booking.bookingNumber}
                 </p>
               </div>
               <div>
-                <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Event Name</p>
+                <p className="text-meta font-medium text-muted-foreground">Event name</p>
                 <p className="text-sm font-medium">{payout.booking.eventName}</p>
               </div>
               {payout.booking.date && (
                 <div>
-                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Event Date</p>
+                  <p className="text-meta font-medium text-muted-foreground">Event date</p>
                   <p className="numeric text-body">
                     {format(new Date(payout.booking.date), "dd MMM yyyy")}
                   </p>
@@ -272,7 +271,7 @@ export default async function PayoutDetailPage({
               )}
               {payout.booking.totalAmount != null && (
                 <div>
-                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Booking Total</p>
+                  <p className="text-meta font-medium text-muted-foreground">Booking total</p>
                   <p className="numeric text-body font-semibold">
                     {formatINR(payout.booking.totalAmount)}
                   </p>
@@ -284,7 +283,7 @@ export default async function PayoutDetailPage({
 
         {/* Payment details — the real transfer Finance recorded */}
         {(payout.paidOn || payout.paymentMode || payout.transactionRef || payout.hasProof) && (
-          <Card>
+          <Card className={CARD_LOOK}>
             <CardHeader>
               <CardTitle className="text-base flex items-center justify-between">
                 <span>Payment details</span>
@@ -294,7 +293,7 @@ export default async function PayoutDetailPage({
             <CardContent className="space-y-3">
               {payout.paidOn && (
                 <div>
-                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Paid on</p>
+                  <p className="text-meta font-medium text-muted-foreground">Paid on</p>
                   <p className="numeric text-body font-medium">
                     {new Date(payout.paidOn).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}
                   </p>
@@ -302,7 +301,7 @@ export default async function PayoutDetailPage({
               )}
               {payout.paymentMode && (
                 <div>
-                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Mode</p>
+                  <p className="text-meta font-medium text-muted-foreground">Mode</p>
                   <Badge variant="outline" className="mt-0.5">
                     {PAYMENT_MODE_LABEL[payout.paymentMode] ?? payout.paymentMode}
                   </Badge>
@@ -310,7 +309,7 @@ export default async function PayoutDetailPage({
               )}
               {payout.transactionRef && (
                 <div>
-                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">
+                  <p className="text-meta font-medium text-muted-foreground">
                     {payout.paymentMode === "CHEQUE" ? "Cheque number" : "UTR / reference"}
                   </p>
                   <p className="numeric text-body font-medium break-all">{payout.transactionRef}</p>
@@ -318,7 +317,7 @@ export default async function PayoutDetailPage({
               )}
               {payout.recordedByName && (
                 <div>
-                  <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Recorded by</p>
+                  <p className="text-meta font-medium text-muted-foreground">Recorded by</p>
                   <p className="text-sm">{payout.recordedByName}</p>
                 </div>
               )}
@@ -328,30 +327,30 @@ export default async function PayoutDetailPage({
 
         {/* Linked Bill Card */}
         {payout.bill && (
-          <Card>
+          <Card className={CARD_LOOK}>
             <CardHeader>
               <CardTitle className="text-base flex items-center justify-between">
-                <span>Linked Bill</span>
+                <span>Linked bill</span>
                 <Button variant="ghost" size="sm" asChild>
-                  <Link href="/payouts/vendor-payments">Vendor Payments</Link>
+                  <Link href="/payouts/vendor-payments">Vendor payments</Link>
                 </Button>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div>
-                <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Bill Number</p>
+                <p className="text-meta font-medium text-muted-foreground">Bill number</p>
                 <p className="numeric text-body font-medium">
                   {payout.bill.billNumber}
                 </p>
               </div>
               <div>
-                <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Bill Amount</p>
+                <p className="text-meta font-medium text-muted-foreground">Bill amount</p>
                 <p className="numeric text-body font-semibold">
                   {formatINR(payout.bill.amount)}
                 </p>
               </div>
               <div>
-                <p className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">Status</p>
+                <p className="text-meta font-medium text-muted-foreground">Status</p>
                 <Badge variant="outline" className="mt-0.5">
                   {payout.bill.status}
                 </Badge>

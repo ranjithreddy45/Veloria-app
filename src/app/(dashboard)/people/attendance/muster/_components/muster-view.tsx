@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Users, CheckCircle2, CircleSlash, Home, Plane, AlertTriangle, Loader2, Search,
-  Camera, Download, Printer, Pencil, MapPin, ShieldOff,
+  Users, CheckCircle2, CircleSlash, Home, Plane, AlertTriangle, Loader2, SearchX,
+  Camera, Download, Printer, Pencil, MapPin, ShieldOff, ClipboardList,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,12 @@ import {
 import { markAttendanceManually } from "@/actions/hr-attendance.actions";
 import { PunchDetailsDialog, type PunchDay } from "../../_components/punch-details";
 import { MAX_MUSTER_RANGE_DAYS, musterRangeDays } from "@/lib/hr/muster-range";
+import { EmptyState } from "@/components/ui/empty-state";
+import {
+  ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar, listToolClass,
+} from "@/components/ui/list-card";
+import { TOOL_INPUT, TOOL_SELECT } from "../../../_components/look";
+import { ToolField, TOOL_FIELD_PAIR } from "../../../_components/tool-field";
 
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
@@ -132,9 +139,9 @@ function GeoOffBanner({ canAdmin }: { canAdmin: boolean }) {
         <p>
           No attendance site has coordinates configured, so check-ins are recorded but never geo-verified.{" "}
           {canAdmin ? (
-            <a href="/people/attendance/sites" className="font-medium underline underline-offset-2">
+            <Link href="/people/attendance/sites" className="font-medium underline underline-offset-2">
               Configure a site
-            </a>
+            </Link>
           ) : (
             <span>Ask an HR admin to configure a site.</span>
           )}
@@ -156,36 +163,24 @@ export function MusterView({
 }) {
   const [tab, setTab] = React.useState<"day" | "month">("day");
 
-  return (
-    <div className="space-y-4">
-      <div className="inline-flex rounded-lg border bg-card p-0.5 text-sm">
-        <button
-          type="button"
-          onClick={() => setTab("day")}
-          className={`rounded-md px-3 py-1.5 font-medium transition ${tab === "day" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-        >
-          Daily muster
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("month")}
-          className={`rounded-md px-3 py-1.5 font-medium transition ${tab === "month" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-        >
-          Monthly register
-        </button>
-      </div>
-
-      {tab === "day"
-        ? <DayView initialDate={initialDate} initial={initial} canAdmin={canAdmin} />
-        : <MonthView initialFy={initialFy} initialMonth={initialMonth} canEdit={canEdit} canAdmin={canAdmin} />}
-    </div>
+  // The tab row is the top of the list card, so each view draws it inside its
+  // own card (the day view also has its number tiles above the card).
+  const tabs = (
+    <ListTabs label="Register view">
+      <ListTab active={tab === "day"} onClick={() => setTab("day")}>Daily muster</ListTab>
+      <ListTab active={tab === "month"} onClick={() => setTab("month")}>Monthly register</ListTab>
+    </ListTabs>
   );
+
+  return tab === "day"
+    ? <DayView tabs={tabs} initialDate={initialDate} initial={initial} canAdmin={canAdmin} />
+    : <MonthView tabs={tabs} initialFy={initialFy} initialMonth={initialMonth} canEdit={canEdit} canAdmin={canAdmin} />;
 }
 
 // ============================================================
 // Daily muster
 // ============================================================
-function DayView({ initialDate, initial, canAdmin }: { initialDate: string; initial: DailyMuster | null; canAdmin: boolean }) {
+function DayView({ tabs, initialDate, initial, canAdmin }: { tabs: React.ReactNode; initialDate: string; initial: DailyMuster | null; canAdmin: boolean }) {
   const [viewing, setViewing] = React.useState<PunchDay | null>(null);
   // From → To range. Both start on the same day, which is the single-day
   // register exactly as it was before ranges existed.
@@ -273,47 +268,9 @@ function DayView({ initialDate, initial, canAdmin }: { initialDate: string; init
       {/* Silent-failure guard: geo verification not operative. */}
       {muster && !muster.geoEnabled && <GeoOffBanner canAdmin={canAdmin} />}
 
-      {/* Controls */}
-      <div className="flex flex-wrap items-end gap-3">
-        {/* The two pickers share a row on a phone and the search sits below, so
-         * nothing pushes the page wider than a 375px viewport. */}
-        <div className="grid w-full grid-cols-2 gap-3 sm:w-auto">
-          <div className="sm:w-44">
-            <label htmlFor="muster-from" className="mb-1 block text-detail font-medium text-muted-foreground">From</label>
-            <Input id="muster-from" type="date" value={from} onChange={(e) => onFrom(e.target.value)} className="h-9" />
-          </div>
-          <div className="sm:w-44">
-            <label htmlFor="muster-to" className="mb-1 block text-detail font-medium text-muted-foreground">To</label>
-            <Input id="muster-to" type="date" value={to} min={from} onChange={(e) => onTo(e.target.value)} className="h-9" />
-          </div>
-        </div>
-        <div className="w-full flex-1 sm:min-w-[12rem]">
-          <label className="mb-1 block text-detail font-medium text-muted-foreground">Search</label>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, code or department" className="h-9 pl-8" />
-          </div>
-        </div>
-        {loading && <Loader2 className="mb-2 size-4 animate-spin text-muted-foreground" />}
-        <div className="flex items-center gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={exportCsv} disabled={!muster || muster.rows.length === 0}>
-            <Download /> Export CSV
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={openPrint}>
-            <Printer /> Print / PDF
-          </Button>
-        </div>
-      </div>
-
-      <p className="text-detail text-muted-foreground">
-        {isRange
-          ? `${prettyDay(from)} – ${prettyDay(to)} · ${muster?.days ?? 0} days · up to ${MAX_MUSTER_RANGE_DAYS} at a time`
-          : prettyDay(from)}
-      </p>
-
       {/* Summary */}
       {s && (
-        <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
           <StatTile label={isRange ? "Employees" : "Headcount"} value={s.headcount} accent="indigo" icon={<Users />} />
           <StatTile label="Present" value={s.present} accent="emerald" icon={<CheckCircle2 />} sub={isRange ? "person-days" : undefined} />
           <StatTile label="WFH" value={s.wfh} accent="cyan" icon={<Home />} sub={isRange ? "person-days" : undefined} />
@@ -323,17 +280,55 @@ function DayView({ initialDate, initial, canAdmin }: { initialDate: string; init
         </div>
       )}
 
+      {/* One list card: the view tabs, search and dates, the rows, the day. */}
+      <ListCard>
+        {tabs}
+        <ListToolbar
+          end={
+            <>
+              <button type="button" className={listToolClass()} onClick={exportCsv} disabled={!muster || muster.rows.length === 0}>
+                <Download className="size-4 text-emerald-600" aria-hidden /> Export CSV
+              </button>
+              <button type="button" className={listToolClass()} onClick={openPrint}>
+                <Printer className="size-4 text-indigo-500" aria-hidden /> Print / PDF
+              </button>
+            </>
+          }
+        >
+          <ListSearch
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Name, code or department"
+            aria-label="Search the muster"
+            className="md:max-w-[280px]"
+          />
+          {/* The two pickers share a row on a phone, so nothing pushes the page
+            * wider than a 375px viewport. */}
+          <div className={TOOL_FIELD_PAIR}>
+            <ToolField label="From" htmlFor="muster-from">
+              <Input id="muster-from" type="date" value={from} onChange={(e) => onFrom(e.target.value)} className={`${TOOL_INPUT} max-md:w-full`} />
+            </ToolField>
+            <ToolField label="To" htmlFor="muster-to">
+              <Input id="muster-to" type="date" value={to} min={from} onChange={(e) => onTo(e.target.value)} className={`${TOOL_INPUT} max-md:w-full`} />
+            </ToolField>
+          </div>
+          {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />}
+        </ListToolbar>
+
       {/* Table */}
       {!muster ? (
-        <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
-          No muster available.
-        </div>
+        <ListBody>
+          <EmptyState icon={<ClipboardList />} title="No muster available." />
+        </ListBody>
       ) : rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
-          {q ? "No employees match your search." : "No active employees on the roster."}
-        </div>
+        <ListBody>
+          <EmptyState
+            icon={q ? <SearchX /> : <Users />}
+            title={q ? "No employees match your search." : "No active employees on the roster."}
+          />
+        </ListBody>
       ) : (
-        <div className="overflow-x-auto surface-glass rounded-[22px]">
+        <ListBody>
           <Table>
             <TableHeader>
               <TableRow>
@@ -361,7 +356,7 @@ function DayView({ initialDate, initial, canAdmin }: { initialDate: string; init
                       <div className="font-mono text-meta text-muted-foreground">{r.empCode}</div>
                       {r.checkInAt && (
                         <Button
-                          type="button" variant="outline" size="sm" className="mt-1.5 h-7 gap-1.5 text-detail"
+                          type="button" variant="outline" size="sm" className="mt-1.5 h-7 gap-1.5 rounded-lg text-detail"
                           onClick={() => setViewing({ day: r.date, employeeId: r.employeeId, name: r.name })}
                         >
                           <Camera className="size-3.5" /> Photo &amp; details
@@ -403,8 +398,22 @@ function DayView({ initialDate, initial, canAdmin }: { initialDate: string; init
               })}
             </TableBody>
           </Table>
-        </div>
+        </ListBody>
       )}
+
+        <ListFooter>
+          <span className="mr-auto">
+            {isRange
+              ? `${prettyDay(from)} – ${prettyDay(to)} · ${muster?.days ?? 0} days · up to ${MAX_MUSTER_RANGE_DAYS} at a time`
+              : prettyDay(from)}
+          </span>
+          {muster && (
+            <span className="tabular-nums">
+              {rows.length.toLocaleString("en-IN")} {rows.length === 1 ? "row" : "rows"}
+            </span>
+          )}
+        </ListFooter>
+      </ListCard>
       <PunchDetailsDialog target={viewing} onClose={() => setViewing(null)} />
     </div>
   );
@@ -413,9 +422,9 @@ function DayView({ initialDate, initial, canAdmin }: { initialDate: string; init
 // ============================================================
 // Monthly register grid
 // ============================================================
-function MonthView({ initialFy, initialMonth, canEdit, canAdmin }: { initialFy: string; initialMonth: number; canEdit: boolean; canAdmin: boolean }) {
+function MonthView({ tabs, initialFy, initialMonth, canEdit, canAdmin }: { tabs: React.ReactNode; initialFy: string; initialMonth: number; canEdit: boolean; canAdmin: boolean }) {
   const router = useRouter();
-  const fys = React.useMemo(fyOptions, []);
+  const fys = React.useMemo(() => fyOptions(), []);
   const [fy, setFy] = React.useState(initialFy);
   const [month, setMonth] = React.useState(String(initialMonth));
   const [reg, setReg] = React.useState<MonthlyRegister | null>(null);
@@ -507,63 +516,71 @@ function MonthView({ initialFy, initialMonth, canEdit, canAdmin }: { initialFy: 
       {/* Silent-failure guard: geo verification not operative. */}
       {reg && !reg.geoEnabled && <GeoOffBanner canAdmin={canAdmin} />}
 
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-40">
-          <label className="mb-1 block text-detail font-medium text-muted-foreground">Financial year</label>
-          <Select value={fy} onValueChange={(v) => { setFy(v); load(v, Number(month)); }}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{fys.map((f) => <SelectItem key={f} value={f}>FY {f}</SelectItem>)}</SelectContent>
-          </Select>
-        </div>
-        <div className="w-40">
-          <label className="mb-1 block text-detail font-medium text-muted-foreground">Month</label>
-          <Select value={month} onValueChange={(v) => { setMonth(v); load(fy, Number(v)); }}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{MONTHS.map((label, i) => <SelectItem key={i} value={String(i + 1)}>{label}</SelectItem>)}</SelectContent>
-          </Select>
-        </div>
-        {loading && <Loader2 className="mb-2 size-4 animate-spin text-muted-foreground" />}
-        <div className="ml-auto flex items-center gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={exportCsv} disabled={!reg || reg.rows.length === 0}>
-            <Download /> Export CSV
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={openPrint}>
-            <Printer /> Print / PDF
-          </Button>
-        </div>
-      </div>
+      <ListCard>
+        {tabs}
+        <ListToolbar
+          end={
+            <>
+              <button type="button" className={listToolClass()} onClick={exportCsv} disabled={!reg || reg.rows.length === 0}>
+                <Download className="size-4 text-emerald-600" aria-hidden /> Export CSV
+              </button>
+              <button type="button" className={listToolClass()} onClick={openPrint}>
+                <Printer className="size-4 text-indigo-500" aria-hidden /> Print / PDF
+              </button>
+            </>
+          }
+        >
+          <div className={TOOL_FIELD_PAIR}>
+            <ToolField label="Financial year">
+              <Select value={fy} onValueChange={(v) => { setFy(v); load(v, Number(month)); }}>
+                <SelectTrigger aria-label="Financial year" className={`${TOOL_SELECT} max-md:w-full`}><SelectValue /></SelectTrigger>
+                <SelectContent>{fys.map((f) => <SelectItem key={f} value={f}>FY {f}</SelectItem>)}</SelectContent>
+              </Select>
+            </ToolField>
+            <ToolField label="Month">
+              <Select value={month} onValueChange={(v) => { setMonth(v); load(fy, Number(v)); }}>
+                <SelectTrigger aria-label="Month" className={`${TOOL_SELECT} max-md:w-full`}><SelectValue /></SelectTrigger>
+                <SelectContent>{MONTHS.map((label, i) => <SelectItem key={i} value={String(i + 1)}>{label}</SelectItem>)}</SelectContent>
+              </Select>
+            </ToolField>
+          </div>
+          {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />}
+        </ListToolbar>
 
-      {canEdit && (
-        <p className="text-meta text-muted-foreground">
-          <Pencil className="mr-1 inline size-3 align-[-1px]" />
-          Click any cell to correct that day&rsquo;s attendance.
-        </p>
-      )}
-
-      {/* Legend */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-meta text-muted-foreground">
-        {(Object.keys(STATUS_META) as MusterStatus[]).map((k) => (
-          <span key={k} className="inline-flex items-center gap-1.5">
-            <span className={`inline-flex size-5 items-center justify-center rounded text-meta font-semibold ${STATUS_META[k].cell}`}>{STATUS_META[k].code}</span>
-            {STATUS_META[k].label}
-          </span>
-        ))}
-      </div>
+        {/* Legend, and how to correct a day */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pb-3 text-[12px] text-muted-foreground md:px-[18px]">
+          {(Object.keys(STATUS_META) as MusterStatus[]).map((k) => (
+            <span key={k} className="inline-flex items-center gap-1.5">
+              <span className={`inline-flex size-5 items-center justify-center rounded text-meta font-semibold ${STATUS_META[k].cell}`}>{STATUS_META[k].code}</span>
+              {STATUS_META[k].label}
+            </span>
+          ))}
+          {canEdit && (
+            <span className="md:ml-auto">
+              <Pencil className="mr-1 inline size-3 align-[-1px]" />
+              Click any cell to correct that day&rsquo;s attendance.
+            </span>
+          )}
+        </div>
 
       {!reg ? (
-        <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">Loading register…</div>
+        <ListBody>
+          <div className="p-12 text-center text-sm text-muted-foreground">Loading register…</div>
+        </ListBody>
       ) : reg.rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">No active employees on the roster.</div>
+        <ListBody>
+          <EmptyState icon={<Users />} title="No active employees on the roster." />
+        </ListBody>
       ) : (
         <>
         {/* Up to 31 day columns can never fit 375px. The Employee column is
           * already frozen with sticky left-0 so the reader keeps their place;
           * this line makes the sideways scroll deliberate rather than a page
           * that merely feels broken. */}
-        <p className="text-detail text-muted-foreground sm:hidden">
+        <p className="pb-2 text-detail text-muted-foreground sm:hidden">
           Swipe the register sideways to move through the month — the employee column stays put.
         </p>
-        <div className="overflow-x-auto surface-glass rounded-[22px]">
+        <ListBody>
           <Table>
             <TableHeader>
               <TableRow>
@@ -605,9 +622,10 @@ function MonthView({ initialFy, initialMonth, canEdit, canAdmin }: { initialFy: 
               ))}
             </TableBody>
           </Table>
-        </div>
+        </ListBody>
         </>
       )}
+      </ListCard>
 
       {/* Admin click-to-edit dialog */}
       <Dialog open={!!edit} onOpenChange={(o) => { if (!o) setEdit(null); }}>

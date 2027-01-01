@@ -177,10 +177,10 @@ export function TransitionMap({ entityType, transitions }: TransitionMapProps) {
   // For DEAL entity type, we don't have predefined statuses
   if (statusNodes.length === 0) {
     return (
-      <section className="surface-glass rounded-[22px]">
+      <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
         <div className="border-b px-5 py-4">
           <h3 className="text-copy font-semibold tracking-[-0.01em]">
-            Transition Map
+            Transition map
           </h3>
           <p className="mt-1 text-body text-muted-foreground">
             The visual map covers Lead and Booking blueprints. Deals use dynamic
@@ -215,10 +215,10 @@ export function TransitionMap({ entityType, transitions }: TransitionMapProps) {
   );
 
   return (
-    <section className="surface-glass rounded-[22px]">
+    <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
       <div className="border-b px-5 py-4">
         <h3 className="text-copy font-semibold tracking-[-0.01em]">
-          Transition Map
+          Transition map
         </h3>
         <p className="mt-1 text-body text-muted-foreground">
           Every legal status change at a glance. Arrows show which way a record
@@ -276,7 +276,7 @@ export function TransitionMap({ entityType, transitions }: TransitionMapProps) {
           {/* Terminal States */}
           {terminalNodes.length > 0 && (
             <div className="flex items-center justify-center gap-6 pt-2 border-t border-dashed">
-              <span className="text-xs text-muted-foreground uppercase tracking-wider">
+              <span className="text-xs font-semibold text-muted-foreground">
                 Terminal States
               </span>
               {terminalNodes.map((node) => {
@@ -455,7 +455,7 @@ function NonSequentialTransitions({
 
   return (
     <div className="space-y-2 pt-2 border-t border-dashed">
-      <p className="text-xs text-muted-foreground uppercase tracking-wider">
+      <p className="text-xs font-semibold text-muted-foreground">
         All Defined Transitions
       </p>
       <div className="flex flex-wrap gap-2">

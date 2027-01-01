@@ -54,7 +54,7 @@ export default async function BrochureEditorPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="MARKETING · BROCHURES"
+        eyebrow="Brochure"
         title={isNew ? "New brochure" : brochure?.title || "Edit brochure"}
         description="Curate proof, set pricing teaser and choose the CTAs surfaced on the public microsite."
       />

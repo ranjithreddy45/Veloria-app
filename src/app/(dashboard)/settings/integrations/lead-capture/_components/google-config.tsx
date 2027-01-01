@@ -67,7 +67,7 @@ export function GoogleConfig({ initialConfig }: Props) {
   }
 
   return (
-    <section className="surface-glass rounded-[22px]">
+    <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
       <div className="border-b px-5 py-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -101,7 +101,7 @@ export function GoogleConfig({ initialConfig }: Props) {
 
         {/* Webhook Token */}
         <div className="space-y-1.5">
-          <Label>Webhook Authorization Token</Label>
+          <Label>Webhook authorization token</Label>
           <Input
             value={webhookToken}
             onChange={(e) => setWebhookToken(e.target.value)}

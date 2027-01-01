@@ -46,6 +46,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // PackageForm Props
@@ -205,7 +206,7 @@ export function PackageForm({ eventPackage }: PackageFormProps) {
         {/* Package Details */}
         <Card>
           <CardHeader>
-            <CardTitle>Package Details</CardTitle>
+            <CardTitle>Package details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -213,7 +214,7 @@ export function PackageForm({ eventPackage }: PackageFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Package Name *</FormLabel>
+                  <FormLabel>Package name *</FormLabel>
                   <FormControl>
                     <Input placeholder="Wedding Premium Package" {...field} />
                   </FormControl>
@@ -243,7 +244,7 @@ export function PackageForm({ eventPackage }: PackageFormProps) {
               name="eventType"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Event Type</FormLabel>
+                  <FormLabel>Event type</FormLabel>
                   <Select
                     onValueChange={field.onChange}
                     value={field.value || ""}
@@ -270,7 +271,7 @@ export function PackageForm({ eventPackage }: PackageFormProps) {
               name="tier"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Package Tier *</FormLabel>
+                  <FormLabel>Package tier *</FormLabel>
                   <Select
                     onValueChange={field.onChange}
                     value={field.value}
@@ -297,7 +298,7 @@ export function PackageForm({ eventPackage }: PackageFormProps) {
               name="basePrice"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Base Price (INR) *</FormLabel>
+                  <FormLabel>Base price (INR) *</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -352,10 +353,10 @@ export function PackageForm({ eventPackage }: PackageFormProps) {
         {/* Package Items */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>Package Items</CardTitle>
+            <CardTitle>Package items</CardTitle>
             <Button type="button" variant="outline" size="sm" onClick={addItem}>
               <PlusIcon className="mr-2 size-4" />
-              Add Item
+              Add item
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -371,7 +372,7 @@ export function PackageForm({ eventPackage }: PackageFormProps) {
                   onClick={addItem}
                 >
                   <PlusIcon className="mr-2 size-4" />
-                  Add First Item
+                  Add first item
                 </Button>
               </div>
             ) : (
@@ -472,7 +473,7 @@ export function PackageForm({ eventPackage }: PackageFormProps) {
                       name={`items.${index}.unitPrice`}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Unit Price (INR) *</FormLabel>
+                          <FormLabel>Unit price (INR) *</FormLabel>
                           <FormControl>
                             <Input
                               type="number"
@@ -550,7 +551,7 @@ export function PackageForm({ eventPackage }: PackageFormProps) {
                 <div className="space-y-2">
                   <div className="flex justify-between text-sm">
                     <span className="text-zinc-500 dark:text-zinc-400">
-                      Included Items Total
+                      Included items total
                     </span>
                     <span className="font-medium text-zinc-900 dark:text-zinc-100">
                       {formatINR(includedTotal)}
@@ -558,7 +559,7 @@ export function PackageForm({ eventPackage }: PackageFormProps) {
                   </div>
                   <div className="flex justify-between text-sm">
                     <span className="text-zinc-500 dark:text-zinc-400">
-                      All Items Total
+                      All items total
                     </span>
                     <span className="font-medium text-zinc-900 dark:text-zinc-100">
                       {formatINR(allItemsTotal)}
@@ -567,7 +568,7 @@ export function PackageForm({ eventPackage }: PackageFormProps) {
                   <Separator />
                   <div className="flex justify-between">
                     <span className="font-medium text-zinc-900 dark:text-zinc-100">
-                      Base Price
+                      Base price
                     </span>
                     <span className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
                       {formatINR(form.watch("basePrice"))}
@@ -581,17 +582,13 @@ export function PackageForm({ eventPackage }: PackageFormProps) {
 
         {/* Actions */}
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={isPending}>
-            {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
-            {isEditing ? "Update Package" : "Create Package"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
-          >
+          <button type="submit" disabled={isPending} className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}>
+            {isPending && <Loader2Icon className="size-4 animate-spin" />}
+            {isEditing ? "Update package" : "Create package"}
+          </button>
+          <button type="button" onClick={() => router.back()} className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}>
             Cancel
-          </Button>
+          </button>
         </div>
       </form>
     </Form>

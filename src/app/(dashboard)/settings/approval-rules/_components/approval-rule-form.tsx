@@ -162,10 +162,10 @@ export function ApprovalRuleForm({ rule, users }: ApprovalRuleFormProps) {
   }
 
   return (
-    <section className="surface-glass rounded-[22px]">
+    <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
       <div className="border-b px-5 py-4">
         <h3 className="text-copy font-semibold tracking-[-0.01em]">
-          Rule Details
+          Rule details
         </h3>
         <p className="mt-1 text-body text-muted-foreground">
           Name the rule, pick what it watches, and set the conditions that make
@@ -176,7 +176,7 @@ export function ApprovalRuleForm({ rule, users }: ApprovalRuleFormProps) {
       <div className="space-y-5 px-5 py-5">
         {/* Name */}
         <div className="space-y-2">
-          <Label>Rule Name</Label>
+          <Label>Rule name</Label>
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -186,7 +186,7 @@ export function ApprovalRuleForm({ rule, users }: ApprovalRuleFormProps) {
 
         {/* Entity Type */}
         <div className="space-y-2">
-          <Label>Entity Type</Label>
+          <Label>Entity type</Label>
           <Select value={entityType} onValueChange={setEntityType}>
             <SelectTrigger>
               <SelectValue />

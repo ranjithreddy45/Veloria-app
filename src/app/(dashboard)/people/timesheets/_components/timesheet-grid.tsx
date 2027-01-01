@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, CalendarDays, Loader2, Save, Send, Check, X,
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
 import { StatTile, type Accent } from "@/components/ui/stat-tile";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ import {
   type TimesheetDTO,
   type PendingTimesheetDTO,
 } from "@/actions/timesheet.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -201,11 +202,11 @@ export function TimesheetGrid({
         )}
       </div>
 
-      <Card className="gap-0 py-0">
+      <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-0 py-0`}>
         <CardContent className="space-y-4 px-5 py-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <h2 className="flex items-center gap-2 text-body font-semibold tracking-[-0.01em] text-foreground">
+              <h2 className={`${LOOK_CARD_TITLE} flex items-center gap-2`}>
                 <CalendarDays className="size-4 text-muted-foreground" />
                 {formatDate(weekStart)} <span className="text-muted-foreground">→</span> {formatDate(weekEnd)}
               </h2>
@@ -232,7 +233,7 @@ export function TimesheetGrid({
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-sm">
               <thead>
-                <tr className="border-b border-border text-left text-meta uppercase tracking-wide text-muted-foreground">
+                <tr className={LOOK_THEAD_ROW}>
                   <th className="w-32 py-2 pr-3 font-medium">Day</th>
                   <th className="w-28 py-2 pr-3 font-medium">Hours</th>
                   <th className="w-48 py-2 pr-3 font-medium">Project</th>
@@ -335,7 +336,7 @@ export function TimesheetGrid({
             </div>
           </div>
         </CardContent>
-      </Card>
+      </div>
 
       {canApprove && <PendingApprovals initial={initialApprovals} />}
     </div>
@@ -353,9 +354,9 @@ function PendingApprovals({ initial }: { initial: PendingTimesheetDTO[] }) {
   }
 
   return (
-    <Card className="gap-0 py-0">
+    <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-0 py-0`}>
       <CardContent className="space-y-3 px-5 py-5">
-        <h2 className="flex items-center gap-2 text-body font-semibold tracking-[-0.01em] text-foreground">
+        <h2 className={`${LOOK_CARD_TITLE} flex items-center gap-2`}>
           <Inbox className="size-4 text-muted-foreground" /> Pending approvals
         </h2>
         {rows.length === 0 ? (
@@ -370,7 +371,7 @@ function PendingApprovals({ initial }: { initial: PendingTimesheetDTO[] }) {
           </div>
         )}
       </CardContent>
-    </Card>
+    </div>
   );
 }
 

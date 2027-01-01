@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
-import { ChevronRightIcon, ShieldCheckIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 
 import { getApprovalRequest } from "@/actions/approval.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { ApprovalStatusBadge } from "@/components/shared/approval-status-badge";
 import { ApprovalDetailCard } from "../_components/approval-detail-card";
+import { SectionCard } from "@/components/ui/list-card";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 import { ApprovalDecisionForm } from "../_components/approval-decision-form";
 
 export const metadata: Metadata = { title: "Approval Request" };
@@ -51,10 +53,8 @@ export default async function ApprovalRequestPage({
     request.entityId;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        icon={ShieldCheckIcon}
-        accent="amber"
         title={entityLabel}
         eyebrow={
           <span className="flex items-center gap-1.5">
@@ -88,17 +88,10 @@ export default async function ApprovalRequestPage({
           )}
 
           {/* Details */}
-          <section className="surface-glass rounded-[22px] p-5">
-            <h2 className="text-copy font-semibold tracking-[-0.01em]">
-              Request details
-            </h2>
-            <p className="mt-0.5 text-body text-muted-foreground">
-              Where this request sits in the approval chain.
-            </p>
-
-            <dl className="mt-5 space-y-4">
+          <SectionCard title="Request details" description="Where this request sits in the approval chain.">
+            <dl className="mt-1 space-y-4">
               <div>
-                <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+                <dt className="text-[12px] font-semibold text-muted-foreground">
                   Status
                 </dt>
                 <dd className="mt-1.5">
@@ -107,7 +100,7 @@ export default async function ApprovalRequestPage({
               </div>
 
               <div>
-                <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+                <dt className="text-[12px] font-semibold text-muted-foreground">
                   Submitted by
                 </dt>
                 <dd className="mt-1 text-sm">
@@ -118,7 +111,7 @@ export default async function ApprovalRequestPage({
               </div>
 
               <div>
-                <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+                <dt className="text-[12px] font-semibold text-muted-foreground">
                   Submitted at
                 </dt>
                 <dd className="numeric mt-1 text-sm">
@@ -128,7 +121,7 @@ export default async function ApprovalRequestPage({
 
               {request.resolvedAt && (
                 <div>
-                  <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <dt className="text-[12px] font-semibold text-muted-foreground">
                     Resolved at
                   </dt>
                   <dd className="numeric mt-1 text-sm">
@@ -139,7 +132,7 @@ export default async function ApprovalRequestPage({
 
               <div className="grid grid-cols-2 gap-4 border-t pt-4">
                 <div>
-                  <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <dt className="text-[12px] font-semibold text-muted-foreground">
                     Current step
                   </dt>
                   <dd className="numeric mt-1 text-sm">
@@ -147,7 +140,7 @@ export default async function ApprovalRequestPage({
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <dt className="text-[12px] font-semibold text-muted-foreground">
                     Decisions
                   </dt>
                   <dd className="numeric mt-1 text-sm">
@@ -156,7 +149,7 @@ export default async function ApprovalRequestPage({
                 </div>
               </div>
             </dl>
-          </section>
+          </SectionCard>
         </div>
       </div>
     </div>

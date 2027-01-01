@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  ArrowLeft, CheckCircle2, Building2, ClipboardCheck, Calculator,
+  ArrowLeft, CheckCircle2, ClipboardCheck, Calculator,
   ShieldCheck, FileText, Rocket, Lock, Undo2, BadgeCheck, AlertTriangle,
 } from "lucide-react";
 import {
@@ -15,10 +15,9 @@ import {
 import { PROJECT_PHASES, PROJECT_PHASE_LABEL, PROJECT_PHASE_HINT, phaseIndex } from "@/lib/projects/phases";
 import type { CapexInput } from "@/lib/projects/capex-calc";
 import { StatusPill } from "@/components/shared/status-pill";
-import { ModuleChip } from "@/components/layout/module-chip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -31,7 +30,8 @@ import { OpsAuditPanel } from "./ops-audit-panel";
 import { HandoverPanel } from "./handover-panel";
 import { Donut } from "@/components/ui/donut";
 import { healthTextClass, phaseHue } from "@/lib/projects/ui";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { LOOK_EYEBROW, LOOK_TITLE } from "@/lib/ui/workspace-look";
 
 const inr = (n: number | string) => "₹" + Math.round(Number(n)).toLocaleString("en-IN");
 const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -140,7 +140,7 @@ export function ProjectDetail({ project, perms }: { project: any; perms: Perms }
         </Button>
       ) : <Locked text="PM self-audit (Internal QC) in progress." />;
     }
-    if (phase === "OPS_AUDIT") return <Locked text="Operations is running the deep audit — see the Ops Audit tab." />;
+    if (phase === "OPS_AUDIT") return <Locked text="Operations is running the deep audit — see the Ops audit tab." />;
     if (phase === "FINAL_GO_AHEAD") {
       return perms.canApprove ? (
         <Button disabled={busy === "stage"} onClick={() => run("stage", () => finalGoAhead(project.id), "Final go-ahead given.")}>
@@ -160,19 +160,14 @@ export function ProjectDetail({ project, perms }: { project: any; perms: Perms }
         * gets min-w-0 so a long venue name truncates instead of stretching the
         * row past the viewport.
         *
-        * The module chip leads the title block, as in PageHeader (14px to the
-        * title, hidden below sm), centred on the 44px name + locality pair.
-        * It carries the module's glyph, so the h1's own Building2 is shown
-        * only below sm, where the chip is hidden. */}
+        * The title is the page title of the new look: no chip, the place
+        * as one quiet line above it. */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2">
           <Button asChild variant="ghost" size="sm"><a href="/projects"><ArrowLeft className="h-4 w-4" /> Projects</a></Button>
-          <div className="flex min-w-0 items-center gap-2.5">
-            <ModuleChip className="mr-1" />
-            <div className="min-w-0">
-              <h1 className="flex items-center gap-2 text-lg font-semibold"><Building2 className="h-4 w-4 shrink-0 sm:hidden" /> <span className="truncate">{project.property.propertyName}</span></h1>
-              <p className="truncate text-xs text-muted-foreground">{project.property.locality}, {project.property.city}</p>
-            </div>
+          <div className="min-w-0">
+            <p className={LOOK_EYEBROW}>{project.property.locality}, {project.property.city}</p>
+            <h1 className={`${LOOK_TITLE} mt-1`}>{project.property.propertyName}</h1>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -214,14 +209,14 @@ export function ProjectDetail({ project, perms }: { project: any; perms: Perms }
       </Card>
 
       <Tabs defaultValue="readiness">
-        <TabsList className={TAB_LIST_SCROLL}>
-          <TabsTrigger value="readiness"><ClipboardCheck className="h-4 w-4" /> Readiness ({rPct}%)</TabsTrigger>
-          <TabsTrigger value="capex"><Calculator className="h-4 w-4" /> CapEx</TabsTrigger>
-          <TabsTrigger value="snags"><AlertTriangle className="h-4 w-4" /> Snags{openCMSnags > 0 ? ` (${openCMSnags})` : ""}</TabsTrigger>
-          <TabsTrigger value="audit"><ShieldCheck className="h-4 w-4" /> Ops Audit</TabsTrigger>
-          <TabsTrigger value="handover"><FileText className="h-4 w-4" /> Handover</TabsTrigger>
-          <TabsTrigger value="log"><FileText className="h-4 w-4" /> Sign-offs</TabsTrigger>
-        </TabsList>
+        <ListTabsList className="md:px-0">
+          <ListTabsTrigger value="readiness"><ClipboardCheck className="h-4 w-4" /> Readiness ({rPct}%)</ListTabsTrigger>
+          <ListTabsTrigger value="capex"><Calculator className="h-4 w-4" /> CapEx</ListTabsTrigger>
+          <ListTabsTrigger value="snags"><AlertTriangle className="h-4 w-4" /> Snags{openCMSnags > 0 ? ` (${openCMSnags})` : ""}</ListTabsTrigger>
+          <ListTabsTrigger value="audit"><ShieldCheck className="h-4 w-4" /> Ops audit</ListTabsTrigger>
+          <ListTabsTrigger value="handover"><FileText className="h-4 w-4" /> Handover</ListTabsTrigger>
+          <ListTabsTrigger value="log"><FileText className="h-4 w-4" /> Sign-offs</ListTabsTrigger>
+        </ListTabsList>
 
         {/* READINESS (Spec B) */}
         <TabsContent value="readiness">

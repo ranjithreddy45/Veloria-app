@@ -4,15 +4,15 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Archive, Printer } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import { saveReportRun } from "@/actions/hr-ops-reports.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 /** Print the report as it is on screen (the browser saves it as a PDF). */
 export function PrintButton() {
   return (
-    <Button type="button" variant="outline" size="sm" className="gap-1.5 print:hidden" onClick={() => window.print()}>
+    <button type="button" className={`${LOOK_BUTTON} print:hidden`} onClick={() => window.print()}>
       <Printer className="size-4" /> Print
-    </Button>
+    </button>
   );
 }
 
@@ -21,11 +21,9 @@ export function SaveRunButton({ reportKey, range }: { reportKey: string; range: 
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
   return (
-    <Button
+    <button
       type="button"
-      variant="outline"
-      size="sm"
-      className="gap-1.5 print:hidden"
+      className={`${LOOK_BUTTON} print:hidden`}
       disabled={busy}
       onClick={async () => {
         setBusy(true);
@@ -37,6 +35,6 @@ export function SaveRunButton({ reportKey, range }: { reportKey: string; range: 
       }}
     >
       <Archive className="size-4" /> Save run
-    </Button>
+    </button>
   );
 }

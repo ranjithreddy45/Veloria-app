@@ -25,7 +25,6 @@ export default async function FinanceTaxPage({ searchParams }: { searchParams: P
         icon={PercentIcon}
         accent="amber"
         aura
-        eyebrow="Finance · Tax & Compliance"
         title="GST & TDS"
         description="GSTR-3B, GSTR-1 outward supplies and TDS — derived live from the posted ledger. No figures are posted here."
       />

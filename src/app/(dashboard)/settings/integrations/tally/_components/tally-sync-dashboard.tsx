@@ -1,13 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -169,18 +164,18 @@ export function TallySyncDashboard({
       <div className="flex items-center gap-3">
         <Button onClick={handleSyncAll} disabled={isPending}>
           <RefreshCw className={`mr-2 size-4 ${isPending ? "animate-spin" : ""}`} />
-          Sync All Pending
+          Sync all pending
         </Button>
         <Button variant="outline" onClick={handleClearOld} disabled={isPending}>
           <Trash2 className="mr-2 size-4" />
-          Clear Old Logs
+          Clear old logs
         </Button>
       </div>
 
       {/* Sync Logs Table */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Recent Sync Logs</CardTitle>
+          <CardTitle className="text-lg">Recent sync logs</CardTitle>
           <CardDescription>
             View the history of accounting sync operations.
           </CardDescription>
@@ -198,8 +193,8 @@ export function TallySyncDashboard({
                     <TableHead>Type</TableHead>
                     <TableHead>Entity ID</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead>External Ref</TableHead>
-                    <TableHead>Synced At</TableHead>
+                    <TableHead>External ref</TableHead>
+                    <TableHead>Synced at</TableHead>
                     <TableHead>Error</TableHead>
                     <TableHead className="w-[80px]">Actions</TableHead>
                   </TableRow>

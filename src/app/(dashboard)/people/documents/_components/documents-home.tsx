@@ -15,15 +15,16 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 import {
   createDocument, acknowledgeDocument, upsertDocumentTemplate, renderTemplate, getAckCoverage,
 } from "@/actions/hr-documents.actions";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
 import { toast } from "sonner";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 interface Category { id: string; name: string; scope: string }
 interface EmpLite { id: string; firstName: string; lastName: string; empCode: string }
@@ -54,13 +55,13 @@ export function DocumentsHome({
 }) {
   return (
     <RememberedTabs name="documents-home:tab" defaultValue="org" values={["org", "expiring", "templates"]}>
-      <TabsList className={TAB_LIST_SCROLL}>
-        <TabsTrigger value="org">Org documents</TabsTrigger>
-        <TabsTrigger value="expiring">
+      <ListTabsList className="md:px-0">
+        <ListTabsTrigger value="org">Org documents</ListTabsTrigger>
+        <ListTabsTrigger value="expiring">
           Expiring soon{expiring.length > 0 ? ` (${expiring.length})` : ""}
-        </TabsTrigger>
-        <TabsTrigger value="templates">Templates</TabsTrigger>
-      </TabsList>
+        </ListTabsTrigger>
+        <ListTabsTrigger value="templates">Templates</ListTabsTrigger>
+      </ListTabsList>
 
       <TabsContent value="org" className="space-y-3">
         {canWrite && (
@@ -69,7 +70,7 @@ export function DocumentsHome({
           </div>
         )}
         {docs.length === 0 ? (
-          <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
+          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
             No org documents yet. Add policies, handbooks and notices — with read-acknowledgement tracking.
           </div>
         ) : (
@@ -88,13 +89,13 @@ export function DocumentsHome({
           <div className="flex justify-end"><TemplateDialog /></div>
         )}
         {templates.length === 0 ? (
-          <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
+          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
             No templates yet. Create offer / confirmation letters with <code>{"{{firstName}}"}</code> style merge fields.
           </div>
         ) : (
           <div className="space-y-2.5">
             {templates.map((t) => (
-              <div key={t.id} className="flex items-center justify-between surface-glass rounded-[22px] p-4">
+              <div key={t.id} className={`${LOOK_CARD} flex items-center justify-between p-4`}>
                 <div className="flex items-center gap-2">
                   <FileSignature className="size-4 text-muted-foreground" />
                   <span className="font-medium">{t.name}</span>
@@ -130,7 +131,7 @@ function OrgDocCard({ doc, canRead, totalActive }: { doc: OrgDoc; canRead: boole
   }
 
   return (
-    <div className="surface-glass rounded-[22px] p-4">
+    <div className={`${LOOK_CARD} p-4`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <FileText className="mt-0.5 size-4 text-muted-foreground" />
@@ -177,7 +178,7 @@ function OrgDocCard({ doc, canRead, totalActive }: { doc: OrgDoc; canRead: boole
 function ExpiringSection({ expiring }: { expiring: ExpiringDoc[] }) {
   if (expiring.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
+      <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
         <CalendarClock className="mx-auto mb-2 size-6 text-muted-foreground/60" />
         Nothing expiring in the next 30 days. Documents with an expiry date will surface here as the date nears.
       </div>
@@ -198,7 +199,7 @@ function ExpiringSection({ expiring }: { expiring: ExpiringDoc[] }) {
             ? { label: left === 0 ? "Expires today" : `${left}d left`, hue: "amber" as const }
             : { label: `${left}d left`, hue: "slate" as const };
         return (
-          <div key={d.id} className="flex flex-wrap items-center justify-between gap-3 surface-glass rounded-[22px] p-4">
+          <div key={d.id} className={`${LOOK_CARD} flex flex-wrap items-center justify-between gap-3 p-4`}>
             <div className="flex items-start gap-3">
               <Clock className={`mt-0.5 size-4 ${expired ? "text-destructive" : left <= 14 ? "text-warning" : "text-muted-foreground"}`} />
               <div>

@@ -19,13 +19,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Tabs,
   TabsContent,
@@ -316,7 +311,7 @@ export function SeedBuilder({
             </TabsTrigger>
             <TabsTrigger value="beo">
               <FileTextIcon className="mr-1.5 size-3.5" />
-              BEO Notes
+              BEO notes
             </TabsTrigger>
           </TabsList>
 
@@ -421,7 +416,7 @@ export function SeedBuilder({
               }
             >
               <PlusIcon className="mr-1.5 size-3.5" />
-              Add Item
+              Add item
             </Button>
           </TabsContent>
 
@@ -628,7 +623,7 @@ export function SeedBuilder({
                       }
                     >
                       <PlusIcon className="mr-1.5 size-3.5" />
-                      Add Line Item
+                      Add line item
                     </Button>
                   </div>
                 </div>
@@ -650,7 +645,7 @@ export function SeedBuilder({
               }
             >
               <PlusIcon className="mr-1.5 size-3.5" />
-              Add Requisition
+              Add requisition
             </Button>
           </TabsContent>
 
@@ -821,7 +816,7 @@ export function SeedBuilder({
                       }
                     >
                       <PlusIcon className="mr-1.5 size-3.5" />
-                      Add Item
+                      Add item
                     </Button>
                   </div>
                 </div>
@@ -838,7 +833,7 @@ export function SeedBuilder({
               }
             >
               <PlusIcon className="mr-1.5 size-3.5" />
-              Add Dispatch Order
+              Add dispatch order
             </Button>
           </TabsContent>
 

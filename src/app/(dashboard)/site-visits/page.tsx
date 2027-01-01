@@ -5,6 +5,7 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { PageHeader } from "@/components/layout/page-header";
 import { CalendarCheck } from "lucide-react";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 import {
   getSiteVisits,
@@ -43,18 +44,11 @@ export default async function SiteVisitsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Sales · CRM"
-        title="Site Visits"
+        title="Site visits"
         description="Self-serve venue tours and menu tastings booked from /visit."
-        aura
       >
-        <a
-          href="/visit"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
-        >
-          <CalendarCheck className="size-4 text-violet-600" />
+        <a href="/visit" target="_blank" rel="noreferrer" className={LOOK_BUTTON}>
+          <CalendarCheck className="size-4 text-violet-600 dark:text-violet-400" aria-hidden />
           Public scheduler
         </a>
       </PageHeader>

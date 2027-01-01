@@ -2,13 +2,8 @@
 
 import * as React from "react";
 import { CheckCircle2Icon, XCircleIcon, ExternalLinkIcon } from "lucide-react";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardDescription,
-} from "@/components/ui/card";
+import { CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

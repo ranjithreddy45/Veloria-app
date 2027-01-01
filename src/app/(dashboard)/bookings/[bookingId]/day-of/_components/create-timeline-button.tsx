@@ -39,7 +39,7 @@ export function CreateTimelineButton({ bookingId }: CreateTimelineButtonProps) {
       ) : (
         <PlusIcon className="mr-2 size-4" />
       )}
-      Create Day-of Timeline
+      Create day-of timeline
     </Button>
   );
 }

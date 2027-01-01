@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { setPackageStatus } from "@/actions/vendor-catalog.actions";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // PackageStatusControl
@@ -52,8 +53,8 @@ export function PackageStatusControl({
   };
 
   return (
-    <div className="space-y-3 surface-glass rounded-[22px] p-4">
-      <p className="text-meta font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+    <div className={`space-y-3 ${LOOK_CARD} p-4`}>
+      <p className="text-meta font-semibold text-muted-foreground">
         Status control
       </p>
 

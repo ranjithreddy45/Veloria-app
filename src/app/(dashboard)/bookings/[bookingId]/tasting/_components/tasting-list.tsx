@@ -271,7 +271,7 @@ export function TastingList({
                         }}
                       >
                         <CheckCircle2Icon className="mr-2 size-4" />
-                        Mark Complete
+                        Mark complete
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => setEditingTasting(tasting)}>
                         <PencilIcon className="mr-2 size-4" />
@@ -280,7 +280,7 @@ export function TastingList({
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onClick={() => handleNoShow(tasting)}>
                         <EyeOffIcon className="mr-2 size-4" />
-                        Mark No-Show
+                        Mark no-show
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         onClick={() => {
@@ -311,8 +311,8 @@ export function TastingList({
                 Array.isArray(tasting.selectedItems) &&
                 tasting.selectedItems.length > 0 && (
                   <div>
-                    <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">
-                      Menu Items ({tasting.selectedItems.length})
+                    <p className="text-xs font-medium text-muted-foreground mb-2">
+                      Menu items ({tasting.selectedItems.length})
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {(tasting.selectedItems as SelectedItem[]).map(
@@ -334,7 +334,7 @@ export function TastingList({
               {/* Notes */}
               {tasting.notes && (
                 <div>
-                  <p className="text-xs font-medium text-muted-foreground mb-1 uppercase tracking-wide">
+                  <p className="text-xs font-medium text-muted-foreground mb-1">
                     Notes
                   </p>
                   <p className="text-sm whitespace-pre-wrap">{tasting.notes}</p>
@@ -344,7 +344,7 @@ export function TastingList({
               {/* Feedback (for completed tastings) */}
               {tasting.feedback && (
                 <div className="rounded-lg bg-success/10 border border-success/20 p-3">
-                  <p className="text-xs font-medium text-success mb-1 uppercase tracking-wide flex items-center gap-1.5">
+                  <p className="text-xs font-medium text-success mb-1 flex items-center gap-1.5">
                     <MessageSquareIcon className="size-3.5" />
                     Feedback
                   </p>
@@ -370,7 +370,7 @@ export function TastingList({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Complete Tasting</DialogTitle>
+            <DialogTitle>Complete tasting</DialogTitle>
             <DialogDescription>
               Mark this tasting as completed and optionally add feedback.
             </DialogDescription>
@@ -401,7 +401,7 @@ export function TastingList({
               {isPending && (
                 <Loader2Icon className="mr-2 size-4 animate-spin" />
               )}
-              Mark Complete
+              Mark complete
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -421,7 +421,7 @@ export function TastingList({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangleIcon className="size-5 text-warning" />
-              Cancel Tasting
+              Cancel tasting
             </DialogTitle>
             <DialogDescription>
               Are you sure you want to cancel this tasting? This action cannot be
@@ -448,7 +448,7 @@ export function TastingList({
               }}
               disabled={isPending}
             >
-              Keep Scheduled
+              Keep scheduled
             </Button>
             <Button
               variant="destructive"
@@ -458,7 +458,7 @@ export function TastingList({
               {isPending && (
                 <Loader2Icon className="mr-2 size-4 animate-spin" />
               )}
-              Cancel Tasting
+              Cancel tasting
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -475,7 +475,7 @@ export function TastingList({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangleIcon className="size-5 text-destructive" />
-              Delete Tasting
+              Delete tasting
             </DialogTitle>
             <DialogDescription>
               Are you sure you want to permanently delete this tasting? This

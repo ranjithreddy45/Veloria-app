@@ -14,13 +14,8 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Select,
   SelectContent,
@@ -155,11 +150,11 @@ export function VenueHierarchy({ venues }: VenueHierarchyProps) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <NetworkIcon className="size-5 text-indigo-600" />
-          <h3 className="text-lg font-semibold">Venue Hierarchy</h3>
+          <h3 className="text-lg font-semibold">Venue hierarchy</h3>
         </div>
         <Button onClick={openAssignDialog} size="sm">
           <LinkIcon className="mr-2 size-4" />
-          Assign Child Venue
+          Assign child venue
         </Button>
       </div>
 
@@ -243,7 +238,7 @@ export function VenueHierarchy({ venues }: VenueHierarchyProps) {
       ) : (
         <Card>
           <CardContent className="py-8 text-center">
-            <NetworkIcon className="mx-auto mb-3 size-10 text-zinc-300" />
+            <NetworkIcon className="mx-auto mb-3 size-10 text-muted-foreground/40" />
             <p className="text-sm text-muted-foreground">
               No venue groups configured yet. Assign child venues to parent
               venues to create a hierarchy.
@@ -257,7 +252,7 @@ export function VenueHierarchy({ venues }: VenueHierarchyProps) {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Assigned Child Venues
+              Assigned child venues
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -302,7 +297,7 @@ export function VenueHierarchy({ venues }: VenueHierarchyProps) {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Standalone Venues ({standaloneVenues.length})
+              Standalone venues ({standaloneVenues.length})
             </CardTitle>
             <CardDescription>
               These venues are not part of any hierarchy group.
@@ -332,7 +327,7 @@ export function VenueHierarchy({ venues }: VenueHierarchyProps) {
       <Dialog open={assignDialogOpen} onOpenChange={setAssignDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Assign Venue to Parent</DialogTitle>
+            <DialogTitle>Assign venue to parent</DialogTitle>
             <DialogDescription>
               Select a venue to assign as a child of a parent venue. This
               creates a hierarchical relationship for multi-venue coordination.
@@ -340,7 +335,7 @@ export function VenueHierarchy({ venues }: VenueHierarchyProps) {
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Child Venue</Label>
+              <Label>Child venue</Label>
               <Select
                 value={selectedVenueId}
                 onValueChange={setSelectedVenueId}
@@ -358,7 +353,7 @@ export function VenueHierarchy({ venues }: VenueHierarchyProps) {
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Parent Venue</Label>
+              <Label>Parent venue</Label>
               <Select
                 value={selectedParentId}
                 onValueChange={setSelectedParentId}

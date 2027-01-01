@@ -1,8 +1,14 @@
 "use client";
 
 // ============================================================
-// ModuleChip: the page header's module chip, derived from the route.
+// ModuleChip: a module's coloured chip, derived from the route.
 // ------------------------------------------------------------
+// The new page look has no chip beside the title, so PageHeader no longer
+// draws one. What still uses this file:
+//   - the CLASSIC PageHeader (`<PageHeader classic>`), kept for the pages the
+//     owner had already signed off with it, and its skeleton;
+//   - a few record pages that build their own heading row.
+//
 // A small client island so PageHeader can stay a server component: only this
 // chip reads the URL. The glyph and hue come from src/config/modules.ts via
 // the current pathname (longest prefix wins), so no page picks its own chip.
@@ -12,13 +18,13 @@
 // Hidden below sm: on a phone the title starts at the 16px gutter, so the
 // title, description and actions keep one left edge.
 //
-// ModuleEyebrow is the same lookup for PageHeader's eyebrow line: a page that
-// passes no `eyebrow` gets its module's name there (design spec R1: every
-// PageHeader has an eyebrow). Where that name would only repeat the title
-// ("RESOURCES" over "Resources") it names the module's sidebar section
-// instead ("DELIVERY & OPS"); moduleEyebrowText in src/config/modules.ts
-// picks the text. Either way it is one short line, which keeps the title
-// where the loading skeletons expect it.
+// ModuleEyebrow is the same lookup for the classic header's eyebrow line: a
+// classic page that passes no `eyebrow` gets its module's name there. Where
+// that name would only repeat the title ("RESOURCES" over "Resources") it
+// names the module's sidebar section instead ("DELIVERY & OPS");
+// moduleEyebrowText in src/config/modules.ts picks the text. Either way it is
+// one short line, which keeps the title where the classic skeleton expects it.
+// The new header has no automatic eyebrow.
 // ============================================================
 
 import { usePathname } from "next/navigation";
@@ -64,7 +70,7 @@ export interface ModuleEyebrowProps extends ModuleChipProps {
 }
 
 /**
- * PageHeader's default eyebrow: the module's name as src/config/modules.ts
+ * The classic PageHeader's default eyebrow: the module's name as src/config/modules.ts
  * spells it (the eyebrow class uppercases it on screen), or its sidebar
  * section where the name equals `title` (moduleEyebrowText). Renders nothing
  * where the route has no module (the hub, the external portals) or the page

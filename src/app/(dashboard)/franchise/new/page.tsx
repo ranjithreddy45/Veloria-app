@@ -9,13 +9,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { createFranchisePartner } from "@/actions/franchise.actions";
 
 // ============================================================
@@ -60,7 +55,7 @@ export default function NewFranchisePartnerPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Franchise Partner"
+        title="New franchise partner"
         description="Create the partner record, then complete the onboarding wizard."
       />
 

@@ -19,12 +19,8 @@ import { EMAIL_TEMPLATE_CATEGORIES } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Form,
   FormControl,
@@ -112,7 +108,7 @@ export function EmailTemplateForm({ template }: EmailTemplateFormProps) {
         {/* Template Details */}
         <Card>
           <CardHeader>
-            <CardTitle>Template Details</CardTitle>
+            <CardTitle>Template details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -120,7 +116,7 @@ export function EmailTemplateForm({ template }: EmailTemplateFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Template Name *</FormLabel>
+                  <FormLabel>Template name *</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="e.g. Booking Confirmation"
@@ -164,7 +160,7 @@ export function EmailTemplateForm({ template }: EmailTemplateFormProps) {
               name="subject"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Email Subject *</FormLabel>
+                  <FormLabel>Email subject *</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="e.g. Your Booking is Confirmed!"
@@ -197,7 +193,7 @@ export function EmailTemplateForm({ template }: EmailTemplateFormProps) {
         {/* Template Content */}
         <Card>
           <CardHeader>
-            <CardTitle>Email Content</CardTitle>
+            <CardTitle>Email content</CardTitle>
           </CardHeader>
           <CardContent>
             <FormField
@@ -205,7 +201,7 @@ export function EmailTemplateForm({ template }: EmailTemplateFormProps) {
               name="htmlContent"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>HTML Content *</FormLabel>
+                  <FormLabel>HTML content *</FormLabel>
                   <FormControl>
                     <Textarea
                       placeholder="Enter the email HTML content here..."

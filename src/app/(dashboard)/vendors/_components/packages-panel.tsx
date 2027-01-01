@@ -5,7 +5,7 @@ import Link from "next/link";
 import { PackageIcon, PlusIcon } from "lucide-react";
 
 import { VENDOR_MODULE_CATEGORY_LABELS } from "@/lib/constants";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PackageCard } from "./package-card";
 import type { PackageCardData } from "./vendor-module";
@@ -53,7 +53,7 @@ export function PackagesPanel({
     const hasAny = initial.length > 0;
 
     return (
-      <div className="rounded-2xl border border-dashed bg-card/50">
+      <div>
         {!hasAny ? (
           <EmptyState
             icon={<PackageIcon />}
@@ -61,12 +61,10 @@ export function PackagesPanel({
             description="Packages are what your team quotes from — build the first one and it becomes sellable everywhere."
             action={
               canCreate ? (
-                <Button asChild size="sm" className="gap-1.5">
-                  <Link href="/vendors/packages/new">
-                    <PlusIcon className="size-3.5" strokeWidth={2.5} />
-                    Create package
-                  </Link>
-                </Button>
+                <Link href="/vendors/packages/new" className={LOOK_BUTTON_MAIN}>
+                  <PlusIcon className="size-4" strokeWidth={2.5} />
+                  Create package
+                </Link>
               ) : undefined
             }
           />

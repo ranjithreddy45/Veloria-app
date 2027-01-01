@@ -34,7 +34,7 @@ export default async function EditBudgetPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit Budget"
+        title="Edit budget"
         description={`Editing ${budget.name}`}
       />
       <div className="mx-auto max-w-3xl">

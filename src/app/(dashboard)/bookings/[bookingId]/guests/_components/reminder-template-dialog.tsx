@@ -127,7 +127,7 @@ export function ReminderTemplateDialog({
           </div>
 
           <div>
-            <Label className="text-sm text-muted-foreground">Message Template</Label>
+            <Label className="text-sm text-muted-foreground">Message template</Label>
             <Textarea
               value={messageTemplate}
               onChange={(e) => setMessageTemplate(e.target.value)}
@@ -160,7 +160,7 @@ export function ReminderTemplateDialog({
               className="mr-auto"
             >
               <RotateCcw className="mr-1 size-3.5" />
-              Reset to Default
+              Reset to default
             </Button>
           )}
           <Button
@@ -177,7 +177,7 @@ export function ReminderTemplateDialog({
           </Button>
           <Button onClick={handleSave} disabled={isPending}>
             {isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
-            Save Template
+            Save template
           </Button>
         </DialogFooter>
       </DialogContent>

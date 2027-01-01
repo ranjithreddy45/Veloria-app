@@ -9,8 +9,8 @@ import { PageHeader } from "@/components/layout/page-header";
 export function ComingSoon({ title, description, bullets }: { title: string; description: string; bullets: string[] }) {
   return (
     <div className="space-y-6">
-      <PageHeader title={title} eyebrow="People" description={description} />
-      <div className="mx-auto max-w-lg rounded-[22px] border border-dashed bg-card/40 p-8 text-center sm:p-10">
+      <PageHeader title={title} description={description} />
+      <div className="mx-auto max-w-lg rounded-[17px] border border-dashed border-border bg-card/40 p-8 text-center sm:p-10">
         <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
           <Hourglass className="size-6" />
         </div>

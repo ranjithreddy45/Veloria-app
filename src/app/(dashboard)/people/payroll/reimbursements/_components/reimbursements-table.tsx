@@ -1,15 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { Check, X, MessageCircleQuestion, History } from "lucide-react";
+import { Check, X, MessageCircleQuestion, History, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { StatusPill } from "@/components/shared/status-pill";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListBody, ListCard, ListFooter, ListTab, ListTabs } from "@/components/ui/list-card";
 import { ClaimDecisionDialog, type ClaimDecisionMode, type ClaimDecisionTarget } from "@/components/hr/claim-decision-dialog";
 import { ClaimTrailDialog } from "@/components/hr/claim-trail-dialog";
 import { CLAIM_STATUS_HUE, CLAIM_STATUS_LABEL } from "@/lib/hr/claim-labels";
@@ -52,6 +51,13 @@ export function ReimbursementsTable({ rows }: { rows: ReimbursementRow[] }) {
     [rows, filter],
   );
 
+  // How many claims sit at each status, for the number beside each tab.
+  const counts = React.useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const r of rows) out[r.status] = (out[r.status] ?? 0) + 1;
+    return out;
+  }, [rows]);
+
   function decide(r: ReimbursementRow, m: ClaimDecisionMode) {
     setTarget({ id: r.id, title: r.title, amount: r.amount, name: r.name, empCode: r.empCode, category: r.category, stage: r.stage, nextStep: r.nextStep, expectedStage: r.stageIndex, version: r.version });
     setMode(m);
@@ -62,36 +68,32 @@ export function ReimbursementsTable({ rows }: { rows: ReimbursementRow[] }) {
   }
 
   return (
-    <div className="overflow-clip surface-glass rounded-[22px]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5">
-        <div>
-          <h3 className="text-copy font-semibold">Claims</h3>
-          <p className="text-detail text-muted-foreground">
-            Every claim and where it stands on its approval route. Finance pays once every stage is approved.
-          </p>
-        </div>
-        <Select value={filter} onValueChange={setFilter}>
-          <SelectTrigger className="w-[200px]" size="sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {FILTERS.map((f) => (
-              <SelectItem key={f.v} value={f.v}>
-                {f.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+    <ListCard>
+      {/* The status filter as tabs. A stage nobody is waiting at has no tab,
+          except the one that is open. */}
+      <ListTabs label="Claims by status">
+        {FILTERS.filter((f) => f.v === "ALL" || f.v === filter || (counts[f.v] ?? 0) > 0).map((f) => (
+          <ListTab
+            key={f.v}
+            active={filter === f.v}
+            count={f.v === "ALL" ? rows.length : counts[f.v] ?? 0}
+            onClick={() => setFilter(f.v)}
+          >
+            {f.label}
+          </ListTab>
+        ))}
+      </ListTabs>
 
       {visible.length === 0 ? (
-        <div className="p-10 text-center text-sm text-muted-foreground">
-          {rows.length === 0
-            ? "No reimbursement claims yet. Employees submit these from self-service."
-            : "No claims match this filter."}
-        </div>
+        <ListBody>
+          <EmptyState
+            icon={<Receipt />}
+            title={rows.length === 0 ? "No reimbursement claims yet" : "No claims match this filter"}
+            description={rows.length === 0 ? "Employees submit these from self-service." : undefined}
+          />
+        </ListBody>
       ) : (
-        <div className="overflow-x-auto">
+        <ListBody>
           <Table>
             <TableHeader>
               <TableRow>
@@ -166,11 +168,15 @@ export function ReimbursementsTable({ rows }: { rows: ReimbursementRow[] }) {
               })}
             </TableBody>
           </Table>
-        </div>
+        </ListBody>
       )}
+
+      <ListFooter>
+        <span>Every claim and where it stands on its approval route. Finance pays once every stage is approved.</span>
+      </ListFooter>
 
       <ClaimDecisionDialog claim={target} mode={mode} onClose={close} />
       <ClaimTrailDialog claimId={trailId} open={trailId !== null} onOpenChange={(o) => { if (!o) setTrailId(null); }} />
-    </div>
+    </ListCard>
   );
 }

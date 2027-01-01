@@ -131,7 +131,7 @@ export function SubmissionsTable({ data, fields }: SubmissionsTableProps) {
       },
       {
         id: "keyFields",
-        header: "Key Data",
+        header: "Key data",
         cell: ({ row }) => {
           const d = row.original.data;
           // Show first 2 non-email fields

@@ -10,12 +10,13 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { upsertProjectVendor } from "@/actions/project-procurement.actions";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 interface Vendor { id: string; name: string; trade: string | null; phone: string | null; email: string | null; gstin: string | null }
 
 export function VendorsAdmin({ vendors, canManage }: { vendors: Vendor[]; canManage: boolean }) {
   return (
-    <div className="surface-glass rounded-[22px]">
+    <div className={`${LOOK_CARD}`}>
       <div className="flex items-center justify-between border-b px-4 py-2.5">
         <span className="flex items-center gap-2 text-body font-semibold"><Hammer className="size-4" /> Construction vendors</span>
         {canManage && <VendorDialog />}

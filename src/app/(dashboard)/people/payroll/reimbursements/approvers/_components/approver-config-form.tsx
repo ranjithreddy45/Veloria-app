@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Loader2, TriangleAlert, Plus, X, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
@@ -18,6 +18,7 @@ import {
 } from "@/actions/hr-reimbursement.actions";
 import { MAX_STAGES, stageLabel, type RouteStage } from "@/lib/hr/claim-chain";
 import { FUEL_CAP_STANDARD } from "@/lib/hr/reimbursement";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 type Config = Extract<Awaited<ReturnType<typeof getReimbursementApproverConfig>>, { success: true }>["data"];
 
@@ -80,12 +81,12 @@ export function ApproverConfigForm({ config }: { config: Config }) {
       <RoutesCard config={config} kind="TEAM" />
 
       <div className="pt-2">
-        <h2 className="text-body font-semibold">Default route</h2>
+        <h2 className={LOOK_CARD_TITLE}>Default route</h2>
         <p className="text-detail text-muted-foreground">For everyone without a named-person or team route above.</p>
       </div>
-      <Card>
+      <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 py-6`}>
         <CardHeader>
-          <CardTitle className="text-body">1st approval</CardTitle>
+          <CardTitle className={LOOK_CARD_TITLE}>1st approval</CardTitle>
           <CardDescription>Every claim on the default route comes here first for validation.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -100,11 +101,11 @@ export function ApproverConfigForm({ config }: { config: Config }) {
             />
           </div>
         </CardContent>
-      </Card>
+      </div>
 
-      <Card>
+      <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 py-6`}>
         <CardHeader>
-          <CardTitle className="text-body">2nd approval, by department</CardTitle>
+          <CardTitle className={LOOK_CARD_TITLE}>2nd approval, by department</CardTitle>
           <CardDescription>
             Resolved from the employee&apos;s department. A department without its own approver uses the fallback below; with neither set, the claim goes to Finance after first-level approval.
           </CardDescription>
@@ -147,16 +148,16 @@ export function ApproverConfigForm({ config }: { config: Config }) {
             </div>
           )}
         </CardContent>
-      </Card>
+      </div>
 
-      <Card>
+      <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 py-6`}>
         <CardHeader>
-          <CardTitle className="text-body">Final approval · Finance</CardTitle>
+          <CardTitle className={LOOK_CARD_TITLE}>Final approval · Finance</CardTitle>
           <CardDescription>
             After the earlier approvals the claim waits for Finance&apos;s final approval ({config.financeName}), then appears under Accounting → Reimbursements to be scheduled on a pay run or paid directly and marked Paid.
           </CardDescription>
         </CardHeader>
-      </Card>
+      </div>
 
       <FuelCaps config={config} />
     </div>
@@ -192,9 +193,9 @@ function RoutesCard({ config, kind }: { config: Config; kind: "EMPLOYEE" | "TEAM
   const starter: RouteStage[] = kind === "TEAM" ? [{ type: "MANAGER" }, { type: "FINANCE" }] : [{ type: "FINANCE" }];
 
   return (
-    <Card>
+    <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 py-6`}>
       <CardHeader>
-        <CardTitle className="text-body">{kind === "EMPLOYEE" ? "Named-person routes" : "Team routes"}</CardTitle>
+        <CardTitle className={LOOK_CARD_TITLE}>{kind === "EMPLOYEE" ? "Named-person routes" : "Team routes"}</CardTitle>
         <CardDescription>
           {kind === "EMPLOYEE"
             ? "A fixed chain for one person's own claims. It wins over every other rule."
@@ -243,7 +244,7 @@ function RoutesCard({ config, kind }: { config: Config; kind: "EMPLOYEE" | "TEAM
           </Select>
         )}
       </CardContent>
-    </Card>
+    </div>
   );
 }
 
@@ -383,9 +384,9 @@ function FuelCaps({ config }: { config: Config }) {
   const addable = config.employees.filter((e) => !rows.some((r) => r.id === e.id));
 
   return (
-    <Card>
+    <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 py-6`}>
       <CardHeader>
-        <CardTitle className="text-body">Monthly fuel caps</CardTitle>
+        <CardTitle className={LOOK_CARD_TITLE}>Monthly fuel caps</CardTitle>
         <CardDescription>A fuel claim that would take someone over their monthly cap is refused when they submit it.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -419,7 +420,7 @@ function FuelCaps({ config }: { config: Config }) {
           </Select>
         )}
       </CardContent>
-    </Card>
+    </div>
   );
 }
 

@@ -17,6 +17,7 @@ import type { QuotationInput } from "@/lib/sales/quotation-calc";
 import { QuotationDetail } from "../_components/quotation-detail";
 import { QuoteRadarPanel } from "../_components/quote-radar-panel";
 import { TierBuilder } from "../_components/tier-builder";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = { title: "Quotation" };
 
@@ -169,7 +170,7 @@ export default async function QuotationPage({ params }: { params: Promise<{ id: 
   const quoteForDetail = invoiceCancelled ? { ...(res.data as object), invoiceId: null } : res.data;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <QuotationDetail
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         quote={quoteForDetail as any}

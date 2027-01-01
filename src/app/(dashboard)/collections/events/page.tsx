@@ -10,6 +10,7 @@ import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
 import { loadMoneyDue } from "@/lib/finance-ops/server/money";
 import { shortRupees } from "@/lib/finance-ops/checks";
 import { dayLabel } from "@/lib/finance-ops/forecast";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata = { title: "Money due on events · Veloria Grand" };
 export const dynamic = "force-dynamic";
@@ -30,11 +31,10 @@ export default async function MoneyDueOnEventsPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
-        eyebrow="Collections"
         title="Money due on events"
         description={data.scope === "own" ? "Events at your properties that still owe money. Overdue first." : "Every event that still owes money. Overdue first."}
       />
-      <Card>
+      <Card className={CARD_LOOK}>
         <CardContent className="overflow-x-auto p-0">
           {data.events.length === 0 ? (
             <p className="p-5 text-body text-muted-foreground">Nothing is owed on your events.</p>

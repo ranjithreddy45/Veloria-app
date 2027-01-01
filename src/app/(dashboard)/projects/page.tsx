@@ -34,8 +34,7 @@ export default async function ProjectsPage() {
           Admins get a More menu holding the sample-data tool (maintenance,
           so never a header button); everyone else gets no cluster. */}
       <PageHeader
-        eyebrow="Projects · Venue readiness"
-        title="Venue Projects"
+        title="Venue projects"
         description="Ready acquired venues to Veloria Grand standards: 9-stage workflow, readiness checklist, CapEx & timeline for the owner, snag register, operations audit, and launch handover."
         actions={isAdmin ? <QuickActions more={<ProjectsMoreMenu count={demoCount} />} /> : undefined}
       />

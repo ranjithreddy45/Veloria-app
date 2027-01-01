@@ -31,7 +31,6 @@ export default async function CommandCenterPage() {
         icon={GaugeIcon}
         accent="gold"
         aura
-        eyebrow="Finance · Command Center"
         title="Owner cockpit"
         description="A live, read-only read of the money — cash on hand, this month's profit, what's awaiting sign-off, and where the spend is going this year."
       />

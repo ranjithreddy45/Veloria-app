@@ -28,8 +28,7 @@ export default async function CtcSheetPage() {
         <ArrowLeft className="size-3.5" /> Salary reports
       </Link>
       <PageHeader
-        eyebrow="Payroll"
-        title="CTC Sheet"
+        title="CTC sheet"
         description="Cost to company — gross plus every employer contribution leg (PF/EPS/EPF, ESI, EDLI, admin), gratuity accrual and CTC."
       />
       <CtcSheetView periods={periods} initial={initial} initialKey={initialPeriod ? `${initialPeriod.fy}|${initialPeriod.month}` : ""} />

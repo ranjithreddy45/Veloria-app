@@ -46,8 +46,6 @@ export default async function BdPropertiesPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        aura
-        eyebrow="Business Development · Acquisition"
         title="Properties"
         help={<PageHelp id="bd-properties" />}
         description={

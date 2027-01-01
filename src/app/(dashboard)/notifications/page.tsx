@@ -27,11 +27,8 @@ export default async function NotificationsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Notifications"
-        help={<PageHelp id="notifications" />}
-        description={`You have ${total} notification${total !== 1 ? "s" : ""}`}
-      />
+      {/* The count that used to be the description ("You have 12 notifications") is on the All tab. */}
+      <PageHeader title="Notifications" help={<PageHelp id="notifications" />} />
       <NotificationList
         initialNotifications={notifications}
         userId={session.user.id}

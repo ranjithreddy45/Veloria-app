@@ -55,7 +55,7 @@ export function ReviewPanel({ d }: { d: ReviewDetail }) {
             ) : f.kind === "RATING" ? (
               <Rating label={f.label} value={a[f.key] as number | undefined} onChange={(n) => setA({ ...a, [f.key]: n })} />
             ) : f.kind === "CHOICE" ? (
-              <select className="h-9 w-full rounded-md border bg-background px-2 text-detail" value={(a[f.key] as string) ?? ""} onChange={(e) => setA({ ...a, [f.key]: e.target.value || undefined })} aria-label={f.label}>
+              <select className="h-10 w-full rounded-[10px] border border-border bg-card px-2.5 text-[13px] text-foreground" value={(a[f.key] as string) ?? ""} onChange={(e) => setA({ ...a, [f.key]: e.target.value || undefined })} aria-label={f.label}>
                 <option value="">Choose…</option>
                 {f.options?.filter((o) => !(f.optionsFrom?.[o] != null && d.milestoneDay < f.optionsFrom[o]!)).map((o) => <option key={o} value={o}>{optionLabel(f, o)}</option>)}
               </select>

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { FileBarChart2Icon, FileDownIcon } from "lucide-react";
+import { FileDownIcon } from "lucide-react";
 import { auth } from "@/../auth";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
@@ -8,6 +8,7 @@ import { hasPermission } from "@/lib/permissions";
 import { getProfitAndLoss, getBalanceSheet, getTrialBalance, getFinFiscalYears } from "@/actions/finance.actions";
 import { FinanceReports } from "../_components/finance-reports";
 import { InvestorPackButton } from "../_components/investor-pack-button";
+import { HEAD_BUTTONS } from "../_lib/look";
 
 export const metadata = { title: "Finance Reports · Veloria Grand" };
 
@@ -29,14 +30,13 @@ export default async function FinanceReportsPage({ searchParams }: { searchParam
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={FileBarChart2Icon}
-        accent="gold"
-        eyebrow={fy ? <span className="numeric">FY {fy}</span> : "Finance"}
+        className={HEAD_BUTTONS}
+        eyebrow={fy ? <span className="numeric">FY {fy}</span> : undefined}
         title="Financial reports"
-        description="Profit & Loss, Balance Sheet and Trial Balance — derived live from the posted ledger."
+        description="Profit and loss, balance sheet and trial balance, derived live from the posted ledger."
       >
         <Button asChild variant="outline">
-          <Link href="/finance/reports/tally"><FileDownIcon className="mr-2 h-4 w-4" />Tally export</Link>
+          <Link href="/finance/reports/tally"><FileDownIcon className="size-4" />Tally export</Link>
         </Button>
         <InvestorPackButton fy={fy} />
       </PageHeader>

@@ -23,7 +23,7 @@ export default async function ApprovePaymentsPage() {
   const data = await approveScreen();
   return (
     <div className="mx-auto max-w-xl space-y-6">
-      <PageHeader eyebrow="Money" title="Approve payments" />
+      <PageHeader title="Approve payments" />
       <ApprovePayments data={data} />
     </div>
   );

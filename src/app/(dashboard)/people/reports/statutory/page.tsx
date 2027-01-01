@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { listStatutoryPeriods } from "@/actions/hr-report-statutory.actions";
 import { NotFiledBanner, MONTHS } from "./_components/statutory-shared";
+import { LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Statutory Registers" };
 
@@ -54,8 +55,7 @@ export default async function StatutoryReportsIndexPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="People · Reports"
-        title="Statutory Registers"
+        title="Statutory registers"
         description="Read-only reconciliation registers over locked/paid payroll runs — PF, ESI, PT and a per-statute summary."
         icon={Landmark}
         accent="emerald"
@@ -94,7 +94,7 @@ export default async function StatutoryReportsIndexPage() {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <h3 className="text-copy font-semibold">{r.title}</h3>
+                  <h3 className={LOOK_CARD_TITLE}>{r.title}</h3>
                   <ArrowRight className="size-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
                 </div>
                 <p className="mt-1 text-detail leading-relaxed text-muted-foreground">{r.desc}</p>

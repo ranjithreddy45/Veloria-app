@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
 
 import { getReferralRewardRules } from "@/actions/referral-engine.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import { ReferralRuleForm } from "../../_components/referral-rule-form";
 
 export const metadata: Metadata = {
@@ -58,15 +58,13 @@ export default async function EditReferralRulePage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit Referral Reward Rule"
+        title="Edit referral reward rule"
         description={`Editing "${rule.name}"`}
       >
-        <Button variant="outline" asChild>
-          <Link href="/settings/referral-rules">
-            <ArrowLeftIcon className="mr-2 size-4" />
-            Back to Rules
-          </Link>
-        </Button>
+        <Link href="/settings/referral-rules" className={LOOK_BUTTON}>
+          <ArrowLeftIcon className="size-4" aria-hidden />
+          Back to rules
+        </Link>
       </PageHeader>
       <div className="mx-auto max-w-2xl">
         <ReferralRuleForm initialData={initialData} />

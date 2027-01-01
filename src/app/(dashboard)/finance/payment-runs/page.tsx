@@ -22,7 +22,6 @@ export default async function PaymentRunsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Finance · Payments"
         title="Payment runs"
         description="Payments go out on Mondays and Thursdays. Finance prepares the run, Event Operations confirms the work, and the MD approves."
       />

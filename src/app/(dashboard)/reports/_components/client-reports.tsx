@@ -22,7 +22,8 @@ import {
   type ClientTypeReportData,
   type ClientLedgerData,
 } from "@/actions/report.actions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   ChartContainer,
   ChartTooltipContent,
@@ -111,7 +112,7 @@ export function ClientReports({ range }: ClientReportsProps) {
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <div>
-                <CardTitle className="text-base">VIP Clients</CardTitle>
+                <CardTitle className="text-base">VIP clients</CardTitle>
                 <p className="text-xs text-muted-foreground">Gold &amp; Platinum loyalty tier clients</p>
               </div>
               <ReportExportButton
@@ -184,11 +185,11 @@ export function ClientReports({ range }: ClientReportsProps) {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left">
-                      <th className="pb-2 pr-4 font-medium text-muted-foreground">Client Name</th>
+                      <th className="pb-2 pr-4 font-medium text-muted-foreground">Client name</th>
                       <th className="pb-2 pr-4 font-medium text-muted-foreground">Email</th>
                       <th className="pb-2 pr-4 font-medium text-muted-foreground">Tier</th>
                       <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Points</th>
-                      <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Total Spend</th>
+                      <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Total spend</th>
                       <th className="pb-2 font-medium text-muted-foreground text-right">Bookings</th>
                     </tr>
                   </thead>
@@ -228,7 +229,7 @@ export function ClientReports({ range }: ClientReportsProps) {
       {typeData && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Client Type Breakdown</CardTitle>
+            <CardTitle className="text-base">Client type breakdown</CardTitle>
             <p className="text-xs text-muted-foreground">Deals closed in this period, individual and corporate clients</p>
           </CardHeader>
           <CardContent className="pb-4">
@@ -238,7 +239,7 @@ export function ClientReports({ range }: ClientReportsProps) {
                 <Users className="size-5 text-violet-600" />
               </div>
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Clients With a Closed Deal</p>
+                <p className="text-sm font-medium text-muted-foreground">Clients with a closed deal</p>
                 <p className="text-xl font-bold">{typeData.totalClients}</p>
               </div>
             </div>
@@ -320,7 +321,7 @@ export function ClientReports({ range }: ClientReportsProps) {
       {/* Card 3: Client Ledger Lookup */}
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-base">Client Ledger Lookup</CardTitle>
+          <CardTitle className="text-base">Client ledger lookup</CardTitle>
           <p className="text-xs text-muted-foreground">Search and view a client&apos;s financial history</p>
         </CardHeader>
         <CardContent className="pb-4">
@@ -341,7 +342,6 @@ export function ClientReports({ range }: ClientReportsProps) {
             </div>
             <Button
               size="sm"
-              className="bg-indigo-600 hover:bg-indigo-700"
               onClick={handleLoadLedger}
               disabled={ledgerLoading || !contactId.trim()}
             >
@@ -488,7 +488,7 @@ export function ClientReports({ range }: ClientReportsProps) {
 
               {/* Invoices Table */}
               <div>
-                <h4 className="mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Invoices</h4>
+                <h4 className="mb-2 text-xs font-semibold text-muted-foreground">Invoices</h4>
                 {ledgerData.invoices.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -513,7 +513,7 @@ export function ClientReports({ range }: ClientReportsProps) {
                                   inv.status === "SENT" && "bg-blue-100 text-blue-700",
                                   inv.status === "OVERDUE" && "bg-red-100 text-red-700",
                                   inv.status === "DRAFT" && "bg-muted text-muted-foreground",
-                                  inv.status === "CANCELLED" && "bg-muted text-zinc-400",
+                                  inv.status === "CANCELLED" && "bg-muted text-muted-foreground",
                                   inv.status === "PARTIALLY_PAID" && "bg-amber-100 text-amber-700"
                                 )}
                               >
@@ -533,7 +533,7 @@ export function ClientReports({ range }: ClientReportsProps) {
 
               {/* Payments Table */}
               <div>
-                <h4 className="mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Payments</h4>
+                <h4 className="mb-2 text-xs font-semibold text-muted-foreground">Payments</h4>
                 {ledgerData.payments.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">

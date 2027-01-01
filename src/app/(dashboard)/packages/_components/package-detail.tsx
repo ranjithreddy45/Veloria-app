@@ -20,9 +20,7 @@ import { duplicatePackage, deletePackage, togglePackageStatus } from "@/actions/
 import { PACKAGE_TIER_COLORS } from "@/lib/constants";
 import { formatINR, formatDate } from "@/lib/utils";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { ModuleChip } from "@/components/layout/module-chip";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import {
@@ -42,6 +40,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_TITLE } from "@/lib/ui/workspace-look";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 // ============================================================
 // PackageDetail Props
@@ -148,37 +148,26 @@ export function PackageDetail({ eventPackage }: PackageDetailProps) {
 
   return (
     <>
-      <div className="space-y-6">
+      <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
         {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            {/* The module chip leads the title row, as in PageHeader (14px to
-                the title, hidden below sm). PageHeader can top-align it because
-                its h1's first line is 39px tall; this h1 is text-2xl, a 32px
-                line, so from sm up the title block drops 4px (sm:pt-1) to put
-                that first line's centre exactly on the 40px chip's. Padding
-                rather than centring keeps it there when a long name wraps. */}
-            <div className="flex items-start gap-2.5">
-              <ModuleChip className="mr-1" />
-              <div className="flex items-center gap-3 sm:pt-1">
-                <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-                  {eventPackage.name}
-                </h1>
-                <StatusBadge
-                  status={eventPackage.tier}
-                  colorMap={PACKAGE_TIER_COLORS}
-                />
-                <Badge
-                  variant="outline"
-                  className={
-                    isActive
-                      ? "border-green-200 bg-green-100 text-green-800"
-                      : "border-border bg-muted text-muted-foreground"
-                  }
-                >
-                  {isActive ? "Active" : "Inactive"}
-                </Badge>
-              </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <h1 className={LOOK_TITLE}>{eventPackage.name}</h1>
+              <StatusBadge
+                status={eventPackage.tier}
+                colorMap={PACKAGE_TIER_COLORS}
+              />
+              <Badge
+                variant="outline"
+                className={
+                  isActive
+                    ? "border-green-200 bg-green-100 text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-300"
+                    : "border-border bg-muted text-muted-foreground"
+                }
+              >
+                {isActive ? "Active" : "Inactive"}
+              </Badge>
             </div>
             {eventPackage.eventType && (
               <p className="text-muted-foreground mt-1 text-sm">
@@ -186,24 +175,30 @@ export function PackageDetail({ eventPackage }: PackageDetailProps) {
               </p>
             )}
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" asChild>
-              <Link href={`/packages/${eventPackage.id}/edit`}>
-                <PencilIcon className="mr-2 size-4" />
-                Edit
-              </Link>
-            </Button>
-            <Button variant="outline" onClick={handleDuplicate}>
-              <CopyIcon className="mr-2 size-4" />
-              Duplicate
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => setShowDeleteDialog(true)}
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/packages/${eventPackage.id}/edit`}
+              className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}
             >
-              <TrashIcon className="mr-2 size-4" />
+              <PencilIcon className="size-4" aria-hidden />
+              Edit
+            </Link>
+            <button
+              type="button"
+              onClick={handleDuplicate}
+              className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}
+            >
+              <CopyIcon className="size-4 text-sky-600 dark:text-sky-400" aria-hidden />
+              Duplicate
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDeleteDialog(true)}
+              className={`${LOOK_BUTTON} pointer-coarse:min-h-11 text-destructive`}
+            >
+              <TrashIcon className="size-4" aria-hidden />
               Delete
-            </Button>
+            </button>
           </div>
         </div>
 
@@ -212,7 +207,7 @@ export function PackageDetail({ eventPackage }: PackageDetailProps) {
           {/* Package Info */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Package Information</CardTitle>
+              <CardTitle className="text-base">Package information</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               {eventPackage.description && (
@@ -226,7 +221,7 @@ export function PackageDetail({ eventPackage }: PackageDetailProps) {
               <div className="flex items-center gap-3">
                 <IndianRupeeIcon className="text-muted-foreground size-4 shrink-0" />
                 <div>
-                  <p className="text-muted-foreground text-xs">Base Price</p>
+                  <p className="text-muted-foreground text-xs">Base price</p>
                   <p className="text-sm font-medium">
                     {formatINR(eventPackage.basePrice)}
                   </p>
@@ -236,7 +231,7 @@ export function PackageDetail({ eventPackage }: PackageDetailProps) {
                 <div className="flex items-center gap-3">
                   <TagIcon className="text-muted-foreground size-4 shrink-0" />
                   <div>
-                    <p className="text-muted-foreground text-xs">Event Type</p>
+                    <p className="text-muted-foreground text-xs">Event type</p>
                     <p className="text-sm font-medium">{eventPackage.eventType}</p>
                   </div>
                 </div>
@@ -244,7 +239,7 @@ export function PackageDetail({ eventPackage }: PackageDetailProps) {
               <div className="flex items-center gap-3">
                 <PackageIcon className="text-muted-foreground size-4 shrink-0" />
                 <div>
-                  <p className="text-muted-foreground text-xs">Total Items</p>
+                  <p className="text-muted-foreground text-xs">Total items</p>
                   <p className="text-sm font-medium">
                     {eventPackage.items.length} items ({includedItems.length} included,{" "}
                     {optionalItems.length} optional)
@@ -268,7 +263,7 @@ export function PackageDetail({ eventPackage }: PackageDetailProps) {
           {/* Pricing Summary */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Pricing Summary</CardTitle>
+              <CardTitle className="text-base">Pricing summary</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex justify-between text-sm">
@@ -289,7 +284,7 @@ export function PackageDetail({ eventPackage }: PackageDetailProps) {
               )}
               <Separator />
               <div className="flex justify-between">
-                <span className="font-medium">Base Price</span>
+                <span className="font-medium">Base price</span>
                 <span className="text-lg font-bold">
                   {formatINR(eventPackage.basePrice)}
                 </span>
@@ -305,7 +300,7 @@ export function PackageDetail({ eventPackage }: PackageDetailProps) {
               <div className="flex items-center gap-3">
                 <CalendarIcon className="text-muted-foreground size-4 shrink-0" />
                 <div>
-                  <p className="text-muted-foreground text-xs">Last Updated</p>
+                  <p className="text-muted-foreground text-xs">Last updated</p>
                   <p className="text-sm">{formatDate(eventPackage.updatedAt)}</p>
                 </div>
               </div>
@@ -414,7 +409,7 @@ export function PackageDetail({ eventPackage }: PackageDetailProps) {
       <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Package</AlertDialogTitle>
+            <AlertDialogTitle>Delete package</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete &quot;{eventPackage.name}&quot;? This
               action cannot be undone. All items in this package will also be

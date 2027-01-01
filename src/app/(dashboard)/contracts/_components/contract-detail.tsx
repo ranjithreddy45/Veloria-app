@@ -16,8 +16,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { CONTRACT_STATUS_COLORS } from "@/lib/constants";
@@ -124,11 +124,11 @@ export function ContractDetail({ contract }: ContractDetailProps) {
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base font-semibold">
               <FileTextIcon className="size-4 text-indigo-500" />
-              Contract Content
+              Contract content
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap rounded-lg bg-zinc-50 dark:bg-zinc-900 p-6 border border-zinc-200 dark:border-zinc-700 print:border-none print:bg-white print:p-0">
+            <div className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap rounded-xl border border-border bg-muted/30 p-6 print:border-none print:bg-white print:p-0">
               {contract.content}
             </div>
           </CardContent>
@@ -140,7 +140,7 @@ export function ContractDetail({ contract }: ContractDetailProps) {
             <CardContent className="flex flex-col items-center py-8 text-center">
               <CheckCircle2Icon className="size-12 text-green-600 dark:text-green-400" />
               <h3 className="mt-3 text-lg font-semibold text-green-900 dark:text-green-100">
-                Contract Signed
+                Contract signed
               </h3>
               <p className="mt-1 text-sm text-green-700 dark:text-green-300">
                 Signed on{" "}
@@ -150,11 +150,11 @@ export function ContractDetail({ contract }: ContractDetailProps) {
                 {contract.signedViaEsign && " (via e-sign)"}
               </p>
               {contract.signatureData && (
-                <div className="mt-4 rounded-lg border border-green-200 dark:border-green-700 bg-white dark:bg-zinc-900 p-4">
+                <div className="mt-4 rounded-lg border border-green-200 dark:border-green-700 bg-card p-4">
                   <p className="text-xs text-muted-foreground mb-2">
                     Signature
                   </p>
-                  <p className="font-handwriting text-2xl italic text-zinc-900 dark:text-zinc-100">
+                  <p className="font-handwriting text-2xl italic text-foreground">
                     {contract.signatureData}
                   </p>
                 </div>
@@ -168,7 +168,7 @@ export function ContractDetail({ contract }: ContractDetailProps) {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base font-semibold">
-                Internal Notes
+                Internal notes
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -189,37 +189,24 @@ export function ContractDetail({ contract }: ContractDetailProps) {
           </CardHeader>
           <CardContent className="space-y-2">
             {contract.status === "DRAFT" && (
-              <Button
-                onClick={handleSend}
-                disabled={isPending}
-                className="w-full"
-              >
-                <SendIcon className="mr-2 size-4" />
-                {isPending ? "Sending..." : "Send Contract"}
-              </Button>
+              <button type="button" onClick={handleSend} disabled={isPending} className={`${LOOK_BUTTON_MAIN} w-full pointer-coarse:min-h-11`}>
+                <SendIcon className="size-4" />
+                {isPending ? "Sending..." : "Send contract"}
+              </button>
             )}
 
             {(contract.status === "SENT" ||
               contract.status === "VIEWED") && (
-              <Button
-                onClick={handleMarkSigned}
-                disabled={isPending}
-                className="w-full"
-                variant="default"
-              >
-                <PenToolIcon className="mr-2 size-4" />
-                {isPending ? "Processing..." : "Mark as Signed"}
-              </Button>
+              <button type="button" onClick={handleMarkSigned} disabled={isPending} className={`${LOOK_BUTTON_MAIN} w-full pointer-coarse:min-h-11`}>
+                <PenToolIcon className="size-4" />
+                {isPending ? "Processing..." : "Mark as signed"}
+              </button>
             )}
 
-            <Button
-              onClick={handlePrint}
-              variant="outline"
-              className="w-full"
-            >
-              <PrinterIcon className="mr-2 size-4" />
+            <button type="button" onClick={handlePrint} className={`${LOOK_BUTTON} w-full pointer-coarse:min-h-11`}>
+              <PrinterIcon className="size-4 text-sky-600 dark:text-sky-400" />
               Print / PDF
-            </Button>
+            </button>
           </CardContent>
         </Card>
 
@@ -330,8 +317,8 @@ export function ContractDetail({ contract }: ContractDetailProps) {
               <>
                 <Separator />
                 <div>
-                  <div className="text-xs font-medium text-muted-foreground uppercase mb-1">
-                    Linked Booking
+                  <div className="text-[12px] font-semibold text-muted-foreground mb-1">
+                    Linked booking
                   </div>
                   <div className="font-medium">
                     {contract.booking.bookingNumber}

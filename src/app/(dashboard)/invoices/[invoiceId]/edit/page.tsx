@@ -10,7 +10,7 @@ import { draftInvoiceRights, mayEditDraft } from "@/lib/payments/draft-invoice-a
 import { InvoiceForm } from "../../_components/invoice-form";
 
 export const metadata = {
-  title: "Edit Invoice",
+  title: "Edit invoice",
 };
 
 interface EditInvoicePageProps {
@@ -72,7 +72,7 @@ export default async function EditInvoicePage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Edit Invoice ${invoice.invoiceNumber}`}
+        title={`Edit invoice ${invoice.invoiceNumber}`}
         description="Modify this draft invoice."
       />
       <InvoiceForm

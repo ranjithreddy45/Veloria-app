@@ -55,7 +55,7 @@ export default async function DayOfPage({ params }: DayOfPageProps) {
       <PageHeader
         icon={CalendarClockIcon}
         accent="gold"
-        title="Day-of Timeline"
+        title="Day-of timeline"
         eyebrow={
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>Event day</span>
@@ -83,7 +83,7 @@ export default async function DayOfPage({ params }: DayOfPageProps) {
           staff={serialize(staff)}
         />
       ) : (
-        <div className="rounded-[22px] border border-dashed bg-card/40">
+        <div className="rounded-[17px] border border-dashed border-border bg-card/40">
           <EmptyState
             icon={<CalendarClockIcon className="size-6" />}
             title="No run of show yet"

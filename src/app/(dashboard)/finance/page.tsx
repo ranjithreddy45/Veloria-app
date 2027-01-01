@@ -45,7 +45,6 @@ export default async function FinancePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="General Ledger"
         title="Finance"
         description="General ledger, trial balance and journal entries — double-entry, period-locked."
         actions={actions}

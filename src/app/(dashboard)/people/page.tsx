@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { SearchX, UserPlus2, Building2 } from "lucide-react";
 import { auth } from "@/../auth";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListBody, ListCard } from "@/components/ui/list-card";
 import { hasPermission } from "@/lib/permissions";
 import { visibleActions } from "@/lib/permission-claims";
 import { FEATURES } from "@/config/features";
@@ -63,6 +64,9 @@ export default async function PeoplePage({ searchParams }: PageProps) {
   const actions =
     canWrite && !needsSeed ? (
       <QuickActions
+        // The main action is drawn last, as on Leads (Import, then New lead).
+        // Only the drawing order changes; it stays first for the keyboard.
+        className="[&>li:first-child]:order-1"
         leading={
           <EmployeeFormDialog
             entities={lookups.entities}
@@ -83,9 +87,8 @@ export default async function PeoplePage({ searchParams }: PageProps) {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="People · Directory"
         title="People"
-        description="The single employee master for the whole group — across every legal entity and business vertical. The same record powers Projects, approvals and access everywhere."
+        description="Everyone in the group, across every legal entity and business vertical. The same record powers Projects, approvals and access everywhere."
         actions={actions}
       />
 
@@ -93,7 +96,7 @@ export default async function PeoplePage({ searchParams }: PageProps) {
         canAdmin ? (
           <SeedFoundation />
         ) : (
-          <div className="rounded-[22px] border border-dashed bg-card/40">
+          <div className="rounded-[17px] border border-dashed border-border bg-card/40">
             <EmptyState
               icon={<Building2 className="size-5" />}
               title="The organisation isn’t set up yet"
@@ -113,38 +116,41 @@ export default async function PeoplePage({ searchParams }: PageProps) {
             />
           )}
 
-          <DirectoryFilters
-            entities={lookups.entities}
-            verticals={lookups.verticals}
-            departments={lookups.departments}
-            designations={lookups.designations}
-          />
-
-          {list.rows.length === 0 ? (
-            <div className="rounded-[22px] border border-dashed bg-card/40">
-              {sp.q || sp.entity || sp.vertical || sp.dept || sp.desig || sp.status ? (
-                <EmptyState
-                  icon={<SearchX className="size-5" />}
-                  title="No employees match these filters"
-                  description="Try clearing the search or filters to see the full directory."
-                />
-              ) : (
-                <EmptyState
-                  icon={<UserPlus2 className="size-5" />}
-                  title="No employees yet"
-                  description="Add your first employee to get started — the same record powers Projects, approvals and access everywhere."
-                />
-              )}
-            </div>
-          ) : (
-            <DirectoryTable
-              rows={JSON.parse(JSON.stringify(list.rows)) as DirectoryRow[]}
-              total={list.total}
-              page={list.page}
-              pageSize={list.pageSize}
-              canWrite={canWrite}
+          {/* One list card: search and filters, then the rows, then the pager. */}
+          <ListCard>
+            <DirectoryFilters
+              entities={lookups.entities}
+              verticals={lookups.verticals}
+              departments={lookups.departments}
+              designations={lookups.designations}
             />
-          )}
+
+            {list.rows.length === 0 ? (
+              <ListBody>
+                {sp.q || sp.entity || sp.vertical || sp.dept || sp.desig || sp.status ? (
+                  <EmptyState
+                    icon={<SearchX className="size-5" />}
+                    title="No employees match these filters"
+                    description="Try clearing the search or filters to see the full directory."
+                  />
+                ) : (
+                  <EmptyState
+                    icon={<UserPlus2 className="size-5" />}
+                    title="No employees yet"
+                    description="Add your first employee to get started — the same record powers Projects, approvals and access everywhere."
+                  />
+                )}
+              </ListBody>
+            ) : (
+              <DirectoryTable
+                rows={JSON.parse(JSON.stringify(list.rows)) as DirectoryRow[]}
+                total={list.total}
+                page={list.page}
+                pageSize={list.pageSize}
+                canWrite={canWrite}
+              />
+            )}
+          </ListCard>
         </>
       )}
     </div>

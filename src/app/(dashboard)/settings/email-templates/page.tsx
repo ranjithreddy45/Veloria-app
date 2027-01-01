@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { format } from "date-fns";
-import { PlusIcon, MailIcon, PencilIcon, TrashIcon } from "lucide-react";
+import { PlusIcon, MailIcon, PencilIcon } from "lucide-react";
 
 import { getEmailTemplates } from "@/actions/email-template.actions";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Badge } from "@/components/ui/badge";
 import { DeleteTemplateButton } from "./_components/delete-template-button";
 
@@ -26,16 +28,14 @@ export default async function EmailTemplatesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Email Templates"
+        title="Email templates"
         help={<PageHelp id="email-templates" />}
         description="Manage reusable email templates for campaigns and notifications."
       >
-        <Button asChild>
-          <Link href="/settings/email-templates/new">
-            <PlusIcon className="mr-2 size-4" />
-            New Template
-          </Link>
-        </Button>
+        <Link href="/settings/email-templates/new" className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" aria-hidden />
+          New template
+        </Link>
       </PageHeader>
 
       {templates.length === 0 ? (
@@ -53,7 +53,7 @@ export default async function EmailTemplatesPage() {
             <Button asChild className="mt-4">
               <Link href="/settings/email-templates/new">
                 <PlusIcon className="mr-2 size-4" />
-                Create Template
+                Create template
               </Link>
             </Button>
           </CardContent>

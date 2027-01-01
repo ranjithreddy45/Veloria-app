@@ -5,9 +5,9 @@ import { SlidersHorizontalIcon } from "lucide-react";
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
 
 import {
   getChannelAttribution,
@@ -60,19 +60,16 @@ export default async function MarketingPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow={`ATTRIBUTION · ${channels.length} channels · ${campaignCount} campaigns`}
-        title="Marketing Attribution"
+        eyebrow={`${channels.length} channels · ${campaignCount} campaigns`}
+        title="Marketing attribution"
         help={<PageHelp id="marketing" />}
         description="Closed-loop CAC, ROAS, win-rate and LTV by channel and campaign. Figures are as of the last nightly rollup."
       >
         {canManage && (
-          <Button asChild variant="outline">
-            <Link href="/marketing/campaigns">
-              <SlidersHorizontalIcon className="mr-2 size-4" />
-              Campaigns & spend
-            </Link>
-          </Button>
+          <Link href="/marketing/campaigns" className={LOOK_BUTTON}>
+            <SlidersHorizontalIcon className="size-4" aria-hidden />
+            Campaigns & spend
+          </Link>
         )}
       </PageHeader>
 

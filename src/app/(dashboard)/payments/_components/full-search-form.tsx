@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { SearchIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON, LOOK_CARD } from "@/lib/ui/workspace-look";
 import { Input } from "@/components/ui/input";
 
 // ============================================================
@@ -28,8 +28,8 @@ export function FullSearchForm({
   placeholder: string;
 }) {
   return (
-    <div className="surface-glass flex flex-col gap-3 rounded-[22px] p-4 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-muted-foreground">
+    <div className={`${LOOK_CARD} flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between`}>
+      <p className="text-[13px] leading-relaxed text-muted-foreground">
         {query ? (
           <>
             <span className="font-medium text-foreground numeric">{total}</span> {noun} match &ldquo;{query}&rdquo;
@@ -48,16 +48,19 @@ export function FullSearchForm({
           defaultValue={query}
           placeholder={placeholder}
           aria-label={placeholder}
-          className="sm:w-72"
+          className="h-10 min-w-0 rounded-[10px] sm:w-72"
         />
-        <Button type="submit" variant="secondary">
-          <SearchIcon className="mr-1.5 size-4" />
+        <button type="submit" className={LOOK_BUTTON}>
+          <SearchIcon className="size-4" />
           Search
-        </Button>
+        </button>
         {query && (
-          <Button asChild variant="ghost">
-            <Link href={action}>Clear</Link>
-          </Button>
+          <Link
+            href={action}
+            className="inline-flex h-10 shrink-0 items-center rounded-[10px] px-2 text-[13px] font-semibold text-muted-foreground hover:text-primary"
+          >
+            Clear
+          </Link>
         )}
       </form>
     </div>

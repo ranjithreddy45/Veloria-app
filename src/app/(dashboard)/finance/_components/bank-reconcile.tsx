@@ -23,6 +23,7 @@ import { formatINR, formatDate } from "@/lib/utils";
 import {
   createBankAccount, importBankCsv, autoMatchBank, setBankTxnStatus, categorizeBankTxn,
 } from "@/actions/finance-bank.actions";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 interface Acct { id: string; name: string; bankName: string | null; accountNo: string | null; gl: string; txnCount: number }
 interface Txn { id: string; date: string; description: string; reference: string | null; debit: number; credit: number; status: string; matchedEntryId: string | null }
@@ -101,7 +102,7 @@ export function BankReconcile({
       </div>
 
       {/* Import */}
-      <Card className="border-0">
+      <Card className={CARD_LOOK}>
         <CardHeader className="pb-2"><CardTitle className="text-base">Import statement</CardTitle></CardHeader>
         <CardContent className="space-y-3">
           <p className="text-xs text-muted-foreground">Upload or paste a CSV with Date, Description, and Debit/Credit (or a signed Amount) columns. Duplicate rows are skipped automatically.</p>
@@ -124,7 +125,7 @@ export function BankReconcile({
       {txns.length === 0 ? (
         <EmptyState icon={<Landmark className="size-5" />} title="No transactions yet" description="Import a statement to begin." />
       ) : (
-        <Card className="border-0">
+        <Card className={CARD_LOOK}>
           <CardHeader className="pb-2"><CardTitle className="text-base">Transactions</CardTitle></CardHeader>
           <CardContent className="px-0">
             <Table>
@@ -184,7 +185,7 @@ export function BankReconcile({
 
 function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "ok" | "warn" }) {
   return (
-    <div className="surface-glass rounded-2xl p-3">
+    <div className="rounded-[12px] border border-border bg-card p-3">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className={`text-lg font-semibold numeric ${tone === "warn" ? "text-warning" : tone === "ok" ? "text-success" : ""}`}>{value}</p>
       {sub && <p className="text-meta text-muted-foreground">{sub}</p>}
@@ -200,7 +201,7 @@ function CreateAccountInline({ onCreate, busy }: { onCreate: (d: { name: string;
 
 function CreateAccount({ onCreate, busy }: { onCreate: (d: { name: string; bankName?: string; accountNo?: string; openingBalance?: number }) => void; busy: boolean }) {
   return (
-    <Card className="mx-auto max-w-md border-0">
+    <Card className={`${CARD_LOOK} mx-auto max-w-md`}>
       <CardHeader><CardTitle className="text-base">Add a bank account</CardTitle></CardHeader>
       <CardContent><InlineForm onCreate={onCreate} busy={busy} /></CardContent>
     </Card>

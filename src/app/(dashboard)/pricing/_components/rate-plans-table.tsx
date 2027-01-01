@@ -55,13 +55,15 @@ interface RatePlanRow {
 
 interface RatePlansTableProps {
   data: RatePlanRow[];
+  /** The tab strip, drawn at the top of this list card. */
+  tabs?: React.ReactNode;
 }
 
 // ============================================================
 // RatePlansTable Component
 // ============================================================
 
-export function RatePlansTable({ data }: RatePlansTableProps) {
+export function RatePlansTable({ data, tabs }: RatePlansTableProps) {
   const router = useRouter();
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
   const [confirmPlan, setConfirmPlan] = React.useState<RatePlanRow | null>(
@@ -90,7 +92,7 @@ export function RatePlansTable({ data }: RatePlansTableProps) {
     {
       accessorKey: "name",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Plan Name" />
+        <DataTableColumnHeader column={column} title="Plan name" />
       ),
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
@@ -127,7 +129,7 @@ export function RatePlansTable({ data }: RatePlansTableProps) {
     {
       accessorKey: "baseRate",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Base Rate" />
+        <DataTableColumnHeader column={column} title="Base rate" />
       ),
       cell: ({ row }) => (
         <span className="text-sm font-medium">
@@ -138,7 +140,7 @@ export function RatePlansTable({ data }: RatePlansTableProps) {
     {
       accessorKey: "perGuestRate",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Per Guest" />
+        <DataTableColumnHeader column={column} title="Per guest" />
       ),
       cell: ({ row }) => (
         <span className="text-sm font-medium">
@@ -208,7 +210,8 @@ export function RatePlansTable({ data }: RatePlansTableProps) {
         columns={columns}
         data={data}
         searchKey="name"
-        searchPlaceholder="Search rate plans..."
+        searchPlaceholder="Search rate plans"
+      tabs={tabs}
       />
       <AlertDialog
         open={confirmPlan !== null}

@@ -108,7 +108,7 @@ export default async function PortalLoyaltyPage() {
   if (!result.success) {
     return (
       <div className="space-y-10">
-        <PageHeader
+        <PageHeader classic
           eyebrow="Your account"
           title="Loyalty & Rewards"
           description="Points you've collected with us, and what they unlock next."
@@ -133,7 +133,7 @@ export default async function PortalLoyaltyPage() {
   if (!account) {
     return (
       <div className="space-y-10">
-        <PageHeader
+        <PageHeader classic
           eyebrow="Your account"
           title="Loyalty & Rewards"
           description="Points you've collected with us, and what they unlock next."

@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatINR, formatDate } from "@/lib/utils";
 import { computeFnfPreview, saveFnf, type FnfBreakdown } from "@/actions/hr-fnf.actions";
+import { LOOK_CARD, LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 interface EmpLite {
   id: string; empCode: string; firstName: string; lastName: string;
@@ -37,14 +38,14 @@ export function FnfHome({ settlements, employees, initialEmployeeId }: { settlem
         <NewSettlementDialog employees={employees} initialEmployeeId={initialEmployeeId} />
       </div>
       {settlements.length === 0 ? (
-        <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
+        <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
           No settlements yet. Start one when an employee is on their way out.
         </div>
       ) : (
         <div className="space-y-2.5">
           {settlements.map((s) => (
             <Link key={s.id} href={`/people/payroll/fnf/${s.id}`}
-              className="flex items-center gap-3 surface-glass rounded-[22px] p-4 hover:shadow-sm">
+              className={`${LOOK_CARD} flex items-center gap-3 p-4 hover:shadow-sm`}>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="truncate font-medium">{s.name}</span>
@@ -207,7 +208,7 @@ export function PreviewCard({ b }: { b: FnfBreakdown }) {
   );
   return (
     <div className="rounded-xl border bg-muted/30 p-4">
-      <div className="mb-2 text-meta font-semibold uppercase tracking-wide text-muted-foreground">Computation</div>
+      <div className={`${LOOK_LABEL} mb-2`}>Computation</div>
       {line("Gratuity", formatINR(b.gratuityAmt),
         `${b.gratuityEligibleYears} completed yr(s) · last-drawn basic ${formatINR(b.lastDrawnBasic)}`, "+")}
       {line("Leave encashment", formatINR(b.leaveEncashAmt),

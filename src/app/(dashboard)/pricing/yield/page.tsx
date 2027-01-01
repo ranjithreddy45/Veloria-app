@@ -7,12 +7,14 @@ import { getVenueDemandSignals } from "@/actions/yield-pricing.actions";
 import { getVenues } from "@/actions/booking.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
 import { YieldRulesTable } from "./_components/yield-rules-table";
 import { DemandSignalsTable } from "./_components/demand-signals-table";
 import { PriceSimulator } from "./_components/price-simulator";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = { title: "Yield Pricing" };
 
@@ -48,40 +50,52 @@ export default async function YieldPricingPage() {
         .map((v) => ({ id: v.id, name: v.name }))
     : [];
 
+  const tabs = (
+    <ListTabsList aria-label="Yield rules and demand signals">
+      <ListTabsTrigger value="rules" count={rules.length}>
+        Yield rules
+      </ListTabsTrigger>
+      <ListTabsTrigger value="signals" count={signals.length}>
+        Demand signals
+      </ListTabsTrigger>
+    </ListTabsList>
+  );
+
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        title="Yield Pricing"
+        title="Yield pricing"
         help={<PageHelp id="pricing" />}
         description="Dynamic occupancy-, demand-, and lead-time-based pricing on top of your base rules."
       >
-        <Button variant="outline" asChild>
-          <Link href="/pricing">
-            <ArrowLeftIcon className="mr-2 size-4" />
-            Pricing
-          </Link>
-        </Button>
-        <Button asChild>
-          <Link href="/pricing/yield/new">New Yield Rule</Link>
-        </Button>
+        <Link
+          href="/pricing"
+          className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}
+        >
+          <ArrowLeftIcon className="size-4" aria-hidden />
+          Pricing
+        </Link>
+        <Link
+          href="/pricing/yield/new"
+          className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}
+        >
+          New yield rule
+        </Link>
       </PageHeader>
 
       <PriceSimulator venues={venues} />
 
-      <RememberedTabs name="yield-pricing:tab" defaultValue="rules" values={["rules", "signals"]}>
-        <TabsList>
-          <TabsTrigger value="rules">Yield Rules ({rules.length})</TabsTrigger>
-          <TabsTrigger value="signals">
-            Demand Signals ({signals.length})
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="rules" className="mt-4">
-          <YieldRulesTable data={rules} />
+      <RememberedTabs
+        name="yield-pricing:tab"
+        defaultValue="rules"
+        values={["rules", "signals"]}
+      >
+        <TabsContent value="rules">
+          <YieldRulesTable data={rules} tabs={tabs} />
         </TabsContent>
 
-        <TabsContent value="signals" className="mt-4">
-          <DemandSignalsTable data={signals} venues={venues} />
+        <TabsContent value="signals">
+          <DemandSignalsTable data={signals} venues={venues} tabs={tabs} />
         </TabsContent>
       </RememberedTabs>
     </div>

@@ -41,7 +41,7 @@ export default async function PortalGuestBookingPage({ params }: { params: Promi
       >
         <ArrowLeft className="size-3.5" /> All events
       </Link>
-      <PageHeader
+      <PageHeader classic
         eyebrow="Your account"
         title={`Guests — ${booking.eventName}`}
         description={`${booking.venueName} · ${when}. ${

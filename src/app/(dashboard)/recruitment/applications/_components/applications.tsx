@@ -23,7 +23,6 @@ import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -52,6 +51,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { ListBody, ListCard, ListFooter, ListToolbar } from "@/components/ui/list-card";
+import { PageHeader } from "@/components/layout/page-header";
 
 // ============================================================
 // Types
@@ -264,9 +266,9 @@ function NewApplicationDialog({ options }: { options: Options }) {
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset(); }}>
       <DialogTrigger asChild>
-        <Button size="sm">
-          <Plus className="size-4" /> New application
-        </Button>
+        <button type="button" className={LOOK_BUTTON_MAIN}>
+          <Plus className="size-4" strokeWidth={2.4} aria-hidden /> New application
+        </button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
@@ -390,6 +392,11 @@ export function Applications({
 
   return (
     <div className="space-y-5">
+      <PageHeader
+        title="Applications"
+        description="Every candidate moving through hiring, from screening to hire. Change a stage in the row, or open a new application."
+        actions={canWrite ? <NewApplicationDialog options={options} /> : undefined}
+      />
       {/* StatTiles */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
@@ -418,16 +425,13 @@ export function Applications({
         />
       </div>
 
-      <div className="flex items-center justify-end">
-        {canWrite && <NewApplicationDialog options={options} />}
-      </div>
+      <ListCard>
+        <ListToolbar>
+          {/* One "Filter by" button; a popover on a laptop, a sheet on a phone. */}
+          <FacetFilterRail items={apps} facets={facets} onChange={onChange} />
+        </ListToolbar>
 
-      <div className="flex flex-col gap-4">
-        {/* Faceted filter — collapsed button + popover/sheet at every breakpoint */}
-        <FacetFilterRail items={apps} facets={facets} onChange={onChange} />
-
-        {/* Table */}
-        <Card className="min-w-0 flex-1 overflow-hidden p-0">
+        <ListBody>
           {filtered.length === 0 ? (
             <EmptyState
               icon={<FileSearch className="size-5" />}
@@ -444,11 +448,11 @@ export function Applications({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="text-meta uppercase tracking-wide">Application Name</TableHead>
-                  <TableHead className="text-meta uppercase tracking-wide">Candidate Name</TableHead>
-                  <TableHead className="text-meta uppercase tracking-wide">Application Stage</TableHead>
-                  <TableHead className="text-meta uppercase tracking-wide">Status</TableHead>
-                  <TableHead className="text-right text-meta uppercase tracking-wide">Change Stage</TableHead>
+                  <TableHead>Application name</TableHead>
+                  <TableHead>Candidate name</TableHead>
+                  <TableHead>Application stage</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Change stage</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -493,8 +497,15 @@ export function Applications({
             </Table>
             </div>
           )}
-        </Card>
-      </div>
+        </ListBody>
+        {filtered.length > 0 && (
+          <ListFooter>
+            {filtered.length === apps.length
+              ? `${apps.length.toLocaleString("en-IN")} application${apps.length === 1 ? "" : "s"}`
+              : `${filtered.length.toLocaleString("en-IN")} of ${apps.length.toLocaleString("en-IN")} applications`}
+          </ListFooter>
+        )}
+      </ListCard>
     </div>
   );
 }

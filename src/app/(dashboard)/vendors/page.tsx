@@ -95,8 +95,7 @@ export default async function VendorsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Vendors & Packages"
-        eyebrow={`Operations · Marketplace · ${vendorTotal} vendors · ${packageTotal} packages`}
+        title="Vendors & packages"
         description="Your empanelled bench and everything they sell — kept current so quotes never wait on a phone call."
       />
 

@@ -19,7 +19,9 @@ import {
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 
-import { Button } from "@/components/ui/button";
+import { ViewTabs } from "@/components/ui/view-tabs";
+import { listToolClass } from "@/components/ui/list-card";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 import { cn } from "@/lib/utils";
 import {
   getBookingsForCalendar,
@@ -353,61 +355,6 @@ export function BookingCalendar({
 
   return (
     <div className="space-y-4">
-      {/* Toolbar: month nav + view toggle + venue filter */}
-      <div className="flex flex-wrap items-center justify-between gap-3 surface-glass rounded-2xl p-3">
-        <div className="flex items-center gap-2 sm:gap-3">
-          <Button variant="outline" size="icon" onClick={() => navigateMonth("prev")} disabled={isLoading}>
-            <ChevronLeftIcon className="size-4" />
-          </Button>
-          <h2 className="min-w-[140px] text-center text-lede font-semibold tracking-[-0.01em] tabular-nums sm:min-w-[180px]">
-            {format(currentDate, "MMMM yyyy")}
-          </h2>
-          <Button variant="outline" size="icon" onClick={() => navigateMonth("next")} disabled={isLoading}>
-            <ChevronRightIcon className="size-4" />
-          </Button>
-          <Button variant="outline" size="sm" onClick={goToday} disabled={isLoading}>
-            Today
-          </Button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* View toggle */}
-          <div className="inline-flex rounded-lg border border-border bg-card p-0.5 text-body">
-            {([
-              { k: "all", label: "Both" },
-              { k: "bookings", label: "Bookings" },
-              { k: "leads", label: "Leads" },
-            ] as const).map((opt) => (
-              <button
-                key={opt.k}
-                type="button"
-                onClick={() => setView(opt.k)}
-                className={cn(
-                  "rounded-md px-3 py-1 font-medium transition-colors",
-                  view === opt.k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Venue filter */}
-          <select
-            value={venueId}
-            onChange={(e) => onVenueChange(e.target.value)}
-            disabled={isLoading}
-            className="h-9 rounded-lg border border-border bg-card px-3 text-body font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="Filter by venue"
-          >
-            <option value="">All venues</option>
-            {venues.map((v) => (
-              <option key={v.id} value={v.id}>{v.name}</option>
-            ))}
-          </select>
-        </div>
-      </div>
-
       {/*
         Account for what the grid is not showing.
 
@@ -458,8 +405,68 @@ export function BookingCalendar({
         </div>
       )}
 
+      {/* One card: month and filters, the legend, then the grid */}
+      <div className={`${LOOK_CARD} overflow-hidden`}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-3 py-3 md:px-[18px] md:py-[14px]">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="Previous month"
+            className={listToolClass(false, "w-10 px-0 md:w-[38px]")}
+            onClick={() => navigateMonth("prev")}
+            disabled={isLoading}
+          >
+            <ChevronLeftIcon className="size-4" />
+          </button>
+          <h2 className="min-w-[132px] text-center text-[15.5px] font-bold tracking-[-0.01em] tabular-nums text-foreground sm:min-w-[160px]">
+            {format(currentDate, "MMMM yyyy")}
+          </h2>
+          <button
+            type="button"
+            aria-label="Next month"
+            className={listToolClass(false, "w-10 px-0 md:w-[38px]")}
+            onClick={() => navigateMonth("next")}
+            disabled={isLoading}
+          >
+            <ChevronRightIcon className="size-4" />
+          </button>
+          <button type="button" className={listToolClass()} onClick={goToday} disabled={isLoading}>
+            Today
+          </button>
+        </div>
+
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {/* What the grid shows */}
+          <ViewTabs
+            variant="segment"
+            label="Show"
+            value={view}
+            onValueChange={setView}
+            options={[
+              { value: "all", label: "Both" },
+              { value: "bookings", label: "Bookings" },
+              { value: "leads", label: "Leads" },
+            ]}
+          />
+
+          {/* Venue filter */}
+          <select
+            value={venueId}
+            onChange={(e) => onVenueChange(e.target.value)}
+            disabled={isLoading}
+            className={listToolClass(Boolean(venueId), "max-w-full min-w-0 justify-start pr-2 font-semibold")}
+            aria-label="Filter by venue"
+          >
+            <option value="">All venues</option>
+            {venues.map((v) => (
+              <option key={v.id} value={v.id}>{v.name}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
       {/* Legend, with this month's counts */}
-      <div className="flex flex-wrap items-center gap-4 px-1 text-body text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border px-3 py-2.5 text-[12.5px] text-muted-foreground md:px-[18px]">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block size-3 rounded border border-green-200 bg-green-100" /> Booked (slot blocked)
           <span className="numeric font-semibold text-foreground">{monthBookings}</span>
@@ -498,19 +505,14 @@ export function BookingCalendar({
       </div>
 
       {/* Calendar Grid */}
-      <div
-        className={cn(
-          "overflow-hidden surface-glass rounded-[22px]",
-          isLoading && "pointer-events-none opacity-60"
-        )}
-      >
+      <div className={cn(isLoading && "pointer-events-none opacity-60")}>
         <div className="grid grid-cols-7 border-b bg-muted/30">
           {DAY_NAMES.map((day) => (
             <div
               key={day}
               // px-2 + 0.08em tracking makes "WED" ~46px inside a ~49px cell on
               // a 375px phone — one character of drift from clipping.
-              className="px-0.5 py-2 text-center text-meta font-medium uppercase tracking-normal text-muted-foreground sm:px-2 sm:py-2.5 sm:text-meta sm:tracking-[0.08em]"
+              className="px-0.5 py-2 text-center text-[12px] font-semibold text-muted-foreground sm:px-2 sm:py-2.5"
             >
               {day}
             </div>
@@ -621,7 +623,7 @@ export function BookingCalendar({
                         className="size-1.5 rounded-full bg-destructive sm:hidden"
                         aria-label="Blocked"
                       />
-                      <span className="hidden text-meta font-semibold uppercase tracking-wide text-red-500 sm:inline">
+                      <span className="hidden text-meta font-semibold text-red-500 sm:inline">
                         Blocked
                       </span>
                     </>
@@ -676,6 +678,8 @@ export function BookingCalendar({
             );
           })}
         </div>
+      </div>
+
       </div>
 
       {/* Day Detail Panel */}

@@ -25,6 +25,10 @@ import {
   type AttendanceSheet, type AttendanceSheetRow,
 } from "@/actions/hr-attendance-sheet.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { ListBody, ListCard, ListToolbar, listToolClass } from "@/components/ui/list-card";
+import { TOOL_SELECT } from "../../../_components/look";
+import { ToolField, TOOL_FIELD_PAIR } from "../../../_components/tool-field";
 
 const MONTHS = [
   { v: 1, label: "January" }, { v: 2, label: "February" }, { v: 3, label: "March" },
@@ -75,7 +79,7 @@ export function AttendanceSheetView({
   initialMonth: number;
   initial: AttendanceSheet | null;
 }) {
-  const fys = React.useMemo(fyOptions, []);
+  const fys = React.useMemo(() => fyOptions(), []);
   const [fy, setFy] = React.useState(initialFy);
   const [month, setMonth] = React.useState(String(initialMonth));
   const [sheet, setSheet] = React.useState<AttendanceSheet | null>(initial);
@@ -190,80 +194,8 @@ export function AttendanceSheetView({
 
   return (
     <div className="space-y-4">
-      {/* Controls */}
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-40">
-          <label className="mb-1 block text-detail font-medium text-muted-foreground">Financial year</label>
-          <Select value={fy} onValueChange={onFy}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{fys.map((f) => <SelectItem key={f} value={f}>FY {f}</SelectItem>)}</SelectContent>
-          </Select>
-        </div>
-        <div className="w-40">
-          <label className="mb-1 block text-detail font-medium text-muted-foreground">Month</label>
-          <Select value={month} onValueChange={onMonth}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>{MONTHS.map((m) => <SelectItem key={m.v} value={String(m.v)}>{m.label}</SelectItem>)}</SelectContent>
-          </Select>
-        </div>
-
-        <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
-          {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
-          {allFinal ? <StatusPill label="FINAL" hue="emerald" size="sm" /> : anyFinal ? <StatusPill label="PARTIAL" hue="amber" size="sm" /> : hasRows ? <StatusPill label="DRAFT" hue="slate" size="sm" /> : null}
-
-          {hasRows && (
-            <Button size="sm" variant="outline" className="gap-1.5" disabled={busy !== null || loading} onClick={onExport}>
-              <Download className="size-4" /> Export CSV
-            </Button>
-          )}
-
-          <Button size="sm" variant="outline" className="gap-1.5" disabled={busy !== null || loading} onClick={() => onGenerate(false)}>
-            {busy === "generate" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-            {hasRows ? "Refresh from attendance" : "Generate"}
-          </Button>
-
-          {hasRows && !allFinal && (
-            <Confirm
-              trigger={<Button size="sm" variant="ghost" className="gap-1.5" disabled={busy !== null || loading}>Force refresh</Button>}
-              title="Force refresh all rows?"
-              description="This overwrites manual corrections on every DRAFT row with freshly-computed figures. Finalised rows are left untouched. Continue?"
-              action="Force refresh"
-              onConfirm={() => onGenerate(true)}
-            />
-          )}
-
-          {hasRows && !allFinal && (
-            <Confirm
-              trigger={
-                <Button size="sm" className="gap-1.5" disabled={busy !== null || loading}>
-                  {busy === "finalize" ? <Loader2 className="size-4 animate-spin" /> : <Lock className="size-4" />} Finalise
-                </Button>
-              }
-              title="Finalise this attendance sheet?"
-              description="Finalising locks these rows and feeds their loss-of-pay days into the salary sheet / payroll run for this month. You can reopen to edit again."
-              action="Finalise"
-              onConfirm={onFinalize}
-            />
-          )}
-
-          {anyFinal && (
-            <Confirm
-              trigger={
-                <Button size="sm" variant="outline" className="gap-1.5" disabled={busy !== null || loading}>
-                  {busy === "reopen" ? <Loader2 className="size-4 animate-spin" /> : <Unlock className="size-4" />} Reopen
-                </Button>
-              }
-              title="Reopen finalised rows?"
-              description="Reopening sets finalised rows back to draft so you can correct them. Re-finalise before running payroll so the updated LOP is picked up."
-              action="Reopen"
-              onConfirm={onReopen}
-            />
-          )}
-        </div>
-      </div>
-
       {/* Payroll hint */}
-      <div className="flex items-start gap-2 rounded-lg border border-indigo-200/60 bg-indigo-50/60 px-3.5 py-2.5 text-detail text-indigo-900 dark:border-indigo-900/40 dark:bg-indigo-950/30 dark:text-indigo-200">
+      <div className="flex items-start gap-2 rounded-[12px] border border-indigo-200/60 bg-indigo-50/60 px-3.5 py-2.5 text-detail text-indigo-900 dark:border-indigo-900/40 dark:bg-indigo-950/30 dark:text-indigo-200">
         <Info className="mt-0.5 size-4 shrink-0" />
         <span>
           <strong>LOP days feed payroll.</strong> When you finalise, each employee&apos;s loss-of-pay days flow straight
@@ -274,7 +206,7 @@ export function AttendanceSheetView({
 
       {/* Totals */}
       {sheet && hasRows && (
-        <div className="grid gap-4 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatTile label="Employees" value={sheet.totals.headcount} accent="indigo" icon={<Users />} />
           <StatTile label="Present days" value={sheet.totals.presentDays} accent="emerald" icon={<CalendarDays />} />
           <StatTile label="Paid leave days" value={sheet.totals.leaveDays} accent="blue" />
@@ -282,13 +214,89 @@ export function AttendanceSheetView({
         </div>
       )}
 
+      {/* One list card: month and sheet actions, then the rows. */}
+      <ListCard>
+        <ListToolbar
+          end={
+            <>
+              {hasRows && (
+                <button type="button" className={listToolClass()} disabled={busy !== null || loading} onClick={onExport}>
+                  <Download className="size-4 text-emerald-600" aria-hidden /> Export CSV
+                </button>
+              )}
+
+              <button type="button" className={listToolClass()} disabled={busy !== null || loading} onClick={() => onGenerate(false)}>
+                {busy === "generate" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4 text-indigo-500" aria-hidden />}
+                {hasRows ? "Refresh from attendance" : "Generate"}
+              </button>
+
+              {hasRows && !allFinal && (
+                <Confirm
+                  trigger={<button type="button" className={listToolClass(false, "border-transparent bg-transparent shadow-none")} disabled={busy !== null || loading}>Force refresh</button>}
+                  title="Force refresh all rows?"
+                  description="This overwrites manual corrections on every DRAFT row with freshly-computed figures. Finalised rows are left untouched. Continue?"
+                  action="Force refresh"
+                  onConfirm={() => onGenerate(true)}
+                />
+              )}
+
+              {anyFinal && (
+                <Confirm
+                  trigger={
+                    <button type="button" className={listToolClass()} disabled={busy !== null || loading}>
+                      {busy === "reopen" ? <Loader2 className="size-4 animate-spin" /> : <Unlock className="size-4 text-amber-600" aria-hidden />} Reopen
+                    </button>
+                  }
+                  title="Reopen finalised rows?"
+                  description="Reopening sets finalised rows back to draft so you can correct them. Re-finalise before running payroll so the updated LOP is picked up."
+                  action="Reopen"
+                  onConfirm={onReopen}
+                />
+              )}
+
+              {hasRows && !allFinal && (
+                <Confirm
+                  trigger={
+                    <button type="button" className={`${LOOK_BUTTON_MAIN} md:h-[38px]`} disabled={busy !== null || loading}>
+                      {busy === "finalize" ? <Loader2 className="size-4 animate-spin" /> : <Lock className="size-4" aria-hidden />} Finalise
+                    </button>
+                  }
+                  title="Finalise this attendance sheet?"
+                  description="Finalising locks these rows and feeds their loss-of-pay days into the salary sheet / payroll run for this month. You can reopen to edit again."
+                  action="Finalise"
+                  onConfirm={onFinalize}
+                />
+              )}
+            </>
+          }
+        >
+          <div className={TOOL_FIELD_PAIR}>
+            <ToolField label="Financial year">
+              <Select value={fy} onValueChange={onFy}>
+                <SelectTrigger aria-label="Financial year" className={`${TOOL_SELECT} max-md:w-full`}><SelectValue /></SelectTrigger>
+                <SelectContent>{fys.map((f) => <SelectItem key={f} value={f}>FY {f}</SelectItem>)}</SelectContent>
+              </Select>
+            </ToolField>
+            <ToolField label="Month">
+              <Select value={month} onValueChange={onMonth}>
+                <SelectTrigger aria-label="Month" className={`${TOOL_SELECT} max-md:w-full`}><SelectValue /></SelectTrigger>
+                <SelectContent>{MONTHS.map((m) => <SelectItem key={m.v} value={String(m.v)}>{m.label}</SelectItem>)}</SelectContent>
+              </Select>
+            </ToolField>
+          </div>
+          {allFinal ? <StatusPill label="FINAL" hue="emerald" size="sm" /> : anyFinal ? <StatusPill label="PARTIAL" hue="amber" size="sm" /> : hasRows ? <StatusPill label="DRAFT" hue="slate" size="sm" /> : null}
+          {loading && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" />}
+        </ListToolbar>
+
       {/* Table */}
       {!hasRows ? (
-        <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
-          No attendance sheet for this month yet. Click <strong>Generate</strong> to build it from attendance, approved leave and holidays (everyone gets one week off a week, on any day).
-        </div>
+        <ListBody>
+          <div className="px-6 py-14 text-center text-sm text-muted-foreground">
+            No attendance sheet for this month yet. Click <strong>Generate</strong> to build it from attendance, approved leave and holidays (everyone gets one week off a week, on any day).
+          </div>
+        </ListBody>
       ) : (
-        <div className="overflow-x-auto surface-glass rounded-[22px]">
+        <ListBody>
           <Table>
             <TableHeader>
               <TableRow>
@@ -358,8 +366,9 @@ export function AttendanceSheetView({
               </TableRow>
             </TableFooter>
           </Table>
-        </div>
+        </ListBody>
       )}
+      </ListCard>
     </div>
   );
 }

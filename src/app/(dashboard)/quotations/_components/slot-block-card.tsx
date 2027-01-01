@@ -71,7 +71,7 @@ export function SlotBlockCard({ quotationId, venues, defaultVenueId, defaultDate
       <Card className="border-success/20 bg-success/5">
         <CardHeader>
           <CardTitle className="text-success flex items-center gap-2 text-base">
-            <Lock className="h-4 w-4" /> Slot Blocked
+            <Lock className="h-4 w-4" /> Slot blocked
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
@@ -137,7 +137,7 @@ export function SlotBlockCard({ quotationId, venues, defaultVenueId, defaultDate
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <CalendarCheck className="h-4 w-4" /> Block the Slot
+          <CalendarCheck className="h-4 w-4 text-primary" /> Block the slot
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -184,21 +184,21 @@ export function SlotBlockCard({ quotationId, venues, defaultVenueId, defaultDate
         <div className="space-y-1.5">
           <Label>Venue</Label>
           <Select value={venueId} onValueChange={(v) => { setVenueId(v); setAvail(null); }}>
-            <SelectTrigger><SelectValue placeholder="Select venue" /></SelectTrigger>
+            <SelectTrigger className="w-full"><SelectValue placeholder="Select venue" /></SelectTrigger>
             <SelectContent>
               {venues.map((v) => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1.5">
-            <Label>Event Date</Label>
+        <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 lg:grid-cols-1">
+          <div className="min-w-0 space-y-1.5">
+            <Label>Event date</Label>
             <Input type="date" value={date} onChange={(e) => { setDate(e.target.value); setAvail(null); }} />
           </div>
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Label>Slot</Label>
             <Select value={slot} onValueChange={(v) => setSlot(v as TimeSlotEnum)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-full min-w-0 [&>span]:truncate"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {BOOKABLE_SLOTS.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
               </SelectContent>

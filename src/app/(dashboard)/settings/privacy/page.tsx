@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { listPrivacyRequests, getConsentSummary } from "@/actions/privacy.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { PRIVACY_REQUEST_STATUS_LABEL, type PrivacyRequestStatus } from "@/lib/privacy/policy";
 import { PrivacyQueue } from "./_components/privacy-queue";
 
@@ -37,14 +37,12 @@ export default async function PrivacySettingsPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="Privacy & Consent"
-        icon={ShieldCheck}
-        accent="emerald"
+        title="Privacy & consent"
         description={
           <>
             Requests raised on the public{" "}
             <Link href="/privacy" target="_blank" className="font-medium text-primary hover:underline">
-              Privacy Policy
+              Privacy policy
             </Link>{" "}
             page, and the consent ledger every public form writes to. Verify the requester first,
             act, then close with a note — the DPDP Act expects a response within 30 days.
@@ -57,7 +55,7 @@ export default async function PrivacySettingsPage() {
         {STATUS_ORDER.map((s) => (
           <Card key={s} className="py-4">
             <CardContent className="px-4">
-              <p className="text-meta uppercase tracking-wide text-muted-foreground">
+              <p className="text-[12px] font-semibold text-muted-foreground">
                 {PRIVACY_REQUEST_STATUS_LABEL[s]}
               </p>
               <p className="numeric mt-1 text-h2 font-semibold text-foreground">{counts[s]}</p>
@@ -116,7 +114,7 @@ export default async function PrivacySettingsPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-body">
                     <thead>
-                      <tr className="border-b text-left text-meta uppercase tracking-wide text-muted-foreground">
+                      <tr className="border-b text-left text-[12px] font-semibold text-muted-foreground">
                         <th className="py-2 pr-4 font-medium">Form</th>
                         <th className="py-2 pr-4 font-medium">Purpose</th>
                         <th className="py-2 pr-4 text-right font-medium">Records</th>

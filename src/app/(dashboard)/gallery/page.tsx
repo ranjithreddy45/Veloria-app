@@ -35,7 +35,6 @@ export default async function GalleryPage({
         aura
         icon={ImageIcon}
         accent="cyan"
-        eyebrow={`Brand · ${items.length} ${items.length === 1 ? "asset" : "assets"}`}
         title="Gallery"
         help={<PageHelp id="gallery" />}
         description="Manage photos and videos for events and venues."

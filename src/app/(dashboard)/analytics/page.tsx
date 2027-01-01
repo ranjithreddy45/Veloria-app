@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { BarChart3 } from "lucide-react";
 
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
@@ -98,10 +97,7 @@ export default async function AnalyticsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow={`Business Intelligence · ${bookingsData.totalBookings} booking records`}
-        icon={BarChart3}
-        accent="gold"
+        eyebrow={`${bookingsData.totalBookings} booking records`}
         title="Analytics"
         help={<PageHelp id="analytics" />}
         description="Revenue, bookings, pipeline, clients and venue performance — all in one view."

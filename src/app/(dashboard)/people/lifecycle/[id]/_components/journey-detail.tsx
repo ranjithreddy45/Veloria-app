@@ -14,6 +14,7 @@ import { JOURNEY_TASK_STATUS_LABELS, JOURNEY_TASK_STATUS_HUE } from "@/lib/hr/co
 import {
   updateJourneyTask, completeJourney, submitExitInterview, createPortalInvite,
 } from "@/actions/hr-journey.actions";
+import { LOOK_CARD, LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 interface Task {
   id: string; title: string; category: string; status: string; blocksDay1: boolean;
@@ -45,8 +46,8 @@ export function JourneyDetail({ journey, canWrite }: { journey: Journey; canWrit
     <div className="space-y-4">
       {/* Checklist by category */}
       {Object.entries(grouped).map(([cat, tasks]) => (
-        <div key={cat} className="surface-glass rounded-[22px] p-4">
-          <h3 className="mb-2 text-detail font-semibold uppercase tracking-wide text-muted-foreground">{cat}</h3>
+        <div key={cat} className={`${LOOK_CARD} p-4`}>
+          <h3 className={`${LOOK_LABEL} mb-2`}>{cat}</h3>
           <div className="divide-y">
             {tasks.map((t) => (
               <TaskRow key={t.id} task={t} canWrite={canWrite && !closed} />
@@ -59,7 +60,7 @@ export function JourneyDetail({ journey, canWrite }: { journey: Journey; canWrit
       {!isOnboarding && <ExitInterviewCard journeyId={journey.id} existing={journey.exitInterview} canWrite={canWrite && !closed} />}
 
       {/* Complete / status */}
-      <div className="flex flex-wrap items-center justify-between gap-3 surface-glass rounded-[22px] p-4">
+      <div className={`${LOOK_CARD} flex flex-wrap items-center justify-between gap-3 p-4`}>
         <div className="text-body text-muted-foreground">
           {closed
             ? <span className="inline-flex items-center gap-1.5 font-medium text-success"><CheckCircle2 className="size-4" /> {isOnboarding ? "Onboarding completed — employee is active." : "Offboarding completed — access revoked."}</span>
@@ -142,8 +143,8 @@ function ExitInterviewCard({
   }
 
   return (
-    <div className="surface-glass rounded-[22px] p-4">
-      <h3 className="mb-3 text-detail font-semibold uppercase tracking-wide text-muted-foreground">Exit interview</h3>
+    <div className={`${LOOK_CARD} p-4`}>
+      <h3 className={`${LOOK_LABEL} mb-3`}>Exit interview</h3>
       <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5"><Label className="text-detail">Reason for leaving</Label>

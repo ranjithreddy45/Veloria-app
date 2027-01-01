@@ -47,6 +47,7 @@ import type { TaskStepTone } from "@/lib/hr-ops/task-next-step";
 import { HR_TASK_ACTION_LABEL, HR_TASK_PRIORITY_HUE, HR_TASK_PRIORITY_LABEL, HR_TASK_STATUS_HUE, HR_TASK_STATUS_LABEL, fmtIst } from "@/lib/hr-ops/labels";
 import { cn } from "@/lib/utils";
 import { checkingWords, eventWords, movedToast, moveWords } from "../../_components/task-words";
+import { LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 type Task = Extract<Awaited<ReturnType<typeof getHrTask>>, { success: true }>["data"];
 
@@ -70,7 +71,7 @@ const TONE_EDGE: Record<TaskStepTone, string> = {
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="text-meta uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className={LOOK_LABEL}>{label}</div>
       <div className="text-body">{children}</div>
     </div>
   );

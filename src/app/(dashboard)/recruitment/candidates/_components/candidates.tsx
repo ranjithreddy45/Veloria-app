@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { FileText, Plus, Search, Star, Users, X } from "lucide-react";
+import { FileText, Plus, Star, Users, X } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -46,6 +46,9 @@ import {
 } from "@/components/ui/dialog";
 import { formatDate, cn } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { ListBody, ListCard, ListFooter, ListSearch, ListToolbar } from "@/components/ui/list-card";
+import { PageHeader } from "@/components/layout/page-header";
 
 // ============================================================
 // Types
@@ -99,12 +102,12 @@ const STAGE_LABEL: Record<Stage, string> = {
 // Funnel cell accents — bordered/tinted strip cells, per stage hue.
 const STAGE_CELL: Record<Stage, string> = {
   NEW: "border-border bg-muted text-muted-foreground",
-  IN_REVIEW: "border-blue-200/80 bg-blue-50/60 text-blue-700",
-  AVAILABLE: "border-cyan-200/80 bg-cyan-50/60 text-cyan-700",
-  ENGAGED: "border-violet-200/80 bg-violet-50/60 text-violet-700",
-  OFFERED: "border-amber-200/80 bg-amber-50/60 text-amber-700",
-  HIRED: "border-emerald-200/80 bg-emerald-50/60 text-emerald-700",
-  REJECTED: "border-rose-200/80 bg-rose-50/60 text-rose-700",
+  IN_REVIEW: "border-blue-200/80 bg-blue-50/60 text-blue-700 dark:border-blue-800/70 dark:bg-blue-950/40 dark:text-blue-300",
+  AVAILABLE: "border-cyan-200/80 bg-cyan-50/60 text-cyan-700 dark:border-cyan-800/70 dark:bg-cyan-950/40 dark:text-cyan-300",
+  ENGAGED: "border-violet-200/80 bg-violet-50/60 text-violet-700 dark:border-violet-800/70 dark:bg-violet-950/40 dark:text-violet-300",
+  OFFERED: "border-amber-200/80 bg-amber-50/60 text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300",
+  HIRED: "border-emerald-200/80 bg-emerald-50/60 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-300",
+  REJECTED: "border-rose-200/80 bg-rose-50/60 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-300",
 };
 
 // Deterministic avatar tint by name.
@@ -138,7 +141,7 @@ function tintFor(seed: string): string {
 
 function StageStrip({ counts }: { counts: Record<string, number> }) {
   return (
-    <Card className="overflow-hidden p-0">
+    <Card className="gap-0 overflow-hidden p-0 py-0">
       <div className="grid grid-cols-2 divide-x divide-y divide-border/60 sm:grid-cols-4 lg:grid-cols-7 lg:divide-y-0">
         {REC_CANDIDATE_STAGES.map((stage) => (
           <div
@@ -148,7 +151,7 @@ function StageStrip({ counts }: { counts: Record<string, number> }) {
             <span className="text-title font-semibold leading-none tabular-nums">
               {counts[stage] ?? 0}
             </span>
-            <span className="text-meta font-medium uppercase tracking-[0.05em] text-muted-foreground">
+            <span className="text-[12.5px] font-semibold opacity-85">
               {STAGE_LABEL[stage]}
             </span>
           </div>
@@ -357,9 +360,9 @@ function NewCandidateDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
-          <Plus className="size-4" /> New candidate
-        </Button>
+        <button type="button" className={LOOK_BUTTON_MAIN}>
+          <Plus className="size-4" strokeWidth={2.4} aria-hidden /> New candidate
+        </button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={submit}>
@@ -504,29 +507,24 @@ export function Candidates({
 
   return (
     <div className="space-y-5">
+      <PageHeader
+        title="Candidates"
+        description="Your live talent pool: rating, stage and source across the hiring funnel."
+        actions={canWrite ? <NewCandidateDialog /> : undefined}
+      />
       <StageStrip counts={data.stageCounts} />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name…"
-            className="h-9 pl-8"
+      <ListCard>
+        <ListToolbar>
+          <ListSearch value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name" aria-label="Search candidates by name" />
+          <FacetFilterRail
+            items={data.rows}
+            facets={FACETS}
+            onChange={handleFacetChange}
           />
-        </div>
-        {canWrite && <NewCandidateDialog />}
-      </div>
+        </ListToolbar>
 
-      <div className="flex flex-col gap-4">
-        <FacetFilterRail
-          items={data.rows}
-          facets={FACETS}
-          onChange={handleFacetChange}
-        />
-
-        <Card className="min-w-0 flex-1 overflow-hidden p-0">
+        <ListBody>
           {visible.length === 0 ? (
             <EmptyState
               icon={<Users className="size-5" />}
@@ -541,16 +539,16 @@ export function Candidates({
           ) : (
             <div className="overflow-x-auto">
               <Table>
-                <TableHeader className="sticky top-0 z-10 bg-card">
+                <TableHeader>
                   <TableRow>
                     <TableHead className="w-[130px]">Rating</TableHead>
-                    <TableHead>Candidate Name</TableHead>
+                    <TableHead>Candidate name</TableHead>
                     <TableHead>City</TableHead>
-                    <TableHead>Candidate Stage</TableHead>
+                    <TableHead>Candidate stage</TableHead>
                     <TableHead>Resume</TableHead>
                     <TableHead>Source</TableHead>
                     <TableHead>Owner</TableHead>
-                    <TableHead className="text-right">Modified Time</TableHead>
+                    <TableHead className="text-right">Modified time</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -607,8 +605,15 @@ export function Candidates({
               </Table>
             </div>
           )}
-        </Card>
-      </div>
+        </ListBody>
+        {visible.length > 0 && (
+          <ListFooter>
+            {visible.length === data.rows.length
+              ? `${data.rows.length.toLocaleString("en-IN")} candidate${data.rows.length === 1 ? "" : "s"}`
+              : `${visible.length.toLocaleString("en-IN")} of ${data.rows.length.toLocaleString("en-IN")} candidates`}
+          </ListFooter>
+        )}
+      </ListCard>
     </div>
   );
 }

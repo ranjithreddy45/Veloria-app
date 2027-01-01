@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import { AlertCircle, FileText } from "lucide-react";
 import { getSocialAnalytics } from "@/actions/social.actions";
 import { SOCIAL_PLATFORM_LABELS } from "@/lib/constants";
@@ -36,14 +36,12 @@ export default async function SocialIntegrationPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Social Media Integration"
+        title="Social media integration"
         description="Connect and manage your social media accounts."
       >
-        <Link href="/settings/integrations/social/posts">
-          <Button variant="outline" size="sm">
-            <FileText className="mr-2 size-4" />
-            Manage Posts
-          </Button>
+        <Link href="/settings/integrations/social/posts" className={LOOK_BUTTON}>
+          <FileText className="size-4" aria-hidden />
+          Manage posts
         </Link>
       </PageHeader>
 

@@ -2,13 +2,8 @@
 
 import { FlameIcon } from "lucide-react";
 
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 
@@ -100,7 +95,7 @@ export function DemandHeatmap({ data, year }: DemandHeatmapProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Venue Demand Heatmap</CardTitle>
+        <CardTitle>Venue demand heatmap</CardTitle>
         <CardDescription>
           Booking demand by venue and month for {year}. Hover over cells for
           booking counts.
@@ -109,7 +104,7 @@ export function DemandHeatmap({ data, year }: DemandHeatmapProps) {
       <CardContent>
         {/* Legend */}
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-detail">
-          <span className="text-meta uppercase tracking-wide text-muted-foreground">
+          <span className="text-[12px] font-semibold text-muted-foreground">
             Demand
           </span>
           {(["high", "medium", "low"] as const).map((level) => (
@@ -129,13 +124,13 @@ export function DemandHeatmap({ data, year }: DemandHeatmapProps) {
           <div className="min-w-[700px]">
             {/* Header Row - Month Labels */}
             <div className="grid grid-cols-[180px_repeat(12,1fr)] gap-1 mb-1">
-              <div className="px-2 py-1 text-meta font-medium uppercase tracking-wide text-muted-foreground">
+              <div className="px-2 py-1 text-[12px] font-semibold text-muted-foreground">
                 Venue
               </div>
               {MONTH_LABELS.map((label) => (
                 <div
                   key={label}
-                  className="py-1 text-center text-meta font-medium uppercase tracking-wide text-muted-foreground"
+                  className="py-1 text-center text-[12px] font-semibold text-muted-foreground"
                 >
                   {label}
                 </div>

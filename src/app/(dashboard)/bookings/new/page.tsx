@@ -35,8 +35,7 @@ export default async function NewBookingPage({
       <PageHeader
         icon={CalendarPlusIcon}
         accent="blue"
-        eyebrow="Bookings"
-        title="New Booking"
+        title="New booking"
         description="Lock a venue, date and slot for a client, with the guest count and commercials that drive everything downstream."
       />
       <div className="mx-auto max-w-3xl">

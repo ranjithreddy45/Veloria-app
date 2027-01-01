@@ -30,16 +30,14 @@ export default async function LeaveSummaryReportPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader
-          eyebrow="People · Reports"
-          icon={CalendarCheck}
-          accent="blue"
-          title="Leave Summary"
-          description="Organisation-wide totals per leave type — entitled, used, pending and utilisation %."
-        />
+      <PageHeader
+        icon={CalendarCheck}
+        accent="blue"
+        title="Leave summary"
+        description="Organisation-wide totals per leave type — entitled, used, pending and utilisation %."
+      >
         <YearSelect years={years} value={year} />
-      </div>
+      </PageHeader>
       <LeaveReportNav />
       <SummaryView rows={rows} year={year} />
     </div>

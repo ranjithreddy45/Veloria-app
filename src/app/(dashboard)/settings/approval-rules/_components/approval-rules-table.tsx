@@ -149,7 +149,7 @@ export function ApprovalRulesTable({ initialRules }: ApprovalRulesTableProps) {
           <div
             key={rule.id}
             className={cn(
-              "surface-glass rounded-[22px] transition-shadow hover:shadow-card-hover",
+              "rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] transition-shadow hover:shadow-card-hover",
               !rule.isActive && "opacity-65"
             )}
           >
@@ -219,7 +219,7 @@ export function ApprovalRulesTable({ initialRules }: ApprovalRulesTableProps) {
                     </span>
                   </div>
 
-                  <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta uppercase tracking-wide text-muted-foreground">
+                  <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-semibold text-muted-foreground">
                     <span>
                       Priority{" "}
                       <span className="numeric font-medium text-foreground">
@@ -272,7 +272,7 @@ export function ApprovalRulesTable({ initialRules }: ApprovalRulesTableProps) {
                     </AlertDialogTrigger>
                     <AlertDialogContent>
                       <AlertDialogHeader>
-                        <AlertDialogTitle>Delete Approval Rule</AlertDialogTitle>
+                        <AlertDialogTitle>Delete approval rule</AlertDialogTitle>
                         <AlertDialogDescription>
                           Delete &quot;{rule.name}&quot;? This will also remove
                           all associated chain steps. This cannot be undone.

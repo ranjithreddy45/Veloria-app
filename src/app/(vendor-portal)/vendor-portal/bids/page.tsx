@@ -26,7 +26,7 @@ export default async function VendorBidsPage() {
   if (!bidsResult.success) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <PageHeader classic
           eyebrow="Quoting"
           title="Your bids"
           description="What you've quoted us, and where each one stands."

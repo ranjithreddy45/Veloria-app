@@ -60,7 +60,7 @@ export function ProjectsMoreMenu({ count }: ProjectsMoreMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <PageMoreMenuTrigger aria-busy={busy !== null || undefined} />
+        <PageMoreMenuTrigger look aria-busy={busy !== null || undefined} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-56">
         {count > 0 ? (

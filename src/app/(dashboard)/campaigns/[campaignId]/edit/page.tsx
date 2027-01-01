@@ -33,7 +33,7 @@ export default async function EditCampaignPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit Campaign"
+        title="Edit campaign"
         description={`Editing "${campaign.name}"`}
       />
       <div className="mx-auto max-w-3xl">

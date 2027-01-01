@@ -33,8 +33,7 @@ export default async function EventControlPage({ params }: ControlPageProps) {
       <PageHeader
         icon={LayoutDashboardIcon}
         accent="rose"
-        eyebrow="Event day · Live"
-        title="Live Event Control"
+        title="Live event control"
         description="Real-time cockpit for the event in progress — progress, escalations and readiness at a glance."
       />
 
@@ -46,7 +45,7 @@ export default async function EventControlPage({ params }: ControlPageProps) {
           bookingId={bookingId}
         />
       ) : (
-        <div className="rounded-[22px] border border-dashed bg-card/40">
+        <div className="rounded-[17px] border border-dashed border-border bg-card/40">
           <EmptyState
             icon={<LayoutDashboardIcon className="size-6" />}
             title="Nothing to monitor yet"

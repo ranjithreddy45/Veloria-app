@@ -63,7 +63,7 @@ export function GenerateForecastButton() {
         ) : (
           <SparklesIcon className="mr-2 size-4" />
         )}
-        Generate Forecast
+        Generate forecast
       </Button>
     </div>
   );

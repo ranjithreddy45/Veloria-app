@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Heart } from "lucide-react";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 interface Pace { thisPeriod: number; lastPeriod: number; projected: number; goal: number; onTrack: boolean; pctOfGoal: number }
 interface Team { team: number; target: number; pct: number }
@@ -44,7 +45,7 @@ export function VelosSurface({
 }) {
   if (needsSeed) {
     return canAdmin ? <SeedPanel /> : (
-      <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+      <div className="rounded-[17px] border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
         Velos isn’t set up yet. Ask an admin to initialise the points configuration.
       </div>
     );
@@ -54,7 +55,7 @@ export function VelosSurface({
     <div className="space-y-5">
       {/* Personal Pace — the primary view (motivates all eight) */}
       {pace && (
-        <div className="overflow-hidden rounded-2xl border-0 bg-primary p-5 text-white shadow-card">
+        <div className="overflow-hidden rounded-[17px] border-0 bg-primary p-5 text-white shadow-card">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-detail font-medium text-white/70"><TrendingUp className="size-4" /> Your pace this month</div>
             <StatusPill label={pace.onTrack ? "On track" : "Push needed"} hue={pace.onTrack ? "emerald" : "amber"} size="sm" />
@@ -98,8 +99,8 @@ export function VelosSurface({
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Identity arc */}
         {identity && (
-          <div className="surface-glass rounded-[22px] p-5">
-            <div className="mb-3 flex items-center gap-2 text-detail font-semibold text-muted-foreground"><Sparkles className="size-4 text-[#C9A96E]" /> Your journey</div>
+          <div className={`p-5 ${LOOK_CARD}`}>
+            <div className={`mb-3 flex items-center gap-2 ${LOOK_CARD_TITLE}`}><Sparkles className="size-4 text-[#C9A96E]" /> Your journey</div>
             <div className="flex items-center gap-3">
               <div className={cn("flex size-12 items-center justify-center rounded-xl ring-1 ring-inset", TIER_HUE[identity.tierKey])}>
                 <Gem className="size-5" />
@@ -124,8 +125,8 @@ export function VelosSurface({
 
         {/* Team vs Target */}
         {team && (
-          <div className="surface-glass rounded-[22px] p-5">
-            <div className="mb-3 flex items-center gap-2 text-detail font-semibold text-muted-foreground"><Target className="size-4" /> Team vs target</div>
+          <div className={`p-5 ${LOOK_CARD}`}>
+            <div className={`mb-3 flex items-center gap-2 ${LOOK_CARD_TITLE}`}><Target className="size-4" /> Team vs target</div>
             <div className="flex items-center gap-4">
               <Donut value={Math.min(100, team.pct)} size={64} thickness={7} colorClass={team.pct >= 100 ? "text-emerald-500" : team.pct >= 60 ? "text-[#C9A96E]" : "text-amber-500"} ariaLabel={`${team.pct}% of team target`} />
               <div className="min-w-0 flex-1">
@@ -141,12 +142,12 @@ export function VelosSurface({
       </div>
 
       {/* Leaderboard (light touch) */}
-      <div className="surface-glass rounded-[22px]">
-        <div className="flex items-center gap-2 border-b px-4 py-3 text-body font-semibold"><Trophy className="size-4 text-[#C9A96E]" /> This month (recognition)</div>
+      <div className={`overflow-hidden ${LOOK_CARD}`}>
+        <div className={`flex items-center gap-2 border-b border-border px-5 py-3.5 ${LOOK_CARD_TITLE}`}><Trophy className="size-4 text-[#C9A96E]" /> This month (recognition)</div>
         {leaderboard.length === 0 ? (
           <div className="p-8 text-center text-sm text-muted-foreground">No Velos earned yet this month. As the team works the pipeline, leads and tasks, points appear here.</div>
         ) : (
-          <div className="divide-y">
+          <div className="divide-y divide-border">
             {leaderboard.map((r, i) => {
               const mostImproved = leaderboard.length > 1 && r.delta === Math.max(...leaderboard.map((x) => x.delta)) && r.delta > 0;
               const medal = i === 0 ? "text-[#C9A96E]" : i === 1 ? "text-muted-foreground" : i === 2 ? "text-amber-700" : null;
@@ -160,7 +161,7 @@ export function VelosSurface({
                   : { leading: false, text: `${(leaderboard[i - 1].points - r.points + 1).toLocaleString("en-IN")} pts to #${i}` }
                 : null;
               return (
-                <div key={r.userId} className={cn("px-4 py-2.5 transition-premium hover:bg-muted/30", isMe && "bg-amber-50/70 dark:bg-amber-400/10")}>
+                <div key={r.userId} className={cn("px-5 py-2.5 transition-premium hover:bg-muted/30", isMe && "bg-amber-50/70 dark:bg-amber-400/10")}>
                   <div className="flex items-center gap-3">
                     <span className="flex w-5 items-center justify-center text-body font-semibold text-muted-foreground tabular-nums">
                       {medal ? <Medal className={cn("size-4", medal)} /> : i + 1}
@@ -201,17 +202,17 @@ function QuestsBoard({ quests, canManage, silverPlus, configMetrics }: { quests:
   }
 
   return (
-    <div className="surface-glass rounded-[22px]">
-      <div className="flex items-center justify-between border-b px-4 py-3">
-        <div className="flex items-center gap-2 text-body font-semibold"><TargetIcon className="size-4 text-[#C9A96E]" /> Quests &amp; team goals</div>
+    <div className={`overflow-hidden ${LOOK_CARD}`}>
+      <div className="flex min-h-[54px] flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-2.5">
+        <div className={`flex items-center gap-2 ${LOOK_CARD_TITLE}`}><TargetIcon className="size-4 text-[#C9A96E]" /> Quests &amp; team goals</div>
         {canManage && <CreateQuestControls configMetrics={configMetrics} hasQuests={quests.length > 0} />}
       </div>
       {quests.length === 0 ? (
         <div className="p-8 text-center text-sm text-muted-foreground">No active quests. {canManage ? "Seed the starter quests or create one." : "Check back soon."}</div>
       ) : (
-        <div className="divide-y">
+        <div className="divide-y divide-border">
           {quests.map((q) => (
-            <div key={q.id} className="px-4 py-3">
+            <div key={q.id} className="px-5 py-3">
               <div className="flex items-center gap-2">
                 {q.isRecovery ? <LifeBuoy className="size-3.5 text-success" /> : q.scope === "TEAM" ? <UsersIcon className="size-3.5 text-muted-foreground" /> : <TargetIcon className="size-3.5 text-muted-foreground" />}
                 <span className="font-medium">{q.title}</span>
@@ -310,17 +311,17 @@ function CreateQuestControls({ configMetrics, hasQuests }: { configMetrics: { ev
 
 function KudosWall({ feed, remaining, teammates }: { feed: KudosItem[]; remaining: number; teammates: Teammate[] }) {
   return (
-    <div className="surface-glass rounded-[22px]">
-      <div className="flex items-center justify-between border-b px-4 py-3">
-        <div className="flex items-center gap-2 text-body font-semibold"><Heart className="size-4 text-rose-500" /> Kudos wall</div>
+    <div className={`overflow-hidden ${LOOK_CARD}`}>
+      <div className="flex min-h-[54px] flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-2.5">
+        <div className={`flex items-center gap-2 ${LOOK_CARD_TITLE}`}><Heart className="size-4 text-rose-500" /> Kudos wall</div>
         <GiveKudosDialog remaining={remaining} teammates={teammates} />
       </div>
       {feed.length === 0 ? (
         <div className="p-8 text-center text-sm text-muted-foreground">No kudos yet. Recognise a teammate who helped you out — it carries a small Velos reward.</div>
       ) : (
-        <div className="divide-y">
+        <div className="divide-y divide-border">
           {feed.map((k) => (
-            <div key={k.id} className="flex items-start gap-3 px-4 py-2.5">
+            <div key={k.id} className="flex items-start gap-3 px-5 py-2.5">
               <Avatar size="sm"><AvatarImage src={k.fromImg || undefined} /><AvatarFallback className="bg-primary/10 text-meta text-primary">{k.from.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
               <div className="min-w-0 flex-1 text-body">
                 <span className="font-medium">{k.from}</span> <span className="text-muted-foreground">recognised</span> <span className="font-medium">{k.to}</span>
@@ -401,8 +402,8 @@ function SeedPanel() {
 
 function ConfigPanel({ config }: { config: Cfg[] }) {
   return (
-    <div className="surface-glass rounded-[22px] p-5">
-      <div className="mb-3 flex items-center gap-2 text-body font-semibold"><Settings2 className="size-4" /> Point configuration <span className="text-meta font-normal text-muted-foreground">— retune anytime, no redeploy</span></div>
+    <div className={`p-5 ${LOOK_CARD}`}>
+      <div className={`mb-3 flex flex-wrap items-center gap-2 ${LOOK_CARD_TITLE}`}><Settings2 className="size-4" /> Point configuration <span className="text-meta font-normal text-muted-foreground">— retune anytime, no redeploy</span></div>
       <div className="grid gap-2 sm:grid-cols-2">
         {config.map((c) => <ConfigRow key={c.id} cfg={c} />)}
       </div>

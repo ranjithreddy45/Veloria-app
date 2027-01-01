@@ -5,13 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { type ColumnDef } from "@tanstack/react-table";
-import {
-  MoreHorizontalIcon,
-  EyeIcon,
-  PencilIcon,
-  XCircleIcon,
-  DownloadIcon,
-} from "lucide-react";
+import { MoreHorizontalIcon, EyeIcon, PencilIcon, XCircleIcon, DownloadIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { DataTable, DataTableColumnHeader } from "@/components/shared/data-table";
@@ -76,6 +70,8 @@ export interface BookingRow {
 
 interface BookingsTableProps {
   data: BookingRow[];
+  /** The tab row at the top of the list card. */
+  tabs?: React.ReactNode;
 }
 
 // ============================================================
@@ -110,7 +106,7 @@ function monthLabel(key: string): string {
   });
 }
 
-export function BookingsTable({ data }: BookingsTableProps) {
+export function BookingsTable({ data, tabs }: BookingsTableProps) {
   const router = useRouter();
   const [cancellingId, setCancellingId] = React.useState<string | null>(null);
   // The row whose Cancel was clicked; the dialog confirms and takes a reason.
@@ -188,7 +184,7 @@ export function BookingsTable({ data }: BookingsTableProps) {
     {
       accessorKey: "eventName",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Event Name" />
+        <DataTableColumnHeader column={column} title="Event name" />
       ),
       cell: ({ row }) => (
         <div className="max-w-[220px] truncate text-body font-medium tracking-[-0.01em]">
@@ -198,7 +194,7 @@ export function BookingsTable({ data }: BookingsTableProps) {
     },
     {
       accessorKey: "eventType",
-      header: "Event Type",
+      header: "Event type",
       cell: ({ row }) => (
         <span className="text-body text-muted-foreground">
           {titleCase(row.original.eventType)}
@@ -225,7 +221,7 @@ export function BookingsTable({ data }: BookingsTableProps) {
     },
     {
       accessorKey: "timeSlot",
-      header: "Time Slot",
+      header: "Time slot",
       cell: ({ row }) => (
         <span className="text-body text-muted-foreground">
           {TIME_SLOT_LABELS[row.original.timeSlot]
@@ -363,21 +359,16 @@ export function BookingsTable({ data }: BookingsTableProps) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <FacetFilterRail
-        items={data}
-        facets={facets}
-        onChange={setFiltered}
+    <>
+      <DataTable
+        columns={columns}
+        data={filtered}
+        searchKey="bookingNumber"
+        searchPlaceholder="Search by booking number"
+        tabs={tabs}
+        toolbarStart={<FacetFilterRail items={data} facets={facets} onChange={setFiltered} />}
+        toolbarExtra={<ExportButton />}
       />
-      <div className="min-w-0 flex-1">
-        <DataTable
-          columns={columns}
-          data={filtered}
-          searchKey="bookingNumber"
-          searchPlaceholder="Search by booking number..."
-          toolbarExtra={<ExportButton />}
-        />
-      </div>
 
       <Dialog
         open={!!cancelTarget}
@@ -387,7 +378,7 @@ export function BookingsTable({ data }: BookingsTableProps) {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Cancel Booking</DialogTitle>
+            <DialogTitle>Cancel booking</DialogTitle>
             <DialogDescription>
               {cancelTarget
                 ? `Cancel ${cancelTarget.bookingNumber} — ${cancelTarget.eventName}? This action cannot be undone.`
@@ -410,18 +401,18 @@ export function BookingsTable({ data }: BookingsTableProps) {
               onClick={() => setCancelTarget(null)}
               disabled={!!cancellingId}
             >
-              Keep Booking
+              Keep booking
             </Button>
             <Button
               variant="destructive"
               onClick={() => cancelTarget && handleCancel(cancelTarget.id)}
               disabled={!!cancellingId}
             >
-              {cancellingId ? "Cancelling..." : "Cancel Booking"}
+              {cancellingId ? "Cancelling..." : "Cancel booking"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

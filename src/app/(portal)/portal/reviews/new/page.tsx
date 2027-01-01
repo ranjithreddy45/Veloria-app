@@ -24,7 +24,7 @@ export default async function PortalNewReviewPage() {
 
   return (
     <div className="space-y-10">
-      <PageHeader
+      <PageHeader classic
         eyebrow="Your account"
         title="Tell us how it went"
         description="Your words help the next couple choose well — and help us get better at what we do."

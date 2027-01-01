@@ -37,7 +37,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
-import { ModuleChip } from "@/components/layout/module-chip";
+import { LOOK_TITLE } from "@/lib/ui/workspace-look";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 import {
   updateBeo,
   setBeoStatus,
@@ -117,14 +118,11 @@ export function BeoDetailView({
           <Link href="/beo" className="inline-flex items-center gap-1 text-detail text-muted-foreground hover:text-foreground">
             <ArrowLeft className="size-3.5" /> Function sheets
           </Link>
-          {/* The module chip leads the title row, as in PageHeader (top-aligned,
-              14px to the title, hidden below sm). The h1 is text-h2 at
-              leading-tight, a 32.5px line, so from sm up the title is dropped
-              4px to centre its first line on the 40px chip. */}
-          <div className="flex items-start gap-2.5">
-            <ModuleChip className="mr-1" />
-            <div className="flex items-center gap-2.5 sm:pt-1">
-              <h1 className="text-h2 font-medium leading-tight tracking-[-0.01em] text-foreground">{beo.beoNumber}</h1>
+          {/* The heading, as on every record page: the sheet number in the
+              look's title type with its status beside it. No module square. */}
+          <div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <h1 className={LOOK_TITLE}>{beo.beoNumber}</h1>
               <StatusPill label={STATUS_LABEL[beo.status] ?? beo.status} hue={STATUS_HUE[beo.status] ?? "slate"} />
             </div>
           </div>
@@ -140,7 +138,7 @@ export function BeoDetailView({
           )}
         </div>
         {canWrite && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={`flex flex-wrap items-center gap-2 ${HEAD_BUTTONS}`}>
             {beo.status === "DRAFT" && (
               <Button size="sm" onClick={() => changeStatus("PUBLISHED")} disabled={busy !== null}>
                 {busy === "PUBLISHED" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />} Publish
@@ -279,7 +277,7 @@ function RunOfShowCard({ beo, editable }: { beo: BeoDetail; editable: boolean })
           <p className="py-6 text-center text-body text-muted-foreground">No timeline yet.{editable ? " Add the first row." : ""}</p>
         ) : (
           <div className="space-y-2">
-            <div className="hidden grid-cols-[90px_1fr_140px_1fr_32px] gap-2 px-1 text-meta uppercase tracking-wide text-muted-foreground sm:grid">
+            <div className="hidden grid-cols-[90px_1fr_140px_1fr_32px] gap-2 px-1 text-meta text-muted-foreground sm:grid">
               <span>Time</span><span>Activity</span><span>Owner</span><span>Notes</span><span />
             </div>
             {rows.map((r, i) => (

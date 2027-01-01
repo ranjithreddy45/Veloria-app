@@ -153,7 +153,7 @@ export function PaymentStep({ payment, invoiceSummary, liveQuote, booking, acces
         <div id="payment-actions" className="scroll-mt-24 space-y-4">
           {invoices.length > 0 && (
             <div className="space-y-3">
-              <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Invoices</p>
+              <p className="text-[12px] font-semibold text-muted-foreground">Invoices</p>
               {invoices.map((inv) => (
                 <div key={inv.id} className="space-y-3 rounded-xl border px-3 py-3">
                   <div className="flex flex-wrap items-center gap-2">

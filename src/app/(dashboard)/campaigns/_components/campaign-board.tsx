@@ -70,7 +70,7 @@ export function CampaignBoard({ data }: CampaignBoardProps) {
 
   if (data.length === 0) {
     return (
-      <div className="surface-glass rounded-[22px]">
+      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
         <EmptyState
           icon={<MegaphoneIcon className="size-5" />}
           title="No campaigns yet"
@@ -79,7 +79,7 @@ export function CampaignBoard({ data }: CampaignBoardProps) {
             <Button asChild>
               <Link href="/campaigns/new">
                 <PlusIcon className="mr-2 size-4" />
-                New Campaign
+                New campaign
               </Link>
             </Button>
           }

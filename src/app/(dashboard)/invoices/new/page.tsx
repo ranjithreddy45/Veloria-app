@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { InvoiceForm } from "../_components/invoice-form";
 
 export const metadata = {
-  title: "New Invoice",
+  title: "New invoice",
 };
 
 export default async function NewInvoicePage({
@@ -77,7 +77,7 @@ export default async function NewInvoicePage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Invoice"
+        title="New invoice"
         description="Create a new GST-compliant invoice."
       />
       <InvoiceForm contacts={contacts} bookings={bookings} initialData={initialData} />

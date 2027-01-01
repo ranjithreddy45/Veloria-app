@@ -7,6 +7,7 @@ import {
 } from "@/actions/contract.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { ContractForm } from "../../_components/contract-form";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata = {
   title: "Edit Contract",
@@ -58,7 +59,7 @@ export default async function EditContractPage({
   };
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
         title={`Edit: ${contract.title}`}
         description="Modify this draft contract."

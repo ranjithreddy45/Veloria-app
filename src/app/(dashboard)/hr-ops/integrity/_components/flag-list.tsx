@@ -12,6 +12,7 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { explainIntegrityFlag, reviewIntegrityFlag, runIntegrityScanNow, type FlagView } from "@/actions/hr-ops-integrity.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
 import { REF_TYPE_LABEL, refLink, type CrmAccess } from "@/lib/hr-ops/scorecard-links";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 const SEVERITY_HUE = { HIGH: "rose", MEDIUM: "amber", LOW: "slate" } as const;
 const OUTCOMES = [
@@ -96,13 +97,13 @@ export function RunScanButton() {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
   return (
-    <Button size="sm" variant="outline" className="gap-1.5" disabled={busy} onClick={async () => {
+    <button type="button" className={LOOK_BUTTON} disabled={busy} onClick={async () => {
       setBusy(true);
       const r = await runIntegrityScanNow();
       setBusy(false);
       if (!r.success) { toast.error(r.error); return; }
       toast.success(r.data.raised ? `${r.data.raised} new thing(s) to double-check.` : "Nothing new.");
       router.refresh();
-    }}>{busy ? <Loader2 className="size-4 animate-spin" /> : <ScanSearch className="size-4" />} Run the checks now</Button>
+    }}>{busy ? <Loader2 className="size-4 animate-spin" /> : <ScanSearch className="size-4 text-primary" />} Run the checks now</button>
   );
 }

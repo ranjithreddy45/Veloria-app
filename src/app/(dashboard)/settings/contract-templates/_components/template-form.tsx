@@ -30,7 +30,8 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Separator } from "@/components/ui/separator";
 
 // ============================================================
@@ -150,7 +151,7 @@ export function TemplateForm({ initialData, templateId }: TemplateFormProps) {
             {/* Template Info */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Template Details</CardTitle>
+                <CardTitle className="text-base">Template details</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <FormField
@@ -158,7 +159,7 @@ export function TemplateForm({ initialData, templateId }: TemplateFormProps) {
                   name="name"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Template Name *</FormLabel>
+                      <FormLabel>Template name *</FormLabel>
                       <FormControl>
                         <Input
                           placeholder="e.g. Wedding Event Agreement"
@@ -231,7 +232,7 @@ export function TemplateForm({ initialData, templateId }: TemplateFormProps) {
             {/* Template Content */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Template Content</CardTitle>
+                <CardTitle className="text-base">Template content</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {/* Quick Insert Variables */}
@@ -277,7 +278,7 @@ export function TemplateForm({ initialData, templateId }: TemplateFormProps) {
             {/* Custom Variables */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Custom Variables</CardTitle>
+                <CardTitle className="text-base">Custom variables</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex gap-2">
@@ -360,7 +361,7 @@ export function TemplateForm({ initialData, templateId }: TemplateFormProps) {
                 </CardHeader>
                 <CardContent className="space-y-3 text-sm">
                   <div>
-                    <div className="text-xs font-medium text-muted-foreground uppercase">
+                    <div className="text-xs font-semibold text-muted-foreground">
                       Name
                     </div>
                     <div className="font-medium">
@@ -380,7 +381,7 @@ export function TemplateForm({ initialData, templateId }: TemplateFormProps) {
 
                   {/* Detected Variables */}
                   <div>
-                    <div className="text-xs font-medium text-muted-foreground uppercase mb-2">
+                    <div className="text-xs font-semibold text-muted-foreground mb-2">
                       Detected Variables ({detectedVariables.length})
                     </div>
                     {detectedVariables.length > 0 ? (
@@ -406,7 +407,7 @@ export function TemplateForm({ initialData, templateId }: TemplateFormProps) {
 
                   {/* Content Preview */}
                   <div>
-                    <div className="text-xs font-medium text-muted-foreground uppercase mb-2">
+                    <div className="text-xs font-semibold text-muted-foreground mb-2">
                       Content Preview
                     </div>
                     <div className="max-h-64 overflow-y-auto rounded-md border bg-muted/30 p-3 text-xs whitespace-pre-wrap dark:bg-muted/10">

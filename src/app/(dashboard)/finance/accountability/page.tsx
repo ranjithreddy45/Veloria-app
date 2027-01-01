@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/list-card";
+import { LOOK_BUTTON, LOOK_LABEL } from "@/lib/ui/workspace-look";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/layout/page-header";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -49,58 +49,63 @@ export default async function FinanceAccountabilityPage({ searchParams }: { sear
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader
-        eyebrow="Finance"
         title="Finance accountability"
         description="What Finance has to do each day, what is done, who is holding what, and everything that was recorded."
       />
 
       <DayTasks v={tasks} hrefFor={(d) => `${href({ day: d })}#tasks`} />
 
-      <Card id="people">
-        <CardContent className="space-y-3 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-title font-semibold">By person, {monthTitle(month)}</h2>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" asChild>
-                <Link href={`${href({ month: prev, page: undefined })}#people`}>Previous month</Link>
-              </Button>
-              {month !== current && (
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={`${href({ month: undefined, page: undefined })}#people`}>This month</Link>
-                </Button>
-              )}
-            </div>
-          </div>
+      <SectionCard
+        id="people"
+        title={`By person, ${monthTitle(month)}`}
+        action={
+          <>
+            <Link href={`${href({ month: prev, page: undefined })}#people`} className={LOOK_BUTTON}>
+              Previous month
+            </Link>
+            {month !== current && (
+              <Link href={`${href({ month: undefined, page: undefined })}#people`} className={LOOK_BUTTON}>
+                This month
+              </Link>
+            )}
+          </>
+        }
+        bodyClassName="space-y-3"
+      >
           <People rows={view.people} hrefFor={(id) => href({ person: id, page: undefined })} />
-          <p className="text-meta text-muted-foreground">
+          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
             On time means someone called, asked, gave a date, explained or closed the item before its deadline. It does not depend on when the customer pays. Time spent waiting for a person counts against that person, not Finance.
             On-time counts start on {dayLabel(view.since)}, when Finance controls began.
           </p>
-        </CardContent>
-      </Card>
+      </SectionCard>
 
-      <Card id="history">
-        <CardContent className="space-y-4 p-5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-title font-semibold">Full history, {monthTitle(month)}</h2>
-            <span className="text-meta text-muted-foreground">
-              {history.total} {history.total === 1 ? "entry" : "entries"}
-            </span>
-          </div>
+      <SectionCard
+        id="history"
+        title={`Full history, ${monthTitle(month)}`}
+        action={
+          <span className="text-[12.5px] tabular-nums text-muted-foreground">
+            {history.total} {history.total === 1 ? "entry" : "entries"}
+          </span>
+        }
+        bodyClassName="space-y-4"
+      >
           <form action="/finance/accountability" className="flex flex-wrap items-end gap-3">
             {month !== current && <input type="hidden" name="month" value={month} />}
             {tasks.day !== tasks.today && <input type="hidden" name="day" value={tasks.day} />}
             <Pick name="person" label="Person" value={f.person} all="Everyone" options={history.people.map((p) => [p.id, p.name])} />
             <Pick name="kind" label="What" value={f.group} all="Everything" options={Object.entries(HISTORY_GROUPS)} />
-            <label className="min-w-[200px] flex-1 space-y-1 text-meta font-medium">
-              <span>Event, vendor, invoice or receipt</span>
-              <Input name="q" defaultValue={f.text} placeholder="Search the history" />
+            <label className={`min-w-[200px] flex-1 space-y-1.5 ${LOOK_LABEL}`}>
+              <span className="block">Event, vendor, invoice or receipt</span>
+              <Input name="q" defaultValue={f.text} placeholder="Search the history" className="h-10 rounded-[10px] font-normal text-foreground" />
             </label>
-            <Button type="submit">Show</Button>
+            <button type="submit" className={LOOK_BUTTON}>Show</button>
             {filtered && (
-              <Button variant="ghost" asChild>
-                <Link href={href({ person: undefined, kind: undefined, q: undefined, page: undefined })}>Clear</Link>
-              </Button>
+              <Link
+                href={href({ person: undefined, kind: undefined, q: undefined, page: undefined })}
+                className="inline-flex h-10 items-center rounded-[10px] px-2 text-[13px] font-semibold text-muted-foreground hover:text-primary"
+              >
+                Clear
+              </Link>
             )}
           </form>
           {history.rows.length === 0 ? (
@@ -110,14 +115,13 @@ export default async function FinanceAccountabilityPage({ searchParams }: { sear
           )}
           {history.cut && <p className="text-meta text-muted-foreground">Only the latest 5,000 records of each kind are searched for this month.</p>}
           {history.pages > 1 && (
-            <div className="flex items-center justify-between text-meta">
-              {history.page > 1 ? <Link className="text-primary underline-offset-4 hover:underline" href={`${href({ page: String(history.page - 1) })}#history`}>Newer</Link> : <span />}
-              <span className="text-muted-foreground">Page {history.page} of {history.pages}</span>
-              {history.page < history.pages ? <Link className="text-primary underline-offset-4 hover:underline" href={`${href({ page: String(history.page + 1) })}#history`}>Older</Link> : <span />}
+            <div className="flex items-center justify-between border-t border-border pt-3 text-[12px]">
+              {history.page > 1 ? <Link className={LOOK_BUTTON} href={`${href({ page: String(history.page - 1) })}#history`}>Newer</Link> : <span />}
+              <span className="tabular-nums text-muted-foreground">Page {history.page} of {history.pages}</span>
+              {history.page < history.pages ? <Link className={LOOK_BUTTON} href={`${href({ page: String(history.page + 1) })}#history`}>Older</Link> : <span />}
             </div>
           )}
-        </CardContent>
-      </Card>
+      </SectionCard>
     </div>
   );
 }
@@ -209,9 +213,9 @@ function Pair({ label, children }: { label: string; children: React.ReactNode })
 
 function Pick({ name, label, value, all, options }: { name: string; label: string; value?: string; all: string; options: [string, string][] }) {
   return (
-    <label className="space-y-1 text-meta font-medium">
+    <label className={`space-y-1.5 ${LOOK_LABEL}`}>
       <span className="block">{label}</span>
-      <select name={name} defaultValue={value ?? ""} className="h-9 max-w-[220px] rounded-md border border-input bg-background px-3 text-body">
+      <select name={name} defaultValue={value ?? ""} className="h-10 max-w-[220px] rounded-[10px] border border-border bg-card px-3 text-[13px] font-normal text-foreground outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/40">
         <option value="">{all}</option>
         {options.map(([v, l]) => (
           <option key={v} value={v}>{l}</option>
@@ -232,7 +236,7 @@ function History({ rows }: { rows: HistoryRow[] }) {
     <div className="space-y-5">
       {days.map((d) => (
         <section key={d.day}>
-          <h3 className="text-meta font-semibold text-muted-foreground">{dayLabel(d.day)}</h3>
+          <h3 className={LOOK_LABEL}>{dayLabel(d.day)}</h3>
           <ul className="divide-y">
             {d.rows.map((r) => (
               <li key={r.id} className="flex flex-col gap-1 py-2.5 text-body sm:flex-row sm:gap-4">

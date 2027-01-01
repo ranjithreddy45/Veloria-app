@@ -6,15 +6,11 @@ import {
 } from "lucide-react";
 
 import { getReferralDashboard } from "@/actions/referral-engine.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { REFERRAL_REWARD_STATUS_COLORS } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/utils";
@@ -93,15 +89,13 @@ export default async function ReferralRewardsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Referral Rewards"
+        title="Referral rewards"
         description="Manage and process referral reward payouts."
       >
-        <Button variant="outline" asChild>
-          <Link href="/referrals/dashboard">
-            <ArrowLeftIcon className="mr-2 size-4" />
-            Dashboard
-          </Link>
-        </Button>
+        <Link href="/referrals/dashboard" className={LOOK_BUTTON}>
+          <ArrowLeftIcon className="size-4" aria-hidden />
+          Dashboard
+        </Link>
       </PageHeader>
 
       {rewardsError && (
@@ -119,7 +113,7 @@ export default async function ReferralRewardsPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total Rewards
+              Total rewards
             </CardTitle>
           </CardHeader>
           <CardContent>

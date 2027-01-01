@@ -28,8 +28,7 @@ export default async function SalaryDetailedPage() {
         <ArrowLeft className="size-3.5" /> Salary reports
       </Link>
       <PageHeader
-        eyebrow="Payroll"
-        title="Salary Sheet (Detailed)"
+        title="Salary sheet (detailed)"
         description="Every earning and deduction component expanded into its own column, one row per employee."
       />
       <SalaryDetailedView periods={periods} initial={initial} initialKey={initialPeriod ? `${initialPeriod.fy}|${initialPeriod.month}` : ""} />

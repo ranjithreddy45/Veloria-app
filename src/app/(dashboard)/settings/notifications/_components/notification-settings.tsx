@@ -13,13 +13,8 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   updateNotificationPreferences,
   type NotificationPreference,
@@ -121,7 +116,7 @@ export function NotificationSettings({
               <Bell className="size-5" />
             </div>
             <div>
-              <CardTitle className="text-lg">Notification Channels</CardTitle>
+              <CardTitle className="text-lg">Notification channels</CardTitle>
               <CardDescription>
                 Choose which notifications are sent via email and SMS.
               </CardDescription>

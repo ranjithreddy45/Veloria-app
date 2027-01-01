@@ -3,7 +3,6 @@ import Link from "next/link";
 import { CalendarDays, CheckCircle2, ChevronDown, ListChecks, NotebookPen } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusPill } from "@/components/shared/status-pill";
@@ -15,6 +14,7 @@ import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { EodSnapshotView, snapshotSummary } from "./_components/eod-snapshot";
 import { EodSubmitForm } from "./_components/eod-forms";
 import { EodReportCard } from "./_components/eod-report-card";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_TOOL, LOOK_TOOL_ON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Daily report" };
 
@@ -37,7 +37,7 @@ export default async function EodPage({ searchParams }: { searchParams: Promise<
   const ctx = await getHrOpsContext();
   const isAdmin = !!ctx && canAdministerHrOps(ctx.viewer);
   const checks = (
-    <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/checklists"><ListChecks className="size-4" /> Daily checks</Link></Button>
+    <Link href="/hr-ops/checklists" className={LOOK_BUTTON}><ListChecks className="size-4" /> Daily checks</Link>
   );
   if (!(await isHrOpsFlagOn("eod"))) {
     return (
@@ -47,7 +47,7 @@ export default async function EodPage({ searchParams }: { searchParams: Promise<
           icon={<NotebookPen className="size-6" />}
           title="The daily report is switched off"
           description={isAdmin ? "Set the times and who writes it under Daily checks → Templates, then switch it on in HR settings." : "Management hasn't switched this on yet."}
-          action={isAdmin ? <Button asChild size="sm"><Link href="/hr-ops/settings">HR settings</Link></Button> : undefined}
+          action={isAdmin ? <Link href="/hr-ops/settings" className={LOOK_BUTTON_MAIN}>HR settings</Link> : undefined}
         />
       </div>
     );
@@ -80,7 +80,7 @@ export default async function EodPage({ searchParams }: { searchParams: Promise<
             description={`Sent ${fmtIst(m.report.submittedAt)}${m.report.late ? ", after the deadline, so it counts as late." : ", on time."}`}
           />
           <details className="group">
-            <summary className="flex cursor-pointer list-none items-center gap-2 text-body font-medium text-muted-foreground hover:text-foreground">
+            <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-body font-semibold text-muted-foreground hover:text-primary">
               <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden /> See what you sent, or add a correction
             </summary>
             <div className="mt-3"><EodReportCard r={m.report} /></div>
@@ -100,8 +100,8 @@ export default async function EodPage({ searchParams }: { searchParams: Promise<
             <CardDescription>The CRM has filled in your day: {snapshotSummary(m.preview)}. Add only what it can&apos;t know, then send.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            <details className="group rounded-lg border">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-body font-medium">
+            <details className="group rounded-[12px] border border-border">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-body font-semibold">
                 <span>What the CRM filled in for you</span>
                 <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
               </summary>
@@ -114,21 +114,21 @@ export default async function EodPage({ searchParams }: { searchParams: Promise<
 
       {/* Earlier days still owed (can be written late for 7 days). */}
       {m.isWriter && owed.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300/60 bg-amber-50/60 px-4 py-3 text-body dark:border-amber-800/60 dark:bg-amber-950/20">
-          <span className="font-medium">Not sent yet:</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-[17px] border border-amber-300/60 bg-amber-50/60 px-5 py-3 text-body dark:border-amber-800/60 dark:bg-amber-950/20">
+          <span className="font-semibold">Not sent yet:</span>
           {owed.map((d) => (
-            <Link key={d.dayKey} href={`/hr-ops/eod?day=${d.dayKey}`} className="rounded-lg border bg-background px-2.5 py-1 text-detail hover:bg-muted/40">Write {d.label}</Link>
+            <Link key={d.dayKey} href={`/hr-ops/eod?day=${d.dayKey}`} className={LOOK_TOOL}>Write {d.label}</Link>
           ))}
         </div>
       )}
       {m.isWriter && (
         <details className="group">
-          <summary className="flex cursor-pointer list-none items-center gap-2 text-body text-muted-foreground hover:text-foreground">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-body font-semibold text-muted-foreground hover:text-primary">
             <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden /> More: your last 7 days
           </summary>
           <div className="mt-3 flex flex-wrap gap-2">
             {m.recent.map((d) => (
-              <Link key={d.dayKey} href={`/hr-ops/eod?day=${d.dayKey}`} className={`rounded-lg border px-3 py-1.5 text-detail ${d.dayKey === m.dayKey ? "border-primary bg-primary/5" : "hover:bg-muted/40"}`}>
+              <Link key={d.dayKey} href={`/hr-ops/eod?day=${d.dayKey}`} className={`${LOOK_TOOL} ${d.dayKey === m.dayKey ? LOOK_TOOL_ON : ""}`}>
                 {d.label} · {!d.due ? "day off" : d.submitted ? (d.late ? "sent late" : "sent") : d.beforeDeadline ? "to write" : "not sent"}
               </Link>
             ))}
@@ -148,18 +148,18 @@ export default async function EodPage({ searchParams }: { searchParams: Promise<
               </CardDescription>
             </div>
             <form method="get" action="/hr-ops/eod" className="flex items-center gap-2">
-              <Input type="date" name="day" defaultValue={teamDay.dayKey} max={today} aria-label="Day to show" className="w-auto" />
-              <Button type="submit" size="sm" variant="outline">Show</Button>
+              <Input type="date" name="day" defaultValue={teamDay.dayKey} max={today} aria-label="Day to show" className="h-10 w-auto rounded-[10px]" />
+              <button type="submit" className={LOOK_BUTTON}>Show</button>
             </form>
           </CardHeader>
           <CardContent className="p-0">
-            <ul className="divide-y">
+            <ul className="divide-y divide-border border-t border-border">
               {teamDay.rows.map((r) => (
                 <li key={r.employeeId} className="flex flex-wrap items-center gap-2 px-5 py-2.5 text-body">
                   <span className="min-w-0 flex-1">{r.name}</span>
                   {!r.due ? <StatusPill label="Day off" hue="slate" size="xs" /> : r.reportId ? <StatusPill label={r.late ? "Sent late" : "Sent"} hue={r.late ? "amber" : "emerald"} size="xs" /> : teamDay.beforeDeadline ? <StatusPill label="Not due yet" hue="blue" size="xs" /> : <StatusPill label="Not sent" hue="red" size="xs" />}
                   {r.submittedAt && <span className="text-detail text-muted-foreground">{fmtIst(r.submittedAt)}</span>}
-                  {r.reportId && <Link className="text-detail underline" href={`/hr-ops/eod/${r.reportId}`}>Read it</Link>}
+                  {r.reportId && <Link className="text-detail font-semibold text-primary hover:underline" href={`/hr-ops/eod/${r.reportId}`}>Read it</Link>}
                 </li>
               ))}
             </ul>

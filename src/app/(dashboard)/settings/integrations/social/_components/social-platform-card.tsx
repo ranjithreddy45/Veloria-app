@@ -1,13 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
@@ -150,7 +145,7 @@ export function SocialPlatformCard({
             className="w-full text-destructive hover:text-destructive hover:bg-destructive/10"
             onClick={() => setConnected(false)}
           >
-            Disconnect Account
+            Disconnect account
           </Button>
         )}
       </CardContent>

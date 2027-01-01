@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { setEmployeeCustomFields } from "@/actions/hr-config.actions";
 import { requestProfileChange } from "@/actions/hr-change-request.actions";
+import { LOOK_BUTTON, LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 export interface ActiveFieldDef {
   id: string; key: string; label: string; type: string; options: string | null; required: boolean;
@@ -27,9 +28,9 @@ export function CustomFieldsCard({
 }) {
   if (defs.length === 0) return null;
   return (
-    <div className="surface-glass rounded-[22px] p-5">
+    <div className={`${LOOK_CARD} p-5`}>
       <div className="mb-4 flex items-center justify-between gap-3">
-        <h3 className="text-meta font-semibold uppercase tracking-[0.12em] text-muted-foreground">Additional details</h3>
+        <h3 className={LOOK_CARD_TITLE}>Additional details</h3>
         {canWrite && <EditCustomFields employeeId={employeeId} defs={defs} values={values} />}
       </div>
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -39,7 +40,7 @@ export function CustomFieldsCard({
             d.type === "BOOLEAN" ? (v ? "Yes" : v === false ? "No" : null) : v != null && v !== "" ? String(v) : null;
           return (
             <div key={d.key} className="min-w-0 rounded-xl border border-border/60 bg-muted/30 px-3.5 py-2.5">
-              <dt className="text-meta uppercase tracking-wide text-muted-foreground">{d.label}</dt>
+              <dt className={LOOK_LABEL}>{d.label}</dt>
               <dd className={`mt-1 text-sm font-medium ${d.type === "NUMBER" ? "numeric" : ""}`}>
                 {display || <span className="font-sans text-muted-foreground/50">—</span>}
               </dd>
@@ -157,7 +158,7 @@ export function RequestEditButton({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-1.5"><MessageSquarePlus className="size-3.5" /> Request edit</Button>
+        <button type="button" className={LOOK_BUTTON}><MessageSquarePlus className="size-4 text-indigo-500" aria-hidden /> Request edit</button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>

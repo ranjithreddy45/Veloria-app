@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Camera, MapPin, LogIn, LogOut, Loader2, Clock, UserCog, CalendarClock } from "lucide-react";
+import { Camera, MapPin, LogIn, LogOut, Loader2, Clock, UserCog, CalendarClock, CalendarCheck, CircleDot, Timer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -24,6 +24,9 @@ import { checkIn, checkOut, markAttendanceManually, startPunch } from "@/actions
 import { PunchCameraDialog, type PunchSession } from "./punch-camera-dialog";
 import { PunchDetails, PunchDetailsDialog, type PunchDay } from "./punch-details";
 import { RegularizeDialog, MyRegularizations, type MyRegnRow } from "./regularize-dialog";
+import { StatTile } from "@/components/ui/stat-tile";
+import { SectionCard, listToolClass } from "@/components/ui/list-card";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 interface Rec {
   id: string; date: string; checkInAt: string | null; checkOutAt: string | null;
@@ -58,28 +61,30 @@ export function AttendanceHome({
   const [viewing, setViewing] = React.useState<PunchDay | null>(null);
   return (
     <div className="space-y-5">
-      <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
+      {/* Laptop: the punch card on the left; this month's numbers and days on
+        * the right. Phone: punch card, numbers, days, in that order. */}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <CheckInCard today={today} />
+        <div className="min-w-0 space-y-4">
         {/* Three stat tiles stay side-by-side even at 375px — they are short
          * numbers, and stacking them would push the month table below the fold
-         * on the screen staff open most. The tiles shrink their padding instead. */}
+         * on the screen staff open most. */}
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          <Stat label="Present (mo.)" value={stats.presentDays} />
-          <Stat label="Half days" value={stats.halfDays} />
-          <Stat label="Hours logged" value={`${stats.totalHours}h`} />
+          <StatTile label="Present (mo.)" value={stats.presentDays} accent="emerald" icon={<CalendarCheck />} />
+          <StatTile label="Half days" value={stats.halfDays} accent="amber" icon={<CircleDot />} />
+          <StatTile label="Hours logged" value={`${stats.totalHours}h`} accent="indigo" icon={<Timer />} />
         </div>
-      </div>
 
-      <div className="overflow-hidden surface-glass rounded-[22px]">
-        {/* "Mark manually" + "Regularize" together are wider than 375px minus the
-         * title, so the action pair drops to its own line on a phone. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-4 py-3">
-          <span className="text-body font-semibold">This month</span>
-          <div className="flex items-center gap-2">
+      <SectionCard
+        title="This month"
+        flush
+        action={
+          <>
             {canMarkManually && <MarkManuallyDialog employees={employees} />}
             <RegularizeDialog />
-          </div>
-        </div>
+          </>
+        }
+      >
         {records.length === 0 ? (
           <EmptyState
             icon={<CalendarClock className="size-5" />}
@@ -129,19 +134,12 @@ export function AttendanceHome({
             </TableBody>
           </Table>
         )}
+      </SectionCard>
+        </div>
       </div>
 
       <MyRegularizations rows={regularizations} />
       <PunchDetailsDialog target={viewing} onClose={() => setViewing(null)} />
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: number | string }) {
-  return (
-    <div className="surface-glass rounded-[22px] p-3 sm:p-5">
-      <div className="text-meta uppercase leading-tight tracking-wide text-muted-foreground sm:text-meta">{label}</div>
-      <div className="numeric mt-2 text-title font-semibold leading-none sm:mt-2.5 sm:text-h2">{value}</div>
     </div>
   );
 }
@@ -261,7 +259,7 @@ function CheckInCard({ today }: { today: Rec | null }) {
   }
 
   return (
-    <div className="surface-glass rounded-[22px] p-4 sm:p-5">
+    <div className={`${LOOK_CARD} p-4 sm:p-5`}>
       <PunchCameraDialog
         open={!!guarded}
         onOpenChange={(v) => { if (!v) setGuarded(null); }}
@@ -270,18 +268,18 @@ function CheckInCard({ today }: { today: Rec | null }) {
         submit={(p) => (guarded?.kind === "OUT" ? checkOut(p) : checkIn({ ...p, visitType: "OFFICE" }))}
         onDone={(m) => { setMsg(m); router.refresh(); }}
       />
-      <div className="flex items-center gap-2 text-meta font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-        <Clock className="size-3.5" /> Today
-      </div>
+      <h2 className={`${LOOK_CARD_TITLE} flex items-center gap-2`}>
+        <Clock className="size-[18px] text-blue-600" aria-hidden /> Today
+      </h2>
       {/* Wraps at 375px: in-time + out-time + the status pill overflow a phone
        * row, and an un-wrapped flex would push the pill off the card edge. */}
       <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-3">
         <div>
-          <div className="text-meta uppercase tracking-wide text-muted-foreground">Check-in</div>
+          <div className={LOOK_LABEL}>Check-in</div>
           <div className="numeric mt-1 text-title font-semibold leading-none">{fmtTime(today?.checkInAt ?? null)}</div>
         </div>
         <div>
-          <div className="text-meta uppercase tracking-wide text-muted-foreground">Check-out</div>
+          <div className={LOOK_LABEL}>Check-out</div>
           <div className="numeric mt-1 text-title font-semibold leading-none">{fmtTime(today?.checkOutAt ?? null)}</div>
         </div>
         {today && (
@@ -294,7 +292,7 @@ function CheckInCard({ today }: { today: Rec | null }) {
         <div className="mt-4 space-y-1.5">
           <Label className="text-meta text-muted-foreground">Visit type</Label>
           <Select value={visitType} onValueChange={(v) => setVisitType(v as VisitType)}>
-            <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               {(Object.keys(VISIT_TYPE_LABELS) as VisitType[]).map((t) => (
                 <SelectItem key={t} value={t}>{VISIT_TYPE_LABELS[t]}</SelectItem>
@@ -319,13 +317,13 @@ function CheckInCard({ today }: { today: Rec | null }) {
          * phone, so it gets more than the 44px tap floor: a 52px hero target at
          * phone width, reverting to normal button density from sm: up. */}
         {!checkedIn ? (
-          <Button onClick={doCheckIn} disabled={busy} className="h-13 w-full gap-1.5 text-copy sm:h-9 sm:text-body">
+          <button type="button" onClick={doCheckIn} disabled={busy} className={`${LOOK_BUTTON_MAIN} w-full max-sm:h-13 max-sm:text-[15px]`}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />} Check in
-          </Button>
+          </button>
         ) : !checkedOut ? (
-          <Button onClick={doCheckOut} disabled={busy} variant="outline" className="h-13 w-full gap-1.5 text-copy sm:h-9 sm:text-body">
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <LogOut className="size-4" />} Check out
-          </Button>
+          <button type="button" onClick={doCheckOut} disabled={busy} className={`${LOOK_BUTTON} w-full max-sm:h-13 max-sm:text-[15px]`}>
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <LogOut className="size-4 text-primary" />} Check out
+          </button>
         ) : (
           <div className="rounded-lg bg-success/10 py-2 text-center text-body font-medium text-success">
             All done for today ✓
@@ -390,7 +388,7 @@ function MarkManuallyDialog({ employees }: { employees: EmployeeOption[] }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-1.5"><UserCog className="size-3.5" /> Mark manually</Button>
+        <button type="button" className={listToolClass()}><UserCog className="size-4 text-indigo-500" aria-hidden /> Mark manually</button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>

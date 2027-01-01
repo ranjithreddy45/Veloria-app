@@ -16,7 +16,6 @@ import {
 import { getBadges } from "@/actions/performance-score.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -24,6 +23,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { BADGE_TYPE_LABELS } from "@/lib/constants";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = {
   title: "Badges & Recognition",
@@ -62,15 +62,13 @@ export default async function BadgesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Badges & Recognition"
+        title="Badges & recognition"
         description="All badges earned by staff and vendors for outstanding performance."
       >
-        <Button variant="outline" asChild>
-          <Link href="/performance/scores">
-            <ArrowLeftIcon className="mr-2 size-4" />
+        <Link href="/performance/scores" className={LOOK_BUTTON}>
+            <ArrowLeftIcon className="size-4" />
             Scores
           </Link>
-        </Button>
       </PageHeader>
 
       {badges.length === 0 ? (

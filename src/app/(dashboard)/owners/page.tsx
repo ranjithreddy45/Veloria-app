@@ -3,9 +3,9 @@ import Link from "next/link";
 import { PlusIcon, Building2 } from "lucide-react";
 import { getHallOwners } from "@/actions/hall-owner.actions";
 import { computeAnnualPipeline } from "@/lib/acq/pipeline";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
 import { OwnersWorkspace, type OwnerItem } from "./_components/owners-workspace";
 
 export const metadata: Metadata = { title: "Hall Owners" };
@@ -27,13 +27,10 @@ export default async function HallOwnersPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        aura
-        title="Hall Owners"
+        title="Hall owners"
         help={<PageHelp id="owners" />}
         eyebrow={
           <div className="flex items-center gap-3">
-            <span>Business Development · Acquisition</span>
-            <span className="h-3 w-px bg-border" />
             <span className="text-foreground/80">
               <span className="font-semibold tabular-nums">{owners.length}</span> owners
             </span>
@@ -54,16 +51,14 @@ export default async function HallOwnersPage() {
         }
         description="Acquire and onboard hall owners who partner with Veloria Grand."
       >
-        <Button asChild className="hover-lift">
-          <Link href="/owners/new">
-            <PlusIcon className="size-3.5" strokeWidth={2.5} />
-            New owner
-          </Link>
-        </Button>
+        <Link href="/owners/new" className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" aria-hidden />
+          New owner
+        </Link>
       </PageHeader>
 
       {owners.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 surface-glass rounded-[22px] py-16 text-center">
+        <div className="flex flex-col items-center justify-center gap-2 rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] py-16 text-center">
           <span className="mb-1 flex size-12 items-center justify-center rounded-2xl bg-violet-100 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300">
             <Building2 className="size-6" strokeWidth={1.5} />
           </span>

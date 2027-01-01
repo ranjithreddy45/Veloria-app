@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { closeDay, confirmMatch, explainReceipt, importStatement } from "@/actions/finance-ops-daily.actions";
 import { shortRupees } from "@/lib/finance-ops/checks";
 import type { CloseRow, CloseView } from "@/lib/finance-ops/server/close";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 const ANSWER_TEXT: Record<string, string> = {
   ASK: "Asked",
@@ -47,7 +48,7 @@ export function DailyClose({ data, canClose, people }: { data: CloseView; canClo
     <div className="space-y-6">
       <Import data={data} />
 
-      <Card>
+      <Card className={CARD_LOOK}>
         <CardContent className="space-y-1 p-4">
           <p className="text-title font-semibold tabular-nums">
             {data.receipts > 0
@@ -89,7 +90,7 @@ export function DailyClose({ data, canClose, people }: { data: CloseView; canClo
       <p className="text-meta text-muted-foreground">Anything still unmatched tomorrow at 18:30 goes to the MD.</p>
 
       {canClose && (
-        <Button className="w-full" size="lg" disabled={!!data.closed || data.left > 0 || busy === "close"} onClick={() => run("close", () => closeDay(), "Day closed")}>
+        <Button className="h-11 w-full rounded-[10px] bg-[linear-gradient(115deg,#9b2855,#71133c)]! font-bold text-white" size="lg" disabled={!!data.closed || data.left > 0 || busy === "close"} onClick={() => run("close", () => closeDay(), "Day closed")}>
           {busy === "close" && <Loader2 className="size-4 animate-spin" />} {label}
         </Button>
       )}
@@ -208,7 +209,7 @@ function Import({ data }: { data: CloseView }) {
 
   if (data.bankAccounts.length === 0) {
     return (
-      <Card>
+      <Card className={CARD_LOOK}>
         <CardContent className="p-4 text-body text-muted-foreground">No bank account is set up yet. An admin adds it under Finance, Bank and reconcile; then import the statement here.</CardContent>
       </Card>
     );
@@ -229,7 +230,7 @@ function Import({ data }: { data: CloseView }) {
   }
 
   return (
-    <Card>
+    <Card className={CARD_LOOK}>
       <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <span className="min-w-0">
           <span className="block text-body font-medium">Today&apos;s bank statement</span>

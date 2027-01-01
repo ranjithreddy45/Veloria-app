@@ -107,7 +107,7 @@ export function CreatePlanDialog({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <PlusCircleIcon className="size-5 text-blue-600" />
-            Create Empty Plan
+            Create empty plan
           </CardTitle>
           <CardDescription>
             Start from scratch and manually add phases and tasks.
@@ -118,12 +118,12 @@ export function CreatePlanDialog({
             <DialogTrigger asChild>
               <Button className="w-full">
                 <ClipboardListIcon className="mr-2 size-4" />
-                Create Empty Plan
+                Create empty plan
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Create Execution Plan</DialogTitle>
+                <DialogTitle>Create execution plan</DialogTitle>
               </DialogHeader>
               <div className="space-y-4 py-2">
                 <div className="space-y-2">
@@ -138,7 +138,7 @@ export function CreatePlanDialog({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <label className="text-sm font-medium">Start Time</label>
+                    <label className="text-sm font-medium">Start time</label>
                     <Input
                       type="time"
                       value={startTime}
@@ -146,7 +146,7 @@ export function CreatePlanDialog({
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-medium">End Time</label>
+                    <label className="text-sm font-medium">End time</label>
                     <Input
                       type="time"
                       value={endTime}
@@ -176,7 +176,7 @@ export function CreatePlanDialog({
                   {isPending && (
                     <Loader2Icon className="mr-2 size-4 animate-spin" />
                   )}
-                  Create Plan
+                  Create plan
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -188,7 +188,7 @@ export function CreatePlanDialog({
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <FileTextIcon className="size-5 text-violet-600" />
-            Create from SOP Template
+            Create from SOP template
           </CardTitle>
           <CardDescription>
             Use a pre-defined SOP template to quickly set up phases and tasks.
@@ -207,12 +207,12 @@ export function CreatePlanDialog({
               <DialogTrigger asChild>
                 <Button variant="outline" className="w-full">
                   <FileTextIcon className="mr-2 size-4" />
-                  Apply SOP Template
+                  Apply SOP template
                 </Button>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Apply SOP Template</DialogTitle>
+                  <DialogTitle>Apply SOP template</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-4 py-2">
                   <div className="space-y-2">
@@ -283,7 +283,7 @@ export function CreatePlanDialog({
                     {isPending && (
                       <Loader2Icon className="mr-2 size-4 animate-spin" />
                     )}
-                    Apply Template
+                    Apply template
                   </Button>
                 </DialogFooter>
               </DialogContent>

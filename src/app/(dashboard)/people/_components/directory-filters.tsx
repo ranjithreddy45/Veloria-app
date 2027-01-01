@@ -2,15 +2,16 @@
 
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Search, X } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { X } from "lucide-react";
+import { ListSearch, ListToolbar, listToolClass } from "@/components/ui/list-card";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { EMPLOYEE_STATUS_LABELS } from "@/lib/hr/constants";
 import { pluralNoun } from "@/lib/plural";
 import { useCancelTimerOnLeave } from "@/hooks/use-cancel-timer-on-leave";
+import { DirectoryExportButton } from "./directory-export-button";
+import { TOOL_SELECT, TOOL_SELECT_ON } from "./look";
 
 type Lookup = { id: string; name: string; shortCode?: string | null };
 
@@ -73,17 +74,17 @@ export function DirectoryFilters({
     router.replace("/people");
   }
 
+  // The search and filters are the toolbar of the directory's list card; the
+  // export of the filtered set sits at its right end.
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="relative w-full sm:w-64">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search name, code, email, phone…"
-          className="h-9 pl-8"
-        />
-      </div>
+    <ListToolbar end={<DirectoryExportButton />}>
+      <ListSearch
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Search name, code, email, phone"
+        aria-label="Search employees"
+        className="md:min-w-[200px] md:max-w-[300px]"
+      />
 
       <FilterSelect label="Entity" value={params.get("entity") ?? ALL} onChange={(v) => setParam("entity", v)}
         options={entities.map((e) => ({ value: e.id, label: e.shortCode || e.name }))} />
@@ -97,11 +98,11 @@ export function DirectoryFilters({
         options={Object.entries(EMPLOYEE_STATUS_LABELS).map(([v, l]) => ({ value: v, label: l }))} />
 
       {active && (
-        <Button variant="ghost" size="sm" className="h-9 gap-1 text-muted-foreground" onClick={clearAll}>
-          <X className="size-3.5" /> Clear
-        </Button>
+        <button type="button" className={listToolClass(false, "border-transparent bg-transparent shadow-none")} onClick={clearAll}>
+          <X className="size-3.5" aria-hidden /> Clear
+        </button>
       )}
-    </div>
+    </ListToolbar>
   );
 }
 
@@ -113,7 +114,7 @@ function FilterSelect({
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="h-9 w-auto min-w-[8.5rem] gap-1.5">
+      <SelectTrigger aria-label={label} className={value === ALL ? TOOL_SELECT : TOOL_SELECT_ON}>
         <SelectValue placeholder={label} />
       </SelectTrigger>
       <SelectContent>

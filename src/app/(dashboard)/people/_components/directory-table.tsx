@@ -17,8 +17,8 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { EMPLOYEE_STATUS_LABELS, EMPLOYEE_STATUS_HUE } from "@/lib/hr/constants";
-import { DirectoryExportButton } from "./directory-export-button";
 import type { EmployeeStatus } from "@prisma/client";
+import { ListBody, ListPager, listRange } from "@/components/ui/list-card";
 
 export interface DirectoryRow {
   id: string;
@@ -96,21 +96,15 @@ export function DirectoryTable({
   }
 
   return (
-    <div className="overflow-hidden surface-glass rounded-[22px]">
-      {/* Toolbar: filtered count + CSV export of the whole filtered set. */}
-      <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
-        <span className="text-body text-muted-foreground">
-          <span className="numeric font-medium text-foreground">{total}</span>{" "}
-          {total === 1 ? "employee" : "employees"}
-        </span>
-        <DirectoryExportButton />
-      </div>
-
+    <>
+      {/* The rows and the pager of the directory's list card (page.tsx holds
+          the card; the search, filters and export are its toolbar). */}
+      <ListBody>
       {/* Desktop / tablet: comfortable table with a sticky header. */}
       <div className="hidden max-h-[70vh] overflow-auto sm:block">
         <Table>
           <TableHeader className="sticky top-0 z-10 bg-card">
-            <TableRow className="bg-muted/40 hover:bg-muted/40">
+            <TableRow>
               <TableHead>
                 <SortButton label="Employee" active={sortKey === "name"} dir={sortDir} onClick={() => toggleSort("name")} />
               </TableHead>
@@ -221,18 +215,16 @@ export function DirectoryTable({
         })}
       </ul>
 
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between border-t px-4 py-3 text-body text-muted-foreground">
-          <span className="numeric">
-            {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}
-          </span>
-          <div className="flex gap-1.5">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => go(page - 1)}>Previous</Button>
-            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => go(page + 1)}>Next</Button>
-          </div>
-        </div>
-      )}
-    </div>
+      </ListBody>
+
+      <ListPager
+        label="Pages of employees"
+        summary={`${listRange(page, pageSize, total)} ${total === 1 ? "employee" : "employees"}`}
+        page={page}
+        pageCount={totalPages}
+        onPage={go}
+      />
+    </>
   );
 }
 
@@ -246,7 +238,7 @@ function SortButton({
     <button
       type="button"
       onClick={onClick}
-      className="-ml-1 inline-flex items-center gap-1 rounded px-1 py-0.5 font-medium text-muted-foreground transition-colors hover:text-foreground"
+      className="-ml-1 inline-flex items-center gap-1 rounded px-1 py-0.5 font-semibold text-muted-foreground transition-colors hover:text-primary"
     >
       {label}
       {!active ? (

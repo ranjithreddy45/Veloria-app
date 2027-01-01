@@ -22,8 +22,7 @@ export default async function FinanceEInvoicePage() {
         icon={QrCodeIcon}
         accent="cyan"
         aura
-        eyebrow="Finance · E-Invoicing"
-        title="GST E-Invoicing"
+        title="GST e-invoicing"
         description="Generate IRP-style Invoice Reference Numbers (IRN) and signed-QR for your issued invoices, then reconcile input credit against GSTR-2B."
       />
       <EInvoiceWorkspace rows={rows} canWrite={canWrite} />

@@ -14,7 +14,6 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardContent,
@@ -29,15 +28,15 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent } from "@/components/ui/tabs";
 import { RememberedTabs } from "@/components/view-memory/remembered-tabs";
-import { Input } from "@/components/ui/input";
 import { StarRating } from "@/components/shared/star-rating";
 import { ReviewCard } from "@/components/shared/review-card";
 import { approveReview, respondToReview } from "@/actions/review.actions";
 import { formatDate } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { REVIEW_RATING_COLORS } from "@/lib/constants";
+import { ListCard, ListSearch, ListTabsList, ListTabsTrigger, ListToolbar } from "@/components/ui/list-card";
 
 // ============================================================
 // Types
@@ -157,21 +156,21 @@ export function ReviewsModerationList({
       {/* Rating Summary */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
-          label="Average Rating"
+          label="Average rating"
           value={stats.average ? stats.average.toFixed(1) : "—"}
           accent="amber"
           icon={<Star className="size-4" />}
           sub="out of 5 stars"
         />
         <StatTile
-          label="Total Reviews"
+          label="Total reviews"
           value={stats.total}
           accent="indigo"
           icon={<MessageSquare className="size-4" />}
           sub="all time"
         />
         <StatTile
-          label="Pending Moderation"
+          label="Pending moderation"
           value={pendingReviews.length}
           accent="gold"
           icon={<Hourglass className="size-4" />}
@@ -180,7 +179,7 @@ export function ReviewsModerationList({
         <Card className="gap-0 py-0">
           <CardContent className="px-5 py-5">
             <p className="mb-2 text-body font-semibold tracking-[-0.01em] text-foreground">
-              Rating Distribution
+              Rating distribution
             </p>
             <div className="space-y-1">
               {[5, 4, 3, 2, 1].map((star) => {
@@ -210,46 +209,31 @@ export function ReviewsModerationList({
         </Card>
       </div>
 
-      {/* Search */}
-      <Input
-        placeholder="Search reviews by name, event, or content..."
-        value={searchQuery}
-        onChange={(e) => setSearchQuery(e.target.value)}
-        className="max-w-sm"
-      />
-
       {/* Tabs */}
       <RememberedTabs
         name="reviews-moderation-list:status-tab"
         values={["pending", "approved"]}
         defaultValue="pending"
       >
-        <TabsList>
-          <TabsTrigger value="pending">
+        <ListCard>
+        <ListTabsList aria-label="Reviews by status">
+          <ListTabsTrigger value="pending" count={pendingReviews.length > 0 ? pendingReviews.length : null}>
             Pending
-            {pendingReviews.length > 0 && (
-              <Badge
-                variant="secondary"
-                className="ml-2 h-5 min-w-5 rounded-full px-1.5 text-meta"
-              >
-                {pendingReviews.length}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="approved">
+          </ListTabsTrigger>
+          <ListTabsTrigger value="approved" count={approvedReviews.length > 0 ? approvedReviews.length : null}>
             Approved
-            {approvedReviews.length > 0 && (
-              <Badge
-                variant="secondary"
-                className="ml-2 h-5 min-w-5 rounded-full px-1.5 text-meta"
-              >
-                {approvedReviews.length}
-              </Badge>
-            )}
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="pending" className="mt-4 space-y-4">
+          </ListTabsTrigger>
+        </ListTabsList>
+        <ListToolbar>
+          <ListSearch
+            placeholder="Search reviews by name, event or content"
+            aria-label="Search reviews"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </ListToolbar>
+        <div className="border-t border-border pt-4 md:p-[18px]">
+        <TabsContent value="pending" className="space-y-4">
           {pendingReviews.length === 0 ? (
             <Card className="gap-0 py-0">
               <CardContent className="flex flex-col items-center justify-center px-5 py-12 text-center">
@@ -313,7 +297,7 @@ export function ReviewsModerationList({
                     </DialogTrigger>
                     <DialogContent>
                       <DialogHeader>
-                        <DialogTitle>Respond to Review</DialogTitle>
+                        <DialogTitle>Respond to review</DialogTitle>
                         <DialogDescription>
                           Write a management response to{" "}
                           {review.contact.firstName}&apos;s review.
@@ -352,7 +336,7 @@ export function ReviewsModerationList({
                           onClick={handleRespond}
                         >
                           <Send className="size-3.5" />
-                          Submit Response
+                          Submit response
                         </Button>
                       </DialogFooter>
                     </DialogContent>
@@ -363,7 +347,7 @@ export function ReviewsModerationList({
           )}
         </TabsContent>
 
-        <TabsContent value="approved" className="mt-4 space-y-4">
+        <TabsContent value="approved" className="space-y-4">
           {approvedReviews.length === 0 ? (
             <Card className="gap-0 py-0">
               <CardContent className="flex flex-col items-center justify-center px-5 py-12 text-center">
@@ -389,7 +373,7 @@ export function ReviewsModerationList({
                     onClick={() => handleApprove(review.id, false)}
                   >
                     <XCircle className="size-3.5" />
-                    Revoke Approval
+                    Revoke approval
                   </Button>
                   {!review.response && (
                     <Dialog
@@ -420,7 +404,7 @@ export function ReviewsModerationList({
                       </DialogTrigger>
                       <DialogContent>
                         <DialogHeader>
-                          <DialogTitle>Respond to Review</DialogTitle>
+                          <DialogTitle>Respond to review</DialogTitle>
                           <DialogDescription>
                             Write a management response to{" "}
                             {review.contact.firstName}&apos;s review.
@@ -459,7 +443,7 @@ export function ReviewsModerationList({
                             onClick={handleRespond}
                           >
                             <Send className="size-3.5" />
-                            Submit Response
+                            Submit response
                           </Button>
                         </DialogFooter>
                       </DialogContent>
@@ -470,6 +454,8 @@ export function ReviewsModerationList({
             ))
           )}
         </TabsContent>
+        </div>
+        </ListCard>
       </RememberedTabs>
     </div>
   );

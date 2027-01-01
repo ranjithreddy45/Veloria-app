@@ -18,20 +18,16 @@ export default async function TrashPage() {
         title="Trash"
         help={<PageHelp id="trash" />}
         eyebrow={
-          <div className="flex items-center gap-3">
-            <span>Settings · Recoverable</span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80">
-              <span className="font-semibold tabular-nums">{items.length}</span>{" "}
-              item{items.length === 1 ? "" : "s"}
-            </span>
-          </div>
+          <span>
+            <span className="font-semibold tabular-nums text-foreground">{items.length}</span>{" "}
+            recoverable item{items.length === 1 ? "" : "s"}
+          </span>
         }
         description="Deleted leads and contacts are recoverable for 30 days. After that they are permanently purged by a daily cron job, except the ones marked Hidden, kept or Kept for review."
       />
 
       {items.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 surface-glass rounded-[22px] py-16 text-center">
+        <div className="flex flex-col items-center justify-center gap-2 rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] py-16 text-center">
           <Trash2 className="size-6 text-muted-foreground/60" strokeWidth={1.5} />
           <p className="text-body font-medium text-foreground">
             Trash is empty

@@ -8,7 +8,6 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Trash2, Upload } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,6 +20,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { uploadHandbook, removeHandbook } from "@/actions/handbook.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export function HandbookAdmin({ hasHandbook }: { hasHandbook: boolean }) {
   const router = useRouter();
@@ -79,17 +79,17 @@ export function HandbookAdmin({ hasHandbook }: { hasHandbook: boolean }) {
         className="hidden"
         onChange={(e) => onPick(e.target.files)}
       />
-      <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={pending}>
-        {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
+      <button type="button" className={LOOK_BUTTON} onClick={() => fileRef.current?.click()} disabled={pending}>
+        {pending ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4 text-indigo-500" aria-hidden />}
         {hasHandbook ? "Replace PDF" : "Upload PDF"}
-      </Button>
+      </button>
       {hasHandbook && (
         <AlertDialog open={removeOpen} onOpenChange={setRemoveOpen}>
           <AlertDialogTrigger asChild>
-            <Button variant="outline" className="text-destructive hover:text-destructive" disabled={pending}>
-              <Trash2 className="size-3.5" />
+            <button type="button" className={`${LOOK_BUTTON} text-destructive hover:border-destructive hover:bg-destructive/5 hover:text-destructive`} disabled={pending}>
+              <Trash2 className="size-4" aria-hidden />
               Remove
-            </Button>
+            </button>
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>

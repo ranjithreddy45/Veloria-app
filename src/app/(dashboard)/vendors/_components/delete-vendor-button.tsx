@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Trash2 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,6 +17,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { deleteVendor } from "@/actions/vendor-catalog.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export function DeleteVendorButton({ vendorId, vendorName }: { vendorId: string; vendorName: string }) {
   const router = useRouter();
@@ -41,10 +41,10 @@ export function DeleteVendorButton({ vendorId, vendorName }: { vendorId: string;
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
       <AlertDialogTrigger asChild>
-        <Button variant="outline" className="text-destructive hover:text-destructive">
-          <Trash2 className="size-3.5" />
+        <button type="button" className={LOOK_BUTTON}>
+          <Trash2 className="size-4 text-destructive" />
           Delete
-        </Button>
+        </button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>

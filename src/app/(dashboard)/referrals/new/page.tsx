@@ -24,7 +24,7 @@ export default async function NewReferralPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Referral"
+        title="New referral"
         description="Record a new client referral."
       />
       <div className="mx-auto max-w-3xl">

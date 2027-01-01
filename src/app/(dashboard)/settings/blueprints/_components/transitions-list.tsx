@@ -195,7 +195,7 @@ export function TransitionsList({
   };
 
   return (
-    <section className="overflow-clip surface-glass rounded-[22px]">
+    <section className="overflow-clip rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
       <div className="flex flex-row items-start justify-between gap-3 border-b px-5 py-4">
         <div className="min-w-0">
           <h3 className="text-copy font-semibold tracking-[-0.01em]">
@@ -210,12 +210,12 @@ export function TransitionsList({
           <DialogTrigger asChild>
             <Button size="sm">
               <PlusIcon className="mr-2 size-4" />
-              Add Transition
+              Add transition
             </Button>
           </DialogTrigger>
           <DialogContent className="max-w-lg">
             <DialogHeader>
-              <DialogTitle>Add Transition</DialogTitle>
+              <DialogTitle>Add transition</DialogTitle>
             </DialogHeader>
             <TransitionForm
               entityType={entityType}
@@ -238,11 +238,11 @@ export function TransitionsList({
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">Transition</TableHead>
-                  <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">Name</TableHead>
-                  <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">Requirements</TableHead>
-                  <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">Roles</TableHead>
-                  <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">Active</TableHead>
+                  <TableHead className="text-[12px] font-semibold text-muted-foreground">Transition</TableHead>
+                  <TableHead className="text-[12px] font-semibold text-muted-foreground">Name</TableHead>
+                  <TableHead className="text-[12px] font-semibold text-muted-foreground">Requirements</TableHead>
+                  <TableHead className="text-[12px] font-semibold text-muted-foreground">Roles</TableHead>
+                  <TableHead className="text-[12px] font-semibold text-muted-foreground">Active</TableHead>
                   <TableHead className="w-[50px]" />
                 </TableRow>
               </TableHeader>
@@ -376,7 +376,7 @@ export function TransitionsList({
                           <AlertDialogContent>
                             <AlertDialogHeader>
                               <AlertDialogTitle>
-                                Delete Transition
+                                Delete transition
                               </AlertDialogTitle>
                               <AlertDialogDescription>
                                 Are you sure you want to delete the transition
@@ -427,7 +427,7 @@ export function TransitionsList({
       >
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Edit Transition</DialogTitle>
+            <DialogTitle>Edit transition</DialogTitle>
           </DialogHeader>
           {editingTransition && (
             <TransitionForm

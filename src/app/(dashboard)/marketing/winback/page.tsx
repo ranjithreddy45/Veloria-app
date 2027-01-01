@@ -9,13 +9,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardDescription,
-} from "@/components/ui/card";
+import { CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Table,
   TableHeader,
@@ -79,8 +74,6 @@ export default async function WinbackPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow="OWNED DEMAND · WIN-BACK"
         title="Win-back"
         description="Re-engaging abandoned quotes, lost leads and near-term unbooked enquiries. Figures reflect the latest daily sweeps."
       />

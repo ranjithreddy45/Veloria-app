@@ -6,7 +6,7 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card } from "@/components/ui/card";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "HR Reports" };
 
@@ -36,8 +36,7 @@ export default async function HrReportsHubPage() {
       <PageHeader
         icon={BarChart3}
         accent="pink"
-        eyebrow="People"
-        title="HR Reports"
+        title="HR reports"
         description="Read-only registers and exports across employees, salary, statutory, leave and attendance."
       />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -45,7 +44,7 @@ export default async function HrReportsHubPage() {
           const Icon = g.icon;
           return (
             <Link key={g.href} href={g.href} className="group">
-              <Card className="h-full gap-0 p-4 transition-[box-shadow,transform] duration-200 group-hover:-translate-y-0.5 group-hover:shadow-[0_8px_24px_oklch(0_0_0/0.09)]">
+              <div className={`${LOOK_CARD} flex flex-col text-card-foreground h-full gap-0 p-4 transition-[box-shadow,transform] duration-200 group-hover:-translate-y-0.5 group-hover:shadow-[0_8px_24px_oklch(0_0_0/0.09)]`}>
                 <div className="mb-2.5 flex items-center gap-2.5">
                   <span className={`flex size-9 items-center justify-center rounded-xl ${g.accent}`}>
                     <Icon className="size-4.5" strokeWidth={2} />
@@ -53,7 +52,7 @@ export default async function HrReportsHubPage() {
                   <span className="text-copy font-semibold">{g.title}</span>
                 </div>
                 <p className="text-detail leading-relaxed text-muted-foreground">{g.desc}</p>
-              </Card>
+              </div>
             </Link>
           );
         })}

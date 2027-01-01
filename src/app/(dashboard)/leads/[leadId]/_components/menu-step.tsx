@@ -428,7 +428,7 @@ export function MenuStep({
   const vendorList = (
     <div className="space-y-2">
       <div className="space-y-0.5">
-        <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">
+        <p className="text-[12px] font-semibold text-muted-foreground">
           Food vendor packages <span className="normal-case tracking-normal">(optional, up to {MAX_FOOD_VENDOR_LINES})</span>
         </p>
         <p className="text-meta text-muted-foreground">
@@ -478,7 +478,7 @@ export function MenuStep({
             <div className="max-h-[min(60svh,28rem)] space-y-4 overflow-y-auto overscroll-contain rounded-xl border p-2 sm:p-3">
               {grouped.map(([cat, opts]) => (
                 <section key={cat} className="space-y-1">
-                  <h4 className="sticky top-0 z-10 bg-card/95 px-1 py-1 text-meta font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur">
+                  <h4 className="sticky top-0 z-10 bg-card/95 px-1 py-1 text-[12px] font-semibold text-muted-foreground backdrop-blur">
                     {categoryLabel(cat, categoryLabels)} <span className="numeric font-normal">({opts.length})</span>
                   </h4>
                   <ul className="space-y-1">
@@ -559,7 +559,7 @@ export function MenuStep({
 
       {/* ---- With / without food ---- */}
       <div className="space-y-2">
-        <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Food</p>
+        <p className="text-[12px] font-semibold text-muted-foreground">Food</p>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="With or without food">
           <ModeCard
             active={form.mode === "WITH_FOOD"}
@@ -585,7 +585,7 @@ export function MenuStep({
           {/* ---- Food package ---- */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Food package</p>
+              <p className="text-[12px] font-semibold text-muted-foreground">Food package</p>
               <SegmentedControl<Diet>
                 size="sm"
                 ariaLabel="Show veg or non-veg packages"
@@ -936,13 +936,13 @@ function SavedMenu({
 }) {
   const customerNotes = plan.customerNotes ? (
     <div className="min-w-0 sm:col-span-2">
-      <dt className="text-meta uppercase tracking-wide text-muted-foreground">Notes &amp; details (shown to the customer)</dt>
+      <dt className="text-[12px] font-semibold text-muted-foreground">Notes &amp; details (shown to the customer)</dt>
       <dd className="whitespace-pre-wrap break-words text-body">{plan.customerNotes}</dd>
     </div>
   ) : null;
   const teamNotes = plan.menuNotes ? (
     <div className="min-w-0 sm:col-span-2">
-      <dt className="text-meta uppercase tracking-wide text-muted-foreground">Menu notes for the team</dt>
+      <dt className="text-[12px] font-semibold text-muted-foreground">Menu notes for the team</dt>
       <dd className="whitespace-pre-wrap break-words text-body text-muted-foreground">{plan.menuNotes}</dd>
     </div>
   ) : null;
@@ -972,7 +972,7 @@ function SavedMenu({
   }
   const vendorRows = (
       <div className="min-w-0 sm:col-span-2">
-        <dt className="text-meta uppercase tracking-wide text-muted-foreground">Food vendor packages</dt>
+        <dt className="text-[12px] font-semibold text-muted-foreground">Food vendor packages</dt>
         <dd>
           {rows.length === 0 ? (
             <span className="text-sm font-medium">None</span>
@@ -1010,7 +1010,7 @@ function SavedMenu({
     return (
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="min-w-0 sm:col-span-2">
-          <dt className="text-meta uppercase tracking-wide text-muted-foreground">Without food (hall only)</dt>
+          <dt className="text-[12px] font-semibold text-muted-foreground">Without food (hall only)</dt>
           <dd className="numeric break-words text-sm font-medium">
             {plan.hallRate ? (
               <>
@@ -1046,7 +1046,7 @@ function SavedMenu({
   return (
     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div className="min-w-0 sm:col-span-2">
-        <dt className="text-meta uppercase tracking-wide text-muted-foreground">Food package</dt>
+        <dt className="text-[12px] font-semibold text-muted-foreground">Food package</dt>
         <dd className="break-words text-sm font-medium">
           {plan.foodPackageLabel ?? "None"}
           {rate != null && (

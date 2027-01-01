@@ -263,13 +263,13 @@ export function TaskDetailSheet({
             {task.requiresApproval && (
               <Badge variant="outline" className="text-violet-600 border-violet-300">
                 <ShieldCheckIcon className="mr-1 size-3" />
-                Approval Required
+                Approval required
               </Badge>
             )}
             {task.requiresProof && (
               <Badge variant="outline" className="text-blue-600 border-blue-300">
                 <CameraIcon className="mr-1 size-3" />
-                Proof Required
+                Proof required
               </Badge>
             )}
           </div>
@@ -340,11 +340,11 @@ export function TaskDetailSheet({
 
           {/* SLA & Time Details */}
           <div>
-            <h4 className="text-sm font-medium mb-2">SLA & Timing</h4>
+            <h4 className="text-sm font-medium mb-2">SLA & timing</h4>
             <div className="grid grid-cols-2 gap-2 text-sm">
               {task.slaStartBy && (
                 <div>
-                  <span className="text-muted-foreground">SLA Start By:</span>
+                  <span className="text-muted-foreground">SLA start by:</span>
                   <p className="font-medium">
                     {new Date(task.slaStartBy).toLocaleString("en-IN", {
                       dateStyle: "short",
@@ -355,7 +355,7 @@ export function TaskDetailSheet({
               )}
               {task.slaFinishBy && (
                 <div>
-                  <span className="text-muted-foreground">SLA Finish By:</span>
+                  <span className="text-muted-foreground">SLA finish by:</span>
                   <p className="font-medium">
                     {new Date(task.slaFinishBy).toLocaleString("en-IN", {
                       dateStyle: "short",
@@ -366,7 +366,7 @@ export function TaskDetailSheet({
               )}
               {task.actualStart && (
                 <div>
-                  <span className="text-muted-foreground">Actual Start:</span>
+                  <span className="text-muted-foreground">Actual start:</span>
                   <p className="font-medium">
                     {new Date(task.actualStart).toLocaleString("en-IN", {
                       dateStyle: "short",
@@ -377,7 +377,7 @@ export function TaskDetailSheet({
               )}
               {task.actualEnd && (
                 <div>
-                  <span className="text-muted-foreground">Actual End:</span>
+                  <span className="text-muted-foreground">Actual end:</span>
                   <p className="font-medium">
                     {new Date(task.actualEnd).toLocaleString("en-IN", {
                       dateStyle: "short",
@@ -531,7 +531,7 @@ export function TaskDetailSheet({
                 ) : (
                   <PlusIcon className="mr-1 size-4" />
                 )}
-                Add Proof
+                Add proof
               </Button>
             </div>
           </div>
@@ -571,7 +571,7 @@ export function TaskDetailSheet({
                       ) : (
                         <ShieldCheckIcon className="mr-1 size-4" />
                       )}
-                      Approve Task
+                      Approve task
                     </Button>
                   </div>
                 )}
@@ -671,7 +671,7 @@ export function TaskDetailSheet({
                 ) : (
                   <PlayIcon className="mr-1 size-4" />
                 )}
-                Start Task
+                Start task
               </Button>
             )}
             {task.status === "IN_PROGRESS" && (
@@ -742,7 +742,7 @@ export function TaskDetailSheet({
                 ) : (
                   <PlayIcon className="mr-1 size-4" />
                 )}
-                Resume Task
+                Resume task
               </Button>
             )}
           </div>

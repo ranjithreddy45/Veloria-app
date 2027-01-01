@@ -9,6 +9,7 @@ import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { COMPANY_LEGAL_LINE, APP_NAME } from "@/lib/constants";
 import type { SalaryRunPeriod } from "@/actions/hr-report-salary.actions";
+import { listToolClass } from "@/components/ui/list-card";
 
 export const MONTHS = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -139,9 +140,9 @@ export function ReportToolbar({
         <Button variant="outline" size="sm" onClick={onCSV} disabled={!hasData}>
           <Download className="size-3.5" /> CSV
         </Button>
-        <Button variant="outline" size="sm" onClick={onPrint} disabled={!hasData}>
-          <Printer className="size-3.5" /> Print
-        </Button>
+        <button type="button" className={listToolClass()} onClick={onPrint} disabled={!hasData}>
+          <Printer className="size-4 text-indigo-500" aria-hidden /> Print
+        </button>
       </div>
     </div>
   );
@@ -161,14 +162,14 @@ export function ReportEmpty({
 }) {
   if (periodsEmpty) {
     return (
-      <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
+      <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
         No payroll runs yet. Run payroll for a month to populate salary reports.
       </div>
     );
   }
   if (draftHidden) {
     return (
-      <div className="rounded-[22px] border border-dashed bg-card/40 p-10 text-center text-body text-muted-foreground">
+      <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">
         This period&apos;s run is still a <span className="font-medium">draft</span>. Draft figures are
         withheld from reports until the run is locked.
         <div className="mt-3">
@@ -179,13 +180,13 @@ export function ReportEmpty({
   }
   if (!runExists) {
     return (
-      <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
+      <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
         No payroll run for this period.
       </div>
     );
   }
   return (
-    <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
+    <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
       No payslips in this period.
     </div>
   );

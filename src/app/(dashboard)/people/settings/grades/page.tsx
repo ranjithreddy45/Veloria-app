@@ -29,7 +29,7 @@ export default async function PayGradesPage() {
       <PageHeader
         icon={Layers}
         accent="gold"
-        title="Pay Grades"
+        title="Pay grades"
         description="Define the pay grades and salary bands used across the workforce. Each grade carries a level and an optional CTC range."
       />
       <GradesAdmin grades={grades} />

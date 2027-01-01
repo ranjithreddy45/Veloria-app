@@ -27,9 +27,9 @@ const COLUMN_DEFS: { id: string; label: string; hue: ColumnHue }[] = [
 ];
 
 const STATUS_PILL: Record<string, { label: string; hue: Hue }> = {
-  TODO: { label: "To Do", hue: "slate" },
-  IN_PROGRESS: { label: "In Progress", hue: "amber" },
-  IN_REVIEW: { label: "In Review", hue: "violet" },
+  TODO: { label: "To do", hue: "slate" },
+  IN_PROGRESS: { label: "In progress", hue: "amber" },
+  IN_REVIEW: { label: "In review", hue: "violet" },
   DONE: { label: "Done", hue: "emerald" },
 };
 
@@ -159,7 +159,7 @@ export function TasksBoardView({ tasks }: TasksBoardViewProps) {
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Avatar className="size-5 shrink-0">
                     <AvatarImage src={task.assignee.image ?? undefined} />
-                    <AvatarFallback className="text-meta bg-indigo-100 text-indigo-700">
+                    <AvatarFallback className="bg-indigo-100 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
                       {getInitials(task.assignee.name, task.assignee.email)}
                     </AvatarFallback>
                   </Avatar>

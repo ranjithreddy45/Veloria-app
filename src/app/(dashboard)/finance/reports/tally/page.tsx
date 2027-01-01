@@ -20,7 +20,6 @@ export default async function FinanceTallyExportPage() {
       <PageHeader
         icon={FileDownIcon}
         accent="gold"
-        eyebrow="Finance · Reports"
         title="Tally export"
         description="Download the posted ledger as Tally Prime XML — ledger masters and vouchers for a date range — for your accountant to import."
       />

@@ -5,7 +5,9 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { listPublicQuoteDrafts } from "@/actions/public-quotes-admin.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { ListBody, ListCard, ListFooter, SectionCard } from "@/components/ui/list-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FileText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -48,29 +50,27 @@ export default async function PublicQuotesPage() {
   const rows = res.success ? res.data.data : [];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="space-y-6">
       <PageHeader
-        title="Public Quotes"
+        title="Public quotes"
         description="Self-serve quotes built by customers on the public configurator (/configure). Triage hot leads, follow up on advance links, and promote drafts to full sales quotations."
       />
 
       {!res.success ? (
-        <Card>
-          <CardContent className="py-10 text-center text-sm text-destructive">
-            {res.error}
-          </CardContent>
-        </Card>
+        <SectionCard>
+          <p className="py-6 text-center text-sm text-destructive">{res.error}</p>
+        </SectionCard>
       ) : rows.length === 0 ? (
-        <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            No public quotes yet. Share{" "}
-            <span className="font-medium text-foreground">/configure</span> to start collecting
-            self-serve quotes.
-          </CardContent>
-        </Card>
+        <SectionCard>
+          <EmptyState
+            icon={<FileText />}
+            title="No public quotes yet"
+            description="Share /configure to start collecting self-serve quotes."
+          />
+        </SectionCard>
       ) : (
-        <Card>
-          <CardContent className="p-0">
+        <ListCard>
+          <ListBody className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -155,8 +155,11 @@ export default async function PublicQuotesPage() {
                 ))}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
+          </ListBody>
+          <ListFooter>
+            {rows.length} {rows.length === 1 ? "quote" : "quotes"}
+          </ListFooter>
+        </ListCard>
       )}
     </div>
   );

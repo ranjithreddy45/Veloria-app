@@ -2,12 +2,13 @@
 
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { Download, CalendarCheck, Users, Sigma } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { TypeChip } from "./type-chip";
 import { fmtUtc, round2, stamp, type AvailedRow } from "../_lib/types";
+import { LOOK_CARD, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { listToolClass } from "@/components/ui/list-card";
 
 export function AvailedView({
   rows,
@@ -42,7 +43,7 @@ export function AvailedView({
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile label="Requests" value={rows.length} accent="blue" icon={<CalendarCheck />} sub="Approved in period" />
         <StatTile label="Employees" value={employees} accent="gold" icon={<Users />} sub="Took leave in period" />
         <StatTile label="Total days" value={totalDays} accent="emerald" icon={<Sigma />} sub="Working days availed" />
@@ -71,18 +72,18 @@ export function AvailedView({
             />
           </label>
         </div>
-        <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExport} disabled={rows.length === 0}>
-          <Download className="size-4" /> Export CSV
-        </Button>
+        <button type="button" className={listToolClass()} onClick={handleExport} disabled={rows.length === 0}>
+          <Download className="size-4 text-emerald-600" aria-hidden /> Export CSV
+        </button>
       </div>
 
       {rows.length === 0 ? (
         <EmptyState title="No leave availed" description="No approved leave overlaps the selected period." />
       ) : (
-        <div className="overflow-x-auto surface-glass rounded-[22px]">
+        <div className={`${LOOK_CARD} overflow-x-auto`}>
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-border/60 text-left text-meta uppercase tracking-wide text-muted-foreground">
+              <tr className={LOOK_THEAD_ROW}>
                 <th className="px-4 py-2.5 font-medium">Employee</th>
                 <th className="px-4 py-2.5 font-medium">Type</th>
                 <th className="px-4 py-2.5 font-medium">From</th>

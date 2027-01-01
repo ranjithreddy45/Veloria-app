@@ -50,10 +50,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { PackageCard } from "@/app/(dashboard)/vendors/_components/package-card";
 import type { PackageCardData } from "@/app/(dashboard)/vendors/_components/vendor-module";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Local types
@@ -406,7 +405,7 @@ function SectionEditor({
   const totalItems = section.items.length;
 
   return (
-    <div className="surface-glass rounded-[22px] p-4 space-y-3">
+    <div className={`${LOOK_CARD} p-4 space-y-3`}>
       {/* Section header */}
       <div className="flex items-center gap-2">
         <Input
@@ -831,7 +830,7 @@ export function PackageBuilder({ vendors, categories, venues, templates, initial
       ══════════════════════════════════════════════════════ */}
       <div className="space-y-6">
         {/* Basic details card */}
-        <div className="surface-glass rounded-[22px] p-5 space-y-4">
+        <div className={`${LOOK_CARD} p-5 space-y-4`}>
           <h2 className="text-copy font-semibold text-foreground">Package details</h2>
 
           {/* Start from an existing package (create mode only) — item 4 */}
@@ -1243,7 +1242,7 @@ export function PackageBuilder({ vendors, categories, venues, templates, initial
       ══════════════════════════════════════════════════════ */}
       <div className="space-y-5">
         {/* Images card */}
-        <div className="surface-glass rounded-[22px] p-5 space-y-4">
+        <div className={`${LOOK_CARD} p-5 space-y-4`}>
           <h2 className="text-copy font-semibold text-foreground">Images</h2>
 
           {pkgId ? (
@@ -1389,7 +1388,7 @@ export function PackageBuilder({ vendors, categories, venues, templates, initial
 
         {/* Live preview */}
         <div className="space-y-2">
-          <h2 className="text-body font-semibold text-muted-foreground uppercase tracking-wide">
+          <h2 className="text-body font-semibold text-muted-foreground">
             Live preview
           </h2>
           <PackageCard data={previewData} />

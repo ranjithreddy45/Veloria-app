@@ -3,19 +3,15 @@ import type React from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
-import {
-  PencilIcon,
-  LinkIcon,
-  ChevronRightIcon,
-  ListChecks,
-} from "lucide-react";
+import { PencilIcon, LinkIcon, ChevronRightIcon } from "lucide-react";
 
 import { getTask } from "@/actions/task.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { StatusPill } from "@/components/shared/status-pill";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { SectionCard } from "@/components/ui/list-card";
+import { LOOK_BUTTON, LOOK_CARD, LOOK_LABEL } from "@/lib/ui/workspace-look";
 import { Progress } from "@/components/ui/progress";
 import { TASK_PRIORITY_COLORS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -25,7 +21,7 @@ import { TaskStatusSelect } from "./_components/task-status-select";
 import { TaskDeleteButton } from "./_components/task-delete-button";
 import { EntityActivityTimeline } from "@/components/shared/entity-activity-timeline";
 
-export const metadata: Metadata = { title: "Task Details" };
+export const metadata: Metadata = { title: "Task details" };
 
 // ============================================================
 // Status Colors
@@ -33,13 +29,13 @@ export const metadata: Metadata = { title: "Task Details" };
 
 const TASK_STATUS_COLORS: Record<string, string> = {
   TODO: "bg-muted text-muted-foreground border-border",
-  IN_PROGRESS: "bg-blue-100 text-blue-700 border-blue-200",
-  IN_REVIEW: "bg-amber-100 text-amber-700 border-amber-200",
-  DONE: "bg-green-100 text-green-700 border-green-200",
+  IN_PROGRESS: "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-900",
+  IN_REVIEW: "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900",
+  DONE: "bg-green-100 text-green-700 border-green-200 dark:bg-green-950/50 dark:text-green-300 dark:border-green-900",
 };
 
 // ============================================================
-// Section shell — consistent card + heading + muted description
+// Section shell: the look's section card, with a title and one quiet line
 // ============================================================
 
 function Section({
@@ -54,22 +50,9 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="surface-glass rounded-[22px] p-5">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h2 className="text-copy font-semibold tracking-[-0.01em]">
-            {title}
-          </h2>
-          {description && (
-            <p className="mt-0.5 text-body text-muted-foreground">
-              {description}
-            </p>
-          )}
-        </div>
-        {aside && <div className="shrink-0">{aside}</div>}
-      </div>
-      <div className="mt-5">{children}</div>
-    </section>
+    <SectionCard title={title} description={description} action={aside}>
+      {children}
+    </SectionCard>
   );
 }
 
@@ -83,11 +66,9 @@ function Field({
   mono?: boolean;
 }) {
   return (
-    <div>
-      <p className="text-meta uppercase tracking-wide text-muted-foreground">
-        {label}
-      </p>
-      <div className={cn("mt-1 text-sm", mono && "numeric")}>{children}</div>
+    <div className="min-w-0">
+      <p className={LOOK_LABEL}>{label}</p>
+      <div className={cn("mt-1 text-sm text-foreground", mono && "numeric")}>{children}</div>
     </div>
   );
 }
@@ -128,19 +109,17 @@ export default async function TaskDetailPage({ params }: TaskDetailPageProps) {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={ListChecks}
-        accent="blue"
         title={task.title}
         eyebrow={
-          <span className="flex items-center gap-1.5">
-            <Link href="/tasks" className="transition-colors hover:text-foreground">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Link href="/tasks" className="transition-colors hover:text-primary">
               Tasks
             </Link>
             <ChevronRightIcon className="size-3 opacity-50" />
             {task.parent ? (
               <Link
                 href={`/tasks/${task.parent.id}`}
-                className="truncate transition-colors hover:text-foreground"
+                className="truncate transition-colors hover:text-primary"
               >
                 {task.parent.title}
               </Link>
@@ -151,25 +130,23 @@ export default async function TaskDetailPage({ params }: TaskDetailPageProps) {
         }
       >
         <TaskStatusSelect taskId={task.id} currentStatus={task.status} />
-        <Button variant="outline" asChild>
-          <Link href={`/tasks/${task.id}/edit`}>
-            <PencilIcon className="mr-2 size-4" />
-            Edit
-          </Link>
-        </Button>
+        <Link href={`/tasks/${task.id}/edit`} className={LOOK_BUTTON}>
+          <PencilIcon className="size-4 text-primary" aria-hidden />
+          Edit
+        </Link>
         <TaskDeleteButton taskId={task.id} taskTitle={task.title} />
       </PageHeader>
 
       {/* ============================================================
           At-a-glance strip — priority, due, assignee, progress
           ============================================================ */}
-      <div className="grid gap-5 surface-glass rounded-[22px] p-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={`${LOOK_CARD} grid grid-cols-2 gap-5 p-5 lg:grid-cols-4`}>
         <Field label="Priority">
           <Badge
             variant="outline"
             className={cn("border font-medium", TASK_PRIORITY_COLORS[task.priority])}
           >
-            {task.priority}
+            {task.priority.charAt(0) + task.priority.slice(1).toLowerCase()}
           </Badge>
         </Field>
 
@@ -269,7 +246,7 @@ export default async function TaskDetailPage({ params }: TaskDetailPageProps) {
         <div className="space-y-4">
           <Section
             title="Details"
-            description="Ownership, timing, and what this task is attached to."
+            description="Who owns it, when, and what it belongs to."
           >
             <div className="space-y-5">
               <Field label="Status">
@@ -297,7 +274,7 @@ export default async function TaskDetailPage({ params }: TaskDetailPageProps) {
                 </Field>
               )}
 
-              <div className="grid grid-cols-2 gap-4 border-t pt-4">
+              <div className="grid grid-cols-2 gap-4 border-t border-border pt-4">
                 <Field label="Created" mono>
                   {format(new Date(task.createdAt), "dd MMM yyyy, HH:mm")}
                 </Field>

@@ -1,8 +1,8 @@
 import { Download, FileText, Lock } from "lucide-react";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
+import { LOOK_CARD, LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // EmployeePayslips — HR-side payslip history on the profile.
@@ -58,13 +58,13 @@ function statusChip(status: string): { label: string; hue: Hue } {
 export function EmployeePayslips({ payslips }: { payslips: EmployeePayslipRow[] }) {
   if (payslips.length === 0) {
     return (
-      <Card>
+      <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 py-6`}>
         <EmptyState
           icon={<FileText className="size-5" />}
           title="No payslips yet"
           description="No payslips yet — they'll appear once a payroll run is finalised."
         />
-      </Card>
+      </div>
     );
   }
 
@@ -75,7 +75,7 @@ export function EmployeePayslips({ payslips }: { payslips: EmployeePayslipRow[] 
         const chip = statusChip(p.run.status);
         const isDraft = p.run.status === "DRAFT";
         return (
-          <Card key={p.id} className="gap-4 p-5 transition-shadow hover:shadow-card-hover">
+          <div key={p.id} className={`${LOOK_CARD} flex flex-col text-card-foreground gap-4 p-5 transition-shadow hover:shadow-card-hover`}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="truncate text-copy font-semibold tracking-[-0.01em]">{label}</div>
@@ -85,7 +85,7 @@ export function EmployeePayslips({ payslips }: { payslips: EmployeePayslipRow[] 
             </div>
 
             <div className="mt-auto">
-              <div className="text-meta uppercase tracking-wide text-muted-foreground">Net pay</div>
+              <div className={LOOK_LABEL}>Net pay</div>
               <div className="numeric mt-1 text-h2 font-semibold leading-none">{inr.format(p.net)}</div>
               <div className="numeric mt-2 text-meta text-muted-foreground">
                 Gross {inr.format(p.gross)} · {p.paidDays} paid
@@ -109,7 +109,7 @@ export function EmployeePayslips({ payslips }: { payslips: EmployeePayslipRow[] 
                 </a>
               </Button>
             )}
-          </Card>
+          </div>
         );
       })}
     </div>

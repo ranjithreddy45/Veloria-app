@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatTile } from "@/components/ui/stat-tile";
 import { buildTallyExport, type TallyExportDefaults, type TallyExportData } from "@/actions/finance-tally.actions";
 import type { TallyExportKind } from "@/lib/finance/tally-xml";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 const KIND_LABEL: Record<TallyExportKind, string> = {
   both: "Masters + vouchers (two files)",
@@ -79,7 +80,7 @@ export function TallyExport({ defaults }: { defaults: TallyExportDefaults }) {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
       <div className="space-y-4">
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardHeader>
             <CardTitle className="text-body">What to export</CardTitle>
           </CardHeader>
@@ -145,7 +146,7 @@ export function TallyExport({ defaults }: { defaults: TallyExportDefaults }) {
         ) : null}
       </div>
 
-      <Card className="h-fit">
+      <Card className={`${CARD_LOOK} h-fit`}>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-body">
             <Info className="size-4 text-muted-foreground" />

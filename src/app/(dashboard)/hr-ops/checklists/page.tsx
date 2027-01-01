@@ -3,12 +3,12 @@ import Link from "next/link";
 import { ListChecks, NotebookPen, Settings2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { getMyChecklist, getTeamChecklist } from "@/actions/hr-ops-checklist.actions";
 import { canAdministerHrOps, holdsAnywhere } from "@/lib/hr-ops/access";
 import { istDayKey } from "@/lib/hr-ops/calendar";
 import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { ChecklistBoard } from "./_components/checklist-board";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Daily checks" };
 
@@ -23,9 +23,7 @@ export default async function HrChecklistsPage({ searchParams }: { searchParams:
   const isAdmin = !!ctx && canAdministerHrOps(ctx.viewer);
   const canManage = isAdmin || (!!ctx && holdsAnywhere(ctx.viewer, ["CEO", "MANAGEMENT", "HR_HEAD"]));
   const eodButton = (
-    <Button asChild variant="outline" size="sm" className="gap-1.5">
-      <Link href="/hr-ops/eod"><NotebookPen className="size-4" /> Daily report</Link>
-    </Button>
+    <Link href="/hr-ops/eod" className={LOOK_BUTTON}><NotebookPen className="size-4" /> Daily report</Link>
   );
 
   if (!(await isHrOpsFlagOn("checklists"))) {
@@ -38,8 +36,8 @@ export default async function HrChecklistsPage({ searchParams }: { searchParams:
           description={isAdmin ? "Look over the templates, then turn daily checks on in HR settings." : "Management hasn't switched this on yet."}
           action={isAdmin ? (
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Button asChild size="sm"><Link href="/hr-ops/settings">HR settings</Link></Button>
-              <Button asChild size="sm" variant="outline" className="gap-1.5"><Link href="/hr-ops/checklists/templates"><Settings2 className="size-4" /> Templates</Link></Button>
+              <Link href="/hr-ops/settings" className={LOOK_BUTTON_MAIN}>HR settings</Link>
+              <Link href="/hr-ops/checklists/templates" className={LOOK_BUTTON}><Settings2 className="size-4" /> Templates</Link>
             </div>
           ) : undefined}
         />

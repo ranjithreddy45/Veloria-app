@@ -228,7 +228,7 @@ export function AddGuestDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="guest-table" className="text-sm font-medium">
-                Table Assignment
+                Table assignment
               </Label>
               <Input
                 id="guest-table"
@@ -242,7 +242,7 @@ export function AddGuestDialog({
           {/* Plus Ones */}
           <div className="space-y-2">
             <Label htmlFor="guest-plus-ones" className="text-sm font-medium">
-              Plus Ones
+              Plus ones
             </Label>
             <Input
               id="guest-plus-ones"
@@ -260,7 +260,7 @@ export function AddGuestDialog({
               htmlFor="guest-dietary"
               className="text-sm font-medium"
             >
-              Dietary Restrictions
+              Dietary restrictions
             </Label>
             <Input
               id="guest-dietary"

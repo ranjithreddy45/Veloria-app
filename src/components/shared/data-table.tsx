@@ -21,7 +21,6 @@ import {
   ChevronsRightIcon,
   RotateCcwIcon,
   SlidersHorizontalIcon,
-  SearchIcon,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -34,9 +33,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
+import { LIST_STEP, ListSearch } from "@/components/ui/list-card";
+import {
+  LOOK_LIST_CARD,
+  LOOK_PAGER,
+  LOOK_THEAD_ROW,
+  LOOK_TOOL,
+  LOOK_TOOLBAR,
+} from "@/lib/ui/workspace-look";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -68,7 +73,23 @@ interface DataTableProps<TData, TValue> {
   data: TData[];
   searchKey?: string;
   searchPlaceholder?: string;
+  /** Right-hand tools, before Columns: Export, saved views. */
   toolbarExtra?: React.ReactNode;
+  /**
+   * Left-hand tools, straight after the search box: the page's filters (a
+   * FacetFilterRail, a status dropdown). Buttons here and in `toolbarExtra`
+   * take the toolbar's button shape on their own.
+   */
+  toolbarStart?: React.ReactNode;
+  /**
+   * The tab row at the top of the card: hand it a <ListTabs> (or a
+   * <ListTabsList>) from components/ui/list-card.
+   */
+  tabs?: React.ReactNode;
+  /** Shown in place of "No results." when there is nothing to list. */
+  empty?: React.ReactNode;
+  /** Extra classes for the card itself. */
+  className?: string;
   enableRowSelection?: boolean;
   onSelectionChange?: (selectedRows: TData[]) => void;
   getRowId?: (row: TData) => string;
@@ -174,6 +195,51 @@ function mobileLabelFor(column: {
   return prettifyColumnId(column.id);
 }
 
+/** "Event Date" -> "Event date": the words a column id turns into, in sentence case. */
+function sentenceCase(words: string): string {
+  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+}
+
+/**
+ * A column's name where there is no heading cell to read it from: the mobile
+ * card and the Columns menu. An explicit `meta.label` or a plain-text header
+ * is used as written; a name made up from the column id is put in sentence
+ * case.
+ */
+function columnLabel(column: { id: string; columnDef: { header?: unknown; meta?: unknown } }): string {
+  const meta = column.columnDef.meta as { label?: string } | undefined;
+  const header = column.columnDef.header;
+  if (meta?.label || (typeof header === "string" && header.trim())) return mobileLabelFor(column);
+  return sentenceCase(prettifyColumnId(column.id));
+}
+
+// ============================================================
+// The list-card look (src/lib/ui/workspace-look.ts)
+// ------------------------------------------------------------
+// The table IS the list card: tabs, then search and tools, then the rows,
+// then the page controls, in one box. Inside another box (a Card, a ListCard,
+// a SectionCard) it drops its own frame, so there is never a card in a card.
+// The "!" is needed: the frame is set at md and would otherwise win.
+// ============================================================
+
+const FRAME = `${LOOK_LIST_CARD} in-data-[slot=card]:rounded-none! in-data-[slot=card]:border-0! in-data-[slot=card]:bg-transparent! in-data-[slot=card]:shadow-none! in-data-[frame]:rounded-none! in-data-[frame]:border-0! in-data-[frame]:bg-transparent! in-data-[frame]:shadow-none!`;
+
+/** A Card pads its own content, so the rows of the table run to that edge. */
+const IN_CARD_EDGE = "in-data-[slot=card]:px-0!";
+
+/**
+ * Buttons a page hands to the toolbar (Export, saved views, filter toggles)
+ * take the toolbar's shape here, so every list reads the same without each
+ * page restyling its own. Colour is only set on the plain outlined ones; a
+ * filled button keeps its colour.
+ */
+const TOOL_SLOT =
+  "[&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:h-10! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:gap-2! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:rounded-[10px]! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:px-3! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:text-[12.7px]! [&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:font-semibold! md:[&_:is(button,a)[data-variant][data-size]:not([data-size^=icon])]:h-[38px]! [&_:is(button,a)[data-variant][data-size][data-size^=icon]]:size-10! [&_:is(button,a)[data-variant][data-size][data-size^=icon]]:rounded-[10px]! md:[&_:is(button,a)[data-variant][data-size][data-size^=icon]]:size-[38px]! [&_:is(button,a)[data-variant][data-size]>svg]:mr-0! [&_:is(button,a)[data-variant][data-size][data-variant=outline]]:border-border! [&_:is(button,a)[data-variant][data-size][data-variant=outline]]:bg-card! [&_:is(button,a)[data-variant][data-size][data-variant=outline]]:shadow-[0_1px_2px_#34202808]! [&_:is(button,a)[data-variant][data-size][data-variant=outline]]:backdrop-blur-none! [&_:is(button,a)[data-variant][data-size][data-variant=outline]:hover]:border-primary! [&_:is(button,a)[data-variant][data-size][data-variant=outline]:hover]:bg-primary/5! [&_:is(button,a)[data-variant][data-size][data-variant=outline]:hover]:text-primary! [&_[data-slot=select-trigger]]:h-10! [&_[data-slot=select-trigger]]:rounded-[10px]! md:[&_[data-slot=select-trigger]]:h-[38px]!";
+
+/** Rows per page: a plain select in the pager's own size. */
+const ROWS_SELECT =
+  "h-10 rounded-lg border border-border bg-card px-2 text-[12px] tabular-nums text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 md:h-[34px]";
+
 // ============================================================
 // Selection Column Helper
 // ============================================================
@@ -215,6 +281,10 @@ export function DataTable<TData, TValue>({
   searchKey,
   searchPlaceholder = "Search...",
   toolbarExtra,
+  toolbarStart,
+  tabs,
+  empty,
+  className,
   enableRowSelection = false,
   onSelectionChange,
   onFilteredRowsChange,
@@ -352,81 +422,85 @@ export function DataTable<TData, TValue>({
     }
   }, [rowSelection, enableRowSelection, onSelectionChange, table]);
 
+  const rows = table.getRowModel().rows;
+  const filteredCount = filteredRowModel.rows.length;
+  const selectedCount = Object.keys(rowSelection).length;
+  const { pageIndex } = table.getState().pagination;
+  const from = filteredCount === 0 ? 0 : pageIndex * currentPageSize + 1;
+  const to = Math.min(from + rows.length - 1, filteredCount);
+  const nothing = empty ?? "No results.";
+
   return (
-    <div className="space-y-4">
-      {/* Toolbar */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          {searchKey && (
-            <div className="relative w-full max-w-sm flex-1">
-              <SearchIcon className="text-muted-foreground absolute left-3 top-1/2 size-4 -translate-y-1/2" />
-              <Input
-                placeholder={searchPlaceholder}
-                value={
-                  searchFields
-                    ? globalFilter
-                    : ((table.getColumn(searchKey)?.getFilterValue() as string) ?? "")
-                }
-                onChange={(event) => {
-                  const v = event.target.value;
-                  if (searchFields) {
-                    setGlobalFilter(v);
-                    table.setPageIndex(0);
-                  } else {
-                    table.getColumn(searchKey)?.setFilterValue(v);
-                  }
-                }}
-                className="pl-9"
-              />
-            </div>
-          )}
-        </div>
+    <div data-slot="data-table" className={cn(FRAME, className)}>
+      {tabs}
 
-        {/* Right-side controls — wrap on mobile instead of overflowing */}
-        <div className="flex flex-wrap items-center gap-2">
-        {viewChanged && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={resetView}
-            title="Clear this table's search, sorting, hidden columns and rows per page"
-            data-testid="table-reset-view"
-          >
-            <RotateCcwIcon className="mr-2 size-4" />
-            Reset view
-          </Button>
+      {/* Search and tools. On a phone the search takes the first line and the
+          tools wrap under it, instead of pushing the page sideways. */}
+      <div data-slot="list-toolbar" className={`${LOOK_TOOLBAR} ${IN_CARD_EDGE} ${TOOL_SLOT}`}>
+        {searchKey && (
+          <ListSearch
+            placeholder={searchPlaceholder}
+            value={
+              searchFields
+                ? globalFilter
+                : ((table.getColumn(searchKey)?.getFilterValue() as string) ?? "")
+            }
+            onChange={(event) => {
+              const v = event.target.value;
+              if (searchFields) {
+                setGlobalFilter(v);
+                table.setPageIndex(0);
+              } else {
+                table.getColumn(searchKey)?.setFilterValue(v);
+              }
+            }}
+          />
         )}
-        {/* Extra toolbar content (e.g. Export button) */}
-        {toolbarExtra}
+        {toolbarStart}
 
-        {/* Column Visibility */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm">
-              <SlidersHorizontalIcon className="mr-2 size-4" />
-              Columns
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuLabel>Toggle columns</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {table
-              .getAllColumns()
-              .filter((column) => column.getCanHide())
-              .map((column) => (
-                <DropdownMenuCheckboxItem
-                  key={column.id}
-                  className="capitalize"
-                  checked={column.getIsVisible()}
-                  onCheckedChange={(value) =>
-                    column.toggleVisibility(!!value)
-                  }
-                >
-                  {column.id.replace(/([A-Z])/g, " $1").trim()}
-                </DropdownMenuCheckboxItem>
-              ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 max-md:w-full md:ml-auto">
+          {viewChanged && (
+            <button
+              type="button"
+              className={cn(LOOK_TOOL, "border-transparent bg-transparent px-2 text-muted-foreground shadow-none")}
+              onClick={resetView}
+              title="Clear this table's search, sorting, hidden columns and rows per page"
+              data-testid="table-reset-view"
+            >
+              <RotateCcwIcon className="size-4" aria-hidden />
+              Reset view
+            </button>
+          )}
+          {/* Extra toolbar content (e.g. Export button) */}
+          {toolbarExtra}
+
+          {/* Column Visibility */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className={LOOK_TOOL}>
+                <SlidersHorizontalIcon className="size-4" aria-hidden />
+                Columns
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuLabel>Toggle columns</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {table
+                .getAllColumns()
+                .filter((column) => column.getCanHide())
+                .map((column) => (
+                  <DropdownMenuCheckboxItem
+                    key={column.id}
+                    checked={column.getIsVisible()}
+                    onCheckedChange={(value) =>
+                      column.toggleVisibility(!!value)
+                    }
+                  >
+                    {columnLabel(column)}
+                  </DropdownMenuCheckboxItem>
+                ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -439,8 +513,8 @@ export function DataTable<TData, TValue>({
           a narrow table back into the plain grid. */}
       {mobileCards && (
         <div className="space-y-2.5 md:hidden">
-          {table.getRowModel().rows?.length ? (
-            table.getRowModel().rows.map((row) => {
+          {rows.length ? (
+            rows.map((row) => {
               const cells = row.getVisibleCells();
               const selectCell = cells.find((c) => c.column.id === "select");
               const actionsCell = cells.find((c) => c.column.id === "actions");
@@ -453,7 +527,7 @@ export function DataTable<TData, TValue>({
                 <div
                   key={row.id}
                   data-state={row.getIsSelected() ? "selected" : undefined}
-                  className="rounded-2xl border border-border/60 bg-card/80 p-3.5 shadow-[0_1px_2px_oklch(0_0_0/0.04)] transition-colors data-[state=selected]:border-primary/40 data-[state=selected]:bg-primary/[0.04]"
+                  className="rounded-2xl border border-border bg-card p-3.5 shadow-[0_1px_2px_#34202808] transition-colors data-[state=selected]:border-primary/40 data-[state=selected]:bg-primary/5"
                 >
                   <div className="flex items-start gap-3">
                     {selectCell && (
@@ -465,7 +539,7 @@ export function DataTable<TData, TValue>({
                       </div>
                     )}
                     {primaryCell && (
-                      <div className="min-w-0 flex-1 text-copy font-semibold leading-snug text-foreground">
+                      <div className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-foreground">
                         {flexRender(
                           primaryCell.column.columnDef.cell,
                           primaryCell.getContext()
@@ -490,13 +564,13 @@ export function DataTable<TData, TValue>({
                     // value (not beside it) so arbitrary cell renderers
                     // (avatars, pills, multi-line) don't have to fit a
                     // right-aligned slot.
-                    <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5 border-t border-border/60 pt-3">
+                    <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5 border-t border-border pt-3">
                       {detailCells.map((cell) => (
                         <div key={cell.id} className="min-w-0">
-                          <dt className="text-meta font-medium uppercase tracking-[0.05em] text-muted-foreground">
-                            {mobileLabelFor(cell.column)}
+                          <dt className="text-[11.5px] font-medium text-muted-foreground">
+                            {columnLabel(cell.column)}
                           </dt>
-                          <dd className="mt-0.5 text-body leading-snug text-foreground">
+                          <dd className="mt-0.5 text-[13px] leading-snug text-foreground">
                             {flexRender(
                               cell.column.columnDef.cell,
                               cell.getContext()
@@ -510,34 +584,26 @@ export function DataTable<TData, TValue>({
               );
             })
           ) : (
-            <div className="rounded-2xl border border-dashed border-border bg-card/40 px-4 py-10 text-center text-body text-muted-foreground">
-              No results.
+            <div className="rounded-2xl border border-dashed border-border px-4 py-10 text-center text-[13px] text-muted-foreground">
+              {nothing}
             </div>
           )}
         </div>
       )}
 
-      {/* Table — clip the rounded corners but let wide tables scroll inside
-          their own box instead of overflowing the page (and sliding under the
-          sidebar when it collapses). Hidden below md when the card view is on;
-          desktop rendering is unchanged. */}
-      <div
-        className={cn(
-          // Glass at page level (the same material as Card). Inside a Card the
-          // table goes flat — a second box with its own border and blur
-          // inside a glass panel reads as a double frame.
-          "surface-glass rounded-[22px] overflow-x-auto in-data-[slot=card]:rounded-lg in-data-[slot=card]:border-0 in-data-[slot=card]:bg-transparent in-data-[slot=card]:shadow-none in-data-[slot=card]:backdrop-filter-none",
-          mobileCards && "hidden md:block"
-        )}
-      >
+      {/* The rows. A wide table scrolls inside its own box (the Table's own
+          container) instead of overflowing the page. Hidden below md when the
+          card view is on. */}
+      <div className={cn("min-w-0 border-t border-border", mobileCards && "hidden md:block")}>
         <Table>
-          <TableHeader className="bg-muted/30">
+          <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id} className="border-b border-border hover:bg-transparent">
+              // The band is drawn by the heading cells, so the row's own is dropped.
+              <TableRow key={headerGroup.id} className={cn(LOOK_THEAD_ROW, "bg-transparent")}>
                 {headerGroup.headers.map((header) => (
                   <TableHead
                     key={header.id}
-                    className="h-9 px-3 text-meta font-medium uppercase tracking-[0.05em] text-muted-foreground"
+                    className="h-[39px] px-3 first:pl-[19px] last:pr-[19px]"
                   >
                     {header.isPlaceholder
                       ? null
@@ -551,15 +617,18 @@ export function DataTable<TData, TValue>({
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows?.length ? (
-              table.getRowModel().rows.map((row) => (
+            {rows.length ? (
+              rows.map((row) => (
                 <TableRow
                   key={row.id}
                   data-state={row.getIsSelected() && "selected"}
-                  className="group/row border-b border-border last:border-0 transition-colors hover:bg-muted/40 data-[state=selected]:bg-primary/[0.04]"
+                  className="group/row"
                 >
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id} className="px-3 py-2.5 align-middle">
+                    <TableCell
+                      key={cell.id}
+                      className="h-[54px] px-3 py-2 align-middle first:pl-[19px] last:pr-[19px]"
+                    >
                       {flexRender(
                         cell.column.columnDef.cell,
                         cell.getContext()
@@ -569,12 +638,12 @@ export function DataTable<TData, TValue>({
                 </TableRow>
               ))
             ) : (
-              <TableRow>
+              <TableRow className="hover:bg-transparent">
                 <TableCell
                   colSpan={columns.length}
-                  className="h-32 text-center text-body text-muted-foreground"
+                  className="h-32 whitespace-normal text-center text-[13px] text-muted-foreground"
                 >
-                  No results.
+                  {nothing}
                 </TableCell>
               </TableRow>
             )}
@@ -582,97 +651,98 @@ export function DataTable<TData, TValue>({
         </Table>
       </div>
 
-      {/* Pagination — wraps at 375px instead of pushing the page sideways
-          (four 44px touch targets + two labels do not fit on one phone line). */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 text-detail text-muted-foreground">
-        <div>
-          {enableRowSelection && Object.keys(rowSelection).length > 0 ? (
-            <span>
-              <span className="font-medium text-foreground tabular-nums">{Object.keys(rowSelection).length}</span> of{" "}
-              <span className="tabular-nums">{table.getFilteredRowModel().rows.length}</span> selected
-            </span>
+      {/* Page controls — they wrap at 375px instead of pushing the page
+          sideways. */}
+      <nav data-slot="list-pager" aria-label="Pages" className={`${LOOK_PAGER} ${IN_CARD_EDGE}`}>
+        <span className="mr-auto whitespace-nowrap tabular-nums">
+          {enableRowSelection && selectedCount > 0 ? (
+            <>
+              <span className="font-semibold text-foreground">{selectedCount.toLocaleString("en-IN")}</span> of{" "}
+              {filteredCount.toLocaleString("en-IN")} selected
+            </>
+          ) : filteredCount === 0 ? (
+            "0 results"
           ) : (
-            <span>
-              <span className="font-medium text-foreground tabular-nums">{table.getFilteredRowModel().rows.length}</span> result
-              {table.getFilteredRowModel().rows.length === 1 ? "" : "s"}
-            </span>
+            <>
+              {from.toLocaleString("en-IN")}–{to.toLocaleString("en-IN")} of{" "}
+              <span className="font-semibold text-foreground">{filteredCount.toLocaleString("en-IN")}</span>
+            </>
           )}
-        </div>
-        <div className="flex items-center gap-3">
-          {/*
-            Rows per page. Sits beside the page counter because that is where
-            someone looks the moment they realise "Page 1 of 3" is standing
-            between them and 24 records.
+        </span>
+        {/*
+          Rows per page. Sits beside the page counter because that is where
+          someone looks the moment they realise "Page 1 of 3" is standing
+          between them and 24 records.
 
-            Changing size jumps back to the first page on purpose: keeping
-            pageIndex while the page grows can land you past the end and show an
-            empty table, which reads as data loss rather than a resize.
-          */}
-          <label className="flex items-center gap-1.5">
-            <span className="hidden sm:inline text-muted-foreground">Rows</span>
-            <select
-              aria-label="Rows per page"
-              value={table.getState().pagination.pageSize}
-              onChange={(e) => {
-                setPageSize(Number(e.target.value));
-                table.setPageSize(Number(e.target.value));
-                table.setPageIndex(0);
-              }}
-              className="h-7 rounded-md border border-border bg-card px-1.5 text-detail tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {PAGE_SIZE_OPTIONS.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
+          Changing size jumps back to the first page on purpose: keeping
+          pageIndex while the page grows can land you past the end and show an
+          empty table, which reads as data loss rather than a resize.
+        */}
+        <select
+          aria-label="Rows per page"
+          value={currentPageSize}
+          onChange={(e) => {
+            setPageSize(Number(e.target.value));
+            table.setPageSize(Number(e.target.value));
+            table.setPageIndex(0);
+          }}
+          className={ROWS_SELECT}
+        >
+          {PAGE_SIZE_OPTIONS.map((n) => (
+            <option key={n} value={n}>
+              {n} per page
+            </option>
+          ))}
+        </select>
 
-          <div className="tabular-nums">
-            Page {table.getState().pagination.pageIndex + 1} of {Math.max(table.getPageCount(), 1)}
-          </div>
-          <div className="flex items-center gap-0.5">
-            {/* First/last page are a nicety on desktop; on a phone they just
-                eat two 44px slots next to the prev/next people actually use. */}
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="hidden size-7 text-muted-foreground sm:inline-flex"
-              onClick={() => table.setPageIndex(0)}
-              disabled={!table.getCanPreviousPage()}
-            >
-              <ChevronsLeftIcon className="size-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="size-7 text-muted-foreground"
-              onClick={() => table.previousPage()}
-              disabled={!table.getCanPreviousPage()}
-            >
-              <ChevronLeftIcon className="size-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="size-7 text-muted-foreground"
-              onClick={() => table.nextPage()}
-              disabled={!table.getCanNextPage()}
-            >
-              <ChevronRightIcon className="size-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="hidden size-7 text-muted-foreground sm:inline-flex"
-              onClick={() => table.setPageIndex(table.getPageCount() - 1)}
-              disabled={!table.getCanNextPage()}
-            >
-              <ChevronsRightIcon className="size-3.5" />
-            </Button>
-          </div>
+        <div className="flex items-center gap-1.5 md:gap-2">
+          {/* First/last page are a nicety on desktop; on a phone they just
+              eat two 40px slots next to the prev/next people actually use. */}
+          <button
+            type="button"
+            className={`${LIST_STEP} max-sm:hidden`}
+            aria-label="First page"
+            title="First page"
+            onClick={() => table.setPageIndex(0)}
+            disabled={!table.getCanPreviousPage()}
+          >
+            <ChevronsLeftIcon className="size-4" aria-hidden />
+          </button>
+          <button
+            type="button"
+            className={LIST_STEP}
+            aria-label="Previous page"
+            title="Previous page"
+            onClick={() => table.previousPage()}
+            disabled={!table.getCanPreviousPage()}
+          >
+            <ChevronLeftIcon className="size-4" aria-hidden />
+          </button>
+          <span className="whitespace-nowrap px-0.5 tabular-nums">
+            Page {pageIndex + 1} of {Math.max(table.getPageCount(), 1)}
+          </span>
+          <button
+            type="button"
+            className={LIST_STEP}
+            aria-label="Next page"
+            title="Next page"
+            onClick={() => table.nextPage()}
+            disabled={!table.getCanNextPage()}
+          >
+            <ChevronRightIcon className="size-4" aria-hidden />
+          </button>
+          <button
+            type="button"
+            className={`${LIST_STEP} max-sm:hidden`}
+            aria-label="Last page"
+            title="Last page"
+            onClick={() => table.setPageIndex(table.getPageCount() - 1)}
+            disabled={!table.getCanNextPage()}
+          >
+            <ChevronsRightIcon className="size-4" aria-hidden />
+          </button>
         </div>
-      </div>
+      </nav>
     </div>
   );
 }
@@ -682,7 +752,7 @@ export function DataTable<TData, TValue>({
 // ============================================================
 
 import { type Column } from "@tanstack/react-table";
-import { ArrowUpDownIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
 
 interface DataTableColumnHeaderProps<TData, TValue>
   extends React.HTMLAttributes<HTMLDivElement> {
@@ -699,14 +769,22 @@ export function DataTableColumnHeader<TData, TValue>({
     return <div className={className}>{title}</div>;
   }
 
+  // Sentence case like every other heading; the arrow shows which way the
+  // column is sorted, and both arrows when it is not.
+  const sorted = column.getIsSorted();
+  const Arrow = sorted === "asc" ? ArrowUpIcon : sorted === "desc" ? ArrowDownIcon : ArrowUpDownIcon;
   return (
     <button
       type="button"
-      className="-ml-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-meta font-medium uppercase tracking-[0.05em] text-muted-foreground hover:bg-muted hover:text-foreground/80 transition-colors"
+      className={cn(
+        "-ml-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-[12px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
+        sorted && "text-foreground",
+        className,
+      )}
       onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
     >
       {title}
-      <ArrowUpDownIcon className="size-3 opacity-60" />
+      <Arrow className={cn("size-3", sorted ? "text-primary" : "opacity-60")} aria-hidden />
     </button>
   );
 }

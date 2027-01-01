@@ -13,13 +13,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { createSocialPost } from "@/actions/social.actions";
 
@@ -99,7 +94,7 @@ export function SocialPostForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-lg">Create Social Post</CardTitle>
+        <CardTitle className="text-lg">Create social post</CardTitle>
         <CardDescription>
           Compose a new post for your social media channels.
         </CardDescription>
@@ -173,7 +168,7 @@ export function SocialPostForm() {
 
           {/* Schedule */}
           <div className="space-y-2">
-            <Label htmlFor="scheduledAt">Schedule For (optional)</Label>
+            <Label htmlFor="scheduledAt">Schedule for (optional)</Label>
             <Input
               id="scheduledAt"
               type="datetime-local"

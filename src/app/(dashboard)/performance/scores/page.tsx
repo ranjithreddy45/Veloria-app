@@ -34,7 +34,7 @@ export default async function PerformanceScoresPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Performance Scores"
+        title="Performance scores"
         description="Track and evaluate individual and vendor performance metrics."
       >
         <Link

@@ -24,8 +24,7 @@ export default async function FnfPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Payroll"
-        title="Full & Final Settlements"
+        title="Full & final settlements"
         description="Compute a leaver's gratuity, leave encashment and pending salary, less notice recovery — save a draft, get it approved, and mark it paid."
       />
       <FnfHome settlements={settlements as never} employees={employees as never} initialEmployeeId={employeeId} />

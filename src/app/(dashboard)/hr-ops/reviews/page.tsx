@@ -3,7 +3,6 @@ import Link from "next/link";
 import { BarChart3, ChevronDown, UserCheck } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusPill } from "@/components/shared/status-pill";
 import { getHireReview, getReviewsHome, type ReviewRowView } from "@/actions/hr-ops-reviews.actions";
@@ -11,6 +10,7 @@ import { canAdministerHrOps } from "@/lib/hr-ops/access";
 import { fmtIst } from "@/lib/hr-ops/labels";
 import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { FeedbackForm, ReviewPanel } from "./_components/review-forms";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "New-employee reviews" };
 
@@ -23,9 +23,9 @@ export const metadata: Metadata = { title: "New-employee reviews" };
 /** Each row reads as one sentence, then one tag, then one button (SIMPLE_HR_BRIEF rule 4). */
 function Rows({ rows, action }: { rows: ReviewRowView[]; action: string }) {
   return (
-    <div className="divide-y rounded-xl border bg-card">
+    <div className={`divide-y divide-border ${LOOK_CARD}`}>
       {rows.map((r) => (
-        <div key={r.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:gap-3">
+        <div key={r.id} className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:gap-3">
           <div className="min-w-0 flex-1">
             <div className="text-body">
               <span className="font-medium">Day-{r.milestoneDay} review of {r.employeeName}</span>
@@ -34,9 +34,7 @@ function Rows({ rows, action }: { rows: ReviewRowView[]; action: string }) {
             {r.owner && <div className="text-detail text-muted-foreground">Written by {r.owner}</div>}
           </div>
           {r.submittedAt ? <StatusPill label="Sent" hue="emerald" size="xs" /> : r.overdue ? <StatusPill label="Overdue" hue="rose" size="xs" /> : <StatusPill label="Coming up" hue="slate" size="xs" />}
-          <Button asChild size="sm" variant={action === "Write review" && !r.submittedAt ? "default" : "outline"} className="w-full sm:w-auto">
-            <Link href={`/hr-ops/reviews?review=${r.id}`}>{r.submittedAt ? "Read it" : action}</Link>
-          </Button>
+          <Link href={`/hr-ops/reviews?review=${r.id}`} className={`${action === "Write review" && !r.submittedAt ? LOOK_BUTTON_MAIN : LOOK_BUTTON} w-full sm:w-auto`}>{r.submittedAt ? "Read it" : action}</Link>
         </div>
       ))}
     </div>
@@ -50,7 +48,7 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
     return (
       <div className="space-y-6">
         <PageHeader title="New-employee reviews" />
-        <EmptyState icon={<UserCheck className="size-6" />} title="New-employee reviews are switched off" description={isAdmin ? "Switch them on in HR settings; reviews are then set up for everyone who joins from that day." : "Management hasn't switched this on yet."} action={isAdmin ? <Button asChild size="sm"><Link href="/hr-ops/settings">HR settings</Link></Button> : undefined} />
+        <EmptyState icon={<UserCheck className="size-6" />} title="New-employee reviews are switched off" description={isAdmin ? "Switch them on in HR settings; reviews are then set up for everyone who joins from that day." : "Management hasn't switched this on yet."} action={isAdmin ? <Link href="/hr-ops/settings" className={LOOK_BUTTON_MAIN}>HR settings</Link> : undefined} />
       </div>
     );
   }
@@ -68,7 +66,7 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
       <PageHeader
         title="New-employee reviews"
         description="Short check-ins on how each new person is doing, set up automatically when they join. Attendance and whether they stayed fill in from the system."
-        actions={h.canSeeQuality ? <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/reviews/quality"><BarChart3 className="size-4" /> Quality of hire</Link></Button> : undefined}
+        actions={h.canSeeQuality ? <Link href="/hr-ops/reviews/quality" className={LOOK_BUTTON}><BarChart3 className="size-4" /> Quality of hire</Link> : undefined}
       />
 
       {feedbackDay != null && h.feedbackAsks.includes(feedbackDay) && (
@@ -80,14 +78,14 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
 
       {detail && (detail.success ? <ReviewPanel d={detail.data} /> : <EmptyState tone="warning" title="This review isn't available" description={detail.error} />)}
 
-      <section className="space-y-2">
-        <h2 className="text-copy font-medium">Reviews you owe{h.mine.filter((r) => !r.submittedAt).length ? ` (${h.mine.filter((r) => !r.submittedAt).length})` : ""}</h2>
+      <section className="space-y-2.5">
+        <h2 className={LOOK_CARD_TITLE}>Reviews you owe{h.mine.filter((r) => !r.submittedAt).length ? ` (${h.mine.filter((r) => !r.submittedAt).length})` : ""}</h2>
         {h.mine.length ? <Rows rows={h.mine} action="Write review" /> : <EmptyState icon={<UserCheck className="size-6" />} tone="success" title="No reviews owed right now 🎉" description="When someone joins your team, their day-7, 15, 30, 60, 90 and 180 reviews appear here." />}
       </section>
-      {upcoming.length > 0 && <section className="space-y-2"><h2 className="text-copy font-medium">Other open reviews you can see ({upcoming.length})</h2><Rows rows={upcoming} action="Open" /></section>}
+      {upcoming.length > 0 && <section className="space-y-2"><h2 className={LOOK_CARD_TITLE}>Other open reviews you can see ({upcoming.length})</h2><Rows rows={upcoming} action="Open" /></section>}
       {done.length > 0 && (
         <details className="group space-y-2">
-          <summary className="flex cursor-pointer list-none items-center gap-2 text-copy font-medium text-muted-foreground hover:text-foreground"><ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden /> More: sent reviews ({done.length})</summary>
+          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-copy font-semibold text-muted-foreground hover:text-primary"><ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden /> More: sent reviews ({done.length})</summary>
           <div className="mt-2"><Rows rows={done} action="Read it" /></div>
         </details>
       )}

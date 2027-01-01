@@ -49,8 +49,7 @@ export default async function ConciergeInboxPage({
       <PageHeader
         icon={MessagesSquare}
         accent="brand"
-        eyebrow="Customers"
-        title="Customer Concierge"
+        title="Customer concierge"
         description="Conversations from the customer app. Customers see exactly these messages, and each conversation also sits in its owner's task queue."
       />
       <ConciergeInbox

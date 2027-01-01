@@ -9,6 +9,7 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Attendance Reports" };
 
@@ -69,7 +70,6 @@ export default async function AttendanceReportsIndex() {
       <PageHeader
         icon={Clock}
         accent="amber"
-        eyebrow="Time office"
         title="Attendance reports"
         description="Read-only reports over the attendance register. Pick a report, choose a month or date range, review on screen and export to CSV. All clock times are shown in IST."
       />
@@ -81,13 +81,13 @@ export default async function AttendanceReportsIndex() {
             <Link
               key={r.href}
               href={r.href}
-              className="group relative flex flex-col gap-3 surface-glass rounded-[22px] p-5 transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] hover:-translate-y-1 hover:shadow-card-hover"
+              className={`${LOOK_CARD} group relative flex flex-col gap-3 p-5 transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] hover:-translate-y-1 hover:shadow-card-hover`}
             >
               <span className={`flex size-11 items-center justify-center rounded-2xl [&>svg]:size-[22px] ${r.chip}`}>
                 <Icon strokeWidth={2} />
               </span>
               <div>
-                <h3 className="flex items-center gap-1.5 text-copy font-semibold">
+                <h3 className={`${LOOK_CARD_TITLE} flex items-center gap-1.5`}>
                   {r.title}
                   <ArrowRight className="size-4 -translate-x-1 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100" />
                 </h3>

@@ -1,11 +1,7 @@
 "use client";
 
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Badge } from "@/components/ui/badge";
 import {
   Instagram,
@@ -142,7 +138,7 @@ export function SocialAnalytics({ analytics }: SocialAnalyticsProps) {
       {/* Per-Platform Breakdown */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Platform Breakdown</CardTitle>
+          <CardTitle className="text-lg">Platform breakdown</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="divide-y">

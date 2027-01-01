@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
-import { ChevronRightIcon, MegaphoneIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 
 import { getCampaignById } from "@/actions/campaign.actions";
 import { PageHeader } from "@/components/layout/page-header";
@@ -39,8 +39,6 @@ export default async function CampaignDetailPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={MegaphoneIcon}
-        accent="pink"
         title={campaign.name}
         eyebrow={
           <span className="flex items-center gap-1.5">
@@ -69,7 +67,7 @@ export default async function CampaignDetailPage({
       {/* Campaign Details */}
       <div className="grid gap-4 md:grid-cols-2">
         {/* Setup */}
-        <section className="surface-glass rounded-[22px] p-5">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <h2 className="text-copy font-semibold tracking-[-0.01em]">Setup</h2>
           <p className="mt-0.5 text-body text-muted-foreground">
             How this campaign is addressed and scheduled.
@@ -77,14 +75,14 @@ export default async function CampaignDetailPage({
 
           <dl className="mt-5 space-y-4">
             <div>
-              <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+              <dt className="text-[12px] font-semibold text-muted-foreground">
                 Subject line
               </dt>
               <dd className="mt-1 text-sm">{campaign.subject}</dd>
             </div>
 
             <div>
-              <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+              <dt className="text-[12px] font-semibold text-muted-foreground">
                 Audience
               </dt>
               <dd className="mt-1 text-sm">
@@ -103,7 +101,7 @@ export default async function CampaignDetailPage({
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+                <dt className="text-[12px] font-semibold text-muted-foreground">
                   Created
                 </dt>
                 <dd className="numeric mt-1 text-sm">
@@ -112,7 +110,7 @@ export default async function CampaignDetailPage({
               </div>
               {campaign.scheduledAt && (
                 <div>
-                  <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <dt className="text-[12px] font-semibold text-muted-foreground">
                     Scheduled for
                   </dt>
                   <dd className="numeric mt-1 text-sm">
@@ -122,7 +120,7 @@ export default async function CampaignDetailPage({
               )}
               {campaign.sentAt && (
                 <div>
-                  <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <dt className="text-[12px] font-semibold text-muted-foreground">
                     Sent at
                   </dt>
                   <dd className="numeric mt-1 text-sm">
@@ -135,7 +133,7 @@ export default async function CampaignDetailPage({
         </section>
 
         {/* Content Preview */}
-        <section className="surface-glass rounded-[22px] p-5">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <h2 className="text-copy font-semibold tracking-[-0.01em]">
             Content preview
           </h2>
@@ -148,7 +146,7 @@ export default async function CampaignDetailPage({
               srcDoc={campaign.htmlContent}
               sandbox=""
               className="min-h-[400px] w-full rounded-lg border-0"
-              title="Campaign Content Preview"
+              title="Campaign content preview"
             />
           </div>
         </section>

@@ -93,7 +93,7 @@ export function ReminderSchedule({ bookingId }: ReminderScheduleProps) {
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-base font-semibold text-foreground">
-            Reminder Campaign
+            Reminder campaign
           </CardTitle>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span>{overall.sent} sent</span>

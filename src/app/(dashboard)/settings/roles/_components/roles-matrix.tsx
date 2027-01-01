@@ -2,15 +2,19 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { ChevronDown, ChevronRight, Search } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent } from "@/components/ui/card";
+import { ListBody, ListCard, ListSearch, ListToolbar } from "@/components/ui/list-card";
+import { LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 import { setRolePermission } from "@/actions/rbac.actions";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 
 const ROLE_LABEL: Record<string, string> = {
   CUSTOMER_RELATIONSHIP_MANAGER: "Relationship Mgr",
+  HR_MANAGER: "HR Manager",
+  HR_EXECUTIVE: "HR Exec",
+  AUDITOR: "Auditor",
+  MARKETING: "Marketing",
   SALES_EXEC: "Sales Exec",
   SALES_HEAD: "Sales Head",
   EVENT_COORDINATOR: "Event Coord.",
@@ -96,25 +100,17 @@ export function RolesPermissionsMatrix({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="relative max-w-sm">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search permissions…"
-          className="h-9 pl-8"
-        />
-      </div>
-
-      <Card>
-        <CardContent className="overflow-x-auto p-0">
+    <ListCard>
+      <ListToolbar>
+        <ListSearch value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search permissions" />
+      </ListToolbar>
+      <ListBody className="overflow-x-auto">
           <table className="w-full min-w-[760px] border-collapse text-detail">
-            <thead className="sticky top-0 z-10 bg-card">
-              <tr className="border-b border-border text-left text-meta uppercase tracking-wide text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Permission</th>
+            <thead>
+              <tr className={LOOK_THEAD_ROW}>
+                <th className="px-5">Permission</th>
                 {roles.map((r) => (
-                  <th key={r} className="px-2 py-2 text-center font-medium">{ROLE_LABEL[r] ?? r}</th>
+                  <th key={r} className="px-2 text-center">{ROLE_LABEL[r] ?? r}</th>
                 ))}
               </tr>
             </thead>
@@ -124,9 +120,10 @@ export function RolesPermissionsMatrix({
                 return (
                   <React.Fragment key={cat}>
                     <tr className="border-b border-border bg-muted/40">
-                      <td colSpan={roles.length + 1} className="px-2 py-1.5">
+                      <td colSpan={roles.length + 1} className="px-4 py-1.5">
                         <button
-                          className="flex items-center gap-1.5 font-semibold text-foreground"
+                          type="button"
+                          className="flex min-h-8 items-center gap-1.5 font-semibold text-foreground"
                           onClick={() =>
                             setCollapsed((prev) => {
                               const c = new Set(prev);
@@ -144,7 +141,7 @@ export function RolesPermissionsMatrix({
                     {!isCollapsed &&
                       perms.map((p) => (
                         <tr key={p} className="border-b border-border/60 last:border-0 hover:bg-muted/20">
-                          <td className="px-3 py-1.5 text-foreground">{titleCase(actionOf(p))}</td>
+                          <td className="px-5 py-1.5 text-foreground">{titleCase(actionOf(p))}</td>
                           {roles.map((r) => {
                             const on = granted[r]?.has(p) ?? false;
                             const key = `${r}:${p}`;
@@ -166,8 +163,7 @@ export function RolesPermissionsMatrix({
               })}
             </tbody>
           </table>
-        </CardContent>
-      </Card>
-    </div>
+      </ListBody>
+    </ListCard>
   );
 }

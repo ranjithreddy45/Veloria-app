@@ -14,7 +14,7 @@ export default function NewEmailTemplatePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Email Template"
+        title="New email template"
         description="Create a reusable email template for campaigns and notifications."
       />
       <div className="mx-auto max-w-3xl">

@@ -10,13 +10,11 @@ import {
 } from "lucide-react";
 
 import { getReferrerLeaderboard } from "@/actions/referral-engine.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 
 export const metadata: Metadata = {
   title: "Referrer Leaderboard",
@@ -55,15 +53,13 @@ export default async function ReferrerLeaderboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Referrer Leaderboard"
+        title="Referrer leaderboard"
         description="Top referrers ranked by converted referrals and booking value."
       >
-        <Button variant="outline" asChild>
-          <Link href="/referrals/dashboard">
-            <ArrowLeftIcon className="mr-2 size-4" />
-            Dashboard
-          </Link>
-        </Button>
+        <Link href="/referrals/dashboard" className={LOOK_BUTTON}>
+          <ArrowLeftIcon className="size-4" aria-hidden />
+          Dashboard
+        </Link>
       </PageHeader>
 
       {leaderboard.length === 0 ? (

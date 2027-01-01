@@ -9,7 +9,6 @@ import {
   Loader2Icon,
   ClipboardListIcon,
   XIcon,
-  TrashIcon,
 } from "lucide-react";
 
 import {
@@ -21,12 +20,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 import {
   Dialog,
   DialogContent,
@@ -64,13 +60,15 @@ interface TemplateItem {
 
 interface TemplateListProps {
   templates: TemplateData[];
+  /** The "?" hint beside the page title, built by the server page. */
+  help?: React.ReactNode;
 }
 
 // ============================================================
 // Component
 // ============================================================
 
-export function TemplateList({ templates }: TemplateListProps) {
+export function TemplateList({ templates, help }: TemplateListProps) {
   const router = useRouter();
 
   // Create Template Dialog State
@@ -192,18 +190,23 @@ export function TemplateList({ templates }: TemplateListProps) {
 
   return (
     <div className="space-y-6">
-      {/* Actions Bar */}
-      <div className="flex items-center justify-end">
+      {/* The heading is drawn here, not in the page, so the "Create template"
+          button (it opens this component's dialog) sits level with the title. */}
+      <PageHeader
+        title="Task templates"
+        help={help}
+        description="Ready-made sets of tasks for work you do again and again."
+      >
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogTrigger asChild>
-            <Button>
-              <PlusIcon className="mr-2 size-4" />
-              Create Template
-            </Button>
+            <button type="button" className={LOOK_BUTTON_MAIN}>
+              <PlusIcon className="size-4" aria-hidden />
+              Create template
+            </button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-xl">
             <DialogHeader>
-              <DialogTitle>Create Task Template</DialogTitle>
+              <DialogTitle>Create task template</DialogTitle>
               <DialogDescription>
                 Define a reusable set of tasks for common workflows.
               </DialogDescription>
@@ -211,9 +214,9 @@ export function TemplateList({ templates }: TemplateListProps) {
 
             <div className="space-y-4 py-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium">Template Name *</label>
+                <label className="text-sm font-medium">Template name *</label>
                 <Input
-                  placeholder="e.g., Wedding Setup Checklist"
+                  placeholder="e.g. Wedding setup checklist"
                   value={templateName}
                   onChange={(e) => setTemplateName(e.target.value)}
                 />
@@ -222,7 +225,7 @@ export function TemplateList({ templates }: TemplateListProps) {
               <div className="space-y-2">
                 <label className="text-sm font-medium">Description</label>
                 <Textarea
-                  placeholder="Describe this template..."
+                  placeholder="Describe this template"
                   value={templateDesc}
                   onChange={(e) => setTemplateDesc(e.target.value)}
                   rows={2}
@@ -230,7 +233,7 @@ export function TemplateList({ templates }: TemplateListProps) {
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-medium">Task Items</label>
+                <label className="text-sm font-medium">Task items</label>
                 <div className="space-y-2 max-h-60 overflow-y-auto">
                   {templateItems.map((item, index) => (
                     <div key={index} className="flex items-center gap-2">
@@ -277,7 +280,7 @@ export function TemplateList({ templates }: TemplateListProps) {
                   className="w-full"
                 >
                   <PlusIcon className="mr-2 size-3.5" />
-                  Add Task Item
+                  Add task item
                 </Button>
               </div>
             </div>
@@ -296,54 +299,51 @@ export function TemplateList({ templates }: TemplateListProps) {
                 {isCreating && (
                   <Loader2Icon className="mr-2 size-4 animate-spin" />
                 )}
-                Create Template
+                Create template
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </div>
+      </PageHeader>
 
       {/* Templates Grid */}
       {templates.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <ClipboardListIcon className="size-12 text-muted-foreground mb-4" />
-            <p className="text-muted-foreground text-sm mb-2">No templates yet</p>
-            <p className="text-muted-foreground text-xs text-center max-w-sm">
-              Create a template to quickly generate a set of tasks for common
-              workflows like event setup, vendor coordination, etc.
-            </p>
-          </CardContent>
-        </Card>
+        <div className={LOOK_CARD}>
+          <EmptyState
+            icon={<ClipboardListIcon />}
+            title="No templates yet"
+            description="Create a template to quickly generate a set of tasks for common workflows like event setup, vendor coordination, etc."
+          />
+        </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {templates.map((template) => {
             const items = (template.items as TemplateItem[]) || [];
 
             return (
-              <Card key={template.id} className="hover:shadow-md transition-shadow">
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between">
-                    <CardTitle className="text-base">{template.name}</CardTitle>
-                    <Badge variant="secondary" className="text-meta">
+              <div key={template.id} className={`${LOOK_CARD} flex min-w-0 flex-col p-5`}>
+                <div className="pb-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className={`min-w-0 break-words ${LOOK_CARD_TITLE}`}>{template.name}</h2>
+                    <Badge variant="secondary" className="shrink-0">
                       {items.length} tasks
                     </Badge>
                   </div>
                   {template.description && (
-                    <p className="text-xs text-muted-foreground line-clamp-2">
+                    <p className="mt-1 line-clamp-2 text-[12.5px] text-muted-foreground">
                       {template.description}
                     </p>
                   )}
-                </CardHeader>
-                <CardContent>
+                </div>
+                <div className="flex flex-1 flex-col">
                   {/* Preview items */}
-                  <div className="space-y-1 mb-4">
+                  <div className="mb-4 flex-1 space-y-1">
                     {items.slice(0, 4).map((item, i) => (
                       <div
                         key={i}
                         className="flex items-center gap-2 text-xs text-muted-foreground"
                       >
-                        <div className="size-1.5 rounded-full bg-zinc-300 shrink-0" />
+                        <div className="size-1.5 shrink-0 rounded-full bg-primary/40" />
                         <span className="truncate">{item.title}</span>
                       </div>
                     ))}
@@ -360,10 +360,10 @@ export function TemplateList({ templates }: TemplateListProps) {
                     onClick={() => handleOpenApply(template.id)}
                   >
                     <PlayIcon className="mr-2 size-3.5" />
-                    Apply Template
+                    Apply template
                   </Button>
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             );
           })}
         </div>
@@ -373,7 +373,7 @@ export function TemplateList({ templates }: TemplateListProps) {
       <Dialog open={applyOpen} onOpenChange={setApplyOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Apply Template</DialogTitle>
+            <DialogTitle>Apply template</DialogTitle>
             <DialogDescription>
               This will create tasks from the template. Optionally link them to
               a booking.
@@ -383,7 +383,7 @@ export function TemplateList({ templates }: TemplateListProps) {
           <div className="space-y-4 py-2">
             <div className="space-y-2">
               <label className="text-sm font-medium">
-                Link to Booking (optional)
+                Link to booking (optional)
               </label>
               {isLoadingBookings ? (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -418,7 +418,7 @@ export function TemplateList({ templates }: TemplateListProps) {
               {isApplying && (
                 <Loader2Icon className="mr-2 size-4 animate-spin" />
               )}
-              Create Tasks
+              Create tasks
             </Button>
           </DialogFooter>
         </DialogContent>

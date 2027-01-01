@@ -1,12 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  PlusIcon,
-  CalendarCheckIcon,
-  ClockIcon,
-  CalendarRangeIcon,
-  IndianRupeeIcon,
-} from "lucide-react";
+import { PlusIcon, CalendarCheckIcon, ClockIcon, CalendarRangeIcon, IndianRupeeIcon } from "lucide-react";
 
 import { auth } from "@/../auth";
 import { getBookings, getBookingStats } from "@/actions/booking.actions";
@@ -15,9 +9,9 @@ import { QuickActions, type QuickActionSpec } from "@/components/ui/quick-action
 import { HelpHint } from "@/components/layout/help-hint";
 import { visibleActions } from "@/lib/permission-claims";
 import { hasPermission } from "@/lib/permissions";
-import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
 import { BookingsViews } from "./_components/bookings-views";
 
 export const metadata: Metadata = { title: "Bookings" };
@@ -119,24 +113,7 @@ export default async function BookingsPage({
     <div className="space-y-6">
       <PageHeader
         title="Bookings"
-        eyebrow={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Operations · Calendar</span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80">
-              <span className="font-semibold tabular-nums">{totalCount}</span> total
-            </span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80">
-              <span className="font-semibold tabular-nums">{confirmedCount}</span> confirmed
-            </span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80">
-              <span className="font-semibold tabular-nums">{thisMonthCount}</span> this month
-            </span>
-          </div>
-        }
-        description="Manage event bookings, venues, and scheduling."
+        description="Manage event bookings, venues and scheduling."
         help={
           <HelpHint title="What is a Booking?">
             <p>
@@ -159,7 +136,7 @@ export default async function BookingsPage({
       />
 
       {hasData && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 animate-rise-in animate-stagger-1">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 animate-rise-in animate-stagger-1">
           <StatTile
             label="Confirmed"
             value={confirmedCount}
@@ -193,7 +170,7 @@ export default async function BookingsPage({
 
       <div className="animate-rise-in animate-stagger-2">
         {bookings.length === 0 ? (
-          <div className="rounded-[22px] border border-dashed bg-card/40">
+          <div className={LOOK_CARD}>
             <EmptyState
               icon={<CalendarCheckIcon className="size-6" />}
               title="No bookings yet"
@@ -204,12 +181,10 @@ export default async function BookingsPage({
               }
               action={
                 canCreateBookings ? (
-                  <Button asChild>
-                    <Link href="/bookings/new">
-                      <PlusIcon className="mr-2 size-4" />
-                      New booking
-                    </Link>
-                  </Button>
+                  <Link href="/bookings/new" className={LOOK_BUTTON_MAIN}>
+                    <PlusIcon className="size-4" />
+                    New booking
+                  </Link>
                 ) : undefined
               }
             />

@@ -29,14 +29,8 @@ import {
 } from "@/actions/two-factor.actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Dialog,
   DialogContent,
@@ -249,19 +243,19 @@ export function TwoFactorSettings({
             <CardContent>
               <dl className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <dt className="text-[12px] font-semibold text-muted-foreground">
                     Enabled on
                   </dt>
                   <dd className="text-body font-medium">{formatDate(status.enabledAt)}</dd>
                 </div>
                 <div>
-                  <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <dt className="text-[12px] font-semibold text-muted-foreground">
                     Last used
                   </dt>
                   <dd className="text-body font-medium">{formatDate(status.lastUsedAt)}</dd>
                 </div>
                 <div>
-                  <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <dt className="text-[12px] font-semibold text-muted-foreground">
                     Recovery codes left
                   </dt>
                   <dd className="text-body font-medium">

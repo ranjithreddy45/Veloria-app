@@ -22,7 +22,7 @@ export default async function NewOwnerPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="New Hall Owner" description="Add a hall owner to the acquisition funnel." />
+      <PageHeader title="New hall owner" description="Add a hall owner to the acquisition funnel." />
       <div className="mx-auto max-w-3xl">
         <OwnerForm bdUsers={bdUsers} />
       </div>

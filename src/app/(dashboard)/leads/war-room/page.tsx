@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatTile } from "@/components/ui/stat-tile";
 import { WarRoomBoard } from "./_components/war-room-board";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = { title: "SLA War-Room" };
 export const dynamic = "force-dynamic";
@@ -25,11 +26,9 @@ export default async function SlaWarRoomPage() {
 
   if (!boardRes.success) {
     return (
-      <div className="space-y-6">
+      <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
         <PageHeader
-          icon={ShieldAlert}
-          accent="rose"
-          title="SLA War-Room"
+          title="SLA war room"
           description="Live first-response countdown and tiered breach escalation across every open lead."
         />
         <Card>
@@ -45,12 +44,9 @@ export default async function SlaWarRoomPage() {
   const warnMinutes = configRes.success ? configRes.data.warnMinutes : 5;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        icon={ShieldAlert}
-        accent="rose"
-        eyebrow="Sales CRM · Escalation"
-        title="SLA War-Room"
+        title="SLA war room"
         description="Every open lead with a running first-response countdown, a live breach-risk band, and a tiered auto-escalation ladder (rep → manager → admin)."
       />
 

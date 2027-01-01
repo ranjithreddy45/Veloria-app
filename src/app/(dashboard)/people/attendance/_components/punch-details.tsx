@@ -13,6 +13,7 @@ import {
 import { StatusPill } from "@/components/shared/status-pill";
 import { cn } from "@/lib/utils";
 import { getPunchDetails, type PunchDetailsData, type PunchSide } from "@/actions/hr-attendance.actions";
+import { LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 function istTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
@@ -58,7 +59,7 @@ function Side({ label, side }: { label: "Check-in" | "Check-out"; side: PunchSid
         </div>
       )}
       <div className="min-w-0 space-y-1 text-detail">
-        <div className="text-meta uppercase tracking-wide text-muted-foreground">{label}</div>
+        <div className={LOOK_LABEL}>{label}</div>
         <div className="numeric text-copy font-semibold leading-none">{istTime(side.at)}</div>
         <div className="flex flex-wrap items-center gap-1.5">
           {side.siteName && <span className="break-words">{side.siteName}</span>}

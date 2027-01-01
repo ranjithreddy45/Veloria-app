@@ -5,23 +5,17 @@ import {
   FileCheckIcon,
   ClipboardListIcon,
   StarIcon,
-  PencilIcon,
   LayersIcon,
   ListChecksIcon,
 } from "lucide-react";
 
 import { getSOPTemplates } from "@/actions/sop-template.actions";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Badge } from "@/components/ui/badge";
 import { EVENT_PHASE_LABELS } from "@/lib/constants";
 
@@ -38,16 +32,14 @@ export default async function SOPTemplatesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="SOP Templates"
+        title="SOP templates"
         help={<PageHelp id="sop-templates" />}
         description="Standard operating procedures for event execution."
       >
-        <Button asChild>
-          <Link href="/settings/sop-templates/new">
-            <PlusIcon className="mr-2 size-4" />
-            New Template
-          </Link>
-        </Button>
+        <Link href="/settings/sop-templates/new" className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" aria-hidden />
+          New template
+        </Link>
       </PageHeader>
 
       {templates.length === 0 ? (
@@ -56,7 +48,7 @@ export default async function SOPTemplatesPage() {
             <div className="rounded-full bg-muted p-4 mb-4">
               <ClipboardListIcon className="size-8 text-muted-foreground" />
             </div>
-            <h3 className="text-lg font-semibold">No SOP Templates</h3>
+            <h3 className="text-lg font-semibold">No SOP templates</h3>
             <p className="text-sm text-muted-foreground mt-1 max-w-sm">
               Create your first standard operating procedure template to
               streamline event execution.
@@ -64,7 +56,7 @@ export default async function SOPTemplatesPage() {
             <Button asChild className="mt-6">
               <Link href="/settings/sop-templates/new">
                 <PlusIcon className="mr-2 size-4" />
-                Create Template
+                Create template
               </Link>
             </Button>
           </CardContent>
@@ -139,7 +131,7 @@ export default async function SOPTemplatesPage() {
                   <Button variant="outline" size="sm" asChild className="w-full">
                     <Link href={`/settings/sop-templates/${template.id}`}>
                       <FileCheckIcon className="mr-2 size-4" />
-                      View Details
+                      View details
                     </Link>
                   </Button>
                 </CardFooter>

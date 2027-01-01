@@ -22,7 +22,8 @@ import {
   type VendorPaymentReportData,
   type NetRevenueReportData,
 } from "@/actions/report.actions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   ChartContainer,
   ChartTooltipContent,
@@ -88,7 +89,7 @@ export function VendorReports({ range }: VendorReportsProps) {
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <div>
-                <CardTitle className="text-base">Vendor Payment Summary</CardTitle>
+                <CardTitle className="text-base">Vendor payment summary</CardTitle>
                 <p className="text-xs text-muted-foreground">Payment status across all vendors</p>
               </div>
               <ReportExportButton
@@ -202,7 +203,7 @@ export function VendorReports({ range }: VendorReportsProps) {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-left">
-                      <th className="pb-2 pr-4 font-medium text-muted-foreground">Vendor Name</th>
+                      <th className="pb-2 pr-4 font-medium text-muted-foreground">Vendor name</th>
                       <th className="pb-2 pr-4 font-medium text-muted-foreground">Category</th>
                       <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Paid</th>
                       <th className="pb-2 pr-4 font-medium text-muted-foreground text-right">Approved</th>
@@ -233,7 +234,7 @@ export function VendorReports({ range }: VendorReportsProps) {
       {netData && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Net Revenue Analysis</CardTitle>
+            <CardTitle className="text-base">Net revenue analysis</CardTitle>
             <p className="text-xs text-muted-foreground">Gross revenue vs vendor costs per month</p>
           </CardHeader>
           <CardContent className="pb-4">

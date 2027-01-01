@@ -25,7 +25,7 @@ export default async function NewMarketingCampaignPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Marketing Campaign"
+        title="New marketing campaign"
         description="Register a paid campaign so its spend feeds CAC and ROAS."
       />
       <div className="mx-auto max-w-3xl">

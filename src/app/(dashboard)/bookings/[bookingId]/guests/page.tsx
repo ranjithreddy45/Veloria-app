@@ -49,7 +49,7 @@ export default async function GuestPage({ params }: GuestPageProps) {
         <Button variant="ghost" size="sm" asChild>
           <Link href={`/bookings/${bookingId}`}>
             <ArrowLeftIcon className="mr-1 size-4" />
-            Back to Booking
+            Back to booking
           </Link>
         </Button>
       </div>
@@ -64,7 +64,7 @@ export default async function GuestPage({ params }: GuestPageProps) {
             <span className="numeric text-foreground/80">{booking.bookingNumber}</span>
           </div>
         }
-        title="Guest Management"
+        title="Guest management"
         description={`${booking.eventName} — invitations, RSVPs and headcount.`}
       />
 

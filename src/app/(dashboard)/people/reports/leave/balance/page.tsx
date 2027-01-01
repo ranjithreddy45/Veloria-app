@@ -33,16 +33,14 @@ export default async function LeaveBalanceReportPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader
-          eyebrow="People · Reports"
-          icon={CalendarCheck}
-          accent="blue"
-          title="Leave Balance Report"
-          description="Entitled, carried-forward, used, pending and available leave per employee and leave type."
-        />
+      <PageHeader
+        icon={CalendarCheck}
+        accent="blue"
+        title="Leave balance report"
+        description="Entitled, carried-forward, used, pending and available leave per employee and leave type."
+      >
         <YearSelect years={years} value={year} />
-      </div>
+      </PageHeader>
       <LeaveReportNav />
       <BalanceView rows={rows} types={types} year={year} />
     </div>

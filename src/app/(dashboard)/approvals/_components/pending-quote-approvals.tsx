@@ -19,8 +19,7 @@ import {
   type PendingQuoteApproval,
 } from "@/actions/sales-quotation.actions";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ListCount, listToolClass } from "@/components/ui/list-card";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -86,35 +85,32 @@ export function PendingQuoteApprovals({ quotes: initial }: Props) {
   }
 
   return (
-    <Card className="border-purple-200/80">
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <FileTextIcon className="size-4 text-purple-600" />
-          Pending quote approvals
-          <span className="ml-1 rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-700">
-            {quotes.length}
-          </span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
+    // A group of rows in the page's one list card: a faint heading band, then the rows.
+    <section aria-label="Pending quote approvals" className="border-b border-border">
+      <h2 className="flex items-center gap-2 border-b border-border bg-muted/30 py-2.5 text-[12px] font-semibold text-muted-foreground md:px-5">
+        <FileTextIcon className="size-4 text-purple-600 dark:text-purple-400" aria-hidden />
+        Pending quote approvals
+        <ListCount value={quotes.length} />
+      </h2>
+      <ul className="divide-y divide-border">
         {quotes.map((q) => {
           const isLoading = loadingId === q.id;
           return (
-            <div
+            <li
               key={q.id}
-              className="flex items-center justify-between gap-4 rounded-lg border border-border p-3"
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 py-3.5 transition-colors hover:bg-muted/40 md:px-5"
             >
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-64">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge
                     variant="outline"
-                    className="border-purple-200 bg-purple-100 text-xs font-medium text-purple-700"
+                    className="border-purple-200 bg-purple-100 text-xs font-medium text-purple-700 dark:border-purple-900 dark:bg-purple-950/50 dark:text-purple-300"
                   >
                     QUOTE
                   </Badge>
                   <Link
                     href={`/quotations/${q.id}`}
-                    className="truncate text-sm font-medium hover:underline"
+                    className="truncate text-sm font-semibold text-foreground hover:underline"
                   >
                     {q.quoteNumber} · v{q.version}
                     {q.clientName ? ` — ${q.clientName}` : ""}
@@ -133,33 +129,31 @@ export function PendingQuoteApprovals({ quotes: initial }: Props) {
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:shrink-0">
+                <button
+                  type="button"
                   onClick={() => handleApprove(q.id)}
                   disabled={isLoading}
-                  title="Approve"
-                  className="text-success hover:bg-success/10 hover:text-success"
+                  className={listToolClass(false, "disabled:pointer-events-none disabled:opacity-50")}
                 >
                   {isLoading ? (
                     <Loader2Icon className="size-4 animate-spin" />
                   ) : (
-                    <CheckCircle2Icon className="size-4" />
+                    <CheckCircle2Icon className="size-4 text-success" />
                   )}
-                </Button>
+                  Approve
+                </button>
 
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="sm"
+                    <button
+                      type="button"
                       disabled={isLoading}
-                      title="Return for changes"
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      className={listToolClass(false, "disabled:pointer-events-none disabled:opacity-50")}
                     >
-                      <XCircleIcon className="size-4" />
-                    </Button>
+                      <XCircleIcon className="size-4 text-destructive" />
+                      Return for changes
+                    </button>
                   </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
@@ -190,16 +184,15 @@ export function PendingQuoteApprovals({ quotes: initial }: Props) {
                   </AlertDialogContent>
                 </AlertDialog>
 
-                <Button variant="ghost" size="sm" asChild>
-                  <Link href={`/quotations/${q.id}`}>
-                    <EyeIcon className="size-4" />
-                  </Link>
-                </Button>
+                <Link href={`/quotations/${q.id}`} className={listToolClass()}>
+                  <EyeIcon className="size-4 text-muted-foreground" aria-hidden />
+                  Open
+                </Link>
               </div>
-            </div>
+            </li>
           );
         })}
-      </CardContent>
-    </Card>
+      </ul>
+    </section>
   );
 }

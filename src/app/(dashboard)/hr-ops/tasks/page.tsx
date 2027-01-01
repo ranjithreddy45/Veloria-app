@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ClipboardList, Settings2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { getHrTaskFormOptions, listHrTasks } from "@/actions/hr-ops-task.actions";
 import { canAdministerHrOps } from "@/lib/hr-ops/access";
 import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
@@ -14,7 +14,7 @@ import { NewHrTaskDialog } from "./_components/new-task-dialog";
 export const metadata: Metadata = { title: "Tasks" };
 
 // ============================================================
-// HR tasks (spec 3): my tasks first, then the team's, what waits to be
+// HR tasks (spec 3): my tasks first, then the team's, then what waits to be
 // checked, and what's done. Every row and its one button are decided on the
 // server per row. Behind the "tasks" switch; when it is off, management sees
 // where to turn it on and everyone else a plain notice.
@@ -26,9 +26,7 @@ export default async function HrTasksPage({ searchParams }: { searchParams: Prom
   const ctx = await getHrOpsContext();
   const isAdmin = !!ctx && canAdministerHrOps(ctx.viewer);
   const settingsButton = isAdmin ? (
-    <Button asChild variant="outline" size="sm" className="gap-1.5">
-      <Link href="/hr-ops/settings"><Settings2 className="size-4" /> Settings</Link>
-    </Button>
+    <Link href="/hr-ops/settings" className={LOOK_BUTTON}><Settings2 className="size-4 text-muted-foreground" aria-hidden /> Settings</Link>
   ) : null;
 
   if (!(await isHrOpsFlagOn("tasks"))) {
@@ -58,7 +56,7 @@ export default async function HrTasksPage({ searchParams }: { searchParams: Prom
         title="Tasks"
         description="Your tasks first. Every change is kept in the task's history."
         actions={
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {settingsButton}
             {formOptions?.success && <NewHrTaskDialog options={formOptions.data} />}
           </div>
@@ -69,7 +67,7 @@ export default async function HrTasksPage({ searchParams }: { searchParams: Prom
       ) : (
         <>
           {res.data.truncated && (
-            <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-body dark:border-amber-800 dark:bg-amber-950/40">
+            <p className="rounded-[12px] border border-amber-300 bg-amber-50 px-4 py-2.5 text-body dark:border-amber-800 dark:bg-amber-950/40">
               Showing the 2,000 tasks with the nearest deadlines; tasks due later are not listed here.
             </p>
           )}

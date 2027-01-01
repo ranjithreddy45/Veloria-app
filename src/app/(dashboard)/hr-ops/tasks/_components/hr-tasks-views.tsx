@@ -1,9 +1,10 @@
 "use client";
 
 // ============================================================
-// The task list: "Mine · Team · Waiting to be checked · Done", three tappable
-// numbers, search, and one button per row where the viewer can act. Rows are
-// cards, so nothing runs off the right edge at any width. Board, calendar and
+// The task list: three tappable numbers, then ONE list card holding the tabs
+// "Mine · Team · Waiting to be checked · Done", search and filters, and the
+// rows with one button each where the viewer can act. Rows stack on a phone,
+// so nothing runs off the right edge at any width. Board, calendar and
 // timeline sit behind a small "View" menu. Every row action was decided on the
 // server (listHrTasks) and is re-checked by the action itself.
 // ============================================================
@@ -12,15 +13,14 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, CalendarClock, CalendarDays, ChevronRight, GanttChart, KanbanIcon, LayoutList, Loader2, Search, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
+import { AlertTriangle, CalendarClock, CalendarDays, ChevronRight, GanttChart, KanbanIcon, LayoutList, Loader2, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import { changeHrTaskStatus, type HrTaskRow } from "@/actions/hr-ops-task.actions";
 import { KanbanBoard, type ColumnHue } from "@/components/ui/kanban-board";
 import { StatusPill } from "@/components/shared/status-pill";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar, listToolClass } from "@/components/ui/list-card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -30,6 +30,7 @@ import { useRememberedState } from "@/hooks/use-remembered-state";
 import { HR_TASK_STATUSES, type HrTaskStatus } from "@/lib/hr-ops/task-machine";
 import { HR_TASK_PRIORITY_HUE, HR_TASK_PRIORITY_LABEL, HR_TASK_STATUS_HUE, HR_TASK_STATUS_LABEL, WEEKDAY_SHORT } from "@/lib/hr-ops/labels";
 import { cn } from "@/lib/utils";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { ROW_STATUS_TAG, inSegment, initials, isOpenRow, movedToast, type Segment } from "./task-words";
 
 type View = "list" | "board" | "calendar" | "timeline";
@@ -55,6 +56,16 @@ const EMPTY: Record<Segment, { title: string; description: string; good: boolean
   check: { title: "Nothing waiting to be checked", description: "Finished tasks appear here once they are sent for checking.", good: true },
   done: { title: "Nothing finished yet", description: "Checked and cancelled tasks appear here.", good: false },
 };
+
+// A row's one button: the white bordered button with plum words (cn() lets the plum replace the button's own text colour).
+const ROW_ACTION = cn(LOOK_BUTTON, "w-full text-primary sm:h-9 sm:w-auto");
+
+const SEGMENT_TABS: { value: Segment; label: string }[] = [
+  { value: "mine", label: "Mine" },
+  { value: "team", label: "Team" },
+  { value: "check", label: "Waiting to be checked" },
+  { value: "done", label: "Done" },
+];
 
 interface Filters { status: string; priority: string; category: string; company: string; person: string }
 const NO_FILTERS: Filters = { status: "ALL", priority: "ALL", category: "ALL", company: "ALL", person: "ALL" };
@@ -92,6 +103,12 @@ export function HrTasksViews({ rows, initialSegment }: { rows: HrTaskRow[]; init
     if (t === "check") { setQuick(null); setSegment("check"); return; }
     setQuick((cur) => (cur === t ? null : t));
   };
+  const segmentCounts: Record<Segment, number> = {
+    mine: rows.filter(inSegment.mine).length,
+    team: rows.filter(inSegment.team).length,
+    check: rows.filter(inSegment.check).length,
+    done: rows.filter(inSegment.done).length,
+  };
   const clearAll = () => { setQ(""); setFilters(NO_FILTERS); setQuick(null); };
   const ViewIcon = VIEWS.find((v) => v.value === view)?.icon ?? LayoutList;
 
@@ -109,71 +126,72 @@ export function HrTasksViews({ rows, initialSegment }: { rows: HrTaskRow[]; init
         </Tile>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="max-w-full overflow-x-auto">
-          <SegmentedControl<Segment | "">
-            ariaLabel="Which tasks"
-            value={quick ? "" : segment}
-            onChange={(v) => { if (v) { setQuick(null); setSegment(v); } }}
-            options={[
-              { value: "mine", label: "Mine" },
-              { value: "team", label: "Team" },
-              { value: "check", label: "Waiting to be checked" },
-              { value: "done", label: "Done" },
-            ]}
-          />
-        </div>
-        <div className="relative min-w-0 flex-1 basis-48 sm:max-w-xs">
-          <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search task, ID or person" className="pl-8" aria-label="Search tasks" />
-        </div>
-        <FiltersButton rows={rows} filters={filters} setFilters={setFilters} active={activeFilters} />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="gap-1.5" aria-label={`View: ${view}`}>
-              <ViewIcon className="size-4" /> View
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuLabel>Show tasks as</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={view} onValueChange={(v) => setView(v as View)}>
-              {VIEWS.map((v) => (
-                <DropdownMenuRadioItem key={v.value} value={v.value} className="gap-2"><v.icon className="size-4" /> {v.label}</DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      <ListCard>
+        <ListTabs label="Which tasks">
+          {SEGMENT_TABS.map((t) => (
+            <ListTab key={t.value} active={!quick && segment === t.value} count={segmentCounts[t.value]} onClick={() => { setQuick(null); setSegment(t.value); }}>
+              {t.label}
+            </ListTab>
+          ))}
+        </ListTabs>
+        <ListToolbar
+          end={
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" className={listToolClass(view !== "list")} aria-label={`View: ${view}`}>
+                  <ViewIcon className="size-4" aria-hidden /> View
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>Show tasks as</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={view} onValueChange={(v) => setView(v as View)}>
+                  {VIEWS.map((v) => (
+                    <DropdownMenuRadioItem key={v.value} value={v.value} className="gap-2"><v.icon className="size-4" /> {v.label}</DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          }
+        >
+          <ListSearch value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search task, ID or person" aria-label="Search tasks" />
+          <FiltersButton rows={rows} filters={filters} setFilters={setFilters} active={activeFilters} />
+        </ListToolbar>
 
-      {quick && (
-        <div className="flex flex-wrap items-center gap-2 text-body">
-          <span className="rounded-full bg-muted px-3 py-1 font-medium">
-            {quick === "overdue" ? "Overdue" : "Due today"} — all open tasks you can see
-          </span>
-          <Button variant="ghost" size="sm" className="gap-1" onClick={() => setQuick(null)}><X className="size-4" /> Show my tabs again</Button>
-        </div>
-      )}
+        {quick && (
+          <div className="flex flex-wrap items-center gap-2 pb-3 text-[13px] md:px-[18px]">
+            <span className="inline-flex min-h-8 items-center rounded-lg bg-primary/10 px-3 font-semibold text-primary">
+              {quick === "overdue" ? "Overdue" : "Due today"}: all open tasks you can see
+            </span>
+            <button type="button" className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 font-semibold text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setQuick(null)}><X className="size-4" aria-hidden /> Show my tabs again</button>
+          </div>
+        )}
 
-      {ordered.length === 0 ? (
-        s || activeFilters || quick ? (
-          <EmptyState title="Nothing matches" description="Try another search, or clear the filters." action={<Button variant="outline" size="sm" onClick={clearAll}>Clear search and filters</Button>} />
-        ) : (
-          <EmptyState tone={EMPTY[segment].good ? "success" : "neutral"} title={EMPTY[segment].title} description={EMPTY[segment].description} />
-        )
-      ) : view === "list" ? (
-        <ul className="space-y-2">{ordered.map((r) => <TaskRow key={r.id} r={r} />)}</ul>
-      ) : view === "board" ? (
-        <KanbanBoard
-          columns={HR_TASK_STATUSES.filter((st) => st !== "CANCELLED").map((st) => ({ id: st, label: HR_TASK_STATUS_LABEL[st], hue: BOARD_HUE[st], items: ordered.filter((r) => r.status === st) }))}
-          getKey={(r) => r.id}
-          renderCard={(r) => <MiniCard r={r} />}
-          emptyLabel="None"
-        />
-      ) : view === "calendar" ? (
-        <MonthGrid rows={ordered} />
-      ) : (
-        <Timeline rows={ordered} />
-      )}
+        <ListBody>
+          {ordered.length === 0 ? (
+            s || activeFilters || quick ? (
+              <EmptyState title="Nothing matches" description="Try another search, or clear the filters." action={<button type="button" className={LOOK_BUTTON} onClick={clearAll}>Clear search and filters</button>} />
+            ) : (
+              <EmptyState tone={EMPTY[segment].good ? "success" : "neutral"} title={EMPTY[segment].title} description={EMPTY[segment].description} />
+            )
+          ) : view === "list" ? (
+            <ul className="divide-y divide-border">{ordered.map((r) => <TaskRow key={r.id} r={r} />)}</ul>
+          ) : view === "board" ? (
+            <div className="py-3 md:p-[18px]">
+              <KanbanBoard
+                columns={HR_TASK_STATUSES.filter((st) => st !== "CANCELLED").map((st) => ({ id: st, label: HR_TASK_STATUS_LABEL[st], hue: BOARD_HUE[st], items: ordered.filter((r) => r.status === st) }))}
+                getKey={(r) => r.id}
+                renderCard={(r) => <MiniCard r={r} />}
+                emptyLabel="None"
+              />
+            </div>
+          ) : view === "calendar" ? (
+            <div className="py-3 md:p-[18px]"><MonthGrid rows={ordered} /></div>
+          ) : (
+            <div className="py-3 md:p-[18px]"><Timeline rows={ordered} /></div>
+          )}
+        </ListBody>
+        {ordered.length > 0 && <ListFooter>{ordered.length.toLocaleString("en-IN")} task{ordered.length === 1 ? "" : "s"}</ListFooter>}
+      </ListCard>
     </div>
   );
 }
@@ -208,9 +226,9 @@ function FiltersButton({ rows, filters, setFilters, active }: { rows: HrTaskRow[
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant={active ? "default" : "outline"} size="sm" className="gap-1.5">
-          <SlidersHorizontal className="size-4" /> Filters{active ? ` (${active})` : ""}
-        </Button>
+        <button type="button" className={listToolClass(active > 0)}>
+          <SlidersHorizontal className="size-4" aria-hidden /> Filters{active ? ` (${active})` : ""}
+        </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 space-y-3">
         {pick("status", "Status", HR_TASK_STATUSES.map((st) => ({ value: st, label: HR_TASK_STATUS_LABEL[st] })))}
@@ -248,7 +266,7 @@ function TaskRow({ r }: { r: HrTaskRow }) {
   const anchor = r.action?.kind === "explain" ? "#reason" : r.action?.kind === "addEvidence" ? "#proof" : "";
 
   return (
-    <li className={cn("rounded-xl border bg-card p-3 shadow-xs transition hover:border-primary/40 sm:p-4", r.overdue && "border-destructive/30")}>
+    <li className={cn("py-3.5 transition-colors hover:bg-muted/40 md:px-[19px]", r.overdue && "bg-destructive/[0.035] hover:bg-destructive/[0.06]")}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <Avatar size="sm" className="mt-0.5" title={r.assigneeName}>
@@ -270,13 +288,17 @@ function TaskRow({ r }: { r: HrTaskRow }) {
         <div className="flex shrink-0 items-center gap-2 sm:justify-end">
           {r.action ? (
             inline ? (
-              <Button size="sm" className="w-full gap-1.5 sm:w-auto" disabled={busy} onClick={act}>
+              <button type="button" className={ROW_ACTION} disabled={busy} onClick={act}>
                 {busy && <Loader2 className="size-4 animate-spin" />} {r.action.label}
-              </Button>
+              </button>
             ) : (
-              <Button asChild size="sm" className="w-full sm:w-auto" variant={r.action.kind === "explain" ? "destructive" : "default"}>
-                <Link href={`${href}${anchor}`}>{r.action.label}</Link>
-              </Button>
+              r.action.kind === "explain" ? (
+                <Button asChild size="sm" className="h-10 w-full rounded-[10px] sm:h-9 sm:w-auto" variant="destructive">
+                  <Link href={`${href}${anchor}`}>{r.action.label}</Link>
+                </Button>
+              ) : (
+                <Link href={`${href}${anchor}`} className={ROW_ACTION}>{r.action.label}</Link>
+              )
             )
           ) : (
             <Link href={href} className="hidden text-muted-foreground hover:text-foreground sm:block" aria-label={`Open ${r.title}`}><ChevronRight className="size-5" /></Link>
@@ -289,7 +311,7 @@ function TaskRow({ r }: { r: HrTaskRow }) {
 
 function MiniCard({ r }: { r: HrTaskRow }) {
   return (
-    <Link href={`/hr-ops/tasks/${r.id}`} className="block rounded-lg border bg-card p-3 text-body shadow-xs transition hover:border-primary/40">
+    <Link href={`/hr-ops/tasks/${r.id}`} className="block rounded-[12px] border border-border bg-card p-3 text-body shadow-[0_1px_2px_#34202808] transition hover:border-primary/40">
       <div className="flex items-start justify-between gap-2">
         <span className="font-medium leading-snug">{r.title}</span>
         {(r.priority === "CRITICAL" || r.priority === "HIGH") && <StatusPill label={HR_TASK_PRIORITY_LABEL[r.priority]} hue={HR_TASK_PRIORITY_HUE[r.priority]} size="xs" />}
@@ -321,13 +343,13 @@ function MonthGrid({ rows }: { rows: HrTaskRow[] }) {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => shift(-1)}>Previous</Button>
+        <button type="button" className={listToolClass()} onClick={() => shift(-1)}>Previous</button>
         <span className="min-w-[140px] text-center text-copy font-semibold">{first.toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" })}</span>
-        <Button variant="outline" size="sm" onClick={() => shift(1)}>Next</Button>
+        <button type="button" className={listToolClass()} onClick={() => shift(1)}>Next</button>
       </div>
       <div className="overflow-x-auto">
-        <div className="grid min-w-[560px] grid-cols-7 gap-px overflow-hidden rounded-xl border bg-border text-detail">
-          {WEEKDAY_SHORT.map((w) => <div key={w} className="bg-muted/60 px-2 py-1.5 font-medium">{w}</div>)}
+        <div className="grid min-w-[560px] grid-cols-7 gap-px overflow-hidden rounded-[12px] border border-border bg-border text-detail">
+          {WEEKDAY_SHORT.map((w) => <div key={w} className="bg-muted px-2 py-2 text-[12px] font-semibold text-muted-foreground">{w}</div>)}
           {cells.map((d, i) => (
             <div key={i} className={`min-h-[92px] bg-card p-1.5 ${d === today ? "ring-2 ring-inset ring-primary/50" : ""}`}>
               {d && <div className="mb-1 text-meta text-muted-foreground">{Number(d.slice(8))}</div>}

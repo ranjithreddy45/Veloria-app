@@ -71,14 +71,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import {
   Select,
   SelectContent,
@@ -94,7 +90,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
 
 // ============================================================
 // Types — serialized deal shape (numbers may arrive as strings)
@@ -399,18 +394,18 @@ export function DealDetail({
         <Tabs defaultValue="overview" className="w-full">
           {/* w-full is this screen's own choice (the tab row spans the deal
             * column on desktop); TAB_LIST_SCROLL adds the phone behaviour. */}
-          <TabsList className={`${TAB_LIST_SCROLL} w-full`}>
-            <TabsTrigger value="overview" className="shrink-0 whitespace-nowrap">Overview</TabsTrigger>
-            <TabsTrigger value="contact" className="shrink-0 whitespace-nowrap">Contact</TabsTrigger>
-            <TabsTrigger value="evaluation" className="shrink-0 whitespace-nowrap">Evaluation</TabsTrigger>
+          <ListTabsList className="md:px-0">
+            <ListTabsTrigger value="overview" className="shrink-0 whitespace-nowrap">Overview</ListTabsTrigger>
+            <ListTabsTrigger value="contact" className="shrink-0 whitespace-nowrap">Contact</ListTabsTrigger>
+            <ListTabsTrigger value="evaluation" className="shrink-0 whitespace-nowrap">Evaluation</ListTabsTrigger>
             {DEAL_PROJECTION_TAB_ENABLED && (
-              <TabsTrigger value="projection" className="shrink-0 whitespace-nowrap">Projection</TabsTrigger>
+              <ListTabsTrigger value="projection" className="shrink-0 whitespace-nowrap">Projection</ListTabsTrigger>
             )}
-            <TabsTrigger value="negotiation" className="shrink-0 whitespace-nowrap">Negotiation</TabsTrigger>
+            <ListTabsTrigger value="negotiation" className="shrink-0 whitespace-nowrap">Negotiation</ListTabsTrigger>
             {DEAL_CONTRACT_TAB_ENABLED && (
-              <TabsTrigger value="contract" className="shrink-0 whitespace-nowrap">Contract</TabsTrigger>
+              <ListTabsTrigger value="contract" className="shrink-0 whitespace-nowrap">Contract</ListTabsTrigger>
             )}
-          </TabsList>
+          </ListTabsList>
 
           <TabsContent value="overview" className="mt-4">
             <OverviewTab
@@ -663,7 +658,7 @@ function StagePanel({
     <div className="lg:sticky lg:top-4 lg:self-start">
       <Card>
         <CardHeader className="pb-3">
-          <CardDescription className="text-meta uppercase tracking-[0.08em]">
+          <CardDescription className="text-[12px] font-semibold">
             Current stage
           </CardDescription>
           <div className="pt-1">
@@ -680,7 +675,7 @@ function StagePanel({
             const remaining = step.reqs.filter((r) => !r.met).length;
             return (
               <div className="mb-1 rounded-lg border border-border bg-muted/40 p-2.5">
-                <p className="mb-1.5 text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">
+                <p className="mb-1.5 text-[12px] font-semibold text-muted-foreground">
                   To reach {ACQ_DEAL_STAGE_LABEL[step.stage]}
                 </p>
                 <ul className="space-y-1">
@@ -736,7 +731,7 @@ function StagePanel({
               with the reason, and the guarded action still has the final say. */}
           {targets.length > 0 && (
             <div className="space-y-2 border-t border-border/60 pt-3">
-              <Label className="text-meta uppercase tracking-[0.06em] text-muted-foreground">
+              <Label className="text-[12px] font-semibold text-muted-foreground">
                 Change stage
               </Label>
               <Select value={target} onValueChange={(v) => setTarget(v as AcqDealStage)}>
@@ -843,7 +838,7 @@ function StagePanel({
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="space-y-0.5">
-      <dt className="text-meta uppercase tracking-[0.06em] text-muted-foreground">
+      <dt className="text-[12px] font-semibold text-muted-foreground">
         {label}
       </dt>
       {/* Emails and long owner names have no break opportunity, and this dl runs
@@ -1013,7 +1008,7 @@ function OverviewTab({
 
           {/* Owner & property — one grid, one Edit */}
           <div className="space-y-3">
-            <div className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">
+            <div className="text-[12px] font-semibold text-muted-foreground">
               Owner &amp; property
             </div>
             <dl className="grid grid-cols-2 gap-3.5 sm:grid-cols-3">
@@ -1060,7 +1055,7 @@ function OverviewTab({
 
             {lead && (
               <div className="border-t border-border/50 pt-3">
-                <div className="mb-1.5 text-meta uppercase tracking-[0.06em] text-muted-foreground">
+                <div className="mb-1.5 text-[12px] font-semibold text-muted-foreground">
                   Qualification checklist
                 </div>
                 <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
@@ -1087,7 +1082,7 @@ function OverviewTab({
           {/* Commercial dates & TA fees (deal-level) */}
           <div className="space-y-3 rounded-md border border-border/60 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <div className="text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">
+              <div className="text-[12px] font-semibold text-muted-foreground">
                 Signing &amp; collection
               </div>
               {canEdit && (
@@ -1113,7 +1108,7 @@ function OverviewTab({
 
           {/* Transparent change log */}
           <div className="space-y-2">
-            <div className="text-meta uppercase tracking-[0.06em] text-muted-foreground">
+            <div className="text-[12px] font-semibold text-muted-foreground">
               Change log
             </div>
             {changeLog.length === 0 ? (
@@ -1207,7 +1202,7 @@ function DealImagesSection({
   return (
     <div className="space-y-3 rounded-md border border-border/60 p-3.5">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">
+        <div className="flex items-center gap-2 text-[12px] font-semibold text-muted-foreground">
           <Camera className="size-3.5" /> Property photos
         </div>
         {canEdit && dirty && (
@@ -1328,7 +1323,7 @@ function DealDatesEditDialog({
 // ------------------------------------------------------------
 function FormSection({ title }: { title: string }) {
   return (
-    <div className="pt-1 text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground sm:col-span-2">
+    <div className="pt-1 text-[12px] font-semibold text-muted-foreground sm:col-span-2">
       {title}
     </div>
   );
@@ -1879,7 +1874,7 @@ function EvaluationTab({
 
   const history = deal.evaluations.length > 0 && (
     <div className="space-y-1.5">
-      <div className="text-meta uppercase tracking-[0.06em] text-muted-foreground">Scorecard history</div>
+      <div className="text-[12px] font-semibold text-muted-foreground">Scorecard history</div>
       {deal.evaluations.map((ev) => (
         <div
           key={ev.id}
@@ -2688,7 +2683,7 @@ function AlignTeamsPanel({
 
       {/* Existing meetings */}
       <div className="space-y-2 border-t border-emerald-200/70 pt-3">
-        <div className="flex items-center gap-1.5 text-meta font-medium uppercase tracking-[0.06em] text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground">
           <Users className="size-3.5" /> Introduction meetings
         </div>
         {loadingMeetings ? (

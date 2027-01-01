@@ -12,12 +12,8 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Select,
   SelectContent,
@@ -150,16 +146,16 @@ export function IncidentList({ incidents, protocols }: IncidentListProps) {
       <div className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg font-semibold text-foreground">
-            Emergency Incidents
+            Emergency incidents
           </h2>
           <div className="flex items-center gap-2">
             <FilterIcon className="size-4 text-muted-foreground" />
             <Select value={filterStatus} onValueChange={setFilterStatus}>
               <SelectTrigger className="w-[140px]">
-                <SelectValue placeholder="All Statuses" />
+                <SelectValue placeholder="All statuses" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="all">All statuses</SelectItem>
                 <SelectItem value="OPEN">Open</SelectItem>
                 <SelectItem value="RESPONDING">Responding</SelectItem>
                 <SelectItem value="RESOLVED">Resolved</SelectItem>
@@ -167,10 +163,10 @@ export function IncidentList({ incidents, protocols }: IncidentListProps) {
             </Select>
             <Select value={filterSeverity} onValueChange={setFilterSeverity}>
               <SelectTrigger className="w-[130px]">
-                <SelectValue placeholder="All Severity" />
+                <SelectValue placeholder="All severity" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Severity</SelectItem>
+                <SelectItem value="all">All severity</SelectItem>
                 <SelectItem value="HIGH">High</SelectItem>
                 <SelectItem value="MEDIUM">Medium</SelectItem>
                 <SelectItem value="LOW">Low</SelectItem>
@@ -235,7 +231,7 @@ export function IncidentList({ incidents, protocols }: IncidentListProps) {
 
                   {incident.notes && (
                     <div className="rounded bg-muted p-2">
-                      <p className="text-xs font-medium text-muted-foreground">Resolution Notes</p>
+                      <p className="text-xs font-medium text-muted-foreground">Resolution notes</p>
                       <p className="text-xs text-muted-foreground">
                         {incident.notes}
                       </p>
@@ -265,7 +261,7 @@ export function IncidentList({ incidents, protocols }: IncidentListProps) {
                         }}
                       >
                         <CheckCircleIcon className="mr-1 size-3" />
-                        Resolve Incident
+                        Resolve incident
                       </Button>
                     </div>
                   )}
@@ -280,7 +276,7 @@ export function IncidentList({ incidents, protocols }: IncidentListProps) {
       <Dialog open={!!resolveId} onOpenChange={() => setResolveId(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Resolve Incident</DialogTitle>
+            <DialogTitle>Resolve incident</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">

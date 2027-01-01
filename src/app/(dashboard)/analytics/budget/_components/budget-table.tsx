@@ -99,7 +99,7 @@ function ActionsCell({ budget }: { budget: BudgetItem }) {
 
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Budget</AlertDialogTitle>
+          <AlertDialogTitle>Delete budget</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete{" "}
             <span className="font-medium">{budget.name}</span>? This action

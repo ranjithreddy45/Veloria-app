@@ -22,7 +22,8 @@ import {
   type BookingReportData,
   type BookingsBySourceReportData,
 } from "@/actions/report.actions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   ChartContainer,
   ChartTooltipContent,
@@ -80,7 +81,7 @@ export function BookingReports({ range }: BookingReportsProps) {
           <CardContent className="p-6">
             <div className="flex items-start justify-between">
               <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Bookings Entered</p>
+                <p className="text-sm font-medium text-muted-foreground">Bookings entered</p>
                 <p className="text-2xl font-bold">{data.totalBookings}</p>
                 <p className="text-xs text-muted-foreground">Booking records of every status, by the day they were typed in</p>
               </div>
@@ -94,7 +95,7 @@ export function BookingReports({ range }: BookingReportsProps) {
           <CardContent className="p-6">
             <div className="flex items-start justify-between">
               <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Completion Rate</p>
+                <p className="text-sm font-medium text-muted-foreground">Completion rate</p>
                 <p className="text-2xl font-bold">{data.completionRate}%</p>
                 <p className="text-xs text-muted-foreground">Completed, out of the bookings entered in this period</p>
               </div>
@@ -111,7 +112,7 @@ export function BookingReports({ range }: BookingReportsProps) {
         {/* Bookings by Month */}
         <Card className="lg:col-span-8">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Bookings Entered Over Time</CardTitle>
+            <CardTitle className="text-base">Bookings entered over time</CardTitle>
             <p className="text-xs text-muted-foreground">Booking records by the month they were typed in, not the month the deal closed</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
@@ -136,7 +137,7 @@ export function BookingReports({ range }: BookingReportsProps) {
         {/* Bookings by Status */}
         <Card className="lg:col-span-4">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Bookings by Status</CardTitle>
+            <CardTitle className="text-base">Bookings by status</CardTitle>
             <p className="text-xs text-muted-foreground">Status now of the bookings entered in this period</p>
           </CardHeader>
           <CardContent className="pb-4">
@@ -184,7 +185,7 @@ export function BookingReports({ range }: BookingReportsProps) {
       {data.bookingsByVenue.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Bookings by Venue</CardTitle>
+            <CardTitle className="text-base">Bookings by venue</CardTitle>
             <p className="text-xs text-muted-foreground">Booking records entered in this period</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
@@ -205,7 +206,7 @@ export function BookingReports({ range }: BookingReportsProps) {
       {sourceData && sourceData.sources.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Deals Closed by Lead Source</CardTitle>
+            <CardTitle className="text-base">Deals closed by lead source</CardTitle>
             <p className="text-xs text-muted-foreground">Won leads by the day they closed, whenever the lead came in</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">

@@ -5,6 +5,7 @@ import { format } from "date-fns";
 import { CalendarCheckIcon, CalendarClockIcon, MapPinIcon } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 // ============================================================
 // Account events timeline — past vs upcoming corporate bookings (read-only)
@@ -57,7 +58,7 @@ function EventRow({ ev }: { ev: AccountEvent }) {
       </div>
       <div className="shrink-0 text-right">
         <div className="font-medium tabular-nums">{inr(ev.totalAmount)}</div>
-        <div className="text-meta uppercase tracking-wide text-muted-foreground">
+        <div className="text-meta text-muted-foreground">
           {ev.status}
         </div>
       </div>
@@ -68,7 +69,7 @@ function EventRow({ ev }: { ev: AccountEvent }) {
 export function AccountEventsTimeline({ past, upcoming }: AccountEventsTimelineProps) {
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Card>
+      <Card className={CARD_LOOK}>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <CalendarClockIcon className="size-4 text-blue-600" />
@@ -91,7 +92,7 @@ export function AccountEventsTimeline({ past, upcoming }: AccountEventsTimelineP
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className={CARD_LOOK}>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <CalendarCheckIcon className="size-4 text-emerald-600" />

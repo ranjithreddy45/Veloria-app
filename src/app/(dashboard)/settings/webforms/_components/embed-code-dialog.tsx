@@ -122,7 +122,7 @@ export function JsEmbedPanel({ jsEmbed }: { jsEmbed: string }) {
         {snippet}
       </pre>
       <div className="flex justify-end">
-        <CopyBtn text={snippet} label="Copy Code" />
+        <CopyBtn text={snippet} label="Copy code" />
       </div>
     </div>
   );
@@ -138,19 +138,19 @@ export function EmbedCodeDialog({
       <DialogTrigger asChild>
         <Button variant="outline">
           <CodeIcon className="mr-2 size-4" />
-          Embed Code
+          Embed code
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Embed This Form</DialogTitle>
+          <DialogTitle>Embed this form</DialogTitle>
         </DialogHeader>
 
         <Tabs defaultValue="link" className="mt-4">
           <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="link">
               <LinkIcon className="mr-2 size-3.5" />
-              Direct Link
+              Direct link
             </TabsTrigger>
             <TabsTrigger value="iframe">
               <CodeIcon className="mr-2 size-3.5" />
@@ -171,7 +171,7 @@ export function EmbedCodeDialog({
               <code className="flex-1 overflow-x-auto rounded-lg border bg-muted p-3 text-sm">
                 {formUrl}
               </code>
-              <CopyBtn text={formUrl} label="Copy Link" />
+              <CopyBtn text={formUrl} label="Copy link" />
             </div>
           </TabsContent>
 
@@ -184,7 +184,7 @@ export function EmbedCodeDialog({
               {iframe}
             </pre>
             <div className="flex justify-end">
-              <CopyBtn text={iframe} label="Copy Code" />
+              <CopyBtn text={iframe} label="Copy code" />
             </div>
           </TabsContent>
 

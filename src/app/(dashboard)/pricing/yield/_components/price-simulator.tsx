@@ -10,7 +10,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -34,6 +33,7 @@ import { formatINR } from "@/lib/utils";
 import { BOOKABLE_SLOTS } from "@/lib/sales/slot";
 import type { TimeSlotEnum } from "@/lib/sales/slot";
 import type { YieldPriceResult } from "@/lib/pricing/yield-engine";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 interface VenueOption {
   id: string;
@@ -96,7 +96,7 @@ export function PriceSimulator({ venues }: PriceSimulatorProps) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <CalculatorIcon className="size-5 text-indigo-500" />
-          Price Simulator
+          Price simulator
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
@@ -156,10 +156,10 @@ export function PriceSimulator({ venues }: PriceSimulatorProps) {
           </div>
         </div>
 
-        <Button onClick={onSimulate} disabled={isPending}>
-          {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
-          Simulate Price
-        </Button>
+        <button type="button" onClick={onSimulate} disabled={isPending} className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}>
+          {isPending ? <Loader2Icon className="size-4 animate-spin" /> : <CalculatorIcon className="size-4 text-primary" aria-hidden />}
+          Simulate price
+        </button>
 
         {result && (
           <div className="space-y-4 rounded-lg border p-4 dark:border-zinc-800">
@@ -199,7 +199,7 @@ export function PriceSimulator({ venues }: PriceSimulatorProps) {
 
             {result.appliedRules.length > 0 ? (
               <div className="space-y-2">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                <p className="text-[12px] font-semibold text-muted-foreground">
                   Applied rules ({result.appliedRules.length})
                 </p>
                 {result.appliedRules.map((r) => (

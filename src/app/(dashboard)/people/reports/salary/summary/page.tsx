@@ -28,8 +28,7 @@ export default async function SalarySummaryPage() {
         <ArrowLeft className="size-3.5" /> Salary reports
       </Link>
       <PageHeader
-        eyebrow="Payroll"
-        title="Salary Summary"
+        title="Salary summary"
         description="Run totals at a glance — headcount, gross, statutory contributions (employee + employer), net, employer cost and CTC."
       />
       <SalarySummaryView periods={periods} initial={initial} initialKey={initialPeriod ? `${initialPeriod.fy}|${initialPeriod.month}` : ""} />

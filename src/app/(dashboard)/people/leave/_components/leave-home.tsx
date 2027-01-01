@@ -21,6 +21,7 @@ import { formatDate, cn } from "@/lib/utils";
 import { LEAVE_STATUS_HUE, LEAVE_STATUS_LABELS } from "@/lib/hr/constants";
 import { applyLeave, cancelLeave } from "@/actions/hr-leave.actions";
 import { LeaveApplyCalendar } from "./leave-apply-calendar";
+import { LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 interface LeaveType { id: string; name: string; code: string; color: string; allowHalfDay: boolean }
 interface Balance {
@@ -86,7 +87,7 @@ export function LeaveHome({
           <span className="h-3 w-px bg-border" />
           <span className="text-muted-foreground">Pending <span className="numeric font-semibold text-foreground">{pendingTotal}</span></span>
         </div>
-        <Button className="gap-1.5" onClick={() => openApply()}><Plus className="size-4" /> Apply for leave</Button>
+        <button type="button" className={LOOK_BUTTON_MAIN} onClick={() => openApply()}><Plus className="size-4" aria-hidden /> Apply for leave</button>
       </div>
 
       {/* Leave-type balance cards */}
@@ -97,7 +98,7 @@ export function LeaveHome({
           return (
             /* Two cards per row at 375px leaves ~165px each; p-5 would eat 40 of
              * that and squeeze the day count against "of N days left". */
-            <div key={b.id} className="surface-glass rounded-[22px] p-3.5 transition-shadow duration-200 hover:shadow-card-hover sm:p-5">
+            <div key={b.id} className={`${LOOK_CARD} p-3.5 transition-shadow duration-200 hover:shadow-card-hover sm:p-5`}>
               <div className="flex items-center justify-between">
                 <span className={cn("flex size-9 items-center justify-center rounded-lg", CHIP[b.leaveType.color] ?? CHIP.slate)}>
                   <CalendarDays className="size-4" />
@@ -129,11 +130,11 @@ export function LeaveHome({
         </div>
 
         {holidays.length > 0 && (
-          <div className="overflow-hidden surface-glass rounded-[22px]">
-            <div className="flex items-center gap-2 border-b px-4 py-3 text-body font-semibold">
+          <div className={`${LOOK_CARD} overflow-hidden`}>
+            <div className={`flex min-h-[52px] items-center gap-2 border-b border-border px-4 py-3 md:px-[19px] ${LOOK_CARD_TITLE}`}>
               <PartyPopper className="size-4 text-[#C9A96E]" /> Upcoming holidays
             </div>
-            <ul className="divide-y">
+            <ul className="divide-y divide-border">
               {holidays.map((h) => (
                 <li key={h.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
                   <span className="flex items-center gap-2.5 text-body font-medium">
@@ -157,8 +158,8 @@ export function LeaveHome({
         initialEnd={seed.end}
       />
 
-      <div className="overflow-hidden surface-glass rounded-[22px]">
-        <div className="border-b px-4 py-3 text-body font-semibold">My leave requests</div>
+      <div className={`${LOOK_CARD} overflow-hidden`}>
+        <div className={`flex min-h-[52px] items-center gap-2 border-b border-border px-4 py-3 md:px-[19px] ${LOOK_CARD_TITLE}`}>My leave requests</div>
         {requests.length === 0 ? (
           <EmptyState
             icon={<CalendarOff className="size-5" />}

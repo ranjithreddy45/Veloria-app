@@ -26,7 +26,6 @@ import { FileUpload } from "@/components/ui/file-upload";
 import { StatTile } from "@/components/ui/stat-tile";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,6 +55,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { formatDate } from "@/lib/utils";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { ListBody, ListCard, ListFooter } from "@/components/ui/list-card";
+import { PageHeader } from "@/components/layout/page-header";
 
 // ============================================================
 // Option lists (kept in the client — the "use server" actions file may only
@@ -159,9 +161,9 @@ function NewCheckDialog({ candidates }: { candidates: Candidate[] }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" disabled={candidates.length === 0}>
-          <Plus className="size-4" /> New check
-        </Button>
+        <button type="button" className={LOOK_BUTTON_MAIN} disabled={candidates.length === 0}>
+          <Plus className="size-4" strokeWidth={2.4} aria-hidden /> New check
+        </button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={submit}>
@@ -442,6 +444,11 @@ export function BgvWorkspace({
 
   return (
     <div className="space-y-5">
+      <PageHeader
+        title="Background verification"
+        description="Pre-hire background checks (identity, education, employment, criminal, address and reference), from request to clearance."
+        actions={canWrite ? <NewCheckDialog candidates={candidates} /> : undefined}
+      />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile
           label="Pending"
@@ -450,7 +457,7 @@ export function BgvWorkspace({
           icon={<Clock />}
         />
         <StatTile
-          label="In Progress"
+          label="In progress"
           value={counts.IN_PROGRESS}
           accent="blue"
           icon={<Loader2 />}
@@ -469,16 +476,8 @@ export function BgvWorkspace({
         />
       </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-body text-muted-foreground">
-          {checks.length} check{checks.length === 1 ? "" : "s"} across{" "}
-          {new Set(checks.map((c) => c.candidateId)).size} candidate
-          {new Set(checks.map((c) => c.candidateId)).size === 1 ? "" : "s"}
-        </p>
-        {canWrite && <NewCheckDialog candidates={candidates} />}
-      </div>
-
-      <Card className="min-w-0 overflow-hidden p-0">
+      <ListCard>
+        <ListBody>
         {checks.length === 0 ? (
           <EmptyState
             icon={<ShieldQuestion className="size-5" />}
@@ -497,7 +496,7 @@ export function BgvWorkspace({
         ) : (
           <div className="overflow-x-auto">
             <Table>
-              <TableHeader className="sticky top-0 z-10 bg-card">
+              <TableHeader>
                 <TableRow>
                   <TableHead>Candidate</TableHead>
                   <TableHead>Type</TableHead>
@@ -558,7 +557,15 @@ export function BgvWorkspace({
             </Table>
           </div>
         )}
-      </Card>
+        </ListBody>
+        {checks.length > 0 && (
+          <ListFooter>
+            {checks.length} check{checks.length === 1 ? "" : "s"} across{" "}
+            {new Set(checks.map((c) => c.candidateId)).size} candidate
+            {new Set(checks.map((c) => c.candidateId)).size === 1 ? "" : "s"}
+          </ListFooter>
+        )}
+      </ListCard>
     </div>
   );
 }

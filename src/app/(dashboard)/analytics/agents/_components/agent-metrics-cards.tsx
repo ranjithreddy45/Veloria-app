@@ -26,28 +26,28 @@ export function AgentMetricsCards({ stats }: Props) {
 
   const cards = [
     {
-      title: "Total Calls",
+      title: "Total calls",
       value: stats.totalCalls.toString(),
       icon: Phone,
       color: "text-blue-600 dark:text-blue-400",
       bg: "bg-blue-50 dark:bg-blue-950/30",
     },
     {
-      title: "Avg Call Duration",
+      title: "Avg call duration",
       value: formatDuration(stats.avgCallDuration),
       icon: Clock,
       color: "text-violet-600 dark:text-violet-400",
       bg: "bg-violet-50 dark:bg-violet-950/30",
     },
     {
-      title: "Assigned Leads",
+      title: "Assigned leads",
       value: stats.assignedLeads.toString(),
       icon: Users,
       color: "text-warning",
       bg: "bg-warning/10",
     },
     {
-      title: "Completed Tasks",
+      title: "Completed tasks",
       value: stats.completedTasks.toString(),
       icon: CheckCircle,
       color: "text-success",
@@ -60,10 +60,10 @@ export function AgentMetricsCards({ stats }: Props) {
       {cards.map((card) => (
         <div
           key={card.title}
-          className="surface-glass rounded-[22px] p-5 transition-shadow hover:shadow-card-hover"
+          className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5 transition-shadow hover:shadow-card-hover"
         >
           <div className="flex items-center justify-between gap-3">
-            <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">
+            <p className="text-[12px] font-semibold text-muted-foreground">
               {card.title}
             </p>
             <span

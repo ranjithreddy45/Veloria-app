@@ -9,16 +9,12 @@ import {
 } from "lucide-react";
 
 import { getEscalationRules } from "@/actions/escalation.actions";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Badge } from "@/components/ui/badge";
 import {
   TASK_CATEGORY_LABELS,
@@ -73,16 +69,14 @@ export default async function EscalationRulesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Escalation Rules"
+        title="Escalation rules"
         help={<PageHelp id="escalation-rules" />}
         description="Configure automatic escalation rules for overdue tasks."
       >
-        <Button asChild>
-          <Link href="/settings/escalation-rules/new">
-            <PlusIcon className="mr-2 size-4" />
-            New Rule
-          </Link>
-        </Button>
+        <Link href="/settings/escalation-rules/new" className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" aria-hidden />
+          New rule
+        </Link>
       </PageHeader>
 
       {rules.length === 0 ? (
@@ -91,7 +85,7 @@ export default async function EscalationRulesPage() {
             <div className="rounded-full bg-muted p-4 mb-4">
               <ShieldAlertIcon className="size-8 text-muted-foreground" />
             </div>
-            <h3 className="text-lg font-semibold">No Escalation Rules</h3>
+            <h3 className="text-lg font-semibold">No escalation rules</h3>
             <p className="text-sm text-muted-foreground mt-1 max-w-sm">
               Create your first escalation rule to automatically escalate
               overdue tasks to the right people.
@@ -99,7 +93,7 @@ export default async function EscalationRulesPage() {
             <Button asChild className="mt-6">
               <Link href="/settings/escalation-rules/new">
                 <PlusIcon className="mr-2 size-4" />
-                Create Rule
+                Create rule
               </Link>
             </Button>
           </CardContent>
@@ -180,7 +174,7 @@ export default async function EscalationRulesPage() {
                 >
                   <Link href={`/settings/escalation-rules/${rule.id}/edit`}>
                     <PencilIcon className="mr-2 size-4" />
-                    Edit Rule
+                    Edit rule
                   </Link>
                 </Button>
               </CardFooter>

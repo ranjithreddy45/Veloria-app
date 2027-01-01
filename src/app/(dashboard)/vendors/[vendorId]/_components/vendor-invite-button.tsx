@@ -9,6 +9,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { generateVendorPortalInvite } from "@/actions/vendor-portal-invite.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export function VendorInviteButton({ vendorId }: { vendorId: string }) {
   const [pending, startTransition] = React.useTransition();
@@ -40,10 +41,10 @@ export function VendorInviteButton({ vendorId }: { vendorId: string }) {
 
   return (
     <>
-      <Button variant="outline" onClick={invite} disabled={pending}>
-        {pending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <UserPlus className="mr-2 size-4" />}
+      <button type="button" className={LOOK_BUTTON} onClick={invite} disabled={pending}>
+        {pending ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4 text-blue-600 dark:text-blue-400" />}
         Invite to portal
-      </Button>
+      </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

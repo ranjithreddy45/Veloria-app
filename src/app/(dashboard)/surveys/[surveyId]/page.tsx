@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { getSurveyById, getSurveyResults } from "@/actions/survey.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -23,6 +22,7 @@ import { SURVEY_QUESTION_TYPE_LABELS } from "@/lib/constants";
 import { NpsChart } from "./_components/nps-chart";
 import { SurveyResults } from "./_components/survey-results";
 import { SendInvitationDialog } from "./_components/send-invitation-dialog";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata = {
   title: "Survey Details",
@@ -71,12 +71,10 @@ export default async function SurveyDetailPage({
           {survey.isActive ? "Active" : "Inactive"}
         </Badge>
         <SendInvitationDialog surveyId={surveyId} />
-        <Button variant="outline" size="sm" asChild>
-          <Link href={`/surveys/${surveyId}/edit`}>
-            <PencilIcon className="mr-2 size-4" />
+        <Link href={`/surveys/${surveyId}/edit`} className={LOOK_BUTTON}>
+            <PencilIcon className="size-4" />
             Edit
           </Link>
-        </Button>
       </PageHeader>
 
       {/* Summary Cards */}

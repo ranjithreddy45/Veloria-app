@@ -25,7 +25,6 @@ export default async function ExceptionsPage() {
       <PageHeader
         icon={ShieldAlert}
         accent="amber"
-        eyebrow="Time office · Reports"
         title="Attendance exceptions"
         description="Geo-integrity exceptions — punches the system flagged, or whose location it could not verify. Review GPS accuracy, the matched site and verification status."
       />

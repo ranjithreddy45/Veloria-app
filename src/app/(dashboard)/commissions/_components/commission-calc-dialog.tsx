@@ -131,14 +131,14 @@ export function CommissionCalcDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button className="gap-2 bg-indigo-600 text-white hover:bg-indigo-700">
+        <Button className="gap-2">
           <Calculator className="size-4" />
-          Calculate Commission
+          Calculate commission
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Calculate Commission</DialogTitle>
+          <DialogTitle>Calculate commission</DialogTitle>
           <DialogDescription>
             Create a commission entry for a booking. The payout is derived from
             the selected rule and the booking total.

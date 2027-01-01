@@ -144,7 +144,7 @@ export function WorkflowDetail({ workflow }: WorkflowDetailProps) {
     <div className="space-y-6">
       {/* Workflow Info */}
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="surface-glass rounded-[22px]">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
           <div className="border-b px-5 py-4">
             <h3 className="text-copy font-semibold tracking-[-0.01em]">
               Configuration
@@ -203,7 +203,7 @@ export function WorkflowDetail({ workflow }: WorkflowDetailProps) {
           </div>
         </section>
 
-        <section className="surface-glass rounded-[22px]">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
           <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
             <div className="min-w-0">
               <h3 className="text-copy font-semibold tracking-[-0.01em]">
@@ -223,7 +223,7 @@ export function WorkflowDetail({ workflow }: WorkflowDetailProps) {
               ) : (
                 <PlayIcon className="mr-2 size-4" />
               )}
-              Run Now
+              Run now
             </Button>
           </div>
           {workflow.actions.length === 0 ? (
@@ -281,10 +281,10 @@ export function WorkflowDetail({ workflow }: WorkflowDetailProps) {
       </div>
 
       {/* Execution Logs */}
-      <section className="overflow-clip surface-glass rounded-[22px]">
+      <section className="overflow-clip rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
         <div className="border-b px-5 py-4">
           <h3 className="text-copy font-semibold tracking-[-0.01em]">
-            Execution Log
+            Execution log
           </h3>
           <p className="mt-1 text-body text-muted-foreground">
             Every run this workflow has made, newest first.
@@ -301,19 +301,19 @@ export function WorkflowDetail({ workflow }: WorkflowDetailProps) {
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <TableHead className="text-[12px] font-semibold text-muted-foreground">
                     Date
                   </TableHead>
-                  <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <TableHead className="text-[12px] font-semibold text-muted-foreground">
                     Action
                   </TableHead>
-                  <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <TableHead className="text-[12px] font-semibold text-muted-foreground">
                     Status
                   </TableHead>
-                  <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <TableHead className="text-[12px] font-semibold text-muted-foreground">
                     Booking
                   </TableHead>
-                  <TableHead className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <TableHead className="text-[12px] font-semibold text-muted-foreground">
                     Error
                   </TableHead>
                 </TableRow>

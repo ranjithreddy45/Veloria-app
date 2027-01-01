@@ -10,7 +10,6 @@ import { menuItemSchema, type MenuItemInput } from "@/schemas/menu.schema";
 import { createMenuItem, updateMenuItem } from "@/actions/menu.actions";
 import { MENU_CATEGORIES, MENU_CUISINES, DIETARY_TAGS } from "@/lib/constants";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -36,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // MenuItemForm Props
@@ -113,7 +113,7 @@ export function MenuItemForm({ menuItem }: MenuItemFormProps) {
         {/* Basic Information */}
         <Card>
           <CardHeader>
-            <CardTitle>Basic Information</CardTitle>
+            <CardTitle>Basic information</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -121,7 +121,7 @@ export function MenuItemForm({ menuItem }: MenuItemFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Item Name *</FormLabel>
+                  <FormLabel>Item name *</FormLabel>
                   <FormControl>
                     <Input placeholder="e.g. Paneer Tikka" {...field} />
                   </FormControl>
@@ -134,7 +134,7 @@ export function MenuItemForm({ menuItem }: MenuItemFormProps) {
               name="pricePerHead"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Price Per Head *</FormLabel>
+                  <FormLabel>Price per head *</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -229,7 +229,7 @@ export function MenuItemForm({ menuItem }: MenuItemFormProps) {
         {/* Dietary Tags */}
         <Card>
           <CardHeader>
-            <CardTitle>Dietary Tags</CardTitle>
+            <CardTitle>Dietary tags</CardTitle>
           </CardHeader>
           <CardContent>
             <FormField
@@ -283,7 +283,7 @@ export function MenuItemForm({ menuItem }: MenuItemFormProps) {
         {/* Additional Details */}
         <Card>
           <CardHeader>
-            <CardTitle>Additional Details</CardTitle>
+            <CardTitle>Additional details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -321,17 +321,14 @@ export function MenuItemForm({ menuItem }: MenuItemFormProps) {
 
         {/* Actions */}
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={isPending}>
-            {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
-            {isEditing ? "Update Menu Item" : "Create Menu Item"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
+          <button type="submit" className={LOOK_BUTTON_MAIN} disabled={isPending}>
+            {isPending && <Loader2Icon className="size-4 animate-spin" />}
+            {isEditing ? "Update menu item" : "Create menu item"}
+          </button>
+          <button type="button" className={LOOK_BUTTON} onClick={() => router.back()}
           >
             Cancel
-          </Button>
+          </button>
         </div>
       </form>
     </Form>

@@ -1,12 +1,12 @@
 "use client";
 
 // ============================================================
-// ChannelFilter — client-side channel toggle for the inbox.
+// ChannelFilter — the channel tabs at the top of the inbox's list card.
 // Updates the ?channel= search param (server re-renders the feed).
 // ============================================================
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { cn } from "@/lib/utils";
+import { ListTab, ListTabs } from "@/components/ui/list-card";
 
 const OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "All" },
@@ -28,26 +28,14 @@ export function ChannelFilter({ active }: { active: string }) {
     router.push(`?${params.toString()}`);
   }
 
+  // The tab row of the inbox's list card.
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {OPTIONS.map((opt) => {
-        const isActive = active === opt.value;
-        return (
-          <button
-            key={opt.value || "all"}
-            type="button"
-            onClick={() => select(opt.value)}
-            className={cn(
-              "rounded-full border px-3 py-1 text-detail font-medium transition-premium",
-              isActive
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
-            )}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
-    </div>
+    <ListTabs label="Recent activity by channel">
+      {OPTIONS.map((opt) => (
+        <ListTab key={opt.value || "all"} active={active === opt.value} onClick={() => select(opt.value)}>
+          {opt.label}
+        </ListTab>
+      ))}
+    </ListTabs>
   );
 }

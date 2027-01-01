@@ -80,7 +80,7 @@ const columns: ColumnDef<ReferralRow, unknown>[] = [
   {
     accessorKey: "referredName",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Referred Person" />
+      <DataTableColumnHeader column={column} title="Referred person" />
     ),
     cell: ({ row }) => (
       <Link
@@ -122,7 +122,7 @@ const columns: ColumnDef<ReferralRow, unknown>[] = [
   },
   {
     id: "contact",
-    header: "Email / Phone",
+    header: "Email / phone",
     cell: ({ row }) => {
       const email = row.original.referredEmail;
       const phone = row.original.referredPhone;
@@ -153,7 +153,7 @@ const columns: ColumnDef<ReferralRow, unknown>[] = [
   },
   {
     accessorKey: "rewardPoints",
-    header: "Reward Points",
+    header: "Reward points",
     cell: ({ row }) => {
       const points = row.original.rewardPoints;
       if (!points)
@@ -192,7 +192,7 @@ const columns: ColumnDef<ReferralRow, unknown>[] = [
           <DropdownMenuItem asChild>
             <Link href={`/referrals/${row.original.id}`}>
               <EyeIcon className="mr-2 size-4" />
-              View Details
+              View details
             </Link>
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -232,7 +232,7 @@ export function ReferralTable({ data }: ReferralTableProps) {
             <SelectValue placeholder="Filter by status" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">All Statuses</SelectItem>
+            <SelectItem value="ALL">All statuses</SelectItem>
             <SelectItem value="PENDING">Pending</SelectItem>
             <SelectItem value="CONTACTED">Contacted</SelectItem>
             <SelectItem value="LEAD_CREATED">Lead Created</SelectItem>

@@ -51,6 +51,7 @@ import {
   INSURANCE_TYPE_LABELS,
   INSURANCE_STATUS_COLORS,
 } from "@/lib/constants";
+import { ListTab, ListTabs } from "@/components/ui/list-card";
 
 // ============================================================
 // Insurance Policy Type
@@ -146,7 +147,7 @@ function ActionsCell({ policy }: { policy: InsurancePolicy }) {
 
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Insurance Policy</AlertDialogTitle>
+          <AlertDialogTitle>Delete insurance policy</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete policy{" "}
             <span className="font-medium">{policy.policyNumber}</span>? This
@@ -236,7 +237,7 @@ const columns: ColumnDef<InsurancePolicy>[] = [
   {
     accessorKey: "startDate",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Start Date" />
+      <DataTableColumnHeader column={column} title="Start date" />
     ),
     cell: ({ row }) => (
       <span className="text-sm">{formatDate(row.getValue("startDate"))}</span>
@@ -245,7 +246,7 @@ const columns: ColumnDef<InsurancePolicy>[] = [
   {
     accessorKey: "endDate",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="End Date" />
+      <DataTableColumnHeader column={column} title="End date" />
     ),
     cell: ({ row }) => (
       <span className="text-sm">{formatDate(row.getValue("endDate"))}</span>
@@ -262,7 +263,7 @@ const columns: ColumnDef<InsurancePolicy>[] = [
         INSURANCE_STATUS_COLORS[status] ?? "bg-muted text-foreground/80";
       return (
         <Badge variant="outline" className={`text-xs ${colorClasses}`}>
-          {status}
+          {status.charAt(0) + status.slice(1).toLowerCase()}
         </Badge>
       );
     },
@@ -270,7 +271,7 @@ const columns: ColumnDef<InsurancePolicy>[] = [
   },
   {
     id: "linked",
-    header: "Linked To",
+    header: "Linked to",
     cell: ({ row }) => {
       const policy = row.original;
       if (policy.booking) {
@@ -327,32 +328,42 @@ export function InsuranceTable({ data }: InsuranceTableProps) {
     return result;
   }, [data, statusFilter, typeFilter]);
 
+  // Status is the list card's tab row; the type picker stays in the toolbar.
+  const statusTabs = (
+    <ListTabs label="Policies by status">
+      {(
+        [
+          ["all", "All"],
+          ["ACTIVE", "Active"],
+          ["EXPIRED", "Expired"],
+          ["CLAIMED", "Claimed"],
+        ] as const
+      ).map(([value, label]) => (
+        <ListTab
+          key={value}
+          active={statusFilter === value}
+          count={value === "all" ? data.length : data.filter((p) => p.status === value).length}
+          onClick={() => setStatusFilter(value)}
+        >
+          {label}
+        </ListTab>
+      ))}
+    </ListTabs>
+  );
+
   const filterToolbar = (
-    <div className="flex items-center gap-2">
-      <Select value={statusFilter} onValueChange={setStatusFilter}>
-        <SelectTrigger className="w-[150px]">
-          <SelectValue placeholder="All Statuses" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">All Statuses</SelectItem>
-          <SelectItem value="ACTIVE">Active</SelectItem>
-          <SelectItem value="EXPIRED">Expired</SelectItem>
-          <SelectItem value="CLAIMED">Claimed</SelectItem>
-        </SelectContent>
-      </Select>
-      <Select value={typeFilter} onValueChange={setTypeFilter}>
-        <SelectTrigger className="w-[180px]">
-          <SelectValue placeholder="All Types" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">All Types</SelectItem>
-          <SelectItem value="EVENT_LIABILITY">Event Liability</SelectItem>
-          <SelectItem value="PROPERTY">Property</SelectItem>
-          <SelectItem value="CANCELLATION">Cancellation</SelectItem>
-          <SelectItem value="WEATHER">Weather</SelectItem>
-        </SelectContent>
-      </Select>
-    </div>
+    <Select value={typeFilter} onValueChange={setTypeFilter}>
+      <SelectTrigger className="w-[180px]" aria-label="Policy type">
+        <SelectValue placeholder="All types" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">All types</SelectItem>
+        <SelectItem value="EVENT_LIABILITY">Event liability</SelectItem>
+        <SelectItem value="PROPERTY">Property</SelectItem>
+        <SelectItem value="CANCELLATION">Cancellation</SelectItem>
+        <SelectItem value="WEATHER">Weather</SelectItem>
+      </SelectContent>
+    </Select>
   );
 
   return (
@@ -360,7 +371,8 @@ export function InsuranceTable({ data }: InsuranceTableProps) {
       columns={columns}
       data={filteredData}
       searchKey="policyNumber"
-      searchPlaceholder="Search by policy number..."
+      searchPlaceholder="Search by policy number"
+      tabs={statusTabs}
       toolbarExtra={filterToolbar}
     />
   );

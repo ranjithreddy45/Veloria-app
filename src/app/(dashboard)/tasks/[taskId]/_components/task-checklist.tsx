@@ -144,7 +144,7 @@ export function TaskChecklist({ taskId, items }: TaskChecklistProps) {
           {optimisticItems.map((item) => (
             <div
               key={item.id}
-              className="group flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-muted transition-colors"
+              className="group flex min-h-10 items-center gap-3 rounded-[10px] px-2 py-1 transition-colors hover:bg-muted/60"
             >
               <Checkbox
                 checked={item.isCompleted}
@@ -163,11 +163,14 @@ export function TaskChecklist({ taskId, items }: TaskChecklistProps) {
                 {item.title}
               </span>
               <button
+                type="button"
                 onClick={() => handleDelete(item.id)}
                 disabled={deletingIds.has(item.id)}
-                className="shrink-0 rounded p-0.5 text-muted-foreground opacity-100 [@media(hover:hover)]:opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 disabled:opacity-50"
+                aria-label={`Remove "${item.title}"`}
+                title="Remove"
+                className="grid size-10 shrink-0 place-items-center rounded-lg text-muted-foreground opacity-100 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-50 md:size-7 [@media(hover:hover)]:opacity-0"
               >
-                <XIcon className="size-3.5" />
+                <XIcon className="size-3.5" aria-hidden />
               </button>
             </div>
           ))}
@@ -185,7 +188,7 @@ export function TaskChecklist({ taskId, items }: TaskChecklistProps) {
       <div className="flex items-center gap-2 pt-2">
         <PlusIcon className="size-4 text-muted-foreground shrink-0" />
         <Input
-          placeholder="Add a checklist item..."
+          placeholder="Add a checklist item"
           value={newItemTitle}
           onChange={(e) => setNewItemTitle(e.target.value)}
           onKeyDown={handleKeyDown}

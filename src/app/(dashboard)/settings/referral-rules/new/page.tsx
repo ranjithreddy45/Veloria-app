@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeftIcon } from "lucide-react";
 
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import { ReferralRuleForm } from "../_components/referral-rule-form";
 
 export const metadata: Metadata = {
@@ -18,15 +18,13 @@ export default function NewReferralRulePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Referral Reward Rule"
+        title="New referral reward rule"
         description="Define a new rule for rewarding referrers."
       >
-        <Button variant="outline" asChild>
-          <Link href="/settings/referral-rules">
-            <ArrowLeftIcon className="mr-2 size-4" />
-            Back to Rules
-          </Link>
-        </Button>
+        <Link href="/settings/referral-rules" className={LOOK_BUTTON}>
+          <ArrowLeftIcon className="size-4" aria-hidden />
+          Back to rules
+        </Link>
       </PageHeader>
       <div className="mx-auto max-w-2xl">
         <ReferralRuleForm />

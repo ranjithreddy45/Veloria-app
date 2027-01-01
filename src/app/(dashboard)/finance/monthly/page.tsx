@@ -8,6 +8,7 @@ import { sessionAllows } from "@/lib/permission-claims";
 import { getMonthlyTransactions } from "@/actions/finance-monthly.actions";
 import { resolveMonthKey } from "./_lib/monthly";
 import { MonthlyWorkspace } from "./_components/monthly-workspace";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata = { title: "Monthly Transactions · Veloria Grand" };
 
@@ -22,8 +23,8 @@ export default async function MonthlyTransactionsPage({ searchParams }: { search
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Finance · Monthly"
-        title="Monthly Transactions"
+        className={HEAD_BUTTONS}
+        title="Monthly transactions"
         description="Bank statements, every vendor payment and the money that came in, one India month at a time."
         actions={
           res.success ? (

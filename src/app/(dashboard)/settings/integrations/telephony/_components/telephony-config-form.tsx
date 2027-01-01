@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,7 +93,7 @@ export function TelephonyConfigForm({ initialConfig }: Props) {
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-lg">Provider Configuration</CardTitle>
+              <CardTitle className="text-lg">Provider configuration</CardTitle>
               <CardDescription>
                 Connect Exotel, Knowlarity, or MyOperator for click-to-call and call recording.
               </CardDescription>
@@ -116,7 +117,7 @@ export function TelephonyConfigForm({ initialConfig }: Props) {
         <CardContent className="space-y-5">
           {/* Provider Selection */}
           <div className="space-y-1.5">
-            <Label>Telephony Provider</Label>
+            <Label>Telephony provider</Label>
             <Select value={provider} onValueChange={setProvider}>
               <SelectTrigger>
                 <SelectValue placeholder="Select a provider" />
@@ -133,7 +134,7 @@ export function TelephonyConfigForm({ initialConfig }: Props) {
             <>
               {/* Common: API Key */}
               <div className="space-y-1.5">
-                <Label>API Key</Label>
+                <Label>API key</Label>
                 <Input
                   type="password"
                   value={apiKey}
@@ -150,7 +151,7 @@ export function TelephonyConfigForm({ initialConfig }: Props) {
               {provider === "EXOTEL" && (
                 <>
                   <div className="space-y-1.5">
-                    <Label>API Token</Label>
+                    <Label>API token</Label>
                     <Input
                       type="password"
                       value={apiSecret}

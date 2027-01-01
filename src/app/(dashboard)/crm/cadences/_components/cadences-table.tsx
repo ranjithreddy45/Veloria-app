@@ -26,6 +26,7 @@ import type { CadenceInput } from "@/schemas/cadence.schema";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import {
   Card,
   CardContent,
@@ -163,17 +164,17 @@ export function CadencesTable({ cadences }: CadencesTableProps) {
   return (
     <>
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
           <div>
             <CardTitle>Cadences</CardTitle>
             <CardDescription>
               {cadences.length} cadence{cadences.length !== 1 ? "s" : ""}
             </CardDescription>
           </div>
-          <Button onClick={() => setCreating(true)}>
-            <PlusIcon className="mr-2 h-4 w-4" />
-            Create Cadence
-          </Button>
+          <button type="button" onClick={() => setCreating(true)} className={LOOK_BUTTON_MAIN}>
+            <PlusIcon className="size-4" aria-hidden />
+            Create cadence
+          </button>
         </CardHeader>
         <CardContent>
           {cadences.length === 0 ? (

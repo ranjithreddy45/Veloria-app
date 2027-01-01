@@ -56,7 +56,7 @@ export function DeleteTemplateButton({
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Template</AlertDialogTitle>
+          <AlertDialogTitle>Delete template</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete{" "}
             <span className="font-medium">{templateName}</span>? This action

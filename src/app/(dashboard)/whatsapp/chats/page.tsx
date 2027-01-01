@@ -13,9 +13,9 @@ import { AlarmClock, CheckCircle2, History, MessagesSquare, UserRound } from "lu
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListBody, ListCard, ListFooter, ListTab, ListTabs } from "@/components/ui/list-card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatTile } from "@/components/ui/stat-tile";
 import { hasPermission } from "@/lib/permissions";
 import { istDayWindow } from "@/lib/home/ist";
@@ -27,8 +27,15 @@ export const metadata: Metadata = { title: "WhatsApp chats · Veloria Grand" };
 
 const MAX_ROWS = 200;
 const TILE_LINK = "flex h-full *:h-full *:w-full";
-const TH = "whitespace-nowrap px-2 py-1.5 text-left font-medium sm:px-3";
-const TD = "whitespace-nowrap px-2 py-2.5 sm:px-3";
+const TH = "px-3 first:pl-[19px] last:pr-[19px]";
+const TD = "px-3 py-3 text-[13px] first:pl-[19px] last:pr-[19px]";
+// "Everyone | My leads": the two-way switch at the right end of the tab row, as List | Board on Leads.
+const SCOPE_BOX =
+  "flex max-w-full shrink-0 items-center gap-px rounded-[10px] bg-border/70 p-0.5 md:border md:border-border md:bg-muted/45 md:p-[3px]";
+const SCOPE =
+  "inline-flex h-9 min-w-10 shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-2.5 text-[12px] outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 md:h-7";
+const SCOPE_ON = "bg-card font-bold text-primary shadow-[0_1px_3px_#31202b1c] dark:bg-primary/15";
+const SCOPE_OFF = "font-medium text-muted-foreground hover:text-primary";
 
 const STATUS: Record<ChatStatus, { label: string; variant: "destructive" | "warning" | "outline" | "secondary" }> = {
   waiting: { label: "Waiting", variant: "destructive" },
@@ -78,23 +85,12 @@ export default async function WhatsAppChatsPage({ searchParams }: { searchParams
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Sales CRM"
         title="WhatsApp chats"
         description={`Who is waiting for a reply. Answer in AiSensy Live Chat, or call. ${checkedAt ? `Last checked ${when(checkedAt)}.` : "Not checked yet."}`}
-        actions={
-          <div className="flex gap-2">
-            <Button asChild size="sm" variant={mine ? "outline" : "default"}>
-              <Link href={href({ mine: false })}>Everyone</Link>
-            </Button>
-            <Button asChild size="sm" variant={mine ? "default" : "outline"}>
-              <Link href={href({ mine: true })}>My leads</Link>
-            </Button>
-          </div>
-        }
       />
 
       {chatWatchMode() === "preview" && (
-        <p className="rounded-xl border border-border bg-muted px-4 py-3 text-body text-muted-foreground">
+        <p className="rounded-[12px] border border-border bg-muted px-4 py-3 text-[13px] text-muted-foreground">
           Preview: only you can see this page, and the team gets no alerts from it yet.
         </p>
       )}
@@ -114,54 +110,69 @@ export default async function WhatsAppChatsPage({ searchParams }: { searchParams
         </Link>
       </div>
 
-      <Card className="gap-0 p-4 sm:p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-title font-semibold">{show ? STATUS[show].label : `Chats in the last ${RECENT_DAYS} days`}</h2>
-          {show && (
-            <Link href={href({ show: null })} className="text-body text-primary underline-offset-4 hover:underline">
-              Show all
-            </Link>
-          )}
-        </div>
-        {list.length === 0 ? (
-          <EmptyState tone="success" icon={<CheckCircle2 />} title="Nobody here" description="No chats match this view." />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-body">
-              <thead className="text-meta text-muted-foreground">
-                <tr className="border-b border-border">
-                  <th className={TH}>Customer</th>
-                  <th className={TH}>Status</th>
-                  <th className={TH}>Waiting</th>
-                  <th className={TH}>Why</th>
-                  <th className={TH}>Lead owner</th>
-                  <th className={TH}>Last wrote</th>
-                </tr>
-              </thead>
-              <tbody>
+      {/* One list card: the kinds of chat as tabs, whose leads on the right, then the rows. */}
+      <ListCard>
+        <ListTabs
+          label="Chats by status"
+          end={
+            <div className={SCOPE_BOX} role="group" aria-label="Whose leads">
+              <Link href={href({ mine: false })} aria-current={mine ? undefined : "true"} className={`${SCOPE} ${mine ? SCOPE_OFF : SCOPE_ON}`}>
+                Everyone
+              </Link>
+              <Link href={href({ mine: true })} aria-current={mine ? "true" : undefined} className={`${SCOPE} ${mine ? SCOPE_ON : SCOPE_OFF}`}>
+                My leads
+              </Link>
+            </div>
+          }
+        >
+          <ListTab href={href({ show: null })} active={!show} count={rows.length - count("old")}>
+            {`Last ${RECENT_DAYS} days`}
+          </ListTab>
+          {ORDER.map((s) => (
+            <ListTab key={s} href={href({ show: s })} active={show === s} count={count(s)}>
+              {STATUS[s].label}
+            </ListTab>
+          ))}
+        </ListTabs>
+        <ListBody className="md:border-t-0">
+          {list.length === 0 ? (
+            <EmptyState tone="success" icon={<CheckCircle2 />} title="Nobody here" description="No chats match this view." />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className={TH}>Customer</TableHead>
+                  <TableHead className={TH}>Status</TableHead>
+                  <TableHead className={TH}>Waiting</TableHead>
+                  <TableHead className={TH}>Why</TableHead>
+                  <TableHead className={TH}>Lead owner</TableHead>
+                  <TableHead className={TH}>Last wrote</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {list.slice(0, MAX_ROWS).map((r) => (
-                  <tr key={r.leadId} className="border-b border-border last:border-0">
-                    <td className={TD}>
-                      <Link href={`/leads/${r.leadId}`} className="font-medium text-foreground underline-offset-4 hover:underline">
+                  <TableRow key={r.leadId}>
+                    <TableCell className={TD}>
+                      <Link href={`/leads/${r.leadId}`} className="font-semibold text-foreground underline-offset-4 hover:text-primary hover:underline">
                         {r.customer}
                       </Link>
-                    </td>
-                    <td className={TD}>
+                    </TableCell>
+                    <TableCell className={TD}>
                       <Badge variant={STATUS[r.status].variant}>{STATUS[r.status].label}</Badge>
-                    </td>
-                    <td className={TD}>{r.waitingSince ? waitText(r.waitingSince, now) : "–"}</td>
-                    <td className={TD}>{why(r)}</td>
-                    <td className={TD}>{r.owner?.name ?? "No owner"}</td>
-                    <td className={TD}>{when(r.lastCustomerAt)}</td>
-                  </tr>
+                    </TableCell>
+                    <TableCell className={TD}>{r.waitingSince ? waitText(r.waitingSince, now) : "–"}</TableCell>
+                    <TableCell className={TD}>{why(r)}</TableCell>
+                    <TableCell className={TD}>{r.owner?.name ?? "No owner"}</TableCell>
+                    <TableCell className={TD}>{when(r.lastCustomerAt)}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-            {list.length > MAX_ROWS && <p className="mt-3 text-meta text-muted-foreground">And {list.length - MAX_ROWS} more.</p>}
-          </div>
-        )}
-      </Card>
-      <p className="text-meta text-muted-foreground">
+              </TableBody>
+            </Table>
+          )}
+        </ListBody>
+        {list.length > MAX_ROWS && <ListFooter>And {list.length - MAX_ROWS} more.</ListFooter>}
+      </ListCard>
+      <p className="text-[12px] leading-relaxed text-muted-foreground">
         Only people who have a lead in the CRM are listed. Message text stays in AiSensy. A call, a note on the lead, or taking the chat over counts as an answer.
       </p>
     </div>

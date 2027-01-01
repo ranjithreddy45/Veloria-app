@@ -196,7 +196,7 @@ function EditProfileDialog({ profile }: { profile: StaffProfileData }) {
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="hourlyRate">Hourly Rate</Label>
+              <Label htmlFor="hourlyRate">Hourly rate</Label>
               <Input
                 type="number"
                 name="hourlyRate"
@@ -207,7 +207,7 @@ function EditProfileDialog({ profile }: { profile: StaffProfileData }) {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="monthlyRate">Monthly Rate</Label>
+              <Label htmlFor="monthlyRate">Monthly rate</Label>
               <Input
                 type="number"
                 name="monthlyRate"
@@ -220,10 +220,10 @@ function EditProfileDialog({ profile }: { profile: StaffProfileData }) {
           </div>
 
           <div className="border-t pt-4">
-            <h4 className="mb-3 text-sm font-medium">Bank Details</h4>
+            <h4 className="mb-3 text-sm font-medium">Bank details</h4>
             <div className="grid gap-3">
               <div className="space-y-2">
-                <Label htmlFor="bankName">Bank Name</Label>
+                <Label htmlFor="bankName">Bank name</Label>
                 <Input
                   name="bankName"
                   defaultValue={asBankDetails(profile.bankDetails)?.bankName || ""}
@@ -232,7 +232,7 @@ function EditProfileDialog({ profile }: { profile: StaffProfileData }) {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="accountNumber">Account Number</Label>
+                  <Label htmlFor="accountNumber">Account number</Label>
                   <Input
                     name="accountNumber"
                     defaultValue={asBankDetails(profile.bankDetails)?.accountNumber || ""}
@@ -240,7 +240,7 @@ function EditProfileDialog({ profile }: { profile: StaffProfileData }) {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="ifscCode">IFSC Code</Label>
+                  <Label htmlFor="ifscCode">IFSC code</Label>
                   <Input
                     name="ifscCode"
                     defaultValue={asBankDetails(profile.bankDetails)?.ifscCode || ""}
@@ -252,7 +252,7 @@ function EditProfileDialog({ profile }: { profile: StaffProfileData }) {
           </div>
 
           <div className="border-t pt-4">
-            <h4 className="mb-3 text-sm font-medium">Emergency Contact</h4>
+            <h4 className="mb-3 text-sm font-medium">Emergency contact</h4>
             <div className="grid gap-3">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">

@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Copy,
   Download,
-  FileText,
   History,
   Mail,
   MessageCircle,
@@ -47,6 +46,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { QUOTE_STATUS_META } from "./quotations-table";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { LOOK_CARDS_INSIDE } from "./look-cards";
 import { QuotationCalculator } from "./quotation-calculator";
 import { SlotBlockCard } from "./slot-block-card";
 import { RevisionHistoryCard } from "./revision-history-card";
@@ -253,7 +254,7 @@ export function QuotationDetail({
     };
     if (editing && canReviseNow) {
       return (
-        <div className="space-y-6">
+        <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
           <Header quote={quote} />
           <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-body text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-300">
             <PencilLine className="mt-0.5 h-4 w-4 shrink-0" />
@@ -278,7 +279,7 @@ export function QuotationDetail({
       );
     }
     return (
-      <div className="space-y-6">
+      <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
         <Header quote={quote} />
         {quote.rejectedReason && (
           <div className="border-destructive/20 bg-destructive/10 text-destructive rounded-xl border p-4 text-body">
@@ -299,60 +300,64 @@ export function QuotationDetail({
     [quote.contact?.firstName, quote.contact?.lastName].filter(Boolean).join(" ") ||
     "—";
 
-  return (
-    <div className="space-y-6">
-      <Header quote={quote} />
+  // One plum button at a time: Send to customer when it is offered, else Edit quote.
+  const mainIsSend =
+    (quote.status === "APPROVED" || quote.status === "SENT") && perms.canSend && !isSuperseded;
 
-      {/* Action bar */}
-      <div className="flex flex-wrap gap-2">
+  return (
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
+      {/* The record's actions sit in the heading row: the ONE main action for
+          the quotation's state in plum, the rest bordered. */}
+      <Header
+        quote={quote}
+        actions={
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         {isDraft && perms.canCreate && (
-          <Button onClick={() => run(() => submitSalesQuotation(quote.id), "Submitted for approval.")} disabled={busy}>
-            <Send className="h-4 w-4" /> Submit for Approval
-          </Button>
+          <button type="button" className={BTN_MAIN} onClick={() => run(() => submitSalesQuotation(quote.id), "Submitted for approval.")} disabled={busy}>
+            <Send className="h-4 w-4" /> Submit for approval
+          </button>
         )}
         {quote.status === "PENDING_APPROVAL" && perms.canApprove && (
           <>
-            <Button onClick={() => run(() => approveSalesQuotation(quote.id), "Approved.")} disabled={busy}>
+            <button type="button" className={BTN_MAIN} onClick={() => run(() => approveSalesQuotation(quote.id), "Approved.")} disabled={busy}>
               <CheckCircle2 className="h-4 w-4" /> Approve
-            </Button>
-            <Button variant="outline" onClick={() => setRejectOpen(true)} disabled={busy}>
-              <XCircle className="h-4 w-4" /> Return for Changes
-            </Button>
+            </button>
+            <button type="button" className={BTN} onClick={() => setRejectOpen(true)} disabled={busy}>
+              <XCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" /> Return for changes
+            </button>
           </>
         )}
         {canReviseNow && (
-          <Button onClick={() => setEditing(true)} disabled={busy}>
-            <PencilLine className="h-4 w-4" /> Edit quote
-          </Button>
+          <button type="button" className={mainIsSend ? BTN : BTN_MAIN} onClick={() => setEditing(true)} disabled={busy}>
+            <PencilLine className={mainIsSend ? "h-4 w-4 text-primary" : "h-4 w-4"} /> Edit quote
+          </button>
         )}
         {canRequestRevision && (
-          <Button variant="outline" onClick={() => setRequestOpen(true)} disabled={busy}>
-            <PencilLine className="h-4 w-4" /> Request revision
-          </Button>
+          <button type="button" className={BTN} onClick={() => setRequestOpen(true)} disabled={busy}>
+            <PencilLine className="h-4 w-4 text-primary" /> Request revision
+          </button>
         )}
         {(quote.status === "APPROVED" || quote.status === "SENT") && (
           <>
-            <Button asChild variant="outline">
-              <a href={quote.pdfUrl ?? `/api/quotations/${quote.id}/pdf`} target="_blank" rel="noopener noreferrer">
-                <Download className="h-4 w-4" /> View / Download PDF
-              </a>
-            </Button>
-            {perms.canSend && !isSuperseded && (
-              <Button onClick={() => setSendOpen(true)} disabled={busy}>
-                <Mail className="h-4 w-4" /> Send to Customer
-              </Button>
+            {mainIsSend && (
+              <button type="button" className={BTN_MAIN} onClick={() => setSendOpen(true)} disabled={busy}>
+                <Mail className="h-4 w-4" /> Send to customer
+              </button>
             )}
+            <a className={BTN} href={quote.pdfUrl ?? `/api/quotations/${quote.id}/pdf`} target="_blank" rel="noopener noreferrer">
+              <Download className="h-4 w-4 text-sky-600 dark:text-sky-400" /> View / download PDF
+            </a>
             {/* A quote with an invoice or a booked slot is changed with Edit
                 quote (the invoice follows it); a copy would leave the invoice
                 behind on the old one. */}
             {perms.canCreate && !isSuperseded && !hasInvoice && !quote.bookingId && (
-              <Button variant="outline" onClick={() => run(async () => {
+              <button type="button" className={BTN} onClick={() => run(async () => {
                 const res = await newSalesQuotationVersion(quote.id);
                 if (res.success) router.push(`/quotations/${res.data.id}`);
                 return res;
               }, "New version created.")} disabled={busy}>
-                <Copy className="h-4 w-4" /> New Version
-              </Button>
+                <Copy className="h-4 w-4 text-violet-600 dark:text-violet-400" /> New version
+              </button>
             )}
           </>
         )}
@@ -361,8 +366,9 @@ export function QuotationDetail({
           !quote.bookingId &&
           !hasInvoice &&
           !isSuperseded && (
-            <Button
-              variant="outline"
+            <button
+              type="button"
+              className={BTN}
               disabled={busy}
               onClick={() => {
                 if (
@@ -374,13 +380,18 @@ export function QuotationDetail({
                 run(() => reopenSalesQuotation(quote.id), "Reopened — the quotation is editable again.");
               }}
             >
-              <PencilLine className="h-4 w-4" /> Reopen for Editing
-            </Button>
+              <PencilLine className="h-4 w-4 text-amber-600 dark:text-amber-400" /> Reopen for editing
+            </button>
           )}
         {perms.canDelete && (
-          <RemoveQuotationButton id={quote.id} quoteNumber={quote.quoteNumber} goTo={quote.lead ? `/leads/${quote.lead.id}` : "/quotations"} />
+          <span className={`contents ${BTN_INSIDE}`}>
+            <RemoveQuotationButton id={quote.id} quoteNumber={quote.quoteNumber} goTo={quote.lead ? `/leads/${quote.lead.id}` : "/quotations"} />
+          </span>
         )}
+        <BackToList />
       </div>
+        }
+      />
 
       {supersededBy && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-body text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-300">
@@ -414,7 +425,7 @@ export function QuotationDetail({
       )}
 
       {quote.sentAt && (
-        <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-body text-blue-700">
+        <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-body text-blue-700 dark:border-blue-800/50 dark:bg-blue-950/40 dark:text-blue-300">
           Sent via {quote.sentChannel} {quote.sentTo ? `to ${quote.sentTo}` : ""} on{" "}
           {formatDateTime(quote.sentAt)}.
         </div>
@@ -433,8 +444,8 @@ export function QuotationDetail({
                 <Detail label="Address" value={clientAddress || "—"} />
               </div>
               <Detail label="Occasion" value={quote.occasion || "—"} />
-              <Detail label="Event Date" value={quote.eventDate ? formatDate(quote.eventDate) : "—"} numeric />
-              <Detail label="Time Slot" value={quote.timeSlot || "—"} />
+              <Detail label="Event date" value={quote.eventDate ? formatDate(quote.eventDate) : "—"} numeric />
+              <Detail label="Time slot" value={quote.timeSlot || "—"} />
               <Detail
                 label="Hall"
                 value={
@@ -470,9 +481,9 @@ export function QuotationDetail({
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-muted/30">
-                    <th className="px-4 py-2.5 text-left text-meta font-semibold uppercase tracking-wide text-muted-foreground">Particulars</th>
-                    <th className="px-4 py-2.5 text-left text-meta font-semibold uppercase tracking-wide text-muted-foreground">Plan</th>
-                    <th className="px-4 py-2.5 text-right text-meta font-semibold uppercase tracking-wide text-muted-foreground">Amount</th>
+                    <th className="px-4 py-2.5 text-left text-[12px] font-semibold text-muted-foreground">Particulars</th>
+                    <th className="px-4 py-2.5 text-left text-[12px] font-semibold text-muted-foreground">Plan</th>
+                    <th className="px-4 py-2.5 text-right text-[12px] font-semibold text-muted-foreground">Amount</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -489,7 +500,7 @@ export function QuotationDetail({
 
             {quote.notes && (
               <div className="rounded-xl border bg-muted/30 p-4">
-                <p className="mb-1 text-meta uppercase tracking-wide text-muted-foreground">Remarks</p>
+                <p className="mb-1 text-[12px] font-semibold text-muted-foreground">Remarks</p>
                 <p className="text-body leading-relaxed text-muted-foreground">{quote.notes}</p>
               </div>
             )}
@@ -532,14 +543,14 @@ export function QuotationDetail({
                 value={inr(result.tax)}
               />
               <div className="mt-2 flex items-baseline justify-between gap-4 border-t pt-3">
-                <span className="text-meta font-semibold uppercase tracking-wide text-muted-foreground">Grand Total</span>
+                <span className="text-[12px] font-semibold text-muted-foreground">Grand Total</span>
                 <span className="numeric text-lg font-bold tracking-[-0.02em]">{inr(result.grandTotal)}</span>
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader><CardTitle className="text-base">Payment Schedule</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base">Payment schedule</CardTitle></CardHeader>
             <CardContent className="space-y-2 text-sm">
               {result.paymentSchedule.map((p, i) => (
                 <div key={i} className="flex items-start justify-between gap-3">
@@ -702,26 +713,36 @@ export function QuotationDetail({
   );
 }
 
-function Header({ quote }: { quote: QuoteRow }) {
+// The look's buttons (src/lib/ui/workspace-look.ts), 44px on a touch screen.
+const BTN = `${LOOK_BUTTON} pointer-coarse:min-h-11`;
+const BTN_MAIN = `${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`;
+// "Remove" draws its own button (a shared component): sized here to match.
+const BTN_INSIDE =
+  "[&>button]:h-10 [&>button]:rounded-[10px] [&>button]:bg-card [&>button]:px-[15px] [&>button]:text-[13px] [&>button]:font-semibold";
+
+function BackToList() {
+  return (
+    <Link href="/quotations" className={BTN}>
+      <ArrowLeft className="h-4 w-4" /> All quotations
+    </Link>
+  );
+}
+
+function Header({ quote, actions }: { quote: QuoteRow; actions?: ReactNode }) {
+  const edited = (quote.revisionCount ?? 0) > 0;
   return (
     <PageHeader
-      icon={FileText}
-      accent="blue"
       eyebrow={
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span>Sales · Quotation</span>
-          <span className="h-3 w-px bg-border" />
-          <span className="numeric text-foreground/80">v{quote.version}</span>
-          {(quote.revisionCount ?? 0) > 0 && (
+        <span>
+          Quotation · version <span className="numeric">{quote.version}</span>
+          {edited && (
             <>
-              <span className="h-3 w-px bg-border" />
-              <span className="text-foreground/80">
-                Edited <span className="numeric">{quote.revisionCount}</span>×
-                {quote.lastRevisedAt ? <> · last <span className="numeric">{formatDate(quote.lastRevisedAt)}</span></> : null}
-              </span>
+              {" "}
+              · edited <span className="numeric">{quote.revisionCount}</span>×
+              {quote.lastRevisedAt ? <> · last <span className="numeric">{formatDate(quote.lastRevisedAt)}</span></> : null}
             </>
           )}
-        </div>
+        </span>
       }
       title={quote.quoteNumber}
       help={
@@ -730,19 +751,16 @@ function Header({ quote }: { quote: QuoteRow }) {
           {quote.supersededById && <StatusPill label="Superseded" hue="amber" size="sm" />}
         </span>
       }
-    >
-      <Button asChild variant="outline" size="sm">
-        <Link href="/quotations"><ArrowLeft className="h-4 w-4" /> All quotations</Link>
-      </Button>
-    </PageHeader>
+      actions={actions ?? <BackToList />}
+    />
   );
 }
 
-/** Quiet uppercase micro-label over a confident value — the module's field anatomy. */
+/** A quiet sentence-case label over a confident value: the module's field anatomy. */
 function Detail({ label, value, numeric }: { label: string; value: string; numeric?: boolean }) {
   return (
     <div className="space-y-1">
-      <div className="text-meta uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className="text-[12px] font-semibold text-muted-foreground">{label}</div>
       <div className={numeric ? "numeric font-medium" : "font-medium"}>{value}</div>
     </div>
   );

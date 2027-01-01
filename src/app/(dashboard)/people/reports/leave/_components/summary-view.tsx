@@ -1,12 +1,13 @@
 "use client";
 
 import { Download, PieChart, Sigma, Gauge } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { TypeChip } from "./type-chip";
 import { round2, stamp, type SummaryRow } from "../_lib/types";
+import { LOOK_CARD, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { listToolClass } from "@/components/ui/list-card";
 
 export function SummaryView({ rows, year }: { rows: SummaryRow[]; year: number }) {
   const totalAllotted = round2(rows.reduce((s, r) => s + r.totalAllotted, 0));
@@ -26,25 +27,25 @@ export function SummaryView({ rows, year }: { rows: SummaryRow[]; year: number }
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile label="Total allotted" value={totalAllotted} accent="gold" icon={<PieChart />} sub={`Across all types, ${year}`} />
         <StatTile label="Total used" value={totalUsed} accent="blue" icon={<Sigma />} sub="Days consumed" />
         <StatTile label="Utilisation" value={`${utilisation}%`} accent={utilisation > 85 ? "rose" : "emerald"} icon={<Gauge />} sub="Used ÷ allotted" pct={Math.min(100, utilisation)} />
       </div>
 
       <div className="flex justify-end">
-        <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExport} disabled={rows.length === 0}>
-          <Download className="size-4" /> Export CSV
-        </Button>
+        <button type="button" className={listToolClass()} onClick={handleExport} disabled={rows.length === 0}>
+          <Download className="size-4 text-emerald-600" aria-hidden /> Export CSV
+        </button>
       </div>
 
       {!hasData ? (
         <EmptyState title="No leave data" description={`No leave balances recorded for ${year}.`} />
       ) : (
-        <div className="overflow-x-auto surface-glass rounded-[22px]">
+        <div className={`${LOOK_CARD} overflow-x-auto`}>
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-border/60 text-left text-meta uppercase tracking-wide text-muted-foreground">
+              <tr className={LOOK_THEAD_ROW}>
                 <th className="px-4 py-2.5 font-medium">Leave type</th>
                 <th className="px-4 py-2.5 text-right font-medium">Entitled</th>
                 <th className="px-4 py-2.5 text-right font-medium">Carried</th>

@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatTile } from "@/components/ui/stat-tile";
 import { MissedCallsBoard } from "./_components/missed-calls-board";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = { title: "Missed Calls" };
 export const dynamic = "force-dynamic";
@@ -25,12 +26,9 @@ export default async function MissedCallsPage() {
 
   if (!listRes.success || !statsRes.success) {
     return (
-      <div className="space-y-6">
+      <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
         <PageHeader
-          icon={PhoneMissed}
-          accent="rose"
-          eyebrow="Sales CRM · Rescue"
-          title="Missed Calls"
+          title="Missed calls"
           description="Every inbound ring auto-rescued into a tracked lead."
         />
         <Card>
@@ -46,12 +44,9 @@ export default async function MissedCallsPage() {
   const stats = statsRes.data;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        icon={PhoneMissed}
-        accent="rose"
-        eyebrow="Sales CRM · Rescue"
-        title="Missed Calls"
+        title="Missed calls"
         description="Every inbound / missed ring from an unknown number is minted into a scored, SLA-clocked lead and answered with an instant WhatsApp. Known callers are linked to their open lead so a human can call back."
       />
 

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Loader2, Paperclip, Check } from "lucide-react";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -139,9 +140,9 @@ export function NewReimbursementButton({ categories }: { categories: readonly st
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Button className="gap-1.5" onClick={() => setOpen(true)}>
-        <Plus className="size-4" /> New claim
-      </Button>
+      <button type="button" className={LOOK_BUTTON_MAIN} onClick={() => setOpen(true)}>
+        <Plus className="size-4" aria-hidden /> New claim
+      </button>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>New reimbursement claim</DialogTitle>

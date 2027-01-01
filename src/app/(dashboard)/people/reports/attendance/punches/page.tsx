@@ -25,7 +25,6 @@ export default async function PunchesPage() {
       <PageHeader
         icon={MapPin}
         accent="amber"
-        eyebrow="Time office · Reports"
         title="Punch report"
         description="Raw check-in / check-out punches — worked hours, matched site, verification status, visit type and a map link when GPS coordinates were captured. Times shown in IST."
       />

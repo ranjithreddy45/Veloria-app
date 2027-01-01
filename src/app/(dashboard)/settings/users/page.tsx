@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { getUsers } from "@/actions/user.actions";
-import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { UsersList } from "./_components/users-list";
 import { getStrandedLeads } from "@/actions/stranded-leads.actions";
@@ -20,15 +19,15 @@ export default async function UsersPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="User Management"
+      <UsersList
+        users={users}
         help={<PageHelp id="users" />}
-        description="Manage team members, assign roles, and control access."
+        banner={
+          stranded.success && stranded.data.owners.length > 0 ? (
+            <StrandedLeadsCard owners={stranded.data.owners} destinations={stranded.data.destinations} />
+          ) : null
+        }
       />
-      {stranded.success && stranded.data.owners.length > 0 && (
-        <StrandedLeadsCard owners={stranded.data.owners} destinations={stranded.data.destinations} />
-      )}
-      <UsersList users={users} />
     </div>
   );
 }

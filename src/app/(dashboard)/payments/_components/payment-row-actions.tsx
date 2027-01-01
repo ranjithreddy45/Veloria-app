@@ -131,7 +131,7 @@ export function PaymentRowActions({
           <DropdownMenuItem asChild>
             <Link href={`/invoices/${invoiceId}`}>
               <EyeIcon className="mr-2 size-4" />
-              View Invoice
+              View invoice
             </Link>
           </DropdownMenuItem>
 

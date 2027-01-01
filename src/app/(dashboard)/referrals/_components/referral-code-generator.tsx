@@ -12,13 +12,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Select,
   SelectContent,
@@ -82,7 +77,7 @@ export function ReferralCodeGenerator({
       <CardHeader>
         <CardTitle className="text-base flex items-center gap-2">
           <LinkIcon className="size-4 text-primary" />
-          Generate Referral Code
+          Generate referral code
         </CardTitle>
         <CardDescription>
           Create a unique referral code and shareable link.
@@ -114,7 +109,7 @@ export function ReferralCodeGenerator({
           ) : (
             <RefreshCwIcon className="mr-2 size-4" />
           )}
-          Generate Code
+          Generate code
         </Button>
 
         {generatedCode && (

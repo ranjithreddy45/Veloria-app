@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { approvePayments } from "@/actions/finance-ops.actions";
 import { shortRupees } from "@/lib/finance-ops/checks";
 import type { RunView } from "@/lib/finance-ops/server/views";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 type Data = { runs: RunView[]; bank: { amount: number; asOf: string; adjusted?: boolean } | null };
 
@@ -60,7 +61,7 @@ function Run({ run, bank }: { run: RunView; bank: Data["bank"] }) {
   return (
     <section className="space-y-4">
       <div>
-        <h2 className="text-title font-semibold">{run.title}</h2>
+        <h2 className="text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">{run.title}</h2>
         <p className="text-muted-foreground text-meta">
           {bank
             ? `Bank after paying all: ${shortRupees(bank.amount - allReady)} (statement of ${new Date(bank.asOf).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })}${bank.adjusted ? ", with money in and out since" : ""})`
@@ -70,9 +71,9 @@ function Run({ run, bank }: { run: RunView; bank: Data["bank"] }) {
         </p>
       </div>
 
-      <Card>
+      <Card className={CARD_LOOK}>
         <CardContent className="space-y-1 p-4">
-          <p className="text-meta font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="text-meta font-semibold text-muted-foreground">
             {ready.length > 0 && ready.every((r) => r.outsideRunOnly) ? "Advance: no bill yet, the other checks passed" : "Ready, every check passed"}
           </p>
           {ready.length === 0 && <p className="text-body text-muted-foreground py-2">Nothing in this run has passed every check.</p>}
@@ -90,9 +91,9 @@ function Run({ run, bank }: { run: RunView; bank: Data["bank"] }) {
       </Card>
 
       {held.length > 0 && (
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardContent className="space-y-1 p-4">
-            <p className="text-meta font-semibold uppercase tracking-wide text-muted-foreground">Held by the system</p>
+            <p className="text-meta font-semibold text-muted-foreground">Held by the system</p>
             {held.map((r) => (
               <div key={r.id} className="flex items-center gap-3 px-1 py-2 opacity-80">
                 <span className="min-w-0 flex-1">

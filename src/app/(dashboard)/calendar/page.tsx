@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { CalendarClockIcon } from "lucide-react";
 
 import { getMyCalendarTasks } from "@/actions/crm-task.actions";
 import { listAcqVisitsForCalendar } from "@/actions/acq-visit.actions";
@@ -76,11 +75,7 @@ export default async function MyCalendarPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        icon={CalendarClockIcon}
-        accent="teal"
-        eyebrow="Sales CRM · Personal"
-        title="My Calendar"
+        title="My calendar"
         description="Follow-ups set on leads, the event days of leads you have won, and your scheduled calls, meetings and show-arounds. Overdue items are flagged in red."
       />
       <MyCalendar

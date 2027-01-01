@@ -26,7 +26,7 @@ import {
   Sparkles,
   AlertTriangle,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ListBody, ListCard, ListFooter, ListToolbar, listToolClass } from "@/components/ui/list-card";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -43,6 +43,7 @@ import type {
   ProfitabilityStatusFilter,
   ProfitabilityVenueOption,
 } from "@/actions/finance-profitability.actions";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 // ---------- helpers ----------
 
@@ -145,7 +146,7 @@ function SortHead({
         type="button"
         onClick={() => onToggle(k)}
         className={cn(
-          "inline-flex items-center gap-1 rounded px-1 -mx-1 text-meta font-medium uppercase tracking-wide hover:text-foreground",
+          "inline-flex items-center gap-1 rounded px-1 -mx-1 text-meta font-medium hover:text-foreground",
           active ? "text-foreground" : "text-muted-foreground",
         )}
       >
@@ -252,60 +253,8 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
 
   return (
     <div className="space-y-5">
-      {/* ---------------- Filters ---------------- */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1.5">
-          <CalendarDays className="size-4 text-muted-foreground" />
-          <Select
-            value={activePreset}
-            onValueChange={(v) => {
-              const r = presetRange(v as PresetKey);
-              if (r) push({ from: r.from, to: r.to });
-            }}
-          >
-            <SelectTrigger className="h-9 w-[190px]"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {PRESETS.map((o) => (
-                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Input type="date" value={filters.from} max={filters.to} className="h-9 w-[150px]" onChange={(e) => e.target.value && push({ from: e.target.value })} aria-label="From event date" />
-          <span className="text-body text-muted-foreground">→</span>
-          <Input type="date" value={filters.to} min={filters.from} className="h-9 w-[150px]" onChange={(e) => e.target.value && push({ to: e.target.value })} aria-label="To event date" />
-        </div>
-        <div className="flex items-center gap-1.5">
-          <MapPin className="size-4 text-muted-foreground" />
-          <Select value={filters.venueId || "all"} onValueChange={(v) => push({ venue: v === "all" ? null : v })}>
-            <SelectTrigger className="h-9 w-[200px]"><SelectValue placeholder="All venues" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All venues</SelectItem>
-              {venues.map((v) => (
-                <SelectItem key={v.id} value={v.id}>{v.name}{v.isActive ? "" : " (inactive)"}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <Select value={filters.status} onValueChange={(v) => push({ status: v === "ACTIVE" ? null : v })}>
-          <SelectTrigger className="h-9 w-[190px]"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {STATUS_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {pending && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
-        <div className="ml-auto">
-          <Button variant="outline" size="sm" onClick={exportCsv} disabled={!report || rows.length === 0} className="gap-1.5">
-            <Download className="size-3.5" /> Export CSV
-          </Button>
-        </div>
-      </div>
-
       {error && (
-        <Card className="border-destructive/40 py-0">
+        <Card className={`${CARD_LOOK} border-destructive/40 py-0`}>
           <CardContent className="flex items-start gap-3 px-5 py-4">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
             <p className="text-body text-destructive">{error}</p>
@@ -315,7 +264,7 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
 
       {/* ---------------- KPI tiles ---------------- */}
       {totals && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatTile
             label="Collected (cash)"
             value={formatINR(totals.collected)}
@@ -355,33 +304,62 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
         </div>
       )}
 
-      {/* ---------------- Coverage / honesty strip ---------------- */}
-      {totals && totals.bookings > 0 && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
-          <span className="inline-flex items-center gap-1"><Info className="size-3.5" /> {totals.bookings} event{totals.bookings === 1 ? "" : "s"} in range</span>
-          {totals.noCostDataBookings > 0 && (
-            <span className="text-rose-600 dark:text-rose-300">{totals.noCostDataBookings} without approved cost data (excluded from margin)</span>
-          )}
-          {totals.noRevenueBookings > 0 && <span>{totals.noRevenueBookings} with no invoice or cash yet</span>}
-          {totals.pendingCost > 0 && <span>{formatINR(totals.pendingCost)} of costs awaiting approval</span>}
-          {totals.committedCost - totals.paidCost > 0.005 && (
-            <span>{formatINR(totals.committedCost - totals.paidCost)} committed but unpaid</span>
-          )}
-          <span>
-            Staff estimate {totals.staffEstimatedBookings > 0 ? formatINR(totals.staffCost) : "—"} on {totals.staffEstimatedBookings} event{totals.staffEstimatedBookings === 1 ? "" : "s"}
-            {totals.staffUnratedBookings > 0 ? ` · ${totals.staffUnratedBookings} with unrated staff` : ""} (not in margin)
-          </span>
-          {report?.truncated && (
-            <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-300">
-              <AlertTriangle className="size-3.5" /> Showing the first {report.cap.toLocaleString("en-IN")} events by date — narrow the range for the rest.
-            </span>
-          )}
+      {/* ---------------- The list: filters, rows, coverage ---------------- */}
+      <ListCard>
+        {/* Filters and export: the list card's toolbar. They narrow the tiles above too. */}
+        <ListToolbar
+          end={
+            <button type="button" className={listToolClass()} onClick={exportCsv} disabled={!report || rows.length === 0}>
+              <Download className="size-4" aria-hidden /> Export CSV
+            </button>
+          }
+        >
+        <div className="flex items-center gap-1.5">
+          <CalendarDays className="size-4 text-muted-foreground" />
+          <Select
+            value={activePreset}
+            onValueChange={(v) => {
+              const r = presetRange(v as PresetKey);
+              if (r) push({ from: r.from, to: r.to });
+            }}
+          >
+            <SelectTrigger className="h-10 w-[190px] rounded-[10px] md:h-[38px]"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {PRESETS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
-      )}
+        <div className="flex items-center gap-1.5">
+          <Input type="date" value={filters.from} max={filters.to} className="h-10 w-[150px] rounded-[10px] md:h-[38px]" onChange={(e) => e.target.value && push({ from: e.target.value })} aria-label="From event date" />
+          <span className="text-body text-muted-foreground">→</span>
+          <Input type="date" value={filters.to} min={filters.from} className="h-10 w-[150px] rounded-[10px] md:h-[38px]" onChange={(e) => e.target.value && push({ to: e.target.value })} aria-label="To event date" />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <MapPin className="size-4 text-muted-foreground" />
+          <Select value={filters.venueId || "all"} onValueChange={(v) => push({ venue: v === "all" ? null : v })}>
+            <SelectTrigger className="h-10 w-[200px] rounded-[10px] md:h-[38px]"><SelectValue placeholder="All venues" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All venues</SelectItem>
+              {venues.map((v) => (
+                <SelectItem key={v.id} value={v.id}>{v.name}{v.isActive ? "" : " (inactive)"}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <Select value={filters.status} onValueChange={(v) => push({ status: v === "ACTIVE" ? null : v })}>
+          <SelectTrigger className="h-10 w-[190px] rounded-[10px] md:h-[38px]"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {STATUS_OPTIONS.map((o) => (
+              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {pending && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+        </ListToolbar>
 
-      {/* ---------------- Table ---------------- */}
-      <Card className="overflow-hidden py-0">
-        <CardContent className="p-0">
+        <ListBody>
           {!report ? (
             <EmptyState tone="warning" icon={<AlertTriangle className="size-5" />} title="Report unavailable" description={error ?? "Try again."} />
           ) : rows.length === 0 ? (
@@ -406,7 +384,7 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
                     <SortHead {...sortProps} k="staffCost" className="text-right">Staff (est.)</SortHead>
                     <SortHead {...sortProps} k="grossMargin" className="text-right">Margin</SortHead>
                     <SortHead {...sortProps} k="marginPct" className="text-right">Margin %</SortHead>
-                    <TableHead className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Data</TableHead>
+                    <TableHead>Data</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -472,11 +450,36 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
               </Table>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </ListBody>
+
+        {/* Coverage: what the figures above do and do not include. */}
+      {totals && totals.bookings > 0 && (
+        <ListFooter className="gap-x-4 gap-y-1 md:gap-x-4">
+          <span className="inline-flex items-center gap-1"><Info className="size-3.5" /> {totals.bookings} event{totals.bookings === 1 ? "" : "s"} in range</span>
+          {totals.noCostDataBookings > 0 && (
+            <span className="text-rose-600 dark:text-rose-300">{totals.noCostDataBookings} without approved cost data (excluded from margin)</span>
+          )}
+          {totals.noRevenueBookings > 0 && <span>{totals.noRevenueBookings} with no invoice or cash yet</span>}
+          {totals.pendingCost > 0 && <span>{formatINR(totals.pendingCost)} of costs awaiting approval</span>}
+          {totals.committedCost - totals.paidCost > 0.005 && (
+            <span>{formatINR(totals.committedCost - totals.paidCost)} committed but unpaid</span>
+          )}
+          <span>
+            Staff estimate {totals.staffEstimatedBookings > 0 ? formatINR(totals.staffCost) : "—"} on {totals.staffEstimatedBookings} event{totals.staffEstimatedBookings === 1 ? "" : "s"}
+            {totals.staffUnratedBookings > 0 ? ` · ${totals.staffUnratedBookings} with unrated staff` : ""} (not in margin)
+          </span>
+          {report?.truncated && (
+            <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-300">
+              <AlertTriangle className="size-3.5" /> Showing the first {report.cap.toLocaleString("en-IN")} events by date — narrow the range for the rest.
+            </span>
+          )}
+        </ListFooter>
+      )}
+
+      </ListCard>
 
       {/* ---------------- Definitions ---------------- */}
-      <div className="space-y-1 text-meta leading-relaxed text-muted-foreground">
+      <div className="space-y-1 text-[12px] leading-relaxed text-muted-foreground">
         <p><span className="font-medium text-foreground">Invoiced</span> = issued invoices on the booking (status not draft/cancelled) — the accrual figure the Finance P&amp;L uses. <span className="font-medium text-foreground">Collected</span> = completed payments minus refunds — the cash figure the Dashboard uses. Contract value (booking total) is in the CSV for reference only.</p>
         <p><span className="font-medium text-foreground">Vendor cost</span> = paid vendor payouts (advances included); &ldquo;of&rdquo; shows the committed figure = approved vendor bills + approved/paid payouts not linked to a bill (net of advances already netted into a bill). <span className="font-medium text-foreground">Other cost</span> = commission entries, commission/owner payouts and cash referral rewards, paid vs approved. Pending (unapproved) items are flagged, not counted.</p>
         <p><span className="font-medium text-foreground">Margin</span> = collected − paid costs, shown only when the booking has at least one approved or paid cost record; an event with no cost data is marked as such, not as 100% margin. <span className="font-medium text-foreground">Staff (est.)</span> = rostered hours × the staff member&rsquo;s hourly rate; it is an estimate, shows &ldquo;—&rdquo; where no rostered staff has a rate, and is never deducted from margin.</p>

@@ -1,13 +1,9 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
+import { listToolClass } from "@/components/ui/list-card";
 import { CalendarIcon } from "lucide-react";
 import { istDayKey } from "@/lib/crm/ist-month";
 import { cn } from "@/lib/utils";
@@ -124,60 +120,62 @@ export function DateRangePicker({
   );
 
   return (
-    <Card className={cn("py-0", className)}>
-      <CardContent className="px-4 py-3.5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:flex-wrap">
-          <div className="flex items-center gap-1.5 text-muted-foreground">
-            <CalendarIcon className="size-3.5" />
-            <span className="text-meta font-medium uppercase tracking-wide">
+    <div className={cn("min-w-0", className)}>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex items-center gap-1.5 text-muted-foreground sm:mr-1">
+            <CalendarIcon className="size-4" />
+            <span className="text-[12px] font-semibold">
               Period
             </span>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {PRESETS.map((preset) => (
-              <Button
-                key={preset.key}
-                variant={activePreset === preset.key && !showCustom ? "default" : "outline"}
-                size="sm"
-                className="h-7 rounded-lg text-detail"
-                onClick={() => handlePreset(preset.key)}
-              >
-                {preset.label}
-              </Button>
-            ))}
-            <Button
-              variant={showCustom ? "default" : "outline"}
-              size="sm"
-              className="h-7 rounded-lg text-detail"
+          <div className="flex flex-wrap gap-2">
+            {PRESETS.map((preset) => {
+              const on = activePreset === preset.key && !showCustom;
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  aria-pressed={on}
+                  className={listToolClass(on)}
+                  onClick={() => handlePreset(preset.key)}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              aria-pressed={showCustom}
+              className={listToolClass(showCustom)}
               onClick={() => setShowCustom((prev) => !prev)}
             >
               Custom
-            </Button>
+            </button>
           </div>
 
           {showCustom && (
             <div className="flex items-end gap-2 mt-1 sm:mt-0">
               <div className="space-y-1">
-                <Label htmlFor="dr-start" className="text-meta uppercase tracking-wide text-muted-foreground">
+                <Label htmlFor="dr-start" className="text-[12px] font-semibold text-muted-foreground">
                   From
                 </Label>
                 <Input
                   id="dr-start"
                   type="date"
-                  className="numeric h-7 w-[140px] text-detail"
+                  className="numeric h-10 w-[150px] md:h-[38px]"
                   value={value.startDate ?? ""}
                   onChange={(e) => handleCustomChange("startDate", e.target.value)}
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="dr-end" className="text-meta uppercase tracking-wide text-muted-foreground">
+                <Label htmlFor="dr-end" className="text-[12px] font-semibold text-muted-foreground">
                   To
                 </Label>
                 <Input
                   id="dr-end"
                   type="date"
-                  className="numeric h-7 w-[140px] text-detail"
+                  className="numeric h-10 w-[150px] md:h-[38px]"
                   value={value.endDate ?? ""}
                   onChange={(e) => handleCustomChange("endDate", e.target.value)}
                 />
@@ -185,7 +183,6 @@ export function DateRangePicker({
             </div>
           )}
         </div>
-      </CardContent>
-    </Card>
+    </div>
   );
 }

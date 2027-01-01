@@ -5,15 +5,7 @@ import { type ColumnDef } from "@tanstack/react-table";
 import { format } from "date-fns";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  MoreHorizontalIcon,
-  PencilIcon,
-  TrashIcon,
-  EyeIcon,
-  SendIcon,
-  CalendarIcon,
-  XCircleIcon,
-} from "lucide-react";
+import { MoreHorizontalIcon, PencilIcon, TrashIcon, EyeIcon, SendIcon, XCircleIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { DataTable, DataTableColumnHeader } from "@/components/shared/data-table";
@@ -166,7 +158,7 @@ function ActionsCell({ campaign }: { campaign: Campaign }) {
           {canSend && (
             <DropdownMenuItem onClick={handleSend}>
               <SendIcon className="mr-2 size-4" />
-              Send Now
+              Send now
             </DropdownMenuItem>
           )}
           {canCancel && (
@@ -191,7 +183,7 @@ function ActionsCell({ campaign }: { campaign: Campaign }) {
 
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Campaign</AlertDialogTitle>
+          <AlertDialogTitle>Delete campaign</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete{" "}
             <span className="font-medium">{campaign.name}</span>? This action

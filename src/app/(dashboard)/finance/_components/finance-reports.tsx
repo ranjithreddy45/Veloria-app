@@ -8,18 +8,31 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { TrendingUp, Scale, BookOpen } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListBody, ListCard, ListFooter, ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatINR } from "@/lib/utils";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
 
 interface Line { code: string; name: string; amount: number }
 interface PL { income: Line[]; expense: Line[]; totalIncome: number; totalExpense: number; netProfit: number }
 interface BS { assets: Line[]; liabilities: Line[]; equity: Line[]; totalAssets: number; totalLiabilities: number; totalEquity: number; retainedEarnings: number; balanced: boolean }
 interface TB { rows: { code: string; name: string; debit: number; credit: number }[]; totalDebit: number; totalCredit: number; balanced: boolean }
+
+/** One statement inside the report card: a title, then its lines and total. */
+function Statement({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+  return (
+    <section className="min-w-0">
+      <div className="py-3 md:px-5">
+        <h3 className={LOOK_CARD_TITLE}>{title}</h3>
+        {note && <p className="mt-0.5 text-[12.5px] leading-snug text-muted-foreground">{note}</p>}
+      </div>
+      <div className="border-t border-border">{children}</div>
+    </section>
+  );
+}
 
 function LineTable({ rows, total, totalLabel }: { rows: Line[]; total: number; totalLabel: string }) {
   return (
@@ -29,7 +42,7 @@ function LineTable({ rows, total, totalLabel }: { rows: Line[]; total: number; t
      * the figure is the whole point of the report. So the name wraps and the
      * amount column is the one pinned to nowrap. Padding tightens on mobile to
      * buy the amount column back another 24px. */
-    <Table className="[&_td]:px-2.5 sm:[&_td]:px-4">
+    <Table className="[&_td]:px-2.5 sm:[&_td]:px-5">
       <TableBody>
         {rows.length === 0 ? (
           <TableRow><TableCell colSpan={2} className="py-4 text-center text-sm text-muted-foreground">No postings.</TableCell></TableRow>
@@ -59,67 +72,74 @@ export function FinanceReports({
 }) {
   const router = useRouter();
   return (
-    <div className="space-y-4">
-      {/* Label + a 144px select + the cumulative-basis note is ~460px, so this
-        * row wraps rather than running off a 375px screen. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">Financial year</span>
-        <Select value={fy} onValueChange={(v) => router.push(`/finance/reports?fy=${v}`)}>
-          <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-          <SelectContent>{fiscalYears.map((y) => <SelectItem key={y} value={y}>FY {y}</SelectItem>)}</SelectContent>
-        </Select>
-        <span className="text-meta text-muted-foreground">Balance Sheet is cumulative to date.</span>
-      </div>
-
-      <Tabs defaultValue="pl">
-        <TabsList className={TAB_LIST_SCROLL}>
-          <TabsTrigger value="pl"><TrendingUp className="size-4" /> P&amp;L</TabsTrigger>
-          <TabsTrigger value="bs"><Scale className="size-4" /> Balance Sheet</TabsTrigger>
-          <TabsTrigger value="tb"><BookOpen className="size-4" /> Trial Balance</TabsTrigger>
-        </TabsList>
+    /* One list card: the three statements are its tabs, and the financial year
+       is chosen at the right end of the tab row. */
+    <Tabs defaultValue="pl" className="gap-0">
+      <ListCard>
+        <ListTabsList
+          aria-label="Statement"
+          end={
+            <Select value={fy} onValueChange={(v) => router.push(`/finance/reports?fy=${v}`)}>
+              <SelectTrigger aria-label="Financial year" className="h-10 w-32 rounded-[10px] md:h-[38px]"><SelectValue /></SelectTrigger>
+              <SelectContent>{fiscalYears.map((y) => <SelectItem key={y} value={y}>FY {y}</SelectItem>)}</SelectContent>
+            </Select>
+          }
+        >
+          <ListTabsTrigger value="pl" icon={<TrendingUp className="size-4" />}>P&amp;L</ListTabsTrigger>
+          <ListTabsTrigger value="bs" icon={<Scale className="size-4" />}>Balance sheet</ListTabsTrigger>
+          <ListTabsTrigger value="tb" icon={<BookOpen className="size-4" />}>Trial balance</ListTabsTrigger>
+        </ListTabsList>
 
         {/* Profit & Loss */}
-        <TabsContent value="pl" className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card className="border-0"><CardHeader className="pb-2"><CardTitle className="text-sm">Income</CardTitle><p className="text-meta text-muted-foreground">Recognized (accrual)</p></CardHeader><CardContent className="px-0"><LineTable rows={pl.income} total={pl.totalIncome} totalLabel="Total income" /></CardContent></Card>
-            <Card className="border-0"><CardHeader className="pb-2"><CardTitle className="text-sm">Expenses</CardTitle></CardHeader><CardContent className="px-0"><LineTable rows={pl.expense} total={pl.totalExpense} totalLabel="Total expenses" /></CardContent></Card>
+        <TabsContent value="pl">
+          <div className="grid divide-border max-md:divide-y md:grid-cols-2 md:divide-x">
+            <Statement title="Income" note="Recognized (accrual)">
+              <LineTable rows={pl.income} total={pl.totalIncome} totalLabel="Total income" />
+            </Statement>
+            <Statement title="Expenses">
+              <LineTable rows={pl.expense} total={pl.totalExpense} totalLabel="Total expenses" />
+            </Statement>
           </div>
-          <Card className="border-0">
-            {/* The 26px net-profit figure plus its caption is wider than a phone
-              * card; wrapping keeps the number whole instead of clipping it. */}
-            <CardContent className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-4">
-              <span className="text-meta font-semibold uppercase tracking-[0.1em] text-muted-foreground">Net {pl.netProfit >= 0 ? "profit" : "loss"} · <span className="numeric tracking-normal">FY {fy}</span></span>
-              <span className={`numeric text-h2 font-bold ${pl.netProfit >= 0 ? "text-success" : "text-destructive"}`}>{formatINR(pl.netProfit)}</span>
-            </CardContent>
-          </Card>
+          {/* The 26px net-profit figure plus its caption is wider than a phone
+            * card; wrapping keeps the number whole instead of clipping it. */}
+          <ListFooter className="justify-between gap-x-4 gap-y-1 border-t border-border">
+            <span className="text-[13px] font-semibold text-muted-foreground">Net {pl.netProfit >= 0 ? "profit" : "loss"} · <span className="numeric tracking-normal">FY {fy}</span></span>
+            <span className={`numeric text-h2 font-bold ${pl.netProfit >= 0 ? "text-success" : "text-destructive"}`}>{formatINR(pl.netProfit)}</span>
+          </ListFooter>
         </TabsContent>
 
         {/* Balance Sheet */}
-        <TabsContent value="bs" className="space-y-4">
-          <div className="flex items-center gap-2">
+        <TabsContent value="bs">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border py-3 md:px-5">
             <StatusPill label={bs.balanced ? "Balanced" : "Out of balance"} hue={bs.balanced ? "emerald" : "rose"} size="sm" />
+            <span className="text-[12.5px] text-muted-foreground">The balance sheet is cumulative to date.</span>
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card className="border-0"><CardHeader className="pb-2"><CardTitle className="text-sm">Assets</CardTitle></CardHeader><CardContent className="px-0"><LineTable rows={bs.assets} total={bs.totalAssets} totalLabel="Total assets" /></CardContent></Card>
-            <div className="space-y-4">
-              <Card className="border-0"><CardHeader className="pb-2"><CardTitle className="text-sm">Liabilities</CardTitle></CardHeader><CardContent className="px-0"><LineTable rows={bs.liabilities} total={bs.totalLiabilities} totalLabel="Total liabilities" /></CardContent></Card>
-              <Card className="border-0"><CardHeader className="pb-2"><CardTitle className="text-sm">Equity</CardTitle></CardHeader><CardContent className="px-0"><LineTable rows={bs.equity} total={bs.totalEquity} totalLabel="Total equity" /></CardContent></Card>
+          <div className="grid divide-border max-md:divide-y md:grid-cols-2 md:divide-x">
+            <Statement title="Assets">
+              <LineTable rows={bs.assets} total={bs.totalAssets} totalLabel="Total assets" />
+            </Statement>
+            <div className="min-w-0 divide-y divide-border">
+              <Statement title="Liabilities">
+                <LineTable rows={bs.liabilities} total={bs.totalLiabilities} totalLabel="Total liabilities" />
+              </Statement>
+              <Statement title="Equity">
+                <LineTable rows={bs.equity} total={bs.totalEquity} totalLabel="Total equity" />
+              </Statement>
             </div>
           </div>
         </TabsContent>
 
         {/* Trial Balance */}
         <TabsContent value="tb">
-          <Card className="border-0">
-            <CardContent className="px-0">
+          <ListBody className="md:first:rounded-t-none">
               {/* Debit and Credit are the reason to open this table, so they
                 * stay nowrap and the account name is the column allowed to
                 * wrap — otherwise a long name pushes both figures off a 375px
                 * screen behind a horizontal scroll. The 160px column hints are
                 * relaxed on mobile so the name isn't squeezed to nothing. */}
-              <Table className="[&_td]:px-2.5 [&_th]:px-2.5 sm:[&_td]:px-4 sm:[&_th]:px-4">
+              <Table className="[&_td]:px-2.5 [&_th]:px-2.5 sm:[&_td]:px-5 sm:[&_th]:px-5">
                 <TableHeader>
-                  <TableRow className="bg-muted/30 hover:bg-muted/30 [&>th]:h-9 [&>th]:text-meta [&>th]:font-medium [&>th]:uppercase [&>th]:tracking-[0.05em] [&>th]:text-muted-foreground"><TableHead>Account</TableHead><TableHead className="text-right sm:w-40">Debit</TableHead><TableHead className="text-right sm:w-40">Credit</TableHead></TableRow>
+                  <TableRow><TableHead>Account</TableHead><TableHead className="text-right sm:w-40">Debit</TableHead><TableHead className="text-right sm:w-40">Credit</TableHead></TableRow>
                 </TableHeader>
                 <TableBody>
                   {tb.rows.length === 0 ? (
@@ -138,10 +158,9 @@ export function FinanceReports({
                   </TableRow>
                 </TableBody>
               </Table>
-            </CardContent>
-          </Card>
+          </ListBody>
         </TabsContent>
-      </Tabs>
-    </div>
+      </ListCard>
+    </Tabs>
   );
 }

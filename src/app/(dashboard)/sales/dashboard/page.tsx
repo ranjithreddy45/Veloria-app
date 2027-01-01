@@ -78,6 +78,7 @@ export default async function SalesDashboardPage() {
   return (
     <div className="space-y-5 sm:space-y-6">
       <PageHeader
+        classic
         eyebrow={`Sales · ${monthName}`}
         title="Sales dashboard"
         description={board ? "The target, the plan to reach it, the race, then what needs a push. Every figure opens its list." : <Verdict data={data} canOpenLeads={canOpenLeads} canOpenCollections={canOpenCollections} viewerId={user.id} />}

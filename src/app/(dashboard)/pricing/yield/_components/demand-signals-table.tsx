@@ -48,6 +48,7 @@ import {
 } from "@/actions/yield-pricing.actions";
 import { BOOKABLE_SLOTS, SLOT_LABEL } from "@/lib/sales/slot";
 import type { TimeSlotEnum } from "@/lib/sales/slot";
+import { listToolClass } from "@/components/ui/list-card";
 
 // ============================================================
 // Types
@@ -72,6 +73,8 @@ interface VenueOption {
 
 interface DemandSignalsTableProps {
   data: DemandSignalRow[];
+  /** The tab strip, drawn at the top of this list card. */
+  tabs?: React.ReactNode;
   venues: VenueOption[];
 }
 
@@ -228,7 +231,7 @@ function SignalDialog({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="dem">Demand Score</Label>
+              <Label htmlFor="dem">Demand score</Label>
               <Input
                 id="dem"
                 type="number"
@@ -242,7 +245,7 @@ function SignalDialog({
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="inq">Inquiry Count</Label>
+              <Label htmlFor="inq">Inquiry count</Label>
               <Input
                 id="inq"
                 type="number"
@@ -253,7 +256,7 @@ function SignalDialog({
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="mult">Manual Multiplier</Label>
+              <Label htmlFor="mult">Manual multiplier</Label>
               <Input
                 id="mult"
                 type="number"
@@ -288,7 +291,7 @@ function SignalDialog({
 // DemandSignalsTable
 // ============================================================
 
-export function DemandSignalsTable({ data, venues }: DemandSignalsTableProps) {
+export function DemandSignalsTable({ data, venues, tabs }: DemandSignalsTableProps) {
   const router = useRouter();
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
 
@@ -437,19 +440,21 @@ export function DemandSignalsTable({ data, venues }: DemandSignalsTableProps) {
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
+    <DataTable
+      columns={columns}
+      data={data}
+      tabs={tabs}
+      toolbarExtra={
         <SignalDialog
           venues={venues}
           trigger={
-            <Button size="sm">
-              <PlusIcon className="mr-2 size-4" />
-              Add Manual Signal
-            </Button>
+            <button type="button" className={listToolClass()}>
+              <PlusIcon className="size-4 text-primary" aria-hidden />
+              Add manual signal
+            </button>
           }
         />
-      </div>
-      <DataTable columns={columns} data={data} />
-    </div>
+      }
+    />
   );
 }

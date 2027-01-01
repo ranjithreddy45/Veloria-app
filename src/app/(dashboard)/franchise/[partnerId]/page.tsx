@@ -11,7 +11,8 @@ import {
 } from "@/actions/franchise-revshare.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Building2, IndianRupee, Users, Wallet } from "lucide-react";
 import { formatINR } from "@/lib/utils";
@@ -115,17 +116,17 @@ export default async function FranchisePartnerPage({
       </div>
 
       <Tabs defaultValue={defaultTab}>
-        <TabsList className="flex-wrap">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="onboarding">Onboarding</TabsTrigger>
-          <TabsTrigger value="venues">Venues ({venues.length})</TabsTrigger>
-          <TabsTrigger value="revshare">Revenue Share ({configs.length})</TabsTrigger>
-          <TabsTrigger value="payouts">Payouts ({payouts.length})</TabsTrigger>
-          <TabsTrigger value="pnl">P&amp;L</TabsTrigger>
-        </TabsList>
+        <ListTabsList className="md:px-0">
+          <ListTabsTrigger value="overview">Overview</ListTabsTrigger>
+          <ListTabsTrigger value="onboarding">Onboarding</ListTabsTrigger>
+          <ListTabsTrigger value="venues">Venues ({venues.length})</ListTabsTrigger>
+          <ListTabsTrigger value="revshare">Revenue share ({configs.length})</ListTabsTrigger>
+          <ListTabsTrigger value="payouts">Payouts ({payouts.length})</ListTabsTrigger>
+          <ListTabsTrigger value="pnl">P&amp;L</ListTabsTrigger>
+        </ListTabsList>
 
         <TabsContent value="overview" className="mt-4 space-y-4">
-          <div className="surface-glass rounded-[22px] p-5">
+          <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
             <h3 className="text-sm font-semibold">Partner details</h3>
             <dl className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
               <div>

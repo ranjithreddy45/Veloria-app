@@ -13,7 +13,6 @@ export default async function GoogleAdsSettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Settings · Marketing"
         title="Google Ads — lead quality"
         description="Value per qualified lead by event type, and the API key the offline-conversion uploader uses to pull qualified leads and bookings back to Google."
       />

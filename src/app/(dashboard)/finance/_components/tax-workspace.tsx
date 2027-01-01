@@ -9,8 +9,9 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Receipt, ArrowDownToLine, Wallet, Landmark, FileText, Scale } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListCard, ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { LOOK_CARD_TITLE, LOOK_LABEL } from "@/lib/ui/workspace-look";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatTile } from "@/components/ui/stat-tile";
@@ -18,7 +19,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatINR } from "@/lib/utils";
 import type { TaxSummary } from "@/actions/finance-tax.actions";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
 
 const STATUS_HUE: Record<string, "emerald" | "amber" | "blue" | "rose" | "slate"> = {
   PAID: "emerald",
@@ -51,34 +51,35 @@ export function TaxWorkspace({ summary, fiscalYears }: { summary: TaxSummary; fi
       {/* Label + a 144px select + the "derived live from the ledger" note runs
         * well past 375px, so this row wraps on a phone. */}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm text-muted-foreground">Financial year</span>
+        <span className={LOOK_LABEL}>Financial year</span>
         <Select value={fy} onValueChange={(v) => router.push(`/finance/tax?fy=${v}`)}>
-          <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Financial year" className="h-10 w-36 rounded-[10px] bg-card"><SelectValue /></SelectTrigger>
           <SelectContent>{fiscalYears.map((y) => <SelectItem key={y} value={y}>FY {y}</SelectItem>)}</SelectContent>
         </Select>
-        <span className="text-meta text-muted-foreground">Figures are derived live from the posted ledger.</span>
+        <span className="text-[12.5px] text-muted-foreground">Figures are derived live from the posted ledger.</span>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Output GST" accent="amber" icon={<Receipt className="size-4" />} value={formatINR(gstr3b.outputGst)} sub="Liability · GST collected" />
         <StatTile label="Input tax credit" accent="emerald" icon={<ArrowDownToLine className="size-4" />} value={formatINR(gstr3b.inputCredit)} sub="ITC available" />
         <StatTile label={netLabel} accent="rose" icon={<Wallet className="size-4" />} value={formatINR(Math.abs(gstr3b.netPayable))} sub="Output − Input" />
         <StatTile label="TDS payable" accent="gold" icon={<Landmark className="size-4" />} value={formatINR(tds.payable)} sub="Deducted, to remit" />
       </div>
 
-      <Tabs defaultValue="gstr3b">
-        <TabsList className={TAB_LIST_SCROLL}>
-          <TabsTrigger value="gstr3b"><Scale className="size-4" /> GSTR-3B</TabsTrigger>
-          <TabsTrigger value="gstr1"><FileText className="size-4" /> GSTR-1</TabsTrigger>
-          <TabsTrigger value="tds"><Landmark className="size-4" /> TDS</TabsTrigger>
-        </TabsList>
+      {/* One list card: the three returns are its tabs. */}
+      <Tabs defaultValue="gstr3b" className="gap-0">
+       <ListCard>
+        <ListTabsList aria-label="Return">
+          <ListTabsTrigger value="gstr3b" icon={<Scale className="size-4" />}>GSTR-3B</ListTabsTrigger>
+          <ListTabsTrigger value="gstr1" icon={<FileText className="size-4" />} count={gstr1.totals.count}>GSTR-1</ListTabsTrigger>
+          <ListTabsTrigger value="tds" icon={<Landmark className="size-4" />}>TDS</ListTabsTrigger>
+        </ListTabsList>
 
         {/* GSTR-3B — net GST summary */}
         <TabsContent value="gstr3b">
-          <Card className="border-0">
-            <CardHeader className="pb-2"><CardTitle className="text-body font-semibold tracking-[-0.01em]">GSTR-3B summary · FY {fy}</CardTitle></CardHeader>
-            <CardContent className="px-0">
-              <Table>
+          <div className="py-3 md:px-5"><h3 className={LOOK_CARD_TITLE}>GSTR-3B summary · FY {fy}</h3></div>
+            <div className="min-w-0 border-t border-border md:overflow-hidden md:rounded-b-[16px]">
+              <Table className="sm:[&_td]:px-5 sm:[&_th]:px-5">
                 <TableHeader>
                   <TableRow><TableHead>Particulars</TableHead><TableHead className="text-right">Amount</TableHead></TableRow>
                 </TableHeader>
@@ -88,15 +89,13 @@ export function TaxWorkspace({ summary, fiscalYears }: { summary: TaxSummary; fi
                   <SummaryRow label={netLabel} hint="Output − Input" value={Math.abs(gstr3b.netPayable)} strong tone={gstr3b.netPayable >= 0 ? "rose" : "emerald"} />
                 </TableBody>
               </Table>
-            </CardContent>
-          </Card>
+            </div>
         </TabsContent>
 
         {/* GSTR-1 — invoice-wise outward supplies */}
         <TabsContent value="gstr1">
-          <Card className="border-0">
-            <CardHeader className="pb-2"><CardTitle className="text-body font-semibold tracking-[-0.01em]">Outward supplies (B2B/B2C) · FY {fy}</CardTitle></CardHeader>
-            <CardContent className="px-0">
+          <div className="py-3 md:px-5"><h3 className={LOOK_CARD_TITLE}>Outward supplies (B2B/B2C) · FY {fy}</h3></div>
+            <div className="min-w-0 border-t border-border md:overflow-hidden md:rounded-b-[16px]">
               {gstr1.invoices.length === 0 ? (
                 <EmptyState icon={<FileText className="size-5" />} title="No outward supplies" description="No SENT or PAID invoices in this financial year. GSTR-1 is built from issued invoices." />
               ) : (
@@ -104,10 +103,10 @@ export function TaxWorkspace({ summary, fiscalYears }: { summary: TaxSummary; fi
                 {/* Seven columns (five of them rupee figures) can't fit 375px
                   * and GST amounts must not be truncated, so the scroll stays —
                   * but it's announced, and cell padding tightens on phones. */}
-                <p className="px-4 pb-2 text-detail text-muted-foreground sm:hidden">
+                <p className="py-2 text-[12px] text-muted-foreground sm:hidden">
                   Swipe the table sideways to reach CGST, SGST, IGST and Total.
                 </p>
-                <Table className="[&_td]:px-2.5 [&_th]:px-2.5 sm:[&_td]:px-4 sm:[&_th]:px-4">
+                <Table className="[&_td]:px-2.5 [&_th]:px-2.5 sm:[&_td]:px-5 sm:[&_th]:px-5">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Invoice</TableHead>
@@ -152,19 +151,17 @@ export function TaxWorkspace({ summary, fiscalYears }: { summary: TaxSummary; fi
                 </Table>
                 </>
               )}
-            </CardContent>
-          </Card>
+            </div>
         </TabsContent>
 
         {/* TDS — payable / receivable */}
         <TabsContent value="tds">
-          <Card className="border-0">
-            <CardHeader className="pb-2"><CardTitle className="text-body font-semibold tracking-[-0.01em]">TDS position · FY {fy}</CardTitle></CardHeader>
-            <CardContent className="px-0">
+          <div className="py-3 md:px-5"><h3 className={LOOK_CARD_TITLE}>TDS position · FY {fy}</h3></div>
+            <div className="min-w-0 border-t border-border md:overflow-hidden md:rounded-b-[16px]">
               {tds.payable === 0 && tds.receivable === 0 ? (
                 <EmptyState icon={<Landmark className="size-5" />} title="No TDS activity" description="No TDS has been deducted or accrued in this financial year." />
               ) : (
-                <Table>
+                <Table className="sm:[&_td]:px-5 sm:[&_th]:px-5">
                   <TableHeader>
                     <TableRow><TableHead>Particulars</TableHead><TableHead className="text-right">Amount</TableHead></TableRow>
                   </TableHeader>
@@ -174,9 +171,9 @@ export function TaxWorkspace({ summary, fiscalYears }: { summary: TaxSummary; fi
                   </TableBody>
                 </Table>
               )}
-            </CardContent>
-          </Card>
+            </div>
         </TabsContent>
+       </ListCard>
       </Tabs>
     </div>
   );

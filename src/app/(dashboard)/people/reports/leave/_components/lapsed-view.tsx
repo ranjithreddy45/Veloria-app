@@ -1,12 +1,13 @@
 "use client";
 
 import { Download, TrendingDown, Users, AlertTriangle } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { TypeChip } from "./type-chip";
 import { round2, stamp, type LapsedRow } from "../_lib/types";
+import { LOOK_CARD, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { listToolClass } from "@/components/ui/list-card";
 
 export function LapsedView({ rows, year }: { rows: LapsedRow[]; year: number }) {
   const employees = new Set(rows.map((r) => r.empCode)).size;
@@ -33,24 +34,24 @@ export function LapsedView({ rows, year }: { rows: LapsedRow[]; year: number }) 
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-3">
         <StatTile label="Employees affected" value={employees} accent="amber" icon={<Users />} sub="Would lose some balance" />
         <StatTile label="Projected lapse" value={totalLapse} accent="rose" icon={<TrendingDown />} sub={`Days at risk at end of ${year}`} />
       </div>
 
       <div className="flex justify-end">
-        <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExport} disabled={rows.length === 0}>
-          <Download className="size-4" /> Export CSV
-        </Button>
+        <button type="button" className={listToolClass()} onClick={handleExport} disabled={rows.length === 0}>
+          <Download className="size-4 text-emerald-600" aria-hidden /> Export CSV
+        </button>
       </div>
 
       {rows.length === 0 ? (
         <EmptyState title="Nothing projected to lapse" description={`No balances exceed their carry-forward cap for ${year}.`} />
       ) : (
-        <div className="overflow-x-auto surface-glass rounded-[22px]">
+        <div className={`${LOOK_CARD} overflow-x-auto`}>
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-border/60 text-left text-meta uppercase tracking-wide text-muted-foreground">
+              <tr className={LOOK_THEAD_ROW}>
                 <th className="px-4 py-2.5 font-medium">Employee</th>
                 <th className="px-4 py-2.5 font-medium">Type</th>
                 <th className="px-4 py-2.5 text-right font-medium">Available</th>

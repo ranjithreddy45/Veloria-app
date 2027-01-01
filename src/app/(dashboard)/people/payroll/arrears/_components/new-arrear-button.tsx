@@ -12,6 +12,7 @@ import { createArrear, type ArrearEmployeeOption } from "@/actions/hr-arrear.act
 import {
   ArrearFormFields, emptyArrearForm, type ArrearFormState,
 } from "./arrear-form";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 export function NewArrearButton({ employees }: { employees: ArrearEmployeeOption[] }) {
   const router = useRouter();
@@ -67,9 +68,7 @@ export function NewArrearButton({ employees }: { employees: ArrearEmployeeOption
       }}
     >
       <DialogTrigger asChild>
-        <Button size="sm" className="gap-1.5">
-          <Plus className="size-4" /> New arrear
-        </Button>
+        <button type="button" className={LOOK_BUTTON_MAIN}><Plus className="size-4" aria-hidden /> New arrear</button>
       </DialogTrigger>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>

@@ -14,7 +14,8 @@ import { ChevronDown, ExternalLink, Eye, EyeOff, Loader2, Pencil, Save, Send, Tr
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   AlertDialog,
@@ -186,7 +187,7 @@ function PolicyCard({ policy }: { policy: TeamPolicy }) {
       <CardContent className="space-y-4">
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Customers see</dt>
+            <dt className="text-xs font-semibold text-muted-foreground">Customers see</dt>
             <dd className="mt-1">
               {isLive && live ? (
                 <>
@@ -203,7 +204,7 @@ function PolicyCard({ policy }: { policy: TeamPolicy }) {
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Draft</dt>
+            <dt className="text-xs font-semibold text-muted-foreground">Draft</dt>
             <dd className="mt-1">
               {draft ? (
                 <>

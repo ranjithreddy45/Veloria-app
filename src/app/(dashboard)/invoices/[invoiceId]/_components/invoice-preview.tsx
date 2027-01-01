@@ -3,7 +3,8 @@
 import { formatEventDay } from "@/lib/finance/event-day";
 import { format } from "date-fns";
 import { PrinterIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { SectionCard } from "@/components/ui/list-card";
+import { LOOK_BUTTON, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -164,10 +165,10 @@ export function InvoicePreview({ invoice }: InvoicePreviewProps) {
     <div className="space-y-6">
       {/* Print Button */}
       <div className="flex justify-end print:hidden">
-        <Button variant="outline" size="sm" onClick={handlePrint}>
-          <PrinterIcon className="mr-2 size-4" />
-          Print Invoice
-        </Button>
+        <button type="button" className={LOOK_BUTTON} onClick={handlePrint}>
+          <PrinterIcon className="size-4" />
+          Print invoice
+        </button>
       </div>
 
       {/* A4 Invoice Container */}
@@ -566,13 +567,12 @@ This is a Proforma Invoice for advance/part payment and is not a tax document. A
 
       {/* Payment History - Not printed */}
       {invoice.payments.length > 0 && (
-        <div className="print:hidden">
-          <h3 className="mb-3">Payment History</h3>
-          <div className="overflow-hidden surface-glass rounded-[22px]">
+        <SectionCard title="Payment history" flush className="print:hidden">
+          <div className="border-t border-border">
             {/* Six columns need a sideways drag on a phone; stack them instead. */}
             <ul className="divide-y sm:hidden">
               {invoice.payments.map((payment) => (
-                <li key={payment.id} className="space-y-1.5 p-3">
+                <li key={payment.id} className="space-y-1.5 px-5 py-3">
                   <div className="flex items-start justify-between gap-3">
                     <span className="numeric min-w-0 text-body font-medium">
                       {payment.receiptNumber || "—"}
@@ -608,13 +608,13 @@ This is a Proforma Invoice for advance/part payment and is not a tax document. A
             <div className="hidden overflow-x-auto sm:block">
               <table className="w-full text-body">
                 <thead>
-                  <tr className="border-b bg-muted/30 text-meta font-medium uppercase tracking-[0.05em] text-muted-foreground">
-                    <th className="px-3 py-2.5 text-left">Receipt #</th>
-                    <th className="px-3 py-2.5 text-left">Date</th>
-                    <th className="px-3 py-2.5 text-left">Method</th>
-                    <th className="px-3 py-2.5 text-left">Transaction ID</th>
-                    <th className="px-3 py-2.5 text-right">Amount</th>
-                    <th className="px-3 py-2.5 text-left">Status</th>
+                  <tr className={LOOK_THEAD_ROW}>
+                    <th className="px-5 py-2.5 text-left">Receipt #</th>
+                    <th className="px-5 py-2.5 text-left">Date</th>
+                    <th className="px-5 py-2.5 text-left">Method</th>
+                    <th className="px-5 py-2.5 text-left">Transaction ID</th>
+                    <th className="px-5 py-2.5 text-right">Amount</th>
+                    <th className="px-5 py-2.5 text-left">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -623,26 +623,26 @@ This is a Proforma Invoice for advance/part payment and is not a tax document. A
                       key={payment.id}
                       className="border-b transition-colors last:border-0 hover:bg-muted/40"
                     >
-                      <td className="numeric px-3 py-2.5 font-medium">
+                      <td className="numeric px-5 py-2.5 font-medium">
                         {payment.receiptNumber || "—"}
                       </td>
-                      <td className="numeric px-3 py-2.5 text-muted-foreground">
+                      <td className="numeric px-5 py-2.5 text-muted-foreground">
                         {payment.paidAt
                           ? format(new Date(payment.paidAt), "dd MMM yyyy")
                           : format(new Date(payment.createdAt), "dd MMM yyyy")}
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className="px-5 py-2.5">
                         <Badge variant="outline" className="text-xs">
                           {payment.method.replace("_", " ")}
                         </Badge>
                       </td>
-                      <td className="numeric px-3 py-2.5 text-muted-foreground">
+                      <td className="numeric px-5 py-2.5 text-muted-foreground">
                         {payment.transactionId || "—"}
                       </td>
-                      <td className="numeric px-3 py-2.5 text-right font-semibold text-success">
+                      <td className="numeric px-5 py-2.5 text-right font-semibold text-success">
                         {formatINR(payment.amount)}
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className="px-5 py-2.5">
                         <Badge
                           variant="outline"
                           className={`${PAYMENT_STATUS_COLORS[payment.status] || ""} border text-xs`}
@@ -656,18 +656,17 @@ This is a Proforma Invoice for advance/part payment and is not a tax document. A
               </table>
             </div>
           </div>
-        </div>
+        </SectionCard>
       )}
 
       {/* Installment Schedule - Not printed */}
       {invoice.installments.length > 0 && (
-        <div className="print:hidden">
-          <h3 className="mb-3">Installment Schedule</h3>
-          <div className="overflow-hidden surface-glass rounded-[22px]">
+        <SectionCard title="Installment schedule" flush className="print:hidden">
+          <div className="border-t border-border">
             {/* Same reasoning as the payment history: stacked rows on a phone. */}
             <ul className="divide-y sm:hidden">
               {invoice.installments.map((inst) => (
-                <li key={inst.id} className="space-y-1.5 p-3">
+                <li key={inst.id} className="space-y-1.5 px-5 py-3">
                   <div className="flex items-start justify-between gap-3">
                     <span className="min-w-0 text-body font-medium">
                       {inst.label}
@@ -693,11 +692,11 @@ This is a Proforma Invoice for advance/part payment and is not a tax document. A
             <div className="hidden overflow-x-auto sm:block">
               <table className="w-full text-body">
                 <thead>
-                  <tr className="border-b bg-muted/30 text-meta font-medium uppercase tracking-[0.05em] text-muted-foreground">
-                    <th className="px-3 py-2.5 text-left">Installment</th>
-                    <th className="px-3 py-2.5 text-left">Due Date</th>
-                    <th className="px-3 py-2.5 text-right">Amount</th>
-                    <th className="px-3 py-2.5 text-left">Status</th>
+                  <tr className={LOOK_THEAD_ROW}>
+                    <th className="px-5 py-2.5 text-left">Installment</th>
+                    <th className="px-5 py-2.5 text-left">Due date</th>
+                    <th className="px-5 py-2.5 text-right">Amount</th>
+                    <th className="px-5 py-2.5 text-left">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -706,14 +705,14 @@ This is a Proforma Invoice for advance/part payment and is not a tax document. A
                       key={inst.id}
                       className="border-b transition-colors last:border-0 hover:bg-muted/40"
                     >
-                      <td className="px-3 py-2.5 font-medium">{inst.label}</td>
-                      <td className="numeric px-3 py-2.5 text-muted-foreground">
+                      <td className="px-5 py-2.5 font-medium">{inst.label}</td>
+                      <td className="numeric px-5 py-2.5 text-muted-foreground">
                         {format(new Date(inst.dueDate), "dd MMM yyyy")}
                       </td>
-                      <td className="numeric px-3 py-2.5 text-right font-semibold">
+                      <td className="numeric px-5 py-2.5 text-right font-semibold">
                         {formatINR(inst.amount)}
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className="px-5 py-2.5">
                         <Badge
                           variant="outline"
                           className={`${PAYMENT_STATUS_COLORS[inst.status] || ""} border text-xs`}
@@ -727,7 +726,7 @@ This is a Proforma Invoice for advance/part payment and is not a tax document. A
               </table>
             </div>
           </div>
-        </div>
+        </SectionCard>
       )}
     </div>
   );

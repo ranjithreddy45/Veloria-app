@@ -86,7 +86,7 @@ const columns: ColumnDef<LoyaltyAccountRow, unknown>[] = [
   {
     accessorKey: "points",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Points Balance" />
+      <DataTableColumnHeader column={column} title="Points balance" />
     ),
     cell: ({ row }) => (
       <span className="inline-flex items-center gap-1.5 font-semibold text-amber-700">
@@ -111,7 +111,7 @@ const columns: ColumnDef<LoyaltyAccountRow, unknown>[] = [
   {
     accessorKey: "totalEarned",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Total Earned" />
+      <DataTableColumnHeader column={column} title="Total earned" />
     ),
     cell: ({ row }) => (
       <span className="text-sm text-emerald-700">
@@ -122,7 +122,7 @@ const columns: ColumnDef<LoyaltyAccountRow, unknown>[] = [
   {
     accessorKey: "totalRedeemed",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Total Redeemed" />
+      <DataTableColumnHeader column={column} title="Total redeemed" />
     ),
     cell: ({ row }) => (
       <span className="text-sm text-purple-700">
@@ -156,7 +156,7 @@ const columns: ColumnDef<LoyaltyAccountRow, unknown>[] = [
           <DropdownMenuItem asChild>
             <Link href={`/loyalty/${row.original.id}`}>
               <EyeIcon className="mr-2 size-4" />
-              View Account
+              View account
             </Link>
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -195,7 +195,7 @@ export function LoyaltyTable({ data }: LoyaltyTableProps) {
             <SelectValue placeholder="Filter by tier" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">All Tiers</SelectItem>
+            <SelectItem value="ALL">All tiers</SelectItem>
             <SelectItem value="BRONZE">Bronze</SelectItem>
             <SelectItem value="SILVER">Silver</SelectItem>
             <SelectItem value="GOLD">Gold</SelectItem>

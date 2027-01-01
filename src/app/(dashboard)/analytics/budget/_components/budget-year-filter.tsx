@@ -40,7 +40,7 @@ export function BudgetYearFilter() {
         <SelectValue placeholder="Year" />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">All Years</SelectItem>
+        <SelectItem value="all">All years</SelectItem>
         {years.map((year) => (
           <SelectItem key={year} value={year}>
             {year}

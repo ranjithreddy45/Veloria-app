@@ -40,12 +40,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -74,6 +69,7 @@ import {
 } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
 import type { RunOfShowItem } from "@/schemas/operations.schema";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 // ============================================================
 // Local constants
@@ -229,7 +225,7 @@ export function OperationsView({
         <CardContent className="flex flex-col items-center justify-center py-16">
           <div className="text-muted-foreground mb-4 text-center">
             <ClockIcon className="mx-auto mb-3 size-12 opacity-30" />
-            <p className="text-lg font-medium">No Operation Plan Yet</p>
+            <p className="text-lg font-medium">No operation plan yet</p>
             <p className="mt-1 text-sm">
               Create an operation plan to manage run of show, staff assignments,
               and vendor coordination for this event.
@@ -238,7 +234,7 @@ export function OperationsView({
           <Button onClick={handleCreate} disabled={isPending} className="mt-4">
             {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
             <PlusIcon className="mr-2 size-4" />
-            Create Operation Plan
+            Create operation plan
           </Button>
         </CardContent>
       </Card>
@@ -261,20 +257,17 @@ export function OperationsView({
       <Tabs defaultValue="run-of-show">
         {/* Icon + label triggers are ~600px together; `inline-flex w-fit` made
             the page itself scroll sideways. Contain the overflow in the strip. */}
-        <TabsList className="w-full justify-start overflow-x-auto [scrollbar-width:none] sm:w-fit [&::-webkit-scrollbar]:hidden">
-          <TabsTrigger value="run-of-show">
-            <ClockIcon className="mr-1.5 size-4" />
-            Run of Show
-          </TabsTrigger>
-          <TabsTrigger value="staff">
-            <UserIcon className="mr-1.5 size-4" />
-            Staff ({operation.staffAssignments.length})
-          </TabsTrigger>
-          <TabsTrigger value="vendors">
-            <TruckIcon className="mr-1.5 size-4" />
-            Vendors ({operation.vendorAssignments.length})
-          </TabsTrigger>
-        </TabsList>
+        <ListTabsList className="md:px-0">
+          <ListTabsTrigger value="run-of-show" icon={<ClockIcon className="size-4" />}>
+            Run of show
+          </ListTabsTrigger>
+          <ListTabsTrigger value="staff" icon={<UserIcon className="size-4" />} count={operation.staffAssignments.length}>
+            Staff
+          </ListTabsTrigger>
+          <ListTabsTrigger value="vendors" icon={<TruckIcon className="size-4" />} count={operation.vendorAssignments.length}>
+            Vendors
+          </ListTabsTrigger>
+        </ListTabsList>
 
         <TabsContent value="run-of-show" className="mt-6">
           <RunOfShowTab
@@ -347,7 +340,7 @@ function OperationStatusCard({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center justify-between text-base">
-          <span>Operation Status</span>
+          <span>Operation status</span>
           <StatusBadge
             status={operation.status}
             colorMap={OPERATION_STATUS_COLORS}
@@ -357,7 +350,7 @@ function OperationStatusCard({
       <CardContent className="space-y-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <Label className="mb-1.5">Update Status</Label>
+            <Label className="mb-1.5">Update status</Label>
             <Select
               value={operation.status}
               onValueChange={handleStatusChange}
@@ -383,7 +376,7 @@ function OperationStatusCard({
         <Separator />
 
         <div>
-          <Label className="mb-1.5">Internal Notes</Label>
+          <Label className="mb-1.5">Internal notes</Label>
           <Textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
@@ -399,7 +392,7 @@ function OperationStatusCard({
           >
             {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
             <SaveIcon className="mr-2 size-4" />
-            Save Notes
+            Save notes
           </Button>
         </div>
       </CardContent>
@@ -458,11 +451,11 @@ function RunOfShowTab({
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="text-base">Run of Show</CardTitle>
+        <CardTitle className="text-base">Run of show</CardTitle>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={addItem}>
             <PlusIcon className="mr-1.5 size-4" />
-            Add Item
+            Add item
           </Button>
           <Button size="sm" onClick={handleSave} disabled={isPending}>
             {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
@@ -474,7 +467,7 @@ function RunOfShowTab({
       <CardContent>
         {items.length === 0 ? (
           <p className="text-muted-foreground py-8 text-center text-sm">
-            No run of show items yet. Click "Add Item" to start building your
+            No run of show items yet. Click &ldquo;Add item&rdquo; to start building your
             timeline.
           </p>
         ) : (
@@ -630,24 +623,24 @@ function StaffTab({
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="text-base">Staff Assignments</CardTitle>
+        <CardTitle className="text-base">Staff assignments</CardTitle>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
             <Button variant="outline" size="sm">
               <PlusIcon className="mr-1.5 size-4" />
-              Assign Staff
+              Assign staff
             </Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Assign Staff Member</DialogTitle>
+              <DialogTitle>Assign staff member</DialogTitle>
               <DialogDescription>
                 Assign a staff member or event coordinator to this operation.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
               <div>
-                <Label className="mb-1.5">Staff Member *</Label>
+                <Label className="mb-1.5">Staff member *</Label>
                 <Select
                   value={selectedUserId}
                   onValueChange={setSelectedUserId}
@@ -674,7 +667,7 @@ function StaffTab({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label className="mb-1.5">Shift Start *</Label>
+                  <Label className="mb-1.5">Shift start *</Label>
                   <Input
                     type="datetime-local"
                     value={shiftStart}
@@ -682,7 +675,7 @@ function StaffTab({
                   />
                 </div>
                 <div>
-                  <Label className="mb-1.5">Shift End *</Label>
+                  <Label className="mb-1.5">Shift end *</Label>
                   <Input
                     type="datetime-local"
                     value={shiftEnd}
@@ -721,7 +714,7 @@ function StaffTab({
       <CardContent>
         {assignments.length === 0 ? (
           <p className="text-muted-foreground py-8 text-center text-sm">
-            No staff assigned yet. Click "Assign Staff" to add team members.
+            No staff assigned yet. Click &ldquo;Assign staff&rdquo; to add team members.
           </p>
         ) : (
           <div className="space-y-3">
@@ -769,7 +762,7 @@ function StaffTab({
                     <SelectContent>
                       <SelectItem value="ASSIGNED">Assigned</SelectItem>
                       <SelectItem value="CONFIRMED">Confirmed</SelectItem>
-                      <SelectItem value="CHECKED_IN">Checked In</SelectItem>
+                      <SelectItem value="CHECKED_IN">Checked in</SelectItem>
                     </SelectContent>
                   </Select>
                   <Button
@@ -913,7 +906,7 @@ function VendorsTab({
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="text-base">Vendor Coordination</CardTitle>
+        <CardTitle className="text-base">Vendor coordination</CardTitle>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
             <Button
@@ -922,12 +915,12 @@ function VendorsTab({
               disabled={availableVendors.length === 0}
             >
               <PlusIcon className="mr-1.5 size-4" />
-              Assign Vendor
+              Assign vendor
             </Button>
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Assign Vendor to Operation</DialogTitle>
+              <DialogTitle>Assign vendor to operation</DialogTitle>
               <DialogDescription>
                 Assign a booking vendor and set their arrival, setup, and
                 teardown times.
@@ -956,7 +949,7 @@ function VendorsTab({
                 </Select>
               </div>
               <div>
-                <Label className="mb-1.5">Arrival Time</Label>
+                <Label className="mb-1.5">Arrival time</Label>
                 <Input
                   value={arrivalTime}
                   onChange={(e) => setArrivalTime(e.target.value)}
@@ -965,7 +958,7 @@ function VendorsTab({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label className="mb-1.5">Setup Time</Label>
+                  <Label className="mb-1.5">Setup time</Label>
                   <Input
                     value={setupTime}
                     onChange={(e) => setSetupTime(e.target.value)}
@@ -973,7 +966,7 @@ function VendorsTab({
                   />
                 </div>
                 <div>
-                  <Label className="mb-1.5">Teardown Time</Label>
+                  <Label className="mb-1.5">Teardown time</Label>
                   <Input
                     value={teardownTime}
                     onChange={(e) => setTeardownTime(e.target.value)}
@@ -1019,7 +1012,7 @@ function VendorsTab({
               </p>
             ) : (
               <p>
-                No vendors added to operations yet. Click "Assign Vendor" to
+                No vendors added to operations yet. Click &ldquo;Assign vendor&rdquo; to
                 coordinate vendor logistics.
               </p>
             )}

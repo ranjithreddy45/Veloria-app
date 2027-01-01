@@ -5,7 +5,6 @@ import type { Prisma } from "@prisma/client";
 import { auth } from "@/../auth";
 import { leadScopeWhere, quotationInScope, venueScopeFor } from "@/lib/crm-venue/scope";
 import { withScope } from "@/lib/crm-venue-sales/guards";
-import { FileTextIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { QUOTE_CATALOG, type PackageLine, type QuotationInput } from "@/lib/sales/quotation-calc";
 import { SLOT_NAME } from "@/lib/sales/slot";
@@ -16,6 +15,7 @@ import { QuotationCalculator } from "../_components/quotation-calculator";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { BLOCKING_QUOTE_STATUSES, findBlockingQuote } from "@/lib/sales/quote-duplicates";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = { title: "New Quotation" };
 
@@ -120,12 +120,9 @@ export default async function NewQuotationPage({
       CONVERTED: "booked",
     };
     return (
-      <div className="space-y-6">
+      <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
         <PageHeader
-          icon={FileTextIcon}
-          accent="blue"
-          eyebrow="Sales · Pricing"
-          title="New Quotation"
+          title="New quotation"
           description="Build an event quotation with the calculator, then submit it for approval."
         />
         <div className="max-w-2xl space-y-3 rounded-xl border border-warning/30 bg-warning/5 p-5">
@@ -313,12 +310,9 @@ export default async function NewQuotationPage({
     : undefined;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        icon={FileTextIcon}
-        accent="blue"
-        eyebrow="Sales · Pricing"
-        title="New Quotation"
+        title="New quotation"
         description="Build an event quotation with the calculator, then submit it for approval."
       />
       {droppedChoices.length > 0 && (

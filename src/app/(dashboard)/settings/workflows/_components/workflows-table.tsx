@@ -4,13 +4,7 @@ import * as React from "react";
 import { type ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  MoreHorizontalIcon,
-  PencilIcon,
-  TrashIcon,
-  EyeIcon,
-  PlayIcon,
-} from "lucide-react";
+import { MoreHorizontalIcon, PencilIcon, TrashIcon, EyeIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { DataTable, DataTableColumnHeader } from "@/components/shared/data-table";
@@ -148,7 +142,7 @@ function ActionsCell({ workflow }: { workflow: Workflow }) {
 
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Workflow</AlertDialogTitle>
+          <AlertDialogTitle>Delete workflow</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete{" "}
             <span className="font-medium">{workflow.name}</span>? This action
@@ -244,7 +238,7 @@ const columns: ColumnDef<Workflow>[] = [
   {
     id: "lastRun",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Last Run" />
+      <DataTableColumnHeader column={column} title="Last run" />
     ),
     accessorFn: (row) => row.lastRun,
     cell: ({ row }) => (

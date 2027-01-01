@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
+import { BUTTONS_IN_LOOK, CARDS_IN_LOOK } from "@/app/(dashboard)/contacts/_components/page-look";
 
 export const metadata = {
   title: "Call Log",
@@ -50,23 +51,17 @@ export default async function CallsPage({
   const analytics = analyticsResult.success ? analyticsResult.data : null;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${CARDS_IN_LOOK}`}>
       <PageHeader
-        aura
-        eyebrow={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Engagement · CRM</span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80">
-              <span className="font-semibold tabular-nums">{total}</span> call{total === 1 ? "" : "s"} logged
-            </span>
-          </div>
-        }
-        title="Call Log"
+        title="Call log"
         help={<PageHelp id="call-log" />}
-        description="Track and manage all call activities."
+        description="Every call the team has logged, with its outcome and recording."
       >
-        {canLogCall && <CallDispositionDialog />}
+        {canLogCall && (
+          <div className={BUTTONS_IN_LOOK}>
+            <CallDispositionDialog />
+          </div>
+        )}
       </PageHeader>
 
       {analytics && <CallStatsCards analytics={analytics} />}

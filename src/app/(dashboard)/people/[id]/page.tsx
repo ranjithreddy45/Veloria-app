@@ -12,8 +12,8 @@ import { formatDate } from "@/lib/utils";
 import { StatusPill } from "@/components/shared/status-pill";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ModuleChip } from "@/components/layout/module-chip";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { getEmployee, getHrLookups } from "@/actions/hr-employee.actions";
 import { getAttendanceSites } from "@/actions/hr-attendance.actions";
 import { getStatutoryMasked } from "@/actions/hr-statutory.actions";
@@ -35,7 +35,7 @@ import { PayslipDocuments, type PayslipDocRow } from "./_components/payslip-docu
 import { EmployeeUserLink } from "./_components/employee-user-link";
 import { KraDocumentsPanel } from "@/components/hr/kra-documents-panel";
 import { listKraDocuments } from "@/actions/hr-kra-doc.actions";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
+import { LOOK_BUTTON, LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL, LOOK_TITLE } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Employee" };
 
@@ -118,96 +118,89 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
   const initials = `${emp.firstName[0] ?? ""}${emp.lastName[0] ?? ""}`.toUpperCase();
 
   return (
-    <div className="space-y-6">
-      <Link href="/people" className="inline-flex items-center gap-1.5 text-body text-muted-foreground transition-colors hover:text-foreground">
+    <Tabs defaultValue="overview" className="gap-5">
+      <Link href="/people" className="inline-flex min-h-10 items-center gap-1.5 self-start text-[13px] font-medium text-muted-foreground transition-colors hover:text-primary">
         <ArrowLeft className="size-3.5" /> All people
       </Link>
 
-      {/* Identity header. */}
-      <div className="flex flex-wrap items-start gap-5 surface-glass rounded-[22px] p-5 sm:p-6">
-        <Avatar size="lg" className="size-16 ring-1 ring-border/60 sm:size-20">
-          <AvatarImage src={emp.photoUrl || undefined} alt={name} />
-          <AvatarFallback className="bg-primary/10 text-lg font-semibold text-primary">{initials || "?"}</AvatarFallback>
-        </Avatar>
-        <div className="min-w-0 flex-1">
-          <div className="text-meta font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-            <span className="numeric tracking-[0.08em]">{emp.empCode}</span>
-          </div>
-          {/* The module chip leads the title row, as in PageHeader (top-aligned,
-              14px to the title, hidden below sm): the 40px chip matches the
-              h1's first line, as it does on every header. */}
-          <div className="mt-1 flex min-w-0 items-start gap-2.5">
-            <ModuleChip className="mr-1" />
-            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-              <h1 className="min-w-0 break-words text-h2 leading-tight text-foreground sm:text-h1">{name}</h1>
+      {/* Identity card: who this is, the record's actions, then the tabs. */}
+      <div className={`${LOOK_CARD} min-w-0`}>
+        <div className="flex flex-wrap items-start gap-4 p-5 sm:gap-5 sm:p-6">
+          <Avatar size="lg" className="size-16 ring-1 ring-border/60 sm:size-20">
+            <AvatarImage src={emp.photoUrl || undefined} alt={name} />
+            <AvatarFallback className="bg-primary/10 text-lg font-semibold text-primary">{initials || "?"}</AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1 basis-[220px]">
+            <div className={`${LOOK_LABEL} numeric`}>{emp.empCode}</div>
+            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+              <h1 className={LOOK_TITLE}>{name}</h1>
               <StatusPill label={EMPLOYEE_STATUS_LABELS[emp.status]} hue={EMPLOYEE_STATUS_HUE[emp.status]} size="sm" />
             </div>
+            {(emp.designation?.name || emp.department?.name) && (
+              <p className="mt-2 text-[13.5px] text-muted-foreground">
+                {[emp.designation?.name, emp.department?.name].filter(Boolean).join(" · ")}
+              </p>
+            )}
+            <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5"><Building2 className="size-3.5 shrink-0 text-indigo-500" />{emp.legalEntity?.name ?? "—"}</span>
+              {emp.businessVertical && <span className="inline-flex items-center gap-1.5"><Briefcase className="size-3.5 shrink-0 text-amber-600" />{emp.businessVertical.name}</span>}
+              {emp.workLocation && <span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5 shrink-0 text-emerald-600" />{emp.workLocation}</span>}
+            </div>
           </div>
-          {(emp.designation?.name || emp.department?.name) && (
-            <p className="mt-1.5 text-copy text-muted-foreground">
-              {[emp.designation?.name, emp.department?.name].filter(Boolean).join(" · ")}
-            </p>
-          )}
-          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-body text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5"><Building2 className="size-3.5 shrink-0" />{emp.legalEntity?.name ?? "—"}</span>
-            {emp.businessVertical && <span className="inline-flex items-center gap-1.5"><Briefcase className="size-3.5 shrink-0" />{emp.businessVertical.name}</span>}
-            {emp.workLocation && <span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5 shrink-0" />{emp.workLocation}</span>}
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+            {isSelf && !canWrite && (
+              <RequestEditButton
+                employeeId={emp.id}
+                current={{ phone: emp.phone, personalEmail: emp.personalEmail, workLocation: emp.workLocation }}
+              />
+            )}
+            {canWrite && (
+              <EmployeeEditDialog
+                employee={{
+                  id: emp.id,
+                  firstName: emp.firstName,
+                  lastName: emp.lastName,
+                  gender: emp.gender,
+                  dob: emp.dob ? emp.dob.toISOString() : null,
+                  dateOfJoining: emp.dateOfJoining ? emp.dateOfJoining.toISOString() : null,
+                  photoUrl: emp.photoUrl,
+                  workEmail: emp.workEmail,
+                  personalEmail: emp.personalEmail,
+                  phone: emp.phone,
+                  workLocation: emp.workLocation,
+                  siteIds: Array.from(assignedSet), // includes any legacy single-site assignment
+                  attendanceAllSites: emp.attendanceAllSites,
+                  excludeFromAttendanceSheet: emp.excludeFromAttendanceSheet,
+                  employmentType: emp.employmentType,
+                  status: emp.status,
+                  legalEntityId: emp.legalEntityId,
+                  businessVerticalId: emp.businessVerticalId,
+                  departmentId: emp.departmentId,
+                  designationId: emp.designationId,
+                  reportingManagerId: emp.reportingManagerId,
+                }}
+                entities={lookups.entities}
+                verticals={lookups.verticals}
+                departments={lookups.departments}
+                designations={lookups.designations}
+                managers={lookups.managers}
+                sites={siteOptions}
+              />
+            )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          {isSelf && !canWrite && (
-            <RequestEditButton
-              employeeId={emp.id}
-              current={{ phone: emp.phone, personalEmail: emp.personalEmail, workLocation: emp.workLocation }}
-            />
-          )}
-          {canWrite && (
-            <EmployeeEditDialog
-              employee={{
-                id: emp.id,
-                firstName: emp.firstName,
-                lastName: emp.lastName,
-                gender: emp.gender,
-                dob: emp.dob ? emp.dob.toISOString() : null,
-                dateOfJoining: emp.dateOfJoining ? emp.dateOfJoining.toISOString() : null,
-                photoUrl: emp.photoUrl,
-                workEmail: emp.workEmail,
-                personalEmail: emp.personalEmail,
-                phone: emp.phone,
-                workLocation: emp.workLocation,
-                siteIds: Array.from(assignedSet), // includes any legacy single-site assignment
-                attendanceAllSites: emp.attendanceAllSites,
-                excludeFromAttendanceSheet: emp.excludeFromAttendanceSheet,
-                employmentType: emp.employmentType,
-                status: emp.status,
-                legalEntityId: emp.legalEntityId,
-                businessVerticalId: emp.businessVerticalId,
-                departmentId: emp.departmentId,
-                designationId: emp.designationId,
-                reportingManagerId: emp.reportingManagerId,
-              }}
-              entities={lookups.entities}
-              verticals={lookups.verticals}
-              departments={lookups.departments}
-              designations={lookups.designations}
-              managers={lookups.managers}
-              sites={siteOptions}
-            />
-          )}
-        </div>
-      </div>
 
-      <Tabs defaultValue="overview" className="gap-5">
-        <TabsList className={TAB_LIST_SCROLL}>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="team">Team</TabsTrigger>
-          {showDocs && <TabsTrigger value="documents">Documents</TabsTrigger>}
-          {canPayroll && <TabsTrigger value="compensation">Compensation</TabsTrigger>}
-          {canPayroll && <TabsTrigger value="payslips">Payslips</TabsTrigger>}
-          {kraDocs.success && <TabsTrigger value="kra">KRA</TabsTrigger>}
-          <TabsTrigger value="statutory">Statutory</TabsTrigger>
-        </TabsList>
+        <ListTabsList aria-label="Sections of this employee's record" className="border-b-0 border-t px-4 md:px-[19px]">
+          <ListTabsTrigger value="overview">Overview</ListTabsTrigger>
+          <ListTabsTrigger value="details">Details</ListTabsTrigger>
+          <ListTabsTrigger value="team" count={emp.reports.length || null}>Team</ListTabsTrigger>
+          {showDocs && <ListTabsTrigger value="documents" count={empDocs.length || null}>Documents</ListTabsTrigger>}
+          {canPayroll && <ListTabsTrigger value="compensation">Compensation</ListTabsTrigger>}
+          {canPayroll && <ListTabsTrigger value="payslips">Payslips</ListTabsTrigger>}
+          {kraDocs.success && <ListTabsTrigger value="kra">KRA</ListTabsTrigger>}
+          <ListTabsTrigger value="statutory">Statutory</ListTabsTrigger>
+        </ListTabsList>
+      </div>
 
         {/* Overview */}
         <TabsContent value="overview" className="space-y-4">
@@ -380,9 +373,9 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
                 href={`/api/hr/form16/${emp.id}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-body font-medium text-muted-foreground shadow-card transition-colors hover:text-foreground"
+                className={LOOK_BUTTON}
               >
-                <FileText className="size-3.5" /> Download Form-16
+                <FileText className="size-4 text-indigo-500" /> Download Form-16
               </a>
             </div>
             <CompensationPanel
@@ -438,8 +431,7 @@ export default async function EmployeeDetailPage({ params }: { params: Promise<{
             </InfoCard>
           )}
         </TabsContent>
-      </Tabs>
-    </div>
+    </Tabs>
   );
 }
 
@@ -451,9 +443,9 @@ function InfoCard({
   plain?: boolean;
 }) {
   return (
-    <div className="surface-glass rounded-[22px] p-5">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h3 className="text-meta font-semibold uppercase tracking-[0.12em] text-muted-foreground">{title}</h3>
+    <div className={`${LOOK_CARD} min-w-0 p-5`}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className={LOOK_CARD_TITLE}>{title}</h2>
         {action}
       </div>
       {plain ? children : <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">{children}</dl>}
@@ -469,10 +461,10 @@ function Row({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="flex items-center gap-1.5 text-meta uppercase tracking-wide text-muted-foreground">
+      <dt className={`${LOOK_LABEL} flex items-center gap-1.5`}>
         {icon}{label}
       </dt>
-      <dd className="mt-1 text-sm">
+      <dd className="mt-1 text-[14px]">
         {value ? (
           href ? (
             <Link href={href} className="font-medium text-foreground hover:underline">{value}</Link>

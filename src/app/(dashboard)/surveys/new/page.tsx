@@ -12,7 +12,7 @@ export default function NewSurveyPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Survey"
+        title="New survey"
         description="Create a new feedback survey with a question builder."
       />
       <div className="mx-auto max-w-3xl">

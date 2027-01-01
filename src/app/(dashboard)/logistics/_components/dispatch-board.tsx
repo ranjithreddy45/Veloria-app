@@ -3,15 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import {
-  Truck,
-  Plus,
-  PackageCheck,
-  Undo2,
-  Boxes,
-  Trash2,
-  MapPin,
-} from "lucide-react";
+import { Truck, Plus, Undo2, Boxes, Trash2, MapPin } from "lucide-react";
 
 import { createDispatch, getInventoryOptions, type DispatchDTO } from "@/actions/logistics.actions";
 import { formatDate } from "@/lib/utils";
@@ -50,6 +42,8 @@ import {
 } from "@/components/ui/select";
 
 import { statusHue, statusLabel } from "./status";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { ListBody, ListCard, ListTab, ListTabs } from "@/components/ui/list-card";
 
 type EventOption = { id: string; label: string; date: string | null };
 
@@ -117,23 +111,30 @@ export function DispatchBoard({
         />
       </div>
 
-      {canWrite && (
-        <div className="flex justify-end">
-          <NewDispatchDialog
-            open={dialogOpen}
-            onOpenChange={setDialogOpen}
-            events={events}
-            initialBookingId={initialBookingId}
-            trigger={
-              <Button size="sm">
-                <Plus className="size-4" /> New dispatch
-              </Button>
-            }
-          />
-        </div>
-      )}
-
-      <div className="overflow-hidden surface-glass rounded-[22px]">
+      <ListCard>
+        <ListTabs
+          label="Dispatch orders"
+          end={
+            canWrite ? (
+              <NewDispatchDialog
+                open={dialogOpen}
+                onOpenChange={setDialogOpen}
+                events={events}
+                initialBookingId={initialBookingId}
+                trigger={
+                  <button type="button" className={`${LOOK_BUTTON_MAIN} md:h-[38px]`}>
+                    <Plus className="size-4" /> New dispatch
+                  </button>
+                }
+              />
+            ) : undefined
+          }
+        >
+          <ListTab active count={dispatches.length}>
+            All orders
+          </ListTab>
+        </ListTabs>
+        <ListBody>
         {dispatches.length === 0 ? (
           <EmptyState
             icon={<Truck className="size-5" />}
@@ -141,9 +142,9 @@ export function DispatchBoard({
             description="Plan your first equipment dispatch to start tracking gear out to events and back."
             action={
               canWrite ? (
-                <Button size="sm" onClick={() => setDialogOpen(true)}>
+                <button type="button" className={LOOK_BUTTON_MAIN} onClick={() => setDialogOpen(true)}>
                   <Plus className="size-4" /> New dispatch
-                </Button>
+                </button>
               ) : undefined
             }
           />
@@ -153,9 +154,9 @@ export function DispatchBoard({
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow>
                   <TableHead>DSP #</TableHead>
-                  <TableHead>Event / Route</TableHead>
+                  <TableHead>Event / route</TableHead>
                   <TableHead>Scheduled</TableHead>
-                  <TableHead>Driver / Vehicle</TableHead>
+                  <TableHead>Driver / vehicle</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
@@ -202,7 +203,8 @@ export function DispatchBoard({
             </Table>
           </div>
         )}
-      </div>
+        </ListBody>
+      </ListCard>
     </div>
   );
 }

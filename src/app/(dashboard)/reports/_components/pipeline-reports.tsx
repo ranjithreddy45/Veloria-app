@@ -12,13 +12,14 @@ import {
   YAxis,
   Tooltip,
 } from "recharts";
-import { TrendingUp, Target, IndianRupee, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import {
   getPipelineReport,
   type DateRange,
   type PipelineReportData,
 } from "@/actions/report.actions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   ChartContainer,
   ChartTooltipContent,
@@ -81,7 +82,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         <Card>
           <CardContent className="p-6">
             <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">Conversion Rate</p>
+              <p className="text-sm font-medium text-muted-foreground">Conversion rate</p>
               <p className="text-2xl font-bold text-green-600">{data.conversionRate}%</p>
               <p className="text-xs text-muted-foreground">
                 {data.wonDeals} won / {data.wonDeals + data.lostDeals} won or lost in this period
@@ -92,7 +93,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         <Card>
           <CardContent className="p-6">
             <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">Avg. Deal Value</p>
+              <p className="text-sm font-medium text-muted-foreground">Avg. deal value</p>
               <p className="text-2xl font-bold">{formatINR(data.averageDealValue)}</p>
               <p className="text-xs text-muted-foreground">Open, won and lost deals together</p>
             </div>
@@ -101,7 +102,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         <Card>
           <CardContent className="p-6">
             <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">Pipeline Value</p>
+              <p className="text-sm font-medium text-muted-foreground">Pipeline value</p>
               <p className="text-2xl font-bold">{formatINR(data.totalPipelineValue)}</p>
               <p className="text-xs text-muted-foreground">Open, won and lost deals together</p>
             </div>
@@ -110,7 +111,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         <Card>
           <CardContent className="p-6">
             <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">Won vs Lost</p>
+              <p className="text-sm font-medium text-muted-foreground">Won vs lost</p>
               <div className="flex items-baseline gap-2">
                 <span className="text-2xl font-bold text-green-600">{data.wonDeals}</span>
                 <span className="text-muted-foreground">/</span>
@@ -127,7 +128,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         {/* Deals by Stage – Count */}
         <Card className="lg:col-span-7">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Deals by Pipeline Stage</CardTitle>
+            <CardTitle className="text-base">Deals by pipeline stage</CardTitle>
             <p className="text-xs text-muted-foreground">Won by closing day, lost by the day lost, open deals by the day opened</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
@@ -154,7 +155,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         {/* Won vs Lost Pie Chart */}
         <Card className="lg:col-span-5">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Won vs Lost Deals</CardTitle>
+            <CardTitle className="text-base">Won vs lost deals</CardTitle>
             <p className="text-xs text-muted-foreground">By the day each deal closed or was lost</p>
           </CardHeader>
           <CardContent className="pb-4">
@@ -212,7 +213,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         {/* Pipeline Value by Stage Bar Chart */}
         <Card className="lg:col-span-7">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Pipeline Value by Stage</CardTitle>
+            <CardTitle className="text-base">Pipeline value by stage</CardTitle>
             <p className="text-xs text-muted-foreground">Value of the same deals at each stage</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
@@ -239,7 +240,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         {/* Leads by Source */}
         <Card className="lg:col-span-5">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Leads by Source</CardTitle>
+            <CardTitle className="text-base">Leads by source</CardTitle>
             <p className="text-xs text-muted-foreground">Leads that came in during this period</p>
           </CardHeader>
           <CardContent className="pb-4">

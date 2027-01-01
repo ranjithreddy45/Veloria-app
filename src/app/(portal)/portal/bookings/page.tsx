@@ -45,7 +45,7 @@ export default async function PortalBookingsPage() {
 
   return (
     <div className="space-y-10">
-      <PageHeader
+      <PageHeader classic
         eyebrow="Your account"
         title="My Bookings"
         description="Every event you've entrusted to us, past and upcoming."

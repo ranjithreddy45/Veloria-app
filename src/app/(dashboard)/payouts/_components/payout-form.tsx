@@ -39,6 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 // ============================================================
 // Props
@@ -165,9 +166,9 @@ export function PayoutForm({ vendors, bookings, bills = [] }: PayoutFormProps) {
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         {/* Payout Details */}
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardHeader>
-            <CardTitle>Payout Details</CardTitle>
+            <CardTitle>Payout details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -242,7 +243,7 @@ export function PayoutForm({ vendors, bookings, bills = [] }: PayoutFormProps) {
         </Card>
 
         {/* Associations */}
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardHeader>
             <CardTitle>Associations</CardTitle>
           </CardHeader>
@@ -377,9 +378,9 @@ export function PayoutForm({ vendors, bookings, bills = [] }: PayoutFormProps) {
         </Card>
 
         {/* Notes */}
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardHeader>
-            <CardTitle>Additional Notes</CardTitle>
+            <CardTitle>Additional notes</CardTitle>
           </CardHeader>
           <CardContent>
             <FormField
@@ -406,7 +407,7 @@ export function PayoutForm({ vendors, bookings, bills = [] }: PayoutFormProps) {
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={isPending}>
             {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
-            Create Payout
+            Create payout
           </Button>
           <Button
             type="button"

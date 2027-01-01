@@ -33,8 +33,7 @@ export default async function WhatsAppCatalogSettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
-        eyebrow="SETTINGS · WHATSAPP CATALOG"
-        title="Auto-Catalog"
+        title="Auto-catalog"
         description="When an unknown number first messages your WhatsApp Business line, we auto-reply with an event-type picker and send tailored package cards. Configure the options and brochure links here."
       />
 

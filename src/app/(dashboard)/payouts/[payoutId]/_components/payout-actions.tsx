@@ -105,7 +105,7 @@ export function PayoutActions({ payoutId, status }: PayoutActionsProps) {
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Approve Payout</AlertDialogTitle>
+              <AlertDialogTitle>Approve payout</AlertDialogTitle>
               <AlertDialogDescription>
                 Are you sure you want to approve this payout? This will move it
                 to the approved status, ready for payment.
@@ -134,24 +134,24 @@ export function PayoutActions({ payoutId, status }: PayoutActionsProps) {
               ) : (
                 <XCircleIcon className="mr-2 size-4" />
               )}
-              Cancel Payout
+              Cancel payout
             </Button>
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Cancel Payout</AlertDialogTitle>
+              <AlertDialogTitle>Cancel payout</AlertDialogTitle>
               <AlertDialogDescription>
                 Are you sure you want to cancel this payout? This action cannot
                 be undone.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Keep Payout</AlertDialogCancel>
+              <AlertDialogCancel>Keep payout</AlertDialogCancel>
               <AlertDialogAction
                 onClick={() => handleAction("cancel")}
                 className="bg-destructive text-white hover:bg-destructive/90"
               >
-                Cancel Payout
+                Cancel payout
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -207,7 +207,7 @@ function MarkPaidDialog({ payoutId, disabled }: { payoutId: string; disabled?: b
       <DialogTrigger asChild>
         <Button variant="default" disabled={disabled || pending}>
           {pending ? <Loader2Icon className="mr-2 size-4 animate-spin" /> : <BanknoteIcon className="mr-2 size-4" />}
-          Mark as Paid
+          Mark as paid
         </Button>
       </DialogTrigger>
       <DialogContent>

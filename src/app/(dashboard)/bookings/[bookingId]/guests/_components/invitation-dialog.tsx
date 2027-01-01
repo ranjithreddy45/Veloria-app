@@ -133,7 +133,7 @@ export function InvitationDialog({
           <div>
             <Label className="text-sm text-muted-foreground">
               <MessageSquare className="mr-1 inline size-3.5" />
-              Custom Message (optional)
+              Custom message (optional)
             </Label>
             <Textarea
               value={customMessage}

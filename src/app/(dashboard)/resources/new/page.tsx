@@ -12,7 +12,7 @@ export default function NewResourcePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Resource"
+        title="New resource"
         description="Add a new resource to the allocation pool."
       />
       <div className="mx-auto max-w-3xl">

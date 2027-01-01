@@ -85,7 +85,7 @@ const INVOICE_STATUS_HUE: Record<string, Hue> = {
 const INVOICE_STATUS_LABEL: Record<string, string> = {
   DRAFT: "Draft",
   SENT: "Sent",
-  PARTIALLY_PAID: "Partially Paid",
+  PARTIALLY_PAID: "Partially paid",
   PAID: "Paid",
   OVERDUE: "Overdue",
   CANCELLED: "Cancelled",
@@ -186,7 +186,7 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
       id: "eventDate",
       accessorFn: (r) => r.eventDate ?? "",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Event Date" />
+        <DataTableColumnHeader column={column} title="Event date" />
       ),
       cell: ({ row }) => (
         <span className="numeric text-detail">
@@ -197,7 +197,7 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
     {
       accessorKey: "issueDate",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Issue Date" />
+        <DataTableColumnHeader column={column} title="Issue date" />
       ),
       cell: ({ row }) => (
         <span className="numeric text-detail text-muted-foreground">
@@ -210,7 +210,7 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
     {
       accessorKey: "dueDate",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Due Date" />
+        <DataTableColumnHeader column={column} title="Due date" />
       ),
       cell: ({ row }) => (
         <span className="numeric text-detail text-muted-foreground">
@@ -321,7 +321,7 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
               {canSendThis && (
                 <DropdownMenuItem onClick={() => handleSend(invoice.id)}>
                   <SendIcon className="mr-2 size-4" />
-                  Send Invoice
+                  Send invoice
                 </DropdownMenuItem>
               )}
               {canDelete && (
@@ -351,6 +351,10 @@ function useColumns({ rights, canSend }: InvoiceRowActions): ColumnDef<InvoiceRo
 interface InvoicesTableProps {
   data: InvoiceRow[];
   actions?: InvoiceRowActions;
+  /** The tab row at the top of the list card. */
+  tabs?: React.ReactNode;
+  /** The page's filters, straight after the search box. */
+  toolbarStart?: React.ReactNode;
 }
 
 function ExportButton() {
@@ -382,28 +386,27 @@ function ExportButton() {
   );
 }
 
-export function InvoicesTable({ data, actions = NO_ACTIONS }: InvoicesTableProps) {
+export function InvoicesTable({ data, actions = NO_ACTIONS, tabs, toolbarStart }: InvoicesTableProps) {
   const columns = useColumns(actions);
 
-  if (data.length === 0) {
-    return (
-      <div className="surface-glass rounded-[22px]">
-        <EmptyState
-          icon={<FileTextIcon className="size-5" />}
-          title="No invoices found"
-          description="No invoices match the current filters. Adjust the filters or create a new invoice to get started."
-        />
-      </div>
-    );
-  }
-
+  // Always the one list card: with nothing to show, the tabs and filters stay
+  // where they are so the choice that emptied the list can be undone.
   return (
     <DataTable
       columns={columns}
       data={data}
       searchKey="invoiceNumber"
-      searchPlaceholder="Search invoices..."
+      searchPlaceholder="Search invoices"
+      tabs={tabs}
+      toolbarStart={toolbarStart}
       toolbarExtra={<ExportButton />}
+      empty={
+        <EmptyState
+          icon={<FileTextIcon className="size-5" />}
+          title="No invoices found"
+          description="No invoices match the current filters. Adjust the filters or create a new invoice to get started."
+        />
+      }
     />
   );
 }

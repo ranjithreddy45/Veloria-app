@@ -10,6 +10,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { pluralNoun } from "@/lib/plural";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 type Pair = { name: string; value: number };
 type GenderSlice = { name: string; value: number; pct: number };
@@ -171,7 +172,7 @@ export function AnalyticsDashboard({ data }: { data: Data }) {
 
 function Kpi({ icon, label, value, sub, accent }: { icon: React.ReactNode; label: string; value: number | string; sub?: string; accent?: boolean }) {
   return (
-    <div className="surface-glass rounded-[22px] p-4">
+    <div className={`${LOOK_CARD} p-4`}>
       <div className="flex items-center gap-2 text-muted-foreground">
         <span className={accent ? "text-primary" : ""}>{icon}</span>
         <span className="text-detail font-medium">{label}</span>
@@ -184,8 +185,8 @@ function Kpi({ icon, label, value, sub, accent }: { icon: React.ReactNode; label
 
 function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="surface-glass rounded-[22px] p-4">
-      <h3 className="mb-3 text-body font-semibold">{title}</h3>
+    <div className={`${LOOK_CARD} p-4`}>
+      <h3 className={`${LOOK_CARD_TITLE} mb-3`}>{title}</h3>
       {children}
     </div>
   );

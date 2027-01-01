@@ -19,7 +19,8 @@ import { version as appVersion } from "@/../package.json";
 import { prisma } from "@/lib/prisma";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 
 export const metadata: Metadata = { title: "System Health | Settings" };
 // Live probes (DB round-trip, cron heartbeats, env presence) — never cache.
@@ -265,10 +266,7 @@ export default async function SystemHealthPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={Activity}
-        accent="blue"
-        eyebrow="Settings · Operations"
-        title="System Health"
+        title="System health"
         description="Is production wired up and alive? Cron heartbeats, alerting and messaging channels, database latency, and the build that is running. Refreshes on every visit."
       />
 
@@ -302,7 +300,7 @@ export default async function SystemHealthPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <Icon className="size-4 shrink-0 text-muted-foreground" />
                 <span className="font-semibold text-foreground">{c.label}</span>
-                <span className="ml-auto inline-flex items-center gap-1 text-meta uppercase tracking-wide text-muted-foreground">
+                <span className="ml-auto inline-flex items-center gap-1 text-[12px] font-semibold text-muted-foreground">
                   <StatusIcon className={cn("size-3.5", tone.iconCls)} />
                   {tone.label}
                 </span>
@@ -335,7 +333,7 @@ export default async function SystemHealthPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-muted-foreground border-b text-left text-xs uppercase tracking-wide">
+                <tr className="text-muted-foreground border-b text-left text-xs font-semibold">
                   <th className="py-2 pr-4 font-medium">Lane</th>
                   <th className="py-2 pr-4 font-medium">State</th>
                   <th className="py-2 pr-4 font-medium">Last run</th>

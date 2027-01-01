@@ -3,12 +3,12 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusPill } from "@/components/shared/status-pill";
 import { getRequisitionDetail } from "@/actions/hr-ops-recruitment.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
 import { ExplainDelayButton, RequisitionActions } from "../_components/requisition-actions";
+import { LOOK_BUTTON, LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Hiring request" };
 
@@ -18,7 +18,7 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const res = await getRequisitionDetail(id);
   const back = (
-    <Button asChild variant="outline" size="sm" className="gap-1.5"><Link href="/hr-ops/recruitment"><ArrowLeft className="size-4" /> Hiring requests</Link></Button>
+    <Link href="/hr-ops/recruitment" className={LOOK_BUTTON}><ArrowLeft className="size-4" /> Hiring requests</Link>
   );
   if (!res.success) {
     return (
@@ -35,10 +35,10 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
         title={r.title}
         eyebrow={`Hiring request · ${r.company}`}
         description={`${r.bandLabel}${r.urgency === "URGENT" ? " · urgent" : ""}${r.complexity === "COMPLEX" ? " · complex" : ""} · ${r.positions} position${r.positions === 1 ? "" : "s"}${r.department ? ` · ${r.department}` : ""} · owner ${r.ownerName}`}
-        actions={<div className="flex flex-wrap gap-2">{back}{r.links.opening && <Button asChild variant="ghost" size="sm"><Link href={`/recruitment/jobs/${r.jobOpeningId}`}>ATS opening</Link></Button>}</div>}
+        actions={<div className="flex flex-wrap gap-2">{back}{r.links.opening && <Link href={`/recruitment/jobs/${r.jobOpeningId}`} className={LOOK_BUTTON}>ATS opening</Link>}</div>}
       />
       {r.openingMadeForRequest && !r.publishedAt && (
-        <p className="rounded-xl border bg-card px-4 py-3 text-body">
+        <p className={`px-5 py-3.5 text-body ${LOOK_CARD}`}>
           Raised as a hiring request without a job opening. An ATS opening was made for it, on hold and not on the careers page. After approval, HR writes the job description there and marks the request published, which puts the opening live.
         </p>
       )}

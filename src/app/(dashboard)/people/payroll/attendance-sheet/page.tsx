@@ -30,8 +30,7 @@ export default async function AttendanceSheetPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Payroll"
-        title="Attendance Sheet"
+        title="Attendance sheet"
         description="The monthly attendance report per employee — present days, approved paid leave and loss-of-pay. Generate, correct, then finalise. Finalised LOP days feed the salary sheet."
       />
       <AttendanceSheetView initialFy={fy} initialMonth={month} initial={initial} />

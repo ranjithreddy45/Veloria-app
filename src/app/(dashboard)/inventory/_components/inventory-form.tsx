@@ -13,7 +13,6 @@ import {
 import { createItem, updateItem } from "@/actions/inventory.actions";
 import { INVENTORY_CATEGORIES } from "@/lib/constants";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
@@ -39,6 +38,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // InventoryForm Props
@@ -122,7 +122,7 @@ export function InventoryForm({ item }: InventoryFormProps) {
         {/* Basic Information */}
         <Card>
           <CardHeader>
-            <CardTitle>Basic Information</CardTitle>
+            <CardTitle>Basic information</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -130,7 +130,7 @@ export function InventoryForm({ item }: InventoryFormProps) {
               name="name"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Item Name *</FormLabel>
+                  <FormLabel>Item name *</FormLabel>
                   <FormControl>
                     <Input placeholder="e.g. Round Table" {...field} />
                   </FormControl>
@@ -216,7 +216,7 @@ export function InventoryForm({ item }: InventoryFormProps) {
         {/* Stock & Pricing */}
         <Card>
           <CardHeader>
-            <CardTitle>Stock & Pricing</CardTitle>
+            <CardTitle>Stock & pricing</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -224,7 +224,7 @@ export function InventoryForm({ item }: InventoryFormProps) {
               name="totalQuantity"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Total Quantity *</FormLabel>
+                  <FormLabel>Total quantity *</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -250,7 +250,7 @@ export function InventoryForm({ item }: InventoryFormProps) {
               name="availableQty"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Available Quantity *</FormLabel>
+                  <FormLabel>Available quantity *</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -276,7 +276,7 @@ export function InventoryForm({ item }: InventoryFormProps) {
               name="reorderLevel"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Reorder Level</FormLabel>
+                  <FormLabel>Reorder level</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -302,7 +302,7 @@ export function InventoryForm({ item }: InventoryFormProps) {
               name="unitCost"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Unit Cost (INR)</FormLabel>
+                  <FormLabel>Unit cost (INR)</FormLabel>
                   <FormControl>
                     <Input
                       type="number"
@@ -358,17 +358,14 @@ export function InventoryForm({ item }: InventoryFormProps) {
 
         {/* Actions */}
         <div className="flex items-center gap-3">
-          <Button type="submit" disabled={isPending}>
-            {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
-            {isEditing ? "Update Item" : "Create Item"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
+          <button type="submit" className={LOOK_BUTTON_MAIN} disabled={isPending}>
+            {isPending && <Loader2Icon className="size-4 animate-spin" />}
+            {isEditing ? "Update item" : "Create item"}
+          </button>
+          <button type="button" className={LOOK_BUTTON} onClick={() => router.back()}
           >
             Cancel
-          </Button>
+          </button>
         </div>
       </form>
     </Form>

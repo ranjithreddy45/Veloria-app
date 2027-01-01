@@ -6,7 +6,7 @@ import { ArrowLeftIcon, UtensilsCrossedIcon } from "lucide-react";
 import { getBookingMenu, getMenuItems } from "@/actions/menu.actions";
 import { getBooking } from "@/actions/booking.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { MenuBuilder } from "./_components/menu-builder";
 import { MenuRequestsPanel } from "@/components/customer-app/menu-requests-panel";
 
@@ -52,15 +52,13 @@ export default async function BookingMenuPage({
             <span className="numeric text-foreground/80">{booking.bookingNumber}</span>
           </div>
         }
-        title="Menu Builder"
+        title="Menu builder"
         description={`${booking.eventName} — courses, counts and per-plate commercials.`}
       >
-        <Button variant="outline" asChild>
-          <Link href={`/bookings/${bookingId}`}>
-            <ArrowLeftIcon className="mr-2 size-4" />
-            Back to Booking
-          </Link>
-        </Button>
+        <Link href={`/bookings/${bookingId}`} className={LOOK_BUTTON}>
+          <ArrowLeftIcon className="size-4" />
+          Back to booking
+        </Link>
       </PageHeader>
       {/* Menu changes the customer asked for in the app; accepting one updates this menu. */}
       <MenuRequestsPanel bookingId={bookingId} hideWhenEmpty />

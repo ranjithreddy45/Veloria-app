@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/shared/status-pill";
 import { cn } from "@/lib/utils";
 import { provisionLeaveBalances } from "@/actions/hr-leave.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 interface TypeCol { id: string; name: string; code: string; color: string }
 interface Cell { entitled: number; used: number; pending: number; available: number }
@@ -27,10 +28,10 @@ export function LeaveBalancesAdmin({
   const years = Array.from({ length: 9 }, (_, i) => thisYear - 3 + i);
 
   return (
-    <div className="overflow-clip surface-glass rounded-[22px] p-5">
+    <div className={`${LOOK_CARD} overflow-clip p-5`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-copy font-semibold">Balances for {year}</h3>
+          <h3 className={LOOK_CARD_TITLE}>Balances for {year}</h3>
           <p className="text-detail text-muted-foreground">
             {rows.length} active employee{rows.length === 1 ? "" : "s"} · {types.length} leave type{types.length === 1 ? "" : "s"}. Each cell shows available of entitled.
           </p>

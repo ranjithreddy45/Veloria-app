@@ -37,7 +37,6 @@ export default async function Page({
     <div className="space-y-6">
       <PageHeader
         aura
-        eyebrow="People · HR"
         title="OKR"
         description="Objectives with measurable key results. Progress rolls up automatically from each key result."
       />

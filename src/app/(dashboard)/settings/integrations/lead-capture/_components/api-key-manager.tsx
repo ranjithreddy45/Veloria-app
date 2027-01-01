@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -210,7 +211,7 @@ export function ApiKeyManager({ initialKeys }: Props) {
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <CardTitle className="text-lg">API Keys</CardTitle>
+            <CardTitle className="text-lg">API keys</CardTitle>
             <CardDescription>
               Keys for systems that send leads in: the Push API (<code>/api/v1/push/leads</code>) and the older
               capture endpoint.
@@ -227,7 +228,7 @@ export function ApiKeyManager({ initialKeys }: Props) {
               <DialogTrigger asChild>
                 <Button size="sm" className="gap-1.5">
                   <Plus className="h-4 w-4" />
-                  Generate Key
+                  Generate key
                 </Button>
               </DialogTrigger>
               <DialogContent>

@@ -28,12 +28,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { FileUpload } from "@/components/ui/file-upload";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Select,
   SelectContent,
@@ -240,7 +236,7 @@ export function PropertyDetail({ property, managers, userRole }: PropertyDetailP
           <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
             {/* Owner links back to its originating deal when one exists. */}
             <div className="flex flex-col gap-0.5">
-              <dt className="text-meta uppercase tracking-[0.04em] text-muted-foreground">
+              <dt className="text-[12px] font-semibold text-muted-foreground">
                 Owner
               </dt>
               <dd className="text-detail text-foreground">
@@ -350,7 +346,7 @@ export function PropertyDetail({ property, managers, userRole }: PropertyDetailP
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-body tracking-[-0.01em]">
                 <UserCog className="size-4 text-muted-foreground" />
-                Property Manager
+                Property manager
               </CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
@@ -401,7 +397,7 @@ export function PropertyDetail({ property, managers, userRole }: PropertyDetailP
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-body tracking-[-0.01em]">Publish to Sales</CardTitle>
+              <CardTitle className="text-body tracking-[-0.01em]">Publish to sales</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <Button
@@ -691,7 +687,7 @@ function StatutoryDocRow({
 
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="flex flex-col gap-1">
-          <label className="text-meta uppercase tracking-[0.04em] text-muted-foreground">{numberLabel}</label>
+          <label className="text-[12px] font-semibold text-muted-foreground">{numberLabel}</label>
           <Input
             value={num}
             onChange={(e) => setNum(e.target.value)}
@@ -701,7 +697,7 @@ function StatutoryDocRow({
           />
         </div>
         <div className="flex flex-col gap-1">
-          <label className="text-meta uppercase tracking-[0.04em] text-muted-foreground">Expiry date</label>
+          <label className="text-[12px] font-semibold text-muted-foreground">Expiry date</label>
           <Input
             type="date"
             value={exp}
@@ -746,7 +742,7 @@ function StatutoryDocRow({
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-meta uppercase tracking-[0.04em] text-muted-foreground">
+      <dt className="text-[12px] font-semibold text-muted-foreground">
         {label}
       </dt>
       {/* Emails, URLs and long owner names have no break opportunity, and this

@@ -29,7 +29,7 @@ export default async function EditMenuItemPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit Menu Item"
+        title="Edit menu item"
         description={`Editing ${menuItem.name}`}
       />
       <div className="mx-auto max-w-3xl">

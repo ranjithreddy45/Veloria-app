@@ -9,8 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Card } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
@@ -25,7 +24,8 @@ import {
   type StatutoryConfigInput,
   type PtSlabInput,
 } from "@/actions/hr-statutory-config.actions";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 type EntityRow = {
   id: string;
@@ -353,7 +353,7 @@ export function StatutoryConfigForm({
           )}
 
           {/* Applicability toggles. */}
-          <Card className="p-4">
+          <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 p-4`}>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               <ToggleTile label="PF" checked={form.pfApplicable} disabled={disabled} onChange={(v) => set("pfApplicable", v)} />
               <ToggleTile label="ESI" checked={form.esiApplicable} disabled={disabled} onChange={(v) => set("esiApplicable", v)} />
@@ -361,20 +361,20 @@ export function StatutoryConfigForm({
               <ToggleTile label="TDS" checked={form.tdsApplicable} disabled={disabled} onChange={(v) => set("tdsApplicable", v)} />
               <ToggleTile label="LWF" checked={form.lwfApplicable} disabled={disabled} onChange={(v) => set("lwfApplicable", v)} />
             </div>
-          </Card>
+          </div>
 
           <Tabs defaultValue="pf">
-            <TabsList className={TAB_LIST_SCROLL}>
-              <TabsTrigger value="pf">PF</TabsTrigger>
-              <TabsTrigger value="esi">ESI</TabsTrigger>
-              <TabsTrigger value="pt">PT</TabsTrigger>
-              <TabsTrigger value="lwf">LWF</TabsTrigger>
-              <TabsTrigger value="gratuity">Gratuity</TabsTrigger>
-            </TabsList>
+            <ListTabsList className="md:px-0">
+              <ListTabsTrigger value="pf">PF</ListTabsTrigger>
+              <ListTabsTrigger value="esi">ESI</ListTabsTrigger>
+              <ListTabsTrigger value="pt">PT</ListTabsTrigger>
+              <ListTabsTrigger value="lwf">LWF</ListTabsTrigger>
+              <ListTabsTrigger value="gratuity">Gratuity</ListTabsTrigger>
+            </ListTabsList>
 
             {/* PF */}
             <TabsContent value="pf">
-              <Card className="p-5">
+              <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 p-5`}>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <NumField label="Employee PF rate (%)" step="0.01" value={form.pfRatePct} disabled={disabled} onChange={(v) => set("pfRatePct", v)} />
                   <NumField label="PF wage ceiling (₹)" step="1" value={form.pfWageCeiling} disabled={disabled} onChange={(v) => set("pfWageCeiling", v)} />
@@ -394,36 +394,36 @@ export function StatutoryConfigForm({
                   <NumField label="EDLI wage ceiling (₹)" step="1" value={form.edliWageCeiling} disabled={disabled} onChange={(v) => set("edliWageCeiling", v)} />
                   <NumField label="PF admin rate (%)" step="0.01" value={form.pfAdminRatePct} disabled={disabled} onChange={(v) => set("pfAdminRatePct", v)} />
                 </div>
-              </Card>
+              </div>
             </TabsContent>
 
             {/* ESI */}
             <TabsContent value="esi">
-              <Card className="p-5">
+              <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 p-5`}>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <NumField label="Employee ESI rate (%)" step="0.01" value={form.esiRatePct} disabled={disabled} onChange={(v) => set("esiRatePct", v)} />
                   <NumField label="Employer ESI rate (%)" step="0.01" value={form.employerEsiRatePct} disabled={disabled} onChange={(v) => set("employerEsiRatePct", v)} />
                   <NumField label="ESI gross ceiling (₹)" step="1" value={form.esiGrossCeiling} disabled={disabled} onChange={(v) => set("esiGrossCeiling", v)} />
                   <NumField label="ESI min daily wage (₹)" step="1" value={form.esiMinDailyWage} disabled={disabled} onChange={(v) => set("esiMinDailyWage", v)} help="Employees at or below this daily wage are exempt from the employee ESI leg." />
                 </div>
-              </Card>
+              </div>
             </TabsContent>
 
             {/* PT */}
             <TabsContent value="pt">
-              <Card className="p-5">
+              <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 p-5`}>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <TextField label="PT state" value={form.ptState} disabled={disabled} onChange={(v) => set("ptState", v)} placeholder="e.g. KA" />
                   <NumField label="Flat PT amount (₹)" step="1" value={form.ptAmount} disabled={disabled} onChange={(v) => set("ptAmount", v)} help="Fallback used when no slab band matches the salary." />
                   <NumField label="PT gross threshold (₹)" step="1" value={form.ptGrossThreshold} disabled={disabled} onChange={(v) => set("ptGrossThreshold", v)} />
                 </div>
                 <PtSlabsEditor slabs={slabs} setSlabs={setSlabs} disabled={disabled} />
-              </Card>
+              </div>
             </TabsContent>
 
             {/* LWF */}
             <TabsContent value="lwf">
-              <Card className="p-5">
+              <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 p-5`}>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <TextField label="LWF state" value={form.lwfState} disabled={disabled} onChange={(v) => set("lwfState", v)} placeholder="e.g. MH" />
                   <NumField label="Employee LWF (₹)" step="1" value={form.lwfEmployee} disabled={disabled} onChange={(v) => set("lwfEmployee", v)} />
@@ -459,18 +459,18 @@ export function StatutoryConfigForm({
                     LWF is deducted only in the selected calendar months.
                   </p>
                 </div>
-              </Card>
+              </div>
             </TabsContent>
 
             {/* Gratuity */}
             <TabsContent value="gratuity">
-              <Card className="p-5">
+              <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 p-5`}>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <NumField label="Gratuity days per year" step="1" value={form.gratuityDaysPerYear} disabled={disabled} onChange={(v) => set("gratuityDaysPerYear", v)} />
                   <NumField label="Month divisor (days)" step="1" value={form.gratuityMonthDivisor} disabled={disabled} onChange={(v) => set("gratuityMonthDivisor", v)} help="Monthly wage ÷ this = per-day wage (typically 26)." />
                   <NumField label="Minimum eligible years" step="1" value={form.gratuityMinYears} disabled={disabled} onChange={(v) => set("gratuityMinYears", v)} />
                 </div>
-              </Card>
+              </div>
             </TabsContent>
           </Tabs>
 
@@ -611,7 +611,7 @@ function PtSlabsEditor({
     <div className="mt-6 space-y-3">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h4 className="text-body font-semibold">PT salary slabs</h4>
+          <h4 className={LOOK_CARD_TITLE}>PT salary slabs</h4>
           <p className="text-detail text-muted-foreground">
             Optional per-band rates. Leave the last band&apos;s “To” blank for “and above”. Bands
             must not overlap.

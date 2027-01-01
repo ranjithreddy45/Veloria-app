@@ -21,11 +21,11 @@ import { StatTile } from "@/components/ui/stat-tile";
 import { Donut } from "@/components/ui/donut";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill } from "@/components/shared/status-pill";
-import { TargetIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { formatINR, cn } from "@/lib/utils";
 import { createBudget, addBudgetLine, deleteBudgetLine } from "@/actions/finance-budget.actions";
+import { CARD_LOOK, HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 interface BudgetSummary { id: string; fy: string; name: string; status: string; lineCount: number; total: number }
 interface BudgetLine { id: string; accountCode: string; period: number; amount: number }
@@ -67,7 +67,7 @@ export function BudgetsWorkspace({
   );
 
   const header = (
-    <PageHeader icon={TargetIcon} accent="blue" eyebrow="Finance · Budgets" title="Budgets" help={<PageHelp id="budget" />} description="Plan figures by account and track budget-vs-actual variance for the year.">
+    <PageHeader className={HEAD_BUTTONS} title="Budgets" help={<PageHelp id="budget" />} description="Plan figures by account and track budget-vs-actual variance for the year.">
       {canManage && <NewBudgetDialog onDone={() => router.refresh()} />}
     </PageHeader>
   );
@@ -76,7 +76,7 @@ export function BudgetsWorkspace({
     return (
       <div className="space-y-6">
         {header}
-        <Card className="border-0">
+        <Card className={CARD_LOOK}>
           <EmptyState
             icon={<PiggyBank className="size-5" />}
             title="No budgets yet"
@@ -152,7 +152,7 @@ export function BudgetsWorkspace({
       </div>
 
       {/* Variance table */}
-      <Card className="overflow-hidden border-0">
+      <Card className={`${CARD_LOOK} overflow-hidden`}>
         {variance.rows.length === 0 ? (
           <EmptyState
             icon={<Plus className="size-5" />}
@@ -224,7 +224,7 @@ export function BudgetsWorkspace({
 
       {/* Budget lines (with delete) */}
       {canManage && activeLines.length > 0 && (
-        <Card className="overflow-hidden border-0">
+        <Card className={`${CARD_LOOK} overflow-hidden`}>
           <div className="border-b px-4 py-2.5 text-body font-medium text-muted-foreground">Budget lines</div>
           <Table>
             <TableHeader>

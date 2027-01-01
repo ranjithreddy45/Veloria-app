@@ -24,6 +24,7 @@ import {
   deleteRequiredDocType,
   type RequiredDocTypeRow,
 } from "@/actions/hr-required-docs.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 // appliesTo option list — inline here so the server action file exports only
 // async functions ("use server" constraint).
@@ -58,7 +59,7 @@ export function RequiredDocsAdmin({
         <Info className="mt-0.5 size-4 shrink-0" />
         <p>
           Missing mandatory documents are surfaced on the employee profile and
-          gate activation — an employee can't be moved to Active until every
+          gate activation — an employee can&apos;t be moved to Active until every
           mandatory document that applies to their employment type is on file.
           {overview.employeesWithMissing > 0 && (
             <>
@@ -75,10 +76,10 @@ export function RequiredDocsAdmin({
         </p>
       </div>
 
-      <div className="overflow-clip surface-glass rounded-[22px] p-5">
+      <div className={`${LOOK_CARD} overflow-clip p-5`}>
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h3 className="text-copy font-semibold">Required document types</h3>
+            <h3 className={LOOK_CARD_TITLE}>Required document types</h3>
             <p className="text-detail text-muted-foreground">
               The documents every employee must have on file. Scope each to an
               employment type, or apply to all.

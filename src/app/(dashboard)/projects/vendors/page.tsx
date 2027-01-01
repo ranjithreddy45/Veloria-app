@@ -21,7 +21,7 @@ export default async function ProjectVendorsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Project Vendors" description="Your construction & fit-out suppliers — referenced by purchase orders across venues." />
+      <PageHeader title="Project vendors" description="Your construction & fit-out suppliers — referenced by purchase orders across venues." />
       <VendorsAdmin vendors={vendors as never} canManage={canManage} />
     </div>
   );

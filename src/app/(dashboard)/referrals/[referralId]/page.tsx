@@ -3,12 +3,7 @@ import type React from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
-import {
-  ChevronRightIcon,
-  CheckIcon,
-  ExternalLinkIcon,
-  Share2Icon,
-} from "lucide-react";
+import { ChevronRightIcon, CheckIcon, ExternalLinkIcon } from "lucide-react";
 
 import { getReferralById } from "@/actions/referral.actions";
 import { PageHeader } from "@/components/layout/page-header";
@@ -41,7 +36,7 @@ function Field({
 }) {
   return (
     <div>
-      <p className="text-meta uppercase tracking-wide text-muted-foreground">
+      <p className="text-[12px] font-semibold text-muted-foreground">
         {label}
       </p>
       <div className={`mt-1 text-sm${mono ? " numeric" : ""}`}>{children}</div>
@@ -93,8 +88,6 @@ export default async function ReferralDetailPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={Share2Icon}
-        accent="pink"
         title={referral.referredName}
         eyebrow={
           <span className="flex items-center gap-1.5">
@@ -125,7 +118,7 @@ export default async function ReferralDetailPage({
         {/* ============================================================
             Referred person
             ============================================================ */}
-        <section className="surface-glass rounded-[22px] p-5">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <h2 className="text-copy font-semibold tracking-[-0.01em]">
             Referred person
           </h2>
@@ -173,7 +166,7 @@ export default async function ReferralDetailPage({
         {/* ============================================================
             Referrer
             ============================================================ */}
-        <section className="surface-glass rounded-[22px] p-5">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-copy font-semibold tracking-[-0.01em]">
@@ -219,7 +212,7 @@ export default async function ReferralDetailPage({
         {/* ============================================================
             Progress
             ============================================================ */}
-        <section className="surface-glass rounded-[22px] p-5">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <h2 className="text-copy font-semibold tracking-[-0.01em]">
             Progress
           </h2>
@@ -288,7 +281,7 @@ export default async function ReferralDetailPage({
         {/* ============================================================
             Record
             ============================================================ */}
-        <section className="surface-glass rounded-[22px] p-5">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <h2 className="text-copy font-semibold tracking-[-0.01em]">
             Record
           </h2>
@@ -306,7 +299,7 @@ export default async function ReferralDetailPage({
           </div>
 
           <div className="mt-5 border-t pt-4">
-            <p className="text-meta uppercase tracking-wide text-muted-foreground">
+            <p className="text-[12px] font-semibold text-muted-foreground">
               Notes
             </p>
             {referral.notes ? (

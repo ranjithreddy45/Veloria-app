@@ -17,6 +17,7 @@ import type { ChecklistStatus } from "@/lib/hr-ops/checklist";
 import { CHECK_STATE_LABEL, CHECKLIST_STATUS_LABEL, fmtIst } from "@/lib/hr-ops/labels";
 import { cn } from "@/lib/utils";
 import { openEvidence, readEvidenceFile } from "@/lib/hr-ops/open-evidence";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Daily checks (spec 5), release-2 shape (SIMPLE_HR_BRIEF): today's list
@@ -251,7 +252,7 @@ function TeamView({ team }: { team: TeamChecklist }) {
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-body">
-            <thead className="text-meta uppercase tracking-wide text-muted-foreground">
+            <thead className="border-b border-border bg-muted/30 text-[12px] text-muted-foreground [&_th]:font-semibold">
               <tr className="text-left"><th className="py-2">Person</th><th>Checks</th><th>On time</th><th>Late</th><th>Missed</th><th>To do</th><th>On-time rate</th></tr>
             </thead>
             <tbody className="divide-y">
@@ -373,11 +374,11 @@ export function ChecklistBoard({ my, team, teamError, today, canManage }: { my: 
           }
           action={
             my.templateCount === 0 && my.canAdminister ? (
-              <Button asChild size="sm" className="gap-1.5"><Link href="/hr-ops/settings"><Settings2 className="size-4" /> HR settings</Link></Button>
+              <Link href="/hr-ops/settings" className={LOOK_BUTTON_MAIN}><Settings2 className="size-4" /> HR settings</Link>
             ) : hasTeam || canManage ? (
               <div className="flex flex-col gap-2 sm:flex-row">
-                {hasTeam && <Button asChild size="sm" className="gap-1.5"><a href="#team"><Users className="size-4" /> See the team</a></Button>}
-                {canManage && <Button asChild size="sm" variant="outline" className="gap-1.5"><Link href="/hr-ops/checklists/templates"><Settings2 className="size-4" /> Templates</Link></Button>}
+                {hasTeam && <a href="#team" className={LOOK_BUTTON_MAIN}><Users className="size-4" /> See the team</a>}
+                {canManage && <Link href="/hr-ops/checklists/templates" className={LOOK_BUTTON}><Settings2 className="size-4" /> Templates</Link>}
               </div>
             ) : undefined
           }
@@ -385,15 +386,15 @@ export function ChecklistBoard({ my, team, teamError, today, canManage }: { my: 
       )}
 
       {/* More: the team view, history, templates and the daily report. */}
-      <details id="team" open={openMore} className="group rounded-xl border bg-card">
+      <details id="team" open={openMore} className={`group ${LOOK_CARD}`}>
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-4 text-copy font-medium">
           <span>More{hasTeam ? ": team and history" : ""}</span>
           <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
         </summary>
         <div className="space-y-4 border-t px-5 py-4">
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button asChild size="sm" variant="outline" className="gap-1.5"><Link href="/hr-ops/eod"><NotebookPen className="size-4" /> Daily report</Link></Button>
-            {canManage && <Button asChild size="sm" variant="outline" className="gap-1.5"><Link href="/hr-ops/checklists/templates"><Settings2 className="size-4" /> Templates: what gets checked</Link></Button>}
+            <Link href="/hr-ops/eod" className={LOOK_BUTTON}><NotebookPen className="size-4" /> Daily report</Link>
+            {canManage && <Link href="/hr-ops/checklists/templates" className={LOOK_BUTTON}><Settings2 className="size-4" /> Templates: what gets checked</Link>}
           </div>
           {teamError && <p className="text-body text-destructive">{teamError}</p>}
           {team && <TeamView team={team} />}

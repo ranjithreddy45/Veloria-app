@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getHolidays } from "@/actions/hr-leave.actions";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Click-a-date apply calendar (employee self-service).
@@ -100,7 +101,7 @@ export function LeaveApplyCalendar({
   }
 
   return (
-    <div className="surface-glass rounded-[22px] p-4">
+    <div className={`${LOOK_CARD} p-4`}>
       <div className="mb-3 flex items-center justify-between">
         <div className="text-body font-semibold">
           {MONTHS[view.month]} {view.year}

@@ -40,7 +40,7 @@ export function ReadinessPanel({
             ) : (
               <ShieldAlertIcon className="size-5 text-warning" />
             )}
-            Operations Readiness
+            Operations readiness
           </CardTitle>
 
           {canGoLive ? (

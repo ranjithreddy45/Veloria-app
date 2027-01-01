@@ -13,6 +13,7 @@ import { EMPLOYEE_STATUS_LABELS, EMPLOYEE_STATUS_HUE } from "@/lib/hr/constants"
 import type { OrgNode } from "@/actions/hr-employee.actions";
 import type { EmployeeStatus } from "@prisma/client";
 import { pluralNoun } from "@/lib/plural";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 type Lookup = { id: string; name: string; shortCode?: string | null };
 const ALL = "__all__";
@@ -58,11 +59,11 @@ export function OrgTree({
       </div>
 
       {forest.length === 0 ? (
-        <div className="rounded-xl border border-dashed p-12 text-center text-sm text-muted-foreground">
+        <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
           No employees in this view.
         </div>
       ) : (
-        <div className="surface-glass rounded-xl p-2 sm:p-4">
+        <div className={`${LOOK_CARD} p-2 sm:p-4`}>
           {forest.map((root) => <Node key={root.id} node={root} depth={0} />)}
         </div>
       )}

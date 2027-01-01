@@ -103,12 +103,12 @@ export function AdjustPointsDialog({
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <SlidersHorizontalIcon className="mr-2 size-4" />
-          Adjust Points
+          Adjust points
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Adjust Points</DialogTitle>
+          <DialogTitle>Adjust points</DialogTitle>
           <DialogDescription>
             Adjust loyalty points for{" "}
             <span className="font-semibold">{contactName}</span>. Current
@@ -122,7 +122,7 @@ export function AdjustPointsDialog({
         <div className="space-y-4">
           {/* Adjustment Type */}
           <div className="space-y-2">
-            <Label>Adjustment Type</Label>
+            <Label>Adjustment type</Label>
             <Select
               value={adjustmentType}
               onValueChange={(val) =>

@@ -8,15 +8,12 @@ import {
   TrashIcon,
   GlobeIcon,
   LockIcon,
-  SearchIcon,
-  FilterIcon,
   PlusIcon,
   XIcon,
   MoreHorizontalIcon,
   TagIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -51,6 +48,8 @@ import { GalleryVisibilityToggle } from "@/components/customer-app/gallery-visib
 import { MEDIA_TYPE_LABELS } from "@/lib/constants";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { AddGalleryItemDialog } from "./add-gallery-item-dialog";
+import { ListCard, ListSearch, ListToolbar, listToolClass } from "@/components/ui/list-card";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Types
@@ -186,27 +185,35 @@ export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGrid
 
   return (
     <>
-      {/* Filters Bar */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-3">
-          {/* Search */}
-          <div className="relative w-full sm:w-64">
-            <SearchIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search gallery..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
-            />
-          </div>
+      <ListCard>
+        {/* Search and filters, then the count and the page's main action */}
+        <ListToolbar
+          end={
+            <>
+              <span className="text-[12.5px] tabular-nums text-muted-foreground">
+                {filteredItems.length} of {data.length} items
+              </span>
+              <button type="button" onClick={() => setAddDialogOpen(true)} className={`${LOOK_BUTTON_MAIN} md:h-[38px]`}>
+                <PlusIcon className="size-4" />
+                Add item
+              </button>
+            </>
+          }
+        >
+          <ListSearch
+            placeholder="Search gallery"
+            aria-label="Search gallery"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
 
           {/* Media Type Filter */}
           <Select value={mediaTypeFilter} onValueChange={setMediaTypeFilter}>
-            <SelectTrigger className="w-[140px]">
-              <SelectValue placeholder="Media Type" />
+            <SelectTrigger className={listToolClass(false, "w-auto min-w-32 justify-between data-[size=default]:h-10 md:data-[size=default]:h-[38px]")}>
+              <SelectValue placeholder="Media type" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Types</SelectItem>
+              <SelectItem value="all">All types</SelectItem>
               <SelectItem value="PHOTO">{MEDIA_TYPE_LABELS.PHOTO}</SelectItem>
               <SelectItem value="VIDEO">{MEDIA_TYPE_LABELS.VIDEO}</SelectItem>
             </SelectContent>
@@ -214,11 +221,11 @@ export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGrid
 
           {/* Venue Filter */}
           <Select value={venueFilter} onValueChange={setVenueFilter}>
-            <SelectTrigger className="w-[160px]">
+            <SelectTrigger className={listToolClass(false, "w-auto min-w-32 justify-between data-[size=default]:h-10 md:data-[size=default]:h-[38px]")}>
               <SelectValue placeholder="Venue" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Venues</SelectItem>
+              <SelectItem value="all">All venues</SelectItem>
               {venues.map((venue) => (
                 <SelectItem key={venue.id} value={venue.id}>
                   {venue.name}
@@ -232,7 +239,7 @@ export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGrid
             value={visibilityFilter}
             onValueChange={setVisibilityFilter}
           >
-            <SelectTrigger className="w-[140px]">
+            <SelectTrigger className={listToolClass(false, "w-auto min-w-32 justify-between data-[size=default]:h-10 md:data-[size=default]:h-[38px]")}>
               <SelectValue placeholder="Visibility" />
             </SelectTrigger>
             <SelectContent>
@@ -244,40 +251,18 @@ export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGrid
 
           {/* Clear Filters */}
           {hasActiveFilters && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={clearFilters}
-              className="text-muted-foreground"
-            >
-              <XIcon className="mr-1 size-3" />
+            <button type="button" onClick={clearFilters} className={listToolClass(false, "border-transparent bg-transparent text-muted-foreground shadow-none")}>
+              <XIcon className="size-3.5" />
               Clear
-            </Button>
+            </button>
           )}
-        </div>
+        </ListToolbar>
 
-        {/* Add Button */}
-        <Button
-          onClick={() => setAddDialogOpen(true)}
-          className="bg-indigo-600 text-white hover:bg-indigo-700"
-        >
-          <PlusIcon className="mr-2 size-4" />
-          Add Item
-        </Button>
-      </div>
-
-      {/* Results Count */}
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <FilterIcon className="size-3.5" />
-        <span>
-          {filteredItems.length} of {data.length} items
-        </span>
-      </div>
-
+        <div className="border-t border-border pt-4 md:p-[18px]">
       {/* Gallery Grid */}
       {filteredItems.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+        <div>
+          <div className="flex flex-col items-center justify-center py-16 text-center">
             <div className="flex size-16 items-center justify-center rounded-full bg-muted">
               <ImageIcon className="size-8 text-muted-foreground" />
             </div>
@@ -290,16 +275,13 @@ export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGrid
                 : "Upload your first photo or video to get started."}
             </p>
             {!hasActiveFilters && (
-              <Button
-                onClick={() => setAddDialogOpen(true)}
-                className="mt-4 bg-indigo-600 text-white hover:bg-indigo-700"
-              >
-                <PlusIcon className="mr-2 size-4" />
-                Add Item
-              </Button>
+              <button type="button" onClick={() => setAddDialogOpen(true)} className={`${LOOK_BUTTON_MAIN} mt-4`}>
+                <PlusIcon className="size-4" />
+                Add item
+              </button>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
           {filteredItems.map((item) => (
@@ -390,12 +372,12 @@ export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGrid
                         {item.isPublic ? (
                           <>
                             <LockIcon className="mr-2 size-4" />
-                            Make Private
+                            Make private
                           </>
                         ) : (
                           <>
                             <GlobeIcon className="mr-2 size-4" />
-                            Make Public
+                            Make public
                           </>
                         )}
                       </DropdownMenuItem>
@@ -456,6 +438,8 @@ export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGrid
           ))}
         </div>
       )}
+        </div>
+      </ListCard>
 
       {/* Add Dialog */}
       <AddGalleryItemDialog
@@ -471,7 +455,7 @@ export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGrid
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Gallery Item</AlertDialogTitle>
+            <AlertDialogTitle>Delete gallery item</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete this gallery item? This action
               cannot be undone.

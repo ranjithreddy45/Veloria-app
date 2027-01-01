@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ClipboardList } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/list-card";
 import { StatusPill } from "@/components/shared/status-pill";
 import type { listMyOpenHrTasks } from "@/actions/hr-ops-followup.actions";
 import { HR_TASK_PRIORITY_HUE, HR_TASK_PRIORITY_LABEL, HR_TASK_STATUS_LABEL, fmtIst } from "@/lib/hr-ops/labels";
@@ -17,14 +17,18 @@ export function MyHrTasks({ rows }: { rows: Row[] }) {
   const overdue = rows.filter((r) => r.overdue).length;
   const toExplain = rows.filter((r) => r.explanationDue).length;
   return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between space-y-0">
-        <CardTitle className="flex items-center gap-2 text-copy"><ClipboardList className="size-4" /> My HR tasks <span className="text-detail font-normal text-muted-foreground">(HR work, not leads)</span></CardTitle>
-        <span className="text-detail text-muted-foreground">{rows.length} HR task{rows.length === 1 ? "" : "s"} open{overdue ? ` · ${overdue} overdue` : ""}{toExplain ? ` · ${toExplain} need a reason for delay` : ""}</span>
-      </CardHeader>
-      <CardContent className="divide-y p-0">
+    <SectionCard
+      flush
+      icon={<ClipboardList className="text-indigo-600 dark:text-indigo-400" />}
+      title="My HR tasks"
+      description="HR work, not leads"
+      action={
+        <span className="text-[12.5px] text-muted-foreground">{rows.length} HR task{rows.length === 1 ? "" : "s"} open{overdue ? ` · ${overdue} overdue` : ""}{toExplain ? ` · ${toExplain} need a reason for delay` : ""}</span>
+      }
+      bodyClassName="divide-y divide-border border-t border-border"
+    >
         {rows.map((r) => (
-          <Link key={r.id} href={`/hr-ops/tasks/${r.id}`} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 text-body hover:bg-muted/40">
+          <Link key={r.id} href={`/hr-ops/tasks/${r.id}`} className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-5 py-2.5 text-body hover:bg-muted/40">
             <span className="min-w-0 flex-1 truncate"><span className="text-muted-foreground">{r.code}</span> · {r.title}</span>
             {r.explanationDue && <span className="rounded bg-destructive/10 px-2 py-0.5 text-meta font-semibold text-destructive">Give reason for delay</span>}
             <span className="flex items-center gap-2">
@@ -34,7 +38,6 @@ export function MyHrTasks({ rows }: { rows: Row[] }) {
             </span>
           </Link>
         ))}
-      </CardContent>
-    </Card>
+    </SectionCard>
   );
 }

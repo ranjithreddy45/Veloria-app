@@ -15,11 +15,11 @@ import { hasPermission } from "@/lib/permissions";
 import { AutoIncentivePanel } from "./_components/auto-incentive-panel";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatTile } from "@/components/ui/stat-tile";
 
 import { AwardIncentiveButton } from "./_components/award-incentive-button";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = {
   title: "Incentives",
@@ -46,17 +46,13 @@ export default async function IncentivesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow="Performance · Rewards"
         title="Incentives"
         description="Manage performance incentives and rewards for staff and vendors."
       >
-        <Button variant="outline" asChild>
-          <Link href="/performance/scores">
-            <ArrowLeftIcon className="mr-2 size-4" />
+        <Link href="/performance/scores" className={LOOK_BUTTON}>
+            <ArrowLeftIcon className="size-4" />
             Scores
           </Link>
-        </Button>
       </PageHeader>
 
       {canManage && <AutoIncentivePanel />}

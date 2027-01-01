@@ -40,7 +40,7 @@ export async function LeadSiteVisits({ leadId }: { leadId: string }) {
     // the tallest cards on the page while saying nothing).
     <Card className={visits.length === 0 ? "gap-3 py-4" : undefined}>
       <CardHeader>
-        <CardTitle className="text-base">Site Visits</CardTitle>
+        <CardTitle className="text-base">Site visits</CardTitle>
       </CardHeader>
       <CardContent>
         {visits.length === 0 ? (

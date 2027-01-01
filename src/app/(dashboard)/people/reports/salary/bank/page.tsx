@@ -28,8 +28,7 @@ export default async function BankStatementPage() {
         <ArrowLeft className="size-3.5" /> Salary reports
       </Link>
       <PageHeader
-        eyebrow="Payroll"
-        title="Bank Statement / Advice"
+        title="Bank statement / advice"
         description="Bank account, IFSC and net pay for disbursement. On-hold salaries are excluded — they are not sent to the bank."
       />
       <BankStatementView periods={periods} initial={initial} initialKey={initialPeriod ? `${initialPeriod.fy}|${initialPeriod.month}` : ""} />

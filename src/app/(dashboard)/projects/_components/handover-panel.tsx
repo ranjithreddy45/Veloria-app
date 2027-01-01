@@ -92,7 +92,7 @@ export function HandoverPanel({ project, perms, phase, rPct }: { project: any; p
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">Handover &amp; Launch</CardTitle>
+        <CardTitle className="text-base">Handover &amp; launch</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Summary */}
@@ -150,7 +150,7 @@ export function HandoverPanel({ project, perms, phase, rPct }: { project: any; p
           )}
           {perms.canApprove && project.handoverReportAt && !project.mgmtAcknowledgedAt && (
             <Button variant="outline" disabled={busy === "ackmgmt"} onClick={() => run("ackmgmt", () => acknowledgeHandover(project.id, "MGMT"), "Management acknowledged.")}>
-              Acknowledge (Management)
+              Acknowledge (management)
             </Button>
           )}
 

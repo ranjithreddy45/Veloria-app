@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { MailOpenIcon } from "lucide-react";
 import { getTrackingStats, getTrackingEvents, getTopEngagedContacts } from "@/actions/email-tracking.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
+import { CARDS_IN_LOOK } from "@/app/(dashboard)/contacts/_components/page-look";
 import { TrackingDashboard } from "./_components/tracking-dashboard";
 
 export const metadata: Metadata = { title: "Email Insights" };
@@ -23,14 +23,10 @@ export default async function EmailTrackingPage() {
   const topContacts = topContactsResult.success ? topContactsResult.data : [];
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${CARDS_IN_LOOK}`}>
       <PageHeader
-        aura
-        icon={MailOpenIcon}
-        accent="blue"
-        eyebrow="CRM"
-        title="Email Insights"
-        description="Track email opens, clicks, and engagement across all your communications."
+        title="Email insights"
+        description="Opens, clicks and engagement across the emails you send."
         help={<PageHelp id="email-insights" />}
       />
 

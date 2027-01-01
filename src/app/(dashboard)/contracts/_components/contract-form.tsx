@@ -60,6 +60,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Types
@@ -263,7 +264,7 @@ export function ContractForm({
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2 text-base">
                     <FileTextIcon className="size-4" />
-                    Start from Template
+                    Start from template
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -305,7 +306,7 @@ export function ContractForm({
             {/* Contract Details */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Contract Details</CardTitle>
+                <CardTitle className="text-base">Contract details</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {/* Title */}
@@ -440,7 +441,7 @@ export function ContractForm({
                     name="signerName"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Signer Name</FormLabel>
+                        <FormLabel>Signer name</FormLabel>
                         <FormControl>
                           <Input
                             placeholder="Full name of signer"
@@ -459,7 +460,7 @@ export function ContractForm({
                     name="signerEmail"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Signer Email</FormLabel>
+                        <FormLabel>Signer email</FormLabel>
                         <FormControl>
                           <Input
                             type="email"
@@ -480,7 +481,7 @@ export function ContractForm({
                   name="expiresAt"
                   render={({ field }) => (
                     <FormItem className="flex flex-col">
-                      <FormLabel>Expiry Date (optional)</FormLabel>
+                      <FormLabel>Expiry date (optional)</FormLabel>
                       <Popover>
                         <PopoverTrigger asChild>
                           <FormControl>
@@ -521,7 +522,7 @@ export function ContractForm({
             {/* Contract Content */}
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Contract Content</CardTitle>
+                <CardTitle className="text-base">Contract content</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <FormField
@@ -580,7 +581,7 @@ export function ContractForm({
                   name="notes"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Internal Notes</FormLabel>
+                      <FormLabel>Internal notes</FormLabel>
                       <FormControl>
                         <Textarea
                           placeholder="Internal notes (not visible to client)..."
@@ -598,22 +599,18 @@ export function ContractForm({
 
             {/* Submit */}
             <div className="flex gap-3">
-              <Button type="submit" disabled={isPending}>
+              <button type="submit" disabled={isPending} className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}>
                 {isPending
                   ? isEditing
                     ? "Updating..."
                     : "Creating..."
                   : isEditing
-                    ? "Update Contract"
-                    : "Create Contract"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => router.back()}
-              >
-                Cancel
-              </Button>
+                    ? "Update contract"
+                    : "Create contract"}
+              </button>
+              <button type="button" onClick={() => router.back()} className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}>
+            Cancel
+          </button>
             </div>
           </div>
 
@@ -630,7 +627,7 @@ export function ContractForm({
                 <CardContent className="space-y-3 text-sm">
                   {/* Title Preview */}
                   <div>
-                    <div className="text-xs font-medium text-muted-foreground uppercase">
+                    <div className="text-[12px] font-semibold text-muted-foreground">
                       Title
                     </div>
                     <div className="font-medium">
@@ -642,7 +639,7 @@ export function ContractForm({
 
                   {/* Signer Info */}
                   <div>
-                    <div className="text-xs font-medium text-muted-foreground uppercase">
+                    <div className="text-[12px] font-semibold text-muted-foreground">
                       Signer
                     </div>
                     <div>
@@ -657,8 +654,8 @@ export function ContractForm({
 
                   {/* Content Preview */}
                   <div>
-                    <div className="text-xs font-medium text-muted-foreground uppercase mb-2">
-                      Content Preview
+                    <div className="text-[12px] font-semibold text-muted-foreground mb-2">
+                      Content preview
                     </div>
                     <div className="max-h-64 overflow-y-auto rounded-md border bg-muted/30 p-3 text-xs whitespace-pre-wrap dark:bg-muted/10">
                       {getPreviewContent() || "No content yet..."}
@@ -670,7 +667,7 @@ export function ContractForm({
                     <>
                       <Separator />
                       <div>
-                        <div className="text-xs font-medium text-muted-foreground uppercase mb-2">
+                        <div className="text-[12px] font-semibold text-muted-foreground mb-2">
                           Variables ({detectedVariables.length})
                         </div>
                         {detectedVariables.map((v) => {

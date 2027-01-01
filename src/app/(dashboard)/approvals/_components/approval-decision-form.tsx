@@ -133,7 +133,7 @@ export function ApprovalDecisionForm({ requestId }: ApprovalDecisionFormProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Make a Decision</CardTitle>
+        <CardTitle className="text-base">Make a decision</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Action Buttons */}

@@ -2,13 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { FileText, Search, FileSignature } from "lucide-react";
+import { FileText, FileSignature } from "lucide-react";
 
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import {
   Table,
   TableHeader,
@@ -19,6 +16,8 @@ import {
 } from "@/components/ui/table";
 import { formatDate } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { LOOK_TOOL } from "@/lib/ui/workspace-look";
+import { ListBody, ListCard, ListFooter, ListSearch, ListToolbar } from "@/components/ui/list-card";
 
 // ============================================================
 // Offer statuses → hue (mirrors RecOfferStatus).
@@ -75,18 +74,12 @@ export function OffersTable({ offers }: { offers: OfferRow[] }) {
   }, [offers, query]);
 
   return (
-    <div className="space-y-4">
-      <div className="relative w-full sm:max-w-xs">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search by candidate or role…"
-          className="h-9 pl-8"
-        />
-      </div>
+    <ListCard>
+      <ListToolbar>
+        <ListSearch value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by candidate or role" aria-label="Search offers by candidate or role" />
+      </ListToolbar>
 
-      <Card className="min-w-0 overflow-hidden p-0">
+      <ListBody>
         {visible.length === 0 ? (
           <EmptyState
             icon={<FileSignature className="size-5" />}
@@ -100,12 +93,12 @@ export function OffersTable({ offers }: { offers: OfferRow[] }) {
         ) : (
           <div className="overflow-x-auto">
             <Table>
-              <TableHeader className="sticky top-0 z-10 bg-card">
+              <TableHeader>
                 <TableRow>
                   <TableHead>Candidate</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead className="text-right">CTC (annual)</TableHead>
-                  <TableHead>Joining Date</TableHead>
+                  <TableHead>Joining date</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Letter</TableHead>
                 </TableRow>
@@ -146,11 +139,9 @@ export function OffersTable({ offers }: { offers: OfferRow[] }) {
                         />
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button asChild variant="outline" size="sm" className="h-7">
-                          <Link href={`/recruitment/offers/${o.id}/letter`}>
-                            <FileText className="size-3.5" /> View letter
-                          </Link>
-                        </Button>
+                        <Link href={`/recruitment/offers/${o.id}/letter`} className={LOOK_TOOL}>
+                          <FileText className="size-4 text-primary" aria-hidden /> View letter
+                        </Link>
                       </TableCell>
                     </TableRow>
                   );
@@ -159,7 +150,14 @@ export function OffersTable({ offers }: { offers: OfferRow[] }) {
             </Table>
           </div>
         )}
-      </Card>
-    </div>
+      </ListBody>
+      {visible.length > 0 && (
+        <ListFooter>
+          {visible.length === offers.length
+            ? `${offers.length.toLocaleString("en-IN")} offer${offers.length === 1 ? "" : "s"}`
+            : `${visible.length.toLocaleString("en-IN")} of ${offers.length.toLocaleString("en-IN")} offers`}
+        </ListFooter>
+      )}
+    </ListCard>
   );
 }

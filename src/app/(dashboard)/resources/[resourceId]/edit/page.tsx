@@ -29,7 +29,7 @@ export default async function EditResourcePage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Edit Resource"
+        title="Edit resource"
         description={`Editing ${resource.name}`}
       />
       <div className="mx-auto max-w-3xl">

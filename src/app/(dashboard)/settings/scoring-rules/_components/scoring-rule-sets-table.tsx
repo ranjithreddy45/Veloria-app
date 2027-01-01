@@ -177,7 +177,7 @@ export function ScoringRuleSetsTable({ initialData }: Props) {
 
   if (loading && ruleSets.length === 0) {
     return (
-      <div className="surface-glass rounded-[22px] p-4">
+      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-4">
         <div className="space-y-3">
           <Skeleton className="h-4 w-44" />
           <Skeleton className="h-20 w-full rounded-xl" />
@@ -198,7 +198,7 @@ export function ScoringRuleSetsTable({ initialData }: Props) {
         </p>
         <Button onClick={openCreateDialog}>
           <PlusIcon className="mr-2 size-4" />
-          Create Rule Set
+          Create rule set
         </Button>
       </div>
 
@@ -222,7 +222,7 @@ export function ScoringRuleSetsTable({ initialData }: Props) {
             <div
               key={set.id}
               className={cn(
-                "surface-glass rounded-[22px] transition-shadow hover:shadow-card-hover",
+                "rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] transition-shadow hover:shadow-card-hover",
                 !set.isActive && "opacity-65"
               )}
             >
@@ -254,7 +254,7 @@ export function ScoringRuleSetsTable({ initialData }: Props) {
                       </p>
                     )}
 
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta uppercase tracking-wide text-muted-foreground">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-semibold text-muted-foreground">
                       <span>
                         <span className="numeric font-medium text-foreground">
                           {set._count?.rules ?? 0}
@@ -302,7 +302,7 @@ export function ScoringRuleSetsTable({ initialData }: Props) {
                       </AlertDialogTrigger>
                       <AlertDialogContent>
                         <AlertDialogHeader>
-                          <AlertDialogTitle>Delete Rule Set</AlertDialogTitle>
+                          <AlertDialogTitle>Delete rule set</AlertDialogTitle>
                           <AlertDialogDescription>
                             Delete &quot;{set.name}&quot; and all its rules? This
                             cannot be undone.
@@ -357,7 +357,7 @@ export function ScoringRuleSetsTable({ initialData }: Props) {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Entity Type</Label>
+                <Label>Entity type</Label>
                 <Select
                   value={formEntityType}
                   onValueChange={(v) => setFormEntityType(v as "LEAD" | "CONTACT" | "DEAL")}
@@ -374,7 +374,7 @@ export function ScoringRuleSetsTable({ initialData }: Props) {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Max Score</Label>
+                <Label>Max score</Label>
                 <Input
                   type="number"
                   min={1}

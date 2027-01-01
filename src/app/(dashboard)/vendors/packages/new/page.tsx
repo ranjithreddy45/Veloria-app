@@ -43,7 +43,6 @@ export default async function NewPackagePage({
         icon={PackageIcon}
         accent="teal"
         title="New package"
-        eyebrow="Vendors · Packages"
         description="Define what the client actually gets — sections, items, choices, and the price it sells at."
       />
 

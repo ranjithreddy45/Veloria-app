@@ -4,8 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { ClipboardList, CheckCircle2, AlertTriangle } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { ListBody, ListCard, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
+import { LOOK_ROW, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 import { StatTile } from "@/components/ui/stat-tile";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import type { BeoListItem } from "@/actions/beo.actions";
@@ -69,37 +69,29 @@ export function BeoDashboard({
   return (
     <div className="flex flex-col gap-5">
       {/* KPI tiles */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile label="Function sheets" value={beos.length} accent="indigo" icon={<ClipboardList className="size-4" />} />
         <StatTile label="Published" value={published} accent="emerald" icon={<CheckCircle2 className="size-4" />} sub={locked ? `${locked} locked` : undefined} />
         <StatTile label="Open incidents" value={openIncidents} accent="rose" icon={<AlertTriangle className="size-4" />} />
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-2">
+      <ListCard>
+        <ListTabs label="Function sheets by status">
           {(["ALL", "DRAFT", "PUBLISHED", "LOCKED"] as const).map((s) => (
-            <StatusChip
-              key={s}
-              label={s === "ALL" ? "All" : STATUS_LABEL[s]}
-              count={counts[s] ?? 0}
-              active={filter === s}
-              onClick={() => setFilter(s)}
-            />
+            <ListTab key={s} active={filter === s} count={counts[s] ?? 0} onClick={() => setFilter(s)}>
+              {s === "ALL" ? "All" : STATUS_LABEL[s]}
+            </ListTab>
           ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <Input
+        </ListTabs>
+        <ListToolbar>
+          <ListSearch
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search BEO #, event, venue…"
-            className="h-9 w-full sm:w-72"
+            placeholder="Search BEO #, event, venue"
+            aria-label="Search function sheets"
           />
-        </div>
-      </div>
-
-      <Card>
-        <CardHeader><CardTitle className="text-copy">Function sheets</CardTitle></CardHeader>
-        <CardContent className="p-0">
+        </ListToolbar>
+        <ListBody>
           {beos.length === 0 ? (
             <EmptyState
               icon={<ClipboardList className="size-6" />}
@@ -114,12 +106,12 @@ export function BeoDashboard({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-body">
               <thead>
-                <tr className="border-b border-border bg-muted/40 text-left text-meta uppercase tracking-wide text-muted-foreground">
-                  <th className="px-3 py-2 font-medium">BEO #</th>
-                  <th className="px-3 py-2 font-medium">Event</th>
-                  <th className="px-3 py-2 font-medium">Date</th>
-                  <th className="px-3 py-2 font-medium">Covers</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
+                <tr className={LOOK_THEAD_ROW}>
+                  <th className="px-3 md:pl-5">BEO #</th>
+                  <th className="px-3">Event</th>
+                  <th className="px-3">Date</th>
+                  <th className="px-3">Covers</th>
+                  <th className="px-3">Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -127,8 +119,8 @@ export function BeoDashboard({
                   <tr><td colSpan={5} className="px-3 py-10 text-center text-muted-foreground">No function sheets match this filter.</td></tr>
                 ) : (
                   filtered.map((b) => (
-                    <tr key={b.id} className="border-b border-border last:border-0 hover:bg-muted/30">
-                      <td className="px-3 py-2.5">
+                    <tr key={b.id} className={LOOK_ROW}>
+                      <td className="px-3 py-3 md:pl-5">
                         <Link href={`/beo/${b.id}`} className="font-medium text-foreground hover:underline">
                           {b.beoNumber}
                         </Link>
@@ -151,20 +143,8 @@ export function BeoDashboard({
             </table>
           </div>
           )}
-        </CardContent>
-      </Card>
+        </ListBody>
+      </ListCard>
     </div>
-  );
-}
-
-function StatusChip({ label, count, active, onClick }: { label: string; count: number; active: boolean; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-detail font-medium ${active ? "border-foreground/15 bg-muted text-foreground" : "border-border bg-background text-muted-foreground hover:bg-muted/50"}`}
-    >
-      {label}
-      <span className="rounded-md bg-foreground/10 px-1 text-meta tabular-nums">{count}</span>
-    </button>
   );
 }

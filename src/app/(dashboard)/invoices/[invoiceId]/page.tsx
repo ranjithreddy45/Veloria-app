@@ -1,11 +1,12 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { PencilIcon, FileTextIcon } from "lucide-react";
+import { PencilIcon } from "lucide-react";
 import { getInvoice } from "@/actions/invoice.actions";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { PageHeader } from "@/components/layout/page-header";
+import { HEAD_BUTTONS } from "../../finance/_lib/look";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { INVOICE_STATUS_COLORS } from "@/lib/constants";
@@ -27,7 +28,7 @@ import {
 } from "./_components/cancel-invoice-dialog";
 
 export const metadata = {
-  title: "Invoice Details",
+  title: "Invoice details",
 };
 
 interface InvoiceDetailPageProps {
@@ -46,6 +47,9 @@ export default async function InvoiceDetailPage({
 
   const invoice = result.data;
   const statusColors = INVOICE_STATUS_COLORS[invoice.status] || "";
+  // "PARTIALLY_PAID" reads "Partially paid".
+  const statusWords = invoice.status.replace(/_/g, " ").toLowerCase();
+  const statusLabel = statusWords.charAt(0).toUpperCase() + statusWords.slice(1);
 
   const session = await auth();
   const role = (session?.user?.role as string) ?? "";
@@ -86,11 +90,9 @@ export default async function InvoiceDetailPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={FileTextIcon}
-        accent="emerald"
+        className={HEAD_BUTTONS}
         eyebrow={
           <span>
-            INVOICE ·{" "}
             <span className="numeric">{formatINR(invoice.totalAmount)}</span>{" "}
             total ·{" "}
             {balance.kind === "owed" ? (
@@ -104,14 +106,12 @@ export default async function InvoiceDetailPage({
         }
         title={`Invoice ${invoice.invoiceNumber}`}
         description={`${invoice.contact.firstName} ${invoice.contact.lastName}${invoice.contact.company ? ` — ${invoice.contact.company}` : ""}`}
-      >
-        <Badge variant="outline" className={`${statusColors} border text-sm`}>
-          {invoice.status.replace("_", " ")}
-        </Badge>
-        {/* Up to six actions live here (PDF, Edit, Send, Payment link, Record
-            payment, Installments, Cancel). Without flex-wrap this single row
-            runs ~700px wide and drags the whole page sideways on a phone. */}
-        <div className="flex flex-wrap items-center gap-2">
+        actions={
+        /* Up to seven actions live here (PDF, Edit, Send, Adjust, Payment
+            link, Record payment, Installments, Cancel). They wrap, so the row
+            never drags the page sideways on a phone. HEAD_BUTTONS gives each
+            one the heading's 40px shape; Record payment is the main action. */
+        <div className={`flex flex-wrap items-center gap-2 ${HEAD_BUTTONS}`}>
           <DownloadPdfButton invoiceId={invoiceId} />
           {canEdit && (
             <Button variant="outline" size="sm" asChild>
@@ -174,6 +174,11 @@ export default async function InvoiceDetailPage({
             </Button>
           )}
         </div>
+        }
+      >
+        <Badge variant="outline" className={`${statusColors} border text-[12px]`}>
+          {statusLabel}
+        </Badge>
       </PageHeader>
 
       {invoice.cancelPending && (

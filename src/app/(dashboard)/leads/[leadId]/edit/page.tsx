@@ -3,7 +3,6 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/../auth";
 import { leadFormOptions } from "@/lib/crm-venue-leads/pickers";
 import { getLead } from "@/actions/lead.actions";
-import { PencilIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { LeadForm } from "../../_components/lead-form";
 
@@ -40,13 +39,7 @@ export default async function EditLeadPage({ params }: EditLeadPageProps) {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        icon={PencilIcon}
-        accent="blue"
-        eyebrow="CRM · Lead"
-        title="Edit Lead"
-        description={`Editing "${lead.title}"`}
-      />
+      <PageHeader title="Edit lead" description={`Editing "${lead.title}"`} />
       <div className="mx-auto max-w-3xl">
         <LeadForm
           contacts={contacts}

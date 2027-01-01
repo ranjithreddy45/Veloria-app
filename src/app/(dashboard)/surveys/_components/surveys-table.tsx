@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ClipboardList,
   Eye,
   PencilIcon,
   Trash2,
@@ -21,7 +22,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
@@ -31,6 +31,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { deleteSurvey, toggleSurveyActive } from "@/actions/survey.actions";
 import { formatDate } from "@/lib/utils";
+import { LOOK_BUTTON_ICON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { ListBody, ListCard, ListFooter } from "@/components/ui/list-card";
+import { EmptyState } from "@/components/ui/empty-state";
 
 // ============================================================
 // Types
@@ -90,20 +93,22 @@ export function SurveysTable({ data }: SurveysTableProps) {
 
   if (data.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-12">
-        <p className="text-sm font-medium text-muted-foreground">No surveys yet</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Create your first survey to start collecting feedback.
-        </p>
-        <Button asChild className="mt-4" size="sm">
-          <Link href="/surveys/new">Create Survey</Link>
-        </Button>
-      </div>
+      <ListCard>
+        <ListBody>
+          <EmptyState
+            icon={<ClipboardList />}
+            title="No surveys yet"
+            description="Create your first survey to start collecting feedback."
+            action={<Link href="/surveys/new" className={LOOK_BUTTON_MAIN}>Create survey</Link>}
+          />
+        </ListBody>
+      </ListCard>
     );
   }
 
   return (
-    <div className="rounded-lg border border-border shadow-sm">
+    <ListCard>
+      <ListBody className="overflow-x-auto">
       <Table>
         <TableHeader>
           <TableRow>
@@ -121,7 +126,7 @@ export function SurveysTable({ data }: SurveysTableProps) {
               <TableCell>
                 <Link
                   href={`/surveys/${survey.id}`}
-                  className="font-medium text-foreground hover:text-indigo-600 transition-colors"
+                  className="font-semibold text-foreground transition-colors hover:text-primary"
                 >
                   {survey.title}
                 </Link>
@@ -146,7 +151,7 @@ export function SurveysTable({ data }: SurveysTableProps) {
                   variant="outline"
                   className={
                     survey.isActive
-                      ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                      ? "border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
                       : "bg-muted text-muted-foreground border-border"
                   }
                 >
@@ -159,20 +164,20 @@ export function SurveysTable({ data }: SurveysTableProps) {
               <TableCell className="text-right">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="size-8 p-0"
+                    <button
+                      type="button"
+                      className={LOOK_BUTTON_ICON}
+                      aria-label={`Actions for ${survey.title}`}
                       disabled={loading === survey.id}
                     >
-                      <MoreHorizontal className="size-4" />
-                    </Button>
+                      <MoreHorizontal className="size-[18px]" aria-hidden />
+                    </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem asChild>
                       <Link href={`/surveys/${survey.id}`}>
                         <Eye className="mr-2 size-4" />
-                        View Results
+                        View results
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
@@ -203,7 +208,7 @@ export function SurveysTable({ data }: SurveysTableProps) {
                       }}
                     >
                       <Send className="mr-2 size-4" />
-                      Copy Link
+                      Copy link
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onClick={() => handleDelete(survey.id)}
@@ -219,6 +224,8 @@ export function SurveysTable({ data }: SurveysTableProps) {
           ))}
         </TableBody>
       </Table>
-    </div>
+      </ListBody>
+      <ListFooter>{data.length.toLocaleString("en-IN")} survey{data.length === 1 ? "" : "s"}</ListFooter>
+    </ListCard>
   );
 }

@@ -38,6 +38,7 @@ import { deleteBankStatement, uploadBankStatement, type MonthlyData, type Monthl
 import {
   CLIENT_MAX_STATEMENT_MB, STATEMENT_ACCEPT, formatDayKey, formatFileSize, formatRupees, monthLabel,
 } from "../_lib/monthly";
+import { CARD_LOOK, HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 const OTHER_BANK = "__other";
 
@@ -56,7 +57,7 @@ export function MonthlyWorkspace({ data }: { data: MonthlyData }) {
       <MonthPicker monthKey={data.monthKey} currentKey={data.currentKey} prevKey={data.prevKey} nextKey={data.nextKey} />
 
       {data.truncated && (
-        <div className="flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+        <div className="flex items-start gap-2 rounded-[17px] border border-amber-300/60 bg-amber-50 px-5 py-3 text-[13px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           This month has more rows than the page can show at once, so some lists are cut short. The totals cover only the rows shown.
         </div>
@@ -108,11 +109,11 @@ export function MonthlyWorkspace({ data }: { data: MonthlyData }) {
 function MonthPicker({ monthKey, currentKey, prevKey, nextKey }: { monthKey: string; currentKey: string; prevKey: string; nextKey: string | null }) {
   const router = useRouter();
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className={`flex flex-wrap items-center gap-2 ${HEAD_BUTTONS}`}>
       <Button asChild variant="outline" size="icon-sm" aria-label={`Previous month, ${monthLabel(prevKey)}`}>
         <Link href={hrefFor(prevKey)}><ChevronLeft className="size-4" /></Link>
       </Button>
-      <div className="min-w-40 text-center text-base font-semibold">{monthLabel(monthKey)}</div>
+      <div className="min-w-36 text-center text-[15.5px] font-bold tracking-[-0.01em] text-foreground">{monthLabel(monthKey)}</div>
       {nextKey ? (
         <Button asChild variant="outline" size="icon-sm" aria-label={`Next month, ${monthLabel(nextKey)}`}>
           <Link href={hrefFor(nextKey)}><ChevronRight className="size-4" /></Link>
@@ -125,7 +126,7 @@ function MonthPicker({ monthKey, currentKey, prevKey, nextKey }: { monthKey: str
       <Input
         type="month"
         aria-label="Jump to a month"
-        className="h-8 w-40"
+        className="h-10 w-44 rounded-[10px] bg-card"
         value={monthKey}
         min="2000-01"
         max={currentKey}
@@ -165,8 +166,8 @@ function StatementsSection({ data }: { data: MonthlyData }) {
   }
 
   return (
-    <Card className="border-0">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
+    <Card className={CARD_LOOK}>
+      <CardHeader className={`flex flex-row flex-wrap items-center justify-between gap-2 pb-2 ${HEAD_BUTTONS}`}>
         <CardTitle className="text-base">Bank statements</CardTitle>
         {data.canManage && (
           <Button size="sm" onClick={() => setUploadOpen(true)}>
@@ -423,7 +424,7 @@ function UploadStatementDialog({
 
 function VendorPaymentsSection({ data }: { data: MonthlyData }) {
   return (
-    <Card className="border-0">
+    <Card className={CARD_LOOK}>
       <CardHeader className="pb-2">
         <CardTitle className="text-base">Vendor payments this month</CardTitle>
       </CardHeader>
@@ -491,8 +492,8 @@ function VendorPaymentsSection({ data }: { data: MonthlyData }) {
 function OpenBillsSection({ data }: { data: MonthlyData }) {
   const total = data.openBills.reduce((s, b) => s + b.outstandingAtMonthEnd, 0);
   return (
-    <Card className="border-0">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
+    <Card className={CARD_LOOK}>
+      <CardHeader className={`flex flex-row flex-wrap items-center justify-between gap-2 pb-2 ${HEAD_BUTTONS}`}>
         <CardTitle className="text-base">Open vendor balances at month end</CardTitle>
         {data.openBills.length > 0 && (
           <span className="text-sm text-muted-foreground">
@@ -559,7 +560,7 @@ function ReceiptsSection({ data }: { data: MonthlyData }) {
     ...data.refunds.map((r) => ({ ...r, kind: "refund" as const })),
   ].sort((a, b) => a.day.localeCompare(b.day));
   return (
-    <Card className="border-0">
+    <Card className={CARD_LOOK}>
       <CardHeader className="pb-2">
         <CardTitle className="text-base">Customer payments received</CardTitle>
       </CardHeader>

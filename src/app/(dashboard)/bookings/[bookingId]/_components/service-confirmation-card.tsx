@@ -215,7 +215,7 @@ export function ServiceConfirmationCard({ bookingId, data }: ServiceConfirmation
         <section className="space-y-3">
           <div className="flex items-center gap-2">
             <CameraIcon className="size-4 text-sky-600" />
-            <h3 className="text-sm font-semibold">Photography / Videography</h3>
+            <h3 className="text-sm font-semibold">Photography / videography</h3>
           </div>
           <div className="flex flex-wrap gap-2">
             {PHOTO_MODES.map((m) => (

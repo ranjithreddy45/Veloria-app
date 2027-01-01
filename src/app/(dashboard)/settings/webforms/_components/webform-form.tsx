@@ -161,7 +161,7 @@ export function WebformForm({
       {/* Basic Info */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <Label htmlFor="name">Form Name *</Label>
+          <Label htmlFor="name">Form name *</Label>
           <Input
             id="name"
             value={name}
@@ -172,7 +172,7 @@ export function WebformForm({
           />
         </div>
         <div>
-          <Label htmlFor="slug">URL Slug</Label>
+          <Label htmlFor="slug">URL slug</Label>
           <Input
             id="slug"
             value={slug}
@@ -209,7 +209,7 @@ export function WebformForm({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <Label htmlFor="defaultSource">Default Lead Source</Label>
+            <Label htmlFor="defaultSource">Default lead source</Label>
             <Select value={defaultSource} onValueChange={setDefaultSource}>
               <SelectTrigger className="mt-1">
                 <SelectValue />
@@ -225,7 +225,7 @@ export function WebformForm({
           </div>
 
           <div>
-            <Label htmlFor="honeypotField">Honeypot Field Name</Label>
+            <Label htmlFor="honeypotField">Honeypot field name</Label>
             <Input
               id="honeypotField"
               value={honeypotField}
@@ -241,7 +241,7 @@ export function WebformForm({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <Label htmlFor="thankYouMessage">Thank You Message</Label>
+            <Label htmlFor="thankYouMessage">Thank you message</Label>
             <Textarea
               id="thankYouMessage"
               value={thankYouMessage}

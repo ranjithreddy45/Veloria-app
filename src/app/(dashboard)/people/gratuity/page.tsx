@@ -14,6 +14,7 @@ import {
   EMP_STATUS_HUE,
 } from "@/app/(dashboard)/people/gratuity/_lib/gratuity-types";
 import { GratuityNav } from "./_components/gratuity-nav";
+import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Gratuity Ledger" };
 
@@ -35,16 +36,15 @@ export default async function GratuityLedgerPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Payroll"
         icon={Coins}
         accent="amber"
-        title="Gratuity Ledger"
+        title="Gratuity ledger"
         description="Projected statutory gratuity for every employee — (15/26) × last-drawn basic × completed years, payable at 5+ years of service. Figures use the shared payroll calculator."
       />
 
       <GratuityNav />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Employees" value={rows.length} accent="indigo" icon={<Users />} />
         <StatTile
           label="Eligible (5y+)"
@@ -69,9 +69,9 @@ export default async function GratuityLedgerPage() {
         />
       </div>
 
-      <div className="overflow-clip surface-glass rounded-[22px]">
+      <div className={`${LOOK_CARD} overflow-clip`}>
         <div className="border-b px-5 py-3.5">
-          <h3 className="text-copy font-semibold">Gratuity by employee</h3>
+          <h3 className={LOOK_CARD_TITLE}>Gratuity by employee</h3>
           <p className="text-detail text-muted-foreground">
             Projected payout is what would be owed if the employee separated today. Employees with no
             current salary structure show “—” and are excluded from the total.
@@ -87,7 +87,7 @@ export default async function GratuityLedgerPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-body">
               <thead>
-                <tr className="border-b text-left text-meta uppercase tracking-wide text-muted-foreground">
+                <tr className={LOOK_THEAD_ROW}>
                   <th className="px-5 py-2.5 font-medium">Employee</th>
                   <th className="px-3 py-2.5 font-medium">Status</th>
                   <th className="px-3 py-2.5 font-medium">DOJ</th>

@@ -39,7 +39,7 @@ export default function BdError({
         <Button asChild>
           <Link href="/bd/dashboard">
             <Home className="mr-2 size-4" />
-            BD Dashboard
+            BD dashboard
           </Link>
         </Button>
       </div>

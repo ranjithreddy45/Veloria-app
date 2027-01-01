@@ -42,7 +42,7 @@ export function LeadScoreCard({ total, factors }: { total: number; factors: Lead
         <CardTitle className="flex flex-col gap-0.5 text-base">
           <span className="flex items-center gap-2">
             <TrendingUpIcon className="size-4" />
-            Lead Score
+            Lead score
           </span>
           <span className="text-muted-foreground text-xs font-normal">
             Authoritative — used for prioritisation &amp; sorting
@@ -59,7 +59,7 @@ export function LeadScoreCard({ total, factors }: { total: number; factors: Lead
         <Separator className="my-4" />
 
         <div className="space-y-2">
-          <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Score Breakdown</p>
+          <p className="text-[12px] font-semibold text-muted-foreground">Score breakdown</p>
           <div id={listId} className="space-y-2">
             {shown.length === 0 && (
               <p className="text-sm text-muted-foreground">No scoring factor applies to this lead yet.</p>

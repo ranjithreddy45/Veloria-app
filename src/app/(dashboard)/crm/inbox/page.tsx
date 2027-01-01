@@ -11,7 +11,7 @@ import {
   type CommsChannel,
 } from "@/actions/communications.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { ListBody, ListCard, SectionCard } from "@/components/ui/list-card";
 import { StatTile } from "@/components/ui/stat-tile";
 import { CommsTimeline } from "@/components/comms/comms-timeline";
 import { ChannelFilter } from "./_components/channel-filter";
@@ -66,29 +66,19 @@ export default async function CommsInboxPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Engagement · CRM</span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80">
-              <span className="font-semibold tabular-nums">{stats.total}</span> touchpoint{stats.total === 1 ? "" : "s"} this month
-            </span>
-          </div>
-        }
-        title="Communications Inbox"
-        description="Every customer touchpoint — calls, emails, WhatsApp, SMS and notes — in one chronological feed."
+        title="Communications inbox"
+        description="Every customer touchpoint in one feed, newest first: calls, emails, WhatsApp, SMS and notes."
       />
 
       {denied ? (
-        <Card className="gap-0 py-0">
-          <CardContent className="px-5 py-12 text-center text-sm text-muted-foreground">
+        <SectionCard>
+          <p className="py-8 text-center text-sm text-muted-foreground">
             You don&apos;t have permission to view communications.
-          </CardContent>
-        </Card>
+          </p>
+        </SectionCard>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             <StatTile
               label="Total"
               value={stats.total}
@@ -133,17 +123,14 @@ export default async function CommsInboxPage({
             />
           </div>
 
-          <Card className="gap-0 py-0">
-            <CardContent className="px-5 py-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <h2 className="text-body font-semibold tracking-[-0.01em]">Recent activity</h2>
-                <ChannelFilter active={channel ?? ""} />
-              </div>
-              <div className="mt-4">
-                <CommsTimeline items={items} showContact emptyHint="No communications match this filter." />
-              </div>
-            </CardContent>
-          </Card>
+          {/* One list card: the channel tabs, then the feed. */}
+          <ListCard>
+            <ChannelFilter active={channel ?? ""} />
+            <ListBody className="py-4 md:border-t-0 md:px-5 md:py-5">
+              <h2 className="sr-only">Recent activity</h2>
+              <CommsTimeline items={items} showContact emptyHint="No communications match this filter." />
+            </ListBody>
+          </ListCard>
         </>
       )}
     </div>

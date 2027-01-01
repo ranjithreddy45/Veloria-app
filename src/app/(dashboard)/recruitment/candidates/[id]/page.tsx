@@ -6,7 +6,6 @@ import { ArrowLeft } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
 import { getCandidateDetail } from "@/actions/recruit-candidate.actions";
 import { getCandidateResume } from "@/actions/recruit.actions";
 import { getCandidateHrPanel } from "@/actions/hr-ops-recruitment.actions";
@@ -16,6 +15,7 @@ import { CandidateProfile } from "./_components/candidate-profile";
 import { CandidateActivity } from "./_components/candidate-activity";
 import { CreateEmployeeButton } from "./_components/hire-button";
 import { HrPanel } from "./_components/hr-panel";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Candidate" };
 
@@ -57,11 +57,9 @@ export default async function CandidateDetailPage({
           {isHired && canHrWrite && (
             <CreateEmployeeButton candidateId={detail.candidate.id} />
           )}
-          <Button asChild variant="ghost" size="sm">
-            <Link href="/recruitment/candidates">
+          <Link href="/recruitment/candidates" className={LOOK_BUTTON}>
               <ArrowLeft className="size-4" /> Candidates
             </Link>
-          </Button>
         </div>
       </div>
 

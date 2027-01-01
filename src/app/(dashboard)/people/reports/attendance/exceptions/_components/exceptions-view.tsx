@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { Download, ShieldAlert, MapPinOff, Flag } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
@@ -12,6 +11,8 @@ import {
 } from "@/actions/hr-report-attendance.actions";
 import { DateRangeControls, StatusBadge, YesNoBadge, MethodNote } from "../../_components/shared";
 import { fmtDay, fmtDayIso, fmtTimeIst } from "../../_lib/format";
+import { LOOK_CARD, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { listToolClass } from "@/components/ui/list-card";
 
 function accuracyLabel(m: number | null): string {
   if (m == null) return "—";
@@ -68,10 +69,10 @@ export function ExceptionsView({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <DateRangeControls from={from} to={to} onApply={load} loading={loading} />
-        <Button variant="outline" size="sm" onClick={handleExport} disabled={rows.length === 0}>
-          <Download className="size-4" />
+        <button type="button" className={listToolClass()} onClick={handleExport} disabled={rows.length === 0}>
+          <Download className="size-4 text-emerald-600" aria-hidden />
           Export CSV
-        </Button>
+        </button>
       </div>
 
       <MethodNote>
@@ -81,21 +82,21 @@ export function ExceptionsView({
       </MethodNote>
 
       {t && (
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <StatTile label="Exceptions" value={t.total} accent="rose" icon={<ShieldAlert />} sub="In selected range" />
           <StatTile label="Flagged" value={t.flagged} accent="amber" icon={<Flag />} sub="Marked for review" />
           <StatTile label="Unverified location" value={t.unverified} accent="red" icon={<MapPinOff />} sub="GPS did not match a site" />
         </div>
       )}
 
-      <div className="overflow-clip surface-glass rounded-[22px]">
+      <div className={`${LOOK_CARD} overflow-clip`}>
         {rows.length === 0 ? (
           <EmptyState icon={<ShieldAlert />} title="No exceptions in this range" description="Every punch here was verified and un-flagged. Widen the range to look further back." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-body">
               <thead>
-                <tr className="border-b text-left text-meta uppercase tracking-wide text-muted-foreground">
+                <tr className={LOOK_THEAD_ROW}>
                   <th className="px-5 py-2.5 font-medium">Date</th>
                   <th className="px-3 py-2.5 font-medium">Employee</th>
                   <th className="px-3 py-2.5 font-medium">Status</th>

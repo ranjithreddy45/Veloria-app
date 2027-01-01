@@ -40,10 +40,9 @@ export default async function LeaveAvailedReportPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="People · Reports"
         icon={CalendarCheck}
         accent="blue"
-        title="Leave Availed Report"
+        title="Leave availed report"
         description="Approved leave taken within a date range — dates are shown in UTC. Adjust the period below."
       />
       <LeaveReportNav />

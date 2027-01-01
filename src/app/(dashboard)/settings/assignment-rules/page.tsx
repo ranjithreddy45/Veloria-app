@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { UserCheckIcon } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { AssignmentRulesManager } from "./_components/assignment-rules-manager";
@@ -12,10 +11,7 @@ export default function AssignmentRulesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Settings · Automation"
-        icon={UserCheckIcon}
-        accent="blue"
-        title="Lead Auto-Assignment"
+        title="Lead auto-assignment"
         description="Route incoming leads to the right owner automatically — by area, lead type, source or event type. Rules are checked in priority order and the first match wins."
       />
       {/*

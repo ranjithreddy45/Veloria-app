@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/layout/page-header";
 export function NoVenues({ eyebrow }: { eyebrow: string }) {
   return (
     <div className="space-y-8">
-      <PageHeader eyebrow={eyebrow} title="Your venues" module={false} />
+      <PageHeader classic eyebrow={eyebrow} title="Your venues" module={false} />
       <Card className="py-0">
         <CardContent className="p-0">
           <EmptyState

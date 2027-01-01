@@ -3,11 +3,11 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { getHrOpsAdmin } from "@/actions/hr-ops-admin.actions";
 import { getHrOpsRules } from "@/actions/hr-ops-followup.actions";
 import { FollowupSettings } from "./_components/followup-settings";
 import { HrOpsSettings } from "./_components/hr-ops-settings";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "HR settings" };
 
@@ -17,9 +17,7 @@ export const metadata: Metadata = { title: "HR settings" };
 export default async function HrOpsSettingsPage() {
   const [res, followup] = await Promise.all([getHrOpsAdmin(), getHrOpsRules()]);
   const back = (
-    <Button asChild variant="outline" size="sm" className="gap-1.5">
-      <Link href="/hr-ops/tasks"><ArrowLeft className="size-4" /> Tasks</Link>
-    </Button>
+    <Link href="/hr-ops/tasks" className={LOOK_BUTTON}><ArrowLeft className="size-4" /> Tasks</Link>
   );
   return (
     <div className="space-y-6">

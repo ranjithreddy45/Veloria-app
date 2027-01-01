@@ -21,13 +21,13 @@ export function StressToggle({ stress }: { stress: boolean }) {
   }
 
   return (
-    <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 py-1.5 shadow-card">
+    <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-[10px] border border-border bg-card px-[15px] shadow-[0_1px_2px_rgba(52,32,40,0.04)]">
       <CloudRain
         className={
           stress ? "size-4 text-destructive" : "size-4 text-muted-foreground"
         }
       />
-      <span className="text-xs font-medium">Stress test</span>
+      <span className="text-[13px] font-semibold text-foreground">Stress test</span>
       <Switch
         checked={stress}
         onCheckedChange={onToggle}

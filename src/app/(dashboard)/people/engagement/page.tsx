@@ -24,7 +24,6 @@ export default async function Page() {
     <div className="space-y-8">
       <PageHeader
         aura
-        eyebrow="People · HR"
         title="Engagement"
         description="Anonymous pulse surveys — a fast read on how the team is feeling."
       />

@@ -11,12 +11,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 
 interface ShareWidgetProps {
   referralCode: string;
@@ -74,7 +70,7 @@ export function ShareWidget({
       <CardHeader>
         <CardTitle className="text-base flex items-center gap-2">
           <ShareIcon className="size-4 text-primary" />
-          Share Referral
+          Share referral
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">

@@ -11,9 +11,10 @@ import { formatINR } from "@/lib/utils";
 import { BillsTable } from "./_components/bills-table";
 import { NewBillButton } from "./_components/new-bill-button";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata = {
-  title: "Vendor Bills",
+  title: "Vendor bills",
 };
 
 export default async function VendorBillsPage() {
@@ -50,33 +51,34 @@ export default async function VendorBillsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        className={HEAD_BUTTONS}
         aura
         icon={ReceiptTextIcon}
         accent="emerald"
-        title="Vendor Bills"
+        title="Vendor bills"
         description="Accrue what vendors are owed and reconcile against payouts."
       >
         <NewBillButton billable={billable} vendors={vendors} showDueDate={financeOps} />
       </PageHeader>
 
       {/* Stat strip */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile
-          label="Total Outstanding"
+          label="Total outstanding"
           value={moneyHidden ? "Hidden" : formatINR(totalOutstanding)}
           accent="rose"
           icon={<IndianRupeeIcon className="size-4" />}
           sub={moneyHidden ? "MD and Finance only" : `${bills.length} bill${bills.length === 1 ? "" : "s"}`}
         />
         <StatTile
-          label="Awaiting Approval"
+          label="Awaiting approval"
           value={awaitingApproval}
           accent="amber"
           icon={<ClockIcon className="size-4" />}
           sub="Draft bills to review"
         />
         <StatTile
-          label="Approved · Owing"
+          label="Approved · owing"
           value={moneyHidden ? "Hidden" : approvedOutstanding}
           accent="emerald"
           icon={<FileCheck2Icon className="size-4" />}

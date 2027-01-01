@@ -22,7 +22,7 @@ export default async function RateCardPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="CapEx Rate Card"
+        title="CapEx rate card"
         description="The standard Veloria build rates, luxury floors and trade durations that seed every venue's CapEx estimate — and the build timeline they imply."
       />
       <RateCardManager items={items} canManage={canManage} />

@@ -461,11 +461,20 @@ export type PageHeaderGeometry = {
   viewportWidth: number;
   /** Left edge of the page content: the layout's max-width wrapper inside #main-content. */
   contentLeft: number;
-  /** Module chips actually on screen (the chip is display:none below sm). */
+  /**
+   * Which heading the page draws: "look" is PageHeader in the new look (no
+   * chip), "classic" is `<PageHeader classic>` or a record page's own heading
+   * with a module chip beside its h1, "own" is a page that builds its heading
+   * itself without a chip (/leads).
+   */
+  header: "look" | "classic" | "own";
+  /** Module chips actually on screen (a classic chip is display:none below sm). */
   visibleChips: number;
   chip: Box | null;
   h1: Box | null;
   h1Text: string;
+  /** Whether the title ends in the gold full stop (landing and list pages). */
+  titleDot: boolean;
   eyebrow: Box | null;
   description: Box | null;
   /** Every rendered `[aria-label="Page actions"]` list: its <li>s and its pills (links, buttons, More). */
@@ -481,10 +490,13 @@ export type PageHeaderGeometry = {
  * a 2px offset): an ancestor that clips (overflow other than visible) must
  * contain the element plus that margin.
  *
- * The header's h1 is found through the module chip, its sibling in the title
- * row (even below sm, where the chip is display:none), so another h1 on the
- * page can't be mistaken for the title. The eyebrow and the description are
- * the title row's neighbours in PageHeader's title column.
+ * The header's h1 is found through PageHeader's own root
+ * (data-slot="page-header") or, on a classic header, through the module chip,
+ * its sibling in the title row (even below sm, where the chip is
+ * display:none), so another h1 on the page can't be mistaken for the title.
+ * The description is the title row's next sibling. The eyebrow is the title
+ * row's previous sibling on a classic header; in the new look it sits above
+ * the heading row, marked data-part="eyebrow".
  */
 export function measurePageHeader(ring: number): PageHeaderGeometry {
   const toBox = (r: DOMRect): Box => ({
@@ -542,9 +554,14 @@ export function measurePageHeader(ring: number): PageHeaderGeometry {
   const chips = Array.from(main.querySelectorAll('[data-slot="module-chip"]'));
   const visibleChips = chips.filter(rendered);
   const chipEl = visibleChips[0] ?? chips[0] ?? null;
-  const h1 = chipEl?.parentElement?.querySelector(":scope > h1") ?? main.querySelector("h1");
+  const lookH1 = main.querySelector('[data-slot="page-header"] h1');
+  const chipH1 = chipEl?.parentElement?.querySelector(":scope > h1") ?? null;
+  const h1 = lookH1 ?? chipH1 ?? main.querySelector("h1");
+  const header: "look" | "classic" | "own" = lookH1 ? "look" : chipH1 ? "classic" : "own";
   const titleRow = h1?.parentElement ?? null;
-  const before = titleRow?.previousElementSibling ?? null;
+  const before = lookH1
+    ? (lookH1.closest('[data-slot="page-header"]')?.querySelector(':scope > [data-part="eyebrow"]') ?? null)
+    : (titleRow?.previousElementSibling ?? null);
   const after = titleRow?.nextElementSibling ?? null;
 
   const lists = Array.from(main.querySelectorAll('[aria-label="Page actions"]'))
@@ -560,10 +577,12 @@ export function measurePageHeader(ring: number): PageHeaderGeometry {
   return {
     viewportWidth: window.innerWidth,
     contentLeft: content.getBoundingClientRect().left,
+    header,
     visibleChips: visibleChips.length,
     chip: visibleChips[0] ? toBox(visibleChips[0].getBoundingClientRect()) : null,
     h1: h1 ? toBox(h1.getBoundingClientRect()) : null,
     h1Text: (h1?.textContent ?? "").trim(),
+    titleDot: Boolean(h1?.querySelector('[data-slot="title-dot"]')),
     eyebrow: rendered(before) ? toBox(before.getBoundingClientRect()) : null,
     description: rendered(after) && after.tagName === "P" ? toBox(after.getBoundingClientRect()) : null,
     lists,

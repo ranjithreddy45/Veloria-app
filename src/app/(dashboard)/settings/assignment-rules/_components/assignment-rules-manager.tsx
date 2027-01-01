@@ -219,7 +219,7 @@ export function AssignmentRulesManager() {
 
   if (loading) {
     return (
-      <div className="surface-glass rounded-[22px] p-4">
+      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-4">
         <div className="space-y-3">
           <Skeleton className="h-4 w-40" />
           <Skeleton className="h-20 w-full rounded-xl" />
@@ -241,7 +241,7 @@ export function AssignmentRulesManager() {
         </p>
         <Button onClick={() => setDialogOpen(true)}>
           <PlusIcon className="mr-2 size-4" />
-          Add Rule
+          Add rule
         </Button>
       </div>
 
@@ -267,7 +267,7 @@ export function AssignmentRulesManager() {
               <div
                 key={rule.id}
                 className={cn(
-                  "surface-glass rounded-[22px] transition-shadow hover:shadow-card-hover",
+                  "rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] transition-shadow hover:shadow-card-hover",
                   !rule.isActive && "opacity-65"
                 )}
               >
@@ -324,7 +324,7 @@ export function AssignmentRulesManager() {
                         </span>
                       </div>
 
-                      <div className="mt-2.5 text-meta uppercase tracking-wide text-muted-foreground">
+                      <div className="mt-2.5 text-[12px] font-semibold text-muted-foreground">
                         Priority{" "}
                         <span className="numeric font-medium text-foreground">
                           {rule.priority}
@@ -353,7 +353,7 @@ export function AssignmentRulesManager() {
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                           <AlertDialogHeader>
-                            <AlertDialogTitle>Delete Rule</AlertDialogTitle>
+                            <AlertDialogTitle>Delete rule</AlertDialogTitle>
                             <AlertDialogDescription>
                               Delete &quot;{rule.name}&quot;? This cannot be undone.
                             </AlertDialogDescription>
@@ -382,7 +382,7 @@ export function AssignmentRulesManager() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Create Assignment Rule</DialogTitle>
+            <DialogTitle>Create assignment rule</DialogTitle>
             <DialogDescription>
               When a new lead matches the conditions, it will be automatically
               assigned.
@@ -390,7 +390,7 @@ export function AssignmentRulesManager() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label>Rule Name</Label>
+              <Label>Rule name</Label>
               <Input
                 value={formName}
                 onChange={(e) => setFormName(e.target.value)}

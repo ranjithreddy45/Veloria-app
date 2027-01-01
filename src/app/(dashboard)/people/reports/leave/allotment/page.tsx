@@ -30,16 +30,14 @@ export default async function LeaveAllotmentReportPage({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <PageHeader
-          eyebrow="People · Reports"
-          icon={CalendarCheck}
-          accent="blue"
-          title="Leave Allotment Report"
-          description="Leave granted for the year — entitlement plus any carry-forward, per employee and leave type."
-        />
+      <PageHeader
+        icon={CalendarCheck}
+        accent="blue"
+        title="Leave allotment report"
+        description="Leave granted for the year — entitlement plus any carry-forward, per employee and leave type."
+      >
         <YearSelect years={years} value={year} />
-      </div>
+      </PageHeader>
       <LeaveReportNav />
       <AllotmentView rows={rows} year={year} />
     </div>

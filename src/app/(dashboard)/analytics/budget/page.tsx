@@ -8,9 +8,9 @@ import {
 } from "lucide-react";
 
 import { getBudgets } from "@/actions/forecast.actions";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/utils";
 import { StatTile } from "@/components/ui/stat-tile";
 import { BudgetTable } from "./_components/budget-table";
@@ -50,43 +50,37 @@ export default async function BudgetPage({ searchParams }: BudgetPageProps) {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow="Analytics · Budgets"
-        icon={IndianRupeeIcon}
-        accent="amber"
         title="Budgets"
         help={<PageHelp id="budget" />}
         description="Manage budget entries and track financial performance."
       >
         <div className="flex items-center gap-2">
           <BudgetYearFilter />
-          <Button asChild>
-            <Link href="/analytics/budget/new">
-              <PlusIcon className="mr-2 size-4" />
-              Add Budget
-            </Link>
-          </Button>
+          <Link href="/analytics/budget/new" className={LOOK_BUTTON_MAIN}>
+            <PlusIcon className="size-4" aria-hidden />
+            Add budget
+          </Link>
         </div>
       </PageHeader>
 
       {/* KPI tiles */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatTile
-          label="Total Budgeted Revenue"
+          label="Total budgeted revenue"
           value={formatINR(totalRevenue)}
           accent="emerald"
           icon={<IndianRupeeIcon className="size-4" />}
           sub={`${budgets.length} budget${budgets.length !== 1 ? "s" : ""} ${yearFilter ? `in ${yearFilter}` : "total"}`}
         />
         <StatTile
-          label="Total Budgeted Expenses"
+          label="Total budgeted expenses"
           value={formatINR(totalExpenses)}
           accent="rose"
           icon={<TrendingDownIcon className="size-4" />}
           sub="Across all budget entries"
         />
         <StatTile
-          label="Total Budgeted Profit"
+          label="Total budgeted profit"
           value={formatINR(totalProfit)}
           accent={totalProfit >= 0 ? "indigo" : "rose"}
           icon={<TrendingUpIcon className="size-4" />}

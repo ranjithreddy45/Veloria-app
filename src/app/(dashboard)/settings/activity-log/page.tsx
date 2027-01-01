@@ -23,7 +23,7 @@ export default async function ActivityLogPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Activity Log"
+        title="Activity log"
         help={<PageHelp id="activity-log" />}
         description="Track all actions and changes across the system."
       />

@@ -43,6 +43,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { isCateringCategory } from "@/schemas/lead-plan.schema";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   Select,
@@ -573,7 +574,7 @@ export function QuotationCalculator({
       <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Customer & Event</CardTitle>
+            <CardTitle className="text-base">Customer &amp; event</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             {separateEventFor && !initial?.id && (
@@ -595,7 +596,7 @@ export function QuotationCalculator({
               </div>
             )}
             <div className={field}>
-              <Label>Link to Lead (optional)</Label>
+              <Label>Link to lead (optional)</Label>
               <Select value={leadId || NONE} onValueChange={onPickLead} disabled={isRevise}>
                 <SelectTrigger><SelectValue placeholder="No lead" /></SelectTrigger>
                 <SelectContent>
@@ -607,7 +608,7 @@ export function QuotationCalculator({
               </Select>
             </div>
             <div className={field}>
-              <Label>Hall / Venue{placementLocked && <Lock className="ml-1 inline size-3 text-muted-foreground" />}</Label>
+              <Label>Hall / venue{placementLocked && <Lock className="ml-1 inline size-3 text-muted-foreground" />}</Label>
               <Select
                 value={outsideVenue ? CUSTOM_VENUE : venueId || NONE}
                 onValueChange={(v) => {
@@ -741,7 +742,7 @@ export function QuotationCalculator({
               </div>
             )}
             <div className={field}>
-              <Label>Client Name</Label>
+              <Label>Client name</Label>
               <Input value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Mr/Mrs. ..." />
             </div>
             <div className={field}>
@@ -753,7 +754,7 @@ export function QuotationCalculator({
               <Input value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} placeholder="Email (for sending)" />
             </div>
             <div className={`${field} sm:col-span-2`}>
-              <Label>Client Address</Label>
+              <Label>Client address</Label>
               <Textarea
                 value={clientAddress}
                 onChange={(e) => setClientAddress(e.target.value)}
@@ -766,11 +767,11 @@ export function QuotationCalculator({
               <Input value={occasion} onChange={(e) => setOccasion(e.target.value)} placeholder="Baby shower, Birthday..." />
             </div>
             <div className={field}>
-              <Label>Event Date{placementLocked && <Lock className="ml-1 inline size-3 text-muted-foreground" />}</Label>
+              <Label>Event date{placementLocked && <Lock className="ml-1 inline size-3 text-muted-foreground" />}</Label>
               <Input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} disabled={placementLocked} />
             </div>
             <div className={field}>
-              <Label>Time Slot{placementLocked && <Lock className="ml-1 inline size-3 text-muted-foreground" />}</Label>
+              <Label>Time slot{placementLocked && <Lock className="ml-1 inline size-3 text-muted-foreground" />}</Label>
               <Select value={timeSlot || NONE} onValueChange={(v) => setTimeSlot(v === NONE ? "" : v)} disabled={placementLocked}>
                 <SelectTrigger><SelectValue placeholder="Select slot" /></SelectTrigger>
                 <SelectContent>
@@ -795,12 +796,12 @@ export function QuotationCalculator({
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Line Items</CardTitle>
+            <CardTitle className="text-base">Line items</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             {/* Pricing model toggle */}
             <div className={`${field} sm:col-span-2`}>
-              <Label>Pricing Model</Label>
+              <Label>Pricing model</Label>
               {/* The two labels total ~380px side by side — wider than a 375px
                   phone. Stacked full-width below `sm`, inline segmented control
                   from `sm` up (unchanged on desktop). */}
@@ -831,7 +832,7 @@ export function QuotationCalculator({
               <>
                 {/* Food */}
                 <div className={field}>
-                  <Label>Food Plan (per plate × guests)</Label>
+                  <Label>Food plan (per plate × guests)</Label>
                   <Select value={foodPackageId || NONE} onValueChange={(v) => setFoodPackageId(v === NONE ? "" : v)}>
                     <SelectTrigger><SelectValue placeholder="No food" /></SelectTrigger>
                     <SelectContent>
@@ -851,7 +852,7 @@ export function QuotationCalculator({
               <>
                 {/* Hall (per hour) */}
                 <div className={field}>
-                  <Label>Hall Charge (per hour)</Label>
+                  <Label>Hall charge (per hour)</Label>
                   <Select value={hallRate || NONE} onValueChange={(v) => setHallRate(v === NONE ? "" : v)}>
                     <SelectTrigger><SelectValue placeholder="Select hall rate" /></SelectTrigger>
                     <SelectContent>
@@ -881,7 +882,7 @@ export function QuotationCalculator({
 
             {/* Decor */}
             <div className={field}>
-              <Label>Decor Plan (fixed)</Label>
+              <Label>Decor plan (fixed)</Label>
               <Select value={decorId || NONE} onValueChange={(v) => setDecorId(v === NONE ? "" : v)}>
                 <SelectTrigger><SelectValue placeholder="No decor" /></SelectTrigger>
                 <SelectContent>
@@ -914,7 +915,7 @@ export function QuotationCalculator({
 
             {/* Cake */}
             <div className={field}>
-              <Label>Cake Plan (rate/kg × kg)</Label>
+              <Label>Cake plan (rate/kg × kg)</Label>
               <Select value={cakeId || NONE} onValueChange={(v) => setCakeId(v === NONE ? "" : v)}>
                 <SelectTrigger><SelectValue placeholder="No cake" /></SelectTrigger>
                 <SelectContent>
@@ -926,7 +927,7 @@ export function QuotationCalculator({
               </Select>
             </div>
             <div className={field}>
-              <Label>Cake Quantity (kg)</Label>
+              <Label>Cake quantity (kg)</Label>
               <Input type="number" min={0} step="0.5" value={cakeKg} onChange={(e) => setCakeKg(e.target.value)} placeholder="e.g. 3" />
             </div>
 
@@ -938,7 +939,7 @@ export function QuotationCalculator({
 
             {/* Accommodation */}
             <div className={field}>
-              <Label>Hotel Rooms</Label>
+              <Label>Hotel rooms</Label>
               <div className="flex gap-2">
                 <Input type="number" min={0} value={rooms} onChange={(e) => setRooms(e.target.value)} placeholder="Rooms" />
                 <Input type="number" min={0} value={roomCharge} onChange={(e) => setRoomCharge(e.target.value)} placeholder="₹/room" />
@@ -968,7 +969,7 @@ export function QuotationCalculator({
         {/* Vendor packages — repeatable line items, multiple per category */}
         <Card>
           <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-base">Vendor Packages</CardTitle>
+            <CardTitle className="text-base">Vendor packages</CardTitle>
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" size="sm" onClick={addPackageLine}>
                 <Plus className="h-4 w-4" /> Add package
@@ -1249,7 +1250,7 @@ export function QuotationCalculator({
           discountPct={result.discountPct}
         />
         <Card>
-          <CardHeader><CardTitle className="text-base">Live Quotation</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">Live quotation</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             {result.lines.length === 0 ? (
               <EmptyState
@@ -1281,13 +1282,13 @@ export function QuotationCalculator({
                 <div className="flex justify-between"><span className="text-muted-foreground">GST ({pct(result.taxRate)})</span><span className="numeric">{inr(result.tax)}</span></div>
               )}
               <div className="mt-1 flex items-baseline justify-between gap-4 border-t pt-3">
-                <span className="text-meta font-semibold uppercase tracking-wide text-muted-foreground">Grand Total</span>
+                <span className="text-[12px] font-semibold text-muted-foreground">Grand Total</span>
                 <span className="numeric text-lg font-bold tracking-[-0.02em]">{mustPickOutsideRate ? "—" : inr(result.grandTotal)}</span>
               </div>
             </div>
             {result.grandTotal > 0 && !mustPickOutsideRate && (
               <div className="border-t pt-3 space-y-1.5">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Payment Schedule</p>
+                <p className="text-[12px] font-semibold text-muted-foreground">Payment schedule</p>
                 {result.paymentSchedule.map((p, i) => (
                   <div key={i} className="flex justify-between gap-2 text-xs">
                     <span className="min-w-0 text-muted-foreground">{p.label} ({p.pct}%)</span>
@@ -1325,25 +1326,25 @@ export function QuotationCalculator({
                   : "The quote is changed in place and keeps its approval. The change is recorded in its revision history."}
               </p>
               <div className="flex flex-col gap-2">
-                <Button onClick={saveRevision} disabled={saving || reason.trim().length < MIN_REVISION_REASON_LENGTH}>
+                <button type="button" className={`${LOOK_BUTTON_MAIN} w-full pointer-coarse:min-h-11`} onClick={saveRevision} disabled={saving || reason.trim().length < MIN_REVISION_REASON_LENGTH}>
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                   Save changes
-                </Button>
-                <Button variant="outline" onClick={() => revise?.onCancel()} disabled={saving}>
+                </button>
+                <button type="button" className={`${LOOK_BUTTON} w-full pointer-coarse:min-h-11`} onClick={() => revise?.onCancel()} disabled={saving}>
                   <X className="h-4 w-4" /> Cancel
-                </Button>
+                </button>
               </div>
             </CardContent>
           </Card>
         ) : (
           <div className="flex flex-col gap-2">
-            <Button onClick={() => save(true)} disabled={saving}>
+            <button type="button" className={`${LOOK_BUTTON_MAIN} w-full pointer-coarse:min-h-11`} onClick={() => save(true)} disabled={saving}>
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              Save & Submit for Approval
-            </Button>
-            <Button variant="outline" onClick={() => save(false)} disabled={saving}>
-              <Save className="h-4 w-4" /> Save Draft
-            </Button>
+              Save &amp; submit for approval
+            </button>
+            <button type="button" className={`${LOOK_BUTTON} w-full pointer-coarse:min-h-11`} onClick={() => save(false)} disabled={saving}>
+              <Save className="h-4 w-4 text-primary" /> Save draft
+            </button>
           </div>
         )}
       </div>

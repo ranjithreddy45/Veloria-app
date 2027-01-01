@@ -15,7 +15,8 @@ import {
   type DateRange,
   type GSTReportData,
 } from "@/actions/report.actions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Table,
   TableBody,
@@ -97,7 +98,7 @@ export function TaxReports({ range }: TaxReportsProps) {
           <CardContent className="p-6">
             <div className="flex items-start justify-between">
               <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Total Taxable Amount</p>
+                <p className="text-sm font-medium text-muted-foreground">Total taxable amount</p>
                 <p className="text-2xl font-bold">{formatINR(data.totalTaxable)}</p>
               </div>
               <div className="flex size-10 items-center justify-center rounded-lg bg-indigo-100">
@@ -110,7 +111,7 @@ export function TaxReports({ range }: TaxReportsProps) {
           <CardContent className="p-6">
             <div className="flex items-start justify-between">
               <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Total Tax Collected</p>
+                <p className="text-sm font-medium text-muted-foreground">Total tax collected</p>
                 <p className="text-2xl font-bold">{formatINR(data.totalTax)}</p>
               </div>
               <div className="flex size-10 items-center justify-center rounded-lg bg-emerald-100">
@@ -124,7 +125,7 @@ export function TaxReports({ range }: TaxReportsProps) {
       {/* Card 1: Monthly GST Summary Chart */}
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-base">Monthly GST Summary</CardTitle>
+          <CardTitle className="text-base">Monthly GST summary</CardTitle>
           <p className="text-xs text-muted-foreground">CGST and SGST breakdown by month</p>
         </CardHeader>
         <CardContent className="px-2 pb-4">
@@ -150,7 +151,7 @@ export function TaxReports({ range }: TaxReportsProps) {
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-base">GST Detail</CardTitle>
+              <CardTitle className="text-base">GST detail</CardTitle>
               <p className="text-xs text-muted-foreground">Monthly tax breakdown</p>
             </div>
             {data.months.length > 0 && (
@@ -174,10 +175,10 @@ export function TaxReports({ range }: TaxReportsProps) {
               <TableHeader>
                 <TableRow>
                   <TableHead>Month</TableHead>
-                  <TableHead className="text-right">Taxable Amount (₹)</TableHead>
+                  <TableHead className="text-right">Taxable amount (₹)</TableHead>
                   <TableHead className="text-right">CGST (₹)</TableHead>
                   <TableHead className="text-right">SGST (₹)</TableHead>
-                  <TableHead className="text-right">Total Tax (₹)</TableHead>
+                  <TableHead className="text-right">Total tax (₹)</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

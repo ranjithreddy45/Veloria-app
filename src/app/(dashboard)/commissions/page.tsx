@@ -11,12 +11,13 @@ import { getBookings } from "@/actions/booking.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatINR } from "@/lib/utils";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { CommissionTable } from "./_components/commission-table";
 import { CommissionRuleForm } from "./_components/commission-rule-form";
 import { CommissionCalcDialog } from "./_components/commission-calc-dialog";
 import { CommissionStatStrip } from "./_components/commission-stats";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata: Metadata = { title: "Commissions" };
 
@@ -53,29 +54,19 @@ export default async function CommissionsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        className={HEAD_BUTTONS}
         aura
         title="Commissions"
-        eyebrow={`${totals.count} ${totals.count === 1 ? "entry" : "entries"} · ${formatINR(totals.total)} total · ${formatINR(totals.pending)} pending`}
         help={<PageHelp id="commissions" />}
         description="Track commission entries and manage commission rules."
       >
-        <Button variant="outline" asChild className="hover-lift">
+        <Button variant="outline" asChild>
           <Link href="/settings/commissions">
-            <SettingsIcon className="mr-2 size-4" />
-            Manage Rules
+            <SettingsIcon className="size-4" />
+            Manage rules
           </Link>
         </Button>
-      </PageHeader>
-
-      <Tabs defaultValue="entries" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="entries">Entries</TabsTrigger>
-          <TabsTrigger value="rules">Rules</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="entries" className="space-y-4">
-          <CommissionStatStrip totals={totals} />
-          <div className="flex justify-end">
+        {/* The page's main action. */}
             <CommissionCalcDialog
               rules={rules.map((r) => ({
                 id: r.id,
@@ -95,7 +86,16 @@ export default async function CommissionsPage() {
                 totalAmount: Number(b.totalAmount),
               }))}
             />
-          </div>
+      </PageHeader>
+
+      <Tabs defaultValue="entries" className="space-y-4">
+        <ListTabsList aria-label="Commissions" className="md:px-0">
+          <ListTabsTrigger value="entries" count={totals.count}>Entries</ListTabsTrigger>
+          <ListTabsTrigger value="rules" count={rules.length}>Rules</ListTabsTrigger>
+        </ListTabsList>
+
+        <TabsContent value="entries" className="space-y-4">
+          <CommissionStatStrip totals={totals} />
           <CommissionTable data={entries} />
         </TabsContent>
 

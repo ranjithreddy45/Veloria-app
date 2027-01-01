@@ -21,7 +21,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { LIST_STEP, ListBody, ListCard, ListToolbar } from "@/components/ui/list-card";
+import { ViewTabs } from "@/components/ui/view-tabs";
+import { LOOK_TOOL } from "@/lib/ui/workspace-look";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 import { updateCrmTaskStatus } from "@/actions/crm-task.actions";
@@ -156,14 +158,14 @@ function TaskRow({
   return (
     <div
       className={cn(
-        "group relative flex items-start gap-3 overflow-hidden rounded-xl border border-border/60 bg-card p-3 pl-4 shadow-card transition-[box-shadow,background-color,border-color]",
-        isDone ? "opacity-60" : "hover:border-border hover:bg-accent/30 hover:shadow-card-hover"
+        "group relative flex items-start gap-3 py-3 pl-4 pr-1 transition-colors md:pl-[22px] md:pr-[18px]",
+        isDone ? "opacity-60" : "hover:bg-muted/40"
       )}
     >
       {/* Left accent rail */}
       <span
         className={cn(
-          "absolute inset-y-0 left-0 w-1",
+          "absolute inset-y-2 left-0 w-[3px] rounded-r-full md:left-[7px] md:rounded-full",
           isDone ? "bg-success" : overdue ? "bg-destructive" : style.rail
         )}
         aria-hidden
@@ -174,7 +176,7 @@ function TaskRow({
         {task.untimed ? (
           // No time was chosen: a follow-up due by the end of the day, or an
           // all-day event. Printing "6:00 PM" would look like someone chose it.
-          <div className={cn("text-meta font-semibold uppercase", overdue ? "text-destructive" : "text-muted-foreground")}>
+          <div className={`text-[11.5px] font-semibold leading-snug ${overdue ? "text-destructive" : "text-muted-foreground"}`}>
             {task.source === "LEAD_EVENT" ? "All day" : "Any time"}
           </div>
         ) : (
@@ -187,7 +189,7 @@ function TaskRow({
             >
               {due.time}
             </div>
-            <div className="text-meta font-medium uppercase text-muted-foreground">
+            <div className="text-[11.5px] font-medium text-muted-foreground">
               {due.meridiem}
             </div>
           </>
@@ -263,30 +265,27 @@ function TaskRow({
 
       {/* Action */}
       {fromLead && linkHref && (
-        <Button asChild size="sm" variant="outline" className="shrink-0">
-          <Link href={linkHref} aria-label="Open lead">
-            <ExternalLink className="size-3.5 sm:mr-1" />
-            <span className="hidden sm:inline">Open lead</span>
-          </Link>
-        </Button>
+        <Link href={linkHref} aria-label="Open lead" className={`${LOOK_TOOL} max-sm:w-10 max-sm:px-0`}>
+          <ExternalLink className="size-4" aria-hidden />
+          <span className="hidden sm:inline">Open lead</span>
+        </Link>
       )}
       {!isDone && !fromLead && (
         // The label costs ~65px of the ~155px left for the task title at 375px,
         // so below `sm` the button is the check icon alone (aria-label carries
         // the meaning); the full label returns on wider screens.
-        <Button
-          size="sm"
-          variant="outline"
-          className="shrink-0"
+        <button
+          type="button"
+          className={`${LOOK_TOOL} max-sm:w-10 max-sm:px-0 disabled:pointer-events-none disabled:opacity-50`}
           disabled={pending}
           onClick={markDone}
           aria-label="Mark done"
         >
-          <Check className="size-3.5 sm:mr-1" />
+          <Check className="size-4 text-success" aria-hidden />
           <span className="hidden sm:inline">
             {pending ? "Saving…" : "Mark done"}
           </span>
-        </Button>
+        </button>
       )}
     </div>
   );
@@ -366,65 +365,9 @@ export function MyCalendar({
 
   return (
     <div className="space-y-4">
-      {/* Month toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 surface-glass rounded-2xl p-3">
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="icon" onClick={() => go(prev.m, prev.y)} aria-label="Previous month">
-            <ChevronLeft className="size-4" />
-          </Button>
-          <div className="min-w-[9.5rem] text-center text-lede font-semibold tracking-[-0.01em] tabular-nums">
-            {monthLabel}
-          </div>
-          <Button variant="outline" size="icon" onClick={() => go(next.m, next.y)} aria-label="Next month">
-            <ChevronRight className="size-4" />
-          </Button>
-          {!isCurrentMonth && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="ml-1"
-              onClick={() => go(nowIst.month, nowIst.year)}
-            >
-              Today
-            </Button>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-4 text-body">
-          {canSeeTeam && (
-            <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
-              {([
-                { k: "team", label: "Whole team" },
-                { k: "mine", label: "Mine" },
-              ] as const).map((opt) => (
-                <button
-                  key={opt.k}
-                  type="button"
-                  onClick={() => go(month, year, opt.k)}
-                  aria-pressed={view === opt.k}
-                  className={cn(
-                    "rounded-md px-3 py-1 font-medium transition-colors",
-                    view === opt.k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
-          <span className="text-muted-foreground">
-            <span className="numeric font-semibold text-foreground">{pendingCount}</span> pending
-          </span>
-          {overdueCount > 0 && (
-            <span className="font-semibold text-destructive">
-              <span className="numeric">{overdueCount}</span> overdue
-            </span>
-          )}
-        </div>
-      </div>
-
       {/* Follow-ups that fell due before this month are not on this page. */}
       {isCurrentMonth && earlierOverdue > 0 && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-body">
+        <div className="rounded-[12px] border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-[13px]">
           <span className="font-semibold text-destructive">
             <span className="numeric">{earlierOverdue}</span> follow-up{earlierOverdue === 1 ? "" : "s"} overdue from before {monthLabel}.
           </span>{" "}
@@ -434,7 +377,7 @@ export function MyCalendar({
         </div>
       )}
       {capped && (
-        <div className="rounded-lg border border-border bg-muted/40 px-4 py-2.5 text-body text-muted-foreground">
+        <div className="rounded-[12px] border border-border bg-muted/40 px-4 py-2.5 text-[13px] text-muted-foreground">
           This month has more follow-ups than one page lists; the first 500 are shown.{" "}
           <Link href="/leads/followups" className="font-medium underline">
             Open Follow-ups
@@ -443,46 +386,83 @@ export function MyCalendar({
         </div>
       )}
 
-      {/* Agenda */}
-      {groups.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border/70 bg-card/50 shadow-card">
-          <EmptyState
-            icon={<CalendarX2 className="size-6" />}
-            title={view === "team" ? "Nothing on the team's calendar" : "Your calendar is clear"}
-            description={`Nothing for ${monthLabel}. A follow-up set on a lead, a call or show-around you schedule, and the event day of a lead you win all land here.`}
-          />
-        </div>
-      ) : (
-        <div className="space-y-6">
-          {groups.map((group) => {
-            const key = group.key;
-            const today = key === todayKey;
-            return (
-              <div key={key} className="space-y-2">
-                <div className="flex items-center gap-2.5 px-1">
-                  <h2
-                    className={cn(
-                      "text-body font-semibold uppercase tracking-[0.06em]",
-                      today ? "text-primary" : "text-muted-foreground"
-                    )}
-                  >
-                    {dayHeading(key, todayKey, tomorrowKey)}
-                  </h2>
-                  <span className="h-px flex-1 bg-border/60" />
-                  <span className="numeric text-detail text-muted-foreground">
-                    {group.items.length}
-                  </span>
-                </div>
-                <div className="space-y-2">
-                  {group.items.map((t) => (
-                    <TaskRow key={t.id} task={t} onDone={onDone} showOwner={view === "team"} />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {/* One list card: the month and whose calendar, then the days. */}
+      <ListCard>
+        <ListToolbar
+          className="md:border-b md:border-border"
+          end={
+            <>
+              <span className="text-[13px] text-muted-foreground">
+                <span className="numeric font-semibold text-foreground">{pendingCount}</span> pending
+              </span>
+              {overdueCount > 0 && (
+                <span className="text-[13px] font-semibold text-destructive">
+                  <span className="numeric">{overdueCount}</span> overdue
+                </span>
+              )}
+              {canSeeTeam && (
+                <ViewTabs
+                  variant="segment"
+                  value={view}
+                  onValueChange={(v) => go(month, year, v)}
+                  options={[
+                    { value: "team", label: "Whole team" },
+                    { value: "mine", label: "Mine" },
+                  ]}
+                />
+              )}
+            </>
+          }
+        >
+          <button type="button" className={LIST_STEP} onClick={() => go(prev.m, prev.y)} aria-label="Previous month">
+            <ChevronLeft className="size-4" aria-hidden />
+          </button>
+          <div className="min-w-[8.5rem] text-center text-[15.5px] font-bold tracking-[-0.01em] tabular-nums text-foreground">
+            {monthLabel}
+          </div>
+          <button type="button" className={LIST_STEP} onClick={() => go(next.m, next.y)} aria-label="Next month">
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
+          {!isCurrentMonth && (
+            <button type="button" className={LOOK_TOOL} onClick={() => go(nowIst.month, nowIst.year)}>
+              Today
+            </button>
+          )}
+        </ListToolbar>
+
+        <ListBody className="md:border-t-0">
+          {groups.length === 0 ? (
+            <EmptyState
+              icon={<CalendarX2 className="size-6" />}
+              title={view === "team" ? "Nothing on the team's calendar" : "Your calendar is clear"}
+              description={`Nothing for ${monthLabel}. A follow-up set on a lead, a call or show-around you schedule, and the event day of a lead you win all land here.`}
+            />
+          ) : (
+            groups.map((group) => {
+              const key = group.key;
+              const today = key === todayKey;
+              return (
+                <section key={key} className="border-b border-border last:border-b-0">
+                  {/* The day: a faint band, as a table's heading row. */}
+                  <div className="flex items-center justify-between gap-3 border-b border-border bg-muted/30 px-3 py-2 max-md:rounded-[10px] max-md:border md:px-[22px]">
+                    <h2 className={`text-[12.5px] font-semibold ${today ? "text-primary" : "text-muted-foreground"}`}>
+                      {dayHeading(key, todayKey, tomorrowKey)}
+                    </h2>
+                    <span className="numeric text-[12px] font-semibold text-muted-foreground">
+                      {group.items.length}
+                    </span>
+                  </div>
+                  <div className="divide-y divide-border">
+                    {group.items.map((t) => (
+                      <TaskRow key={t.id} task={t} onDone={onDone} showOwner={view === "team"} />
+                    ))}
+                  </div>
+                </section>
+              );
+            })
+          )}
+        </ListBody>
+      </ListCard>
     </div>
   );
 }

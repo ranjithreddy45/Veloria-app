@@ -28,8 +28,7 @@ export default async function SalarySheetPage() {
         <ArrowLeft className="size-3.5" /> Salary reports
       </Link>
       <PageHeader
-        eyebrow="Payroll"
-        title="Salary Sheet"
+        title="Salary sheet"
         description="Standard monthly salary sheet — one row per employee for the selected run."
       />
       <SalarySheetView periods={periods} initial={initial} initialKey={initialPeriod ? `${initialPeriod.fy}|${initialPeriod.month}` : ""} />

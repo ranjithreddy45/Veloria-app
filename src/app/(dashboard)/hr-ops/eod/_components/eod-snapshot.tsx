@@ -1,11 +1,12 @@
 import type { EodSnapshot } from "@/lib/hr-ops/eod";
 import { dayLabel } from "@/lib/hr-ops/eod";
 import { fmtIst } from "@/lib/hr-ops/labels";
+import { LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1">
-      <div className="text-meta uppercase tracking-wide text-muted-foreground">{title}</div>
+      <div className={LOOK_LABEL}>{title}</div>
       <div className="text-body">{children}</div>
     </div>
   );

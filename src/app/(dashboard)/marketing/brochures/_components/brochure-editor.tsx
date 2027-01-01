@@ -10,13 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardDescription,
-} from "@/components/ui/card";
+import { CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Select,
   SelectTrigger,
@@ -316,7 +311,7 @@ export function BrochureEditor({
                     className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
                       active
                         ? "border-violet-500 bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300"
-                        : "border-zinc-200 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300"
+                        : "border-border text-muted-foreground"
                     }`}
                   >
                     {c.label}
@@ -411,7 +406,7 @@ export function BrochureEditor({
       </Card>
 
       {/* Save / publish bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 surface-glass rounded-[22px] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-4">
         <div className="flex items-center gap-3">
           {!isNew &&
             (brochure!.isPublished ? (
@@ -426,7 +421,7 @@ export function BrochureEditor({
                 disabled={!canManage || publishing}
                 onCheckedChange={handlePublishToggle}
               />
-              <span className="text-sm text-zinc-600 dark:text-zinc-300">
+              <span className="text-sm text-muted-foreground">
                 {brochure!.isPublished ? "Live at /v/" + brochure!.slug : "Publish"}
               </span>
             </div>

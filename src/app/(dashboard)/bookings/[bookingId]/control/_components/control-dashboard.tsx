@@ -69,13 +69,13 @@ export function ControlDashboard({
       <Card>
         <CardContent className="py-16 text-center">
           <ListChecksIcon className="mx-auto size-12 text-muted-foreground/40 mb-3" />
-          <h3 className="text-lg font-semibold mb-1">No Execution Plan Found</h3>
+          <h3 className="text-lg font-semibold mb-1">No execution plan found</h3>
           <p className="text-sm text-muted-foreground mb-4">
             Create an execution plan first to use the control dashboard.
           </p>
           <Button asChild>
             <Link href={`/bookings/${bookingId}/execution`}>
-              Go to Execution Plan
+              Go to execution plan
             </Link>
           </Button>
         </CardContent>
@@ -196,7 +196,7 @@ export function ControlDashboard({
 
       {/* Plan Status */}
       <div className="flex items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Plan Status:</span>
+        <span className="text-muted-foreground">Plan status:</span>
         <Badge
           variant="outline"
           className={OPERATION_STATUS_COLORS[planStatus] ?? ""}
@@ -233,7 +233,7 @@ export function ControlDashboard({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className="text-sm text-muted-foreground">
-                    Event Readiness
+                    Event readiness
                   </p>
                   {readiness.canGoLive ? (
                     <Badge
@@ -310,7 +310,7 @@ export function ControlDashboard({
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-muted-foreground">Total Tasks</p>
+                <p className="text-sm text-muted-foreground">Total tasks</p>
                 <p className="text-2xl font-bold">{totalTasks}</p>
               </div>
               <ListChecksIcon className="size-8 text-muted-foreground/30" />
@@ -340,7 +340,7 @@ export function ControlDashboard({
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-muted-foreground">In Progress</p>
+                <p className="text-sm text-muted-foreground">In progress</p>
                 <p className="text-2xl font-bold text-blue-600">
                   {inProgressTasks}
                 </p>
@@ -355,7 +355,7 @@ export function ControlDashboard({
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">
-                  Blocked / Delayed
+                  Blocked / delayed
                 </p>
                 <p className="text-2xl font-bold text-destructive">
                   {blockedTasks + delayedTasks}
@@ -376,7 +376,7 @@ export function ControlDashboard({
       {phaseProgress && phaseProgress.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Phase Progress</CardTitle>
+            <CardTitle className="text-base">Phase progress</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">

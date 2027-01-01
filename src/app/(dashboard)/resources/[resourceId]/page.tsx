@@ -5,7 +5,7 @@ import { BoxesIcon, ChevronRightIcon, PencilIcon } from "lucide-react";
 
 import { getResource } from "@/actions/resource.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Button } from "@/components/ui/button";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { RESOURCE_TYPE_LABELS } from "@/lib/constants";
 import { ResourceDetail } from "../_components/resource-detail";
 
@@ -48,12 +48,10 @@ export default async function ResourceDetailPage({
         }
         description={resource.description || undefined}
       >
-        <Button variant="outline" asChild>
-          <Link href={`/resources/${resource.id}/edit`}>
-            <PencilIcon className="mr-2 size-4" />
-            Edit
-          </Link>
-        </Button>
+        <Link href={`/resources/${resource.id}/edit`} className={LOOK_BUTTON}>
+          <PencilIcon className="size-4" />
+          Edit
+        </Link>
       </PageHeader>
 
       {/* Tabs */}

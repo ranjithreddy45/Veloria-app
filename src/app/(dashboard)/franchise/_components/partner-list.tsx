@@ -107,7 +107,7 @@ export function PartnerList({ data }: PartnerListProps) {
         <h2 className="text-sm font-semibold text-foreground">Partners</h2>
         <Button size="sm" variant="outline" onClick={() => router.push("/franchise/new")}>
           <PlusIcon className="mr-1.5 size-3.5" />
-          New Partner
+          New partner
         </Button>
       </div>
       <DataTable

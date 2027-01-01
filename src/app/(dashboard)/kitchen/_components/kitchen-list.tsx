@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { ChefHat, IndianRupee, Users } from "lucide-react";
 
-import { Card, CardContent } from "@/components/ui/card";
 import { StatTile } from "@/components/ui/stat-tile";
 import { StatusPill } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatINR } from "@/lib/utils";
 import type { KitchenPlanRowDTO } from "@/actions/kitchen.actions";
 import { STATUS_LABEL, statusHue, fmtEventDate } from "./kitchen-format";
+import { ListBody, ListCard, ListTab, ListTabs } from "@/components/ui/list-card";
+import { LOOK_ROW, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 
 // The "New plan" create action lives in the page header's action cluster
 // (kitchen/page.tsx, NewKitchenPlanDialog); this component is the list.
@@ -50,11 +51,13 @@ export function KitchenList({
         />
       </div>
 
-      <Card>
-        <CardContent className="p-0">
-          <div className="border-b px-4 py-3">
-            <h2 className="text-sm font-semibold">Production plans</h2>
-          </div>
+      <ListCard>
+        <ListTabs label="Production plans">
+          <ListTab active count={plans.length}>
+            Production plans
+          </ListTab>
+        </ListTabs>
+        <ListBody>
 
           {plans.length === 0 ? (
             <div className="p-8">
@@ -72,7 +75,7 @@ export function KitchenList({
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b text-left text-xs text-muted-foreground">
+                  <tr className={LOOK_THEAD_ROW}>
                     <th className="px-4 py-2.5 font-medium">Event</th>
                     <th className="px-4 py-2.5 font-medium">Date</th>
                     <th className="px-4 py-2.5 text-right font-medium">Covers</th>
@@ -85,7 +88,7 @@ export function KitchenList({
                   {plans.map((p) => (
                     <tr
                       key={p.id}
-                      className="group border-b last:border-0 transition-colors hover:bg-muted/40"
+                      className={LOOK_ROW}
                     >
                       <td className="px-4 py-2.5">
                         <Link
@@ -121,8 +124,8 @@ export function KitchenList({
               </table>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </ListBody>
+      </ListCard>
     </div>
   );
 }

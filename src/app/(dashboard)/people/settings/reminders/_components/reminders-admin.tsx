@@ -22,6 +22,7 @@ import { StatusPill } from "@/components/shared/status-pill";
 import {
   upsertReminderRule, toggleReminderRule, deleteReminderRule,
 } from "@/actions/hr-reminder.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export interface ReminderRule {
   id: string;
@@ -53,10 +54,10 @@ const CHANNEL_LABELS = Object.fromEntries(CHANNEL_OPTIONS.map((o) => [o.value, o
 
 export function RemindersAdmin({ rules }: { rules: ReminderRule[] }) {
   return (
-    <div className="overflow-clip surface-glass rounded-[22px] p-5">
+    <div className={`${LOOK_CARD} overflow-clip p-5`}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-copy font-semibold">Reminder rules</h3>
+          <h3 className={LOOK_CARD_TITLE}>Reminder rules</h3>
           <p className="text-detail text-muted-foreground">
             Rules are evaluated by the daily HR cron.
           </p>

@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 import { InquiryTable } from "@/components/widget/inquiry-table";
 
 export const metadata: Metadata = { title: "Widget Inquiries" };
@@ -26,28 +27,13 @@ export default async function InquiriesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Acquisition · Widget</span>
-            <span className="h-3 w-px bg-border" />
-            <span className="text-foreground/80">
-              <span className="font-semibold tabular-nums">{pending}</span> pending
-            </span>
-          </div>
-        }
-        title="Widget Inquiries"
+        title="Widget inquiries"
         help={<PageHelp id="inquiries" />}
-        description="Manage incoming inquiries from the booking widget. Process them to create Contacts and Leads."
-      >
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <InboxIcon className="size-4" />
-          <span>{pending} pending</span>
-        </div>
-      </PageHeader>
+        description="Inquiries from the booking widget. Process each one to create a contact and a lead."
+      />
 
       {total > 0 && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 animate-rise-in animate-stagger-1">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 animate-rise-in animate-stagger-1">
           <StatTile
             label="Total inquiries"
             value={total}
@@ -74,7 +60,7 @@ export default async function InquiriesPage() {
 
       <div className="animate-rise-in animate-stagger-2">
         {total === 0 ? (
-          <div className="rounded-[22px] border border-dashed bg-card/40">
+          <div className={LOOK_CARD}>
             <EmptyState
               icon={<InboxIcon className="size-6" />}
               title="No inquiries yet"

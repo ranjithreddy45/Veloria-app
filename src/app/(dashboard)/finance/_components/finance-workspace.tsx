@@ -6,14 +6,15 @@ import {
   Loader2, Sparkles, Scale, BookOpen, ListTree, RotateCcw, ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListBody, ListCard, ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatINR, formatDate } from "@/lib/utils";
 import { seedFinance, reverseEntry } from "@/actions/finance.actions";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
 
 interface Account { id: string; code: string; name: string; type: string }
 interface TBRow { code: string; name: string; type: string; debit: number; credit: number }
@@ -30,31 +31,35 @@ export function FinanceWorkspace({
 }) {
   if (!seeded) {
     return canAdmin ? <SetupPanel /> : (
-      <div className="rounded-[22px] border border-dashed bg-card/40 p-10 text-center text-body text-muted-foreground">Finance hasn’t been set up yet. Ask an admin to initialise the chart of accounts.</div>
+      <div className={`${LOOK_CARD} p-10 text-center text-[13.5px] text-muted-foreground`}>Finance hasn’t been set up yet. Ask an admin to initialise the chart of accounts.</div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      {/* "New journal entry" is the page's primary action, in the header's
-          action cluster (finance/page.tsx, new-journal-dialog.tsx). */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-body text-muted-foreground">
-          FY <span className="numeric font-medium text-foreground">{period?.fy}</span> · Period{" "}
-          <span className="numeric text-foreground">{period?.period}</span>
-          <StatusPill label={period?.status ?? "OPEN"} hue={period?.status === "OPEN" ? "emerald" : "amber"} size="xs" className="ml-2" />
-        </div>
-      </div>
-
-      <Tabs defaultValue="tb">
-        <TabsList className={TAB_LIST_SCROLL}>
-          <TabsTrigger value="tb" className="gap-1.5"><Scale className="size-3.5" /> Trial balance</TabsTrigger>
-          <TabsTrigger value="journal" className="gap-1.5"><BookOpen className="size-3.5" /> Journal</TabsTrigger>
-          <TabsTrigger value="coa" className="gap-1.5"><ListTree className="size-3.5" /> Accounts</TabsTrigger>
-        </TabsList>
+    /* One list card: the three ledgers are its tabs, and the open period sits
+       at the right end of the tab row. "New journal entry" is the page's main
+       action, in the heading (finance/page.tsx, new-journal-dialog.tsx). */
+    <Tabs defaultValue="tb" className="gap-0">
+      <ListCard>
+        <ListTabsList
+          aria-label="Ledger"
+          end={
+            <div className="flex items-center whitespace-nowrap text-[12.5px] text-muted-foreground">
+              FY <span className="numeric ml-1 font-semibold text-foreground">{period?.fy}</span>
+              <span className="max-sm:hidden">
+                {" "}· Period <span className="numeric text-foreground">{period?.period}</span>
+              </span>
+              <StatusPill label={period?.status === "OPEN" || !period?.status ? "Open" : period.status[0] + period.status.slice(1).toLowerCase()} hue={period?.status === "OPEN" ? "emerald" : "amber"} size="xs" className="ml-2" />
+            </div>
+          }
+        >
+          <ListTabsTrigger value="tb" icon={<Scale className="size-3.5" />}>Trial balance</ListTabsTrigger>
+          <ListTabsTrigger value="journal" icon={<BookOpen className="size-3.5" />} count={entries.length}>Journal</ListTabsTrigger>
+          <ListTabsTrigger value="coa" icon={<ListTree className="size-3.5" />} count={accounts.length}>Accounts</ListTabsTrigger>
+        </ListTabsList>
 
         <TabsContent value="tb">
-          <div className="overflow-hidden surface-glass rounded-[22px]">
+          <ListBody className="md:first:rounded-t-none">
             {/* Debit and Credit are why anyone opens a trial balance, so they
               * hold nowrap and the account name is the column allowed to wrap.
               * Left as-is, a nowrap name plus w-24 + w-40 + w-40 of fixed
@@ -63,7 +68,7 @@ export function FinanceWorkspace({
               * padding relax below sm:. */}
             <Table className="[&_td]:px-2.5 [&_th]:px-2.5 sm:[&_td]:px-4 sm:[&_th]:px-4">
               <TableHeader>
-                <TableRow className="bg-muted/30 hover:bg-muted/30 [&>th]:h-9 [&>th]:text-meta [&>th]:font-medium [&>th]:uppercase [&>th]:tracking-[0.05em] [&>th]:text-muted-foreground">
+                <TableRow>
                   <TableHead className="sm:w-24">Code</TableHead>
                   <TableHead>Account</TableHead>
                   <TableHead className="text-right sm:w-40">Debit</TableHead>
@@ -85,27 +90,31 @@ export function FinanceWorkspace({
               {trialBalance.rows.length > 0 && (
                 <tfoot>
                   <tr className="border-t-2 bg-muted/20 text-body font-semibold">
-                    <td className="px-2.5 py-2.5 sm:px-4" colSpan={2}>Total {trialBalance.balanced ? <StatusPill label="Balanced" hue="emerald" size="xs" className="ml-2" /> : <StatusPill label="OUT OF BALANCE" hue="red" size="xs" className="ml-2" />}</td>
+                    <td className="px-2.5 py-2.5 sm:px-4" colSpan={2}>Total {trialBalance.balanced ? <StatusPill label="Balanced" hue="emerald" size="xs" className="ml-2" /> : <StatusPill label="Out of balance" hue="red" size="xs" className="ml-2" />}</td>
                     <td className="numeric whitespace-nowrap px-2.5 py-2.5 text-right sm:px-4">{formatINR(trialBalance.totalDebit)}</td>
                     <td className="numeric whitespace-nowrap px-2.5 py-2.5 text-right sm:px-4">{formatINR(trialBalance.totalCredit)}</td>
                   </tr>
                 </tfoot>
               )}
             </Table>
-          </div>
+          </ListBody>
         </TabsContent>
 
-        <TabsContent value="journal" className="space-y-2.5">
+        <TabsContent value="journal">
           {entries.length === 0 ? (
-            <div className="rounded-[22px] border border-dashed bg-card/40 p-10 text-center text-body text-muted-foreground">No journal entries yet.</div>
-          ) : entries.map((e) => <EntryCard key={e.id} entry={e} />)}
+            <p className="p-10 text-center text-[13.5px] text-muted-foreground">No journal entries yet.</p>
+          ) : (
+            <div className="divide-y divide-border">
+              {entries.map((e) => <EntryCard key={e.id} entry={e} />)}
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="coa">
-          <div className="overflow-hidden surface-glass rounded-[22px]">
+          <ListBody className="md:first:rounded-t-none">
             <Table>
               <TableHeader>
-                <TableRow className="bg-muted/30 hover:bg-muted/30 [&>th]:h-9 [&>th]:text-meta [&>th]:font-medium [&>th]:uppercase [&>th]:tracking-[0.05em] [&>th]:text-muted-foreground">
+                <TableRow>
                   <TableHead className="w-24">Code</TableHead>
                   <TableHead>Account</TableHead>
                   <TableHead className="w-32">Type</TableHead>
@@ -121,10 +130,10 @@ export function FinanceWorkspace({
                 ))}
               </TableBody>
             </Table>
-          </div>
+          </ListBody>
         </TabsContent>
-      </Tabs>
-    </div>
+      </ListCard>
+    </Tabs>
   );
 }
 
@@ -137,7 +146,7 @@ function EntryCard({ entry }: { entry: Entry }) {
     setBusy(true); await reverseEntry(entry.id, reason); setBusy(false); router.refresh();
   }
   return (
-    <div className="surface-glass rounded-[22px] p-3.5 transition-shadow hover:shadow-card-hover sm:p-5">
+    <div className="py-3.5 md:px-5 md:py-4">
       {/* Entry no + narration + two status pills on one side and the date +
         * Reverse button on the other is well over 375px, so both groups wrap
         * rather than pushing the card past the viewport. */}
@@ -150,10 +159,10 @@ function EntryCard({ entry }: { entry: Entry }) {
         </div>
         <div className="flex items-center gap-2 text-detail text-muted-foreground">
           <span className="numeric">{formatDate(entry.date)}</span>
-          {entry.status === "POSTED" && <Button variant="ghost" size="sm" className="h-7 gap-1 text-muted-foreground hover:text-foreground" disabled={busy} onClick={reverse}>{busy ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />} Reverse</Button>}
+          {entry.status === "POSTED" && <Button variant="ghost" size="sm" className="h-10 gap-1 text-muted-foreground hover:text-foreground sm:h-8" disabled={busy} onClick={reverse}>{busy ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />} Reverse</Button>}
         </div>
       </div>
-      <div className="mt-3 space-y-1 border-t pt-2.5">
+      <div className="mt-2.5 space-y-1 rounded-[10px] bg-muted/30 px-3 py-2">
         {entry.lines.map((l, i) => (
           /* gap-2 and w-24 on a phone: two w-28 money columns plus gap-3 eat
            * 248 of the ~300px inside the card, leaving the account name barely
@@ -179,13 +188,13 @@ function SetupPanel() {
     router.refresh();
   }
   return (
-    <div className="mx-auto max-w-lg rounded-xl border border-dashed p-10 text-center">
+    <div className={`${LOOK_CARD} mx-auto max-w-lg p-10 text-center`}>
       <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary"><ShieldCheck className="size-6" /></div>
-      <h3 className="mt-4 text-lg font-semibold">Set up Finance</h3>
-      <p className="mx-auto mt-1.5 max-w-sm text-sm text-muted-foreground">
+      <h3 className={`mt-4 ${LOOK_CARD_TITLE}`}>Set up Finance</h3>
+      <p className="mx-auto mt-1.5 max-w-sm text-[13px] leading-relaxed text-muted-foreground">
         Seed the Indian-GAAP chart of accounts, open the current period, and install the database-level balance guard (Σ debits = Σ credits on every posted entry).
       </p>
-      <Button onClick={run} disabled={busy} className="mt-5 gap-1.5">{busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Set up Finance</Button>
+      <button type="button" onClick={run} disabled={busy} className={`${LOOK_BUTTON_MAIN} mt-5`}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Set up Finance</button>
       {msg && <p className="mt-3 text-body text-muted-foreground">{msg}</p>}
     </div>
   );

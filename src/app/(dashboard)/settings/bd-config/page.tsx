@@ -21,8 +21,7 @@ export default async function BdConfigPage() {
   return (
     <div className="max-w-3xl space-y-6">
       <PageHeader
-        title="BD CRM Config"
-        eyebrow="System · Acquisition"
+        title="BD CRM config"
         description="Tune the floors, SLAs and sign-off thresholds the BD/Acquisition deal engine enforces. Changes apply immediately — no redeploy. Only administrators can save."
       />
       <BdConfigForm initialValues={res.data} />

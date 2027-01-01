@@ -4,9 +4,10 @@ import { PageHeaderSkeleton } from "@/components/layout/page-header-skeleton";
 export default function QualityLoading() {
   return (
     <div className="space-y-6">
-      {/* Header: PageHeader's own shape (chip placeholder included), so the
-          title does not jump when the page replaces this. No action cluster. */}
-      <PageHeaderSkeleton />
+      {/* Header: PageHeader's own shape, with the line above the title that
+          the page passes (the period), so the title does not jump when the
+          page replaces this. No action cluster. */}
+      <PageHeaderSkeleton eyebrow />
 
       {/* Overall sigma hero */}
       <Skeleton className="h-[140px] w-full rounded-2xl" />

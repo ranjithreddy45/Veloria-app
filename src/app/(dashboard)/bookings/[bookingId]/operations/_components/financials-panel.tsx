@@ -33,7 +33,7 @@ export function FinancialsPanel({ fin }: { fin: EventOpsFinancials }) {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle className="flex items-center gap-2 text-base">
             <WalletIcon className="size-5 text-indigo-600" />
-            Event Financials
+            Event financials
           </CardTitle>
 
           {marginPositive ? (

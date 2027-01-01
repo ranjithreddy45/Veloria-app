@@ -16,5 +16,5 @@ import { ListSkeleton } from "@/components/shared/list-skeleton";
 // commits the destination URL together with the loading state.
 export default function Loading() {
   const pathname = (usePathname() ?? "").replace(/\/+$/, "");
-  return pathname === "/invoices" ? <ListSkeleton headerActions={1} /> : <ListSkeleton />;
+  return pathname === "/invoices" ? <ListSkeleton headerActions={1} headerEyebrow tabs /> : <ListSkeleton />;
 }

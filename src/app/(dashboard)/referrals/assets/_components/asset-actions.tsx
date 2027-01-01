@@ -83,13 +83,13 @@ export function AddAssetDialog() {
     <>
       <Button onClick={() => setOpen(true)}>
         <PlusIcon className="mr-2 size-4" />
-        Add Asset
+        Add asset
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Add Referral Asset</DialogTitle>
+            <DialogTitle>Add referral asset</DialogTitle>
             <DialogDescription>
               Create a shareable asset for your referral program.
             </DialogDescription>
@@ -154,7 +154,7 @@ export function AddAssetDialog() {
               {isPending && (
                 <Loader2Icon className="mr-2 size-4 animate-spin" />
               )}
-              Create Asset
+              Create asset
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -190,7 +190,7 @@ export function DeleteAssetButton({ assetId }: { assetId: string }) {
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Asset</AlertDialogTitle>
+          <AlertDialogTitle>Delete asset</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete this asset? This action cannot be
             undone.

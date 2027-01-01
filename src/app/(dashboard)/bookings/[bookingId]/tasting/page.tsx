@@ -52,13 +52,13 @@ export default async function TastingPage({ params }: TastingPageProps) {
       <Button variant="ghost" size="sm" asChild>
         <Link href={`/bookings/${bookingId}`}>
           <ArrowLeftIcon className="mr-2 size-4" />
-          Back to Booking
+          Back to booking
         </Link>
       </Button>
 
       {/* Header */}
       <PageHeader
-        title="Menu Tastings"
+        title="Menu tastings"
         description={`${booking.eventName} | ${booking.bookingNumber}`}
       >
         <StatusBadge

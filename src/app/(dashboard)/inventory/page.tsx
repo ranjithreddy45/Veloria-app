@@ -4,8 +4,8 @@ import { PlusIcon, AlertTriangleIcon } from "lucide-react";
 
 import { getItems, getLowStockAlerts } from "@/actions/inventory.actions";
 import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -33,17 +33,15 @@ export default async function InventoryPage() {
     <div className="space-y-6">
       <PageHeader
         aura
-        eyebrow={`Operations · ${items.length} ${items.length === 1 ? "item" : "items"}${lowStockItems.length > 0 ? ` · ${lowStockItems.length} low` : ""}`}
+        eyebrow={`${items.length} ${items.length === 1 ? "item" : "items"}${lowStockItems.length > 0 ? ` · ${lowStockItems.length} low` : ""}`}
         title="Inventory"
         help={<PageHelp id="inventory" />}
         description="Manage inventory items and stock levels."
       >
-        <Button asChild>
-          <Link href="/inventory/new">
-            <PlusIcon className="mr-2 size-4" />
-            New Item
-          </Link>
-        </Button>
+        <Link href="/inventory/new" className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" />
+          New item
+        </Link>
       </PageHeader>
 
       {/* Low Stock Alert Banner */}
@@ -52,7 +50,7 @@ export default async function InventoryPage() {
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-base text-amber-800 dark:text-amber-200">
               <AlertTriangleIcon className="size-5" />
-              Low Stock Alert ({lowStockItems.length}{" "}
+              Low stock alert ({lowStockItems.length}{" "}
               {lowStockItems.length === 1 ? "item" : "items"})
             </CardTitle>
           </CardHeader>

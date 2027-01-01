@@ -128,7 +128,7 @@ export function ContactsMoreMenu({ emptyFbCount, repairable }: ContactsMoreMenuP
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <PageMoreMenuTrigger ref={triggerRef} aria-busy={cleaning || repairing || undefined} />
+          <PageMoreMenuTrigger look ref={triggerRef} aria-busy={cleaning || repairing || undefined} />
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"

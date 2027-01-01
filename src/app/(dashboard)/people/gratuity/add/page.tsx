@@ -14,6 +14,7 @@ import {
 import { formatInr } from "@/app/(dashboard)/people/gratuity/_lib/gratuity-types";
 import { GratuityNav } from "../_components/gratuity-nav";
 import { AddGratuityForm } from "./_components/add-gratuity-form";
+import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Add Gratuity" };
 
@@ -31,19 +32,18 @@ export default async function AddGratuityPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Payroll"
         icon={PlusCircle}
         accent="emerald"
-        title="Add Gratuity"
+        title="Add gratuity"
         description="Record a manual gratuity settlement or override for an employee. The amount is pre-filled from the shared calculator and remains editable."
       />
       <GratuityNav />
 
       <AddGratuityForm rows={rows} />
 
-      <div className="overflow-clip surface-glass rounded-[22px]">
+      <div className={`${LOOK_CARD} overflow-clip`}>
         <div className="border-b px-5 py-3.5">
-          <h3 className="text-copy font-semibold">Recently recorded settlements</h3>
+          <h3 className={LOOK_CARD_TITLE}>Recently recorded settlements</h3>
           <p className="text-detail text-muted-foreground">
             Persisted as audit-log entries (action GRATUITY_RECORDED). Newest first, last 25.
           </p>
@@ -58,7 +58,7 @@ export default async function AddGratuityPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-body">
               <thead>
-                <tr className="border-b text-left text-meta uppercase tracking-wide text-muted-foreground">
+                <tr className={LOOK_THEAD_ROW}>
                   <th className="px-5 py-2.5 font-medium">Employee</th>
                   <th className="px-3 py-2.5 font-medium">Settlement date</th>
                   <th className="px-3 py-2.5 text-right font-medium">Amount</th>

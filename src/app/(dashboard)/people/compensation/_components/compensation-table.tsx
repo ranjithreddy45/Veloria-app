@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { StatusPill } from "@/components/shared/status-pill";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import type { CompensationOverviewRow } from "@/actions/hr-compensation.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 
@@ -29,10 +30,10 @@ export function CompensationTable({ rows }: { rows: CompensationOverviewRow[] })
   }, [rows, q]);
 
   return (
-    <div className="overflow-clip surface-glass rounded-[22px]">
+    <div className={`${LOOK_CARD} overflow-clip`}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5">
         <div>
-          <h3 className="text-copy font-semibold">Salary structures</h3>
+          <h3 className={LOOK_CARD_TITLE}>Salary structures</h3>
           <p className="text-detail text-muted-foreground">
             Every active employee and their current CTC. Open a profile to revise the structure.
           </p>
@@ -56,7 +57,7 @@ export function CompensationTable({ rows }: { rows: CompensationOverviewRow[] })
         <div className="overflow-x-auto">
           <table className="w-full text-body">
             <thead>
-              <tr className="border-b text-left text-meta uppercase tracking-wide text-muted-foreground">
+              <tr className={LOOK_THEAD_ROW}>
                 <th className="px-5 py-2.5 font-medium">Employee</th>
                 <th className="px-3 py-2.5 font-medium">Designation</th>
                 <th className="px-3 py-2.5 text-right font-medium">Annual CTC</th>

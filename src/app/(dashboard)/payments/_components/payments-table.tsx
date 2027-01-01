@@ -18,6 +18,7 @@ import {
 } from "@/components/shared/facet-filter-rail";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListTab, ListTabs } from "@/components/ui/list-card";
 import { ReceiptIcon } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import { exportPayments } from "@/actions/export.actions";
@@ -83,7 +84,7 @@ const METHOD_HUE: Record<string, Hue> = {
 
 const METHOD_LABEL: Record<string, string> = {
   CASH: "Cash",
-  BANK_TRANSFER: "Bank Transfer",
+  BANK_TRANSFER: "Bank transfer",
   CHEQUE: "Cheque",
   UPI: "UPI",
   RAZORPAY: "Razorpay",
@@ -290,8 +291,19 @@ const PAYMENT_FACETS: FacetDef<PaymentRow>[] = [
   },
 ];
 
+// The tab row of the list card. The rarer statuses stay under "Filter by".
+const TABS = [
+  { key: "ALL", label: "All" },
+  { key: "COMPLETED", label: "Completed" },
+  { key: "PENDING", label: "Pending" },
+  { key: "FAILED", label: "Failed" },
+  { key: "REFUNDED", label: "Refunded" },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+
 export function PaymentsTable({ data, canCancel = false, isManager = false }: PaymentsTableProps) {
   const [faceted, setFaceted] = React.useState<PaymentRow[]>(data);
+  const [tab, setTab] = React.useState<TabKey>("ALL");
   const columns = React.useMemo(
     () => makeColumns({ canCancel, isManager }),
     [canCancel, isManager],
@@ -299,34 +311,51 @@ export function PaymentsTable({ data, canCancel = false, isManager = false }: Pa
 
   React.useEffect(() => setFaceted(data), [data]);
 
-  if (data.length === 0) {
-    return (
-      <div className="surface-glass rounded-[22px]">
+  const counts = React.useMemo(() => {
+    const byStatus = new Map<string, number>();
+    for (const p of data) byStatus.set(p.status, (byStatus.get(p.status) ?? 0) + 1);
+    return byStatus;
+  }, [data]);
+  const inTab = React.useMemo(
+    () => (tab === "ALL" ? data : data.filter((p) => p.status === tab)),
+    [data, tab],
+  );
+
+  // One list card: tabs, then search and filters, then the rows. With nothing
+  // to show the tabs and filters stay, so the choice can be undone.
+  return (
+    <DataTable
+      columns={columns}
+      data={faceted}
+      searchKey="receiptNumber"
+      searchPlaceholder="Search payments"
+      tabs={
+        <ListTabs label="Payments by status">
+          {TABS.map((t) => (
+            <ListTab
+              key={t.key}
+              active={tab === t.key}
+              count={t.key === "ALL" ? data.length : (counts.get(t.key) ?? 0)}
+              onClick={() => setTab(t.key)}
+            >
+              {t.label}
+            </ListTab>
+          ))}
+        </ListTabs>
+      }
+      toolbarStart={<FacetFilterRail items={inTab} facets={PAYMENT_FACETS} onChange={setFaceted} />}
+      toolbarExtra={<ExportButton />}
+      empty={
         <EmptyState
           icon={<ReceiptIcon className="size-5" />}
-          title="No payments yet"
-          description="Recorded and collected payments will appear here once invoices are paid."
+          title={data.length === 0 ? "No payments yet" : "No payments found"}
+          description={
+            data.length === 0
+              ? "Recorded and collected payments will appear here once invoices are paid."
+              : "No payments match the current tab and filters."
+          }
         />
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
-      <FacetFilterRail
-        items={data}
-        facets={PAYMENT_FACETS}
-        onChange={setFaceted}
-      />
-      <div className="min-w-0 flex-1">
-        <DataTable
-          columns={columns}
-          data={faceted}
-          searchKey="receiptNumber"
-          searchPlaceholder="Search payments..."
-          toolbarExtra={<ExportButton />}
-        />
-      </div>
-    </div>
+      }
+    />
   );
 }

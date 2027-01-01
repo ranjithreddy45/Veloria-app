@@ -92,7 +92,7 @@ export function FinanceReimbursementsTable({ rows, canPay }: { rows: Row[]; canP
   }
 
   return (
-    <div className="overflow-clip surface-glass rounded-[22px]">
+    <div className="overflow-clip rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5">
         <div>
           <h3 className="text-copy font-semibold">Approved claims</h3>

@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { ArrowRight, CheckCircle2, ChevronRight, Settings2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { getHrToday } from "@/actions/hr-ops-today.actions";
@@ -16,6 +15,7 @@ import { headline, type TodayAttention, type TodayData, type TodayDecision } fro
 import { cn } from "@/lib/utils";
 import { NewHrTaskDialog } from "../tasks/_components/new-task-dialog";
 import { TodayRows } from "./_components/today-rows";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Today" };
 
@@ -84,7 +84,7 @@ function LinkRow({ when, sentence, tags, href, verb, late }: { when: string; sen
       </div>
       {tags.length > 0 && <div className="flex flex-wrap gap-1.5 pl-5.5 sm:pl-0">{tags.slice(0, 2).map((t) => <StatusPill key={t.label} label={t.label} hue={t.hue} size="xs" />)}</div>}
       <div className="pl-5.5 sm:pl-0">
-        <Button asChild size="sm" variant={late ? "default" : "outline"} className="w-full sm:w-auto"><Link href={href}>{verb}</Link></Button>
+        <Link href={href} className={`${late ? LOOK_BUTTON_MAIN : LOOK_BUTTON} w-full sm:w-auto`}>{verb}</Link>
       </div>
     </li>
   );
@@ -184,12 +184,12 @@ export default async function HrTodayPage() {
     const isAdmin = !!ctx && canAdministerHrOps(ctx.viewer);
     return (
       <div className="space-y-6">
-        <PageHeader title="Today" eyebrow="HR" />
+        <PageHeader title="Today" />
         <EmptyState
           icon={<Settings2 />}
           title={res.code === "NO_MODULES" ? "HR isn't switched on yet" : "Not available"}
           description={res.code === "NO_MODULES" ? (isAdmin ? "Switch on tasks, daily checks, the daily report or hiring in HR-ops settings." : "Management hasn't switched HR on yet.") : res.error}
-          action={isAdmin ? <Button asChild size="sm"><Link href="/hr-ops/settings">HR-ops settings</Link></Button> : undefined}
+          action={isAdmin ? <Link href="/hr-ops/settings" className={LOOK_BUTTON_MAIN}>HR-ops settings</Link> : undefined}
         />
       </div>
     );
@@ -201,7 +201,6 @@ export default async function HrTodayPage() {
     <div className="space-y-5">
       <PageHeader
         title="Today"
-        eyebrow="HR"
         description={`${d.greeting}, ${d.firstName}. ${headline(d.needsYouCount)}`}
         actions={formOptions?.success ? <NewHrTaskDialog options={formOptions.data} label="Give a task" /> : undefined}
       />

@@ -4,7 +4,8 @@ import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { getSalesTeamSettings } from "@/actions/sales-team.actions";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { SalesTeamsManager } from "./_components/sales-teams-manager";
 
 export const metadata: Metadata = { title: "Sales teams | Settings" };
@@ -27,7 +28,6 @@ export default async function SalesTeamsSettingsPage() {
     <div className="max-w-5xl space-y-6">
       <PageHeader
         title="Sales teams"
-        eyebrow="Settings · Sales"
         description="Each team works its own leads. A new enquiry goes to a team by its event type, and inside the team to the next rep in turn. Reps see their own team's leads and nothing from the other teams."
       />
       {res.success ? (

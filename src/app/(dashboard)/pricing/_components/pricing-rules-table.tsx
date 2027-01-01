@@ -55,13 +55,15 @@ interface PricingRuleRow {
 
 interface PricingRulesTableProps {
   data: PricingRuleRow[];
+  /** The tab strip, drawn at the top of this list card. */
+  tabs?: React.ReactNode;
 }
 
 // ============================================================
 // PricingRulesTable Component
 // ============================================================
 
-export function PricingRulesTable({ data }: PricingRulesTableProps) {
+export function PricingRulesTable({ data, tabs }: PricingRulesTableProps) {
   const router = useRouter();
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
 
@@ -112,7 +114,7 @@ export function PricingRulesTable({ data }: PricingRulesTableProps) {
     {
       accessorKey: "name",
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Rule Name" />
+        <DataTableColumnHeader column={column} title="Rule name" />
       ),
       cell: ({ row }) => (
         <Link
@@ -249,7 +251,8 @@ export function PricingRulesTable({ data }: PricingRulesTableProps) {
       columns={columns}
       data={data}
       searchKey="name"
-      searchPlaceholder="Search pricing rules..."
+      searchPlaceholder="Search pricing rules"
+      tabs={tabs}
     />
   );
 }

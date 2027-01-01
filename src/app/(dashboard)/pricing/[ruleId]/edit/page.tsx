@@ -5,6 +5,7 @@ import { getPricingRule } from "@/actions/pricing.actions";
 import { getVenues } from "@/actions/booking.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PricingRuleForm } from "../../_components/pricing-rule-form";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = { title: "Edit Pricing Rule" };
 
@@ -40,9 +41,9 @@ export default async function EditPricingRulePage({
     : [];
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        title="Edit Pricing Rule"
+        title="Edit pricing rule"
         description={`Editing "${rule.name}"`}
       />
       <div className="mx-auto max-w-3xl">

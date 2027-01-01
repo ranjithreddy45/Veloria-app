@@ -22,7 +22,6 @@ export default async function EsiRegisterPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="People · Reports"
         title="ESI contribution register"
         description="For reconciliation, not the ESI return. Per-employee ESI legs with ESI no masked."
         accent="emerald"

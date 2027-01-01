@@ -10,13 +10,11 @@ import {
 } from "lucide-react";
 
 import { getReferralAssets } from "@/actions/referral-engine.actions";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 
 import { AddAssetDialog, DeleteAssetButton } from "./_components/asset-actions";
 
@@ -51,7 +49,7 @@ const ASSET_TYPE_CONFIG: Record<
       "bg-amber-50 text-amber-700 border-amber-200/60 dark:bg-amber-950/30 dark:text-amber-400",
   },
   SOCIAL_CARD: {
-    label: "Social Card",
+    label: "Social card",
     icon: <ShareIcon className="size-4" />,
     color:
       "bg-emerald-50 text-emerald-700 border-emerald-200/60 dark:bg-emerald-950/30 dark:text-emerald-400",
@@ -69,16 +67,14 @@ export default async function ReferralAssetsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Referral Assets"
+        title="Referral assets"
         description="Shareable marketing assets for your referral program."
       >
         <div className="flex items-center gap-2">
-          <Button variant="outline" asChild>
-            <Link href="/referrals/dashboard">
-              <ArrowLeftIcon className="mr-2 size-4" />
-              Dashboard
-            </Link>
-          </Button>
+          <Link href="/referrals/dashboard" className={LOOK_BUTTON}>
+            <ArrowLeftIcon className="size-4" aria-hidden />
+            Dashboard
+          </Link>
           <AddAssetDialog />
         </div>
       </PageHeader>

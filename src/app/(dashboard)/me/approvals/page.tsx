@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { CheckCircle2 } from "lucide-react";
 import { auth } from "@/../auth";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
@@ -25,11 +24,8 @@ export default async function MyApprovalsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={CheckCircle2}
-        accent="emerald"
-        eyebrow="My space"
         title="My approvals"
-        description="Expense claims routed to you. Check the bills, then approve, send back for more information, or reject — every step is recorded on the claim with your name and time."
+        description="Expense claims sent to you. Check the bills, then approve, send back or reject. Every step is saved on the claim with your name and the time."
       />
       <ApprovalsList rows={rows} />
     </div>

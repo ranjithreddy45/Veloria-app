@@ -60,7 +60,7 @@ export function SyncBookedQuotesBanner({
   return (
     <div className="space-y-3">
       {count > 0 && (
-        <div className="flex flex-col gap-3 rounded-[22px] border border-amber-500/25 bg-amber-500/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-[17px] border border-amber-500/25 bg-amber-500/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-start gap-2 text-sm">
             <SparklesIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <span>
@@ -76,7 +76,7 @@ export function SyncBookedQuotesBanner({
       )}
 
       {needsReview.length > 0 && (
-        <div className="space-y-2 rounded-[22px] border border-sky-500/25 bg-sky-500/5 px-4 py-3">
+        <div className="space-y-2 rounded-[17px] border border-sky-500/25 bg-sky-500/5 px-4 py-3">
           <p className="flex items-start gap-2 text-sm">
             <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-sky-600 dark:text-sky-400" />
             <span>

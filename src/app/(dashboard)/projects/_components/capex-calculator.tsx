@@ -173,7 +173,7 @@ export function CapexCalculator({ projectId, capexId, initialInput, initialNotes
 
       <div className="lg:sticky lg:top-6 lg:self-start space-y-4">
         <Card>
-          <CardHeader><CardTitle className="text-base">CapEx Estimate</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">CapEx estimate</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <div className="space-y-1 text-sm">
               {result.lines.map((l) => (
@@ -224,7 +224,7 @@ export function CapexCalculator({ projectId, capexId, initialInput, initialNotes
             <Button onClick={() => save(true)} disabled={saving}>
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Save & Submit for Approval
             </Button>
-            <Button variant="outline" onClick={() => save(false)} disabled={saving}><Save className="h-4 w-4" /> Save Draft</Button>
+            <Button variant="outline" onClick={() => save(false)} disabled={saving}><Save className="h-4 w-4" /> Save draft</Button>
           </div>
         )}
       </div>

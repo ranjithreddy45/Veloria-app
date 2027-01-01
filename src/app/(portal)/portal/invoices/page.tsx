@@ -41,7 +41,7 @@ export default async function PortalInvoicesPage() {
 
   return (
     <div className="space-y-10">
-      <PageHeader
+      <PageHeader classic
         eyebrow="Your account"
         title="My Invoices"
         description="A clear record of what's been billed, paid and still due."

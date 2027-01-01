@@ -46,6 +46,7 @@ import {
   acknowledgeKraScorecard,
 } from "@/actions/kra.actions";
 import { fmtUnit, fmtPeriod, gradeHue, statusHue, STATUS_LABEL } from "./kra-format";
+import { LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 type LineItem = {
   sectionRef: string;
@@ -209,7 +210,7 @@ export function KraDetail({
                     <h2 className="text-sm font-semibold">
                       {sec.ref}. {sec.title}
                     </h2>
-                    <p className="text-meta uppercase tracking-wide text-muted-foreground">
+                    <p className={LOOK_LABEL}>
                       {sec.focus}
                     </p>
                   </div>

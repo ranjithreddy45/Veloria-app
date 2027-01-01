@@ -45,7 +45,7 @@ const columns: ColumnDef<ForecastEntry>[] = [
   {
     accessorKey: "predictedRevenue",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Predicted Revenue" />
+      <DataTableColumnHeader column={column} title="Predicted revenue" />
     ),
     cell: ({ row }) => (
       <span className="numeric font-medium text-success">
@@ -56,7 +56,7 @@ const columns: ColumnDef<ForecastEntry>[] = [
   {
     accessorKey: "predictedBookings",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Predicted Bookings" />
+      <DataTableColumnHeader column={column} title="Predicted bookings" />
     ),
     cell: ({ row }) => (
       <span className="numeric text-body">{row.getValue("predictedBookings")}</span>
@@ -88,7 +88,7 @@ const columns: ColumnDef<ForecastEntry>[] = [
   },
   {
     accessorKey: "generatedAt",
-    header: "Generated At",
+    header: "Generated at",
     cell: ({ row }) => {
       const date = row.getValue("generatedAt") as string;
       return (

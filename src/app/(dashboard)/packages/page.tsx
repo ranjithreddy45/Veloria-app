@@ -5,9 +5,10 @@ import { PlusIcon, PackageIcon } from "lucide-react";
 import { getPackages } from "@/actions/package.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PackagesCatalog } from "./_components/packages-catalog";
+import { LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
+import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = { title: "Event Packages" };
 
@@ -20,41 +21,36 @@ export default async function PackagesPage() {
 
   const packages = result.success ? result.data.data : [];
 
-  const total = packages.length;
-  const active = packages.filter((p) => p.isActive).length;
-  const eyebrow = `CATALOG · ${total} ${total === 1 ? "PACKAGE" : "PACKAGES"} · ${active} ACTIVE`;
-
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        icon={PackageIcon}
-        accent="teal"
-        eyebrow={eyebrow}
-        title="Event Packages"
+        title="Event packages"
         help={<PageHelp id="packages" />}
         description="Manage your event packages and pricing tiers."
       >
-        <Button asChild>
-          <Link href="/packages/new">
-            <PlusIcon className="mr-2 size-4" />
-            New Package
-          </Link>
-        </Button>
+        <Link
+          href="/packages/new"
+          className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}
+        >
+          <PlusIcon className="size-4" strokeWidth={2.4} aria-hidden />
+          New package
+        </Link>
       </PageHeader>
 
       {packages.length === 0 ? (
-        <div className="rounded-[22px] border border-dashed bg-card/40">
+        <div className={`${LOOK_CARD} overflow-hidden`}>
           <EmptyState
             icon={<PackageIcon className="size-5" />}
             title="No packages yet"
             description="Create your first event package to get started."
             action={
-              <Button asChild>
-                <Link href="/packages/new">
-                  <PlusIcon className="mr-2 size-4" />
-                  Create Package
-                </Link>
-              </Button>
+              <Link
+                href="/packages/new"
+                className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}
+              >
+                <PlusIcon className="size-4" strokeWidth={2.4} aria-hidden />
+                Create package
+              </Link>
             }
           />
         </div>

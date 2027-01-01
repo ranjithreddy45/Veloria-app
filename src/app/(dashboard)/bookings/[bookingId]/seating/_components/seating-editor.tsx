@@ -157,13 +157,13 @@ export function CreateChartButton({ bookingId }: { bookingId: string }) {
         onClick={() => setDialogOpen(true)}
       >
         <PlusIcon className="mr-2 size-4" />
-        Create Seating Chart
+        Create seating chart
       </Button>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Create Seating Chart</DialogTitle>
+            <DialogTitle>Create seating chart</DialogTitle>
             <DialogDescription>
               Set up the floor plan grid for your event. You can adjust the size
               later.
@@ -171,7 +171,7 @@ export function CreateChartButton({ bookingId }: { bookingId: string }) {
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Chart Name</Label>
+              <Label>Chart name</Label>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -510,7 +510,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">
-                  Chart Name
+                  Chart name
                 </p>
                 <p className="mt-1 text-xl font-bold">{chart.name}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -529,7 +529,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">
-                  Total Tables
+                  Total tables
                 </p>
                 <p className="mt-1 text-3xl font-bold">{stats.totalTables}</p>
               </div>
@@ -545,7 +545,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">
-                  Total Capacity
+                  Total capacity
                 </p>
                 <p className="mt-1 text-3xl font-bold">{stats.totalCapacity}</p>
                 <p className="mt-1 text-xs text-muted-foreground">seats</p>
@@ -562,7 +562,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">
-                  Assigned Guests
+                  Assigned guests
                 </p>
                 <p className="mt-1 text-3xl font-bold">{stats.totalGuests}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -606,14 +606,14 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
             }}
           >
             <SettingsIcon className="mr-2 size-4" />
-            Grid Settings
+            Grid settings
           </Button>
           <Button
             className="bg-indigo-600 text-white hover:bg-indigo-700"
             onClick={() => openAddTableAtPosition(1, 1)}
           >
             <PlusIcon className="mr-2 size-4" />
-            Add Table
+            Add table
           </Button>
         </div>
       </div>
@@ -623,7 +623,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
         {/* Floor Plan Grid */}
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Floor Plan</CardTitle>
+            <CardTitle className="text-base">Floor plan</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="overflow-auto">
@@ -900,14 +900,14 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
       <Dialog open={addTableOpen} onOpenChange={setAddTableOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Add Table</DialogTitle>
+            <DialogTitle>Add table</DialogTitle>
             <DialogDescription>
               Place a table on the floor plan grid.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Table Label</Label>
+              <Label>Table label</Label>
               <Input
                 value={newTableLabel}
                 onChange={(e) => setNewTableLabel(e.target.value)}
@@ -916,7 +916,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Row Position</Label>
+                <Label>Row position</Label>
                 <Input
                   type="number"
                   min={1}
@@ -926,7 +926,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
                 />
               </div>
               <div className="space-y-2">
-                <Label>Column Position</Label>
+                <Label>Column position</Label>
                 <Input
                   type="number"
                   min={1}
@@ -1001,14 +1001,14 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
       <Dialog open={editTableOpen} onOpenChange={setEditTableOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Edit Table</DialogTitle>
+            <DialogTitle>Edit table</DialogTitle>
             <DialogDescription>
               Update the table configuration.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Table Label</Label>
+              <Label>Table label</Label>
               <Input
                 value={editLabel}
                 onChange={(e) => setEditLabel(e.target.value)}
@@ -1016,7 +1016,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Row Position</Label>
+                <Label>Row position</Label>
                 <Input
                   type="number"
                   min={1}
@@ -1026,7 +1026,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
                 />
               </div>
               <div className="space-y-2">
-                <Label>Column Position</Label>
+                <Label>Column position</Label>
                 <Input
                   type="number"
                   min={1}
@@ -1100,7 +1100,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
       <Dialog open={deleteTableOpen} onOpenChange={setDeleteTableOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Remove Table</DialogTitle>
+            <DialogTitle>Remove table</DialogTitle>
             <DialogDescription>
               Are you sure you want to remove this table? All guests assigned to
               this table will also be removed. This action cannot be undone.
@@ -1140,14 +1140,14 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
       <Dialog open={addGuestOpen} onOpenChange={setAddGuestOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Assign Guest</DialogTitle>
+            <DialogTitle>Assign guest</DialogTitle>
             <DialogDescription>
               Add a guest to {selectedTable?.label}.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Guest Name</Label>
+              <Label>Guest name</Label>
               <Input
                 value={guestName}
                 onChange={(e) => setGuestName(e.target.value)}
@@ -1164,7 +1164,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
                 />
               </div>
               <div className="space-y-2">
-                <Label>Seat Number (optional)</Label>
+                <Label>Seat number (optional)</Label>
                 <Input
                   type="number"
                   min={1}
@@ -1212,14 +1212,14 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
       <Dialog open={moveGuestOpen} onOpenChange={setMoveGuestOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Move Guest</DialogTitle>
+            <DialogTitle>Move guest</DialogTitle>
             <DialogDescription>
               Select the destination table for this guest.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Destination Table</Label>
+              <Label>Destination table</Label>
               <Select
                 value={moveTargetTableId}
                 onValueChange={setMoveTargetTableId}
@@ -1267,7 +1267,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
       <Dialog open={gridSettingsOpen} onOpenChange={setGridSettingsOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Chart Settings</DialogTitle>
+            <DialogTitle>Chart settings</DialogTitle>
             <DialogDescription>
               Adjust the grid size and chart name. Existing tables outside the
               new bounds will not be removed but may not display on the grid.
@@ -1275,7 +1275,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Chart Name</Label>
+              <Label>Chart name</Label>
               <Input
                 value={chartName}
                 onChange={(e) => setChartName(e.target.value)}

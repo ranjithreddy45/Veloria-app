@@ -9,6 +9,7 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 import { decideLeave } from "@/actions/hr-leave.actions";
 import { toast } from "sonner";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 interface Row {
   id: string; startDate: string; endDate: string; days: number; reason: string | null;
@@ -30,7 +31,7 @@ function PunctualityBadge({ onTime }: { onTime: boolean | null }) {
 export function ApprovalQueue({ rows, linkEmployee = true }: { rows: Row[]; linkEmployee?: boolean }) {
   if (rows.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed p-12 text-center">
+      <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center">
         <CalendarCheck2 className="mx-auto size-8 text-muted-foreground/50" />
         <p className="mt-3 text-sm font-medium">Nothing waiting on you</p>
         <p className="mt-1 text-body text-muted-foreground">Leave requests routed to you appear here for approval.</p>
@@ -58,7 +59,7 @@ function Card({ row, linkEmployee }: { row: Row; linkEmployee: boolean }) {
   }
 
   return (
-    <div className="surface-glass rounded-[22px] p-4">
+    <div className={`${LOOK_CARD} p-4`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           {linkEmployee ? (

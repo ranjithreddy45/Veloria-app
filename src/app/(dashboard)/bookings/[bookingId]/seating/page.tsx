@@ -45,7 +45,7 @@ export default async function SeatingPage({ params }: SeatingPageProps) {
         <Button variant="ghost" size="sm" asChild>
           <Link href={`/bookings/${bookingId}`}>
             <ArrowLeftIcon className="mr-1 size-4" />
-            Back to Booking
+            Back to booking
           </Link>
         </Button>
       </div>
@@ -60,7 +60,7 @@ export default async function SeatingPage({ params }: SeatingPageProps) {
             <span className="numeric text-foreground/80">{booking.bookingNumber}</span>
           </div>
         }
-        title="Seating Chart"
+        title="Seating chart"
         description={`${booking.eventName} — tables, zones and who sits where.`}
       />
 

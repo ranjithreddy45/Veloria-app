@@ -1,3 +1,6 @@
+"use client";
+
+import { usePathname } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeaderSkeleton } from "@/components/layout/page-header-skeleton";
 
@@ -12,20 +15,13 @@ import { PageHeaderSkeleton } from "@/components/layout/page-header-skeleton";
 // breaks the promise, which reads as jank rather than speed.
 //
 // The header is PageHeaderSkeleton, built from the real header's own class
-// strings, including the module-chip placeholder (PageHeader takes its chip
-// from the route, so every PageHeader under (dashboard) shows one at sm and
-// above). Its title box sits 24px down, under a 16px eyebrow placeholder and
-// the column's 8px gap, and 54px in from sm up (chip, mr-1, gap-2.5).
+// strings. In the new look a header has no module chip and no automatic line
+// above its title, so the placeholder is a title box and one description
+// line.
 //
-// What it matches, so the title does not move when the page arrives:
-//   - Any PageHeader whose eyebrow fits on one line. Every PageHeader has an
-//     eyebrow: the page's own, or, when it passes none, its module's name
-//     (PageHeader falls back to ModuleEyebrow), so no header starts with its
-//     title row.
 // What it does NOT match, on the routes that fall back to it:
-//   - An eyebrow of counts long enough to wrap on a phone: the h1 lands 20px
-//     lower there. Bookings, leads, contacts and pipeline, whose eyebrows do
-//     that, have their own loading.tsx.
+//   - A page that passes an eyebrow: its title lands one eyebrow line lower
+//     than the placeholder. This fallback cannot know which pages do.
 //   - A bespoke record header (a back link or button above the title, an
 //     avatar or a card around it). /bd/dashboard, /bd/contracts/[contractId],
 //     /beo/[id], /kitchen/[id], /packages/[packageId], /people/[id] and
@@ -33,6 +29,13 @@ import { PageHeaderSkeleton } from "@/components/layout/page-header-skeleton";
 //     when the page lands. A BD lead does not: bd/leads/loading.tsx draws
 //     LeadDetailSkeleton, built from the lead's header, on any path below
 //     /bd/leads.
+//
+// The pages finished before the new look (CLASSIC_ROUTES below) keep the
+// placeholder they have always had: the classic one, with a module chip and
+// an eyebrow line. /sales/dashboard still draws the classic header, so its
+// title stays where the placeholder holds it. This file reads the path for
+// that, which is why it is a client component, as bd/leads/loading.tsx is.
+//
 // Those records do not get a loading.tsx of their own: on Next 16.1.6, adding
 // a route loading.tsx exposes a router race (vercel/next.js#98684) in which a
 // link clicked while the route's prefetch is in flight commits the URL with
@@ -46,10 +49,16 @@ import { PageHeaderSkeleton } from "@/components/layout/page-header-skeleton";
 // header + stat tiles + a table, so that's the shape it holds now.
 // ============================================================
 
+/** Finished pages with no loading.tsx of their own: their placeholder stays as it was. */
+const CLASSIC_ROUTES = ["/sales/dashboard", "/sales/sprint", "/playbook"];
+
 export default function DashboardLoading() {
+  const pathname = usePathname();
+  const classic = CLASSIC_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+
   return (
     <div className="space-y-6">
-      <PageHeaderSkeleton />
+      <PageHeaderSkeleton classic={classic} />
 
       {/* Stat tiles — same 3-up grid and card treatment as the real pages:
           StatTile's bordered glass surface and padding, its label top-left

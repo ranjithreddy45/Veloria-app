@@ -91,7 +91,7 @@ export function GuestFeedbackCard({
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
             <MessageSquareHeartIcon className="size-4 text-destructive" />
-            Guest Feedback
+            Guest feedback
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
@@ -135,7 +135,7 @@ export function GuestFeedbackCard({
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <MessageSquareHeartIcon className="size-4 text-destructive" />
-          Guest Feedback
+          Guest feedback
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">

@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { cn } from "@/lib/utils";
 import { PunchPhoto } from "../../_components/punch-details";
 import { reviewPunch, type FlaggedPunch, type AttendanceDecisionRow } from "@/actions/hr-attendance.actions";
+import { LOOK_CARD, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 
 /** Format the punch date treating the ISO string as a UTC calendar day (records
  *  are @db.Date, UTC-midnight) so it never shifts across the runtime timezone. */
@@ -44,12 +45,14 @@ function VerifyChip({ label, verified }: { label: string; verified: boolean | nu
 export function FlaggedQueue({ punches, canClear }: { punches: FlaggedPunch[]; canClear: boolean }) {
   if (punches.length === 0) {
     return (
-      <EmptyState
-        tone="success"
-        icon={<ShieldCheck />}
-        title="Nothing waiting for review"
-        description="Every punch is verified, and nothing is waiting for approval."
-      />
+      <div className={LOOK_CARD}>
+        <EmptyState
+          tone="success"
+          icon={<ShieldCheck />}
+          title="Nothing waiting for review"
+          description="Every punch is verified, and nothing is waiting for approval."
+        />
+      </div>
     );
   }
   return (
@@ -105,7 +108,7 @@ function FlaggedCard({ punch, canClear }: { punch: FlaggedPunch; canClear: boole
   }
 
   return (
-    <div className="surface-glass rounded-[22px] p-4">
+    <div className={`${LOOK_CARD} p-4`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -238,7 +241,7 @@ function FlaggedCard({ punch, canClear }: { punch: FlaggedPunch; canClear: boole
 
 /** Who decided what in the last 7 days. "Own" should always be zero. */
 export function DecisionLog({ rows, byDecider }: { rows: AttendanceDecisionRow[]; byDecider: { decider: string; count: number }[] }) {
-  if (rows.length === 0) return <p className="text-body text-muted-foreground">No attendance decisions in the last 7 days.</p>;
+  if (rows.length === 0) return <p className="text-[13.5px] text-muted-foreground">No attendance decisions in the last 7 days.</p>;
   const own = rows.filter((r) => r.own).length;
   return (
     <div className="space-y-3">
@@ -248,22 +251,22 @@ export function DecisionLog({ rows, byDecider }: { rows: AttendanceDecisionRow[]
         ))}
         <StatusPill size="sm" hue={own ? "rose" : "emerald"} label={own ? `${own} on their own attendance` : "None on their own attendance"} />
       </div>
-      <div className="surface-glass overflow-x-auto rounded-[22px]">
+      <div className={`${LOOK_CARD} overflow-x-auto`}>
         <table className="w-full text-body">
           <thead>
-            <tr className="text-left text-meta uppercase tracking-wide text-muted-foreground">
-              <th className="px-3 py-2">When</th><th className="px-3 py-2">Who decided</th><th className="px-3 py-2">What</th>
-              <th className="px-3 py-2">Whose day</th><th className="px-3 py-2">Note</th>
+            <tr className={LOOK_THEAD_ROW}>
+              <th className="px-4 py-2.5">When</th><th className="px-4 py-2.5">Who decided</th><th className="px-4 py-2.5">What</th>
+              <th className="px-4 py-2.5">Whose day</th><th className="px-4 py-2.5">Note</th>
             </tr>
           </thead>
           <tbody>
             {rows.slice(0, 100).map((r, i) => (
-              <tr key={i} className={cn("border-t", r.own && "bg-destructive/5")}>
-                <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{format(new Date(r.at), "d MMM, h:mm a")}</td>
-                <td className="px-3 py-2">{r.decider}</td>
-                <td className="px-3 py-2">{r.kind}</td>
-                <td className="px-3 py-2">{r.subject} <span className="text-muted-foreground">· {fmtUtcDate(r.date)}</span>{r.own && <span className="ml-1 font-medium text-destructive">(own)</span>}</td>
-                <td className="px-3 py-2 text-muted-foreground">{r.note ?? "—"}</td>
+              <tr key={i} className={cn("border-t border-border", r.own && "bg-destructive/5")}>
+                <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{format(new Date(r.at), "d MMM, h:mm a")}</td>
+                <td className="px-4 py-2.5">{r.decider}</td>
+                <td className="px-4 py-2.5">{r.kind}</td>
+                <td className="px-4 py-2.5">{r.subject} <span className="text-muted-foreground">· {fmtUtcDate(r.date)}</span>{r.own && <span className="ml-1 font-medium text-destructive">(own)</span>}</td>
+                <td className="px-4 py-2.5 text-muted-foreground">{r.note ?? "—"}</td>
               </tr>
             ))}
           </tbody>

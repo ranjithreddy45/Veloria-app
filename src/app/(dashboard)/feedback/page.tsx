@@ -59,8 +59,6 @@ export default async function FeedbackPage() {
         aura
         eyebrow={
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Engagement · Reviews</span>
-            <span className="h-3 w-px bg-border" />
             <span className="text-foreground/80">
               <span className="font-semibold tabular-nums">{stats.total}</span> review request{stats.total === 1 ? "" : "s"}
             </span>
@@ -70,7 +68,7 @@ export default async function FeedbackPage() {
         description="Track the review-request funnel and resolve private feedback before it becomes a public problem."
       />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <StatTile
           label="Pending"
           value={s.PENDING}

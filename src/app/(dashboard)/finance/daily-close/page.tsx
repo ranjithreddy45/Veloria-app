@@ -9,6 +9,7 @@ import { autoMatchReceipts, closeView } from "@/lib/finance-ops/server/close";
 import { ensureFinanceOpsGuards } from "@/lib/finance-ops/db-guards";
 import { prisma } from "@/lib/prisma";
 import { DailyClose } from "./_components/daily-close";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata = { title: "Daily close · Veloria Grand" };
 export const dynamic = "force-dynamic";
@@ -38,7 +39,7 @@ export default async function DailyClosePage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <PageHeader
-        eyebrow="Money"
+        className={HEAD_BUTTONS}
         title="Daily close"
         description="Send by 18:30. Takes about 5 minutes."
         actions={

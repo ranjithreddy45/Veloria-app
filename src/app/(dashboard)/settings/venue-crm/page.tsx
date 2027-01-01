@@ -5,7 +5,8 @@ import { sessionAllows } from "@/lib/permission-claims";
 import { getVenueCrmOverview } from "@/actions/venue-crm.actions";
 import { istYearMonth } from "@/lib/crm-venue/targets";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { VenueCrmManager } from "./_components/venue-crm-manager";
 
 export const metadata: Metadata = { title: "Venue CRMs & targets | Settings" };
@@ -38,7 +39,6 @@ export default async function VenueCrmPage({ searchParams }: { searchParams: Pro
     <div className="max-w-6xl space-y-6">
       <PageHeader
         title="Venue CRMs & targets"
-        eyebrow="Settings · Venues"
         description="Each venue has one Customer Relationship Manager, who sees and works Sales and Operations for that venue only. Set the venue's targets for each month; the CRM sees progress on their home page."
       />
       {res.success ? (

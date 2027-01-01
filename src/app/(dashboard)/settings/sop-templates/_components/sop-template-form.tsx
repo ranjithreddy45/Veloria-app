@@ -20,12 +20,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Form,
   FormControl,
@@ -114,7 +110,7 @@ export function SOPTemplateForm({ initialData, templateId }: SOPTemplateFormProp
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle>Template Details</CardTitle>
+            <CardTitle>Template details</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -122,7 +118,7 @@ export function SOPTemplateForm({ initialData, templateId }: SOPTemplateFormProp
               name="name"
               render={({ field }) => (
                 <FormItem className="sm:col-span-2">
-                  <FormLabel>Template Name *</FormLabel>
+                  <FormLabel>Template name *</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="e.g., Wedding Ceremony SOP"
@@ -157,7 +153,7 @@ export function SOPTemplateForm({ initialData, templateId }: SOPTemplateFormProp
               name="eventType"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Event Type</FormLabel>
+                  <FormLabel>Event type</FormLabel>
                   <FormControl>
                     <Input
                       placeholder="e.g., Wedding, Corporate Event"
@@ -177,7 +173,7 @@ export function SOPTemplateForm({ initialData, templateId }: SOPTemplateFormProp
               name="isDefault"
               render={({ field }) => (
                 <FormItem className="flex flex-col justify-end">
-                  <FormLabel>Default Template</FormLabel>
+                  <FormLabel>Default template</FormLabel>
                   <div className="flex items-center gap-2">
                     <FormControl>
                       <Switch

@@ -20,6 +20,7 @@ import { WEEK_OFF_PLAN_AHEAD_DAYS } from "@/lib/hr/work-week";
 import {
   requestRegularization, getRegularizationLeaveOptions, cancelRegularization,
 } from "@/actions/hr-attendance.actions";
+import { SectionCard, listToolClass } from "@/components/ui/list-card";
 
 type LeaveOption = Awaited<ReturnType<typeof getRegularizationLeaveOptions>>[number];
 
@@ -101,7 +102,7 @@ export function RegularizeDialog() {
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset(); }}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-1.5"><CalendarPlus className="size-3.5" /> Regularize</Button>
+        <button type="button" className={listToolClass()}><CalendarPlus className="size-4 text-emerald-600" aria-hidden /> Regularize</button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
@@ -235,9 +236,8 @@ export function MyRegularizations({ rows }: { rows: MyRegnRow[] }) {
   }
 
   return (
-    <div className="overflow-hidden surface-glass rounded-[22px]">
-      <div className="border-b px-4 py-3 text-body font-semibold">My regularization requests</div>
-      <ul className="divide-y">
+    <SectionCard title="My regularization requests" flush>
+      <ul className="divide-y divide-border border-t border-border">
         {rows.map((r) => (
           <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
             <div className="min-w-0 space-y-0.5">
@@ -271,6 +271,6 @@ export function MyRegularizations({ rows }: { rows: MyRegnRow[] }) {
           </li>
         ))}
       </ul>
-    </div>
+    </SectionCard>
   );
 }

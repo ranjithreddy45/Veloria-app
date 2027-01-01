@@ -32,7 +32,6 @@ export default async function MonthlySummaryPage() {
       <PageHeader
         icon={CalendarCheck}
         accent="amber"
-        eyebrow="Time office · Reports"
         title="Monthly attendance summary"
         description="For a chosen month, every active employee's attendance tallied by status — present, absent, half-days, WFH, leave, holidays and week-offs — with total worked hours."
       />

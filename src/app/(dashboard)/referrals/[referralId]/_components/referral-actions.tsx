@@ -107,7 +107,7 @@ export function ReferralActions({
           ) : (
             <PlayIcon className="mr-2 size-4" />
           )}
-          Process (Create Lead)
+          Process (create lead)
         </Button>
       )}
 
@@ -125,7 +125,7 @@ export function ReferralActions({
           ) : (
             <CheckCircleIcon className="mr-2 size-4" />
           )}
-          Mark Converted
+          Mark converted
         </Button>
       )}
 
@@ -143,7 +143,7 @@ export function ReferralActions({
           ) : (
             <XCircleIcon className="mr-2 size-4" />
           )}
-          Mark Expired
+          Mark expired
         </Button>
       )}
     </div>

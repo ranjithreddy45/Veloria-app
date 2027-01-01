@@ -14,7 +14,6 @@ import {
   TagIcon,
   FileTextIcon,
   ImageIcon,
-  UserPlus as UserPlusIcon,
   Megaphone as MegaphoneIcon,
   MessageSquarePlus as MessageSquarePlusIcon,
   PartyPopper as PartyPopperIcon,
@@ -116,6 +115,8 @@ import { leadViewer } from "@/lib/crm/lead-viewer";
 import { salesTeamLabel } from "@/lib/crm/sales-team";
 import { BOOKING_ADVANCE_PCT } from "@/lib/sales/quotation-calc";
 import { LeadDesk } from "./_components/desk/lead-desk";
+import { LOOK_BUTTON, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { LOOK_CARDS_INSIDE, LOOK_CARD_TITLE_IN_CARD } from "@/app/(dashboard)/quotations/_components/look-cards";
 
 export const metadata: Metadata = { title: "Lead Details" };
 
@@ -399,9 +400,11 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
               />
     ) : null;
 
-  const quickActions = (
+  // `look` = the app's page look (40px buttons); the sales desk keeps its own row.
+  const quickActionsFor = (look: boolean) => (
     <>
         <LeadQuickActions
+          look={look}
           leadId={lead.id}
           leadTitle={lead.title}
           contact={{
@@ -426,6 +429,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
         />
     </>
   );
+  const quickActions = quickActionsFor(false);
 
   const notices = (
     <>
@@ -472,12 +476,10 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
               <LeadTeamSelect leadId={lead.id} currentTeam={lead.salesTeam ?? null} />
               <LeadQualitySelect leadId={lead.id} currentQuality={lead.leadQuality} />
               <div className="flex items-end sm:justify-end">
-                <Button size="sm" variant="ghost" asChild className="h-10 pointer-coarse:min-h-11 sm:h-8">
-                  <a href="#lead-notes">
-                    <MessageSquarePlusIcon className="size-4" />
-                    Log call / note
-                  </a>
-                </Button>
+                <a href="#lead-notes" className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}>
+                  <MessageSquarePlusIcon className="size-4 text-primary" aria-hidden />
+                  Log call / note
+                </a>
               </div>
             </div>
           )}
@@ -526,14 +528,14 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
   const leadInfo = (
     <>
           <div>
-            <p className="mb-3 text-meta font-medium uppercase tracking-wide text-muted-foreground">
-              Lead Information
+            <p className="mb-3 text-[12px] font-semibold text-muted-foreground">
+              Lead information
             </p>
           <div className="grid gap-5 sm:grid-cols-2">
             <div className="flex items-start gap-3">
               <TagIcon className="text-muted-foreground mt-0.5 size-4" />
               <div className="space-y-1">
-                <p className="text-meta uppercase tracking-wide text-muted-foreground">Source</p>
+                <p className="text-[12px] font-semibold text-muted-foreground">Source</p>
                 <StatusBadge
                   status={lead.source}
                   colorMap={{
@@ -575,7 +577,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
               <div className="flex items-start gap-3">
                 <MegaphoneIcon className="text-muted-foreground mt-0.5 size-4" />
                 <div className="min-w-0 space-y-1">
-                  <p className="text-meta uppercase tracking-wide text-muted-foreground">
+                  <p className="text-[12px] font-semibold text-muted-foreground">
                     Campaign
                   </p>
                   <p className="text-sm font-medium break-words">{campaignName}</p>
@@ -591,7 +593,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
               <div className="flex items-start gap-3">
                 <CalendarIcon className="text-muted-foreground mt-0.5 size-4" />
                 <div className="space-y-1">
-                  <p className="text-meta uppercase tracking-wide text-muted-foreground">Event Type</p>
+                  <p className="text-[12px] font-semibold text-muted-foreground">Event type</p>
                   <p className="text-sm font-medium">{lead.eventType}</p>
                 </div>
               </div>
@@ -600,7 +602,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
               <div className="flex items-start gap-3">
                 <CalendarIcon className="text-muted-foreground mt-0.5 size-4" />
                 <div className="space-y-1">
-                  <p className="text-meta uppercase tracking-wide text-muted-foreground">Event Date</p>
+                  <p className="text-[12px] font-semibold text-muted-foreground">Event date</p>
                   <p className="numeric text-sm font-medium">
                     {formatEventDay(lead.eventDate)}
                   </p>
@@ -611,7 +613,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
               <div className="flex items-start gap-3">
                 <UsersIcon className="text-muted-foreground mt-0.5 size-4" />
                 <div className="space-y-1">
-                  <p className="text-meta uppercase tracking-wide text-muted-foreground">Guest Count</p>
+                  <p className="text-[12px] font-semibold text-muted-foreground">Guest count</p>
                   <p className="numeric text-sm font-medium">
                     {lead.guestCount.toLocaleString("en-IN")}
                   </p>
@@ -629,8 +631,8 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
               <div className="flex items-start gap-3">
                 <IndianRupeeIcon className="text-muted-foreground mt-0.5 size-4" />
                 <div className="space-y-1">
-                  <p className="text-meta uppercase tracking-wide text-muted-foreground">
-                    Estimated Value
+                  <p className="text-[12px] font-semibold text-muted-foreground">
+                    Estimated value
                   </p>
                   <p className="numeric text-sm font-semibold">
                     {formatCurrency(lead.estimatedValue)}
@@ -645,7 +647,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
             <>
               <Separator className="my-4" />
               <div className="min-w-0">
-                <p className="mb-2 text-meta uppercase tracking-wide text-muted-foreground">Description</p>
+                <p className="mb-2 text-[12px] font-semibold text-muted-foreground">Description</p>
                 <p className="whitespace-pre-wrap text-body leading-relaxed text-muted-foreground break-words break-all">
                   {lead.description}
                 </p>
@@ -661,10 +663,10 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
           {/* Contact Info */}
           <div className="rounded-xl border p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <p className="text-meta font-medium uppercase tracking-wide text-muted-foreground">Contact</p>
+              <p className="text-[12px] font-semibold text-muted-foreground">Contact</p>
               <Button size="sm" variant="outline" asChild>
                 <Link href={`/contacts/${lead.contact.id}`}>
-                  View Contact
+                  View contact
                 </Link>
               </Button>
             </div>
@@ -818,7 +820,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
                   <Button size="sm" variant="outline" asChild>
                     <Link href={`/quotations/new?leadId=${lead.id}`}>
                       <FileTextIcon className="mr-2 size-4" />
-                      {journeyData?.flags.hasPlan ? "Create quotation from your choices" : "New Quotation"}
+                      {journeyData?.flags.hasPlan ? "Create quotation from your choices" : "New quotation"}
                     </Link>
                   </Button>
                 )}
@@ -1027,8 +1029,8 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
             {/* Images (a short card with a one-row empty state when there are none) */}
             <Card className={lead.images && lead.images.length > 0 ? undefined : "gap-3 py-4"}>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <ImageIcon className="size-4" />
+                <CardTitle className={cn("flex items-center gap-2", LOOK_CARD_TITLE_IN_CARD)}>
+                  <ImageIcon className="size-4 text-sky-600 dark:text-sky-400" />
                   Images
                 </CardTitle>
               </CardHeader>
@@ -1070,7 +1072,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
             {lead.deal && (
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-base">Converted Deal</CardTitle>
+                  <CardTitle className={LOOK_CARD_TITLE_IN_CARD}>Converted deal</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="flex items-center justify-between gap-4">
@@ -1122,7 +1124,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
             {/* Quick Info: a compact two-column list (it was four full rows). */}
             <Card className="gap-3 py-4">
               <CardHeader>
-                <CardTitle className="text-base">Key dates</CardTitle>
+                <CardTitle className={LOOK_CARD_TITLE_IN_CARD}>Key dates</CardTitle>
               </CardHeader>
               <CardContent>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
@@ -1131,7 +1133,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
                     <dd className="numeric">{format(new Date(lead.createdAt), "dd MMM yyyy")}</dd>
                   </div>
                   <div className="min-w-0">
-                    <dt className="text-detail text-muted-foreground">Last Updated</dt>
+                    <dt className="text-detail text-muted-foreground">Last updated</dt>
                     <dd className="numeric">{format(new Date(lead.updatedAt), "dd MMM yyyy")}</dd>
                   </div>
                   {lead.followUpDate && (
@@ -1142,7 +1144,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
                   )}
                   {lead.eventDate && (
                     <div className="min-w-0">
-                      <dt className="text-detail text-muted-foreground">Event Date</dt>
+                      <dt className="text-detail text-muted-foreground">Event date</dt>
                       <dd className="numeric">{formatEventDay(lead.eventDate)}</dd>
                     </div>
                   )}
@@ -1258,24 +1260,21 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
   }
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       {/* Header: title with the status beside it (a selector for editors), one
           line of key facts, then ONE action row (primary, everyday actions,
           "More"). Team and ad quality are properties: they sit in the strip
           below with follow-up / owner / area. */}
-      <div className="space-y-3">
+      <div className="space-y-4">
         <div>
           <PageHeader
-            icon={UserPlusIcon}
-            accent="blue"
-            eyebrow="CRM · Lead"
             title={titleDisplay.primary}
             morphId={`lead-title-${lead.id}`}
             help={statusControl}
           />
           {/* Key facts: wraps between facts, never inside one. */}
           <ul
-            className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body text-muted-foreground sm:text-copy"
+            className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13.5px] text-muted-foreground"
             aria-label="Key facts"
           >
             {keyFacts.map((f) => (
@@ -1289,7 +1288,7 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
           </ul>
           {closingDay && <div className="mt-1.5">{closingDay}</div>}
         </div>
-        {quickActions}
+        {quickActionsFor(true)}
       </div>
 
       {notices}
@@ -1301,11 +1300,8 @@ export default async function LeadDetailPage({ params, searchParams }: LeadDetai
 
       {/* Activity & insights: everything that isn't a step, unchanged. */}
       <section aria-labelledby="lead-activity-heading" className="space-y-4">
-        <h2
-          id="lead-activity-heading"
-          className="flex items-center gap-2 text-copy font-semibold tracking-[-0.01em]"
-        >
-          <ActivityIcon className="size-4 text-muted-foreground" />
+        <h2 id="lead-activity-heading" className={`flex items-center gap-2 ${LOOK_CARD_TITLE}`}>
+          <ActivityIcon className="size-4 text-primary" />
           Activity &amp; insights
         </h2>
         <div className="grid gap-6 lg:grid-cols-3">

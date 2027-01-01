@@ -110,7 +110,7 @@ function ActionsCell({ item }: { item: InventoryItem }) {
 
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Item</AlertDialogTitle>
+          <AlertDialogTitle>Delete item</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to delete{" "}
             <span className="font-medium">{item.name}</span>? This action
@@ -184,7 +184,7 @@ const columns: ColumnDef<InventoryItem>[] = [
   {
     id: "stock",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Total / Available" />
+      <DataTableColumnHeader column={column} title="Total / available" />
     ),
     accessorFn: (row) => row.availableQty,
     cell: ({ row }) => {
@@ -218,7 +218,7 @@ const columns: ColumnDef<InventoryItem>[] = [
   {
     accessorKey: "reorderLevel",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Reorder Level" />
+      <DataTableColumnHeader column={column} title="Reorder level" />
     ),
     cell: ({ row }) => (
       <span className="text-sm">{row.getValue("reorderLevel")}</span>
@@ -227,7 +227,7 @@ const columns: ColumnDef<InventoryItem>[] = [
   {
     accessorKey: "unitCost",
     header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Unit Cost" />
+      <DataTableColumnHeader column={column} title="Unit cost" />
     ),
     cell: ({ row }) => (
       <span className="text-sm">

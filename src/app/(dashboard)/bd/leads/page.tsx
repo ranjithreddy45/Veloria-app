@@ -93,8 +93,7 @@ export default async function BdLeadsPage({
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        aura
-        eyebrow={`Acquisition · ${total} lead${total === 1 ? "" : "s"}`}
+        eyebrow={`${total} lead${total === 1 ? "" : "s"}`}
         title="Leads"
         help={<PageHelp id="bd-leads" />}
         description={

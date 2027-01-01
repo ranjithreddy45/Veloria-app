@@ -92,7 +92,7 @@ export function BlueprintForm({
     <form onSubmit={handleSubmit} className="space-y-4">
       {/* Name */}
       <div className="space-y-2">
-        <Label htmlFor="blueprint-name">Blueprint Name *</Label>
+        <Label htmlFor="blueprint-name">Blueprint name *</Label>
         <Input
           id="blueprint-name"
           placeholder="e.g., Lead Qualification Process"
@@ -107,7 +107,7 @@ export function BlueprintForm({
 
       {/* Entity Type */}
       <div className="space-y-2">
-        <Label htmlFor="entity-type">Entity Type *</Label>
+        <Label htmlFor="entity-type">Entity type *</Label>
         <Select
           value={entityType}
           onValueChange={setEntityType}

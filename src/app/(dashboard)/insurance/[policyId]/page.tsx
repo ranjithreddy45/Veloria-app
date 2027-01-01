@@ -5,11 +5,11 @@ import {
   ChevronRightIcon,
   PencilIcon,
   FileTextIcon,
-  ShieldIcon,
 } from "lucide-react";
 
 import { getInsurancePolicyById } from "@/actions/insurance.actions";
 import { PageHeader } from "@/components/layout/page-header";
+import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ import {
 } from "@/lib/constants";
 import { InsurancePolicyActions } from "../_components/insurance-policy-actions";
 
-export const metadata: Metadata = { title: "Insurance Policy Details" };
+export const metadata: Metadata = { title: "Insurance policy details" };
 
 // ============================================================
 // Insurance Policy Detail Page
@@ -49,8 +49,7 @@ export default async function InsurancePolicyDetailPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={ShieldIcon}
-        accent="blue"
+        className={HEAD_BUTTONS}
         title={policy.policyNumber}
         eyebrow={
           <span className="flex items-center gap-1.5">
@@ -83,9 +82,9 @@ export default async function InsurancePolicyDetailPage({
       {/* ============================================================
           Cover at a glance — the four numbers that matter
           ============================================================ */}
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border shadow-card lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[17px] border border-border bg-border shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] lg:grid-cols-4">
         <div className="bg-card p-5">
-          <p className="text-meta uppercase tracking-wide text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Coverage amount
           </p>
           <p className="numeric mt-1.5 text-2xl font-semibold tracking-tight">
@@ -93,7 +92,7 @@ export default async function InsurancePolicyDetailPage({
           </p>
         </div>
         <div className="bg-card p-5">
-          <p className="text-meta uppercase tracking-wide text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Premium
           </p>
           <p className="numeric mt-1.5 text-2xl font-semibold tracking-tight">
@@ -101,7 +100,7 @@ export default async function InsurancePolicyDetailPage({
           </p>
         </div>
         <div className="bg-card p-5">
-          <p className="text-meta uppercase tracking-wide text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Cover starts
           </p>
           <p className="numeric mt-1.5 text-base font-medium">
@@ -109,7 +108,7 @@ export default async function InsurancePolicyDetailPage({
           </p>
         </div>
         <div className="bg-card p-5">
-          <p className="text-meta uppercase tracking-wide text-muted-foreground">
+          <p className="text-meta text-muted-foreground">
             Cover ends
           </p>
           <p className="numeric mt-1.5 text-base font-medium">
@@ -122,7 +121,7 @@ export default async function InsurancePolicyDetailPage({
         {/* ============================================================
             Policy details
             ============================================================ */}
-        <section className="surface-glass rounded-[22px] p-5">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <h2 className="text-copy font-semibold tracking-[-0.01em]">
             Policy details
           </h2>
@@ -132,25 +131,25 @@ export default async function InsurancePolicyDetailPage({
 
           <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5">
             <div>
-              <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+              <dt className="text-meta text-muted-foreground">
                 Provider
               </dt>
               <dd className="mt-1 text-sm">{policy.provider}</dd>
             </div>
             <div>
-              <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+              <dt className="text-meta text-muted-foreground">
                 Policy number
               </dt>
               <dd className="numeric mt-1 text-sm">{policy.policyNumber}</dd>
             </div>
             <div>
-              <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+              <dt className="text-meta text-muted-foreground">
                 Type
               </dt>
               <dd className="mt-1 text-sm">{typeLabel}</dd>
             </div>
             <div>
-              <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+              <dt className="text-meta text-muted-foreground">
                 Status
               </dt>
               <dd className="mt-1.5">
@@ -166,7 +165,7 @@ export default async function InsurancePolicyDetailPage({
         {/* ============================================================
             Linked entities
             ============================================================ */}
-        <section className="surface-glass rounded-[22px] p-5">
+        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
           <h2 className="text-copy font-semibold tracking-[-0.01em]">
             Linked to
           </h2>
@@ -176,7 +175,7 @@ export default async function InsurancePolicyDetailPage({
 
           <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5">
             <div>
-              <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+              <dt className="text-meta text-muted-foreground">
                 Booking
               </dt>
               <dd className="mt-1 text-sm">
@@ -193,7 +192,7 @@ export default async function InsurancePolicyDetailPage({
               </dd>
             </div>
             <div>
-              <dt className="text-meta uppercase tracking-wide text-muted-foreground">
+              <dt className="text-meta text-muted-foreground">
                 Venue
               </dt>
               <dd className="mt-1 text-sm">
@@ -209,7 +208,7 @@ export default async function InsurancePolicyDetailPage({
       {/* ============================================================
           Documents
           ============================================================ */}
-      <section className="surface-glass rounded-[22px] p-5">
+      <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-copy font-semibold tracking-[-0.01em]">

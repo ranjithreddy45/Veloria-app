@@ -5,13 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Select,
   SelectContent,
@@ -258,7 +253,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
           <div className="flex items-center justify-between">
             <div>
               <CardTitle className="text-lg">
-                WhatsApp Business Configuration
+                WhatsApp Business configuration
               </CardTitle>
               <CardDescription>
                 Connect a WhatsApp Business provider to send and receive messages.
@@ -359,7 +354,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="waAisensyPassword">
-                  API Password <span className="text-destructive">*</span>
+                  API password <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="waAisensyPassword"
@@ -370,7 +365,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="waAisensyEndpoint">API Endpoint (optional)</Label>
+                <Label htmlFor="waAisensyEndpoint">API endpoint (optional)</Label>
                 <Input
                   id="waAisensyEndpoint"
                   placeholder="https://apis.aisensy.com"
@@ -383,7 +378,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
                 </p>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="waAisensySecret">Webhook Signing Secret</Label>
+                <Label htmlFor="waAisensySecret">Webhook signing secret</Label>
                 <Input
                   id="waAisensySecret"
                   type="password"
@@ -397,7 +392,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
                 </p>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="waAisensyToken">Webhook URL Token</Label>
+                <Label htmlFor="waAisensyToken">Webhook URL token</Label>
                 <div className="flex gap-2">
                   <Input
                     id="waAisensyToken"
@@ -425,7 +420,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
           {/* Weflux-only: optional API endpoint override */}
           {isWeflux && (
             <div className="space-y-2">
-              <Label htmlFor="waApiEndpoint">Weflux API Endpoint (optional)</Label>
+              <Label htmlFor="waApiEndpoint">Weflux API endpoint (optional)</Label>
               <Input
                 id="waApiEndpoint"
                 placeholder="https://app.weflux.in/api/public/v1"
@@ -491,7 +486,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
             <>
               <div className="space-y-2">
                 <Label htmlFor="waPhoneNumberId">
-                  Phone Number ID <span className="text-destructive">*</span>
+                  Phone number ID <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="waPhoneNumberId"
@@ -503,7 +498,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
 
               <div className="space-y-2">
                 <Label htmlFor="waBusinessAccountId">
-                  Business Account ID <span className="text-destructive">*</span>
+                  Business account ID <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   id="waBusinessAccountId"
@@ -514,7 +509,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="waAppSecret">App Secret</Label>
+                <Label htmlFor="waAppSecret">App secret</Label>
                 <Input
                   id="waAppSecret"
                   type="password"
@@ -668,7 +663,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
                 onClick={handleDelete}
                 disabled={isPending}
               >
-                Remove Configuration
+                Remove configuration
               </Button>
             )}
           </div>
@@ -678,7 +673,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
       {/* Webhook URL Card */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Webhook Configuration</CardTitle>
+          <CardTitle className="text-lg">Webhook configuration</CardTitle>
           <CardDescription>
             {isAiSensy
               ? "Add this URL to your AiSensy Custom App so incoming messages and delivery statuses reach your inbox."
@@ -708,7 +703,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
 
           {isMeta && (
             <div className="space-y-2">
-              <Label>Verify Token</Label>
+              <Label>Verify token</Label>
               <div className="flex gap-2">
                 <Input value={verifyToken} readOnly className="font-mono text-sm" />
                 <Button
@@ -751,7 +746,7 @@ export function WhatsAppConfigForm({ initialConfig }: WhatsAppConfigFormProps) {
       {/* Setup Guide */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Setup Guide</CardTitle>
+          <CardTitle className="text-lg">Setup guide</CardTitle>
           <CardDescription>
             {isAiSensy
               ? "Paste the Custom App credentials above, add the webhook URL in AiSensy, then get every template re-approved under AiSensy before switching over."

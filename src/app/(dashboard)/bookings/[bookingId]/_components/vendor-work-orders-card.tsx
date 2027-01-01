@@ -307,7 +307,7 @@ export function VendorWorkOrdersCard({ bookingId, workOrders, vendors }: Props) 
                     </div>
                     {wo.advanceAmount != null && (
                       <div className="text-right">
-                        <p className="text-muted-foreground text-meta uppercase tracking-wide">Advance</p>
+                        <p className="text-muted-foreground text-meta">Advance</p>
                         <p className="flex items-center justify-end gap-0.5 text-sm font-semibold tabular-nums">
                           <IndianRupeeIcon className="size-3.5" />
                           {formatINR(wo.advanceAmount).replace(/^₹/, "")}

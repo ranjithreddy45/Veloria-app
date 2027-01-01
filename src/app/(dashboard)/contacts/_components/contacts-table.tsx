@@ -45,13 +45,13 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ListTab, ListTabs } from "@/components/ui/list-card";
 import { deleteContact } from "@/actions/contact.actions";
 import { bulkDeleteContacts, bulkUpdateContacts } from "@/actions/bulk.actions";
 import { bulkPushContactsToCallVibe } from "@/actions/callvibe-push.actions";
 import { exportContacts } from "@/actions/export.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { BulkWhatsAppDialog } from "@/components/shared/bulk-whatsapp-dialog";
-import { cn } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { enquiryStatusOption } from "./enquiry-status";
 import {
@@ -278,35 +278,18 @@ function TypeTabs({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-0.5 surface-glass rounded-xl p-1">
-      {TYPE_TABS.map((tab) => {
-        const isActive = tab.id === active;
-        return (
-          <button
-            key={tab.id}
-            onClick={() => onChange(tab.id)}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-detail font-medium transition-colors",
-              isActive
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground/90"
-            )}
-          >
-            {tab.label}
-            <span
-              className={cn(
-                "rounded px-1 text-meta numeric",
-                isActive
-                  ? "bg-background text-foreground/70 ring-1 ring-border"
-                  : "text-muted-foreground/70"
-              )}
-            >
-              {counts[tab.id]}
-            </span>
-          </button>
-        );
-      })}
-    </div>
+    <ListTabs label="Contacts by type">
+      {TYPE_TABS.map((tab) => (
+        <ListTab
+          key={tab.id}
+          active={tab.id === active}
+          count={counts[tab.id]}
+          onClick={() => onChange(tab.id)}
+        >
+          {tab.label}
+        </ListTab>
+      ))}
+    </ListTabs>
   );
 }
 
@@ -489,9 +472,11 @@ interface ContactsTableProps {
   data: Contact[];
   /** Roles that may update contacts get the "Push to CallVibe" bulk action. */
   canPushToCallVibe?: boolean;
+  /** The page's own filters (created date, status, hall, lead source), drawn in the toolbar. */
+  filters?: React.ReactNode;
 }
 
-export function ContactsTable({ data, canPushToCallVibe = false }: ContactsTableProps) {
+export function ContactsTable({ data, canPushToCallVibe = false, filters }: ContactsTableProps) {
   const router = useRouter();
   const [typeFilter, setTypeFilter] = useRememberedState<TypeFilter>("contacts-table:type", "ALL", {
     accept: (v) => TYPE_TABS.some((t) => t.id === v),
@@ -612,42 +597,44 @@ export function ContactsTable({ data, canPushToCallVibe = false }: ContactsTable
 
   return (
     <>
-      <TypeTabs data={data} active={typeFilter} onChange={setTypeFilter} />
-      <div className="flex flex-col gap-4">
-        <FacetFilterRail
-          items={filtered}
-          facets={CONTACT_FACETS}
-          onChange={setFaceted}
-        />
-        <div className="min-w-0 flex-1">
-          <DataTable
-            columns={columns}
-            data={faceted}
-            searchKey="name"
-            // Name, email and phone — searching an email or a number used to
-            // match nothing because only the name column was filtered.
-            searchFields={(c) => [
-              `${c.firstName} ${c.lastName}`,
-              c.email,
-              c.phone,
-            ]}
-            searchPlaceholder="Search name, email or phone…"
-            enableRowSelection
-            onSelectionChange={setSelectedRows}
-            getRowId={(row) => row.id}
-            toolbarExtra={
-              <div className="flex items-center gap-2">
-                <SavedViewSelector
-                  entityType="CONTACT"
-                  getCurrentState={getCurrentState}
-                  onViewSelect={handleViewSelect}
-                />
-                <ExportButton />
-              </div>
-            }
-          />
-        </div>
-      </div>
+      {/* One list card: the type tabs, then search and filters, then the rows. */}
+      <DataTable
+        columns={columns}
+        data={faceted}
+        tabs={<TypeTabs data={data} active={typeFilter} onChange={setTypeFilter} />}
+        searchKey="name"
+        // Name, email and phone — searching an email or a number used to
+        // match nothing because only the name column was filtered.
+        searchFields={(c) => [
+          `${c.firstName} ${c.lastName}`,
+          c.email,
+          c.phone,
+        ]}
+        searchPlaceholder="Search name, email or phone"
+        enableRowSelection
+        onSelectionChange={setSelectedRows}
+        getRowId={(row) => row.id}
+        toolbarStart={
+          <>
+            {filters}
+            <FacetFilterRail
+              items={filtered}
+              facets={CONTACT_FACETS}
+              onChange={setFaceted}
+            />
+          </>
+        }
+        toolbarExtra={
+          <>
+            <SavedViewSelector
+              entityType="CONTACT"
+              getCurrentState={getCurrentState}
+              onViewSelect={handleViewSelect}
+            />
+            <ExportButton />
+          </>
+        }
+      />
       <BulkActionBar
         selectedCount={selectedRows.length}
         selectedIds={selectedIds}

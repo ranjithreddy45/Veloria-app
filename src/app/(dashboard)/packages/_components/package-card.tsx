@@ -149,7 +149,7 @@ export function PackageCard({ pkg }: PackageCardProps) {
               <DropdownMenuItem asChild>
                 <Link href={`/packages/${pkg.id}`}>
                   <EyeIcon className="mr-2 size-4" />
-                  View Details
+                  View details
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
@@ -224,7 +224,7 @@ export function PackageCard({ pkg }: PackageCardProps) {
       <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Package</AlertDialogTitle>
+            <AlertDialogTitle>Delete package</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete &quot;{pkg.name}&quot;? This action
               cannot be undone.

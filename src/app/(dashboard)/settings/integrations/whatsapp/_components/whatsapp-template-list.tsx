@@ -1,13 +1,8 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { FileText } from "lucide-react";
 
 // ============================================================
@@ -28,7 +23,7 @@ export function WhatsAppTemplateList({ templates }: WhatsAppTemplateListProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-lg">Message Templates</CardTitle>
+        <CardTitle className="text-lg">Message templates</CardTitle>
         <CardDescription>
           Pre-configured WhatsApp message templates for common event management
           scenarios.

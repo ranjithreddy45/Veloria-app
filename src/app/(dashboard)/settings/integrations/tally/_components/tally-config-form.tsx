@@ -5,13 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { AlertCircle } from "lucide-react";
 
 export function TallyConfigForm() {
@@ -29,7 +24,7 @@ export function TallyConfigForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-lg">Tally Configuration</CardTitle>
+        <CardTitle className="text-lg">Tally configuration</CardTitle>
         <CardDescription>
           Connect your Tally account for automatic accounting sync.
         </CardDescription>
@@ -46,7 +41,7 @@ export function TallyConfigForm() {
 
         {/* API Key */}
         <div className="space-y-2">
-          <Label htmlFor="apiKey">API Key</Label>
+          <Label htmlFor="apiKey">API key</Label>
           <Input
             id="apiKey"
             type="password"
@@ -71,7 +66,7 @@ export function TallyConfigForm() {
         <div className="flex items-center justify-between rounded-lg border p-3">
           <div>
             <Label htmlFor="autoSync" className="text-sm font-medium">
-              Auto-Sync
+              Auto-sync
             </Label>
             <p className="text-xs text-muted-foreground">
               Automatically sync invoices, payments, and payouts to Tally.
@@ -87,7 +82,7 @@ export function TallyConfigForm() {
         {/* Save Button */}
         <div className="flex items-center gap-3">
           <Button onClick={handleSave} disabled={!apiKey || !companyId}>
-            Save Configuration
+            Save configuration
           </Button>
           {saved && (
             <span className="text-sm text-success">

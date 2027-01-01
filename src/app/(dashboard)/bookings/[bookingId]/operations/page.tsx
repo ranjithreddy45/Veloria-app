@@ -17,6 +17,7 @@ import { getEventOpsFinancials } from "@/actions/ops-financials.actions";
 import { getBookingVendors } from "@/actions/vendor.actions";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { OperationsView } from "./_components/operations-view";
 import { ReadinessPanel } from "./_components/readiness-panel";
 import { FinancialsPanel } from "./_components/financials-panel";
@@ -79,10 +80,10 @@ export default async function OperationsPage({ params }: OperationsPageProps) {
     signOffResult && signOffResult.success ? signOffResult.data : null;
 
   const childLinks = [
-    { href: "/beo", label: "Function Sheet (BEO)", icon: FileTextIcon },
+    { href: "/beo", label: "Function sheet (BEO)", icon: FileTextIcon },
     { href: "/kitchen", label: "Kitchen / F&B", icon: ChefHatIcon },
     { href: "/procurement", label: "Procurement", icon: ShoppingCartIcon },
-    { href: "/logistics", label: "Logistics / Dispatch", icon: TruckIcon },
+    { href: "/logistics", label: "Logistics / dispatch", icon: TruckIcon },
   ];
 
   return (
@@ -98,7 +99,7 @@ export default async function OperationsPage({ params }: OperationsPageProps) {
         <PageHeader
           icon={ClipboardListIcon}
           accent="teal"
-          title="Event Operations"
+          title="Event operations"
           eyebrow={
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span>Ops</span>
@@ -110,9 +111,7 @@ export default async function OperationsPage({ params }: OperationsPageProps) {
           }
           description={`${booking.eventName} — crew, vendors, readiness and the day-of run of show.`}
         >
-          <Button variant="outline" size="sm" asChild>
-            <Link href={`/bookings/${booking.id}/control`}>Live cockpit</Link>
-          </Button>
+          <Link href={`/bookings/${booking.id}/control`} className={LOOK_BUTTON}>Live cockpit</Link>
           <ShareClientPlan bookingId={booking.id} />
         </PageHeader>
       </div>

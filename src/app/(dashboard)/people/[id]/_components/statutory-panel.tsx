@@ -10,6 +10,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { revealStatutory, upsertStatutory, type StatutoryMasked } from "@/actions/hr-statutory.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 export function StatutoryPanel({ employeeId, masked }: { employeeId: string; masked: StatutoryMasked }) {
   const [revealed, setRevealed] = React.useState<{ pan: string | null; aadhaar: string | null; bankAccount: string | null } | null>(null);
@@ -24,11 +25,11 @@ export function StatutoryPanel({ employeeId, masked }: { employeeId: string; mas
   }
 
   return (
-    <div className="surface-glass rounded-[22px] p-5">
+    <div className={`${LOOK_CARD} p-5`}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <ShieldCheck className="size-4 text-success" />
-          <h3 className="text-meta font-semibold uppercase tracking-[0.12em] text-muted-foreground">Statutory &amp; bank</h3>
+          <h3 className={LOOK_CARD_TITLE}>Statutory &amp; bank</h3>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" className="gap-1.5" onClick={toggleReveal} disabled={revealing}>
@@ -60,7 +61,7 @@ export function StatutoryPanel({ employeeId, masked }: { employeeId: string; mas
 function SField({ label, value, mono }: { label: string; value: string | null; mono?: boolean }) {
   return (
     <div className="min-w-0 rounded-xl border border-border/60 bg-muted/30 px-3.5 py-2.5">
-      <dt className="text-meta uppercase tracking-wide text-muted-foreground">{label}</dt>
+      <dt className={LOOK_LABEL}>{label}</dt>
       <dd className={`mt-1 text-sm font-medium ${mono ? "numeric" : ""}`}>
         {value || <span className="font-sans text-muted-foreground/50">—</span>}
       </dd>

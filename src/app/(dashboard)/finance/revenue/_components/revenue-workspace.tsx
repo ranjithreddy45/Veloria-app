@@ -12,7 +12,8 @@ import {
   HandCoins,
   ChevronDown,
 } from "lucide-react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import {
   Table,
   TableBody,
@@ -31,7 +32,7 @@ import type {
   UninvoicedBooking,
   PayoutStatement,
 } from "@/actions/finance-revenue.actions";
-import { TAB_LIST_SCROLL } from "@/lib/mobile-tabs";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 const DATE_FMT = new Intl.DateTimeFormat("en-IN", {
   day: "2-digit",
@@ -63,14 +64,10 @@ export function RevenueWorkspace({
 
   return (
     <Tabs defaultValue="auto-invoice">
-      <TabsList className={TAB_LIST_SCROLL}>
-        <TabsTrigger value="auto-invoice" className="gap-1.5">
-          <Receipt className="size-3.5" /> Auto-invoice
-        </TabsTrigger>
-        <TabsTrigger value="payouts" className="gap-1.5">
-          <HandCoins className="size-3.5" /> Payout statements
-        </TabsTrigger>
-      </TabsList>
+      <ListTabsList aria-label="Sections" className="md:px-0">
+        <ListTabsTrigger value="auto-invoice" icon={<Receipt className="size-4" />}>Auto-invoice</ListTabsTrigger>
+        <ListTabsTrigger value="payouts" icon={<HandCoins className="size-4" />}>Payout statements</ListTabsTrigger>
+      </ListTabsList>
 
       {/* ---------------- Auto-invoice ---------------- */}
       <TabsContent value="auto-invoice" className="space-y-5">
@@ -91,7 +88,7 @@ export function RevenueWorkspace({
           />
         </div>
 
-        <Card className="overflow-hidden py-0">
+        <Card className={`${CARD_LOOK} overflow-hidden py-0`}>
           <CardContent className="p-0">
             {uninvoiced.length === 0 ? (
               <EmptyState
@@ -170,7 +167,7 @@ export function RevenueWorkspace({
           />
         </div>
 
-        <Card className="overflow-hidden py-0">
+        <Card className={`${CARD_LOOK} overflow-hidden py-0`}>
           <CardContent className="p-0">
             {statements.length === 0 ? (
               <EmptyState

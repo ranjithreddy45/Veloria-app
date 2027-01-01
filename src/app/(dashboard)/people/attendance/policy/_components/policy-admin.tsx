@@ -25,6 +25,7 @@ import {
   upsertPolicy, setDefaultPolicy, togglePolicy, deletePolicy,
   type AttendancePolicyDto,
 } from "@/actions/hr-attendance-policy.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 const DAYS = [
   { value: 0, label: "Sun" },
@@ -85,10 +86,10 @@ export function PolicyAdmin({ policies }: { policies: AttendancePolicyDto[] }) {
   }
 
   return (
-    <div className="overflow-clip surface-glass rounded-[22px]">
+    <div className={`${LOOK_CARD} overflow-clip`}>
       <div className="flex items-center justify-between border-b px-5 py-4">
         <div>
-          <h3 className="text-copy font-semibold">Policies</h3>
+          <h3 className={LOOK_CARD_TITLE}>Policies</h3>
           <p className="text-detail text-muted-foreground">
             Rules that govern how check-in times translate to attendance status.
           </p>

@@ -25,12 +25,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import {
   VENDOR_STATUS_COLORS,
@@ -44,6 +39,7 @@ import { Button } from "@/components/ui/button";
 import { VendorRating } from "./vendor-rating";
 import { BidList } from "./bid-list";
 import { AssignVendorDialog } from "./assign-vendor-dialog";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 // Package status colors (mirrors the package detail page)
 const PACKAGE_STATUS_COLORS: Record<string, string> = {
@@ -146,18 +142,12 @@ export function VendorDetail({
 }: VendorDetailProps) {
   return (
     <Tabs defaultValue="overview">
-      <TabsList>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="packages">
-          Packages ({packages.length})
-        </TabsTrigger>
-        <TabsTrigger value="bookings">
-          Bookings ({vendor.bookingVendors.length})
-        </TabsTrigger>
-        <TabsTrigger value="bids">
-          Bids ({vendor.bids.length})
-        </TabsTrigger>
-      </TabsList>
+      <ListTabsList className="md:px-0">
+        <ListTabsTrigger value="overview">Overview</ListTabsTrigger>
+        <ListTabsTrigger value="packages" count={packages.length}>Packages</ListTabsTrigger>
+        <ListTabsTrigger value="bookings" count={vendor.bookingVendors.length}>Bookings</ListTabsTrigger>
+        <ListTabsTrigger value="bids" count={vendor.bids.length}>Bids</ListTabsTrigger>
+      </ListTabsList>
 
       {/* Packages Tab */}
       <TabsContent value="packages" className="mt-6">
@@ -202,7 +192,7 @@ export function VendorDetail({
                       >
                         {pkg.name}
                       </Link>
-                      <p className="text-muted-foreground mt-0.5 text-meta font-semibold uppercase tracking-[0.1em]">
+                      <p className="text-muted-foreground mt-0.5 text-meta font-semibold">
                         {VENDOR_MODULE_CATEGORY_LABELS[pkg.category] ?? pkg.category}
                       </p>
                     </div>
@@ -234,7 +224,7 @@ export function VendorDetail({
           {/* Vendor Info Card */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Vendor Information</CardTitle>
+              <CardTitle className="text-base">Vendor information</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center gap-3">
@@ -332,7 +322,7 @@ export function VendorDetail({
           {/* Rating, Tags & Stats Card */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Rating & Tags</CardTitle>
+              <CardTitle className="text-base">Rating & tags</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
@@ -346,7 +336,7 @@ export function VendorDetail({
               <Separator />
               <div>
                 <p className="text-muted-foreground mb-2 text-xs">
-                  Total Bookings
+                  Total bookings
                 </p>
                 <p className="numeric text-2xl font-semibold tracking-[-0.02em]">
                   {vendor.totalBookings}
@@ -376,7 +366,7 @@ export function VendorDetail({
       <TabsContent value="bookings" className="mt-6">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Assigned Bookings</CardTitle>
+            <CardTitle className="text-base">Assigned bookings</CardTitle>
             <AssignVendorDialog
               vendorId={vendor.id}
               vendorName={vendor.name}
@@ -444,7 +434,7 @@ export function VendorDetail({
       <TabsContent value="bids" className="mt-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Submitted Bids</CardTitle>
+            <CardTitle className="text-base">Submitted bids</CardTitle>
           </CardHeader>
           <CardContent>
             <BidList bids={vendor.bids} showBooking />

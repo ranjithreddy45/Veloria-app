@@ -8,7 +8,6 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   TrashIcon,
-  GripVerticalIcon,
   Loader2Icon,
   ClockIcon,
   ShieldCheckIcon,
@@ -39,12 +38,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Select,
   SelectContent,
@@ -348,10 +343,10 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Phases & Task Definitions</h2>
+        <h2 className="text-lg font-semibold">Phases & task definitions</h2>
         <Button onClick={openAddPhaseDialog} size="sm" disabled={isPending}>
           <PlusIcon className="mr-2 size-4" />
-          Add Phase
+          Add phase
         </Button>
       </div>
 
@@ -371,7 +366,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
               onClick={openAddPhaseDialog}
             >
               <PlusIcon className="mr-2 size-4" />
-              Add First Phase
+              Add first phase
             </Button>
           </CardContent>
         </Card>
@@ -545,7 +540,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
       <Dialog open={phaseDialogOpen} onOpenChange={setPhaseDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Add Phase</DialogTitle>
+            <DialogTitle>Add phase</DialogTitle>
             <DialogDescription>
               Add a new phase to the SOP template. Phases organize task
               definitions by event stage.
@@ -553,7 +548,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label htmlFor="phase-name">Phase Name *</Label>
+              <Label htmlFor="phase-name">Phase name *</Label>
               <Input
                 id="phase-name"
                 placeholder="e.g., Venue Setup"
@@ -564,7 +559,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="phase-type">Phase Type *</Label>
+              <Label htmlFor="phase-type">Phase type *</Label>
               <Select
                 value={phaseForm.phase}
                 onValueChange={(val) =>
@@ -611,7 +606,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
               {isPending && (
                 <Loader2Icon className="mr-2 size-4 animate-spin" />
               )}
-              Add Phase
+              Add phase
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -621,7 +616,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
       <Dialog open={taskDialogOpen} onOpenChange={setTaskDialogOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Add Task Definition</DialogTitle>
+            <DialogTitle>Add task definition</DialogTitle>
             <DialogDescription>
               Define a task that will be created when this SOP is applied to an
               event.
@@ -629,7 +624,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
           </DialogHeader>
           <div className="space-y-4 py-2 max-h-[60vh] overflow-y-auto">
             <div className="space-y-2">
-              <Label htmlFor="task-title">Task Title *</Label>
+              <Label htmlFor="task-title">Task title *</Label>
               <Input
                 id="task-title"
                 placeholder="e.g., Arrange stage lighting"
@@ -698,7 +693,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
             </div>
             <div className="space-y-2">
               <Label htmlFor="task-estimated-minutes">
-                Estimated Minutes
+                Estimated minutes
               </Label>
               <Input
                 id="task-estimated-minutes"
@@ -734,7 +729,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
               </div>
               <div className="flex items-center justify-between">
                 <div>
-                  <Label>Requires Approval</Label>
+                  <Label>Requires approval</Label>
                   <p className="text-xs text-muted-foreground">
                     Needs manager approval on completion
                   </p>
@@ -751,7 +746,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
               </div>
               <div className="flex items-center justify-between">
                 <div>
-                  <Label>Requires Proof</Label>
+                  <Label>Requires proof</Label>
                   <p className="text-xs text-muted-foreground">
                     Photo or document upload required
                   </p>
@@ -780,7 +775,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
               {isPending && (
                 <Loader2Icon className="mr-2 size-4 animate-spin" />
               )}
-              Add Task
+              Add task
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -795,7 +790,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
       >
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Remove Phase</DialogTitle>
+            <DialogTitle>Remove phase</DialogTitle>
             <DialogDescription>
               Are you sure you want to remove this phase? All task definitions
               within this phase will also be removed. This action cannot be
@@ -820,7 +815,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
               {isPending && (
                 <Loader2Icon className="mr-2 size-4 animate-spin" />
               )}
-              Remove Phase
+              Remove phase
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -835,7 +830,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
       >
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Remove Task Definition</DialogTitle>
+            <DialogTitle>Remove task definition</DialogTitle>
             <DialogDescription>
               Are you sure you want to remove this task definition? This action
               cannot be undone.
@@ -859,7 +854,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
               {isPending && (
                 <Loader2Icon className="mr-2 size-4 animate-spin" />
               )}
-              Remove Task
+              Remove task
             </Button>
           </DialogFooter>
         </DialogContent>

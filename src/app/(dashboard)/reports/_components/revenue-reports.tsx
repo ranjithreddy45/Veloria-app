@@ -23,7 +23,8 @@ import {
   type RevenueReportData,
   type PaymentMethodReportData,
 } from "@/actions/report.actions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   ChartContainer,
   ChartTooltipContent,
@@ -102,7 +103,7 @@ export function RevenueReports({ range }: RevenueReportsProps) {
           <CardContent className="p-6">
             <div className="flex items-start justify-between">
               <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Total Revenue</p>
+                <p className="text-sm font-medium text-muted-foreground">Total revenue</p>
                 <p className="text-2xl font-bold">{formatINR(data.totalRevenue)}</p>
               </div>
               <div className="flex size-10 items-center justify-center rounded-lg bg-emerald-100">
@@ -115,7 +116,7 @@ export function RevenueReports({ range }: RevenueReportsProps) {
           <CardContent className="p-6">
             <div className="flex items-start justify-between">
               <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Avg. Booking Value</p>
+                <p className="text-sm font-medium text-muted-foreground">Avg. booking value</p>
                 <p className="text-2xl font-bold">{formatINR(data.averageBookingValue)}</p>
               </div>
               <div className="flex size-10 items-center justify-center rounded-lg bg-indigo-100">
@@ -128,7 +129,7 @@ export function RevenueReports({ range }: RevenueReportsProps) {
           <CardContent className="p-6">
             <div className="flex items-start justify-between">
               <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Bookings Entered</p>
+                <p className="text-sm font-medium text-muted-foreground">Bookings entered</p>
                 <p className="text-2xl font-bold">{data.totalBookings}</p>
                 <p className="text-xs text-muted-foreground">Booking records of every status, by the day they were typed in</p>
               </div>
@@ -145,7 +146,7 @@ export function RevenueReports({ range }: RevenueReportsProps) {
         {/* Revenue Trend */}
         <Card className="lg:col-span-8">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Revenue Trend</CardTitle>
+            <CardTitle className="text-base">Revenue trend</CardTitle>
             <p className="text-xs text-muted-foreground">Monthly revenue over time</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
@@ -170,7 +171,7 @@ export function RevenueReports({ range }: RevenueReportsProps) {
         {/* Revenue by Event Type */}
         <Card className="lg:col-span-4">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Revenue by Event Type</CardTitle>
+            <CardTitle className="text-base">Revenue by event type</CardTitle>
             <p className="text-xs text-muted-foreground">Distribution of revenue</p>
           </CardHeader>
           <CardContent className="pb-4">
@@ -217,7 +218,7 @@ export function RevenueReports({ range }: RevenueReportsProps) {
       {data.revenueByVenue.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Revenue by Venue</CardTitle>
+            <CardTitle className="text-base">Revenue by venue</CardTitle>
             <p className="text-xs text-muted-foreground">Revenue breakdown across venues</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
@@ -238,7 +239,7 @@ export function RevenueReports({ range }: RevenueReportsProps) {
       {paymentMethodData && paymentMethodData.methods.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Payment Collection by Method</CardTitle>
+            <CardTitle className="text-base">Payment collection by method</CardTitle>
             <p className="text-xs text-muted-foreground">Breakdown of payments received by method</p>
           </CardHeader>
           <CardContent className="pb-4">

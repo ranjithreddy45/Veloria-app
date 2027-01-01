@@ -29,7 +29,7 @@ export default async function HrRemindersPage() {
       <PageHeader
         icon={Bell}
         accent="rose"
-        title="HR Reminders"
+        title="HR reminders"
         description="Automated reminders fired by the daily job."
       />
       <RemindersAdmin rules={rules} />

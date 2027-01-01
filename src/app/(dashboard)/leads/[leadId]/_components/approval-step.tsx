@@ -156,13 +156,13 @@ export function ApprovalStep({ liveQuote: q, canRead, canSubmit, canApprove, sel
       <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {when(quote.submittedAt) && (
           <div>
-            <dt className="text-meta uppercase tracking-wide text-muted-foreground">Submitted</dt>
+            <dt className="text-[12px] font-semibold text-muted-foreground">Submitted</dt>
             <dd className="numeric text-sm">{when(quote.submittedAt)}</dd>
           </div>
         )}
         {approved && when(quote.approvedAt) && (
           <div>
-            <dt className="text-meta uppercase tracking-wide text-muted-foreground">Approved</dt>
+            <dt className="text-[12px] font-semibold text-muted-foreground">Approved</dt>
             <dd className="numeric text-sm">{when(quote.approvedAt)}</dd>
           </div>
         )}

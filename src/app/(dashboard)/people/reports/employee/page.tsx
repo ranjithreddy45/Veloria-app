@@ -4,9 +4,9 @@ import {
   Users, IdCard, Cake, CalendarPlus, CalendarX, Network, PieChart, ChevronRight,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { guardEmployeeReports } from "./_components/guard";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Employee Reports" };
 
@@ -70,15 +70,14 @@ export default async function EmployeeReportsIndex() {
         aura
         icon={Users}
         accent="gold"
-        eyebrow="People · Reports"
-        title="Employee Reports"
+        title="Employee reports"
         description="Read-only reports over the employee master. Filter, review and export any slice of the workforce to CSV."
       />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {REPORTS.map((r) => (
           <Link key={r.href} href={r.href} className="group">
-            <Card className="h-full p-5 transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] hover:-translate-y-1 hover:shadow-card-hover">
+            <div className={`${LOOK_CARD} flex flex-col text-card-foreground gap-6 h-full p-5 transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] hover:-translate-y-1 hover:shadow-card-hover`}>
               <div className="flex items-start gap-3.5">
                 <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-2xl [&>svg]:size-[22px]", r.accent)}>
                   <r.icon strokeWidth={2} />
@@ -91,7 +90,7 @@ export default async function EmployeeReportsIndex() {
                   <p className="mt-1.5 text-body leading-relaxed text-muted-foreground">{r.description}</p>
                 </div>
               </div>
-            </Card>
+            </div>
           </Link>
         ))}
       </div>

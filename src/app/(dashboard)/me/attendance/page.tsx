@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Clock, LogIn, UserX } from "lucide-react";
+import { LogIn, UserX } from "lucide-react";
 import { auth } from "@/../auth";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 import { getMyAttendance } from "@/actions/hr-attendance.actions";
 import { AttendanceHome } from "@/app/(dashboard)/people/attendance/_components/attendance-home";
 import { MyMonthCalendar, type MyAttendanceDay } from "./_components/my-month-calendar";
 
-export const metadata: Metadata = { title: "My Attendance" };
+export const metadata: Metadata = { title: "My attendance" };
 
 // ============================================================
 // Employee self-service — "My Attendance".
@@ -32,15 +33,12 @@ export default async function MyAttendancePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={Clock}
-        accent="gold"
-        eyebrow="My space"
-        title="My Attendance"
-        description="Check in and out with location verification, track your hours, and request corrections."
+        title="My attendance"
+        description="Check in and out, see your hours, and ask for a correction."
       />
 
       {!data ? (
-        <div className="rounded-[22px] border border-dashed bg-card/40">
+        <div className={LOOK_CARD}>
           <EmptyState
             icon={<LogIn className="size-5" />}
             title="Please sign in"
@@ -48,7 +46,7 @@ export default async function MyAttendancePage() {
           />
         </div>
       ) : data.linked === false ? (
-        <div className="rounded-[22px] border border-dashed bg-card/40">
+        <div className={LOOK_CARD}>
           <EmptyState
             icon={<UserX className="size-5" />}
             title="No employee profile linked"
@@ -56,16 +54,20 @@ export default async function MyAttendancePage() {
           />
         </div>
       ) : (
-        // Order flips on a phone: punching in is the only reason most staff open
-        // this page, and with the month calendar first the Check in button sits
-        // a full screen below the fold. Flexbox `order` reverses the pair below
-        // md: and leaves the desktop layout exactly as it was. Only the two
-        // top-level blocks are reordered — focus still lands on the calendar
-        // first when tabbing on a phone, which is an acceptable trade for the
-        // primary action being immediately visible and thumb-reachable.
+        // The punch card comes first at every width: checking in or out is why
+        // most staff open this page, so it must never sit below the month
+        // calendar. The calendar follows it.
         <div className="flex flex-col gap-6">
-          {/* Additive month calendar — sits above the punch-in/out list on desktop. */}
-          <div className="order-2 md:order-1">
+          {/* Self-service only: never expose the HR manual-mark override here. */}
+          <AttendanceHome
+            today={data.today as never}
+            records={data.records as never}
+            stats={data.stats}
+            canMarkManually={false}
+            employees={[]}
+            regularizations={data.regularizations}
+          />
+
           <MyMonthCalendar
             initialYear={data.year}
             initialMonth={data.month}
@@ -85,19 +87,6 @@ export default async function MyAttendancePage() {
               }),
             )}
           />
-          </div>
-
-          {/* Self-service only: never expose the HR manual-mark override here. */}
-          <div className="order-1 md:order-2">
-          <AttendanceHome
-            today={data.today as never}
-            records={data.records as never}
-            stats={data.stats}
-            canMarkManually={false}
-            employees={[]}
-            regularizations={data.regularizations}
-          />
-          </div>
         </div>
       )}
     </div>

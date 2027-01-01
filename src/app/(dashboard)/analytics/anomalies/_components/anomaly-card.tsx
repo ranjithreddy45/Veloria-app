@@ -17,11 +17,8 @@ import {
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";
 
-import {
-  Card,
-  CardContent,
-  CardHeader,
-} from "@/components/ui/card";
+import { CardContent, CardHeader } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { acknowledgeAnomaly, resolveAnomaly } from "@/actions/anomaly.actions";
@@ -88,12 +85,12 @@ const TYPE_ICONS: Record<string, React.ElementType> = {
 };
 
 const TYPE_LABELS: Record<string, string> = {
-  REVENUE_DROP: "Revenue Drop",
-  REVENUE_SPIKE: "Revenue Spike",
-  LEAD_VOLUME_CHANGE: "Lead Volume Change",
-  BOOKING_CANCELLATION_CLUSTER: "Cancellation Cluster",
-  PAYMENT_DELAY: "Payment Delay",
-  CONVERSION_RATE_DROP: "Conversion Rate Drop",
+  REVENUE_DROP: "Revenue drop",
+  REVENUE_SPIKE: "Revenue spike",
+  LEAD_VOLUME_CHANGE: "Lead volume change",
+  BOOKING_CANCELLATION_CLUSTER: "Cancellation cluster",
+  PAYMENT_DELAY: "Payment delay",
+  CONVERSION_RATE_DROP: "Conversion rate drop",
 };
 
 // ============================================================

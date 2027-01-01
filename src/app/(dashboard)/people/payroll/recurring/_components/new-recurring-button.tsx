@@ -18,6 +18,7 @@ import {
 import {
   createRecurring, type RecurringEmployeeOption,
 } from "@/actions/hr-recurring.actions";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // Shared constant kept INLINE — a "use server" module may only export async
 // functions, so the KIND list lives in this client component.
@@ -53,7 +54,7 @@ export function NewRecurringButton({ employees }: { employees: RecurringEmployee
   const [open, setOpen] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
 
-  const fys = React.useMemo(fyOptions, []);
+  const fys = React.useMemo(() => fyOptions(), []);
   const now = new Date();
   const defaultFy = "2026-27";
   const defaultMonth = String(now.getMonth() + 1);
@@ -140,9 +141,7 @@ export function NewRecurringButton({ employees }: { employees: RecurringEmployee
       }}
     >
       <DialogTrigger asChild>
-        <Button size="sm" className="gap-1.5">
-          <Plus className="size-4" /> New recurring
-        </Button>
+        <button type="button" className={LOOK_BUTTON_MAIN}><Plus className="size-4" aria-hidden /> New recurring</button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>

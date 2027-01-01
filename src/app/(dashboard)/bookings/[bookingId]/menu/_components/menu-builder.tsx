@@ -240,7 +240,7 @@ export function MenuBuilder({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <UtensilsIcon className="size-5" />
-              Menu Catalog
+              Menu catalog
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -356,7 +356,7 @@ export function MenuBuilder({
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <UsersIcon className="size-4" />
-              Guest Count
+              Guest count
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -377,7 +377,7 @@ export function MenuBuilder({
             <CardTitle className="flex items-center justify-between text-base">
               <span className="flex items-center gap-2">
                 <UtensilsIcon className="size-4" />
-                Selected Items
+                Selected items
               </span>
               <Badge variant="secondary">{selections.length}</Badge>
             </CardTitle>
@@ -394,7 +394,7 @@ export function MenuBuilder({
                   .filter((cat) => selectionCountByCategory[cat])
                   .map((cat) => (
                     <div key={cat}>
-                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1.5">
+                      <p className="text-xs font-semibold text-muted-foreground mb-1.5">
                         {cat}
                       </p>
                       {selections
@@ -461,7 +461,7 @@ export function MenuBuilder({
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <IndianRupeeIcon className="size-4" />
-              Price Summary
+              Price summary
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -483,7 +483,7 @@ export function MenuBuilder({
         {/* Special Instructions */}
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Special Instructions</CardTitle>
+            <CardTitle className="text-base">Special instructions</CardTitle>
           </CardHeader>
           <CardContent>
             <Textarea
@@ -507,7 +507,7 @@ export function MenuBuilder({
           ) : (
             <SaveIcon className="mr-2 size-4" />
           )}
-          Save Menu
+          Save menu
         </Button>
       </div>
     </div>

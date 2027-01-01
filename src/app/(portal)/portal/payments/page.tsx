@@ -71,7 +71,7 @@ export default async function PortalPaymentsPage() {
 
   return (
     <div className="space-y-10">
-      <PageHeader
+      <PageHeader classic
         eyebrow="Your account"
         title="Payment History"
         description="Every payment you've made, with receipts you can pull up any time."

@@ -18,6 +18,7 @@ import { StatusPill } from "@/components/shared/status-pill";
 import {
   upsertGrade, toggleGrade, deleteGrade, type GradeListItem,
 } from "@/actions/hr-grade.actions";
+import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 const inr = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -34,14 +35,14 @@ function ctcRange(min: number | null, max: number | null): string {
 
 export function GradesAdmin({ grades }: { grades: GradeListItem[] }) {
   return (
-    <div className="overflow-clip surface-glass rounded-[22px] p-5">
+    <div className={`${LOOK_CARD} overflow-clip p-5`}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="flex size-9 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600">
             <Layers className="size-4.5" />
           </div>
           <div>
-            <h3 className="text-copy font-semibold">Pay grades</h3>
+            <h3 className={LOOK_CARD_TITLE}>Pay grades</h3>
             <p className="text-detail text-muted-foreground">
               Grades and salary bands available when compensating employees.
             </p>

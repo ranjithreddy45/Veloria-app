@@ -26,12 +26,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import {
   AlertDialog,
@@ -54,6 +49,7 @@ import { RESOURCE_TYPE_LABELS, BOOKING_STATUS_COLORS } from "@/lib/constants";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { formatINR, formatDate, cn } from "@/lib/utils";
 import { deallocateResource } from "@/actions/resource.actions";
+import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 
 // ============================================================
 // Types
@@ -124,7 +120,7 @@ function DeallocateButton({ allocationId }: { allocationId: string }) {
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Remove Allocation</AlertDialogTitle>
+          <AlertDialogTitle>Remove allocation</AlertDialogTitle>
           <AlertDialogDescription>
             Are you sure you want to remove this allocation? This action cannot
             be undone.
@@ -271,13 +267,11 @@ function CalendarView({ allocations }: { allocations: Allocation[] }) {
 export function ResourceDetail({ resource }: ResourceDetailProps) {
   return (
     <Tabs defaultValue="overview">
-      <TabsList>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="allocations">
-          Allocations ({resource.allocations.length})
-        </TabsTrigger>
-        <TabsTrigger value="calendar">Calendar</TabsTrigger>
-      </TabsList>
+      <ListTabsList className="md:px-0">
+        <ListTabsTrigger value="overview">Overview</ListTabsTrigger>
+        <ListTabsTrigger value="allocations" count={resource.allocations.length}>Allocations</ListTabsTrigger>
+        <ListTabsTrigger value="calendar">Calendar</ListTabsTrigger>
+      </ListTabsList>
 
       {/* Overview Tab */}
       <TabsContent value="overview" className="mt-6 space-y-6">
@@ -285,7 +279,7 @@ export function ResourceDetail({ resource }: ResourceDetailProps) {
           {/* Resource Info Card */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Resource Information</CardTitle>
+              <CardTitle className="text-base">Resource information</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex items-center gap-3">
@@ -314,7 +308,7 @@ export function ResourceDetail({ resource }: ResourceDetailProps) {
                 <div className="flex items-center gap-3">
                   <IndianRupeeIcon className="text-muted-foreground size-4" />
                   <div>
-                    <p className="text-muted-foreground text-xs">Hourly Rate</p>
+                    <p className="text-muted-foreground text-xs">Hourly rate</p>
                     <p className="text-sm font-medium">
                       {formatINR(resource.hourlyRate)}
                     </p>
@@ -335,13 +329,13 @@ export function ResourceDetail({ resource }: ResourceDetailProps) {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">
-                Description & Statistics
+                Description & statistics
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
                 <p className="text-muted-foreground mb-2 text-xs">
-                  Total Allocations
+                  Total allocations
                 </p>
                 <p className="text-2xl font-bold">
                   {resource.allocations.length}
@@ -371,7 +365,7 @@ export function ResourceDetail({ resource }: ResourceDetailProps) {
       <TabsContent value="allocations" className="mt-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Allocation History</CardTitle>
+            <CardTitle className="text-base">Allocation history</CardTitle>
           </CardHeader>
           <CardContent>
             {resource.allocations.length === 0 ? (
@@ -426,7 +420,7 @@ export function ResourceDetail({ resource }: ResourceDetailProps) {
       <TabsContent value="calendar" className="mt-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Monthly Calendar</CardTitle>
+            <CardTitle className="text-base">Monthly calendar</CardTitle>
           </CardHeader>
           <CardContent>
             <CalendarView allocations={resource.allocations} />

@@ -16,7 +16,7 @@ export default async function NewBudgetPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="New Budget"
+        title="New budget"
         description="Create a new budget entry for financial tracking."
       />
       <div className="mx-auto max-w-3xl">

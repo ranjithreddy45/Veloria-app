@@ -17,7 +17,8 @@ import { getActivityLogs } from "@/actions/activity.actions";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { CardContent } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Select,
   SelectContent,
@@ -163,7 +164,7 @@ export function ActivityLogList({
             <SelectValue placeholder="Entity type" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Types</SelectItem>
+            <SelectItem value="all">All types</SelectItem>
             {ENTITY_TYPES.map((type) => (
               <SelectItem key={type} value={type}>
                 {type}
@@ -177,7 +178,7 @@ export function ActivityLogList({
             <SelectValue placeholder="User" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Users</SelectItem>
+            <SelectItem value="all">All users</SelectItem>
             {users.map((user) => (
               <SelectItem key={user.id} value={user.id}>
                 {user.name ?? user.email}

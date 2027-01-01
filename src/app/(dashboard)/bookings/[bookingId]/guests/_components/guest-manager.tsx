@@ -158,7 +158,7 @@ export function CreateGuestListButton({ bookingId }: { bookingId: string }) {
       ) : (
         <>
           <PlusIcon className="mr-2 size-4" />
-          Create Guest List
+          Create guest list
         </>
       )}
     </Button>
@@ -401,7 +401,7 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">
-                  Total Invited
+                  Total invited
                 </p>
                 <p className="mt-1 text-3xl font-bold">{stats.totalInvited}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -420,7 +420,7 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">
-                  RSVPs Accepted
+                  RSVPs accepted
                 </p>
                 <p className="mt-1 text-3xl font-bold">{stats.totalRSVP}</p>
                 <div className="mt-2">
@@ -442,7 +442,7 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-medium text-muted-foreground">
-                  Checked In
+                  Checked in
                 </p>
                 <p className="mt-1 text-3xl font-bold">{stats.totalCheckedIn}</p>
                 <div className="mt-2">
@@ -463,7 +463,7 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
           <CardContent className="pt-6">
             <div>
               <p className="text-sm font-medium text-muted-foreground">
-                By Category
+                By category
               </p>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {Object.entries(stats.byCategory).map(([cat, count]) => (
@@ -511,7 +511,7 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
               <SelectValue placeholder="Category" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ALL">All Categories</SelectItem>
+              <SelectItem value="ALL">All categories</SelectItem>
               <SelectItem value="VIP">VIP</SelectItem>
               <SelectItem value="FAMILY">Family</SelectItem>
               <SelectItem value="FRIEND">Friend</SelectItem>
@@ -539,7 +539,7 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
               disabled={guests.length === 0}
             >
               <MailCheckIcon className="mr-2 size-4" />
-              Send All Invitations
+              Send all invitations
             </Button>
           )}
           <Button
@@ -547,7 +547,7 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
             onClick={() => setBulkImportOpen(true)}
           >
             <UploadIcon className="mr-2 size-4" />
-            Bulk Import
+            Bulk import
           </Button>
           <Button
             className="bg-indigo-600 text-white hover:bg-indigo-700"
@@ -557,7 +557,7 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
             }}
           >
             <PlusIcon className="mr-2 size-4" />
-            Add Guest
+            Add guest
           </Button>
         </div>
       </div>
@@ -703,7 +703,7 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
                               size="icon"
                               className="size-8 text-indigo-500 hover:text-indigo-600"
                               onClick={() => handleSendInvitation(guest)}
-                              title="Send Invitation"
+                              title="Send invitation"
                             >
                               <MailCheckIcon className="size-3.5" />
                             </Button>
@@ -760,7 +760,7 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Remove Guest</DialogTitle>
+            <DialogTitle>Remove guest</DialogTitle>
             <DialogDescription>
               Are you sure you want to remove{" "}
               <span className="font-medium">{deletingGuest?.name}</span> from
@@ -817,7 +817,7 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
       <Dialog open={bulkImportOpen} onOpenChange={setBulkImportOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Bulk Import Guests</DialogTitle>
+            <DialogTitle>Bulk import guests</DialogTitle>
             <DialogDescription>
               Paste guest data in CSV format. One guest per line with the format:
               Name, Email, Phone, Category, Table, PlusOnes
@@ -835,7 +835,7 @@ Mike Wilson, , , FRIEND, , 0`}
               </pre>
             </div>
             <div className="space-y-2">
-              <Label>Guest Data</Label>
+              <Label>Guest data</Label>
               <Textarea
                 value={bulkText}
                 onChange={(e) => setBulkText(e.target.value)}
@@ -872,7 +872,7 @@ Mike Wilson, , , FRIEND, , 0`}
               ) : (
                 <>
                   <UploadIcon className="mr-2 size-4" />
-                  Import Guests
+                  Import guests
                 </>
               )}
             </Button>

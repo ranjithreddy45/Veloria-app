@@ -11,16 +11,13 @@ import {
 } from "lucide-react";
 
 import { getReferralRewardRules } from "@/actions/referral-engine.actions";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 
 export const metadata: Metadata = {
   title: "Referral Reward Rules | Settings",
@@ -80,16 +77,14 @@ export default async function ReferralRewardRulesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Referral Reward Rules"
+        title="Referral reward rules"
         help={<PageHelp id="referral-rules" />}
         description="Define how referral rewards are calculated and distributed."
       >
-        <Button asChild>
-          <Link href="/settings/referral-rules/new">
-            <PlusIcon className="mr-2 size-4" />
-            New Rule
-          </Link>
-        </Button>
+        <Link href="/settings/referral-rules/new" className={LOOK_BUTTON_MAIN}>
+          <PlusIcon className="size-4" aria-hidden />
+          New rule
+        </Link>
       </PageHeader>
 
       {rules.length === 0 ? (
@@ -106,7 +101,7 @@ export default async function ReferralRewardRulesPage() {
             <Button asChild className="mt-4">
               <Link href="/settings/referral-rules/new">
                 <PlusIcon className="mr-2 size-4" />
-                Create First Rule
+                Create first rule
               </Link>
             </Button>
           </CardContent>

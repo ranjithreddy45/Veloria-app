@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { StatusPill } from "@/components/shared/status-pill";
 import { addToBench, getBench, removeFromBench, saveBenchRole } from "@/actions/hr-ops-recruitment.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 type Data = Extract<Awaited<ReturnType<typeof getBench>>, { success: true }>["data"];
 const ALL = "__all__";
@@ -100,7 +101,7 @@ export function BenchBoard({ data }: { data: Data }) {
   return (
     <div className="space-y-4">
       {data.canManageRoles && (data.canManageAll || data.companies.length > 0) && <NewRole companies={data.companies} canAll={data.canManageAll} />}
-      {!data.roles.length && <p className="rounded-xl border bg-card p-6 text-body text-muted-foreground">No bench roles yet. Add the roles you hire for again and again; a new venue launch shortlists from them.</p>}
+      {!data.roles.length && <p className={`p-6 text-body text-muted-foreground ${LOOK_CARD}`}>No bench roles yet. Add the roles you hire for again and again; a new venue launch shortlists from them.</p>}
       <div className="grid gap-4 xl:grid-cols-2">
         {data.roles.map((r) => <RoleCard key={r.id} role={r} candidates={data.candidates} canWork={data.canWork} canManage={data.canManageRoles} />)}
       </div>

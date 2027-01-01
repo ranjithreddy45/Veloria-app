@@ -8,6 +8,7 @@ import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
 import { canSeeMoney, loadMoney } from "@/lib/finance-ops/server/money";
 import { ApproveCreditButton } from "./_components/money-actions";
 import { asOf, bankSource, day, money, MoneyOff, monthTitle, NotForYou, NowCell, PointsCell, targetText, VIEW_OF } from "./_components/money-bits";
+import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata = { title: "Money at a glance · Veloria Grand" };
 export const dynamic = "force-dynamic";
@@ -95,7 +96,7 @@ export default async function MoneyAtAGlancePage({ searchParams }: { searchParam
           </p>
         </section>
 
-        <Card className="min-w-0 flex-[999_1_560px]">
+        <Card className={`${CARD_LOOK} min-w-0 flex-[999_1_560px]`}>
           <CardContent className="space-y-2 p-6">
             <h2 className="text-title font-bold">Five numbers</h2>
             {/* Phone: one block per number. */}
@@ -154,7 +155,7 @@ export default async function MoneyAtAGlancePage({ searchParams }: { searchParam
 
       <section className="space-y-3">
         <h2 className="text-title font-bold">Needs you: {d.needs.length}</h2>
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardContent className="divide-y p-0">
             {d.needs.length === 0 && <p className="p-5 text-body text-muted-foreground">Nothing needs you today.</p>}
             {d.needs.map((n) => (
@@ -181,7 +182,7 @@ export default async function MoneyAtAGlancePage({ searchParams }: { searchParam
           <h2 className="text-title font-bold">Events held, by property</h2>
           <span className="text-meta text-muted-foreground">Profit before owner share and overheads. Costs are estimates until an event is closed.</span>
         </div>
-        <Card>
+        <Card className={CARD_LOOK}>
           <CardContent className="overflow-x-auto p-0">
             {d.property.rows.length === 0 ? (
               <p className="p-5 text-body text-muted-foreground">No events held yet in {monthTitle(d.month)}.</p>

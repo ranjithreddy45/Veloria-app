@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { formatDistanceToNow, format } from "date-fns";
 import { Search, Plus, Send, Users, MessageSquarePlus, Loader2, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
-import { Card } from "@/components/ui/card";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -380,7 +380,7 @@ export function ChatClient({
 
   return (
     <>
-      <Card className="overflow-hidden">
+      <div className={`overflow-hidden ${LOOK_CARD}`}>
         <div className="h-[calc(100vh-240px)] min-h-[520px] overflow-hidden">
           <div className="hidden h-full min-h-0 md:flex">
             <div className="w-[340px] shrink-0 min-h-0 overflow-hidden">
@@ -394,7 +394,7 @@ export function ChatClient({
             {showChatOnMobile && selectedId ? renderThread() : renderRail()}
           </div>
         </div>
-      </Card>
+      </div>
 
       {/* New chat dialog */}
       <Dialog open={newOpen} onOpenChange={setNewOpen}>

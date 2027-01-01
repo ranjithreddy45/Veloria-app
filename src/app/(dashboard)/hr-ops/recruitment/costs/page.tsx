@@ -7,6 +7,7 @@ import { istDayKey } from "@/lib/hr-ops/calendar";
 import { COST_KIND_LABEL, type CostKind } from "@/lib/hr-ops/reports";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
 import { RecordCostForm, ReverseCostButton } from "./costs-form";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Hiring costs" };
 
@@ -43,10 +44,10 @@ export default async function RecruitmentCostsPage({ searchParams }: { searchPar
       {rows.length === 0 ? (
         <EmptyState icon={<IndianRupee className="size-6" />} title="No costs recorded" description="Cost per hire shows “—” until costs are recorded." />
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-card">
+        <div className={`overflow-x-auto ${LOOK_CARD}`}>
           <table className="w-full min-w-[820px] text-body">
             <caption className="px-3 pt-3 text-left text-copy font-medium">Latest 300 · net ₹{inr.format(net)}</caption>
-            <thead className="border-b text-left text-meta text-muted-foreground">
+            <thead className="border-b border-border bg-muted/30 text-left text-[12px] text-muted-foreground [&_th]:font-semibold">
               <tr>
                 <th className="px-3 py-2 font-medium">Date</th>
                 <th className="px-3 py-2 font-medium">Company</th>
