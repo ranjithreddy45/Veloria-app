@@ -25,9 +25,12 @@ function formatIndianCurrency(value: number): string {
 
 function formatDate(date: Date | string | null): string {
   if (!date) return "";
+  // India's day, fixed: an event date is saved at India midnight, which is the evening before in UTC, so a
+  // server on UTC drew the day before and the browser then changed it.
   return new Intl.DateTimeFormat("en-IN", {
     day: "numeric",
     month: "short",
+    timeZone: "Asia/Kolkata",
   }).format(new Date(date));
 }
 

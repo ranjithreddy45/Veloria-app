@@ -6,6 +6,7 @@ import { LayoutList, KanbanIcon } from "lucide-react";
 import { ListBody, ListCard, ListTab, ListTabs } from "@/components/ui/list-card";
 import { ViewTabs } from "@/components/ui/view-tabs";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { istDateKey } from "@/lib/home/ist";
 import { TaskList } from "./task-list";
 import { TasksBoardView } from "./tasks-board-view";
 import type { TaskItem } from "./task-board";
@@ -25,10 +26,9 @@ interface TasksViewsProps {
 
 type Tab = "all" | "open" | "today" | "overdue" | "done";
 
-/** The local day a date falls on, as YYYY-MM-DD. */
-function dayKey(d: Date): string {
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-}
+// The India day a date falls on. The server runs on UTC and the browser on India time: a day read from the
+// machine's own clock gave the server and the browser different "Due today" counts between midnight and 5:30 am.
+const dayKey = istDateKey;
 
 export function TasksViews({ tasks }: TasksViewsProps) {
   const [view, setView] = useRememberedState<View>("tasks-views:view", "list", {

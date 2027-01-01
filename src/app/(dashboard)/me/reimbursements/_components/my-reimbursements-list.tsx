@@ -18,6 +18,13 @@ import { formatDate, cn } from "@/lib/utils";
 import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import { cancelMyReimbursement } from "@/actions/hr-reimbursement.actions";
 
+// When a claim was sent, as India's day. It is a real moment, so a server on UTC and a browser in India named
+// different days for a claim sent between midnight and 5:30 am.
+const SENT_DAY = new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+function sentDay(value: Date | string | null | undefined): string {
+  return value ? SENT_DAY.format(new Date(value)) : "--";
+}
+
 export interface ReimbursementClaim {
   id: string;
   category: string;
@@ -111,7 +118,7 @@ function stepsFor(c: ReimbursementClaim): Step[] {
       : c.status === "APPROVED"
         ? { label: "Payment", sub: c.payFy && c.payMonth ? `Scheduled in ${c.payFy} pay run (month ${c.payMonth})` : "Waiting for Finance to pay", state: "current" }
         : { label: "Payment", sub: null, state: "waiting" };
-  return [{ label: "Claim sent", sub: formatDate(c.createdAt), state: "done" }, approval, payment];
+  return [{ label: "Claim sent", sub: sentDay(c.createdAt), state: "done" }, approval, payment];
 }
 
 const STEP_MARK: Record<StepState, string> = {

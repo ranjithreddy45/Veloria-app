@@ -106,7 +106,9 @@ export function PackagesCatalog({ packages }: PackagesCatalogProps) {
             onChange={setEventType}
             ariaLabel="Filter packages by category"
             size="sm"
-            className="max-w-full"
+            // The occasions do not fit a phone: the switch scrolls sideways inside its own track
+            // (before, its last word pushed the whole page sideways).
+            className="max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>button]:shrink-0"
           />
         ) : (
           <span />
