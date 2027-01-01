@@ -1,21 +1,22 @@
 "use client";
 
 import { useMemo } from "react";
-import { LayoutGrid, List as ListIcon, Search } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { LayoutGrid, List as ListIcon } from "lucide-react";
+import { ListBody, ListCard, ListSearch, ListToolbar } from "@/components/ui/list-card";
 import { cn } from "@/lib/utils";
 import { useRememberedState } from "@/hooks/use-remembered-state";
+import { LOOK_CARD_HEAD, LOOK_CARD_TITLE, LOOK_SWITCH, LOOK_SWITCH_ITEM, LOOK_SWITCH_ON } from "@/lib/ui/workspace-look";
 import { DealBoard, type AcqDealCard } from "./deal-board";
 import { DealList } from "./deal-list";
 
 // ============================================================
-// Deals workspace — hosts the List | Board toggle + search over the
-// acquisition pipeline. Mirrors the tasks module view-toggle pattern and the
-// BD leads search bar so the whole BD area feels consistent.
+// Deals workspace: the acquisition pipeline as one card (owner's design,
+// 1 Jan 2027). Its heading holds the List | Board switch, then the search,
+// then the rows or the board. The chosen view and the search are remembered.
 // ============================================================
 
 export function DealsWorkspace({ deals }: { deals: AcqDealCard[] }) {
-  const [view, setView] = useRememberedState<"board" | "list">("deals-workspace:view", "board", {
+  const [view, setView] = useRememberedState<"board" | "list">("deals-workspace:view", "list", {
     accept: (v) => v === "board" || v === "list",
   });
   const [query, setQuery] = useRememberedState("deals-workspace:search", "");
@@ -40,55 +41,43 @@ export function DealsWorkspace({ deals }: { deals: AcqDealCard[] }) {
   }, [deals, query]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* View toggle — segmented control */}
-        <div
-          role="group"
-          aria-label="Deal view"
-          className="inline-flex w-fit shrink-0 items-center gap-0.5 rounded-xl border border-border/70 bg-muted/60 p-1"
-        >
+    <ListCard>
+      <header className={cn(LOOK_CARD_HEAD, "sm:pb-0")}>
+        <h2 className={LOOK_CARD_TITLE}>
+          Acquisition pipeline
+          <span className="ml-2 text-[12.5px] font-[480] tracking-normal text-muted-foreground">
+            {filtered.length.toLocaleString("en-IN")} {filtered.length === 1 ? "deal" : "deals"}
+          </span>
+        </h2>
+        {/* View switch */}
+        <div role="group" aria-label="Deal view" className={LOOK_SWITCH}>
           {(
             [
               { key: "list", label: "List", Icon: ListIcon },
               { key: "board", label: "Board", Icon: LayoutGrid },
             ] as const
           ).map(({ key, label, Icon }) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={view === key}
-              onClick={() => setView(key)}
-              className={cn(
-                "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-body font-medium tracking-[-0.01em] transition-all",
-                view === key
-                  ? "bg-background text-foreground shadow-sm ring-1 ring-border/70"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <Icon className="size-3.5" />
+            <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)} className={cn(LOOK_SWITCH_ITEM, "max-sm:h-10", view === key && LOOK_SWITCH_ON)}>
+              <Icon className="size-3.5" aria-hidden />
               {label}
             </button>
           ))}
         </div>
+      </header>
 
-        {/* Search */}
-        <div className="relative flex-1 sm:flex-none">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search deal, owner, property, city…"
-            className="h-8 w-full pl-8 text-body sm:w-[260px]"
-          />
-        </div>
-      </div>
+      <ListToolbar>
+        <ListSearch value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search deal, owner, property, city" aria-label="Search deals" />
+      </ListToolbar>
 
       {view === "board" ? (
-        <DealBoard deals={filtered} />
+        <div className="border-t border-[color:var(--look-rule,var(--border))] p-3 sm:p-[14px]">
+          <DealBoard deals={filtered} />
+        </div>
       ) : (
-        <DealList deals={filtered} />
+        <ListBody>
+          <DealList deals={filtered} searching={query.trim().length > 0} />
+        </ListBody>
       )}
-    </div>
+    </ListCard>
   );
 }

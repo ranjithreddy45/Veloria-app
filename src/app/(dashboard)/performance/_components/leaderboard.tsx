@@ -3,14 +3,8 @@
 import * as React from "react";
 import { TrophyIcon, MedalIcon, AwardIcon } from "lucide-react";
 
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Face, SectionCard } from "@/components/ui/list-card";
 import {
   Select,
   SelectContent,
@@ -90,11 +84,11 @@ function getRankBadge(rank: number) {
 function getRankHighlightClass(rank: number): string {
   switch (rank) {
     case 1:
-      return "bg-yellow-50/50 dark:bg-yellow-900/10 border-l-2 border-l-yellow-400";
+      return "bg-[#fff8ea] dark:bg-[#d99225]/10";
     case 2:
-      return "bg-zinc-50/50 dark:bg-zinc-800/30 border-l-2 border-l-zinc-400";
+      return "bg-[color:var(--look-hover,transparent)]";
     case 3:
-      return "bg-amber-50/50 dark:bg-amber-900/10 border-l-2 border-l-amber-400";
+      return "bg-[color:var(--look-hover,transparent)]";
     default:
       return "";
   }
@@ -112,13 +106,6 @@ function formatRole(role: string): string {
     .join(" ");
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  }
-  return (name[0] ?? "?").toUpperCase();
-}
 
 // ============================================================
 // Leaderboard Component
@@ -162,25 +149,16 @@ export function Leaderboard({ initialData }: LeaderboardProps) {
   const maxValue = Math.max(...data.map((d) => d.metricValue), 1);
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <TrophyIcon className="size-5 text-yellow-500" />
-              Leaderboard
-            </CardTitle>
-            <CardDescription>
-              Top performers ranked by {METRIC_LABELS[metric].toLowerCase()} for{" "}
-              {PERIOD_LABELS[period].toLowerCase()}.
-            </CardDescription>
-          </div>
-          <div className="flex items-center gap-2">
+    <SectionCard
+      title="Leaderboard"
+      description={`Top performers ranked by ${METRIC_LABELS[metric].toLowerCase()} for ${PERIOD_LABELS[period].toLowerCase()}.`}
+      action={
+        <>
             <Select
               value={metric}
               onValueChange={(v) => setMetric(v as Metric)}
             >
-              <SelectTrigger className="w-[130px]">
+              <SelectTrigger className="w-[160px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -201,23 +179,19 @@ export function Leaderboard({ initialData }: LeaderboardProps) {
                 <SelectItem value="year">This Year</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent>
+        </>
+      }
+    >
         {loading ? (
-          <div className="flex items-center justify-center py-16">
-            <div className="size-6 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
+          <div className="flex items-center justify-center py-16" role="status" aria-label="Loading">
+            <div className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
           </div>
         ) : data.length === 0 ? (
-          <div className="flex items-center justify-center py-16">
-            <div className="text-center">
-              <TrophyIcon className="mx-auto size-10 text-zinc-300 dark:text-zinc-600" />
-              <p className="mt-3 text-sm text-muted-foreground">
-                No leaderboard data for this period.
-              </p>
-            </div>
-          </div>
+          <EmptyState
+            icon={<TrophyIcon />}
+            title="No one on the board for this period"
+            description="Pick a longer period above, or come back after the first booking of the month."
+          />
         ) : (
           <div className="space-y-2">
             {data.map((entry, index) => {
@@ -228,16 +202,14 @@ export function Leaderboard({ initialData }: LeaderboardProps) {
               return (
                 <div
                   key={entry.userId}
-                  className={`flex items-center gap-4 rounded-lg px-4 py-3 transition-colors ${getRankHighlightClass(rank)}`}
+                  className={`flex items-center gap-4 rounded-[10px] px-3 py-2.5 transition-colors sm:px-4 ${getRankHighlightClass(rank)}`}
                 >
                   {/* Rank badge */}
                   {getRankBadge(rank)}
 
                   {/* Avatar + Name */}
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400">
-                      {getInitials(entry.userName)}
-                    </div>
+                    <Face name={entry.userName} seed={entry.userId} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-foreground">
                         {entry.userName}
@@ -250,9 +222,9 @@ export function Leaderboard({ initialData }: LeaderboardProps) {
 
                   {/* Metric bar + value */}
                   <div className="flex items-center gap-3 shrink-0">
-                    <div className="hidden h-2 w-24 overflow-hidden rounded-full bg-muted sm:block">
+                    <div className="hidden h-[5px] w-28 overflow-hidden rounded-full bg-[#f1ecee] dark:bg-white/10 sm:block">
                       <div
-                        className="h-full rounded-full bg-indigo-500 transition-all"
+                        className="h-full rounded-full bg-[#853453] transition-all dark:bg-[#c0587f]"
                         style={{ width: `${barWidth}%` }}
                       />
                     </div>
@@ -265,7 +237,6 @@ export function Leaderboard({ initialData }: LeaderboardProps) {
             })}
           </div>
         )}
-      </CardContent>
-    </Card>
+    </SectionCard>
   );
 }

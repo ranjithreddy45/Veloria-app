@@ -1,17 +1,14 @@
 import Link from "next/link";
-import {
-  PlusIcon,
-  FileSignatureIcon,
-  SendIcon,
-  CheckCircle2Icon,
-  PencilIcon,
-} from "lucide-react";
+import { ArrowRightIcon, PlusIcon, FileSignatureIcon } from "lucide-react";
+import { auth } from "@/../auth";
+import { hasPermission } from "@/lib/permissions";
 import { getContracts } from "@/actions/contract.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { ListBody, ListCard } from "@/components/ui/list-card";
-import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { LOOK_BUTTON_MAIN, LOOK_LINK } from "@/lib/ui/workspace-look";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ContractsTable } from "./_components/contracts-table";
 import { LOOK_CARDS_INSIDE } from "@/app/(dashboard)/quotations/_components/look-cards";
@@ -21,7 +18,10 @@ export const metadata = {
 };
 
 export default async function ContractsPage() {
-  const result = await getContracts();
+  const [session, result] = await Promise.all([auth(), getContracts()]);
+  // The Templates link shows for the same people whose menu lists Contract Templates.
+  const canOpenTemplates =
+    !!session?.user?.role && hasPermission(session.user.role, "settings:templates");
 
   const contracts = result.success ? result.data?.data ?? [] : [];
 
@@ -32,49 +32,31 @@ export default async function ContractsPage() {
   const signedCount = contracts.filter((c) => c.status === "SIGNED").length;
 
   return (
-    <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
+    <div className={`space-y-5 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        title="Sales contracts"
+        title="Contracts"
         help={<PageHelp id="contracts" />}
-        description="Manage contracts, send for signatures, and track signing status."
+        description="Prepare an agreement and follow it through to signature."
       >
+        {canOpenTemplates && (
+          <Link href="/settings/contract-templates" className={`${LOOK_LINK} mr-2 min-h-10 text-[13.5px]`}>
+            Templates
+            <ArrowRightIcon className="size-4" aria-hidden />
+          </Link>
+        )}
         <Link href="/contracts/new" className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}>
           <PlusIcon className="size-4" strokeWidth={2.4} aria-hidden />
           New contract
         </Link>
       </PageHeader>
 
-      {/* KPI strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile
-          label="Total"
-          value={total}
-          accent="gold"
-          icon={<FileSignatureIcon className="size-4" />}
-          sub="All contracts"
-        />
-        <StatTile
-          label="Drafts"
-          value={draftCount}
-          accent="amber"
-          icon={<PencilIcon className="size-4" />}
-          sub="Not yet sent"
-        />
-        <StatTile
-          label="Sent"
-          value={sentCount}
-          accent="blue"
-          icon={<SendIcon className="size-4" />}
-          sub="Awaiting signature"
-        />
-        <StatTile
-          label="Signed"
-          value={signedCount}
-          accent="emerald"
-          icon={<CheckCircle2Icon className="size-4" />}
-          sub="Completed"
-        />
-      </div>
+      {/* The four counts, joined. */}
+      <MetricStrip>
+        <StatTile label="Contracts" value={total} sub="All contracts" />
+        <StatTile label="Awaiting signature" value={sentCount} sub="Sent to the customer" />
+        <StatTile label="Signed" value={signedCount} sub="Completed" />
+        <StatTile label="Drafts" value={draftCount} sub="Not yet sent" />
+      </MetricStrip>
 
       {contracts.length === 0 ? (
         <ListCard>
@@ -82,7 +64,7 @@ export default async function ContractsPage() {
             <EmptyState
               icon={<FileSignatureIcon className="size-5" />}
               title="No contracts yet"
-              description="Create your first contract to send for signatures and track signing status."
+              description="Prepare an agreement for a booking, send it to the customer to sign, and follow it here until it is signed."
               action={
                 <Link href="/contracts/new" className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}>
                   <PlusIcon className="size-4" strokeWidth={2.4} aria-hidden />

@@ -32,15 +32,18 @@ export function EmptyState({
   className,
 }: EmptyStateProps) {
   return (
-    <div className={cn("flex flex-col items-center justify-center px-6 py-16 text-center", className)}>
+    // The data-slot / data-part marks carry the staff look (a bare icon, a
+    // tighter block): globals.css, "Interactive design". Everywhere else the
+    // classes below are the whole look, unchanged.
+    <div data-slot="empty-state" className={cn("flex flex-col items-center justify-center px-6 py-16 text-center", className)}>
       {icon && (
-        <div className={cn("mb-4 flex size-14 items-center justify-center rounded-2xl [&>svg]:size-6", CHIP_TONE[tone])}>
+        <div data-part="icon" className={cn("mb-4 flex size-14 items-center justify-center rounded-2xl [&>svg]:size-6", CHIP_TONE[tone])}>
           {icon}
         </div>
       )}
-      <p className="text-copy font-semibold tracking-[-0.01em]">{title}</p>
-      {description && <p className="mt-1.5 max-w-sm text-body leading-relaxed text-muted-foreground">{description}</p>}
-      {action && <div className="mt-5">{action}</div>}
+      <p data-part="title" className="text-copy font-semibold tracking-[-0.01em]">{title}</p>
+      {description && <p data-part="description" className="mt-1.5 max-w-sm text-body leading-relaxed text-muted-foreground">{description}</p>}
+      {action && <div data-part="action" className="mt-5">{action}</div>}
     </div>
   );
 }

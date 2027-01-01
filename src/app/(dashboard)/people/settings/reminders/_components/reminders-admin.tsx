@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Loader2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, Bell, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,13 +16,14 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { StatusPill } from "@/components/shared/status-pill";
 import {
   upsertReminderRule, toggleReminderRule, deleteReminderRule,
 } from "@/actions/hr-reminder.actions";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
 
 export interface ReminderRule {
   id: string;
@@ -52,52 +53,70 @@ const CHANNEL_OPTIONS: { value: string; label: string }[] = [
 const TRIGGER_LABELS = Object.fromEntries(TRIGGER_OPTIONS.map((o) => [o.value, o.label]));
 const CHANNEL_LABELS = Object.fromEntries(CHANNEL_OPTIONS.map((o) => [o.value, o.label]));
 
-export function RemindersAdmin({ rules }: { rules: ReminderRule[] }) {
-  return (
-    <div className={`${LOOK_CARD} overflow-clip p-5`}>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div>
-          <h3 className={LOOK_CARD_TITLE}>Reminder rules</h3>
-          <p className="text-detail text-muted-foreground">
-            Rules are evaluated by the daily HR cron.
-          </p>
-        </div>
-        <RuleDialog />
-      </div>
+/** The page's main button, for the title row. */
+export function AddReminderButton() {
+  return <RuleDialog />;
+}
 
-      {rules.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-          No reminder rules yet. Add one to nudge the team ahead of birthdays, anniversaries,
-          document expiries and more.
-        </div>
-      ) : (
-        <div className="overflow-x-auto">
+export function RemindersAdmin({ rules }: { rules: ReminderRule[] }) {
+  // The tabs and the search box only narrow what is drawn.
+  const [tab, setTab] = React.useState<"ALL" | "ON" | "OFF">("ALL");
+  const [q, setQ] = React.useState("");
+  const needle = q.trim().toLowerCase();
+  const onCount = rules.filter((r) => r.active).length;
+  const shown = rules.filter(
+    (r) =>
+      (tab === "ALL" || (tab === "ON" ? r.active : !r.active)) &&
+      (!needle || r.name.toLowerCase().includes(needle) || String(TRIGGER_LABELS[r.trigger] ?? "").toLowerCase().includes(needle)),
+  );
+
+  return (
+    <ListCard>
+      <ListTabs label="Reminders by status">
+        <ListTab active={tab === "ALL"} onClick={() => setTab("ALL")} count={rules.length}>All</ListTab>
+        <ListTab active={tab === "ON"} onClick={() => setTab("ON")} count={onCount}>Active</ListTab>
+        <ListTab active={tab === "OFF"} onClick={() => setTab("OFF")} count={rules.length - onCount}>Inactive</ListTab>
+      </ListTabs>
+      <ListToolbar>
+        <ListSearch value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search reminders" aria-label="Search reminders by name or rule" />
+      </ListToolbar>
+      <ListBody>
+        {shown.length === 0 ? (
+          <EmptyState
+            icon={rules.length === 0 ? <Bell /> : <SearchX />}
+            title={rules.length === 0 ? "No reminders yet" : "No reminder matches"}
+            description={rules.length === 0
+              ? "Add one with Add reminder to tell the team ahead of birthdays, work anniversaries, document expiries and more."
+              : "Try another tab, or clear the search box."}
+          />
+        ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Trigger</TableHead>
-                <TableHead className="text-right">Days before</TableHead>
-                <TableHead>Channel</TableHead>
-                <TableHead>Audience</TableHead>
-                <TableHead>Active</TableHead>
+                <TableHead>Reminder</TableHead>
+                <TableHead className="text-right">Lead time</TableHead>
+                <TableHead>Sent by</TableHead>
+                <TableHead>Recipient</TableHead>
+                <TableHead>Status</TableHead>
                 <TableHead className="w-[88px] text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rules.map((r) => (
+              {shown.map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell className="font-medium">{r.name}</TableCell>
                   <TableCell>
-                    <StatusPill label={TRIGGER_LABELS[r.trigger] ?? r.trigger} hue="violet" size="xs" />
+                    <RowTitle sub={TRIGGER_LABELS[r.trigger] ?? r.trigger}>{r.name}</RowTitle>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{r.daysBefore}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {r.daysBefore} {r.daysBefore === 1 ? "day" : "days"}
+                  </TableCell>
                   <TableCell>{CHANNEL_LABELS[r.channel] ?? r.channel}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {r.audienceRole || "The employee"}
-                  </TableCell>
+                  <TableCell>{r.audienceRole || "The employee"}</TableCell>
                   <TableCell>
-                    <ActiveToggle id={r.id} active={r.active} />
+                    <div className="flex items-center gap-2.5">
+                      <ActiveToggle id={r.id} active={r.active} />
+                      <Badge variant={r.active ? "teal" : "gold"} dot>{r.active ? "Active" : "Inactive"}</Badge>
+                    </div>
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-0.5">
@@ -109,9 +128,12 @@ export function RemindersAdmin({ rules }: { rules: ReminderRule[] }) {
               ))}
             </TableBody>
           </Table>
-        </div>
-      )}
-    </div>
+        )}
+      </ListBody>
+      <ListFooter>
+        <span>Active reminders are checked once a day and sent when their date is the set number of days away.</span>
+      </ListFooter>
+    </ListCard>
   );
 }
 
@@ -195,11 +217,11 @@ function RuleDialog({ existing }: { existing?: ReminderRule }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         {existing ? (
-          <Button variant="ghost" size="icon" className="size-8 text-muted-foreground">
+          <Button variant="ghost" size="icon" className="size-10 text-muted-foreground sm:size-8" aria-label={`Edit ${existing.name}`}>
             <Pencil className="size-4" />
           </Button>
         ) : (
-          <Button size="sm" className="gap-1.5"><Plus className="size-4" /> Add reminder</Button>
+          <Button className="gap-1.5"><Plus className="size-4" /> Add reminder</Button>
         )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">

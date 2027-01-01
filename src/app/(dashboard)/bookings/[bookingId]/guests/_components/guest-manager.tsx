@@ -146,7 +146,7 @@ export function CreateGuestListButton({ bookingId }: { bookingId: string }) {
 
   return (
     <Button
-      className="mt-6 bg-indigo-600 text-white hover:bg-indigo-700"
+      className="mt-6"
       onClick={handleCreate}
       disabled={isPending}
     >
@@ -408,8 +408,8 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
                   {stats.totalGuests} guests + plus ones
                 </p>
               </div>
-              <div className="rounded-full bg-indigo-100 p-3 dark:bg-indigo-900/30">
-                <UsersIcon className="size-5 text-indigo-600 dark:text-indigo-400" />
+              <div className="rounded-full bg-accent p-3">
+                <UsersIcon className="size-5 text-primary" />
               </div>
             </div>
           </CardContent>
@@ -452,8 +452,8 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
                   {stats.checkInPercent}% of guests
                 </p>
               </div>
-              <div className="rounded-full bg-purple-100 p-3 dark:bg-purple-900/30">
-                <UserCheckIcon className="size-5 text-purple-600 dark:text-purple-400" />
+              <div className="rounded-full bg-accent p-3">
+                <UserCheckIcon className="size-5 text-primary" />
               </div>
             </div>
           </CardContent>
@@ -550,7 +550,6 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
             Bulk import
           </Button>
           <Button
-            className="bg-indigo-600 text-white hover:bg-indigo-700"
             onClick={() => {
               setEditingGuest(null);
               setAddDialogOpen(true);
@@ -701,7 +700,7 @@ export function GuestManager({ bookingId, guestList, invitesBlockedReason }: Gue
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="size-8 text-indigo-500 hover:text-indigo-600"
+                              className="size-8 text-primary hover:text-primary"
                               onClick={() => handleSendInvitation(guest)}
                               title="Send invitation"
                             >
@@ -860,7 +859,6 @@ Mike Wilson, , , FRIEND, , 0`}
               Cancel
             </Button>
             <Button
-              className="bg-indigo-600 text-white hover:bg-indigo-700"
               onClick={handleBulkImport}
               disabled={isPending || !bulkText.trim()}
             >

@@ -525,7 +525,7 @@ export function BookingForm({
                           className={cn(
                             "flex items-center gap-3 rounded-lg border p-3 cursor-pointer transition-colors",
                             field.value === key
-                              ? "border-indigo-300 bg-indigo-50"
+                              ? "border-primary/30 bg-accent"
                               : "hover:border-border"
                           )}
                         >

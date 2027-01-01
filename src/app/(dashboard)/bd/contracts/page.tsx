@@ -5,7 +5,6 @@ import {
   getAcqContractStats,
   getContractableDeals,
 } from "@/actions/acq-contract.actions";
-import { PageHeader } from "@/components/layout/page-header";
 import {
   ContractsDashboard,
   type ContractRow,
@@ -28,17 +27,6 @@ export default async function BdContractsPage() {
   const userRole = (session?.user as { role?: string } | undefined)?.role;
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Acquisition contracts"
-        description="Authoring → Approval → Negotiation → Execution → Post-Execution. Track value, signings and gain/loss."
-      />
-      <ContractsDashboard
-        contracts={contracts}
-        stats={stats}
-        deals={deals as DealOption[]}
-        userRole={userRole}
-      />
-    </div>
+    <ContractsDashboard contracts={contracts} stats={stats} deals={deals as DealOption[]} userRole={userRole} />
   );
 }

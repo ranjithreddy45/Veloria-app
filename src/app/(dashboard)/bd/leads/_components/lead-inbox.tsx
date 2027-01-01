@@ -14,7 +14,6 @@ import {
   Loader2,
   Phone,
   SlidersHorizontal,
-  BarChart3,
   ArrowUpDown,
   CalendarDays,
   MessageCircle,
@@ -57,8 +56,10 @@ import {
   listRange,
   listToolClass,
   LOOK_TOOL,
+  Face,
 } from "@/components/ui/list-card";
-import { LOOK_BUTTON_MAIN, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { RowOpen } from "@/components/ui/table";
+import { LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_CARD_PAD, LOOK_CARD_TITLE, LOOK_ROW, LOOK_THEAD_ROW, LOOK_TONES, type LookTone } from "@/lib/ui/workspace-look";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -279,17 +280,19 @@ function agoCopy(iso?: string | null): string | null {
 // Lead Inbox
 // ============================================================
 
+// The funnel's bar for each stage colour, in the design's own families
+// (wine, rose, teal, gold, blue): no violet or indigo.
 const STAGE_HUE_BG: Record<string, string> = {
-  slate: "bg-slate-500",
-  blue: "bg-blue-500",
-  cyan: "bg-cyan-500",
-  violet: "bg-violet-500",
-  indigo: "bg-indigo-500",
-  amber: "bg-amber-500",
-  teal: "bg-teal-500",
-  emerald: "bg-emerald-500",
-  orange: "bg-orange-500",
-  red: "bg-red-500",
+  slate: "bg-[#918793]",
+  blue: "bg-[#528ac8]",
+  cyan: "bg-[#4e9083]",
+  violet: "bg-[#c2748c]",
+  indigo: "bg-[#a23d65]",
+  amber: "bg-[#d99225]",
+  teal: "bg-[#249a77]",
+  emerald: "bg-[#249a77]",
+  orange: "bg-[#c9954b]",
+  red: "bg-[#df596e]",
 };
 
 export function NewLeadButton({ bdUsers }: { bdUsers: BdUser[] }) {
@@ -319,35 +322,29 @@ function LeadStagePipeline({
   total: number;
 }) {
   return (
-    <div className="flex flex-col gap-5 rounded-[17px] border border-border bg-card p-5 shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
-      <div className="flex items-center gap-2">
-        <div className="flex size-7 items-center justify-center rounded-md bg-blue-500/10 text-blue-500">
-          <BarChart3 className="size-4" />
-        </div>
-        <span className="text-[15.5px] font-bold tracking-[-0.01em] text-foreground">Acquisition funnel</span>
-      </div>
+    <div className={cn(LOOK_CARD, LOOK_CARD_PAD, "flex flex-col gap-4")}>
+      <h2 className={LOOK_CARD_TITLE}>Acquisition funnel</h2>
 
-      <div className="flex w-full gap-2">
+      <div className="flex w-full flex-wrap gap-x-2 gap-y-3 sm:flex-nowrap">
         {[{ key: "ALL", label: "All", hue: "slate" }, ...BD_PIPELINE_STAGES].map((s) => {
           const c = s.key === "ALL" ? total : counts[s.key] || 0;
           if (c === 0 && s.key !== "ALL") return null;
           
-          const colorClass = s.key === "ALL" 
-            ? "bg-slate-300 dark:bg-white" 
-            : STAGE_HUE_BG[s.hue as keyof typeof STAGE_HUE_BG] || "bg-slate-500";
+          const colorClass = s.key === "ALL"
+            ? "bg-[#842749] dark:bg-[#b5446c]"
+            : STAGE_HUE_BG[s.hue as keyof typeof STAGE_HUE_BG] || "bg-[#918793]";
 
           return (
             <div
               key={s.key}
-              className="flex flex-col gap-2 flex-1 min-w-0"
+              className="flex min-w-[88px] flex-1 flex-col gap-2 sm:min-w-0"
             >
-              <div className="flex items-center gap-1.5 truncate">
-                <span className="text-[12px] font-semibold text-muted-foreground truncate">
-                  {s.label} <span className="text-foreground">({c})</span>
-                </span>
+              <div className="flex items-baseline justify-between gap-1.5">
+                <span className="truncate text-[12.5px] font-[570] text-muted-foreground">{s.label}</span>
+                <b className="text-[13px] font-[680] tabular-nums text-foreground">{c.toLocaleString("en-IN")}</b>
               </div>
               <div
-                className={cn("h-1.5 w-full rounded-full opacity-80", colorClass)}
+                className={cn("h-[7px] w-full rounded-full", colorClass)}
               />
             </div>
           );
@@ -574,20 +571,20 @@ export function LeadInbox({
         <table className="w-full min-w-[860px] border-collapse">
           <thead>
             <tr className={LOOK_THEAD_ROW}>
-              <th className="px-3 md:pl-5">Lead / property</th>
+              <th className="px-3 md:pl-[22px]">Lead / property</th>
               <th className="px-3">Location</th>
               <th className="px-3">Stage</th>
               <th className="px-3">Owner / BD exec</th>
               <th className="px-3">Next action</th>
               <th className="px-3">Last activity</th>
-              <th className="px-3 text-right md:pr-5">Actions</th>
+              <th className="px-3 text-right md:pr-[22px]">Actions</th>
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={7}>
-                  <EmptyState icon={<Inbox />} title="No leads match this view" className="py-12" />
+                  <EmptyState icon={<Inbox />} title="No leads match this view" description="Clear the search and filters above, or add a lead with New lead." className="py-12" />
                 </td>
               </tr>
             ) : (
@@ -856,27 +853,6 @@ function LeadFiltersPopover({
   );
 }
 
-function getInitials(name: string) {
-  if (!name) return "?";
-  return name.split(" ").map(n => n[0]).join("").slice(0, 2).toUpperCase();
-}
-
-function getAvatarColor(name: string) {
-  const colors = [
-    "bg-blue-500/20 text-blue-400",
-    "bg-purple-500/20 text-purple-400",
-    "bg-pink-500/20 text-pink-400",
-    "bg-indigo-500/20 text-indigo-400",
-    "bg-emerald-500/20 text-emerald-400",
-    "bg-rose-500/20 text-rose-400",
-    "bg-cyan-500/20 text-cyan-400",
-  ];
-  if (!name) return colors[0];
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  return colors[Math.abs(hash) % colors.length];
-}
-
 function LeadRow({
   lead,
   canReassign,
@@ -900,46 +876,42 @@ function LeadRow({
   const ago = agoCopy(lead.lastActivityAt);
   const ownerName = lead.bdExecutive?.name || "Unassigned";
 
-  // Next action card styling
-  let nextCardClasses = "bg-muted/50 border-border text-muted-foreground";
-  let nextIconColor = "text-muted-foreground opacity-50";
-  let NextIcon = CalendarDays; // Fallback
+  // Next action: one pastel chip in the design's badge families. Which family
+  // it takes follows the same rule as before (late, today, a visit, planned).
+  let nextTone: LookTone = "grey";
+  let NextIcon = CalendarDays;
   if (next.tone === "urgent") {
-    nextCardClasses = "bg-red-500/10 border-red-500/20";
-    nextIconColor = "text-red-500";
+    nextTone = "red";
     NextIcon = Phone;
   } else if (next.tone === "warn") {
-    nextCardClasses = "bg-amber-500/10 border-amber-500/20";
-    nextIconColor = "text-amber-500";
+    nextTone = "gold";
     NextIcon = Clock;
   } else if (next.text.toLowerCase().includes("proposal") || next.text.toLowerCase().includes("visit")) {
-    nextCardClasses = "bg-purple-500/10 border-purple-500/20";
-    nextIconColor = "text-purple-500";
-    NextIcon = CalendarDays; // or appropriate icon
+    nextTone = "purple";
   } else if (next.tone === "plain") {
-    nextCardClasses = "bg-blue-500/10 border-blue-500/20";
-    nextIconColor = "text-blue-500";
-    NextIcon = CalendarDays;
+    nextTone = "blue";
   }
+  const iconButton =
+    "inline-grid size-9 shrink-0 place-items-center rounded-[9px] text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/60 max-md:size-10";
 
   return (
-    <tr className="border-b border-border transition-colors last:border-0 hover:bg-muted/40 [&>td:first-child]:md:pl-5 [&>td:last-child]:md:pr-5">
+    <tr className={cn(LOOK_ROW, "transition-colors [&>td:first-child]:md:pl-[22px] [&>td:last-child]:md:pr-[22px]")}>
 
       <td className="px-3 py-3">
-        <div className="flex flex-col">
+        <div className="flex min-w-[210px] flex-col">
           <Link
             href={`/bd/leads/${lead.id}`}
-            className="font-medium text-[13px] text-foreground hover:underline"
+            className="text-[13.7px] font-[620] tracking-[-0.005em] text-foreground underline-offset-4 hover:text-primary hover:underline max-md:py-2.5"
           >
             {lead.propertyName}
           </Link>
-          <div className="text-[11px] text-muted-foreground mt-0.5">
+          <div className="mt-0.5 text-[12px] text-muted-foreground">
             {lead.ownerName} · {propertyTypeLabel(lead.propertyType)}
             {" · "}
             {ACQ_LEAD_SOURCE_LABEL[lead.leadSource] ?? humanizeEnum(lead.leadSource)}
           </div>
           {(lead.seatingTheatre || lead.seatingFloating) ? (
-            <div className="text-[11px] text-muted-foreground mt-0.5 tabular-nums">
+            <div className="mt-0.5 text-[12px] tabular-nums text-muted-foreground">
               {[
                 lead.seatingTheatre ? `${lead.seatingTheatre} theatre` : null,
                 lead.seatingFloating ? `${lead.seatingFloating} floating` : null,
@@ -952,8 +924,8 @@ function LeadRow({
       </td>
       <td className="px-3 py-3">
         <div className="flex flex-col">
-          <span className="text-[13px] text-foreground/90">{lead.city}</span>
-          <span className="text-[11px] text-muted-foreground mt-0.5">{lead.locality}</span>
+          <span className="text-[13px] text-[color:var(--look-cell,var(--foreground))]">{lead.city}</span>
+          <span className="mt-0.5 text-[12px] text-muted-foreground">{lead.locality}</span>
         </div>
       </td>
       <td className="px-3 py-3">
@@ -981,22 +953,20 @@ function LeadRow({
             bdUsers={bdUsers}
           />
         ) : (
-          <div className="flex items-center gap-2">
-            <div className={cn("flex size-7 items-center justify-center rounded-full text-[10px] font-bold", getAvatarColor(ownerName))}>
-              {getInitials(ownerName)}
-            </div>
-            <span className="text-[13px] text-foreground/90">{ownerName}</span>
+          <div className="flex items-center gap-[9px]">
+            <Face name={ownerName} seed={lead.bdExecutive?.id} className="size-7 text-[10.5px]" />
+            <span className="text-[13px] text-[color:var(--look-cell,var(--foreground))]">{ownerName}</span>
           </div>
         )}
       </td>
       <td className="px-3 py-3">
         {next.text !== "—" ? (
-          <div className={cn("flex items-center gap-2.5 rounded-lg border px-2.5 py-1.5 w-max", nextCardClasses)}>
-            <NextIcon className={cn("size-3.5 shrink-0", nextIconColor)} />
-            <div className="flex flex-col">
-              <span className={cn("text-[12px] font-medium leading-none mb-1", nextIconColor)}>{next.text}</span>
+          <div className={cn("flex w-max items-center gap-2 rounded-[8px] px-2.5 py-[7px]", LOOK_TONES[nextTone])}>
+            <NextIcon className="size-3.5 shrink-0 opacity-80" aria-hidden />
+            <div className="flex flex-col gap-1">
+              <span className="text-[12px] font-[610] leading-none">{next.text}</span>
               {lead.nextFollowupAt && (
-                <span className="text-[10px] text-muted-foreground leading-none">
+                <span className="text-[10.5px] leading-none opacity-75">
                   {new Date(lead.nextFollowupAt).toLocaleDateString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                 </span>
               )}
@@ -1011,36 +981,34 @@ function LeadRow({
       <td className="px-3 py-3">
         {ago ? (
           <div className="flex flex-col">
-            <span className="text-[13px] text-foreground/90 tabular-nums">{ago}</span>
+            <span className="text-[13px] tabular-nums text-[color:var(--look-cell,var(--foreground))]">{ago}</span>
             {lead.contactAttempts > 0 ? (
-              <span className="text-[11px] text-muted-foreground mt-0.5">
+              <span className="mt-0.5 text-[12px] text-muted-foreground">
                 {lead.contactAttempts} attempt{lead.contactAttempts === 1 ? "" : "s"}
               </span>
             ) : null}
           </div>
         ) : (
           <div className="flex flex-col">
-            <span className={cn("text-[13px]", lead.status === "NEW" ? "text-amber-500" : "text-foreground/90")}>
+            <span className={cn("text-[13px]", lead.status === "NEW" ? "font-[570] text-[#88510e] dark:text-[#f0c987]" : "text-muted-foreground")}>
               No activity yet
             </span>
           </div>
         )}
       </td>
       <td className="px-3 py-3 text-right align-middle">
-        <div className="inline-flex items-center gap-1.5 justify-end">
+        <div className="inline-flex items-center justify-end gap-0.5">
           {canLogContact && (
             <>
-              <Button variant="ghost" size="icon" onClick={onLogContact} className="size-8 rounded-full bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 hover:text-blue-400">
-                <Phone className="size-4" />
-              </Button>
-              <Button variant="ghost" size="icon" onClick={onLogContact} className="size-8 rounded-full bg-green-500/10 text-green-500 hover:bg-green-500/20 hover:text-green-400">
-                <MessageCircle className="size-4" />
-              </Button>
+              <button type="button" onClick={onLogContact} className={iconButton} aria-label={`Log a call with ${lead.ownerName}`} title="Log a call">
+                <Phone className="size-4" aria-hidden />
+              </button>
+              <button type="button" onClick={onLogContact} className={iconButton} aria-label={`Log a message to ${lead.ownerName}`} title="Log a message">
+                <MessageCircle className="size-4" aria-hidden />
+              </button>
             </>
           )}
-          <Button variant="outline" size="sm" asChild className="h-8 bg-muted/50 border-border/50 text-xs text-foreground hover:bg-accent">
-            <Link href={`/bd/leads/${lead.id}`}>View</Link>
-          </Button>
+          <RowOpen href={`/bd/leads/${lead.id}`} label={`Open ${lead.propertyName}`} className="ml-1.5" />
         </div>
       </td>
     </tr>

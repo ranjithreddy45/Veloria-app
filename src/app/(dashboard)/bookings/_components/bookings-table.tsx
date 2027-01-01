@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { type ColumnDef } from "@tanstack/react-table";
-import { MoreHorizontalIcon, EyeIcon, PencilIcon, XCircleIcon, DownloadIcon } from "lucide-react";
+import { MoreHorizontalIcon, EyeIcon, PencilIcon, XCircleIcon, DownloadIcon, CalendarCheckIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { DataTable, DataTableColumnHeader } from "@/components/shared/data-table";
@@ -14,6 +14,8 @@ import {
   type FacetDef,
 } from "@/components/shared/facet-filter-rail";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { RowTitle } from "@/components/ui/table";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -166,80 +168,70 @@ export function BookingsTable({ data, tabs }: BookingsTableProps) {
     }
   }
 
+  // The design's table: the event and its number in one cell, the date over
+  // its slot, then hall, guests, value and status. Every fact the old table
+  // had is still here; the booking number and event type moved to the first
+  // cell's second line.
   const columns: ColumnDef<BookingRow, unknown>[] = [
     {
-      accessorKey: "bookingNumber",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Booking #" />
-      ),
-      cell: ({ row }) => (
-        <Link
-          href={`/bookings/${row.original.id}`}
-          className="numeric text-body font-semibold text-indigo-600 hover:text-indigo-800 hover:underline"
-        >
-          {row.original.bookingNumber}
-        </Link>
-      ),
-    },
-    {
       accessorKey: "eventName",
+      meta: { label: "Event" },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Event name" />
+        <DataTableColumnHeader column={column} title="Event" />
       ),
       cell: ({ row }) => (
-        <div className="max-w-[220px] truncate text-body font-medium tracking-[-0.01em]">
+        <RowTitle
+          href={`/bookings/${row.original.id}`}
+          sub={`${row.original.bookingNumber} · ${titleCase(row.original.eventType)}`}
+        >
           {row.original.eventName}
-        </div>
+        </RowTitle>
       ),
     },
     {
-      accessorKey: "eventType",
-      header: "Event type",
+      accessorKey: "date",
+      meta: { label: "Date & slot" },
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title="Date & slot" />
+      ),
       cell: ({ row }) => (
-        <span className="text-body text-muted-foreground">
-          {titleCase(row.original.eventType)}
+        <span className="block leading-[1.4]">
+          <b className="numeric block">{format(new Date(row.original.date), "dd MMM yyyy")}</b>
+          <span className="mt-[3px] block text-[12px] text-muted-foreground">
+            {TIME_SLOT_LABELS[row.original.timeSlot]?.split("(")[0]?.trim() ||
+              row.original.timeSlot}
+          </span>
         </span>
       ),
     },
     {
       accessorKey: "venue",
       header: "Venue",
-      cell: ({ row }) => (
-        <span className="text-body">{row.original.venue.name}</span>
-      ),
-    },
-    {
-      accessorKey: "date",
-      header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Date" />
-      ),
-      cell: ({ row }) => (
-        <span className="numeric text-body">
-          {format(new Date(row.original.date), "dd MMM yyyy")}
-        </span>
-      ),
-    },
-    {
-      accessorKey: "timeSlot",
-      header: "Time slot",
-      cell: ({ row }) => (
-        <span className="text-body text-muted-foreground">
-          {TIME_SLOT_LABELS[row.original.timeSlot]
-            ?.split("(")[0]
-            ?.trim() || row.original.timeSlot}
-        </span>
-      ),
+      cell: ({ row }) => <span>{row.original.venue.name}</span>,
     },
     {
       accessorKey: "guestCount",
+      meta: { label: "Guests" },
       header: ({ column }) => (
         <div className="flex justify-end">
           <DataTableColumnHeader column={column} title="Guests" />
         </div>
       ),
       cell: ({ row }) => (
-        <div className="numeric text-right text-body">
-          {row.original.guestCount}
+        <div className="numeric text-right">{row.original.guestCount}</div>
+      ),
+    },
+    {
+      accessorKey: "totalAmount",
+      meta: { label: "Value" },
+      header: ({ column }) => (
+        <div className="flex justify-end">
+          <DataTableColumnHeader column={column} title="Value" />
+        </div>
+      ),
+      cell: ({ row }) => (
+        <div className="numeric text-right">
+          <b>{formatINR(row.original.totalAmount)}</b>
         </div>
       ),
     },
@@ -261,19 +253,6 @@ export function BookingsTable({ data, tabs }: BookingsTableProps) {
             colorMap={BOOKING_STATUS_COLORS}
           />
         ),
-    },
-    {
-      accessorKey: "totalAmount",
-      header: ({ column }) => (
-        <div className="flex justify-end">
-          <DataTableColumnHeader column={column} title="Amount" />
-        </div>
-      ),
-      cell: ({ row }) => (
-        <div className="numeric text-right text-body font-semibold">
-          {formatINR(row.original.totalAmount)}
-        </div>
-      ),
     },
     {
       id: "actions",
@@ -363,11 +342,30 @@ export function BookingsTable({ data, tabs }: BookingsTableProps) {
       <DataTable
         columns={columns}
         data={filtered}
-        searchKey="bookingNumber"
-        searchPlaceholder="Search by booking number"
+        searchKey="eventName"
+        searchPlaceholder="Find an event, number or client"
+        searchFields={(b) => [
+          b.eventName,
+          b.bookingNumber,
+          b.venue?.name,
+          `${b.contact?.firstName ?? ""} ${b.contact?.lastName ?? ""}`,
+          b.contact?.phone,
+        ]}
         tabs={tabs}
         toolbarStart={<FacetFilterRail items={data} facets={facets} onChange={setFiltered} />}
         toolbarExtra={<ExportButton />}
+        empty={
+          <EmptyState
+            icon={<CalendarCheckIcon className="size-6" />}
+            title={data.length === 0 ? "No bookings yet" : "No booking matches"}
+            description={
+              data.length === 0
+                ? "A booking holds a hall, a date and a slot for a client. Use New booking above to add the first one."
+                : "Try another tab, clear the filters or search for a different name."
+            }
+            className="py-8"
+          />
+        }
       />
 
       <Dialog

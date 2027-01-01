@@ -1,14 +1,7 @@
 import type { Metadata } from "next";
-import {
-  Clock,
-  Send,
-  Star,
-  ThumbsUp,
-  ThumbsDown,
-  CheckCircle2,
-  AlertTriangle,
-} from "lucide-react";
+import { CheckCircle2, AlertTriangle } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { StatTile } from "@/components/ui/stat-tile";
 import {
   getReviewRequestStats,
@@ -56,59 +49,26 @@ export default async function FeedbackPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-foreground/80">
-              <span className="font-semibold tabular-nums">{stats.total}</span> review request{stats.total === 1 ? "" : "s"}
-            </span>
-          </div>
-        }
         title="Feedback"
-        description="Track the review-request funnel and resolve private feedback before it becomes a public problem."
+        description="Track review requests and resolve private comments before publication."
       />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        <StatTile
-          label="Pending"
-          value={s.PENDING}
-          accent="blue"
-          icon={<Clock className="size-4" />}
-        />
-        <StatTile
-          label="Sent"
-          value={s.SENT}
-          accent="cyan"
-          icon={<Send className="size-4" />}
-        />
+      {/* The request funnel, as one joined strip of six */}
+      <MetricStrip className="sm:grid-flow-row sm:grid-cols-3">
+        <StatTile label="Pending" value={s.PENDING} sub="Waiting to be sent" />
+        <StatTile label="Sent" value={s.SENT} sub="No rating yet" />
         <StatTile
           label="Rated"
           value={s.RATED + s.ROUTED_PUBLIC + s.ROUTED_PRIVATE + s.COMPLETED}
-          accent="gold"
-          icon={<Star className="size-4" />}
+          sub={`Of ${stats.total.toLocaleString("en-IN")} review request${stats.total === 1 ? "" : "s"}`}
         />
-        <StatTile
-          label="To Google"
-          value={s.ROUTED_PUBLIC + s.COMPLETED}
-          accent="emerald"
-          icon={<ThumbsUp className="size-4" />}
-        />
-        <StatTile
-          label="Private"
-          value={s.ROUTED_PRIVATE}
-          accent="amber"
-          icon={<ThumbsDown className="size-4" />}
-        />
-        <StatTile
-          label="Failed"
-          value={s.FAILED + s.SKIPPED}
-          accent="rose"
-          icon={<AlertTriangle className="size-4" />}
-        />
-      </div>
+        <StatTile label="To Google" value={s.ROUTED_PUBLIC + s.COMPLETED} sub="Happy, sent to the public page" />
+        <StatTile label="Private" value={s.ROUTED_PRIVATE} sub="Unhappy, kept in the app" />
+        <StatTile label="Failed" value={s.FAILED + s.SKIPPED} sub="Not sent or skipped" />
+      </MetricStrip>
 
       {stats.unresolvedPrivate > 0 ? (
-        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+        <div className="flex items-center gap-2 rounded-[11px] border border-[#f0d9ad] bg-[#fff8ea] px-4 py-3 text-[13px] text-[#88510e] dark:border-[#d99225]/30 dark:bg-[#d99225]/10 dark:text-[#f0c987]">
           <AlertTriangle className="size-4 shrink-0" />
           <span>
             <strong>{stats.unresolvedPrivate}</strong> private{" "}
@@ -117,9 +77,9 @@ export default async function FeedbackPage() {
           </span>
         </div>
       ) : (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+        <div className="flex items-center gap-2 rounded-[11px] border border-[#cfe8df] bg-[#f0f8f5] px-4 py-3 text-[13px] text-[#166650] dark:border-[#249a77]/30 dark:bg-[#249a77]/10 dark:text-[#8fdcc3]">
           <CheckCircle2 className="size-4 shrink-0" />
-          <span>No unresolved private feedback. Nicely done.</span>
+          <span>No unresolved private feedback.</span>
         </div>
       )}
 

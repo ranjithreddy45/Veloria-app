@@ -3,9 +3,12 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, Upload } from "lucide-react";
+import { CheckCircle2, Loader2, ReceiptText, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconTile, SectionCard } from "@/components/ui/list-card";
+import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,7 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { closeDay, confirmMatch, explainReceipt, importStatement } from "@/actions/finance-ops-daily.actions";
 import { shortRupees } from "@/lib/finance-ops/checks";
 import type { CloseRow, CloseView } from "@/lib/finance-ops/server/close";
-import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
+import { PHONE_TAPS } from "@/app/(dashboard)/finance/_lib/look";
+import { LOOK_CARD, LOOK_CARD_PAD, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 
 const ANSWER_TEXT: Record<string, string> = {
   ASK: "Asked",
@@ -44,57 +48,89 @@ export function DailyClose({ data, canClose, people }: { data: CloseView; canClo
 
   const label = data.closed ? "Day closed" : data.left ? `${data.left} left to explain` : "Close the day";
 
+  const pct = data.receipts > 0 ? Math.round((data.matched / data.receipts) * 100) : data.rows.length === 0 ? 100 : 0;
+  const open = data.rows.filter((r) => !r.answered).length;
+
   return (
     <div className="space-y-6">
-      <Import data={data} />
+      {/* How far the close is: receipts matched to the bank so far. */}
+      <div className={`${LOOK_CARD} ${LOOK_CARD_PAD}`}>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <p className="text-[14.5px] font-[650] tracking-[-0.015em] text-foreground">
+              {data.receipts > 0
+                ? `${data.matched} of ${data.receipts} receipts matched to the bank`
+                : data.rows.length > 0
+                  ? "No new receipts. Bank lines to explain"
+                  : "No receipts to match yet"}
+            </p>
+            <p className="mt-0.5 text-[12.5px] text-muted-foreground">Anything still unmatched tomorrow at 18:30 goes to the MD.</p>
+          </div>
+          <Badge variant={data.closed ? "teal" : data.left > 0 ? "gold" : "blue"} dot>
+            {data.closed ? "Day closed" : data.left > 0 ? `${data.left} left to explain` : "Ready to close"}
+          </Badge>
+        </div>
+        <Progress value={pct} aria-label="Receipts matched so far" className="mt-4 h-1.5" />
+      </div>
 
-      <Card className={CARD_LOOK}>
-        <CardContent className="space-y-1 p-4">
-          <p className="text-title font-semibold tabular-nums">
-            {data.receipts > 0
-              ? `${data.matched} of ${data.receipts} receipts matched to the bank`
-              : data.rows.length > 0
-                ? "No new receipts. Bank lines to explain"
-                : "No receipts to match yet"}
-          </p>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,400px)] lg:items-start">
+        <SectionCard
+          title="Receipts to account for"
+          action={data.rows.length > 0 ? <span className="text-[12.5px] text-muted-foreground">{open} open · {data.rows.length - open} explained</span> : undefined}
+          flush
+          bodyClassName={PHONE_TAPS}
+        >
           {data.rows.length === 0 ? (
-            <p className="py-2 text-body text-muted-foreground">Nothing needs explaining. Close the day when you are ready.</p>
+            <EmptyState
+              icon={<CheckCircle2 className="size-5" />}
+              title="Nothing needs explaining"
+              description="Every receipt is matched to the bank. Close the day when you are ready."
+            />
           ) : (
-            <div className="divide-y divide-border/60">
-              {data.rows.map((r) => (
-                <div key={`${r.kind}-${r.refId}`} className="space-y-2 py-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="min-w-0">
-                      <span className="block text-body font-medium">{r.title}</span>
-                      <span className="block break-words text-meta text-muted-foreground">{r.detail}</span>
-                      {r.suggestion && !r.answered && <span className="block text-meta text-muted-foreground">Possible match: {r.suggestion.why}</span>}
-                    </span>
-                    <span className="text-body font-semibold tabular-nums">{shortRupees(r.amount)}</span>
-                  </div>
-                  {r.answered ? (
-                    <p className="text-meta text-muted-foreground">
-                      {ANSWER_TEXT[r.answered.answer] ?? r.answered.answer}
-                      {r.answered.note ? `: ${r.answered.note}` : ""}
-                      {r.answered.by ? ` (${r.answered.by})` : ""}
-                    </p>
-                  ) : (
-                    <Answers row={r} busy={busy === r.refId} onMatch={() => run(r.refId, () => confirmMatch({ paymentId: r.suggestion!.paymentId, bankTxnId: r.suggestion!.bankTxnId }), "Matched")} onPick={(answer) => setPending({ row: r, answer })} />
-                  )}
+            data.rows.map((r) => (
+              <div key={`${r.kind}-${r.refId}`} className="space-y-3 border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-4 first:border-t-0 sm:px-[22px]">
+                <div className="flex items-start gap-[11px]">
+                  <IconTile tone={r.answered ? "teal" : "gold"}>
+                    <ReceiptText />
+                  </IconTile>
+                  <span className="min-w-0 flex-1">
+                    <span className={LOOK_ROW_NAME}>{r.title}</span>
+                    <span className={`${LOOK_ROW_SUB} break-words`}>{r.detail}</span>
+                    {r.suggestion && !r.answered && <span className={LOOK_ROW_SUB}>Possible match: {r.suggestion.why}</span>}
+                  </span>
+                  <b className="shrink-0 text-[13.5px] tabular-nums text-foreground">{shortRupees(r.amount)}</b>
                 </div>
-              ))}
-            </div>
+                {r.answered ? (
+                  <p className="text-[12px] text-muted-foreground sm:pl-[45px]">
+                    <Badge variant="teal" dot className="mr-2">{ANSWER_TEXT[r.answered.answer] ?? r.answered.answer}</Badge>
+                    {r.answered.note ? r.answered.note : ""}
+                    {r.answered.by ? ` (${r.answered.by})` : ""}
+                  </p>
+                ) : (
+                  <div className="sm:pl-[45px]">
+                    <Answers row={r} busy={busy === r.refId} onMatch={() => run(r.refId, () => confirmMatch({ paymentId: r.suggestion!.paymentId, bankTxnId: r.suggestion!.bankTxnId }), "Matched")} onPick={(answer) => setPending({ row: r, answer })} />
+                  </div>
+                )}
+              </div>
+            ))
           )}
-        </CardContent>
-      </Card>
+        </SectionCard>
 
-      <p className="text-meta text-muted-foreground">Anything still unmatched tomorrow at 18:30 goes to the MD.</p>
+        <div className="min-w-0 space-y-6">
+          <Import data={data} />
 
-      {canClose && (
-        <Button className="h-11 w-full rounded-[10px] bg-[linear-gradient(115deg,#9b2855,#71133c)]! font-bold text-white" size="lg" disabled={!!data.closed || data.left > 0 || busy === "close"} onClick={() => run("close", () => closeDay(), "Day closed")}>
-          {busy === "close" && <Loader2 className="size-4 animate-spin" />} {label}
-        </Button>
-      )}
-      {data.closed && <p className="text-center text-meta text-muted-foreground">Closed by {data.closed.by}.</p>}
+          {(canClose || data.closed) && (
+            <SectionCard title="Close the day" description="Send by 18:30.">
+              {canClose && (
+                <Button className="h-11 w-full" size="lg" disabled={!!data.closed || data.left > 0 || busy === "close"} onClick={() => run("close", () => closeDay(), "Day closed")}>
+                  {busy === "close" && <Loader2 className="size-4 animate-spin" />} {label}
+                </Button>
+              )}
+              {data.closed && <p className={`text-center text-[12.5px] text-muted-foreground ${canClose ? "mt-3" : ""}`}>Closed by {data.closed.by}.</p>}
+            </SectionCard>
+          )}
+        </div>
+      </div>
 
       <ExplainDialog pending={pending} people={people} onClose={() => setPending(null)} />
     </div>
@@ -209,9 +245,11 @@ function Import({ data }: { data: CloseView }) {
 
   if (data.bankAccounts.length === 0) {
     return (
-      <Card className={CARD_LOOK}>
-        <CardContent className="p-4 text-body text-muted-foreground">No bank account is set up yet. An admin adds it under Finance, Bank and reconcile; then import the statement here.</CardContent>
-      </Card>
+      <SectionCard title="Today's bank statement">
+        <p className="text-[13px] leading-relaxed text-muted-foreground">
+          No bank account is set up yet. An admin adds it under Finance, Bank and reconcile; then import the statement here.
+        </p>
+      </SectionCard>
     );
   }
 
@@ -230,31 +268,30 @@ function Import({ data }: { data: CloseView }) {
   }
 
   return (
-    <Card className={CARD_LOOK}>
-      <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <span className="min-w-0">
-          <span className="block text-body font-medium">Today&apos;s bank statement</span>
-          <span className="block text-meta text-muted-foreground">
-            {data.lastImport ? `Last imported ${new Date(data.lastImport).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Nothing imported yet"}. Importing the same file twice adds nothing.
-          </span>
-        </span>
-        <div className="flex items-center gap-2">
-          {data.bankAccounts.length > 1 && (
-            <Select value={account} onValueChange={setAccount}>
-              <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {data.bankAccounts.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={onFile} />
-          <Button variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} Import statement (CSV)
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+    <SectionCard
+      title="Today's bank statement"
+      description={
+        <>
+          {data.lastImport ? `Last imported ${new Date(data.lastImport).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Nothing imported yet"}. Importing the same file twice adds nothing.
+        </>
+      }
+    >
+      <div className="flex flex-col gap-2">
+        {data.bankAccounts.length > 1 && (
+          <Select value={account} onValueChange={setAccount}>
+            <SelectTrigger className="h-10 w-full" aria-label="Bank account"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {data.bankAccounts.map((a) => (
+                <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={onFile} />
+        <Button variant="outline" className="h-10 w-full" disabled={busy} onClick={() => fileRef.current?.click()}>
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} Import statement (CSV)
+        </Button>
+      </div>
+    </SectionCard>
   );
 }

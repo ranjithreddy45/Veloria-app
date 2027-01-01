@@ -90,7 +90,7 @@ export function FilingExportsCard({ periods }: { periods: Period[] }) {
 
   const periodSelect = (value: string, onChange: (v: string) => void) => (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger><SelectValue placeholder="Select period" /></SelectTrigger>
+      <SelectTrigger className="w-full"><SelectValue placeholder="Select period" /></SelectTrigger>
       <SelectContent>
         {finalPeriods.map((p) => (
           <SelectItem key={keyOf(p)} value={keyOf(p)}>
@@ -108,19 +108,19 @@ export function FilingExportsCard({ periods }: { periods: Period[] }) {
           <FileDown className="size-4" /> Exports for filing
         </CardTitle>
         <CardDescription>
-          Upload-ready files built from locked payroll runs. Every employee missing a UAN, IP number or PAN is
-          listed below the download — nothing is dropped silently.
+          Files ready to upload, built from locked payroll runs. Every employee missing a UAN, IP number or PAN is
+          listed under the download, so nobody is left out without you knowing.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         {finalPeriods.length === 0 ? (
-          <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-            Lock a payroll run to enable filing exports. Draft runs cannot be filed.
+          <p className="rounded-[11px] border border-dashed border-border p-6 text-center text-[13px] text-muted-foreground">
+            Lock a payroll run to get the filing files. A draft run cannot be filed.
           </p>
         ) : (
           <div className="grid gap-4 md:grid-cols-3">
             {/* PF ECR */}
-            <div className="space-y-3 rounded-xl border bg-card p-4">
+            <div className="flex flex-col gap-3 rounded-[11px] border border-border bg-card p-4">
               <div>
                 <p className="font-medium">PF ECR (EPFO)</p>
                 <p className="text-detail text-muted-foreground">
@@ -133,7 +133,8 @@ export function FilingExportsCard({ periods }: { periods: Period[] }) {
               </div>
               <Button
                 size="sm"
-                className="w-full"
+                variant="outline"
+                className="mt-auto w-full"
                 disabled={!pfKey || busy !== null}
                 onClick={() => run("pf", "PF ECR", () => buildPfEcr(split(pfKey)))}
               >
@@ -143,7 +144,7 @@ export function FilingExportsCard({ periods }: { periods: Period[] }) {
             </div>
 
             {/* ESI */}
-            <div className="space-y-3 rounded-xl border bg-card p-4">
+            <div className="flex flex-col gap-3 rounded-[11px] border border-border bg-card p-4">
               <div>
                 <p className="font-medium">ESI monthly contribution (ESIC)</p>
                 <p className="text-detail text-muted-foreground">
@@ -156,7 +157,8 @@ export function FilingExportsCard({ periods }: { periods: Period[] }) {
               </div>
               <Button
                 size="sm"
-                className="w-full"
+                variant="outline"
+                className="mt-auto w-full"
                 disabled={!esiKey || busy !== null}
                 onClick={() => run("esi", "ESI monthly contribution", () => buildEsiReturn(split(esiKey)))}
               >
@@ -166,7 +168,7 @@ export function FilingExportsCard({ periods }: { periods: Period[] }) {
             </div>
 
             {/* TDS 24Q */}
-            <div className="space-y-3 rounded-xl border bg-card p-4">
+            <div className="flex flex-col gap-3 rounded-[11px] border border-border bg-card p-4">
               <div>
                 <p className="font-medium">TDS Form 24Q helper</p>
                 <p className="text-detail text-muted-foreground">
@@ -178,7 +180,7 @@ export function FilingExportsCard({ periods }: { periods: Period[] }) {
                 <div className="space-y-1.5">
                   <Label>FY</Label>
                   <Select value={tdsFy} onValueChange={setTdsFy}>
-                    <SelectTrigger><SelectValue placeholder="FY" /></SelectTrigger>
+                    <SelectTrigger className="w-full"><SelectValue placeholder="FY" /></SelectTrigger>
                     <SelectContent>
                       {fys.map((fy) => <SelectItem key={fy} value={fy}>{fy}</SelectItem>)}
                     </SelectContent>
@@ -187,7 +189,7 @@ export function FilingExportsCard({ periods }: { periods: Period[] }) {
                 <div className="space-y-1.5">
                   <Label>Quarter</Label>
                   <Select value={tdsQuarter} onValueChange={setTdsQuarter}>
-                    <SelectTrigger><SelectValue placeholder="Quarter" /></SelectTrigger>
+                    <SelectTrigger className="w-full"><SelectValue placeholder="Quarter" /></SelectTrigger>
                     <SelectContent>
                       {QUARTERS.map((q) => <SelectItem key={q.q} value={String(q.q)}>{q.label}</SelectItem>)}
                     </SelectContent>
@@ -196,7 +198,8 @@ export function FilingExportsCard({ periods }: { periods: Period[] }) {
               </div>
               <Button
                 size="sm"
-                className="w-full"
+                variant="outline"
+                className="mt-auto w-full"
                 disabled={!tdsFy || busy !== null}
                 onClick={() => run("tds", "TDS 24Q helper", () => buildTds24q({ fy: tdsFy, quarter: Number(tdsQuarter) }))}
               >

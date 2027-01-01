@@ -626,7 +626,7 @@ export function ControlDashboard({
                               isCurrent
                                 ? "border-blue-300 dark:border-blue-700 bg-blue-50/60 dark:bg-blue-950/20 ring-1 ring-blue-300/50"
                                 : isNext
-                                ? "border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/40 dark:bg-indigo-950/10"
+                                ? "border-primary/30 bg-accent/60"
                                 : "border-border"
                             }`}
                           >
@@ -647,7 +647,7 @@ export function ControlDashboard({
                                   {isNext && (
                                     <Badge
                                       variant="outline"
-                                      className="text-meta px-1.5 py-0 border-indigo-300 text-indigo-600 dark:text-indigo-300"
+                                      className="text-meta px-1.5 py-0 border-primary/30 text-primary"
                                     >
                                       NEXT
                                     </Badge>

@@ -24,7 +24,7 @@ export function TallyConfigForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-lg">Tally configuration</CardTitle>
+        <CardTitle>Tally configuration</CardTitle>
         <CardDescription>
           Connect your Tally account for automatic accounting sync.
         </CardDescription>

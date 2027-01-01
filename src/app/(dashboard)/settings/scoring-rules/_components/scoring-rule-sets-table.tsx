@@ -177,7 +177,7 @@ export function ScoringRuleSetsTable({ initialData }: Props) {
 
   if (loading && ruleSets.length === 0) {
     return (
-      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-4">
+      <div className="rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px] p-4">
         <div className="space-y-3">
           <Skeleton className="h-4 w-44" />
           <Skeleton className="h-20 w-full rounded-xl" />
@@ -222,7 +222,7 @@ export function ScoringRuleSetsTable({ initialData }: Props) {
             <div
               key={set.id}
               className={cn(
-                "rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] transition-shadow hover:shadow-card-hover",
+                "rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px] transition-shadow hover:shadow-card-hover",
                 !set.isActive && "opacity-65"
               )}
             >

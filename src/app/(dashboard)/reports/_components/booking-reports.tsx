@@ -14,7 +14,9 @@ import {
   YAxis,
   Tooltip,
 } from "recharts";
-import { CalendarCheck, CheckCircle, Loader2 } from "lucide-react";
+import { CalendarCheck, Loader2 } from "lucide-react";
+import { chartFill } from "./report-figure";
+import { IconTile } from "@/components/ui/list-card";
 import {
   getBookingReport,
   getBookingsBySourceReport,
@@ -22,6 +24,7 @@ import {
   type BookingReportData,
   type BookingsBySourceReportData,
 } from "@/actions/report.actions";
+import { StatTile } from "@/components/ui/stat-tile";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
@@ -67,7 +70,7 @@ export function BookingReports({ range }: BookingReportsProps) {
 
   const statusConfig: ChartConfig = data.bookingsByStatus.reduce(
     (acc, item) => {
-      acc[item.status] = { label: item.status.replace(/_/g, " "), color: item.fill };
+      acc[item.status] = { label: item.status.replace(/_/g, " "), color: chartFill(item.fill) };
       return acc;
     },
     {} as ChartConfig
@@ -75,60 +78,34 @@ export function BookingReports({ range }: BookingReportsProps) {
 
   return (
     <div className="space-y-6">
-      {/* KPI Cards */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-start justify-between">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Bookings entered</p>
-                <p className="text-2xl font-bold">{data.totalBookings}</p>
-                <p className="text-xs text-muted-foreground">Booking records of every status, by the day they were typed in</p>
-              </div>
-              <div className="flex size-10 items-center justify-center rounded-lg bg-blue-100">
-                <CalendarCheck className="size-5 text-blue-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-start justify-between">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Completion rate</p>
-                <p className="text-2xl font-bold">{data.completionRate}%</p>
-                <p className="text-xs text-muted-foreground">Completed, out of the bookings entered in this period</p>
-              </div>
-              <div className="flex size-10 items-center justify-center rounded-lg bg-green-100">
-                <CheckCircle className="size-5 text-green-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Headline numbers */}
+      <div className="grid grid-cols-2 gap-3 lg:gap-4">
+        <StatTile label="Bookings entered" value={data.totalBookings} sub="Booking records of every status, by the day they were typed in" />
+        <StatTile label="Completion rate" value={`${data.completionRate}%`} sub="Completed, out of the bookings entered in this period" />
       </div>
 
       {/* Charts Row */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Bookings by Month */}
         <Card className="lg:col-span-8">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Bookings entered over time</CardTitle>
+            <CardTitle>Bookings entered over time</CardTitle>
             <p className="text-xs text-muted-foreground">Booking records by the month they were typed in, not the month the deal closed</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
-            <ChartContainer config={{ count: { label: "Bookings entered", color: "hsl(217, 91%, 60%)" } }} className="h-[300px] w-full">
+            <ChartContainer config={{ count: { label: "Bookings entered", color: "#528ac8" } }} className="h-[300px] w-full">
               <AreaChart data={data.bookingsByMonth} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="bookingsGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="hsl(217, 91%, 60%)" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="hsl(217, 91%, 60%)" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#528ac8" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#528ac8" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(240, 5%, 92%)" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--look-rule, #ece8e6)" />
                 <XAxis dataKey="month" tickFormatter={(v) => v.split(" ")[0]} fontSize={12} />
                 <YAxis allowDecimals={false} fontSize={12} />
                 <Tooltip content={<ChartTooltipContent />} />
-                <Area type="monotone" dataKey="count" stroke="hsl(217, 91%, 60%)" fill="url(#bookingsGrad)" strokeWidth={2} />
+                <Area type="monotone" dataKey="count" stroke="#528ac8" fill="url(#bookingsGrad)" strokeWidth={2} />
               </AreaChart>
             </ChartContainer>
           </CardContent>
@@ -137,7 +114,7 @@ export function BookingReports({ range }: BookingReportsProps) {
         {/* Bookings by Status */}
         <Card className="lg:col-span-4">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Bookings by status</CardTitle>
+            <CardTitle>Bookings by status</CardTitle>
             <p className="text-xs text-muted-foreground">Status now of the bookings entered in this period</p>
           </CardHeader>
           <CardContent className="pb-4">
@@ -155,11 +132,11 @@ export function BookingReports({ range }: BookingReportsProps) {
                       paddingAngle={2}
                       dataKey="count"
                       nameKey="status"
-                      stroke="white"
+                      stroke="var(--card, white)"
                       strokeWidth={2}
                     >
                       {data.bookingsByStatus.map((entry, i) => (
-                        <Cell key={i} fill={entry.fill} />
+                        <Cell key={i} fill={chartFill(entry.fill)} />
                       ))}
                     </Pie>
                   </PieChart>
@@ -167,7 +144,7 @@ export function BookingReports({ range }: BookingReportsProps) {
                 <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 px-2">
                   {data.bookingsByStatus.map((item) => (
                     <div key={item.status} className="flex items-center gap-2">
-                      <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.fill }} />
+                      <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: chartFill(item.fill) }} />
                       <span className="truncate text-xs text-muted-foreground">{item.status.replace(/_/g, " ")}</span>
                       <span className="ml-auto text-xs font-medium">{item.count}</span>
                     </div>
@@ -185,17 +162,17 @@ export function BookingReports({ range }: BookingReportsProps) {
       {data.bookingsByVenue.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Bookings by venue</CardTitle>
+            <CardTitle>Bookings by venue</CardTitle>
             <p className="text-xs text-muted-foreground">Booking records entered in this period</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
-            <ChartContainer config={{ count: { label: "Bookings entered", color: "hsl(142, 71%, 45%)" } }} className="h-[200px] w-full">
-              <BarChart data={data.bookingsByVenue} layout="vertical" margin={{ top: 0, right: 10, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="hsl(240, 5%, 92%)" />
+            <ChartContainer config={{ count: { label: "Bookings entered", color: "#4e9083" } }} className="h-[200px] w-full">
+              <BarChart data={data.bookingsByVenue} layout="vertical" margin={{ top: 0, right: 24, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--look-rule, #ece8e6)" />
                 <XAxis type="number" allowDecimals={false} fontSize={12} />
-                <YAxis type="category" dataKey="venue" width={120} fontSize={12} />
+                <YAxis type="category" dataKey="venue" width={190} fontSize={12} />
                 <Tooltip content={<ChartTooltipContent />} />
-                <Bar dataKey="count" fill="hsl(142, 71%, 45%)" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="count" fill="#4e9083" radius={[0, 4, 4, 0]} maxBarSize={22} />
               </BarChart>
             </ChartContainer>
           </CardContent>
@@ -206,19 +183,19 @@ export function BookingReports({ range }: BookingReportsProps) {
       {sourceData && sourceData.sources.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Deals closed by lead source</CardTitle>
+            <CardTitle>Deals closed by lead source</CardTitle>
             <p className="text-xs text-muted-foreground">Won leads by the day they closed, whenever the lead came in</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
             <ChartContainer
               config={sourceData.sources.reduce((acc, item) => {
-                acc[item.source] = { label: item.source.replace(/_/g, " "), color: item.fill };
+                acc[item.source] = { label: item.source.replace(/_/g, " "), color: chartFill(item.fill) };
                 return acc;
               }, {} as ChartConfig)}
               className="h-[250px] w-full"
             >
               <BarChart data={sourceData.sources} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(240, 5%, 92%)" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--look-rule, #ece8e6)" />
                 <XAxis
                   dataKey="source"
                   tickFormatter={(v) => v.replace(/_/g, " ")}
@@ -229,9 +206,9 @@ export function BookingReports({ range }: BookingReportsProps) {
                 />
                 <YAxis allowDecimals={false} fontSize={12} />
                 <Tooltip content={<ChartTooltipContent />} />
-                <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+                <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={64}>
                   {sourceData.sources.map((entry, i) => (
-                    <Cell key={i} fill={entry.fill} />
+                    <Cell key={i} fill={chartFill(entry.fill)} />
                   ))}
                 </Bar>
               </BarChart>
@@ -250,17 +227,17 @@ export function BookingReports({ range }: BookingReportsProps) {
             ? Math.round((cancelledCount / data.totalBookings) * 100)
             : 0;
         return (
-          <Card className="border-red-200/80 bg-red-50/40">
-            <CardContent className="p-4">
+          <Card>
+            <CardContent className="p-4 sm:px-[22px]">
               <div className="flex items-center gap-3">
-                <div className="flex size-10 items-center justify-center rounded-lg bg-red-100">
-                  <CalendarCheck className="size-5 text-red-600" />
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-red-700">
-                    Cancelled Bookings: {cancelledCount} ({cancelledPct}%)
+                <IconTile tone="red">
+                  <CalendarCheck />
+                </IconTile>
+                <div className="min-w-0">
+                  <p className="text-[14px] font-[650] text-foreground">
+                    Cancelled bookings: {cancelledCount} ({cancelledPct}%)
                   </p>
-                  <p className="text-xs text-red-500">
+                  <p className="text-[12.5px] text-muted-foreground">
                     Out of {data.totalBookings} bookings entered in the selected period
                   </p>
                 </div>

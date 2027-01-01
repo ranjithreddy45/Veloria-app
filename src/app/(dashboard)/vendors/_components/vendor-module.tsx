@@ -122,7 +122,7 @@ export function VendorModule({
                 <CategoryAdminDialog
                   trigger={
                     <button type="button" className={listToolClass()}>
-                      <TagsIcon className="size-4 text-violet-600 dark:text-violet-400" />
+                      <TagsIcon className="size-4" />
                       Categories
                     </button>
                   }

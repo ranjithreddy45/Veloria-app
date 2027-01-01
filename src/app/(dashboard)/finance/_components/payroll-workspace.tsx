@@ -1,35 +1,39 @@
 "use client";
 
 // ============================================================
-// Finance — Payroll workspace (client). Two tabs:
-//   • Employees   — KPIs + roster table + "Add employee" dialog.
-//   • Payroll runs — runs table with status pill; "New run" computes a
-//     DRAFT run, and each DRAFT can be posted to the GL as a balanced
-//     salary journal entry (with confirm).
+// Finance — Payroll workspace (client), to the owner's design of 1 Jan 2027:
+//   • Title with the two create buttons ("Add employee", "New run").
+//   • One joined strip: the roster's numbers and the latest run.
+//   • Left: one list card with two tabs.
+//       Employees    — roster table with a "Find employee" box.
+//       Payroll runs — runs table with status pill; each DRAFT can be posted
+//                      to the GL as a balanced salary journal (with confirm).
+//   • Right: "Salary journal", the latest run's journal and its Post button.
 // API: finance-payroll.actions.
 // ============================================================
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Users, Wallet, Gauge, UserPlus, CalendarPlus, Send, Loader2, Receipt } from "lucide-react";
+import Link from "next/link";
+import { Users, UserPlus, CalendarPlus, Send, Loader2, Receipt, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { Face, ListBody, ListCard, ListSearch, ListTabsList, ListTabsTrigger, ListToolbar, SectionCard } from "@/components/ui/list-card";
+import { LOOK_LINK } from "@/lib/ui/workspace-look";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, RowTitle } from "@/components/ui/table";
 import { StatTile } from "@/components/ui/stat-tile";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
-import { UsersIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { formatINR } from "@/lib/utils";
 import { createEmployee, createPayrollRun, postPayrollRun } from "@/actions/finance-payroll.actions";
-import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 interface Employee {
   id: string;
@@ -56,6 +60,8 @@ interface Run {
 }
 
 const STATUS_HUE: Record<string, Hue> = { DRAFT: "amber", POSTED: "emerald" };
+/** "DRAFT" → "Draft". */
+const statusWord = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 
 export function PayrollWorkspace({
   canWrite,
@@ -68,6 +74,8 @@ export function PayrollWorkspace({
 }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState<string | null>(null);
+  const [tab, setTab] = React.useState("employees");
+  const [find, setFind] = React.useState("");
 
   async function run<T>(
     key: string,
@@ -96,68 +104,103 @@ export function PayrollWorkspace({
   const monthlyPayroll = active.reduce((s, e) => s + e.ctcMonthly, 0);
   const avgCtc = headcount > 0 ? Math.round(monthlyPayroll / headcount) : 0;
 
+  // The runs arrive newest period first: the first one is the latest.
+  const latest = runs[0] ?? null;
+  const postLatest = latest
+    ? () => run(`post-${latest.id}`, () => postPayrollRun(latest.id), (d) => `Posted to ledger: ${d?.entryNo ?? "JE"}.`)
+    : null;
+
+  const needle = find.trim().toLowerCase();
+  const shownEmployees = needle
+    ? employees.filter((e) => [e.name, e.designation, e.department].some((v) => v?.toLowerCase().includes(needle)))
+    : employees;
+
   return (
     <div className="space-y-6">
       <PageHeader
-        className={HEAD_BUTTONS}
-        icon={UsersIcon}
-        accent="gold"
         title="Payroll"
-        description="Maintain the salaried roster, run monthly payroll, and post a balanced salary journal to the ledger."
-      />
-
-      <Tabs defaultValue="employees" className="space-y-5">
-        <ListTabsList aria-label="Sections" className="md:px-0">
-          <ListTabsTrigger value="employees">Employees</ListTabsTrigger>
-          <ListTabsTrigger value="runs">Payroll runs</ListTabsTrigger>
-        </ListTabsList>
-
-        {/* ---------------- Employees ---------------- */}
-        <TabsContent value="employees" className="space-y-5">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <StatTile label="Headcount" value={headcount} accent="indigo" icon={<Users className="size-4" />} sub="Active employees" />
-            <StatTile label="Monthly payroll" value={formatINR(monthlyPayroll)} accent="emerald" icon={<Wallet className="size-4" />} sub="Sum of active CTC" />
-            <StatTile label="Average CTC" value={formatINR(avgCtc)} accent="gold" icon={<Gauge className="size-4" />} sub="Per active employee / month" />
-          </div>
-
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium text-foreground">Roster</h2>
-            {canWrite && (
+        description="Review the salaried roster, run the month's payroll and post the run to the ledger."
+        actions={
+          canWrite ? (
+            <>
               <AddEmployeeDialog
                 busy={busy === "add-emp"}
                 onSubmit={(d, close) =>
                   run("add-emp", () => createEmployee(d), () => "Employee added.", close)
                 }
               />
-            )}
-          </div>
+              <NewRunDialog
+                busy={busy === "new-run"}
+                onSubmit={(d, close) =>
+                  run("new-run", () => createPayrollRun(d), () => "Payroll run created (DRAFT).", close)
+                }
+              />
+            </>
+          ) : undefined
+        }
+      />
 
-          <div className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
+      {/* The roster and the latest run in one line (the owner's design). */}
+      <MetricStrip>
+        <StatTile label="Headcount" value={headcount} sub="Active employees" />
+        <StatTile label="Monthly payroll" value={formatINR(monthlyPayroll)} sub="Sum of active CTC" />
+        <StatTile label="Average CTC" value={formatINR(avgCtc)} sub="Per active employee / month" />
+        <StatTile
+          label="Latest run"
+          value={latest ? formatINR(latest.totalNet) : "—"}
+          sub={latest ? `${latest.label} · net pay · ${statusWord(latest.status)}` : "No run yet"}
+        />
+      </MetricStrip>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:items-start">
+      {/* One list card: the roster and the runs are its tabs. */}
+      <Tabs value={tab} onValueChange={setTab} className="min-w-0 gap-0">
+        <ListCard>
+        <ListTabsList aria-label="Sections">
+          <ListTabsTrigger value="employees" count={employees.length}>Employees</ListTabsTrigger>
+          <ListTabsTrigger value="runs" count={runs.length}>Payroll runs</ListTabsTrigger>
+        </ListTabsList>
+
+        {/* ---------------- Employees ---------------- */}
+        <TabsContent value="employees">
+          {employees.length > 0 && (
+            <ListToolbar>
+              <ListSearch placeholder="Find employee" value={find} onChange={(e) => setFind(e.target.value)} />
+            </ListToolbar>
+          )}
+          <ListBody>
             {employees.length === 0 ? (
               <EmptyState
                 icon={<Users className="size-5" />}
                 title="No employees yet"
-                description="Add your salaried staff to start running payroll."
+                description={canWrite ? "Use Add employee above to put your salaried staff on the roster, then run payroll." : "Ask Finance to add the salaried staff to the roster."}
+              />
+            ) : shownEmployees.length === 0 ? (
+              <EmptyState
+                icon={<Users className="size-5" />}
+                title="No employee matches"
+                description={`Nobody on the roster matches "${find.trim()}". Check the spelling or clear the box.`}
               />
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Designation</TableHead>
-                    <TableHead>Department</TableHead>
+                    <TableHead>Employee</TableHead>
                     <TableHead className="text-right">Monthly CTC</TableHead>
                     <TableHead className="text-right">Basic %</TableHead>
                     <TableHead>Status</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {employees.map((e) => (
+                  {shownEmployees.map((e) => (
                     <TableRow key={e.id}>
-                      <TableCell className="font-medium">{e.name}</TableCell>
-                      <TableCell className="text-muted-foreground">{e.designation ?? "—"}</TableCell>
-                      <TableCell className="text-muted-foreground">{e.department ?? "—"}</TableCell>
-                      <TableCell className="text-right numeric">{formatINR(e.ctcMonthly)}</TableCell>
+                      {/* Designation and department sit under the name (they were two columns). */}
+                      <TableCell>
+                        <RowTitle lead={<Face name={e.name} />} sub={[e.designation, e.department].filter(Boolean).join(" · ") || "No designation yet"}>
+                          {e.name}
+                        </RowTitle>
+                      </TableCell>
+                      <TableCell className="text-right numeric"><b>{formatINR(e.ctcMonthly)}</b></TableCell>
                       <TableCell className="text-right numeric">{e.basicPct}%</TableCell>
                       <TableCell>
                         <StatusPill label={e.isActive ? "Active" : "Inactive"} hue={e.isActive ? "emerald" : "slate"} size="xs" />
@@ -167,29 +210,17 @@ export function PayrollWorkspace({
                 </TableBody>
               </Table>
             )}
-          </div>
+          </ListBody>
         </TabsContent>
 
         {/* ---------------- Payroll runs ---------------- */}
-        <TabsContent value="runs" className="space-y-5">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-medium text-foreground">Runs</h2>
-            {canWrite && (
-              <NewRunDialog
-                busy={busy === "new-run"}
-                onSubmit={(d, close) =>
-                  run("new-run", () => createPayrollRun(d), () => "Payroll run created (DRAFT).", close)
-                }
-              />
-            )}
-          </div>
-
-          <div className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
+        <TabsContent value="runs">
+          <ListBody>
             {runs.length === 0 ? (
               <EmptyState
                 icon={<Receipt className="size-5" />}
                 title="No payroll runs yet"
-                description="Create a run to compute salaries for the active roster, then post it to the ledger."
+                description={canWrite ? "Use New run above to compute salaries for the active roster, then post it to the ledger." : "A run shows here once Finance creates it."}
               />
             ) : (
               <Table>
@@ -207,16 +238,13 @@ export function PayrollWorkspace({
                   {runs.map((r) => (
                     <TableRow key={r.id}>
                       <TableCell>
-                        <div className="font-medium">{r.label}</div>
-                        <div className="text-meta text-muted-foreground">
-                          {r.fy} · P{r.period} · {r.payslipCount} payslip{r.payslipCount === 1 ? "" : "s"}
-                        </div>
+                        <RowTitle sub={`${r.fy} · P${r.period} · ${r.payslipCount} payslip${r.payslipCount === 1 ? "" : "s"}`}>{r.label}</RowTitle>
                       </TableCell>
                       <TableCell className="text-right numeric">{formatINR(r.totalGross)}</TableCell>
                       <TableCell className="text-right numeric">{formatINR(r.totalDeductions)}</TableCell>
-                      <TableCell className="text-right font-medium numeric">{formatINR(r.totalNet)}</TableCell>
+                      <TableCell className="text-right numeric"><b>{formatINR(r.totalNet)}</b></TableCell>
                       <TableCell>
-                        <StatusPill label={r.status} hue={STATUS_HUE[r.status] ?? "slate"} size="xs" />
+                        <StatusPill label={statusWord(r.status)} hue={STATUS_HUE[r.status] ?? "slate"} size="xs" />
                       </TableCell>
                       <TableCell className="text-right">
                         {r.status === "DRAFT" && canWrite ? (
@@ -227,7 +255,7 @@ export function PayrollWorkspace({
                               run(
                                 `post-${r.id}`,
                                 () => postPayrollRun(r.id),
-                                (d) => `Posted to ledger — ${d?.entryNo ?? "JE"}.`,
+                                (d) => `Posted to ledger: ${d?.entryNo ?? "JE"}.`,
                               )
                             }
                           />
@@ -242,9 +270,61 @@ export function PayrollWorkspace({
                 </TableBody>
               </Table>
             )}
-          </div>
+          </ListBody>
         </TabsContent>
+        </ListCard>
       </Tabs>
+
+      {/* The latest run's journal: the same three figures the Post dialog names. */}
+      <SectionCard
+        title="Salary journal"
+        description={latest ? `${latest.label} · ${latest.payslipCount} payslip${latest.payslipCount === 1 ? "" : "s"}` : undefined}
+        action={latest ? <StatusPill label={statusWord(latest.status)} hue={STATUS_HUE[latest.status] ?? "slate"} size="xs" /> : undefined}
+      >
+        {latest && postLatest ? (
+          <>
+            <dl className="divide-y divide-[color:var(--look-rule,var(--border))] border-t border-[color:var(--look-rule,var(--border))]">
+              <JournalLine account="Salaries expense" side="Debit" amount={latest.totalGross} />
+              <JournalLine account="Salaries payable (net pay)" side="Credit" amount={latest.totalNet} />
+              <JournalLine account="PF, ESI, PT and TDS payable" side="Credit" amount={latest.totalDeductions} />
+            </dl>
+            <p className="mt-3 text-[12.5px] leading-snug text-muted-foreground">
+              {latest.status === "DRAFT"
+                ? canWrite
+                  ? "Check the figures, then post. Posting writes this journal to the ledger and cannot be undone."
+                  : "Not in the ledger yet. Finance posts the run."
+                : "This journal is in the ledger."}
+            </p>
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+              {latest.status === "DRAFT" && canWrite && (
+                <PostRunButton main run={latest} busy={busy === `post-${latest.id}`} onPost={postLatest} />
+              )}
+              <Link href="/finance" className={LOOK_LINK}>
+                General ledger <ArrowRight className="size-3.5" aria-hidden />
+              </Link>
+            </div>
+          </>
+        ) : (
+          <p className="text-[13px] leading-relaxed text-muted-foreground">
+            {canWrite
+              ? "No payroll run yet. Use New run to compute the month's salaries; its journal shows here, ready to post."
+              : "No payroll run yet. Its journal shows here once Finance creates a run."}
+          </p>
+        )}
+      </SectionCard>
+      </div>
+    </div>
+  );
+}
+
+/** One line of the salary journal: the account and its side on the left, the amount on the right. */
+function JournalLine({ account, side, amount }: { account: string; side: "Debit" | "Credit"; amount: number }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-3 text-[13px]">
+      <dt className="min-w-0 text-[color:var(--look-cell,var(--foreground))]">
+        {account} <span className="text-muted-foreground">· {side}</span>
+      </dt>
+      <dd className="shrink-0 font-[645] tabular-nums text-foreground">{formatINR(amount)}</dd>
     </div>
   );
 }
@@ -305,7 +385,7 @@ function AddEmployeeDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button variant="outline">
           <UserPlus className="size-4" /> Add employee
         </Button>
       </DialogTrigger>
@@ -398,7 +478,7 @@ function NewRunDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button>
           <CalendarPlus className="size-4" /> New run
         </Button>
       </DialogTrigger>
@@ -445,10 +525,13 @@ function PostRunButton({
   run,
   busy,
   onPost,
+  main = false,
 }: {
   run: Run;
   busy: boolean;
   onPost: () => Promise<boolean>;
+  /** The wine main button (the Salary journal card); left out, the small outlined one of a table row. */
+  main?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
 
@@ -460,9 +543,15 @@ function PostRunButton({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="outline">
-          <Send className="size-4" /> Post to ledger
-        </Button>
+        {main ? (
+          <Button className="h-10 px-4">
+            <Send className="size-4" /> Post to ledger
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline" className="max-sm:h-10">
+            <Send className="size-4" /> Post to ledger
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

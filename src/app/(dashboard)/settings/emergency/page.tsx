@@ -28,10 +28,10 @@ export default async function EmergencySettingsPage() {
     : [];
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <PageHeader
-        title="Emergency response"
-        description="Manage emergency protocols and track incidents for your venues."
+        title="Emergency Response"
+        description="Open the correct venue protocol and record incidents for follow-up."
       />
 
       {/* Protocols Section */}

@@ -1,12 +1,13 @@
 "use client";
 
 // ============================================================
-// ChannelFilter — the channel tabs at the top of the inbox's list card.
+// ChannelFilter — the channel switch at the top of the inbox's card
+// (All | Call | Email | WhatsApp | SMS | Note).
 // Updates the ?channel= search param (server re-renders the feed).
 // ============================================================
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { ListTab, ListTabs } from "@/components/ui/list-card";
+import { ViewTabs } from "@/components/ui/view-tabs";
 
 const OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "All" },
@@ -28,14 +29,14 @@ export function ChannelFilter({ active }: { active: string }) {
     router.push(`?${params.toString()}`);
   }
 
-  // The tab row of the inbox's list card.
   return (
-    <ListTabs label="Recent activity by channel">
-      {OPTIONS.map((opt) => (
-        <ListTab key={opt.value || "all"} active={active === opt.value} onClick={() => select(opt.value)}>
-          {opt.label}
-        </ListTab>
-      ))}
-    </ListTabs>
+    <ViewTabs
+      variant="segment"
+      label="Recent activity by channel"
+      value={active}
+      onValueChange={select}
+      options={OPTIONS}
+      className="shrink"
+    />
   );
 }

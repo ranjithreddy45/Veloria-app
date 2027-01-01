@@ -51,7 +51,8 @@ import {
   updateShift,
   deleteShift,
 } from "@/actions/staff.actions";
-import { ListCard, ListToolbar, listToolClass } from "@/components/ui/list-card";
+import { Face, ListCard, ListToolbar, listToolClass } from "@/components/ui/list-card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 // ============================================================
@@ -263,12 +264,13 @@ function ShiftCard({ shift }: { shift: ShiftData }) {
   };
 
   return (
-    <Card>
+    <Card className="shadow-none">
       <CardContent className="p-4">
-        <div className="flex items-start justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="font-medium">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Face name={shift.staff.user.name || shift.staff.user.email} seed={shift.staff.id} className="size-[28px] text-[11px]" />
+              <span className="text-[13.7px] font-[620] tracking-[-0.012em] text-foreground">
                 {shift.staff.user.name || "Unknown Staff"}
               </span>
               <StatusBadge
@@ -430,22 +432,27 @@ export function StaffSchedule({ shifts, staffProfiles }: StaffScheduleProps) {
         </Select>
       </ListToolbar>
 
-      <div className="border-t border-border pt-4 md:p-[18px]">
+      <div className="border-t border-[color:var(--look-rule,var(--border))] p-[15px] sm:p-[22px]">
       {/* Schedule Grid */}
       {sortedDates.length === 0 ? (
-        <div className="p-12 text-center">
-          <ClockIcon className="mx-auto size-12 text-muted-foreground/40" />
-          <h3 className="mt-4 text-lg font-semibold">No shifts found</h3>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Create a new shift to get started with scheduling.
-          </p>
-        </div>
+        <EmptyState
+          icon={<ClockIcon className="size-6" />}
+          title="No shifts here"
+          description={
+            filterStaffId === "all"
+              ? "No shift has been added yet. Use Add shift above to give someone a shift."
+              : "This person has no shifts. Choose All staff, or add a shift for them."
+          }
+        />
       ) : (
         <div className="space-y-6">
           {sortedDates.map((date) => (
             <div key={date}>
-              <h3 className="mb-3 text-sm font-semibold text-muted-foreground">
+              <h3 className="mb-3 text-[13px] font-[650] text-foreground">
                 {formatDate(date)}
+                <span className="ml-2 font-normal text-muted-foreground">
+                  {groupedByDate[date].length} shift{groupedByDate[date].length !== 1 ? "s" : ""}
+                </span>
               </h3>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {groupedByDate[date].map((shift) => (

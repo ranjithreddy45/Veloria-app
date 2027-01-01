@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { Wallet } from "lucide-react";
+import { Clock, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
@@ -8,9 +8,8 @@ import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
 import { runFinanceOpsTick } from "@/lib/finance-ops/server/chase-runner";
 import { todayView } from "@/lib/finance-ops/server/today";
 import { FinanceToday } from "./_components/finance-today";
-import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
-export const metadata = { title: "Finance: Today · Veloria Grand" };
+export const metadata = { title: "Finance today · Veloria Grand" };
 export const dynamic = "force-dynamic";
 
 // Screen 1 (docs/finance-ops/screens/1-finance-today.html): money to collect
@@ -34,13 +33,16 @@ export default async function FinanceTodayPage() {
   }
   const data = await todayView(now);
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="space-y-6">
       <PageHeader
-        className={HEAD_BUTTONS}
-        title="Finance: Today"
+        title="Finance today"
+        description="Handle exceptions that need the MD, then today's urgent items and upcoming dues."
         actions={
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/finance/daily-close">Daily close</Link>
+          <Button asChild>
+            <Link href="/finance/daily-close">
+              <Clock aria-hidden />
+              Daily close · 18:30
+            </Link>
           </Button>
         }
       />

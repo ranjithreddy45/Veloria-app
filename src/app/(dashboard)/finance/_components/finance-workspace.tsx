@@ -77,11 +77,11 @@ export function FinanceWorkspace({
               </TableHeader>
               <TableBody>
                 {trialBalance.rows.length === 0 ? (
-                  <TableRow><TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">No postings yet. Create a journal entry to see the trial balance.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={4} className="py-10 text-center text-[13px] text-muted-foreground">No postings yet. Use New journal entry above to post the first one; the trial balance fills from it.</TableCell></TableRow>
                 ) : trialBalance.rows.map((r) => (
                   <TableRow key={r.code}>
                     <TableCell className="numeric text-detail text-muted-foreground">{r.code}</TableCell>
-                    <TableCell className="whitespace-normal text-body">{r.name}</TableCell>
+                    <TableCell className="whitespace-normal text-body"><b className="font-[620]">{r.name}</b></TableCell>
                     <TableCell className="numeric whitespace-nowrap text-right text-body">{r.debit ? formatINR(r.debit) : ""}</TableCell>
                     <TableCell className="numeric whitespace-nowrap text-right text-body">{r.credit ? formatINR(r.credit) : ""}</TableCell>
                   </TableRow>
@@ -102,7 +102,7 @@ export function FinanceWorkspace({
 
         <TabsContent value="journal">
           {entries.length === 0 ? (
-            <p className="p-10 text-center text-[13.5px] text-muted-foreground">No journal entries yet.</p>
+            <p className="p-10 text-center text-[13.5px] text-muted-foreground">No journal entries yet. Invoices, receipts and payouts post here by themselves; use New journal entry for anything else.</p>
           ) : (
             <div className="divide-y divide-border">
               {entries.map((e) => <EntryCard key={e.id} entry={e} />)}
@@ -146,7 +146,7 @@ function EntryCard({ entry }: { entry: Entry }) {
     setBusy(true); await reverseEntry(entry.id, reason); setBusy(false); router.refresh();
   }
   return (
-    <div className="py-3.5 md:px-5 md:py-4">
+    <div className="px-[15px] py-3.5 sm:px-[22px] sm:py-4">
       {/* Entry no + narration + two status pills on one side and the date +
         * Reverse button on the other is well over 375px, so both groups wrap
         * rather than pushing the card past the viewport. */}
@@ -155,7 +155,7 @@ function EntryCard({ entry }: { entry: Entry }) {
           <span className="numeric text-detail text-muted-foreground">{entry.entryNo}</span>
           <span className="text-body font-medium break-words">{entry.narration ?? "—"}</span>
           <StatusPill label={entry.status[0] + entry.status.slice(1).toLowerCase()} hue={entry.status === "POSTED" ? "emerald" : entry.status === "REVERSED" ? "slate" : "amber"} size="xs" />
-          <StatusPill label={entry.sourceModule[0] + entry.sourceModule.slice(1).toLowerCase()} hue="violet" size="xs" />
+          <StatusPill label={entry.sourceModule[0] + entry.sourceModule.slice(1).toLowerCase()} hue="blue" size="xs" />
         </div>
         <div className="flex items-center gap-2 text-detail text-muted-foreground">
           <span className="numeric">{formatDate(entry.date)}</span>
@@ -192,7 +192,7 @@ function SetupPanel() {
       <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary"><ShieldCheck className="size-6" /></div>
       <h3 className={`mt-4 ${LOOK_CARD_TITLE}`}>Set up Finance</h3>
       <p className="mx-auto mt-1.5 max-w-sm text-[13px] leading-relaxed text-muted-foreground">
-        Seed the Indian-GAAP chart of accounts, open the current period, and install the database-level balance guard (Σ debits = Σ credits on every posted entry).
+        This adds the standard chart of accounts, opens the current period and switches on the check that every posted entry balances (debits equal credits).
       </p>
       <button type="button" onClick={run} disabled={busy} className={`${LOOK_BUTTON_MAIN} mt-5`}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Set up Finance</button>
       {msg && <p className="mt-3 text-body text-muted-foreground">{msg}</p>}

@@ -79,7 +79,7 @@ function Section({
 }) {
   return (
     <section
-      className={cn("rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]", className)}
+      className={cn("rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px]", className)}
     >
       <div className="border-b px-5 py-4">
         <h3 className="flex items-center gap-2 text-copy font-semibold tracking-[-0.01em]">

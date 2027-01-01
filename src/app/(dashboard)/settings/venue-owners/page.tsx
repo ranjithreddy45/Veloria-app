@@ -27,8 +27,8 @@ export default async function VenueOwnersPage() {
   return (
     <div className="max-w-5xl space-y-6">
       <PageHeader
-        title="Venue owners"
-        description="Owners get their own login, separate from the team app. It shows only lead and booking counts for the venues you choose — never customer names or contact details, and never prices or revenue."
+        title="Venue Owners"
+        description="Preview the reporting scope of a venue owner's separate login: lead and booking counts for the venues you choose, never customer names, contact details, prices or revenue."
       />
       {res.success ? (
         <VenueOwnersManager owners={res.data.owners} venues={res.data.venues} />

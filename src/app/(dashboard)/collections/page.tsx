@@ -18,7 +18,10 @@ import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { loadCollections, type CollectionsData } from "@/lib/finance/collections.server";
 import { formatINR } from "@/lib/utils";
-import { LOOK_BUTTON, LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { LOOK_BUTTON, LOOK_CARD } from "@/lib/ui/workspace-look";
+import { SectionCard } from "@/components/ui/list-card";
+import { Badge } from "@/components/ui/badge";
+import { Table as LookTable, TableBody, TableCell, TableHead, TableHeader, TableRow, RowTitle, TableRowChevron } from "@/components/ui/table";
 import {
   AgeingBands,
   CollectionsTiles,
@@ -40,15 +43,13 @@ const COMING_DAYS = 60;
 /** Longest table we draw; the rest is counted below it. */
 const MAX_ROWS = 300;
 
-const CARD = `${LOOK_CARD} min-w-0 p-4 sm:p-5`;
-/** A quiet line under a card's title. */
-const NOTE = "mt-0.5 text-[12.5px] leading-snug text-muted-foreground";
+const CARD = `${LOOK_CARD} min-w-0 p-[15px] sm:p-[22px]`;
 /** A link inside a sentence: tall enough to tap on a phone. */
 const TEXT_LINK = "inline-flex min-h-10 items-center font-semibold text-primary hover:underline sm:min-h-0";
 /** A select of the filter row, the height of the buttons beside it. */
 const SELECT = "h-10 rounded-[10px] border border-border bg-card px-3 text-[13px] text-foreground outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/40";
-const TH = "whitespace-nowrap px-2 font-semibold sm:px-3";
-const TD = "whitespace-nowrap px-2 py-2 sm:px-3";
+/** The soft line under a table that was cut short. */
+const MORE = "border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-3 text-[12px] text-muted-foreground sm:px-[22px]";
 
 type Row = CollectionsData["overdue"][number] & { result?: CollectionsData["recentDue"][number]["result"] };
 
@@ -133,58 +134,57 @@ export default async function CollectionsPage({
         title={all ? "Collections" : "My collections"}
         description={
           all
-            ? "What has been collected, what is still owed, when it falls due, and whether customers pay on time."
+            ? "Prioritise collections by overdue age and assigned salesperson."
             : "Your bookings only: what has been collected, what is still owed, and when it falls due."
+        }
+        actions={
+          all ? (
+            <form method="get" action="/collections" className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <select
+                name="person"
+                aria-label="Salesperson"
+                defaultValue={data.filter.ownerId ?? ""}
+                className={`${SELECT} min-w-0 flex-1 sm:max-w-52 sm:flex-none`}
+              >
+                <option value="">Everyone</option>
+                {data.choices.people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                name="venue"
+                aria-label="Venue"
+                defaultValue={data.filter.venueId ?? ""}
+                className={`${SELECT} min-w-0 flex-1 sm:max-w-52 sm:flex-none`}
+              >
+                <option value="">All venues</option>
+                {data.choices.venues.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+              <button type="submit" className={LOOK_BUTTON}>
+                Show
+              </button>
+            </form>
+          ) : undefined
         }
       />
 
-      {all && (
-        <form method="get" action="/collections" className={`${CARD} flex flex-wrap items-end gap-3`}>
-          <label className={`flex min-w-0 flex-1 flex-col gap-1.5 sm:min-w-48 sm:flex-none ${LOOK_LABEL}`}>
-            Salesperson
-            <select
-              name="person"
-              defaultValue={data.filter.ownerId ?? ""}
-              className={SELECT}
-            >
-              <option value="">Everyone</option>
-              {data.choices.people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={`flex min-w-0 flex-1 flex-col gap-1.5 sm:min-w-48 sm:flex-none ${LOOK_LABEL}`}>
-            Venue
-            <select
-              name="venue"
-              defaultValue={data.filter.venueId ?? ""}
-              className={SELECT}
-            >
-              <option value="">All venues</option>
-              {data.choices.venues.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="submit" className={LOOK_BUTTON}>
-            Show
-          </button>
-          {filtered && (
-            <p className="text-[13px] text-muted-foreground">
-              Showing {[personName, venueName].filter(Boolean).join(" · ")}.{" "}
-              <Link href="/collections" className={TEXT_LINK}>
-                Show everyone
-              </Link>
-            </p>
-          )}
-        </form>
+      {all && filtered && (
+        <p className="-mt-2 text-[13px] text-muted-foreground">
+          Showing {[personName, venueName].filter(Boolean).join(" · ")}.{" "}
+          <Link href="/collections" className={TEXT_LINK}>
+            Show everyone
+          </Link>
+        </p>
       )}
 
-      <CollectionsTiles todayKey={data.todayKey} collectedMonth={data.collectedMonth} summary={data.summary} links={links} />
+      {/* Two tiles per row on a phone (the owner's design); the Dashboard panel keeps one. */}
+      <CollectionsTiles todayKey={data.todayKey} collectedMonth={data.collectedMonth} summary={data.summary} links={links} className="max-sm:grid-cols-2 max-sm:gap-3" />
 
       <div className={CARD}>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -197,76 +197,110 @@ export default async function CollectionsPage({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5">
+      <div className="grid grid-cols-1 gap-6">
         {all && (
-          <section className={CARD} aria-label="By salesperson">
-            <h2 className={LOOK_CARD_TITLE}>By salesperson</h2>
+          <SectionCard
+            aria-label="By salesperson"
+            title="By salesperson"
+            action={
+              data.owed.length > 0 ? (
+                <span className="text-[12.5px] text-muted-foreground">
+                  {data.owed.length} open {data.owed.length === 1 ? "balance" : "balances"} · {formatINR(data.summary.outstanding)} due
+                </span>
+              ) : undefined
+            }
+          >
             <GroupTable rows={data.people} firstColumn="Salesperson" hrefOf={(r) => (r.key ? withFilter({ person: r.key }) : null)} />
-          </section>
+          </SectionCard>
         )}
-        <section className={CARD} aria-label="By venue">
-          <h2 className={LOOK_CARD_TITLE}>By venue</h2>
+        <SectionCard aria-label="By venue" title="By venue">
           <GroupTable rows={data.venues} firstColumn="Venue" hrefOf={all ? (r) => (r.key ? withFilter({ venue: r.key }) : null) : undefined} />
-        </section>
+        </SectionCard>
       </div>
 
       {show === "received" && (
-        <section id="received" className={`${CARD} scroll-mt-24`} aria-label="Received this month">
-          <h2 className={LOOK_CARD_TITLE}>Received in {monthOfKey(data.todayKey)}</h2>
-          <p className={NOTE}>
-            {data.received.length === 0
-              ? "No payments received yet this month."
-              : `${data.received.length} ${data.received.length === 1 ? "payment" : "payments"} · ${formatINR(data.received.reduce((n, r) => n + r.amount, 0))}, newest first.`}{" "}
-            <Link href={without("show", "owed")} className={TEXT_LINK}>
-              Hide
-            </Link>
-          </p>
+        <SectionCard
+          id="received"
+          className="scroll-mt-24"
+          aria-label="Received this month"
+          title={`Received in ${monthOfKey(data.todayKey)}`}
+          description={
+            <>
+              {data.received.length === 0
+                ? "No payments received yet this month."
+                : `${data.received.length} ${data.received.length === 1 ? "payment" : "payments"} · ${formatINR(data.received.reduce((n, r) => n + r.amount, 0))}, newest first.`}{" "}
+              <Link href={without("show", "owed")} className={TEXT_LINK}>
+                Hide
+              </Link>
+            </>
+          }
+          flush
+        >
           {data.received.length > 0 && <ReceivedTable rows={data.received} todayKey={data.todayKey} />}
-        </section>
+        </SectionCard>
       )}
 
       {show === "ontime" && (
-        <section id="ontime" className={`${CARD} scroll-mt-24`} aria-label="Paid on time">
-          <h2 className={LOOK_CARD_TITLE}>Payments due in the last 90 days</h2>
-          <p className={NOTE}>
-            {data.summary.onTime.onTime} on time, {data.summary.onTime.late} late, {data.summary.onTime.unpaid} still unpaid, latest due first.{" "}
-            <Link href={without("show", "owed")} className={TEXT_LINK}>
-              Hide
-            </Link>
-          </p>
+        <SectionCard
+          id="ontime"
+          className="scroll-mt-24"
+          aria-label="Paid on time"
+          title="Payments due in the last 90 days"
+          description={
+            <>
+              {data.summary.onTime.onTime} on time, {data.summary.onTime.late} late, {data.summary.onTime.unpaid} still unpaid, latest due first.{" "}
+              <Link href={without("show", "owed")} className={TEXT_LINK}>
+                Hide
+              </Link>
+            </>
+          }
+          flush
+        >
           {data.recentDue.length > 0 && (
             <StepTable rows={data.recentDue} todayKey={data.todayKey} columns={["due", "invoice", "customer", "step", "person", "paid", "result"]} />
           )}
-        </section>
+        </SectionCard>
       )}
 
-      <section id="owed" className={`${CARD} scroll-mt-24`} aria-label="Still to collect">
-        <h2 className={LOOK_CARD_TITLE}>Still to collect, by booking</h2>
-        <p className={NOTE}>
-          {data.owed.length === 0
-            ? "Nothing is owed."
-            : `${data.owed.length} ${data.owed.length === 1 ? "booking" : "bookings"} · ${formatINR(data.summary.outstanding)}, most owed first.`}
-        </p>
+      <SectionCard
+        id="owed"
+        className="scroll-mt-24"
+        aria-label="Still to collect"
+        title="Still to collect, by booking"
+        description={
+          data.owed.length === 0
+            ? "Nothing is owed. Every invoice in this view is paid in full."
+            : `${data.owed.length} ${data.owed.length === 1 ? "booking" : "bookings"} · ${formatINR(data.summary.outstanding)}, most owed first.`
+        }
+        flush
+      >
         {data.owed.length > 0 && <OwedTable rows={data.owed} todayKey={data.todayKey} />}
-      </section>
+      </SectionCard>
 
-      <section id="overdue" className={`${CARD} scroll-mt-24`} aria-label="Overdue payments">
-        <h2 className={LOOK_CARD_TITLE}>Overdue payments{ageLabel ? `, ${ageLabel} late` : ""}</h2>
-        <p className={NOTE}>
-          {overdue.length === 0
-            ? ageLabel
-              ? `Nothing is ${ageLabel} late.`
-              : "Nothing is overdue."
-            : `${overdue.length} ${overdue.length === 1 ? "payment" : "payments"} · ${formatINR(overdue.reduce((n, r) => n + r.unpaid, 0))}, oldest first.`}
-          {ageLabel && (
-            <>
-              {" "}
-              <Link href={without("age", "overdue")} className={TEXT_LINK}>
-                Show all overdue
-              </Link>
-            </>
-          )}
-        </p>
+      <SectionCard
+        id="overdue"
+        className="scroll-mt-24"
+        aria-label="Overdue payments"
+        title={`Overdue payments${ageLabel ? `, ${ageLabel} late` : ""}`}
+        description={
+          <>
+            {overdue.length === 0
+              ? ageLabel
+                ? `Nothing is ${ageLabel} late.`
+                : "Nothing is overdue."
+              : `${overdue.length} ${overdue.length === 1 ? "payment" : "payments"} · ${formatINR(overdue.reduce((n, r) => n + r.unpaid, 0))}, oldest first.`}
+            {ageLabel && (
+              <>
+                {" "}
+                <Link href={without("age", "overdue")} className={TEXT_LINK}>
+                  Show all overdue
+                </Link>
+              </>
+            )}
+          </>
+        }
+        flush
+      >
         {overdue.length > 0 && (
           <StepTable
             rows={overdue}
@@ -274,29 +308,36 @@ export default async function CollectionsPage({
             columns={["invoice", "customer", "step", "person", "venue", "unpaid", "late", "event"]}
           />
         )}
-      </section>
+      </SectionCard>
 
-      <section id="coming" className={`${CARD} scroll-mt-24`} aria-label="Coming due">
-        <h2 className={LOOK_CARD_TITLE}>Coming due{windowLabel ? `: ${windowLabel}` : ""}</h2>
-        <p className={NOTE}>
-          {coming.length === 0
-            ? windowLabel
-              ? `Nothing is ${windowLabel}.`
-              : `Nothing falls due in the next ${COMING_DAYS} days.`
-            : `${coming.length} ${coming.length === 1 ? "payment" : "payments"} · ${formatINR(coming.reduce((n, r) => n + r.unpaid, 0))} ${windowLabel ?? `due in the next ${COMING_DAYS} days`}, soonest first.`}
-          {windowLabel && (
-            <>
-              {" "}
-              <Link href={without("window", "coming")} className={TEXT_LINK}>
-                Show the next {COMING_DAYS} days
-              </Link>
-            </>
-          )}
-        </p>
+      <SectionCard
+        id="coming"
+        className="scroll-mt-24"
+        aria-label="Coming due"
+        title={`Coming due${windowLabel ? `: ${windowLabel}` : ""}`}
+        description={
+          <>
+            {coming.length === 0
+              ? windowLabel
+                ? `Nothing is ${windowLabel}.`
+                : `Nothing falls due in the next ${COMING_DAYS} days.`
+              : `${coming.length} ${coming.length === 1 ? "payment" : "payments"} · ${formatINR(coming.reduce((n, r) => n + r.unpaid, 0))} ${windowLabel ?? `due in the next ${COMING_DAYS} days`}, soonest first.`}
+            {windowLabel && (
+              <>
+                {" "}
+                <Link href={without("window", "coming")} className={TEXT_LINK}>
+                  Show the next {COMING_DAYS} days
+                </Link>
+              </>
+            )}
+          </>
+        }
+        flush
+      >
         {coming.length > 0 && (
           <StepTable rows={coming} todayKey={data.todayKey} columns={["due", "invoice", "customer", "step", "person", "venue", "amount"]} />
         )}
-      </section>
+      </SectionCard>
 
       <p className="text-[12.5px] leading-relaxed text-muted-foreground">
         Paid on time uses the date the payment was paid (or entered). Bookings without an invoice in the CRM are not shown.
@@ -323,42 +364,47 @@ const HEAD: Readonly<Record<Column, string>> = {
 };
 
 const RIGHT: ReadonlySet<Column> = new Set(["unpaid", "amount"]);
+/** The invoice, the customer and the venue share the row's first cell. */
+const IN_TITLE: ReadonlySet<Column> = new Set(["invoice", "customer", "venue"]);
+
+/** The first cell of every row: the customer in bold over the invoice number and the venue. */
+function Who({ invoiceId, invoiceNumber, customer, venue }: { invoiceId: string | null; invoiceNumber: string | null; customer: string | null; venue?: string | null }) {
+  return (
+    <RowTitle
+      href={invoiceId ? `/invoices/${invoiceId}` : undefined}
+      sub={[customer ? invoiceNumber : null, venue].filter(Boolean).join(" · ") || undefined}
+    >
+      {customer ?? invoiceNumber ?? "–"}
+    </RowTitle>
+  );
+}
 
 function StepTable({ rows, todayKey, columns }: { rows: readonly Row[]; todayKey: string; columns: readonly Column[] }) {
   const shown = rows.slice(0, MAX_ROWS);
+  const withVenue = columns.includes("venue");
+  const rest = columns.filter((c) => !IN_TITLE.has(c));
   const cell = (r: Row, c: Column): React.ReactNode => {
     switch (c) {
       case "due":
         return dayOfKey(r.dueKey, todayKey);
-      case "invoice":
-        return (
-          <Link href={`/invoices/${r.invoiceId}`} className="font-medium text-primary hover:underline">
-            {r.invoiceNumber}
-          </Link>
-        );
-      case "customer":
-        return r.customer ?? "–";
       case "step":
         return r.step;
       case "person":
         return r.ownerName ?? "No salesperson";
-      case "venue":
-        return r.venueName ?? "–";
       case "unpaid":
-        return <span className="font-semibold">{formatINR(r.unpaid)}</span>;
       case "amount":
-        return <span className="font-semibold">{formatINR(r.unpaid)}</span>;
+        return <b>{formatINR(r.unpaid)}</b>;
       case "late":
         return <OverduePill days={r.daysOverdue} />;
       case "paid":
         return r.paidKey ? dayOfKey(r.paidKey, todayKey) : <span className="text-muted-foreground">Not paid</span>;
       case "result":
         return r.result === "on-time" ? (
-          <span className="font-semibold text-emerald-600 dark:text-emerald-400">On time</span>
+          <Badge variant="teal" dot>On time</Badge>
         ) : r.result === "late" && r.paidKey ? (
-          <span className="font-semibold text-amber-700 dark:text-amber-400">{lateBy(r.dueKey, r.paidKey)}</span>
+          <Badge variant="gold" dot>{lateBy(r.dueKey, r.paidKey)}</Badge>
         ) : (
-          <span className="font-semibold text-rose-600 dark:text-rose-400">Unpaid</span>
+          <Badge variant="red" dot>Unpaid</Badge>
         );
       case "event":
         return r.eventOver ? (
@@ -368,38 +414,48 @@ function StepTable({ rows, todayKey, columns }: { rows: readonly Row[]; todayKey
         ) : (
           "–"
         );
+      default:
+        return null;
     }
   };
   return (
-    <div className="mt-3 overflow-x-auto">
-      <table className="w-full text-[13px]">
-        <thead>
-          <tr className={LOOK_THEAD_ROW}>
-            {columns.map((c) => (
-              <th key={c} scope="col" className={RIGHT.has(c) ? `${TH} text-right` : TH}>
+    <>
+      <LookTable>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Customer</TableHead>
+            {rest.map((c) => (
+              <TableHead key={c} className={RIGHT.has(c) ? "text-right" : undefined}>
                 {HEAD[c]}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+            <TableHead className="w-[34px]">
+              <span className="sr-only">Open</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {shown.map((r, i) => (
-            <tr key={`${r.invoiceId}:${r.dueKey}:${i}`} className="border-b border-border last:border-0 hover:bg-muted/40">
-              {columns.map((c) => (
-                <td key={c} className={RIGHT.has(c) ? `${TD} text-right tabular-nums` : TD}>
+            <TableRow key={`${r.invoiceId}:${r.dueKey}:${i}`}>
+              <TableCell>
+                <Who invoiceId={r.invoiceId} invoiceNumber={r.invoiceNumber} customer={r.customer} venue={withVenue ? r.venueName : null} />
+              </TableCell>
+              {rest.map((c) => (
+                <TableCell key={c} className={RIGHT.has(c) ? "whitespace-nowrap text-right tabular-nums" : "whitespace-nowrap"}>
                   {cell(r, c)}
-                </td>
+                </TableCell>
               ))}
-            </tr>
+              <TableRowChevron href={`/invoices/${r.invoiceId}`} label={`Open invoice ${r.invoiceNumber}`} />
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </LookTable>
       {rows.length > shown.length && (
-        <p className="mt-2 text-[12px] text-muted-foreground">
+        <p className={MORE}>
           Showing the first {shown.length} of {rows.length}.
         </p>
       )}
-    </div>
+    </>
   );
 }
 
@@ -409,82 +465,86 @@ function lateBy(dueKey: string, paidKey: string): string {
   return `${d} ${d === 1 ? "day" : "days"} late`;
 }
 
-function Table({ head, right, children, more }: { head: string[]; right: ReadonlySet<number>; children: React.ReactNode; more?: React.ReactNode }) {
-  return (
-    <div className="mt-3 overflow-x-auto">
-      <table className="w-full text-[13px]">
-        <thead>
-          <tr className={LOOK_THEAD_ROW}>
-            {head.map((h, i) => (
-              <th key={h} scope="col" className={right.has(i) ? `${TH} text-right` : TH}>
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-      {more}
-    </div>
-  );
-}
-
-const ROW_CLASS = "border-b border-border last:border-0 hover:bg-muted/40";
-
 function OwedTable({ rows, todayKey }: { rows: CollectionsData["owed"]; todayKey: string }) {
   const shown = rows.slice(0, MAX_ROWS);
   return (
-    <Table
-      head={["Invoice", "Customer", "Salesperson", "Venue", "Still to collect", "Overdue", "Next due", "Event date"]}
-      right={new Set([4, 5])}
-      more={rows.length > shown.length && <p className="mt-2 text-[12px] text-muted-foreground">Showing the first {shown.length} of {rows.length}.</p>}
-    >
-      {shown.map((r) => (
-        <tr key={r.invoiceId} className={ROW_CLASS}>
-          <td className={TD}>
-            <Link href={`/invoices/${r.invoiceId}`} className="font-medium text-primary hover:underline">
-              {r.invoiceNumber}
-            </Link>
-          </td>
-          <td className={TD}>{r.customer ?? "–"}</td>
-          <td className={TD}>{r.ownerName ?? "No salesperson"}</td>
-          <td className={TD}>{r.venueName ?? "–"}</td>
-          <td className={`${TD} text-right font-semibold tabular-nums`}>{formatINR(r.unpaid)}</td>
-          <td className={`${TD} text-right tabular-nums`}>
-            <span className={r.overdue > 0 ? "font-semibold text-rose-500 dark:text-rose-400" : "text-muted-foreground"}>{formatINR(r.overdue)}</span>
-          </td>
-          <td className={TD}>{dayOfKey(r.nextDueKey, todayKey)}</td>
-          <td className={TD}>{r.eventOver ? <span className="text-muted-foreground">Event over</span> : r.eventKey ? dayOfKey(r.eventKey, todayKey) : "–"}</td>
-        </tr>
-      ))}
-    </Table>
+    <>
+      <LookTable>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Customer</TableHead>
+            <TableHead>Salesperson</TableHead>
+            <TableHead>Event date</TableHead>
+            <TableHead>Next due</TableHead>
+            <TableHead className="text-right">Overdue</TableHead>
+            <TableHead className="text-right">Still to collect</TableHead>
+            <TableHead className="w-[34px]">
+              <span className="sr-only">Open</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {shown.map((r) => (
+            <TableRow key={r.invoiceId}>
+              <TableCell>
+                <Who invoiceId={r.invoiceId} invoiceNumber={r.invoiceNumber} customer={r.customer} venue={r.venueName} />
+              </TableCell>
+              <TableCell className="whitespace-nowrap">{r.ownerName ?? "No salesperson"}</TableCell>
+              <TableCell className="whitespace-nowrap">
+                {r.eventOver ? <span className="text-muted-foreground">Event over</span> : r.eventKey ? dayOfKey(r.eventKey, todayKey) : "–"}
+              </TableCell>
+              <TableCell className="whitespace-nowrap">{dayOfKey(r.nextDueKey, todayKey)}</TableCell>
+              <TableCell className="whitespace-nowrap text-right tabular-nums">
+                {r.overdue > 0 ? (
+                  <Badge variant="red" dot>{formatINR(r.overdue)}</Badge>
+                ) : (
+                  <span className="text-muted-foreground">{formatINR(r.overdue)}</span>
+                )}
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-right tabular-nums">
+                <b>{formatINR(r.unpaid)}</b>
+              </TableCell>
+              <TableRowChevron href={`/invoices/${r.invoiceId}`} label={`Open invoice ${r.invoiceNumber}`} />
+            </TableRow>
+          ))}
+        </TableBody>
+      </LookTable>
+      {rows.length > shown.length && <p className={MORE}>Showing the first {shown.length} of {rows.length}.</p>}
+    </>
   );
 }
 
 function ReceivedTable({ rows, todayKey }: { rows: CollectionsData["received"]; todayKey: string }) {
   const shown = rows.slice(0, MAX_ROWS);
   return (
-    <Table
-      head={["Paid on", "Invoice", "Customer", "Amount"]}
-      right={new Set([3])}
-      more={rows.length > shown.length && <p className="mt-2 text-[12px] text-muted-foreground">Showing the first {shown.length} of {rows.length}.</p>}
-    >
-      {shown.map((r) => (
-        <tr key={r.id} className={ROW_CLASS}>
-          <td className={TD}>{dayOfKey(r.dayKey, todayKey)}</td>
-          <td className={TD}>
-            {r.invoiceId ? (
-              <Link href={`/invoices/${r.invoiceId}`} className="font-medium text-primary hover:underline">
-                {r.invoiceNumber}
-              </Link>
-            ) : (
-              "–"
-            )}
-          </td>
-          <td className={TD}>{r.customer ?? "–"}</td>
-          <td className={`${TD} text-right font-semibold tabular-nums`}>{formatINR(r.amount)}</td>
-        </tr>
-      ))}
-    </Table>
+    <>
+      <LookTable>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Customer</TableHead>
+            <TableHead>Paid on</TableHead>
+            <TableHead className="text-right">Amount</TableHead>
+            <TableHead className="w-[34px]">
+              <span className="sr-only">Open</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {shown.map((r) => (
+            <TableRow key={r.id}>
+              <TableCell>
+                <Who invoiceId={r.invoiceId ?? null} invoiceNumber={r.invoiceNumber ?? null} customer={r.customer} />
+              </TableCell>
+              <TableCell className="whitespace-nowrap">{dayOfKey(r.dayKey, todayKey)}</TableCell>
+              <TableCell className="whitespace-nowrap text-right tabular-nums">
+                <b>{formatINR(r.amount)}</b>
+              </TableCell>
+              <TableRowChevron href={r.invoiceId ? `/invoices/${r.invoiceId}` : undefined} label={`Open invoice ${r.invoiceNumber ?? ""}`} />
+            </TableRow>
+          ))}
+        </TableBody>
+      </LookTable>
+      {rows.length > shown.length && <p className={MORE}>Showing the first {shown.length} of {rows.length}.</p>}
+    </>
   );
 }

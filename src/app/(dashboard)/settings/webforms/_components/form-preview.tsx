@@ -22,7 +22,7 @@ export function FormPreview({ fields }: FormPreviewProps) {
   }
 
   return (
-    <div className="mx-auto max-w-lg rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-6">
+    <div className="mx-auto max-w-lg rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px] p-6">
       <div className="space-y-5">
         {fields.map((field, index) => (
           <div key={index}>

@@ -41,7 +41,8 @@ function cutOut(img: HTMLImageElement, view: CropView): string {
   return canvas.toDataURL("image/jpeg", 0.86);
 }
 
-export function ProfilePhoto({ name, image, subtitle }: { name: string; image: string | null; subtitle: string }) {
+/** `footer`: one quiet link under the card's note (the design's "Security & 2FA"). */
+export function ProfilePhoto({ name, image, subtitle, footer }: { name: string; image: string | null; subtitle: string; footer?: React.ReactNode }) {
   const router = useRouter();
   const { update } = useSession();
   const input = React.useRef<HTMLInputElement>(null);
@@ -120,15 +121,15 @@ export function ProfilePhoto({ name, image, subtitle }: { name: string; image: s
   const scale = view ? cropScale(view) : 1;
 
   return (
-    <section className={`${LOOK_CARD} flex flex-col items-center gap-5 p-5 text-center sm:flex-row sm:p-6 sm:text-left`} aria-label="Profile photo">
+    <section className={`${LOOK_CARD} flex flex-col items-center gap-5 p-[15px] text-center sm:flex-row sm:p-[22px] sm:text-left lg:flex-col lg:justify-center lg:py-8 lg:text-center`} aria-label="Profile photo">
       <Avatar className="size-28 ring-1 ring-border/60">
         <AvatarImage src={image || undefined} alt={`${name}'s photo`} className="object-cover" />
         <AvatarFallback className="bg-primary/10 text-h2 font-semibold text-primary">{initials}</AvatarFallback>
       </Avatar>
-      <div className="min-w-0 flex-1">
-        <p className="break-words text-[20px] font-bold leading-tight tracking-[-0.02em] text-foreground">{name}</p>
+      <div className="min-w-0 flex-1 lg:flex-none">
+        <p className="break-words font-serif text-[24px] font-[540] leading-tight tracking-[-0.03em] text-foreground">{name}</p>
         {subtitle && <p className="mt-0.5 text-body text-muted-foreground">{subtitle}</p>}
-        <div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
+        <div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start lg:justify-center">
           <button type="button" className={`${LOOK_BUTTON_MAIN} max-sm:w-full`} onClick={() => input.current?.click()} disabled={busy}>
             <ImagePlus className="size-4" aria-hidden /> {image ? "Change photo" : "Add your photo"}
           </button>
@@ -144,6 +145,7 @@ export function ProfilePhoto({ name, image, subtitle }: { name: string; image: s
           )}
         </div>
         <p className="mt-3 text-detail text-muted-foreground">Only signed-in staff can see it.</p>
+        {footer && <div className="mt-3">{footer}</div>}
         {/* Naming the types makes an iPhone hand over a JPG instead of its own format. */}
         <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" aria-hidden tabIndex={-1} data-testid="photo-input" onChange={(e) => void onPick(e.target.files?.[0])} />
         <input ref={camera} type="file" accept="image/jpeg,image/png,image/webp" capture="user" className="hidden" aria-hidden tabIndex={-1} onChange={(e) => void onPick(e.target.files?.[0])} />

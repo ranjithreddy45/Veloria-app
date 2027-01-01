@@ -1,9 +1,11 @@
 "use client";
 
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { Users, UserCheck, UserPlus, Plane, Building2 } from "lucide-react";
 
-// Headcount summary strip above the directory. Pure presentation — the numbers
+// Headcount summary above the directory: one joined strip (the five numbers
+// read as one line about the same headcount). Pure presentation — the numbers
 // come straight from getEmployeeStats (total / active / onboarding / onLeave /
 // entityCount). The Active tile carries an "active %" progress ring derived
 // from active ÷ total.
@@ -23,7 +25,7 @@ export function HeadcountStrip({
   const activePct = total > 0 ? Math.round((active / total) * 100) : 0;
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 animate-stagger-1">
+    <MetricStrip>
       <StatTile
         label="Total employees"
         value={total}
@@ -60,6 +62,6 @@ export function HeadcountStrip({
         icon={<Building2 className="size-4" />}
         sub="in the group"
       />
-    </div>
+    </MetricStrip>
   );
 }

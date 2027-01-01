@@ -4,20 +4,15 @@ import * as React from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import {
-  IndianRupeeIcon,
-  TrendingUpIcon,
-  TargetIcon,
-  TrophyIcon,
-  UsersIcon,
-  Loader2Icon,
-} from "lucide-react";
+import { TargetIcon, Loader2Icon } from "lucide-react";
 
+import { BarRows } from "@/components/ui/bar-rows";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SectionCard } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { StatTile } from "@/components/ui/stat-tile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
   Table,
   TableBody,
@@ -117,54 +112,45 @@ export function MarketingDashboard({
 
   return (
     <div className="space-y-6">
-      {/* KPI tiles */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      {/* Headline numbers: one joined strip */}
+      <MetricStrip>
         <StatTile
           label="Total spend"
           value={formatINR(totalSpend)}
-          accent="amber"
-          icon={<IndianRupeeIcon />}
           sub={applied ? "All campaigns, all time" : "Across all campaigns"}
         />
         <StatTile
           label="Booked revenue"
           value={formatINR(totalRevenue)}
-          accent="emerald"
-          icon={<TrendingUpIcon />}
           sub={applied ? `Leads closed on these dates: ${totalWon}` : "Attributed, won leads"}
         />
         <StatTile
           label="Blended CAC"
           value={blendedCac === null ? "—" : formatINR(blendedCac)}
-          accent="rose"
-          icon={<TargetIcon />}
           sub={applied ? "Shown for all time only" : "Spend ÷ won"}
         />
         <StatTile
           label="Blended ROAS"
           value={blendedRoas === null ? "—" : `${blendedRoas.toFixed(2)}×`}
-          accent="gold"
-          icon={<TrophyIcon />}
           sub={applied ? "Shown for all time only" : "Revenue ÷ spend"}
         />
         <StatTile
           label="Win rate"
           value={applied && totalLeads === 0 ? "—" : pct(winRate)}
-          accent="blue"
-          icon={<UsersIcon />}
           sub={
             applied
               ? `${cameInWon} won so far of the ${totalLeads} leads that came in then`
               : `${totalWon} won / ${totalLeads} leads`
           }
         />
-      </div>
+      </MetricStrip>
 
       {/* Date-range filter */}
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
-          <label className="text-xs font-medium text-muted-foreground">From</label>
+          <label htmlFor="attribution-from" className="block text-[12px] font-medium text-muted-foreground">From</label>
           <Input
+            id="attribution-from"
             type="date"
             value={from}
             onChange={(e) => setFrom(e.target.value)}
@@ -172,19 +158,20 @@ export function MarketingDashboard({
           />
         </div>
         <div className="space-y-1">
-          <label className="text-xs font-medium text-muted-foreground">To</label>
+          <label htmlFor="attribution-to" className="block text-[12px] font-medium text-muted-foreground">To</label>
           <Input
+            id="attribution-to"
             type="date"
             value={to}
             onChange={(e) => setTo(e.target.value)}
             className="w-[160px]"
           />
         </div>
-        <Button onClick={applyRange} disabled={isPending}>
+        <Button variant="outline" className="h-10" onClick={applyRange} disabled={isPending}>
           {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
           Apply
         </Button>
-        <Button variant="ghost" onClick={resetRange} disabled={isPending}>
+        <Button variant="ghost" className="h-10" onClick={resetRange} disabled={isPending}>
           Reset
         </Button>
         {!applied && (
@@ -203,32 +190,45 @@ export function MarketingDashboard({
         </p>
       )}
 
+      {/* Won leads by channel, as bars */}
+      {channels.some((c) => c.wonCount > 0) && (
+        <SectionCard title="Won leads by channel" description={applied ? "Leads closed on these dates" : "All time"}>
+          <BarRows
+            label="Won leads by channel"
+            rows={channels
+              .filter((c) => c.wonCount > 0)
+              .map((c) => ({ key: c.key, label: c.label, value: c.wonCount }))}
+          />
+        </SectionCard>
+      )}
+
       {/* Per-channel table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>By channel</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <AttributionTable buckets={channels} ranged={applied !== null} emptyLabel="No channel data yet." />
-        </CardContent>
-      </Card>
+      <SectionCard title="By channel" flush>
+        <AttributionTable
+          buckets={channels}
+          ranged={applied !== null}
+          emptyTitle="No channel figures yet"
+          emptyLabel="Leads with a saved marketing source show here after the nightly rollup."
+        />
+      </SectionCard>
 
       {/* Per-campaign table */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between gap-2">
-          <CardTitle>By campaign</CardTitle>
+      <SectionCard
+        title="By campaign"
+        flush
+        action={
           <Button asChild variant="outline" size="sm">
             <Link href="/marketing/campaigns">Link spend</Link>
           </Button>
-        </CardHeader>
-        <CardContent>
-          <AttributionTable
-            buckets={campaigns}
-            ranged={applied !== null}
-            emptyLabel="No campaigns linked yet. Create a campaign and set its UTM to attribute leads."
-          />
-        </CardContent>
-      </Card>
+        }
+      >
+        <AttributionTable
+          buckets={campaigns}
+          ranged={applied !== null}
+          emptyTitle="No campaigns linked yet"
+          emptyLabel="Create a campaign and set its UTM to attribute leads."
+        />
+      </SectionCard>
     </div>
   );
 }
@@ -236,19 +236,19 @@ export function MarketingDashboard({
 function AttributionTable({
   buckets,
   ranged,
+  emptyTitle,
   emptyLabel,
 }: {
   buckets: AttributionView[];
   ranged: boolean;
+  emptyTitle: string;
   emptyLabel: string;
 }) {
   if (buckets.length === 0) {
-    return (
-      <p className="py-8 text-center text-sm text-muted-foreground">{emptyLabel}</p>
-    );
+    return <EmptyState icon={<TargetIcon />} title={emptyTitle} description={emptyLabel} />;
   }
   return (
-    <div className="overflow-x-auto">
+    <div>
       <Table>
         <TableHeader>
           <TableRow>
@@ -266,7 +266,9 @@ function AttributionTable({
         <TableBody>
           {buckets.map((b) => (
             <TableRow key={b.key}>
-              <TableCell className="font-medium">{b.label}</TableCell>
+              <TableCell>
+                <b>{b.label}</b>
+              </TableCell>
               <TableCell className="text-right tabular-nums">{b.leadCount}</TableCell>
               <TableCell className="text-right tabular-nums">{b.wonCount}</TableCell>
               <TableCell className="text-right tabular-nums">{ranged && b.leadCount === 0 ? "—" : pct(b.winRate)}</TableCell>

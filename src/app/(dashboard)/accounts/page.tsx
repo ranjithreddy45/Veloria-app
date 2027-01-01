@@ -47,13 +47,11 @@ export default async function AccountsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        aura
-        eyebrow={`${stats.total} ${stats.total === 1 ? "account" : "accounts"}`}
-        title="Corporate accounts"
-        description="Farm corporate relationships: re-engage on a quarterly cadence, lock multi-event pricing, and grow lifetime value."
+        title="Corporate Accounts"
+        description="Re-engage corporate accounts each quarter and plan repeat bookings."
       />
 
-      <div className="grid grid-cols-2 gap-3 animate-stagger-1 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <StatTile
           label="Key accounts"
           value={stats.byTier.KEY}

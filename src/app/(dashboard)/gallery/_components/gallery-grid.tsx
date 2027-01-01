@@ -10,15 +10,10 @@ import {
   LockIcon,
   PlusIcon,
   XIcon,
-  MoreHorizontalIcon,
-  TagIcon,
+  MoreVerticalIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -48,8 +43,11 @@ import { GalleryVisibilityToggle } from "@/components/customer-app/gallery-visib
 import { MEDIA_TYPE_LABELS } from "@/lib/constants";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { AddGalleryItemDialog } from "./add-gallery-item-dialog";
-import { ListCard, ListSearch, ListToolbar, listToolClass } from "@/components/ui/list-card";
-import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SegmentedControl, type SegmentOption } from "@/components/ui/segmented-control";
+import { ListSearch, listToolClass } from "@/components/ui/list-card";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Types
@@ -83,13 +81,27 @@ interface GalleryGridProps {
   venues: Venue[];
   /** Hall to show first, from ?venue=<id> — the "Add photos" link on Settings → Venues. */
   initialVenueId?: string | null;
+  /** The page's title block. Drawn here so "Add item" sits beside the title. */
+  heading: { title: string; description: string; help?: React.ReactNode };
+}
+
+const MEDIA_OPTIONS: SegmentOption<string>[] = [
+  { value: "all", label: "All" },
+  { value: "PHOTO", label: "Photos" },
+  { value: "VIDEO", label: "Videos" },
+];
+
+const FILTER_TRIGGER = "w-auto min-w-32 justify-between data-[size=default]:h-10 md:data-[size=default]:h-[38px]";
+
+function formatAdded(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
 // ============================================================
 // Gallery Grid Component
 // ============================================================
 
-export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGridProps) {
+export function GalleryGrid({ data, venues, initialVenueId = null, heading }: GalleryGridProps) {
   // A ?venue= link asks for one hall's photos: nothing remembered is put back
   // on top of it, so the link shows exactly what it names.
   const remember = !initialVenueId;
@@ -140,7 +152,7 @@ export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGrid
   }, [data, search, mediaTypeFilter, venueFilter, visibilityFilter]);
 
   const hasActiveFilters =
-    search ||
+    Boolean(search) ||
     mediaTypeFilter !== "all" ||
     venueFilter !== "all" ||
     visibilityFilter !== "all";
@@ -183,45 +195,42 @@ export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGrid
     });
   };
 
+  const venueNames = useMemo(() => new Map(venues.map((v) => [v.id, v.name])), [venues]);
+
+  const addButton = (
+    <button type="button" onClick={() => setAddDialogOpen(true)} className={LOOK_BUTTON_MAIN}>
+      <PlusIcon className="size-4" strokeWidth={2.4} aria-hidden />
+      Add item
+    </button>
+  );
+
   return (
     <>
-      <ListCard>
-        {/* Search and filters, then the count and the page's main action */}
-        <ListToolbar
-          end={
-            <>
-              <span className="text-[12.5px] tabular-nums text-muted-foreground">
-                {filteredItems.length} of {data.length} items
-              </span>
-              <button type="button" onClick={() => setAddDialogOpen(true)} className={`${LOOK_BUTTON_MAIN} md:h-[38px]`}>
-                <PlusIcon className="size-4" />
-                Add item
-              </button>
-            </>
-          }
-        >
-          <ListSearch
-            placeholder="Search gallery"
-            aria-label="Search gallery"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+      <PageHeader title={heading.title} description={heading.description} help={heading.help}>
+        {addButton}
+      </PageHeader>
 
-          {/* Media Type Filter */}
-          <Select value={mediaTypeFilter} onValueChange={setMediaTypeFilter}>
-            <SelectTrigger className={listToolClass(false, "w-auto min-w-32 justify-between data-[size=default]:h-10 md:data-[size=default]:h-[38px]")}>
-              <SelectValue placeholder="Media type" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All types</SelectItem>
-              <SelectItem value="PHOTO">{MEDIA_TYPE_LABELS.PHOTO}</SelectItem>
-              <SelectItem value="VIDEO">{MEDIA_TYPE_LABELS.VIDEO}</SelectItem>
-            </SelectContent>
-          </Select>
+      {/* Photos / videos switch on the left; venue, visibility and search on the right */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedControl
+          options={MEDIA_OPTIONS}
+          value={mediaTypeFilter}
+          onChange={setMediaTypeFilter}
+          ariaLabel="Filter gallery by media type"
+          size="sm"
+          className="max-w-full"
+        />
+
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-[11px]">
+          <span className="shrink-0 text-[12.5px] tabular-nums text-muted-foreground max-sm:order-last max-sm:w-full">
+            {filteredItems.length === data.length
+              ? `${data.length} ${data.length === 1 ? "item" : "items"}`
+              : `${filteredItems.length} of ${data.length} items`}
+          </span>
 
           {/* Venue Filter */}
           <Select value={venueFilter} onValueChange={setVenueFilter}>
-            <SelectTrigger className={listToolClass(false, "w-auto min-w-32 justify-between data-[size=default]:h-10 md:data-[size=default]:h-[38px]")}>
+            <SelectTrigger aria-label="Venue" className={listToolClass(venueFilter !== "all", FILTER_TRIGGER)}>
               <SelectValue placeholder="Venue" />
             </SelectTrigger>
             <SelectContent>
@@ -235,15 +244,12 @@ export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGrid
           </Select>
 
           {/* Visibility Filter */}
-          <Select
-            value={visibilityFilter}
-            onValueChange={setVisibilityFilter}
-          >
-            <SelectTrigger className={listToolClass(false, "w-auto min-w-32 justify-between data-[size=default]:h-10 md:data-[size=default]:h-[38px]")}>
+          <Select value={visibilityFilter} onValueChange={setVisibilityFilter}>
+            <SelectTrigger aria-label="Visibility" className={listToolClass(visibilityFilter !== "all", FILTER_TRIGGER)}>
               <SelectValue placeholder="Visibility" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="all">Public and private</SelectItem>
               <SelectItem value="public">Public</SelectItem>
               <SelectItem value="private">Private</SelectItem>
             </SelectContent>
@@ -251,124 +257,125 @@ export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGrid
 
           {/* Clear Filters */}
           {hasActiveFilters && (
-            <button type="button" onClick={clearFilters} className={listToolClass(false, "border-transparent bg-transparent text-muted-foreground shadow-none")}>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className={listToolClass(false, "border-transparent bg-transparent text-muted-foreground shadow-none")}
+            >
               <XIcon className="size-3.5" />
               Clear
             </button>
           )}
-        </ListToolbar>
 
-        <div className="border-t border-border pt-4 md:p-[18px]">
+          <ListSearch
+            placeholder="Search gallery"
+            aria-label="Search gallery"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="sm:w-[246px] md:flex-none"
+          />
+        </div>
+      </div>
+
       {/* Gallery Grid */}
       {filteredItems.length === 0 ? (
-        <div>
-          <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="flex size-16 items-center justify-center rounded-full bg-muted">
-              <ImageIcon className="size-8 text-muted-foreground" />
-            </div>
-            <h3 className="mt-4 text-base font-semibold text-foreground">
-              No gallery items found
-            </h3>
-            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              {hasActiveFilters
-                ? "Try adjusting your filters to find what you are looking for."
-                : "Upload your first photo or video to get started."}
-            </p>
-            {!hasActiveFilters && (
-              <button type="button" onClick={() => setAddDialogOpen(true)} className={`${LOOK_BUTTON_MAIN} mt-4`}>
-                <PlusIcon className="size-4" />
-                Add item
-              </button>
-            )}
-          </div>
+        <div className={LOOK_CARD}>
+          {hasActiveFilters ? (
+            <EmptyState
+              icon={<ImageIcon className="size-5" />}
+              title="No item matches"
+              description="Try another venue, a different search, or show both public and private items."
+              action={
+                <button type="button" onClick={clearFilters} className={LOOK_BUTTON}>
+                  Clear filters
+                </button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={<ImageIcon className="size-5" />}
+              title="No photos or videos yet"
+              description="Add the first photo or video. Pick its hall and choose whether customers see it."
+              action={
+                <button type="button" onClick={() => setAddDialogOpen(true)} className={LOOK_BUTTON}>
+                  <PlusIcon className="size-4" aria-hidden />
+                  Add item
+                </button>
+              }
+            />
+          )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-          {filteredItems.map((item) => (
-            <Card
-              key={item.id}
-              className="group overflow-hidden transition-all duration-200 hover:shadow-md hover:border-indigo-200"
-            >
-              {/* Image / Video Preview */}
-              <div className="relative aspect-[4/3] overflow-hidden bg-muted">
-                {item.mediaType === "VIDEO" ? (
-                  <div className="flex size-full items-center justify-center bg-zinc-900/5">
-                    <VideoIcon className="size-12 text-muted-foreground" />
-                    {item.thumbnailUrl && (
-                      <Image
-                        src={item.thumbnailUrl}
-                        alt={item.title || "Video thumbnail"}
-                        fill
-                        className="object-cover"
-                        sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                      />
-                    )}
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <div className="flex size-12 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm">
-                        <VideoIcon className="size-5" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">
+          {filteredItems.map((item) => {
+            const title = item.title || "Untitled";
+            const venueName = item.venueId ? venueNames.get(item.venueId) : null;
+            return (
+              <article key={item.id} className={`${LOOK_CARD} group flex min-w-0 flex-col overflow-hidden`}>
+                {/* Image / Video Preview */}
+                <div className="relative aspect-[16/10] overflow-hidden bg-muted">
+                  {item.mediaType === "VIDEO" ? (
+                    <div className="flex size-full items-center justify-center bg-zinc-900/5">
+                      <VideoIcon className="size-12 text-muted-foreground" />
+                      {item.thumbnailUrl && (
+                        <Image
+                          src={item.thumbnailUrl}
+                          alt={item.title || "Video thumbnail"}
+                          fill
+                          className="object-cover"
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        />
+                      )}
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <div className="flex size-12 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm">
+                          <VideoIcon className="size-5" />
+                        </div>
                       </div>
                     </div>
+                  ) : (
+                    <Image
+                      src={item.thumbnailUrl || item.url}
+                      alt={item.title || "Gallery photo"}
+                      fill
+                      className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    />
+                  )}
+
+                  {/* Visibility Badge */}
+                  <div className="absolute left-2.5 top-2.5">
+                    <Badge variant={item.isPublic ? "teal" : "grey"} className="shadow-sm">
+                      {item.isPublic ? <GlobeIcon aria-hidden /> : <LockIcon aria-hidden />}
+                      {item.isPublic ? "Public" : "Private"}
+                    </Badge>
                   </div>
-                ) : (
-                  <Image
-                    src={item.thumbnailUrl || item.url}
-                    alt={item.title || "Gallery photo"}
-                    fill
-                    className="object-cover transition-transform duration-300 group-hover:scale-105"
-                    sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                  />
-                )}
 
-                {/* Visibility Badge */}
-                <div className="absolute left-2 top-2">
-                  <Badge
-                    variant="secondary"
-                    className={`text-meta ${
-                      item.isPublic
-                        ? "bg-green-100 text-green-700 border-green-200"
-                        : "bg-muted text-muted-foreground border-border"
-                    }`}
-                  >
-                    {item.isPublic ? (
-                      <>
-                        <GlobeIcon className="mr-0.5 size-2.5" />
-                        Public
-                      </>
-                    ) : (
-                      <>
-                        <LockIcon className="mr-0.5 size-2.5" />
-                        Private
-                      </>
-                    )}
-                  </Badge>
+                  {/* Media Type Badge */}
+                  <div className="absolute right-2.5 top-2.5">
+                    <Badge variant="secondary" className="border-transparent bg-black/55 text-white">
+                      {MEDIA_TYPE_LABELS[item.mediaType] || item.mediaType}
+                    </Badge>
+                  </div>
                 </div>
 
-                {/* Media Type Badge */}
-                <div className="absolute right-2 top-2">
-                  <Badge
-                    variant="secondary"
-                    className="bg-black/50 text-white border-transparent text-meta"
-                  >
-                    {MEDIA_TYPE_LABELS[item.mediaType] || item.mediaType}
-                  </Badge>
-                </div>
-
-                {/* Actions Overlay */}
-                <div className="absolute right-2 bottom-2 opacity-100 [@media(hover:hover)]:opacity-0 transition-opacity group-hover:opacity-100">
+                {/* Name, where and when, then the row menu */}
+                <div className="flex items-start justify-between gap-2 px-[17px] pt-4">
+                  <div className="min-w-0">
+                    <p className="truncate text-[15.5px] font-[650] leading-snug tracking-[-0.02em] text-foreground">{title}</p>
+                    <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
+                      {venueName ? `${venueName} · ` : ""}
+                      {formatAdded(item.createdAt)}
+                    </p>
+                  </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="size-8 rounded-full bg-black/50 text-white hover:bg-black/70 border-0 p-0"
-                      >
-                        <MoreHorizontalIcon className="size-4" />
+                      <Button variant="ghost" size="icon" className="-mr-1.5 -mt-1 size-10 shrink-0 md:size-8">
+                        <MoreVerticalIcon className="size-4" />
+                        <span className="sr-only">Actions for {title}</span>
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        onClick={() => handleToggleVisibility(item)}
-                      >
+                      <DropdownMenuItem onClick={() => handleToggleVisibility(item)}>
                         {item.isPublic ? (
                           <>
                             <LockIcon className="mr-2 size-4" />
@@ -381,65 +388,42 @@ export function GalleryGrid({ data, venues, initialVenueId = null }: GalleryGrid
                           </>
                         )}
                       </DropdownMenuItem>
-                      <DropdownMenuItem
-                        className="text-red-600 focus:text-red-600"
-                        onClick={() => setDeleteId(item.id)}
-                      >
+                      <DropdownMenuItem className="text-red-600 focus:text-red-600" onClick={() => setDeleteId(item.id)}>
                         <TrashIcon className="mr-2 size-4" />
                         Delete
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
-              </div>
 
-              {/* Item Info */}
-              <CardContent className="p-3">
-                <p className="truncate text-sm font-medium text-foreground">
-                  {item.title || "Untitled"}
-                </p>
-                {item.description && (
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {item.description}
-                  </p>
-                )}
-                {item.tags.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {item.tags.slice(0, 3).map((tag) => (
-                      <Badge
-                        key={tag}
-                        variant="outline"
-                        className="text-meta py-0 px-1.5 text-muted-foreground"
-                      >
-                        <TagIcon className="mr-0.5 size-2" />
-                        {tag}
-                      </Badge>
-                    ))}
-                    {item.tags.length > 3 && (
-                      <Badge
-                        variant="outline"
-                        className="text-meta py-0 px-1.5 text-muted-foreground"
-                      >
-                        +{item.tags.length - 3}
-                      </Badge>
-                    )}
+                <div className="flex flex-1 flex-col px-[17px] pb-4 pt-2">
+                  {item.description && (
+                    <p className="line-clamp-2 text-[13px] leading-snug text-muted-foreground">{item.description}</p>
+                  )}
+                  {item.tags.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {item.tags.slice(0, 3).map((tag) => (
+                        <Badge key={tag} variant="grey">
+                          {tag}
+                        </Badge>
+                      ))}
+                      {item.tags.length > 3 && <Badge variant="grey">+{item.tags.length - 3}</Badge>}
+                    </div>
+                  )}
+                  {/* Customer app: shown or hidden, and which hall it belongs to */}
+                  <div className="mt-auto">
+                    <GalleryVisibilityToggle
+                      item={item}
+                      venues={venues}
+                      className="border-[color:var(--look-rule,var(--border))]"
+                    />
                   </div>
-                )}
-                <p className="mt-2 text-meta text-muted-foreground">
-                  {new Date(item.createdAt).toLocaleDateString("en-IN", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                  })}
-                </p>
-                <GalleryVisibilityToggle item={item} venues={venues} />
-              </CardContent>
-            </Card>
-          ))}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
-        </div>
-      </ListCard>
 
       {/* Add Dialog */}
       <AddGalleryItemDialog

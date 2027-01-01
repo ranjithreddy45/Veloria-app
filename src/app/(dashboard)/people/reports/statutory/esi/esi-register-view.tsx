@@ -112,7 +112,7 @@ export function EsiRegisterView({
           </Table>
         </div>
       ) : (
-        <div className="flex items-center justify-center gap-2 rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
+        <div className="flex items-center justify-center gap-2 rounded-[13px] border border-border bg-card sm:rounded-[15px] p-12 text-center text-sm text-muted-foreground">
           <FileText className="size-4" /> No ESI-liable payslips for this period.
         </div>
       )}

@@ -104,7 +104,7 @@ export default async function AccountDetailPage({
       </PageHeader>
 
       {/* Identity strip — primary contact + ownership at a glance */}
-      <div className="grid gap-5 rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-5 rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px] p-5 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <p className="text-meta text-muted-foreground">
             Primary contact
@@ -206,7 +206,7 @@ export default async function AccountDetailPage({
           commitmentEnd={account.commitmentEnd}
           canManage={canManage}
         />
-        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
+        <section className="rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px] p-5">
           <h2 className="text-copy font-semibold tracking-[-0.01em]">
             Account notes
           </h2>

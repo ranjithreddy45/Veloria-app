@@ -54,7 +54,7 @@ export function CalendarSyncStatus() {
         <div className="flex items-center gap-2">
           <ArrowUpDown className="size-5 text-blue-600" />
           <div>
-            <CardTitle className="text-lg">Sync activity</CardTitle>
+            <CardTitle>Sync activity</CardTitle>
             <CardDescription>
               Recent Google Calendar synchronization events
             </CardDescription>

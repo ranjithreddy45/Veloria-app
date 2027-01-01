@@ -473,7 +473,7 @@ export type PageHeaderGeometry = {
   chip: Box | null;
   h1: Box | null;
   h1Text: string;
-  /** Whether the title ends in the gold full stop (landing and list pages). */
+  /** Whether the title still draws the old gold full stop (no page should). */
   titleDot: boolean;
   eyebrow: Box | null;
   description: Box | null;

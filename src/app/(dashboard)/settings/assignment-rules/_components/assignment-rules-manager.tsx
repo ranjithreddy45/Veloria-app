@@ -10,8 +10,7 @@ import { useCustomLeadAreas } from "@/components/crm/lead-area-select";
 import {
   PlusIcon,
   TrashIcon,
-  ToggleLeftIcon,
-  ToggleRightIcon,
+  SlidersHorizontalIcon,
   Loader2Icon,
   ShieldCheckIcon,
   UsersIcon,
@@ -26,7 +25,10 @@ import {
   toggleAssignmentRule,
   type AssignmentRuleData,
 } from "@/actions/assignment-rule.actions";
-import { StatusPill } from "@/components/shared/status-pill";
+import { Badge } from "@/components/ui/badge";
+import { IconTile, SectionCard } from "@/components/ui/list-card";
+import { Switch } from "@/components/ui/switch";
+import { LOOK_ROW_NAME } from "@/lib/ui/workspace-look";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -219,164 +221,161 @@ export function AssignmentRulesManager() {
 
   if (loading) {
     return (
-      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-4">
-        <div className="space-y-3">
+      <SectionCard>
+        <div className="space-y-3" role="status" aria-label="Loading rules">
           <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-20 w-full rounded-xl" />
-          <Skeleton className="h-20 w-full rounded-xl" />
+          <Skeleton className="h-16 w-full rounded-xl" />
+          <Skeleton className="h-16 w-full rounded-xl" />
         </div>
-      </div>
+      </SectionCard>
     );
   }
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-body text-muted-foreground">
-          <span className="numeric font-medium text-foreground">
-            {rules.length}
-          </span>{" "}
-          rule{rules.length !== 1 ? "s" : ""} configured · the lowest priority
-          number is checked first, and the first match wins
-        </p>
-        <Button onClick={() => setDialogOpen(true)}>
-          <PlusIcon className="mr-2 size-4" />
-          Add rule
-        </Button>
-      </div>
-
-      {rules.length === 0 ? (
-        <div className="rounded-[22px] border border-dashed bg-card/40">
-          <EmptyState
-            icon={<ShieldCheckIcon />}
-            title="No assignment rules yet"
-            description="New leads currently sit unassigned until someone claims them. Add a rule to send each one to the right rep the moment it arrives."
-            action={
-              <Button onClick={() => setDialogOpen(true)}>
-                <PlusIcon className="mr-2 size-4" />
-                Create first rule
-              </Button>
-            }
-          />
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {rules.map((rule) => {
-            const conditions = conditionsOf(rule.conditions);
-            return (
-              <div
-                key={rule.id}
-                className={cn(
-                  "rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] transition-shadow hover:shadow-card-hover",
-                  !rule.isActive && "opacity-65"
-                )}
-              >
-                <div className="p-4 sm:p-5">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-copy font-semibold tracking-[-0.01em]">
-                          {rule.name}
-                        </h3>
-                        <StatusPill
-                          label={rule.isActive ? "Active" : "Disabled"}
-                          hue={rule.isActive ? "emerald" : "slate"}
-                          size="xs"
-                        />
-                      </div>
-
-                      <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-body">
-                        <span className="text-muted-foreground">When</span>
-                        {conditions.map((c, i) => (
-                          <React.Fragment key={`${rule.id}-cond-${i}`}>
-                            {i > 0 && (
-                              <span className="text-muted-foreground">and</span>
-                            )}
-                            <span className="rounded-md bg-muted px-1.5 py-0.5 text-detail">
-                              <span className="font-medium text-foreground">
-                                {humanizeField(c.field)}
-                              </span>{" "}
-                              <span className="text-muted-foreground">
-                                {OPERATOR_LABEL[c.operator] ?? c.operator}
-                              </span>{" "}
-                              <span className="numeric font-medium text-foreground">
-                                {(Array.isArray(c.value) ? c.value : [c.value])
-                                  .map((v) => valueLabel(c.field, v))
-                                  .join(", ")}
-                              </span>
-                            </span>
-                          </React.Fragment>
-                        ))}
-                        <ArrowRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                        <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-1.5 py-0.5 text-detail font-medium">
-                          <UsersIcon className="size-3.5 text-muted-foreground" />
-                          {rule.assignmentMethod === "DIRECT"
-                            ? rule.assignToUser
-                              ? `Assign to ${rule.assignToUser.name || "User"}`
-                              : "Nobody chosen (this rule does nothing)"
-                            : rule.assignmentMethod === "SMART"
-                              ? "Smart routing"
-                              : rule.assignToTeam.length === 0
-                                ? "Nobody chosen (this rule does nothing)"
-                                : `Shared equally between ${joinNames(
-                                    (rule.assignToTeamUsers ?? []).map((u) => u.name || "User")
-                                  )}`}
-                        </span>
-                      </div>
-
-                      <div className="mt-2.5 text-[12px] font-semibold text-muted-foreground">
-                        Priority{" "}
-                        <span className="numeric font-medium text-foreground">
-                          {rule.priority}
-                        </span>
-                      </div>
+      <SectionCard
+        title="Assignment Rules"
+        description={
+          <>
+            <span className="numeric font-medium text-foreground">{rules.length}</span> rule
+            {rules.length !== 1 ? "s" : ""} configured · the lowest priority number is checked first, and the
+            first match wins
+          </>
+        }
+        action={
+          <Button onClick={() => setDialogOpen(true)} className="max-sm:w-full">
+            <PlusIcon className="mr-2 size-4" />
+            Add rule
+          </Button>
+        }
+        flush
+      >
+        {rules.length === 0 ? (
+          <div className="border-t border-[color:var(--look-rule,var(--border))]">
+            <EmptyState
+              icon={<ShieldCheckIcon />}
+              title="No assignment rules yet"
+              description="New leads currently sit unassigned until someone claims them. Add a rule to send each one to the right rep the moment it arrives."
+              action={
+                <Button variant="outline" onClick={() => setDialogOpen(true)}>
+                  <PlusIcon className="mr-2 size-4" />
+                  Create first rule
+                </Button>
+              }
+            />
+          </div>
+        ) : (
+          <ul className="border-t border-[color:var(--look-rule,var(--border))]">
+            {rules.map((rule) => {
+              const conditions = conditionsOf(rule.conditions);
+              return (
+                <li
+                  key={rule.id}
+                  className="flex items-start gap-[11px] border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-4 first:border-t-0 sm:px-[22px]"
+                >
+                  <IconTile tone="purple" className={cn("max-sm:hidden", !rule.isActive && "opacity-65")}>
+                    <SlidersHorizontalIcon />
+                  </IconTile>
+                  <div className={cn("min-w-0 flex-1", !rule.isActive && "opacity-65")}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className={cn(LOOK_ROW_NAME, "min-w-0 break-words")}>{rule.name}</h3>
+                      <Badge variant={rule.isActive ? "teal" : "grey"} dot>
+                        {rule.isActive ? "Active" : "Disabled"}
+                      </Badge>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleToggle(rule.id, rule.isActive)}
-                        title={rule.isActive ? "Disable" : "Enable"}
-                      >
-                        {rule.isActive ? (
-                          <ToggleRightIcon className="size-4 text-success" />
-                        ) : (
-                          <ToggleLeftIcon className="size-4 text-muted-foreground" />
-                        )}
-                      </Button>
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button variant="ghost" size="sm" title="Delete rule">
-                            <TrashIcon className="size-4 text-destructive" />
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>Delete rule</AlertDialogTitle>
-                            <AlertDialogDescription>
-                              Delete &quot;{rule.name}&quot;? This cannot be undone.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction
-                              onClick={() => handleDelete(rule.id)}
-                              className="bg-destructive text-white hover:bg-destructive/90"
-                            >
-                              Delete
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px]">
+                      <span className="text-muted-foreground">When</span>
+                      {conditions.map((c, i) => (
+                        <React.Fragment key={`${rule.id}-cond-${i}`}>
+                          {i > 0 && (
+                            <span className="text-muted-foreground">and</span>
+                          )}
+                          <span className="rounded-md bg-muted px-1.5 py-0.5 text-[12.5px]">
+                            <span className="font-medium text-foreground">
+                              {humanizeField(c.field)}
+                            </span>{" "}
+                            <span className="text-muted-foreground">
+                              {OPERATOR_LABEL[c.operator] ?? c.operator}
+                            </span>{" "}
+                            <span className="numeric font-medium text-foreground">
+                              {(Array.isArray(c.value) ? c.value : [c.value])
+                                .map((v) => valueLabel(c.field, v))
+                                .join(", ")}
+                            </span>
+                          </span>
+                        </React.Fragment>
+                      ))}
+                      <ArrowRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-1.5 py-0.5 text-[12.5px] font-medium">
+                        <UsersIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                        {rule.assignmentMethod === "DIRECT"
+                          ? rule.assignToUser
+                            ? `Assign to ${rule.assignToUser.name || "User"}`
+                            : "Nobody chosen (this rule does nothing)"
+                          : rule.assignmentMethod === "SMART"
+                            ? "Smart routing"
+                            : rule.assignToTeam.length === 0
+                              ? "Nobody chosen (this rule does nothing)"
+                              : `Shared equally between ${joinNames(
+                                  (rule.assignToTeamUsers ?? []).map((u) => u.name || "User")
+                                )}`}
+                      </span>
+                    </div>
+
+                    <div className="mt-2 text-[12px] font-semibold text-muted-foreground">
+                      Priority{" "}
+                      <span className="numeric font-medium text-foreground">
+                        {rule.priority}
+                      </span>
                     </div>
                   </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    <label className="flex min-h-10 min-w-10 cursor-pointer items-center justify-center px-1" title={rule.isActive ? "Disable" : "Enable"}>
+                      <Switch
+                        checked={rule.isActive}
+                        onCheckedChange={() => handleToggle(rule.id, rule.isActive)}
+                        aria-label={`${rule.name}: ${rule.isActive ? "on, switch off" : "off, switch on"}`}
+                      />
+                    </label>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="max-sm:h-10 max-sm:min-w-10"
+                          title="Delete rule"
+                          aria-label={`Delete ${rule.name}`}
+                        >
+                          <TrashIcon className="size-4 text-destructive" />
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Delete rule</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Delete &quot;{rule.name}&quot;? This cannot be undone.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => handleDelete(rule.id)}
+                            className="bg-destructive text-white hover:bg-destructive/90"
+                          >
+                            Delete
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </SectionCard>
 
       {/* Create Rule Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

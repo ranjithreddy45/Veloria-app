@@ -10,6 +10,7 @@ import {
   PlusIcon,
   Trash2Icon,
   Loader2Icon,
+  ActivityIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -18,6 +19,7 @@ import {
   DataTableColumnHeader,
 } from "@/components/shared/data-table";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -453,6 +455,14 @@ export function DemandSignalsTable({ data, venues, tabs }: DemandSignalsTablePro
               Add manual signal
             </button>
           }
+        />
+      }
+      empty={
+        <EmptyState
+          icon={<ActivityIcon className="size-6" />}
+          title="No demand signals yet"
+          description="A signal records how busy a date is. Add one by hand with Add manual signal."
+          className="py-8"
         />
       }
     />

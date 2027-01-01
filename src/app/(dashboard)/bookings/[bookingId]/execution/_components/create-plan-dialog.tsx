@@ -187,7 +187,7 @@ export function CreatePlanDialog({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <FileTextIcon className="size-5 text-violet-600" />
+            <FileTextIcon className="size-5 text-primary" />
             Create from SOP template
           </CardTitle>
           <CardDescription>

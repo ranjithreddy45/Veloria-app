@@ -23,13 +23,14 @@ interface CallAnalyticsChartsProps {
   };
 }
 
+// The design's families: wine first, then gold, teal, blue, purple, grey.
 const COLORS = [
-  "#8b5cf6",
-  "#3b82f6",
-  "#f59e0b",
-  "#ef4444",
-  "#6b7280",
-  "#10b981",
+  "#853453",
+  "#d99225",
+  "#249a77",
+  "#528ac8",
+  "#8d6ecf",
+  "#918793",
 ];
 
 export function CallAnalyticsCharts({ analytics }: CallAnalyticsChartsProps) {
@@ -69,19 +70,17 @@ export function CallAnalyticsCharts({ analytics }: CallAnalyticsChartsProps) {
                 />
                 <YAxis fontSize={12} tickLine={false} />
                 <Tooltip />
-                <Bar dataKey="calls" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="calls" fill="#853453" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </CardContent>
       </Card>
 
-      {/* Calls by disposition */}
+      {/* Calls by outcome */}
       <Card>
         <CardHeader>
-          <CardTitle>
-            Calls by disposition
-          </CardTitle>
+          <CardTitle>Calls by outcome</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="h-[250px]">
@@ -96,6 +95,7 @@ export function CallAnalyticsCharts({ analytics }: CallAnalyticsChartsProps) {
                     outerRadius={90}
                     paddingAngle={2}
                     dataKey="value"
+                    stroke="none"
                   >
                     {dispositionData.map((_, index) => (
                       <Cell

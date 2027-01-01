@@ -9,7 +9,6 @@ import { autoMatchReceipts, closeView } from "@/lib/finance-ops/server/close";
 import { ensureFinanceOpsGuards } from "@/lib/finance-ops/db-guards";
 import { prisma } from "@/lib/prisma";
 import { DailyClose } from "./_components/daily-close";
-import { HEAD_BUTTONS } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata = { title: "Daily close · Veloria Grand" };
 export const dynamic = "force-dynamic";
@@ -37,14 +36,13 @@ export default async function DailyClosePage() {
     prisma.user.findMany({ where: { isActive: true, role: { notIn: ["CLIENT", "VENUE_OWNER", "VENDOR"] }, id: { not: actor.userId } }, orderBy: { name: "asc" }, select: { id: true, name: true }, take: 500 }),
   ]);
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="space-y-6">
       <PageHeader
-        className={HEAD_BUTTONS}
         title="Daily close"
-        description="Send by 18:30. Takes about 5 minutes."
+        description="Match receipts, account for cash and prepare the close by 18:30. Takes about 5 minutes."
         actions={
-          <Button variant="outline" size="sm" asChild>
-            <Link href="/finance/today">Today</Link>
+          <Button variant="outline" asChild>
+            <Link href="/finance/today">Finance today</Link>
           </Button>
         }
       />

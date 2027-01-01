@@ -55,7 +55,7 @@ export default async function CallsPage({
       <PageHeader
         title="Call log"
         help={<PageHelp id="call-log" />}
-        description="Every call the team has logged, with its outcome and recording."
+        description="Record direction, outcome, duration and the next call."
       >
         {canLogCall && (
           <div className={BUTTONS_IN_LOOK}>
@@ -66,9 +66,17 @@ export default async function CallsPage({
 
       {analytics && <CallStatsCards analytics={analytics} />}
 
-      {analytics && <CallAnalyticsCharts analytics={analytics} />}
+      <CallsTable
+        data={logs}
+        total={total}
+        page={page}
+        limit={20}
+        outcomeCounts={analytics?.callsByDisposition}
+        allCount={analytics?.totalCalls}
+      />
 
-      <CallsTable data={logs} total={total} page={page} limit={20} />
+      {/* The two charts sit under the list, and only once there is a call to draw. */}
+      {analytics && analytics.totalCalls > 0 && <CallAnalyticsCharts analytics={analytics} />}
     </div>
   );
 }

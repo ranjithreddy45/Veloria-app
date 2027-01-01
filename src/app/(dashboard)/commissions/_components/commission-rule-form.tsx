@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Loader2, Plus, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Percent, Plus, Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,8 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { LOOK_LIST_CARD, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import {
   createCommissionRule,
   updateCommissionRule,
@@ -52,6 +54,12 @@ type RuleItem = {
   updatedAt: string;
   _count: { entries: number };
 };
+
+// The list's own card. Inside another card (the Rules tab on Commissions) it
+// drops its frame, so there is never a card in a card. The "!" is needed: the
+// corner is set at sm and would otherwise win.
+const FRAME = `${LOOK_LIST_CARD} in-data-[frame]:rounded-none! in-data-[frame]:border-0! in-data-[frame]:bg-transparent! in-data-[frame]:shadow-none!`;
+const RULE_LINE = "border-[color:var(--look-rule,var(--border))]";
 
 interface CommissionRuleFormProps {
   initialRules: RuleItem[];
@@ -247,47 +255,27 @@ export function CommissionRuleForm({ initialRules }: CommissionRuleFormProps) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 in-data-[frame]:space-y-0">
       {/* Rule List */}
-      <div className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
+      <div className={FRAME}>
         {rules.map((rule, index) => (
           <div
             key={rule.id}
-            className={`flex items-center gap-3 px-4 py-3 ${
-              index !== rules.length - 1
-                ? "border-b border-border"
-                : ""
+            className={`flex items-center gap-3 px-[15px] py-3.5 sm:px-[22px] ${
+              index !== rules.length - 1 ? `border-b ${RULE_LINE}` : ""
             }`}
           >
             {/* Rule Info */}
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium text-foreground truncate">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`${LOOK_ROW_NAME} min-w-0 truncate`}>
                   {rule.name}
                 </span>
-                {!rule.isActive && (
-                  <Badge variant="secondary" className="text-meta">
-                    Inactive
-                  </Badge>
-                )}
-                {rule.role && (
-                  <Badge
-                    variant="outline"
-                    className="text-meta bg-blue-50 text-blue-700 border-blue-200"
-                  >
-                    {rule.role}
-                  </Badge>
-                )}
-                {rule.bookingType && (
-                  <Badge
-                    variant="outline"
-                    className="text-meta bg-purple-50 text-purple-700 border-purple-200"
-                  >
-                    {rule.bookingType}
-                  </Badge>
-                )}
+                {!rule.isActive && <Badge variant="grey">Inactive</Badge>}
+                {rule.role && <Badge variant="blue">{rule.role}</Badge>}
+                {rule.bookingType && <Badge variant="purple">{rule.bookingType}</Badge>}
               </div>
-              <div className="mt-0.5 text-xs text-muted-foreground">
+              <div className={LOOK_ROW_SUB}>
                 {rule.percentage}%
                 {rule.flatAmount ? ` + ${formatINR(rule.flatAmount)} flat` : ""}
                 {" · "}
@@ -308,7 +296,8 @@ export function CommissionRuleForm({ initialRules }: CommissionRuleFormProps) {
               <Button
                 size="icon-xs"
                 variant="ghost"
-                className="text-muted-foreground hover:text-foreground/80"
+                className="text-muted-foreground hover:text-foreground/80 max-sm:size-10"
+                aria-label={`Edit ${rule.name}`}
                 onClick={() => openEditDialog(rule)}
               >
                 <Pencil className="size-3.5" />
@@ -319,7 +308,8 @@ export function CommissionRuleForm({ initialRules }: CommissionRuleFormProps) {
                   <Button
                     size="icon-xs"
                     variant="ghost"
-                    className="text-muted-foreground hover:text-red-600"
+                    className="text-muted-foreground hover:text-red-600 max-sm:size-10"
+                    aria-label={`Delete ${rule.name}`}
                     disabled={rule._count.entries > 0}
                     title={
                       rule._count.entries > 0
@@ -359,23 +349,25 @@ export function CommissionRuleForm({ initialRules }: CommissionRuleFormProps) {
         ))}
 
         {rules.length === 0 && (
-          <div className="flex items-center justify-center py-12">
-            <p className="text-sm text-muted-foreground">
-              No commission rules configured yet.
-            </p>
-          </div>
+          <EmptyState
+            icon={<Percent className="size-5" />}
+            title="No commission rules yet"
+            description="Use Add rule to set the first one: a percentage, and a flat amount if you need it."
+          />
         )}
       </div>
 
-      {/* Add Rule Button */}
-      <Button
-        variant="outline"
-        onClick={() => setAddDialogOpen(true)}
-        className="gap-2"
-      >
-        <Plus className="size-4" />
-        Add rule
-      </Button>
+      {/* Add Rule Button: a strip under the rows when the list sits in a card. */}
+      <div className={`in-data-[frame]:border-t in-data-[frame]:px-[15px] in-data-[frame]:py-3.5 sm:in-data-[frame]:px-[22px] ${RULE_LINE}`}>
+        <Button
+          variant="outline"
+          onClick={() => setAddDialogOpen(true)}
+          className="gap-2"
+        >
+          <Plus className="size-4" />
+          Add rule
+        </Button>
+      </div>
 
       {/* Add Rule Dialog */}
       <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>

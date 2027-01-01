@@ -9,12 +9,13 @@ import {
   YAxis,
   Tooltip,
 } from "recharts";
-import { IndianRupee, Receipt, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import {
   getGSTReport,
   type DateRange,
   type GSTReportData,
 } from "@/actions/report.actions";
+import { StatTile } from "@/components/ui/stat-tile";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
@@ -75,8 +76,8 @@ export function TaxReports({ range }: TaxReportsProps) {
   if (!data) return null;
 
   const gstConfig: ChartConfig = {
-    cgst: { label: "CGST", color: "hsl(217, 91%, 60%)" },
-    sgst: { label: "SGST", color: "hsl(142, 71%, 45%)" },
+    cgst: { label: "CGST", color: "#528ac8" },
+    sgst: { label: "SGST", color: "#4e9083" },
   };
 
   // Compute totals for the footer
@@ -92,52 +93,28 @@ export function TaxReports({ range }: TaxReportsProps) {
 
   return (
     <div className="space-y-6">
-      {/* KPI Cards */}
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-start justify-between">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Total taxable amount</p>
-                <p className="text-2xl font-bold">{formatINR(data.totalTaxable)}</p>
-              </div>
-              <div className="flex size-10 items-center justify-center rounded-lg bg-indigo-100">
-                <IndianRupee className="size-5 text-indigo-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-start justify-between">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Total tax collected</p>
-                <p className="text-2xl font-bold">{formatINR(data.totalTax)}</p>
-              </div>
-              <div className="flex size-10 items-center justify-center rounded-lg bg-emerald-100">
-                <Receipt className="size-5 text-emerald-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Headline numbers */}
+      <div className="grid grid-cols-2 gap-3 lg:gap-4">
+        <StatTile label="Total taxable amount" value={formatINR(data.totalTaxable)} />
+        <StatTile label="Total tax collected" value={formatINR(data.totalTax)} />
       </div>
 
       {/* Card 1: Monthly GST Summary Chart */}
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-base">Monthly GST summary</CardTitle>
+          <CardTitle>Monthly GST summary</CardTitle>
           <p className="text-xs text-muted-foreground">CGST and SGST breakdown by month</p>
         </CardHeader>
         <CardContent className="px-2 pb-4">
           {data.months.length > 0 ? (
             <ChartContainer config={gstConfig} className="h-[300px] w-full">
               <BarChart data={data.months} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(240, 5%, 92%)" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--look-rule, #ece8e6)" />
                 <XAxis dataKey="month" tickFormatter={(v) => v.split(" ")[0]} fontSize={12} />
                 <YAxis tickFormatter={(v) => formatINR(v)} width={60} fontSize={12} />
                 <Tooltip content={<ChartTooltipContent formatter={(v) => formatINR(Number(v))} />} />
-                <Bar dataKey="cgst" stackId="gst" fill="hsl(217, 91%, 60%)" radius={[0, 0, 0, 0]} />
-                <Bar dataKey="sgst" stackId="gst" fill="hsl(142, 71%, 45%)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="cgst" stackId="gst" fill="#528ac8" radius={[0, 0, 0, 0]} />
+                <Bar dataKey="sgst" stackId="gst" fill="#4e9083" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ChartContainer>
           ) : (
@@ -149,10 +126,10 @@ export function TaxReports({ range }: TaxReportsProps) {
       {/* Card 2: GST Detail Table */}
       <Card>
         <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <CardTitle className="text-base">GST detail</CardTitle>
-              <p className="text-xs text-muted-foreground">Monthly tax breakdown</p>
+              <CardTitle>GST detail</CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">Monthly tax breakdown</p>
             </div>
             {data.months.length > 0 && (
               <ReportExportButton

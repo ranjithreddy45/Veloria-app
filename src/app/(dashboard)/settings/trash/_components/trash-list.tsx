@@ -54,7 +54,7 @@ export function TrashList({ items }: TrashListProps) {
   }
 
   return (
-    <div className="overflow-hidden rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
+    <div className="overflow-hidden rounded-[13px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] sm:rounded-[15px]">
       <div className="flex items-center border-b border-border bg-muted/30 px-3 py-2 text-[12px] font-semibold text-muted-foreground">
         <div className="flex-1">Item</div>
         <div className="hidden w-36 text-right sm:block">Deleted</div>

@@ -17,16 +17,16 @@ export type NumbersTab = "overview" | "attention" | "hiring" | "reports" | "scor
 
 const TABS: { key: NumbersTab; label: string; href: string }[] = [
   { key: "overview", label: "Overview", href: "/hr-ops" },
-  { key: "attention", label: "Needs your attention", href: "/hr-ops/attention" },
-  { key: "hiring", label: "Hiring numbers", href: "/hr-ops/recruitment/dashboard" },
-  { key: "reports", label: "Reports", href: "/hr-ops/reports" },
-  { key: "score", label: "Monthly score", href: "/hr-ops/scorecard" },
+  { key: "attention", label: "Management attention", href: "/hr-ops/attention" },
+  { key: "hiring", label: "Recruitment", href: "/hr-ops/recruitment/dashboard" },
+  { key: "reports", label: "HR reports", href: "/hr-ops/reports" },
+  { key: "score", label: "HR scorecard", href: "/hr-ops/scorecard" },
 ];
 
-// The page's own tab row, as on the Dashboard: plain words, a plum underline,
-// one line under the row. It scrolls sideways on its own on a phone.
-const PAGE_TABS =
-  "flex min-w-0 items-center gap-[17px] overflow-x-auto overscroll-x-contain border-b border-border [scrollbar-width:none] md:gap-6 [&::-webkit-scrollbar]:hidden";
+// The page's own tab row: the design's pills, on the page (no line under
+// the row). It scrolls sideways on its own on a phone.
+export const PAGE_TABS =
+  "-my-1 flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain py-1 [scrollbar-width:none] sm:gap-2 [&::-webkit-scrollbar]:hidden";
 
 /** Which tabs this viewer can open. */
 export async function openNumbersTabs(): Promise<Set<NumbersTab>> {
@@ -56,7 +56,7 @@ export async function NumbersTabs({ current }: { current: NumbersTab }) {
   const tabs = TABS.filter((t) => open.has(t.key));
   if (tabs.length < 2) return null;
   return (
-    <nav aria-label="Team numbers" className={PAGE_TABS}>
+    <nav aria-label="HR dashboard pages" className={PAGE_TABS}>
       {tabs.map((t) => {
         const on = t.key === current;
         return (

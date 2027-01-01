@@ -5,8 +5,11 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Download, Eye, FileText, Paperclip, Trash2, Upload } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconTile, SectionCard } from "@/components/ui/list-card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,6 +23,9 @@ import {
   kraPeriodLabel,
   kraPeriodOptions,
 } from "@/lib/hr/kra-documents";
+import { LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
+import { cn } from "@/lib/utils";
+import { KRA_UPLOAD_EVENT } from "./kra-upload-button";
 
 // ============================================================
 // KRA documents in one employee's account: grouped by year / month, with an
@@ -41,6 +47,7 @@ export function KraDocumentsPanel({
   canUpload,
   isSelf,
   defaultPeriod,
+  formOnDemand = false,
 }: {
   employeeId: string;
   employeeName: string;
@@ -49,8 +56,30 @@ export function KraDocumentsPanel({
   isSelf: boolean;
   /** Start the "For" choice here (e.g. the scorecard's month) instead of this financial year. */
   defaultPeriod?: string;
+  /**
+   * My KRA (the owner's design): the page's heading holds "Add document"
+   * (<KraUploadButton />) and the upload form opens when it is pressed. With
+   * no documents yet the form is open from the start. Everywhere else the
+   * form is always on the page.
+   */
+  formOnDemand?: boolean;
 }) {
   const router = useRouter();
+  const [formOpen, setFormOpen] = React.useState(!formOnDemand || rows.length === 0);
+  const formRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!formOnDemand) return;
+    const open = () => {
+      setFormOpen(true);
+      // Wait for the form to be on the page, then bring it into view and start typing.
+      requestAnimationFrame(() => {
+        formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        formRef.current?.querySelector<HTMLInputElement>("#kra-doc-title")?.focus({ preventScroll: true });
+      });
+    };
+    window.addEventListener(KRA_UPLOAD_EVENT, open);
+    return () => window.removeEventListener(KRA_UPLOAD_EVENT, open);
+  }, [formOnDemand]);
   const periods = React.useMemo(() => {
     const opts = kraPeriodOptions();
     // An older scorecard month is still offered, so its documents can be filed against it.
@@ -117,27 +146,60 @@ export function KraDocumentsPanel({
     router.refresh();
   }
 
-  // Group by period, keeping the server's order (newest period first).
-  const groups: { label: string; items: KraDocRow[] }[] = [];
-  for (const d of rows) {
-    const g = groups.find((x) => x.label === d.periodLabel);
-    if (g) g.items.push(d);
-    else groups.push({ label: d.periodLabel, items: [d] });
-  }
+  // View, Download and Remove for one document: at the row's end on a laptop,
+  // under the document's words on a phone (so the name keeps the row's width).
+  const actionsFor = (d: KraDocRow) => (
+    <>
+      {KRA_DOC_INLINE_MIME.has(d.mimeType) && (
+        <Button asChild variant="outline" size="sm" className="max-md:h-10 md:h-8">
+          <a href={`/api/hr/kra-documents/${d.id}`} target="_blank" rel="noopener noreferrer" aria-label={`View ${d.title}`}>
+            <Eye className="mr-1.5 size-3.5" />
+            View
+          </a>
+        </Button>
+      )}
+      <Button asChild variant="outline" size="sm" className="max-md:h-10 md:h-8">
+        <a href={`/api/hr/kra-documents/${d.id}?download=1`} aria-label={`Download ${d.title}`}>
+          <Download className="mr-1.5 size-3.5" />
+          Download
+        </a>
+      </Button>
+      {d.canRemove && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-destructive hover:text-destructive md:h-8"
+          aria-label={`Remove ${d.title}`}
+          onClick={() => remove(d)}
+        >
+          <Trash2 className="size-3.5" />
+        </Button>
+      )}
+    </>
+  );
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">KRA documents</CardTitle>
-        <p className="mt-1 text-detail text-muted-foreground">
-          {isSelf
-            ? "Your KRA sheet from HR or your manager, and any supporting documents you add."
-            : `${employeeName}'s KRA sheet and supporting documents. ${employeeName.split(" ")[0]} sees these under My KRA.`}
-        </p>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {canUpload && (
-          <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-2">
+    <SectionCard
+      flush
+      title="KRA documents"
+      description={
+        isSelf
+          ? "Your KRA sheet from HR or your manager, and any supporting documents you add."
+          : `${employeeName}'s KRA sheet and supporting documents. ${employeeName.split(" ")[0]} sees these under My KRA.`
+      }
+      action={
+        rows.length > 0 ? (
+          <span className="text-[12.5px] text-muted-foreground">
+            <span className="numeric font-semibold text-foreground">{rows.length}</span>{" "}
+            {rows.length === 1 ? "document" : "documents"}
+          </span>
+        ) : undefined
+      }
+    >
+      {/* With no documents the form is always shown: the empty card below points at it. */}
+      {canUpload && (formOpen || rows.length === 0) && (
+        <div className="px-[15px] pb-[15px] sm:px-[22px] sm:pb-[18px]">
+          <div ref={formRef} className="grid scroll-mt-24 gap-3 rounded-[11px] border border-border bg-muted/30 p-3 sm:grid-cols-2 sm:p-4">
             <div className="space-y-1.5">
               <Label htmlFor="kra-doc-period" className="text-detail">For</Label>
               <Select value={period} onValueChange={setPeriod}>
@@ -186,73 +248,70 @@ export function KraDocumentsPanel({
               </Button>
             </div>
           </div>
-        )}
+        </div>
+      )}
 
-        {rows.length === 0 ? (
-          <p className="rounded-md border border-dashed border-border/70 px-3 py-6 text-center text-sm text-muted-foreground">
-            No KRA documents yet.
-          </p>
-        ) : (
-          <div className="space-y-4">
-            {groups.map((g) => (
-              <section key={g.label} className="space-y-1">
-                <h4 className="text-meta font-semibold uppercase tracking-wide text-muted-foreground">{g.label}</h4>
-                <ul className="divide-y divide-border">
-                  {g.items.map((d) => (
-                    <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium">
-                            {d.title}
-                            {d.bySelf && (
-                              <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-meta font-normal text-muted-foreground">
-                                {isSelf ? "Added by you" : "Added by the employee"}
-                              </span>
-                            )}
-                          </p>
-                          <p className="truncate text-detail text-muted-foreground">
-                            {d.fileName} · {human(d.sizeBytes)}
-                            {d.uploadedByName ? ` · ${d.uploadedByName}` : ""} · {dateFmt.format(new Date(d.createdAt))}
-                          </p>
-                          {d.note && <p className="mt-0.5 text-detail text-muted-foreground">{d.note}</p>}
+      {rows.length === 0 ? (
+        <div className="border-t border-[color:var(--look-rule,var(--border))]">
+          <EmptyState
+            icon={<FileText />}
+            title="No KRA documents yet"
+            description={
+              canUpload
+                ? "Choose a file above and press Upload. It is filed under the year or month you pick."
+                : "The KRA sheet shows here once HR or the manager adds it."
+            }
+          />
+        </div>
+      ) : (
+        <div className="border-t border-[color:var(--look-rule,var(--border))]">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Document</TableHead>
+                <TableHead className="max-md:hidden">For</TableHead>
+                <TableHead className="max-md:hidden">Added by</TableHead>
+                <TableHead className="max-md:hidden"><span className="sr-only">Open</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="[&_td]:py-3 [&_tr:last-child]:border-b-0">
+              {rows.map((d) => (
+                <TableRow key={d.id}>
+                  <TableCell className="w-full max-w-[420px] whitespace-normal">
+                    <div className="flex min-w-0 items-center gap-[11px]">
+                      <IconTile tone="purple"><FileText /></IconTile>
+                      <div className="min-w-0">
+                        <div className={cn(LOOK_ROW_NAME, "flex flex-wrap items-center gap-x-2 gap-y-1 break-words")}>
+                          {d.title}
+                          {d.bySelf && <Badge variant="grey">{isSelf ? "Added by you" : "Added by the employee"}</Badge>}
                         </div>
+                        <div className={cn(LOOK_ROW_SUB, "break-all")}>
+                          {d.fileName} · {human(d.sizeBytes)}
+                        </div>
+                        {/* Phone: the two columns that do not fit sit under the name. */}
+                        <div className={cn(LOOK_ROW_SUB, "md:hidden")}>
+                          {d.periodLabel}
+                          {d.uploadedByName ? ` · ${d.uploadedByName}` : ""} · {dateFmt.format(new Date(d.createdAt))}
+                        </div>
+                        {d.note && <div className={cn(LOOK_ROW_SUB, "break-words")}>{d.note}</div>}
+                        <div className="mt-2 flex items-center gap-1.5 md:hidden">{actionsFor(d)}</div>
                       </div>
-                      <div className="flex items-center gap-1.5">
-                        {KRA_DOC_INLINE_MIME.has(d.mimeType) && (
-                          <Button asChild variant="outline" size="sm" className="h-8">
-                            <a href={`/api/hr/kra-documents/${d.id}`} target="_blank" rel="noopener noreferrer">
-                              <Eye className="mr-1.5 size-3.5" />
-                              View
-                            </a>
-                          </Button>
-                        )}
-                        <Button asChild variant="outline" size="sm" className="h-8">
-                          <a href={`/api/hr/kra-documents/${d.id}?download=1`}>
-                            <Download className="mr-1.5 size-3.5" />
-                            Download
-                          </a>
-                        </Button>
-                        {d.canRemove && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-8 text-destructive hover:text-destructive"
-                            aria-label={`Remove ${d.title}`}
-                            onClick={() => remove(d)}
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+                    </div>
+                  </TableCell>
+                  <TableCell className="max-md:hidden">{d.periodLabel}</TableCell>
+                  <TableCell className="max-md:hidden">
+                    <div className="text-foreground">{d.uploadedByName ?? "—"}</div>
+                    <div className="numeric text-[12px] text-muted-foreground">{dateFmt.format(new Date(d.createdAt))}</div>
+                  </TableCell>
+                  <TableCell className="max-md:hidden">
+                    <div className="flex items-center justify-end gap-1.5">{actionsFor(d)}</div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </SectionCard>
   );
 }

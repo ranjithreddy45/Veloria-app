@@ -8,6 +8,7 @@ import {
   MoreHorizontalIcon,
   PencilIcon,
   Trash2Icon,
+  TrendingUpIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -16,6 +17,9 @@ import {
   DataTableColumnHeader,
 } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { RowTitle } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -84,12 +88,9 @@ export function YieldRulesTable({ data, tabs }: YieldRulesTableProps) {
         <DataTableColumnHeader column={column} title="Rule name" />
       ),
       cell: ({ row }) => (
-        <Link
-          href={`/pricing/yield/${row.original.id}/edit`}
-          className="font-medium text-indigo-600 hover:text-indigo-800 hover:underline dark:text-indigo-400 dark:hover:text-indigo-300"
-        >
+        <RowTitle href={`/pricing/yield/${row.original.id}/edit`}>
           {row.original.name}
-        </Link>
+        </RowTitle>
       ),
     },
     {
@@ -170,15 +171,9 @@ export function YieldRulesTable({ data, tabs }: YieldRulesTableProps) {
       accessorKey: "isActive",
       header: "Status",
       cell: ({ row }) => (
-        <span
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-            row.original.isActive
-              ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400"
-              : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
-          }`}
-        >
+        <Badge variant={row.original.isActive ? "teal" : "grey"} dot>
           {row.original.isActive ? "Active" : "Inactive"}
-        </span>
+        </Badge>
       ),
     },
     {
@@ -225,6 +220,18 @@ export function YieldRulesTable({ data, tabs }: YieldRulesTableProps) {
       searchKey="name"
       searchPlaceholder="Search yield rules"
       tabs={tabs}
+      empty={
+        <EmptyState
+          icon={<TrendingUpIcon className="size-6" />}
+          title={data.length === 0 ? "No yield rules yet" : "No yield rule matches"}
+          description={
+            data.length === 0
+              ? "A yield rule changes the price by how full a date is, how much demand it has, or how early it is booked. Add one with New yield rule."
+              : "Try a different search."
+          }
+          className="py-8"
+        />
+      }
     />
   );
 }

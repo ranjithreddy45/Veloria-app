@@ -33,7 +33,7 @@ import {
   ListToolbar,
   LOOK_TOOL,
 } from "@/components/ui/list-card";
-import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { LOOK_BUTTON_MAIN, LOOK_TONES, lookToneFor } from "@/lib/ui/workspace-look";
 import {
   Dialog,
   DialogContent,
@@ -123,25 +123,26 @@ const ROLE_LABELS: Record<string, string> = {
   VENUE_OWNER: "Venue owner",
 };
 
-const ROLE_COLORS: Record<string, string> = {
-  SUPER_ADMIN: "bg-red-100 text-red-700 border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-800",
-  ADMIN: "bg-purple-100 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800",
-  SALES_EXEC: "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800",
-  SALES_HEAD: "bg-sky-100 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800",
-  EVENT_COORDINATOR: "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800",
-  FINANCE: "bg-green-100 text-green-700 border-green-200 dark:bg-green-950/50 dark:text-green-300 dark:border-green-800",
-  STAFF: "bg-muted text-muted-foreground border-border",
-  BD_EXECUTIVE: "bg-cyan-100 text-cyan-700 border-cyan-200 dark:bg-cyan-950/50 dark:text-cyan-300 dark:border-cyan-800",
-  BD_HEAD: "bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800",
-  PROJECTS_EXEC: "bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800",
-  PROJECTS_HEAD: "bg-rose-100 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800",
-  OPERATIONS: "bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800",
-  LEGAL: "bg-muted text-muted-foreground border-border",
-  HR_MANAGER: "bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200 dark:bg-fuchsia-950/50 dark:text-fuchsia-300 dark:border-fuchsia-800",
-  HR_EXECUTIVE: "bg-pink-100 text-pink-700 border-pink-200 dark:bg-pink-950/50 dark:text-pink-300 dark:border-pink-800",
-  MARKETING: "bg-orange-100 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800",
-  AUDITOR: "bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-950/50 dark:text-stone-300 dark:border-stone-800",
-  CUSTOMER_RELATIONSHIP_MANAGER: "bg-teal-100 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800",
+/** The design's badge colour for each role: one family per department. */
+const ROLE_TONES: Record<string, "red" | "purple" | "blue" | "gold" | "teal" | "pink" | "grey"> = {
+  SUPER_ADMIN: "red",
+  ADMIN: "purple",
+  SALES_EXEC: "blue",
+  SALES_HEAD: "blue",
+  EVENT_COORDINATOR: "gold",
+  FINANCE: "teal",
+  STAFF: "grey",
+  BD_EXECUTIVE: "teal",
+  BD_HEAD: "teal",
+  PROJECTS_EXEC: "gold",
+  PROJECTS_HEAD: "gold",
+  OPERATIONS: "purple",
+  LEGAL: "grey",
+  HR_MANAGER: "pink",
+  HR_EXECUTIVE: "pink",
+  MARKETING: "gold",
+  AUDITOR: "grey",
+  CUSTOMER_RELATIONSHIP_MANAGER: "teal",
 };
 
 // ============================================================
@@ -327,9 +328,9 @@ export function UsersList({ users, help, banner }: UsersListProps) {
   return (
     <>
       <PageHeader
-        title="User management"
+        title="Users"
         help={help}
-        description="Manage team members, assign roles, and control access."
+        description="Manage user roles and reassign open leads when someone leaves."
       >
         <button type="button" onClick={openCreateDialog} className={LOOK_BUTTON_MAIN}>
           <PlusIcon className="size-4" aria-hidden />
@@ -381,23 +382,34 @@ export function UsersList({ users, help, banner }: UsersListProps) {
               className="py-12"
             />
           ) : (
+            <>
+            {/* Column headings, laptop only: the same widths as the row's four blocks. */}
+            <div
+              aria-hidden
+              className="hidden h-[41px] items-center gap-x-4 border-b border-[color:var(--look-rule,var(--border))] bg-[color:var(--look-band,transparent)] px-[22px] text-[11.25px] font-[650] uppercase tracking-[0.038em] text-[#756972] md:flex dark:text-muted-foreground"
+            >
+              <span className="min-w-0 flex-1 basis-[240px]">User</span>
+              <span className="w-[190px] shrink-0">Role</span>
+              <span className="w-[112px] shrink-0">Status</span>
+              <span className="w-[232px] shrink-0" />
+            </div>
             <ul>
               {shownUsers.map((user) => (
                 <li
                   key={user.id}
-                  className={`flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-3 last:border-0 hover:bg-muted/40 md:px-5 ${
+                  className={`flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[color:var(--look-rule,var(--border))] px-[15px] py-3 last:border-0 hover:bg-[color:var(--look-hover,transparent)] sm:px-[22px] ${
                     user.isActive ? "" : "opacity-60"
                   }`}
                 >
                   <div className="flex min-w-0 flex-1 basis-[240px] items-center gap-3">
-                    <Avatar className="size-10 shrink-0">
+                    <Avatar className="size-[34px] shrink-0">
                       <AvatarImage src={user.image || undefined} alt={user.name || ""} />
-                      <AvatarFallback className="bg-indigo-100 text-xs font-semibold text-indigo-700">
+                      <AvatarFallback className={`text-[12px] font-[650] ${LOOK_TONES[lookToneFor(user.name || user.email)]}`}>
                         {getInitials(user.name)}
                       </AvatarFallback>
                     </Avatar>
                     <div className="min-w-0">
-                      <p className="truncate text-[14px] font-semibold leading-snug text-foreground">
+                      <p className="truncate text-[13.7px] font-[620] leading-snug text-foreground">
                         {user.name || "Unnamed"}
                       </p>
                       <p className="flex items-center gap-1.5 truncate text-[12.5px] text-muted-foreground">
@@ -414,11 +426,8 @@ export function UsersList({ users, help, banner }: UsersListProps) {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2 md:w-[190px]">
-                    <Badge
-                      variant="outline"
-                      className={`text-meta ${ROLE_COLORS[user.role] || "bg-muted text-muted-foreground border-border"}`}
-                    >
-                      <ShieldIcon className="mr-1 size-2.5" />
+                    <Badge variant={ROLE_TONES[user.role] ?? "grey"}>
+                      <ShieldIcon className="mr-1 size-2.5" aria-hidden />
                       {ROLE_LABELS[user.role] || user.role}
                     </Badge>
                   </div>
@@ -426,13 +435,13 @@ export function UsersList({ users, help, banner }: UsersListProps) {
                   <label className="flex min-h-10 shrink-0 cursor-pointer items-center gap-2 md:w-[112px]">
                     <Switch checked={user.isActive} onCheckedChange={() => handleToggleActive(user)} />
                     <span
-                      className={`text-[12.5px] font-semibold ${user.isActive ? "text-success" : "text-muted-foreground"}`}
+                      className={`text-[12.5px] font-semibold ${user.isActive ? "text-[#2f7468] dark:text-[#7fcdbd]" : "text-muted-foreground"}`}
                     >
                       {user.isActive ? "Active" : "Inactive"}
                     </span>
                   </label>
 
-                  <div className="flex shrink-0 items-center gap-2 max-md:w-full">
+                  <div className="flex shrink-0 items-center gap-2 max-md:w-full md:w-[232px] md:justify-end">
                     <button type="button" onClick={() => openEditDialog(user)} className={LOOK_TOOL}>
                       <PencilIcon className="size-3.5" aria-hidden />
                       Edit
@@ -445,6 +454,7 @@ export function UsersList({ users, help, banner }: UsersListProps) {
                 </li>
               ))}
             </ul>
+            </>
           )}
         </ListBody>
         <ListFooter>

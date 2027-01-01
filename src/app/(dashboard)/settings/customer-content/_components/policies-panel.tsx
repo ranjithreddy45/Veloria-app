@@ -158,25 +158,25 @@ function PolicyCard({ policy }: { policy: TeamPolicy }) {
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <CardTitle className="text-base">{policy.label}</CardTitle>
+            <CardTitle>{policy.label}</CardTitle>
             <CardDescription className="mt-1">{policy.teamHint}</CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {isLive ? (
-              <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+              <Badge variant="teal" dot>
                 Live · v{live?.version}
               </Badge>
             ) : wasLive ? (
-              <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+              <Badge variant="gold" dot>
                 Offline · was v{live?.version}
               </Badge>
             ) : (
-              <Badge variant="outline" className="text-muted-foreground">
+              <Badge variant="grey" dot>
                 Not published
               </Badge>
             )}
             {draft && (
-              <Badge variant="outline" className="border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300">
+              <Badge variant="blue" dot>
                 Draft · becomes v{policy.nextVersion}
               </Badge>
             )}
@@ -269,7 +269,7 @@ function PolicyCard({ policy }: { policy: TeamPolicy }) {
                 </Button>
               </>
             ) : (
-              <Button variant={live ? "outline" : "default"} onClick={startEditing}>
+              <Button variant="outline" onClick={startEditing}>
                 <Pencil className="size-4" /> {live ? "Start a new draft" : "Write this policy"}
               </Button>
             )}

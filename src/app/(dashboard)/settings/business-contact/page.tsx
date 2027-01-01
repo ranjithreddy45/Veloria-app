@@ -27,8 +27,8 @@ export default async function BusinessContactPage() {
   return (
     <div className="max-w-5xl space-y-6">
       <PageHeader
-        title="Business contact"
-        description="How customers reach you. The customer app's WhatsApp, Call and Email buttons, the address and your team hours all read this one record — change it here and every customer screen follows."
+        title="Business Contact"
+        description="Preview the contact and location information shown in the customer app. Change it here and every customer screen follows."
       />
       {res.success ? (
         <BusinessContactForm profile={res.data.profile} live={res.data.live} />

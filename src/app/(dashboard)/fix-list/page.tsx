@@ -12,19 +12,25 @@
 // - Amber / red follow ESCALATION: whole IST days since the item was first in
 //   a delivered reminder (firstNotifiedAt), amber from 3 (the manager is told),
 //   red from 7 (the 7 PM report). "Problem since" is shown beside it.
+// - Layout (owner's design, 1 Jan 2027): a row of tiles, then ONE card,
+//   "Corrections", with a switch between the lists this person may see
+//   (Mine, My team, Everyone, Marked correct). The choice is ?view= in the
+//   address; it only picks which of the already loaded lists is drawn.
 // ============================================================
 
 import Link from "next/link";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { AlarmClock, ArrowUpRight, CheckCircle2, Eye, ListChecks, Users, UserRound } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Eye, ListChecks } from "lucide-react";
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Face, SectionCard } from "@/components/ui/list-card";
 import { StatTile } from "@/components/ui/stat-tile";
-import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { LOOK_CARD, LOOK_LABEL, LOOK_SWITCH, LOOK_SWITCH_ITEM, LOOK_SWITCH_ON } from "@/lib/ui/workspace-look";
 import { isStaffRole } from "@/lib/roles";
 import { TEAM_HIGHLIGHT_DAYS, ageText, fixListOpenFor, reminderStage, reminderText } from "@/lib/fix-list/access";
 import { fixCheckLabel, fixCheckOrder } from "@/lib/fix-list/labels";
@@ -33,17 +39,20 @@ import { MarkCorrectButton } from "./_components/mark-correct-button";
 
 export const metadata: Metadata = { title: "Fix list · Veloria Grand" };
 
-/** Longest list drawn per check on "My fix list"; the rest is counted. */
+/** Longest list drawn per check on "Mine"; the rest is counted. */
 const MINE_PER_GROUP = 50;
 /** Longest list drawn per person on "My team". */
 const TEAM_PER_PERSON = 20;
 
-const CARD = `${LOOK_CARD} min-w-0 p-4 sm:p-5`;
-/** A section's heading on the page (My fix list, My team). */
-const SECTION_TITLE = "text-[17px] font-bold leading-snug tracking-[-0.015em] text-foreground";
+const CARD = `${LOOK_CARD} min-w-0 p-[15px] sm:p-[22px]`;
 const NOTE = "text-[12.5px] leading-relaxed text-muted-foreground";
-const TH = "whitespace-nowrap px-2 sm:px-3";
-const TD = "whitespace-nowrap px-2 py-2 sm:px-3";
+/** A hairline inside the Corrections card. */
+const RULE = "border-[color:var(--look-rule,var(--border))]";
+/** The heading of a group inside the card (a check, a person): side padding as the card's. */
+const GROUP_HEAD = `border-t ${RULE} px-[15px] pt-4 pb-1 sm:px-[22px]`;
+
+/** The four lists of the page. The switch keeps the choice in the address (?view=). */
+type View = "mine" | "team" | "everyone" | "correct";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -73,27 +82,20 @@ function ReminderPill({ days }: { days: number | null }) {
   );
 }
 
-/** "Problem since 18 Dec (4 days)": when the data went wrong. Display only; escalation counts reminders. */
-function ProblemSince({ since, days }: { since: Date; days: number }) {
-  return (
-    <span className="text-meta text-muted-foreground">
-      Problem since {DAY.format(since)} ({ageText(days)})
-    </span>
-  );
-}
-
 /** One item: what it is, how old, and the two things you can do. */
 function ItemRow({ item, showCheck }: { item: FixRow; showCheck?: boolean }) {
   return (
-    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3">
+    <li className={`flex flex-col gap-2.5 border-t ${RULE} px-[15px] py-3.5 first:border-t-0 sm:flex-row sm:items-center sm:gap-3 sm:px-[22px]`}>
       <div className="min-w-0 flex-1">
-        {showCheck && <p className="text-meta text-muted-foreground">{fixCheckLabel(item.checkKey).title}</p>}
-        <p className="text-body break-words text-foreground">{item.label}</p>
+        <p className="break-words text-[13.7px] font-[620] leading-[1.4] tracking-[-0.012em] text-foreground">{item.label}</p>
+        <p className="mt-[3px] text-[12px] leading-[1.4] text-muted-foreground">
+          {showCheck && <>{fixCheckLabel(item.checkKey).title} · </>}
+          Problem since {DAY.format(item.since)} ({ageText(item.ageDays)})
+        </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <ProblemSince since={item.since} days={item.ageDays} />
         <ReminderPill days={item.remindedDays} />
-        <Button asChild size="sm">
+        <Button asChild size="sm" className="min-h-9 max-sm:min-h-10">
           <Link href={item.href}>
             Fix it
             <ArrowUpRight />
@@ -105,7 +107,7 @@ function ItemRow({ item, showCheck }: { item: FixRow; showCheck?: boolean }) {
   );
 }
 
-export default async function FixListPage() {
+export default async function FixListPage({ searchParams }: { searchParams: Promise<{ view?: string | string[] }> }) {
   const session = await auth();
   const user = session?.user;
   if (!user?.id) redirect("/sign-in");
@@ -115,9 +117,9 @@ export default async function FixListPage() {
   const viewer = await loadFixViewer({ id: user.id, role: user.role });
   if (!fixListOpenFor(viewer, mode)) {
     return (
-      <div className="space-y-6">
-        <PageHeader title="Fix list" description="Things in the CRM that need correcting." />
-        <div className={CARD}>
+      <div className="space-y-5">
+        <PageHeader title="Fix list" description="Correct inconsistencies in the CRM, starting with the oldest reminders." />
+        <div className={LOOK_CARD}>
           <EmptyState
             icon={<ListChecks />}
             title="The fix list isn't switched on yet"
@@ -137,16 +139,34 @@ export default async function FixListPage() {
     ? [...new Set(data.everyone.flatMap((p) => p.perCheck.map((c) => c.checkKey)))].sort((a, b) => fixCheckOrder(a) - fixCheckOrder(b))
     : [];
 
+  const weekOrMore = data.everyone?.filter((p) => reminderStage(p.maxRemindedDays) === "OWNER_REPORT").length ?? 0;
+
+  // Which list is open. Only lists this person may see are offered; anything
+  // else in the address falls back to their own items.
+  const asked = (await searchParams).view;
+  const wanted = Array.isArray(asked) ? asked[0] : asked;
+  const views: { key: View; label: string; count: number }[] = [
+    { key: "mine", label: "Mine", count: data.mineCount },
+    ...(data.team ? [{ key: "team" as const, label: "My team", count: teamOpen }] : []),
+    ...(data.everyone ? [{ key: "everyone" as const, label: "Everyone", count: everyoneOpen }] : []),
+    ...(data.dismissedScope ? [{ key: "correct" as const, label: "Marked correct", count: data.dismissed.length }] : []),
+  ];
+  const view: View = views.find((v) => v.key === wanted)?.key ?? "mine";
+  const hrefOf = (v: View) => (v === "mine" ? "/fix-list" : `/fix-list?view=${v}`);
+  // The tile row fills its line whatever this person may see (1, 3, 4 or 5 tiles).
+  const tileCount = 1 + (data.team ? 1 : 0) + (data.everyone ? 2 : 0) + (data.dismissedScope ? 1 : 0);
+  const tileCols = tileCount >= 5 ? "lg:grid-cols-5" : tileCount === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4";
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Fix list"
-        description="Things in the CRM that need correcting. You get one reminder a day until each one is fixed. An item goes away by itself once the data is right."
+        description="Correct inconsistencies in the CRM, starting with the oldest reminders. You get one reminder a day until each one is fixed; an item goes away by itself once the data is right."
       />
 
       {data.mode !== "on" && (
         <div className={`${CARD} border-warning/40`}>
-          <p className="flex items-start gap-2 text-detail text-foreground">
+          <p className="flex items-start gap-2 text-[13px] leading-relaxed text-foreground">
             <Eye className="mt-0.5 size-4 shrink-0 text-warning" />
             <span>
               <strong>Preview for admins and management.</strong> The fix list is {data.mode === "preview" ? "in preview" : "switched off"}, so staff
@@ -156,22 +176,21 @@ export default async function FixListPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {/* One tile per list; each opens its list below. */}
+      <div className={`grid grid-cols-2 gap-3 ${tileCols} lg:gap-4`}>
         <StatTile
-          label="My items to fix"
+          label="Mine"
           value={data.mineCount}
-          accent={data.mineCount ? "amber" : "emerald"}
-          icon={<ListChecks className="size-4" />}
           sub={data.mineCount ? `Oldest: ${ageText(data.mineOldestDays)}` : "All clear"}
+          href={hrefOf("mine")}
           className="h-full"
         />
         {data.team && (
           <StatTile
             label="My team"
             value={teamOpen}
-            accent="indigo"
-            icon={<Users className="size-4" />}
             sub={`${teamOld} reminded for ${TEAM_HIGHLIGHT_DAYS}+ days`}
+            href={hrefOf("team")}
             className="h-full"
           />
         )}
@@ -179,166 +198,189 @@ export default async function FixListPage() {
           <StatTile
             label="Everyone"
             value={everyoneOpen}
-            accent="cyan"
-            icon={<UserRound className="size-4" />}
             sub={plural(data.everyone.length, "person has items", "people have items")}
+            href={hrefOf("everyone")}
             className="h-full"
           />
         )}
         {data.everyone && (
           <StatTile
-            label="Reminded a week or more"
-            value={data.everyone.filter((p) => reminderStage(p.maxRemindedDays) === "OWNER_REPORT").length}
-            accent="gold"
-            icon={<AlarmClock className="size-4" />}
+            label="7 days or more"
+            value={weekOrMore}
             sub="People in the 7 PM report"
+            href={hrefOf("everyone")}
+            className="h-full"
+          />
+        )}
+        {data.dismissedScope && (
+          <StatTile
+            label="Marked correct"
+            value={data.dismissed.length}
+            sub="Checked and left as it is"
+            href={hrefOf("correct")}
             className="h-full"
           />
         )}
       </div>
 
-      {/* ---- My fix list ---- */}
-      <section aria-label="My fix list" className="space-y-4">
-        <h2 className={SECTION_TITLE}>My fix list</h2>
-        {data.mine.length === 0 ? (
-          <div className={CARD}>
-            <EmptyState
-              icon={<CheckCircle2 />}
-              tone="success"
-              title="Nothing to fix"
-              description="Your CRM data looks right. Thank you!"
-              className="py-10"
-            />
-          </div>
-        ) : (
-          data.mine.map((g) => (
-            <div key={g.checkKey} className={CARD}>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className={LOOK_CARD_TITLE}>{g.title}</h3>
-                <Badge variant="secondary">{g.items.length}</Badge>
+      <SectionCard
+        title="Corrections"
+        flush
+        action={
+          views.length > 1 ? (
+            <nav aria-label="Which corrections" className={LOOK_SWITCH}>
+              {views.map((v) => (
+                <Link
+                  key={v.key}
+                  href={hrefOf(v.key)}
+                  scroll={false}
+                  aria-current={v.key === view ? "page" : undefined}
+                  className={`${LOOK_SWITCH_ITEM} ${v.key === view ? LOOK_SWITCH_ON : ""}`}
+                >
+                  {v.label}
+                  <span className="tabular-nums opacity-70">{v.count}</span>
+                </Link>
+              ))}
+            </nav>
+          ) : undefined
+        }
+      >
+        {/* ---- Mine: my open items, by check ---- */}
+        {view === "mine" && (
+          <section aria-label="My fix list">
+            {data.mine.length === 0 ? (
+              <div className={`border-t ${RULE}`}>
+                <EmptyState
+                  icon={<CheckCircle2 />}
+                  tone="success"
+                  title="Nothing to fix"
+                  description="Your CRM data looks right. New items show up here, with one reminder a day, when something needs correcting."
+                  className="py-10"
+                />
               </div>
-              <p className={`mt-1 ${NOTE}`}>{g.howToFix}</p>
-              <ul className="mt-2 divide-y divide-border">
-                {g.items.slice(0, MINE_PER_GROUP).map((item) => (
-                  <ItemRow key={item.id} item={item} />
-                ))}
-              </ul>
-              {g.items.length > MINE_PER_GROUP && (
-                <p className="mt-2 text-meta text-muted-foreground">
-                  Showing the oldest {MINE_PER_GROUP} of {g.items.length}. Fix these first and the rest move up.
-                </p>
-              )}
-            </div>
-          ))
+            ) : (
+              data.mine.map((g) => (
+                <div key={g.checkKey}>
+                  <div className={GROUP_HEAD}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className={LOOK_LABEL}>{g.title}</h3>
+                      <Badge variant="grey">{g.items.length}</Badge>
+                    </div>
+                    <p className={`mt-1 ${NOTE}`}>{g.howToFix}</p>
+                  </div>
+                  <ul>
+                    {g.items.slice(0, MINE_PER_GROUP).map((item) => (
+                      <ItemRow key={item.id} item={item} />
+                    ))}
+                  </ul>
+                  {g.items.length > MINE_PER_GROUP && (
+                    <p className={`px-[15px] pb-3 sm:px-[22px] ${NOTE}`}>
+                      Showing the oldest {MINE_PER_GROUP} of {g.items.length}. Fix these first and the rest move up.
+                    </p>
+                  )}
+                </div>
+              ))
+            )}
+          </section>
         )}
-      </section>
 
-      {/* ---- My team ---- */}
-      {data.team && (
-        <section aria-label="My team" className="space-y-4">
-          <div>
-            <h2 className={SECTION_TITLE}>My team</h2>
-            <p className={`mt-0.5 max-w-3xl ${NOTE}`}>
+        {/* ---- My team ---- */}
+        {view === "team" && data.team && (
+          <section aria-label="My team">
+            <p className={`border-t ${RULE} px-[15px] py-3 sm:px-[22px] ${NOTE}`}>
               People who report to you. Amber items have been in their daily reminder for {TEAM_HIGHLIGHT_DAYS}+ days (you are told), red
               ones a week or more (in the 7 PM report). &ldquo;New&rdquo; means not reminded yet.
             </p>
-          </div>
-          {data.team.length === 0 ? (
-            <div className={CARD}>
-              <EmptyState icon={<CheckCircle2 />} tone="success" title="Nothing to fix" description="Your team has nothing to fix right now." className="py-10" />
-            </div>
-          ) : (
-            data.team.map((p) => (
-              <div key={p.userId} className={CARD}>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className={LOOK_CARD_TITLE}>{p.name}</h3>
-                  <Badge variant="secondary">{plural(p.items.length, "item", "items")}</Badge>
-                  {p.escalated > 0 && <Badge variant="warning">{`${p.escalated} reminded ${TEAM_HIGHLIGHT_DAYS}+ days`}</Badge>}
-                  <span className="text-meta text-muted-foreground">oldest problem {ageText(p.oldestDays)}</span>
-                </div>
-                <ul className="mt-2 divide-y divide-border">
-                  {p.items.slice(0, TEAM_PER_PERSON).map((item) => (
-                    <ItemRow key={item.id} item={item} showCheck />
-                  ))}
-                </ul>
-                {p.items.length > TEAM_PER_PERSON && (
-                  <p className="mt-2 text-meta text-muted-foreground">
-                    Showing the oldest {TEAM_PER_PERSON} of {p.items.length}.
-                  </p>
-                )}
+            {data.team.length === 0 ? (
+              <div className={`border-t ${RULE}`}>
+                <EmptyState icon={<CheckCircle2 />} tone="success" title="Nothing to fix" description="Your team has nothing to fix right now." className="py-10" />
               </div>
-            ))
-          )}
-        </section>
-      )}
+            ) : (
+              data.team.map((p) => (
+                <div key={p.userId}>
+                  <div className={`${GROUP_HEAD} flex flex-wrap items-center gap-2 pb-2`}>
+                    <Face name={p.name} seed={p.userId} />
+                    <h3 className={LOOK_LABEL}>{p.name}</h3>
+                    <Badge variant="grey">{plural(p.items.length, "item", "items")}</Badge>
+                    {p.escalated > 0 && <Badge variant="gold" dot>{`${p.escalated} reminded ${TEAM_HIGHLIGHT_DAYS}+ days`}</Badge>}
+                    <span className="text-[12px] text-muted-foreground">oldest problem {ageText(p.oldestDays)}</span>
+                  </div>
+                  <ul>
+                    {p.items.slice(0, TEAM_PER_PERSON).map((item) => (
+                      <ItemRow key={item.id} item={item} showCheck />
+                    ))}
+                  </ul>
+                  {p.items.length > TEAM_PER_PERSON && (
+                    <p className={`px-[15px] pb-3 sm:px-[22px] ${NOTE}`}>
+                      Showing the oldest {TEAM_PER_PERSON} of {p.items.length}.
+                    </p>
+                  )}
+                </div>
+              ))
+            )}
+          </section>
+        )}
 
-      {/* ---- Everyone ---- */}
-      {data.everyone && (
-        <section aria-label="Everyone">
-          <div className={CARD}>
-            <h2 className={LOOK_CARD_TITLE}>Everyone</h2>
-            <p className={`mt-0.5 ${NOTE}`}>
-              {data.everyone.length === 0
-                ? "Nobody has anything to fix."
-                : `${plural(everyoneOpen, "item", "items")} to fix across ${plural(data.everyone.length, "person", "people")}, oldest first.`}
-            </p>
-            {data.everyone.length > 0 && (
-              <div className="-mx-4 mt-4 overflow-x-auto border-t border-border sm:-mx-5">
-                <table className="w-full text-body">
-                  <thead>
-                    <tr className={LOOK_THEAD_ROW}>
-                      <th scope="col" className={TH}>
-                        Person
-                      </th>
-                      <th scope="col" className={`${TH} text-right`}>
-                        To fix
-                      </th>
-                      <th scope="col" className={TH}>
-                        Longest reminded
-                      </th>
-                      <th scope="col" className={TH}>
-                        Oldest problem
-                      </th>
+        {/* ---- Everyone ---- */}
+        {view === "everyone" && data.everyone && (
+          <section aria-label="Everyone">
+            {data.everyone.length === 0 ? (
+              <div className={`border-t ${RULE}`}>
+                <EmptyState icon={<CheckCircle2 />} tone="success" title="Nobody has anything to fix" description="Every person's CRM data looks right today." className="py-10" />
+              </div>
+            ) : (
+              <>
+                <p className={`px-[15px] pb-3 sm:px-[22px] ${NOTE}`}>
+                  {`${plural(everyoneOpen, "item", "items")} to fix across ${plural(data.everyone.length, "person", "people")}, oldest first.`}
+                </p>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Person</TableHead>
+                      <TableHead className="text-right">To fix</TableHead>
+                      <TableHead>Longest reminded</TableHead>
+                      <TableHead>Oldest problem</TableHead>
                       {everyoneChecks.map((k) => (
-                        <th key={k} scope="col" className={`${TH} text-right`} title={fixCheckLabel(k).title}>
+                        <TableHead key={k} className="text-right" title={fixCheckLabel(k).title}>
                           {fixCheckLabel(k).short}
-                        </th>
+                        </TableHead>
                       ))}
-                    </tr>
-                  </thead>
-                  <tbody>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {data.everyone.map((p) => {
                       const counts = new Map(p.perCheck.map((c) => [c.checkKey, c.count]));
                       return (
-                        <tr key={p.userId} className="border-b border-border last:border-0 hover:bg-muted/40">
-                          <td className={`${TD} font-medium`}>{p.name}</td>
-                          <td className={`${TD} text-right font-semibold tabular-nums`}>{p.open}</td>
-                          <td className={TD}>
+                        <TableRow key={p.userId}>
+                          <TableCell>
+                            <RowTitle lead={<Face name={p.name} seed={p.userId} />}>{p.name}</RowTitle>
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            <b>{p.open}</b>
+                          </TableCell>
+                          <TableCell>
                             <ReminderPill days={p.maxRemindedDays} />
-                          </td>
-                          <td className={`${TD} text-muted-foreground`}>{ageText(p.oldestDays)}</td>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">{ageText(p.oldestDays)}</TableCell>
                           {everyoneChecks.map((k) => (
-                            <td key={k} className={`${TD} text-right tabular-nums`}>
+                            <TableCell key={k} className="text-right tabular-nums">
                               {counts.get(k) ?? <span className="text-muted-foreground">–</span>}
-                            </td>
+                            </TableCell>
                           ))}
-                        </tr>
+                        </TableRow>
                       );
                     })}
-                  </tbody>
-                </table>
-              </div>
+                  </TableBody>
+                </Table>
+              </>
             )}
-          </div>
-        </section>
-      )}
+          </section>
+        )}
 
-      {/* ---- Marked "This is correct" ---- */}
-      {data.dismissedScope && (
-        <section aria-label="Marked correct">
-          <div className={CARD}>
-            <h2 className={LOOK_CARD_TITLE}>Marked &ldquo;This is correct&rdquo;</h2>
-            <p className={`mt-0.5 ${NOTE}`}>
+        {/* ---- Marked "This is correct" ---- */}
+        {view === "correct" && data.dismissedScope && (
+          <section aria-label="Marked correct">
+            <p className={`px-[15px] pb-3 sm:px-[22px] ${NOTE}`}>
               {data.dismissed.length === 0
                 ? data.dismissedScope === "all"
                   ? "Nobody has marked anything as correct yet."
@@ -348,31 +390,31 @@ export default async function FixListPage() {
                   : "Items your team said need no fix, with their reason. Newest first."}
             </p>
             {data.dismissed.length > 0 && (
-              <ul className="mt-2 divide-y divide-border">
+              <ul className={`border-t ${RULE}`}>
                 {data.dismissed.map((d) => (
-                  <li key={d.id} className="py-3">
-                    <p className="text-meta text-muted-foreground">{d.title}</p>
-                    <p className="text-body break-words">
-                      <Link href={d.href} className="font-medium text-primary hover:underline">
+                  <li key={d.id} className={`border-t ${RULE} px-[15px] py-3.5 first:border-t-0 sm:px-[22px]`}>
+                    <p className="text-[12px] text-muted-foreground">{d.title}</p>
+                    <p className="break-words text-[13.7px]">
+                      <Link href={d.href} className="font-[620] text-primary hover:underline">
                         {d.label}
                       </Link>
                       {d.nowFixed && (
-                        <Badge variant="success" className="ml-2 align-middle">
+                        <Badge variant="teal" dot className="ml-2 align-middle">
                           Now fixed
                         </Badge>
                       )}
                     </p>
-                    <p className="mt-1 text-detail break-words text-foreground/85">&ldquo;{d.reason}&rdquo;</p>
-                    <p className="mt-0.5 text-meta text-muted-foreground">
+                    <p className="mt-1 break-words text-[13px] text-foreground/85">&ldquo;{d.reason}&rdquo;</p>
+                    <p className="mt-0.5 text-[12px] text-muted-foreground">
                       {d.byName === d.ownerName ? d.byName : `${d.byName} (for ${d.ownerName})`} · {WHEN.format(d.dismissedAt)}
                     </p>
                   </li>
                 ))}
               </ul>
             )}
-          </div>
-        </section>
-      )}
+          </section>
+        )}
+      </SectionCard>
     </div>
   );
 }

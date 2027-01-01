@@ -11,8 +11,8 @@ export default function AssignmentRulesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Lead auto-assignment"
-        description="Route incoming leads to the right owner automatically — by area, lead type, source or event type. Rules are checked in priority order and the first match wins."
+        title="Assignment Rules"
+        description="Match a lead to an owner using source, area, lead type and event type. Rules are checked in priority order and the first match wins."
       />
       {/*
         Say it out loud when assignment emails cannot be delivered.
@@ -24,11 +24,11 @@ export default function AssignmentRulesPage() {
         that promises notifications owes the truth about whether they send.
       */}
       {!emailOn && (
-        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-body">
-          <span className="font-semibold text-foreground">
+        <div className="rounded-[11px] border border-[#f0d9ad] bg-[#fff8ea] px-4 py-3 text-[13px] leading-relaxed text-[#6d4a17] dark:border-[#d99225]/30 dark:bg-[#d99225]/10 dark:text-[#f0c987]">
+          <span className="font-semibold">
             Assignment emails are not being delivered.
           </span>{" "}
-          <span className="text-foreground/80">
+          <span>
             Leads will still be allocated and the in-app notification still
             appears, but no email is sent because no mail provider key
             (<code>RESEND_API_KEY</code>) is configured for this deployment. Add

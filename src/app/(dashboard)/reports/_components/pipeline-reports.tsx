@@ -13,11 +13,13 @@ import {
   Tooltip,
 } from "recharts";
 import { Loader2 } from "lucide-react";
+import { chartFill } from "./report-figure";
 import {
   getPipelineReport,
   type DateRange,
   type PipelineReportData,
 } from "@/actions/report.actions";
+import { StatTile } from "@/components/ui/stat-tile";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
@@ -69,7 +71,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
 
   const sourceConfig: ChartConfig = data.leadsBySource.reduce(
     (acc, item) => {
-      acc[item.source] = { label: item.source.replace(/_/g, " "), color: item.fill };
+      acc[item.source] = { label: item.source.replace(/_/g, " "), color: chartFill(item.fill) };
       return acc;
     },
     {} as ChartConfig
@@ -77,71 +79,47 @@ export function PipelineReports({ range }: PipelineReportsProps) {
 
   return (
     <div className="space-y-6">
-      {/* KPI Cards */}
-      <div className="grid gap-4 md:grid-cols-4">
-        <Card>
-          <CardContent className="p-6">
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">Conversion rate</p>
-              <p className="text-2xl font-bold text-green-600">{data.conversionRate}%</p>
-              <p className="text-xs text-muted-foreground">
-                {data.wonDeals} won / {data.wonDeals + data.lostDeals} won or lost in this period
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6">
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">Avg. deal value</p>
-              <p className="text-2xl font-bold">{formatINR(data.averageDealValue)}</p>
-              <p className="text-xs text-muted-foreground">Open, won and lost deals together</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6">
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">Pipeline value</p>
-              <p className="text-2xl font-bold">{formatINR(data.totalPipelineValue)}</p>
-              <p className="text-xs text-muted-foreground">Open, won and lost deals together</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6">
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">Won vs lost</p>
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-green-600">{data.wonDeals}</span>
-                <span className="text-muted-foreground">/</span>
-                <span className="text-2xl font-bold text-red-500">{data.lostDeals}</span>
-              </div>
-              <p className="text-xs text-muted-foreground">By the day each deal closed or was lost</p>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Headline numbers */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        <StatTile
+          label="Conversion rate"
+          value={`${data.conversionRate}%`}
+          sub={`${data.wonDeals} won / ${data.wonDeals + data.lostDeals} won or lost in this period`}
+        />
+        <StatTile label="Avg. deal value" value={formatINR(data.averageDealValue)} sub="Open, won and lost deals together" />
+        <StatTile label="Pipeline value" value={formatINR(data.totalPipelineValue)} sub="Open, won and lost deals together" />
+        <StatTile
+          label="Won vs lost"
+          value={
+            <>
+              <span className="text-[#1d7a5f] dark:text-[#8fdcc3]">{data.wonDeals}</span>
+              <span className="mx-1.5 font-normal text-muted-foreground">/</span>
+              <span className="text-[#a92c3d] dark:text-[#f5a9b4]">{data.lostDeals}</span>
+            </>
+          }
+          sub="By the day each deal closed or was lost"
+        />
       </div>
 
       {/* Charts Row 1: Deals by Stage (Count) + Won vs Lost Pie */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Deals by Stage – Count */}
         <Card className="lg:col-span-7">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Deals by pipeline stage</CardTitle>
+            <CardTitle>Deals by pipeline stage</CardTitle>
             <p className="text-xs text-muted-foreground">Won by closing day, lost by the day lost, open deals by the day opened</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
             {data.dealsByStage.length > 0 ? (
-              <ChartContainer config={{ count: { label: "Deals", color: "hsl(262, 83%, 58%)" } }} className="h-[300px] w-full">
+              <ChartContainer config={{ count: { label: "Deals", color: "#bf718c" } }} className="h-[300px] w-full">
                 <BarChart data={data.dealsByStage} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(240, 5%, 92%)" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--look-rule, #ece8e6)" />
                   <XAxis dataKey="stage" fontSize={11} angle={-20} textAnchor="end" height={50} />
                   <YAxis allowDecimals={false} fontSize={12} />
                   <Tooltip content={<ChartTooltipContent />} />
-                  <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+                  <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={64}>
                     {data.dealsByStage.map((entry, i) => (
-                      <Cell key={i} fill={entry.color || "hsl(262, 83%, 58%)"} />
+                      <Cell key={i} fill={entry.color || "#bf718c"} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -155,7 +133,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         {/* Won vs Lost Pie Chart */}
         <Card className="lg:col-span-5">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Won vs lost deals</CardTitle>
+            <CardTitle>Won vs lost deals</CardTitle>
             <p className="text-xs text-muted-foreground">By the day each deal closed or was lost</p>
           </CardHeader>
           <CardContent className="pb-4">
@@ -163,8 +141,8 @@ export function PipelineReports({ range }: PipelineReportsProps) {
               <>
                 <ChartContainer
                   config={{
-                    Won: { label: "Won", color: "hsl(142, 71%, 45%)" },
-                    Lost: { label: "Lost", color: "hsl(0, 84%, 60%)" },
+                    Won: { label: "Won", color: "#4e9083" },
+                    Lost: { label: "Lost", color: "#df596e" },
                   }}
                   className="mx-auto h-[220px] w-full"
                 >
@@ -172,8 +150,8 @@ export function PipelineReports({ range }: PipelineReportsProps) {
                     <Tooltip content={<ChartTooltipContent hideLabel />} />
                     <Pie
                       data={[
-                        { name: "Won", value: data.wonDeals, fill: "hsl(142, 71%, 45%)" },
-                        { name: "Lost", value: data.lostDeals, fill: "hsl(0, 84%, 60%)" },
+                        { name: "Won", value: data.wonDeals, fill: "#4e9083" },
+                        { name: "Lost", value: data.lostDeals, fill: "#df596e" },
                       ]}
                       cx="50%"
                       cy="50%"
@@ -182,21 +160,21 @@ export function PipelineReports({ range }: PipelineReportsProps) {
                       paddingAngle={3}
                       dataKey="value"
                       nameKey="name"
-                      stroke="white"
+                      stroke="var(--card, white)"
                       strokeWidth={2}
                     >
-                      <Cell fill="hsl(142, 71%, 45%)" />
-                      <Cell fill="hsl(0, 84%, 60%)" />
+                      <Cell fill="#4e9083" />
+                      <Cell fill="#df596e" />
                     </Pie>
                   </PieChart>
                 </ChartContainer>
                 <div className="mt-2 flex items-center justify-center gap-6">
                   <div className="flex items-center gap-2">
-                    <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "hsl(142, 71%, 45%)" }} />
+                    <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "#4e9083" }} />
                     <span className="text-xs text-muted-foreground">Won: {data.wonDeals}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "hsl(0, 84%, 60%)" }} />
+                    <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: "#df596e" }} />
                     <span className="text-xs text-muted-foreground">Lost: {data.lostDeals}</span>
                   </div>
                 </div>
@@ -209,24 +187,24 @@ export function PipelineReports({ range }: PipelineReportsProps) {
       </div>
 
       {/* Charts Row 2: Pipeline Value by Stage + Leads by Source */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Pipeline Value by Stage Bar Chart */}
         <Card className="lg:col-span-7">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Pipeline value by stage</CardTitle>
+            <CardTitle>Pipeline value by stage</CardTitle>
             <p className="text-xs text-muted-foreground">Value of the same deals at each stage</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
             {data.dealsByStage.length > 0 ? (
-              <ChartContainer config={{ value: { label: "Value", color: "hsl(217, 91%, 60%)" } }} className="h-[300px] w-full">
+              <ChartContainer config={{ value: { label: "Value", color: "#528ac8" } }} className="h-[300px] w-full">
                 <BarChart data={data.dealsByStage} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(240, 5%, 92%)" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--look-rule, #ece8e6)" />
                   <XAxis dataKey="stage" fontSize={11} angle={-20} textAnchor="end" height={50} />
                   <YAxis tickFormatter={(v) => formatINR(v)} width={60} fontSize={12} />
                   <Tooltip content={<ChartTooltipContent formatter={(v) => formatINR(Number(v))} />} />
-                  <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                  <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={64}>
                     {data.dealsByStage.map((entry, i) => (
-                      <Cell key={i} fill={entry.color || "hsl(217, 91%, 60%)"} />
+                      <Cell key={i} fill={entry.color || "#528ac8"} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -240,7 +218,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
         {/* Leads by Source */}
         <Card className="lg:col-span-5">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Leads by source</CardTitle>
+            <CardTitle>Leads by source</CardTitle>
             <p className="text-xs text-muted-foreground">Leads that came in during this period</p>
           </CardHeader>
           <CardContent className="pb-4">
@@ -258,11 +236,11 @@ export function PipelineReports({ range }: PipelineReportsProps) {
                       paddingAngle={2}
                       dataKey="count"
                       nameKey="source"
-                      stroke="white"
+                      stroke="var(--card, white)"
                       strokeWidth={2}
                     >
                       {data.leadsBySource.map((entry, i) => (
-                        <Cell key={i} fill={entry.fill} />
+                        <Cell key={i} fill={chartFill(entry.fill)} />
                       ))}
                     </Pie>
                   </PieChart>
@@ -270,7 +248,7 @@ export function PipelineReports({ range }: PipelineReportsProps) {
                 <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 px-2">
                   {data.leadsBySource.map((item) => (
                     <div key={item.source} className="flex items-center gap-2">
-                      <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.fill }} />
+                      <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: chartFill(item.fill) }} />
                       <span className="truncate text-xs text-muted-foreground">{item.source.replace(/_/g, " ")}</span>
                       <span className="ml-auto text-xs font-medium">{item.count}</span>
                     </div>

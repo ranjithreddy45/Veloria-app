@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { AlertTriangle } from "lucide-react";
-import { LOOK_CARD } from "@/lib/ui/workspace-look";
+import Link from "next/link";
+import { AlertTriangle, ArrowRight } from "lucide-react";
+import { LOOK_CARD, LOOK_LINK, LOOK_TONES } from "@/lib/ui/workspace-look";
 import { WhatsAppStats } from "./whatsapp-stats";
 import { ConversationList } from "./conversation-list";
 import { InboxChatView } from "./inbox-chat-view";
@@ -65,20 +66,25 @@ export function WhatsAppInbox({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <PageHeader
         title="WhatsApp"
         help={<PageHelp id="whatsapp" />}
-        description="WhatsApp conversations with your contacts."
-      />
+        description="Review message delivery and respond to outstanding conversations."
+      >
+        <Link href="/whatsapp/console" className={`${LOOK_LINK} min-h-10 text-[13.5px]`}>
+          Open console
+          <ArrowRight className="size-4" aria-hidden />
+        </Link>
+      </PageHeader>
 
       {/* Integration status note: explain mysterious failures up front. */}
       {initialStats && !initialStats.configured && (
-        <div className="flex items-start gap-2 rounded-[12px] border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+        <div role="status" className={`flex items-start gap-2.5 rounded-[13px] px-[15px] py-3 text-[13px] leading-snug sm:rounded-[15px] sm:px-[22px] ${LOOK_TONES.gold}`}>
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           <div>
-            <p className="font-medium">WhatsApp Business API is not set up</p>
-            <p className="text-xs text-amber-700 dark:text-amber-400/90">
+            <p className="font-[650]">WhatsApp Business API is not set up</p>
+            <p className="mt-0.5 text-[12.5px]">
               Messages can&apos;t send until credentials are set up in Settings →
               Integrations → WhatsApp. Outgoing messages will be recorded as
               failed with the reason shown on each message.
@@ -97,7 +103,7 @@ export function WhatsAppInbox({
               height and the chat's messages area bounds to the viewport (a grid's
               auto row sizes to the unbounded conversation list and overflows). */}
           <div className="hidden h-full min-h-0 md:flex">
-            <div className="w-[360px] shrink-0 min-h-0 overflow-hidden">
+            <div className="w-[340px] shrink-0 min-h-0 overflow-hidden">
               <ConversationList
                 conversations={conversations}
                 selectedContactId={selectedContactId}

@@ -6,6 +6,10 @@ import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { Badge } from "@/components/ui/badge";
+import { RowTitle, Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Face, SectionCard } from "@/components/ui/list-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill } from "@/components/shared/status-pill";
 import { getGratuityLedger } from "@/actions/hr-gratuity.actions";
@@ -14,9 +18,23 @@ import {
   EMP_STATUS_HUE,
 } from "@/app/(dashboard)/people/gratuity/_lib/gratuity-types";
 import { GratuityNav } from "./_components/gratuity-nav";
-import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Gratuity Ledger" };
+
+/** "2026-03-18" as "18 Mar 2026", the way the Directory shows a joining date. */
+function formatJoined(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  // UTC: the value is a calendar date, so it must never shift a day.
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "2-digit", month: "short", year: "numeric" }).format(d);
+}
+
+/** "ON_LEAVE" as "On leave". */
+function statusWords(status: string): string {
+  const words = status.replace(/_/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 export default async function GratuityLedgerPage() {
   if (!FEATURES.hr || !FEATURES.hrPayroll) notFound();
@@ -36,22 +54,20 @@ export default async function GratuityLedgerPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={Coins}
-        accent="amber"
-        title="Gratuity ledger"
-        description="Projected statutory gratuity for every employee — (15/26) × last-drawn basic × completed years, payable at 5+ years of service. Figures use the shared payroll calculator."
-      />
+        title="Gratuity"
+        description="Check eligibility and estimated payout using completed service years: 15/26 × last basic × completed years, payable from 5 years of service."
+      >
+        <GratuityNav />
+      </PageHeader>
 
-      <GratuityNav />
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Employees" value={rows.length} accent="indigo" icon={<Users />} />
+      <MetricStrip>
+        <StatTile label="Employees" value={rows.length} accent="indigo" icon={<Users />} sub="On the service ledger" />
         <StatTile
           label="Eligible (5y+)"
           value={eligible.length}
           accent="emerald"
           icon={<BadgeCheck />}
-          sub="At/above statutory minimum"
+          sub="At or above the legal minimum"
         />
         <StatTile
           label="Total payable today"
@@ -65,90 +81,75 @@ export default async function GratuityLedgerPage() {
           value={noStructureCount}
           accent={noStructureCount > 0 ? "rose" : "teal"}
           icon={<Coins />}
-          sub="Excluded from payable total"
+          sub="Left out of the payable total"
         />
-      </div>
+      </MetricStrip>
 
-      <div className={`${LOOK_CARD} overflow-clip`}>
-        <div className="border-b px-5 py-3.5">
-          <h3 className={LOOK_CARD_TITLE}>Gratuity by employee</h3>
-          <p className="text-detail text-muted-foreground">
-            Projected payout is what would be owed if the employee separated today. Employees with no
-            current salary structure show “—” and are excluded from the total.
-          </p>
-        </div>
+      <SectionCard
+        title="Service ledger"
+        description="The payout is what would be owed if the employee left today. People with no current salary structure show a dash and are left out of the total."
+        flush
+      >
         {rows.length === 0 ? (
           <EmptyState
             icon={<Coins />}
             title="No employees yet"
-            description="Once employees are on record, their gratuity projection appears here."
+            description="Add people in the Directory. Their gratuity projection then shows here."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-body">
-              <thead>
-                <tr className={LOOK_THEAD_ROW}>
-                  <th className="px-5 py-2.5 font-medium">Employee</th>
-                  <th className="px-3 py-2.5 font-medium">Status</th>
-                  <th className="px-3 py-2.5 font-medium">DOJ</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Years</th>
-                  <th className="px-3 py-2.5 font-medium">Eligible</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Last basic</th>
-                  <th className="px-5 py-2.5 text-right font-medium">Projected payout</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {rows.map((r) => (
-                  <tr key={r.id} className="transition-colors hover:bg-muted/40">
-                    <td className="px-5 py-3">
-                      <div className="font-medium">{r.name}</div>
-                      <div className="text-meta text-muted-foreground">{r.empCode}</div>
-                    </td>
-                    <td className="px-3 py-3">
-                      <StatusPill
-                        label={r.status.replace(/_/g, " ").toLowerCase()}
-                        hue={EMP_STATUS_HUE[r.status] ?? "slate"}
-                        size="xs"
-                      />
-                    </td>
-                    <td className="px-3 py-3 tabular-nums text-muted-foreground">{r.doj ?? "—"}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{r.yearsOfService.toFixed(2)}</td>
-                    <td className="px-3 py-3">
-                      {r.eligible ? (
-                        <StatusPill label="Eligible" hue="emerald" size="xs" />
-                      ) : (
-                        <StatusPill label="Not yet" hue="slate" size="xs" noDot />
-                      )}
-                    </td>
-                    <td className="px-3 py-3 text-right tabular-nums">
-                      {r.lastBasic == null ? (
-                        <span className="text-muted-foreground">—</span>
-                      ) : (
-                        formatInr(r.lastBasic)
-                      )}
-                    </td>
-                    <td className="px-5 py-3 text-right font-semibold tabular-nums">
-                      {r.projectedPayout == null ? (
-                        <span className="font-normal text-muted-foreground">—</span>
-                      ) : (
-                        formatInr(r.projectedPayout)
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t bg-muted/30 font-semibold">
-                  <td className="px-5 py-3" colSpan={6}>
-                    Total payable (eligible, with salary structure)
-                  </td>
-                  <td className="px-5 py-3 text-right tabular-nums">{formatInr(totalPayable)}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Employee</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Joined</TableHead>
+                <TableHead className="text-right">Years</TableHead>
+                <TableHead>Eligibility</TableHead>
+                <TableHead className="text-right">Last basic</TableHead>
+                <TableHead className="text-right">Projected payout</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>
+                    <RowTitle lead={<Face name={r.name} seed={r.empCode} />} sub={<span className="numeric">{r.empCode}</span>}>{r.name}</RowTitle>
+                  </TableCell>
+                  <TableCell>
+                    <StatusPill
+                      label={statusWords(r.status)}
+                      hue={EMP_STATUS_HUE[r.status] ?? "slate"}
+                    />
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap tabular-nums">{formatJoined(r.doj)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{r.yearsOfService.toFixed(2)}</TableCell>
+                  <TableCell>
+                    {r.eligible ? (
+                      <Badge variant="teal" dot>Eligible</Badge>
+                    ) : (
+                      <Badge variant="grey" dot>Below 5 yrs</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {r.lastBasic == null ? "—" : formatInr(r.lastBasic)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {r.projectedPayout == null ? "—" : <b>{formatInr(r.projectedPayout)}</b>}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+            <TableFooter>
+              <TableRow>
+                <TableCell colSpan={6} className="font-semibold">
+                  Total payable (eligible, with a salary structure)
+                </TableCell>
+                <TableCell className="text-right font-semibold tabular-nums">{formatInr(totalPayable)}</TableCell>
+              </TableRow>
+            </TableFooter>
+          </Table>
         )}
-      </div>
+      </SectionCard>
     </div>
   );
 }

@@ -10,7 +10,7 @@ import {
   type ProfitabilityStatusFilter,
 } from "@/actions/finance-profitability.actions";
 import { EventProfitabilityReport } from "./_components/event-profitability-report";
-import Link from "next/link";
+import { IconTile, ListRow, SectionCard } from "@/components/ui/list-card";
 import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
 import { canSeeMoney } from "@/lib/finance-ops/server/money";
 
@@ -47,19 +47,24 @@ export default async function EventProfitabilityPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        icon={TrendingUpIcon}
-        accent="gold"
-        title="Event profitability"
-        description="Per-event margin by event date: invoiced (accrual) and collected (cash) revenue against vendor, commission and referral costs — paid vs committed, with the gaps called out."
+        title="Event Profitability"
+        description="Compare invoiced and collected revenue with event costs by event date: vendor, commission and referral costs, paid and committed, with the gaps called out."
       />
       {showFinOps && (
-        <Link href="/finance/money/events" className="flex flex-wrap items-center justify-between gap-3 rounded-[17px] border border-border bg-card p-5 shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] transition-colors hover:border-primary">
-          <span>
-            <span className="block text-[15.5px] font-bold leading-snug tracking-[-0.01em] text-foreground">Event profit, before owner share and overheads</span>
-            <span className="block text-meta text-muted-foreground">Billed minus vendor, food, staff and other direct cost, for every event held this month, won leads without a booking included. Finance closes each event with its final cost.</span>
-          </span>
-          <span className="text-[13px] font-semibold text-primary">Open event profit →</span>
-        </Link>
+        <SectionCard flush>
+          <ListRow
+            href="/finance/money/events"
+            lead={
+              <IconTile tone="gold">
+                <TrendingUpIcon />
+              </IconTile>
+            }
+            title="Event profit, before owner share and overheads"
+            sub="Billed minus vendor, food, staff and other direct cost, for every event held this month, won leads without a booking included. Finance closes each event with its final cost."
+            end={<span className="font-semibold text-primary max-sm:hidden">Open event profit</span>}
+            className="[&_.truncate]:whitespace-normal"
+          />
+        </SectionCard>
       )}
       <EventProfitabilityReport
         filters={{ from, to, venueId: venueId ?? "", status }}

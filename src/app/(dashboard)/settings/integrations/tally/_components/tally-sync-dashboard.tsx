@@ -175,7 +175,7 @@ export function TallySyncDashboard({
       {/* Sync Logs Table */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Recent sync logs</CardTitle>
+          <CardTitle>Recent sync logs</CardTitle>
           <CardDescription>
             View the history of accounting sync operations.
           </CardDescription>

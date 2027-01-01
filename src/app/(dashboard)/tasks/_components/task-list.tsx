@@ -9,6 +9,7 @@ import {
   PencilIcon,
   TrashIcon,
   ExternalLinkIcon,
+  ListChecksIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -16,6 +17,9 @@ import { DataTable, DataTableColumnHeader } from "@/components/shared/data-table
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Face, initialsOf } from "@/components/ui/list-card";
+import { RowTitle } from "@/components/ui/table";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,7 +28,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { TASK_PRIORITY_COLORS } from "@/lib/constants";
 import { deleteTask } from "@/actions/task.actions";
 import type { TaskItem } from "./task-board";
 
@@ -32,11 +35,20 @@ import type { TaskItem } from "./task-board";
 // Status Colors
 // ============================================================
 
-const TASK_STATUS_COLORS: Record<string, string> = {
-  TODO: "bg-muted text-muted-foreground border-border",
-  IN_PROGRESS: "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-900",
-  IN_REVIEW: "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-900",
-  DONE: "bg-green-100 text-green-700 border-green-200 dark:bg-green-950/50 dark:text-green-300 dark:border-green-900",
+const TASK_STATUS_TONES: Record<string, "gold" | "purple" | "blue" | "teal"> = {
+  TODO: "gold",
+  IN_PROGRESS: "purple",
+  IN_REVIEW: "blue",
+  DONE: "teal",
+};
+
+// Priority is the same pastel badge as the status, without the dot, so the
+// row reads as one badge system.
+const TASK_PRIORITY_TONES: Record<string, "grey" | "blue" | "gold" | "red"> = {
+  LOW: "grey",
+  MEDIUM: "blue",
+  HIGH: "gold",
+  URGENT: "red",
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -58,17 +70,17 @@ function getColumns(
   return [
     {
       accessorKey: "title",
+      meta: { label: "Task" },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Title" />
+        <DataTableColumnHeader column={column} title="Task" />
       ),
       cell: ({ row }) => (
-        <button
-          type="button"
-          className="max-w-[300px] truncate text-left font-semibold text-foreground hover:text-primary hover:underline"
-          onClick={() => onNavigate(row.original.id)}
+        <RowTitle
+          href={`/tasks/${row.original.id}`}
+          sub={row.original.booking ? row.original.booking.eventName : "No booking"}
         >
           {row.getValue("title")}
-        </button>
+        </RowTitle>
       ),
     },
     {
@@ -79,13 +91,7 @@ function getColumns(
       cell: ({ row }) => {
         const status = row.getValue("status") as string;
         return (
-          <Badge
-            variant="outline"
-            className={cn(
-              "border font-medium",
-              TASK_STATUS_COLORS[status] ?? "bg-muted text-foreground/80"
-            )}
-          >
+          <Badge variant={TASK_STATUS_TONES[status] ?? "grey"} dot>
             {STATUS_LABELS[status] ?? status}
           </Badge>
         );
@@ -99,13 +105,7 @@ function getColumns(
       cell: ({ row }) => {
         const priority = row.getValue("priority") as string;
         return (
-          <Badge
-            variant="outline"
-            className={cn(
-              "border font-medium",
-              TASK_PRIORITY_COLORS[priority] ?? "bg-muted text-foreground/80"
-            )}
-          >
+          <Badge variant={TASK_PRIORITY_TONES[priority] ?? "grey"}>
             {priority.charAt(0) + priority.slice(1).toLowerCase()}
           </Badge>
         );
@@ -125,12 +125,7 @@ function getColumns(
           row.original.status !== "DONE";
 
         return (
-          <span
-            className={cn(
-              "text-sm",
-              isOverdue ? "text-destructive font-medium" : "text-muted-foreground"
-            )}
-          >
+          <span className={cn("numeric", isOverdue && "font-medium text-destructive")}>
             {format(new Date(date), "dd MMM yyyy")}
           </span>
         );
@@ -143,40 +138,21 @@ function getColumns(
         const assignee = row.original.assignee;
         if (!assignee) return <span className="text-muted-foreground">--</span>;
 
-        const initials = assignee.name
-          ? assignee.name
-              .split(" ")
-              .map((n) => n[0])
-              .join("")
-              .toUpperCase()
-              .slice(0, 2)
-          : "?";
-
         return (
           <div className="flex items-center gap-2">
-            <Avatar className="size-6">
-              <AvatarImage src={assignee.image ?? undefined} />
-              <AvatarFallback className="bg-indigo-100 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-                {initials}
-              </AvatarFallback>
-            </Avatar>
-            <span className="text-sm text-foreground truncate max-w-[120px]">
-              {assignee.name ?? assignee.email}
-            </span>
+            {/* The person's own photo when they have added one, their initials otherwise. */}
+            {assignee.image ? (
+              <Avatar className="size-[26px]">
+                <AvatarImage src={assignee.image} alt="" />
+                <AvatarFallback className="text-[10.5px] font-semibold">
+                  {initialsOf(assignee.name ?? assignee.email)}
+                </AvatarFallback>
+              </Avatar>
+            ) : (
+              <Face name={assignee.name ?? assignee.email} seed={assignee.email ?? undefined} className="size-[26px] text-[10.5px]" />
+            )}
+            <span className="max-w-[140px] truncate">{assignee.name ?? assignee.email}</span>
           </div>
-        );
-      },
-    },
-    {
-      accessorKey: "booking",
-      header: "Booking",
-      cell: ({ row }) => {
-        const booking = row.original.booking;
-        if (!booking) return <span className="text-muted-foreground">--</span>;
-        return (
-          <span className="text-sm text-muted-foreground truncate max-w-[150px] block">
-            {booking.eventName}
-          </span>
         );
       },
     },
@@ -198,7 +174,7 @@ function getColumns(
               <div
                 className={cn(
                   "h-1.5 rounded-full",
-                  completed === total ? "bg-success" : "bg-blue-500"
+                  completed === total ? "bg-success" : "bg-primary"
                 )}
                 style={{ width: `${pct}%` }}
               />
@@ -289,8 +265,16 @@ export function TaskList({ tasks, tabs }: TaskListProps) {
       data={tasks}
       tabs={tabs}
       searchKey="title"
-      searchPlaceholder="Search tasks"
-      empty="No tasks to show."
+      searchPlaceholder="Find task"
+      searchFields={(t) => [t.title, t.assignee?.name, t.assignee?.email, t.booking?.eventName]}
+      empty={
+        <EmptyState
+          icon={<ListChecksIcon className="size-6" />}
+          title="No tasks here"
+          description="Nothing matches this tab or search. Choose All tasks, or add a task with New task."
+          className="py-8"
+        />
+      }
     />
   );
 }

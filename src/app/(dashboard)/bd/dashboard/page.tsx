@@ -3,6 +3,8 @@ import { getBdAnalytics, getBdExecutives } from "@/actions/acq-analytics.actions
 import { BdFilterBar } from "../_components/bd-filter-bar";
 import { BdDashboardClient } from "./_components/bd-dashboard-client";
 import { BdDashboardHeader } from "./_components/bd-dashboard-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 export const metadata: Metadata = { title: "BD Dashboard" };
 export const dynamic = "force-dynamic";
 
@@ -47,7 +49,7 @@ export default async function BdDashboardPage({
   const a = (aRes.success ? aRes.data : null) as Analytics | null;
 
   return (
-    <div className="flex min-h-full flex-col gap-6">
+    <div className="flex min-h-full flex-col gap-5 sm:gap-6">
       {/* ── Heading: title, then the filters and the reports link ───────── */}
       <BdDashboardHeader eyebrow={a ? `Showing ${a.range.label}` : undefined}>
         <BdFilterBar employees={execs} />
@@ -55,8 +57,8 @@ export default async function BdDashboardPage({
 
       {/* ── Body ───────────────────────────────────────────────── */}
       {!a ? (
-        <div className="flex flex-1 items-center justify-center py-20 text-muted-foreground text-sm">
-          Couldn&apos;t load analytics. Try refreshing.
+        <div className={LOOK_CARD}>
+          <EmptyState title="The numbers did not load" description="Refresh the page to try again. If it keeps happening, pick a shorter period above." />
         </div>
       ) : (
         <BdDashboardClient data={a} />

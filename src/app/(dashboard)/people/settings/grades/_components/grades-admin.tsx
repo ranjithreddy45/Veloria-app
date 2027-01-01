@@ -3,22 +3,23 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Loader2, Layers } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, Layers, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
-  Table, TableHeader, TableBody, TableHead, TableRow, TableCell,
+  RowTitle, Table, TableHeader, TableBody, TableHead, TableRow, TableCell,
 } from "@/components/ui/table";
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
-import { StatusPill } from "@/components/shared/status-pill";
 import {
   upsertGrade, toggleGrade, deleteGrade, type GradeListItem,
 } from "@/actions/hr-grade.actions";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
 
 const inr = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -26,57 +27,63 @@ const inr = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 0,
 });
 
-function ctcRange(min: number | null, max: number | null): string {
-  if (min == null && max == null) return "—";
-  if (min != null && max != null) return `${inr.format(min)} – ${inr.format(max)}`;
-  if (min != null) return `${inr.format(min)}+`;
-  return `Up to ${inr.format(max as number)}`;
+/** The page's main button, for the title row. */
+export function AddGradeButton() {
+  return <GradeDialog />;
 }
 
 export function GradesAdmin({ grades }: { grades: GradeListItem[] }) {
-  return (
-    <div className={`${LOOK_CARD} overflow-clip p-5`}>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex size-9 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600">
-            <Layers className="size-4.5" />
-          </div>
-          <div>
-            <h3 className={LOOK_CARD_TITLE}>Pay grades</h3>
-            <p className="text-detail text-muted-foreground">
-              Grades and salary bands available when compensating employees.
-            </p>
-          </div>
-        </div>
-        <GradeDialog />
-      </div>
+  // The tabs and the search box only narrow what is drawn.
+  const [tab, setTab] = React.useState<"ALL" | "ON" | "OFF">("ALL");
+  const [q, setQ] = React.useState("");
+  const needle = q.trim().toLowerCase();
+  const onCount = grades.filter((g) => g.isActive).length;
+  const shown = grades.filter(
+    (g) =>
+      (tab === "ALL" || (tab === "ON" ? g.isActive : !g.isActive)) &&
+      (!needle || g.name.toLowerCase().includes(needle) || g.code.toLowerCase().includes(needle)),
+  );
 
-      {grades.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-          No pay grades yet. Add your first grade to get started.
-        </div>
-      ) : (
-        <div className="overflow-x-auto">
+  return (
+    <ListCard>
+      <ListTabs label="Pay grades by status">
+        <ListTab active={tab === "ALL"} onClick={() => setTab("ALL")} count={grades.length}>All</ListTab>
+        <ListTab active={tab === "ON"} onClick={() => setTab("ON")} count={onCount}>Active</ListTab>
+        <ListTab active={tab === "OFF"} onClick={() => setTab("OFF")} count={grades.length - onCount}>Inactive</ListTab>
+      </ListTabs>
+      <ListToolbar>
+        <ListSearch value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search pay grades" aria-label="Search pay grades by name or code" />
+      </ListToolbar>
+      <ListBody>
+        {shown.length === 0 ? (
+          <EmptyState
+            icon={grades.length === 0 ? <Layers /> : <SearchX />}
+            title={grades.length === 0 ? "No pay grades yet" : "No grade matches"}
+            description={grades.length === 0
+              ? "Add the first one with Add grade. A grade has a level and, if you wish, a CTC range."
+              : "Try another tab, or clear the search box."}
+          />
+        ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[120px]">Code</TableHead>
-                <TableHead>Name</TableHead>
+                <TableHead>Grade</TableHead>
                 <TableHead className="w-[80px] text-right">Level</TableHead>
-                <TableHead className="text-right">CTC range</TableHead>
-                <TableHead className="w-[100px]">Status</TableHead>
+                <TableHead className="text-right">Minimum</TableHead>
+                <TableHead className="text-right">Maximum</TableHead>
+                <TableHead className="w-[120px]">Status</TableHead>
                 <TableHead className="w-[96px] text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {grades.map((g) => (
+              {shown.map((g) => (
                 <TableRow key={g.id}>
-                  <TableCell className="font-mono text-body font-medium">{g.code}</TableCell>
-                  <TableCell className="font-medium">{g.name}</TableCell>
-                  <TableCell className="text-right tabular-nums">{g.level}</TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">
-                    {ctcRange(g.minCtc, g.maxCtc)}
+                  <TableCell>
+                    <RowTitle sub={<span className="numeric">{g.code}</span>}>{g.name}</RowTitle>
                   </TableCell>
+                  <TableCell className="text-right tabular-nums">{g.level}</TableCell>
+                  <TableCell className="text-right tabular-nums">{g.minCtc == null ? "—" : inr.format(g.minCtc)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{g.maxCtc == null ? "—" : inr.format(g.maxCtc)}</TableCell>
                   <TableCell>
                     <ToggleStatus id={g.id} isActive={g.isActive} />
                   </TableCell>
@@ -90,9 +97,12 @@ export function GradesAdmin({ grades }: { grades: GradeListItem[] }) {
               ))}
             </TableBody>
           </Table>
-        </div>
-      )}
-    </div>
+        )}
+      </ListBody>
+      <ListFooter>
+        <span>Tap a status to switch a grade on or off. An inactive grade cannot be picked for a new salary.</span>
+      </ListFooter>
+    </ListCard>
   );
 }
 
@@ -116,14 +126,10 @@ function ToggleStatus({ id, isActive }: { id: string; isActive: boolean }) {
       type="button"
       onClick={onToggle}
       disabled={pending}
-      className="inline-flex items-center gap-1 disabled:opacity-60"
+      className="inline-flex min-h-10 items-center gap-1 rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 sm:min-h-7"
       title={isActive ? "Set inactive" : "Set active"}
     >
-      <StatusPill
-        label={isActive ? "Active" : "Inactive"}
-        hue={isActive ? "emerald" : "slate"}
-        size="xs"
-      />
+      <Badge variant={isActive ? "teal" : "gold"} dot>{isActive ? "Active" : "Inactive"}</Badge>
     </button>
   );
 }
@@ -151,8 +157,9 @@ function DeleteButton({ id, name }: { id: string; name: string }) {
         <Button
           variant="ghost"
           size="icon"
-          className="size-8 text-muted-foreground hover:text-destructive"
+          className="size-10 text-muted-foreground hover:text-destructive sm:size-8"
           title="Delete"
+          aria-label={`Delete ${name}`}
         >
           <Trash2 className="size-4" />
         </Button>
@@ -231,11 +238,11 @@ function GradeDialog({ existing }: { existing?: GradeListItem }) {
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) reset(); }}>
       <DialogTrigger asChild>
         {existing ? (
-          <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" title="Edit">
+          <Button variant="ghost" size="icon" className="size-10 text-muted-foreground sm:size-8" title="Edit" aria-label={`Edit ${existing.name}`}>
             <Pencil className="size-4" />
           </Button>
         ) : (
-          <Button size="sm" className="gap-1.5">
+          <Button className="gap-1.5">
             <Plus className="size-4" /> Add grade
           </Button>
         )}

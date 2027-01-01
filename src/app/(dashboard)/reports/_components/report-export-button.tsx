@@ -36,7 +36,7 @@ export function ReportExportButton({ data, columns, filename }: ReportExportButt
   };
 
   return (
-    <Button variant="outline" size="sm" className="h-8 text-xs" onClick={handleExport} disabled={!data.length}>
+    <Button variant="outline" size="sm" className="shrink-0" onClick={handleExport} disabled={!data.length}>
       <Download className="mr-1.5 size-3.5" />
       Export CSV
     </Button>

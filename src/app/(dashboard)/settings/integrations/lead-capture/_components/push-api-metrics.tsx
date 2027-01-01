@@ -30,7 +30,7 @@ export function PushApiMetrics({ metrics }: Props) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-lg">Push API — last 24 hours / 7 days</CardTitle>
+        <CardTitle>Push API: last 24 hours / 7 days</CardTitle>
         <CardDescription>
           Traffic on <code>/api/v1/push/leads</code>, from the request log. Counts only; no addresses or client details.
         </CardDescription>

@@ -25,7 +25,7 @@ interface TB { rows: { code: string; name: string; debit: number; credit: number
 function Statement({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
     <section className="min-w-0">
-      <div className="py-3 md:px-5">
+      <div className="px-[15px] py-3 sm:px-[22px]">
         <h3 className={LOOK_CARD_TITLE}>{title}</h3>
         {note && <p className="mt-0.5 text-[12.5px] leading-snug text-muted-foreground">{note}</p>}
       </div>
@@ -42,10 +42,10 @@ function LineTable({ rows, total, totalLabel }: { rows: Line[]; total: number; t
      * the figure is the whole point of the report. So the name wraps and the
      * amount column is the one pinned to nowrap. Padding tightens on mobile to
      * buy the amount column back another 24px. */
-    <Table className="[&_td]:px-2.5 sm:[&_td]:px-5">
+    <Table className="[&_td]:px-[15px] sm:[&_td]:px-[22px]">
       <TableBody>
         {rows.length === 0 ? (
-          <TableRow><TableCell colSpan={2} className="py-4 text-center text-sm text-muted-foreground">No postings.</TableCell></TableRow>
+          <TableRow><TableCell colSpan={2} className="py-6 text-center text-[13px] text-muted-foreground">Nothing posted to these accounts yet.</TableCell></TableRow>
         ) : rows.map((l) => (
           <TableRow key={l.code}>
             <TableCell className="whitespace-normal text-body"><span className="numeric text-muted-foreground">{l.code}</span> {l.name}</TableCell>
@@ -85,9 +85,9 @@ export function FinanceReports({
             </Select>
           }
         >
-          <ListTabsTrigger value="pl" icon={<TrendingUp className="size-4" />}>P&amp;L</ListTabsTrigger>
-          <ListTabsTrigger value="bs" icon={<Scale className="size-4" />}>Balance sheet</ListTabsTrigger>
-          <ListTabsTrigger value="tb" icon={<BookOpen className="size-4" />}>Trial balance</ListTabsTrigger>
+          <ListTabsTrigger value="pl" icon={<TrendingUp className="size-4 max-sm:hidden" />}>P&amp;L</ListTabsTrigger>
+          <ListTabsTrigger value="bs" icon={<Scale className="size-4 max-sm:hidden" />}>Balance Sheet</ListTabsTrigger>
+          <ListTabsTrigger value="tb" icon={<BookOpen className="size-4 max-sm:hidden" />}>Trial Balance</ListTabsTrigger>
         </ListTabsList>
 
         {/* Profit & Loss */}
@@ -110,7 +110,7 @@ export function FinanceReports({
 
         {/* Balance Sheet */}
         <TabsContent value="bs">
-          <div className="flex flex-wrap items-center gap-2 border-b border-border py-3 md:px-5">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border px-[15px] py-3 sm:px-[22px]">
             <StatusPill label={bs.balanced ? "Balanced" : "Out of balance"} hue={bs.balanced ? "emerald" : "rose"} size="sm" />
             <span className="text-[12.5px] text-muted-foreground">The balance sheet is cumulative to date.</span>
           </div>
@@ -137,13 +137,13 @@ export function FinanceReports({
                 * wrap — otherwise a long name pushes both figures off a 375px
                 * screen behind a horizontal scroll. The 160px column hints are
                 * relaxed on mobile so the name isn't squeezed to nothing. */}
-              <Table className="[&_td]:px-2.5 [&_th]:px-2.5 sm:[&_td]:px-5 sm:[&_th]:px-5">
+              <Table className="[&_td]:px-[15px] [&_th]:px-[15px] sm:[&_td]:px-[22px] sm:[&_th]:px-[22px]">
                 <TableHeader>
                   <TableRow><TableHead>Account</TableHead><TableHead className="text-right sm:w-40">Debit</TableHead><TableHead className="text-right sm:w-40">Credit</TableHead></TableRow>
                 </TableHeader>
                 <TableBody>
                   {tb.rows.length === 0 ? (
-                    <TableRow><TableCell colSpan={3} className="py-4 text-center text-sm text-muted-foreground">No postings yet.</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={3} className="py-6 text-center text-[13px] text-muted-foreground">No postings yet. The trial balance fills as invoices, receipts and journal entries are posted.</TableCell></TableRow>
                   ) : tb.rows.map((r) => (
                     <TableRow key={r.code}>
                       <TableCell className="whitespace-normal text-body"><span className="numeric text-muted-foreground">{r.code}</span> {r.name}</TableCell>

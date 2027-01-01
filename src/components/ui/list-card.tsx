@@ -1,8 +1,8 @@
 // ============================================================
 // The list card and the section card: the two boxes a page is built from.
 // ------------------------------------------------------------
-// Every class comes from src/lib/ui/workspace-look.ts (the look of /leads and
-// /dashboard). No "use client" and no hooks, so every piece works in a server
+// Every class comes from src/lib/ui/workspace-look.ts (the owner's design of
+// 1 Jan 2027). No "use client" and no hooks, so every piece works in a server
 // page and in a client component alike.
 //
 // A LIST is ONE card. Its children stack with no gaps, in this order:
@@ -36,9 +36,15 @@
 //
 // Everything else on a page sits in a section card:
 //
-//   <SectionCard title="Collections" icon={<Wallet className="text-emerald-600" />}
-//     action={<Link href="/collections" className={LOOK_BUTTON}>Open</Link>}>
+//   <SectionCard title="Collections" action={<Link href="/collections" className={LOOK_LINK}>All events</Link>}>
 //     …
+//   </SectionCard>
+//
+// Rows that open something, inside a section card (pass `flush`):
+//
+//   <SectionCard title="Due next" flush>
+//     <ListRow href="/finance/payment-runs" title="Upcoming payment run" sub="Prepare the next supplier batch." />
+//     <ListRow href="/finance/obligations" lead={<Face name="Asha Rao" />} title="Asha Rao" sub="2 claims" />
 //   </SectionCard>
 //
 // Text sizes here are written as text-[13px], which is safe inside cn(). Do
@@ -48,27 +54,38 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { Tabs as TabsPrimitive } from "radix-ui";
 
 import { cn } from "@/lib/utils";
 import {
   LOOK_CARD,
+  LOOK_CARD_BODY,
   LOOK_CARD_HEAD,
+  LOOK_CARD_PAD,
   LOOK_CARD_TITLE,
   LOOK_COUNT,
   LOOK_COUNT_OFF,
   LOOK_COUNT_ON,
+  LOOK_FACE,
+  LOOK_ICON_TILE,
+  LOOK_LINE,
   LOOK_LIST_CARD,
+  LOOK_LIST_CARD_FLUSH_PHONE,
   LOOK_PAGER,
+  LOOK_ROW_NAME,
+  LOOK_ROW_SUB,
   LOOK_SEARCH,
   LOOK_TAB,
   LOOK_TAB_OFF,
   LOOK_TAB_ON,
   LOOK_TAB_ROW,
+  LOOK_TONES,
   LOOK_TOOL,
   LOOK_TOOL_ON,
   LOOK_TOOLBAR,
+  lookToneFor,
+  type LookTone,
 } from "@/lib/ui/workspace-look";
 
 export { LOOK_TOOL, LOOK_TOOL_ON };
@@ -84,19 +101,32 @@ export function listToolClass(on?: boolean, className?: string): string {
 // ---- The card ---------------------------------------------------------------
 
 /**
- * The one card a list lives in. On a phone the list sits flush on the page,
- * as on /leads; from a tablet up it is one white card. `data-frame` tells a
- * DataTable inside it to drop its own frame.
+ * The one card a list lives in: a white card at every width; a wide table
+ * scrolls sideways inside it. `flushOnPhone` is for a list that turns its rows
+ * into separate cards on a phone: below md it then sits on the page with no
+ * outer card. `data-frame` tells a DataTable inside it to drop its own frame.
  */
-export function ListCard({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="list-card" data-frame="" className={cn(LOOK_LIST_CARD, className)} {...props} />;
+export function ListCard({
+  className,
+  flushOnPhone = false,
+  ...props
+}: React.ComponentProps<"div"> & { flushOnPhone?: boolean }) {
+  return (
+    <div
+      data-slot="list-card"
+      data-frame=""
+      className={cn(LOOK_LIST_CARD, flushOnPhone && LOOK_LIST_CARD_FLUSH_PHONE, className)}
+      {...props}
+    />
+  );
 }
 
 // ---- Tabs ---------------------------------------------------------------------
 
 const TAB_SCROLLER =
-  "flex min-w-0 flex-1 items-center gap-[17px] overflow-x-auto overscroll-x-contain [scrollbar-width:none] md:gap-6 [&::-webkit-scrollbar]:hidden";
-const TAB_ROW_WITH_END = "flex min-w-0 items-center gap-3 border-b border-border md:px-[19px]";
+  "flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] sm:gap-2 [&::-webkit-scrollbar]:hidden";
+const TAB_ROW_WITH_END =
+  "flex min-w-0 items-center gap-3 border-b border-[color:var(--look-rule,var(--border))] px-[10px] pt-[10px] pb-[9px] sm:px-[22px] sm:pt-4 sm:pb-[13px]";
 const TAB_END = "flex shrink-0 items-center gap-2";
 
 /** The small count beside a tab's word. Numbers get Indian digit grouping. */
@@ -211,9 +241,8 @@ export function ListTab(props: ListTabProps) {
 }
 
 const TRIGGER =
-  "group/tab font-medium text-muted-foreground data-[state=active]:font-bold data-[state=active]:text-primary data-[state=active]:after:absolute data-[state=active]:after:inset-x-0 data-[state=active]:after:bottom-0 data-[state=active]:after:h-[3px] data-[state=active]:after:rounded-t-md data-[state=active]:after:bg-current disabled:pointer-events-none disabled:opacity-50";
-const TRIGGER_COUNT =
-  "group-data-[state=active]/tab:bg-primary/10! group-data-[state=active]/tab:text-primary!";
+  "group/tab font-[570] text-[#71636c] dark:text-muted-foreground data-[state=active]:bg-accent data-[state=active]:text-primary dark:data-[state=active]:text-primary disabled:pointer-events-none disabled:opacity-50";
+const TRIGGER_COUNT = "group-data-[state=active]/tab:text-primary!";
 
 /**
  * A real tablist in the list card's look. Use inside the existing <Tabs> root
@@ -297,9 +326,9 @@ export interface ListSearchProps extends Omit<React.ComponentProps<"input">, "ty
  */
 export function ListSearch({ className, inputClassName, placeholder = "Search", ...props }: ListSearchProps) {
   return (
-    <div data-slot="list-search" className={cn("relative w-full min-w-0 md:max-w-[410px] md:flex-1", className)}>
+    <div data-slot="list-search" className={cn("relative w-full min-w-0 md:max-w-[320px] md:flex-1", className)}>
       <Search
-        className="pointer-events-none absolute left-3 top-1/2 size-[17px] -translate-y-1/2 text-muted-foreground"
+        className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#766975] dark:text-muted-foreground"
         aria-hidden
       />
       <input
@@ -327,7 +356,9 @@ export function ListBody({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="list-body"
       className={cn(
-        "min-w-0 md:border-t md:border-border md:first:overflow-hidden md:first:rounded-t-[16px] md:first:border-t-0 md:last:overflow-hidden md:last:rounded-b-[16px]",
+        // The line above the rows. A table's heading row draws its own, so
+        // the line is dropped when a table is the first thing inside.
+        "min-w-0 border-t border-[color:var(--look-rule,var(--border))] first:overflow-hidden first:rounded-t-[12px] first:border-t-0 last:overflow-hidden last:rounded-b-[12px] has-[>[data-slot=table-container]:first-child]:border-t-0 sm:first:rounded-t-[14px] sm:last:rounded-b-[14px]",
         className,
       )}
       {...props}
@@ -337,7 +368,7 @@ export function ListBody({ className, ...props }: React.ComponentProps<"div">) {
 
 /** A previous / next step button in the pager: 40px on a phone, 34px on a laptop. */
 export const LIST_STEP =
-  "inline-grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-card text-foreground shadow-[0_1px_2px_#34202808] outline-none transition-colors hover:border-primary hover:bg-primary/5 hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45 md:size-[34px]";
+  "inline-grid size-10 shrink-0 place-items-center rounded-[9px] border border-input bg-card text-foreground shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] outline-none transition-colors hover:border-primary/35 hover:bg-accent hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45 md:size-[34px]";
 
 /** "1–25 of 140" for the left end of the pager. `page` counts from 1. */
 export function listRange(page: number, pageSize: number, total: number): string {
@@ -455,7 +486,7 @@ export function SectionCard({
             <div className="min-w-0">
               {title != null && <h2 className={LOOK_CARD_TITLE}>{title}</h2>}
               {description != null && (
-                <p className="mt-0.5 text-[12.5px] leading-snug text-muted-foreground">{description}</p>
+                <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">{description}</p>
               )}
             </div>
           </div>
@@ -464,10 +495,120 @@ export function SectionCard({
       )}
       <div
         data-slot="section-card-body"
-        className={cn("min-w-0", !flush && (head ? "px-5 pb-5" : "p-5"), flush && "overflow-hidden rounded-b-[16px]", flush && !head && "rounded-t-[16px]", bodyClassName)}
+        className={cn(
+          "min-w-0",
+          !flush && (head ? LOOK_CARD_BODY : LOOK_CARD_PAD),
+          flush && "overflow-hidden rounded-b-[12px] sm:rounded-b-[14px]",
+          flush && !head && "rounded-t-[12px] sm:rounded-t-[14px]",
+          bodyClassName,
+        )}
       >
         {children}
       </div>
     </section>
+  );
+}
+
+// ---- Rows that open something, and initials -----------------------------------------------
+
+/** Up to two initials of a name: "Diya Nair" → "DN", "Orion Labs" → "OL", "Ranjith" → "R". */
+export function initialsOf(name: string | null | undefined): string {
+  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0]!.slice(0, 1).toUpperCase();
+  return (parts[0]![0]! + parts[parts.length - 1]![0]!).toUpperCase();
+}
+
+export interface FaceProps {
+  /** The person's or company's name: gives the initials and, unless `tone` is set, the colour. */
+  name: string | null | undefined;
+  /** A steady key for the colour when names can repeat (an id, an email). */
+  seed?: string;
+  /** One of the design's pastel families. Left out, the name picks one and keeps it. */
+  tone?: LookTone;
+  className?: string;
+}
+
+/** The pastel initials circle beside a person's name (34px). Decorative: the name is written next to it. */
+export function Face({ name, seed, tone, className }: FaceProps) {
+  return (
+    <span aria-hidden data-slot="face" className={cn(LOOK_FACE, LOOK_TONES[tone ?? lookToneFor(seed ?? name)], className)}>
+      {initialsOf(name)}
+    </span>
+  );
+}
+
+/** A pastel square for an icon at the start of a row: <IconTile tone="gold"><Clock /></IconTile>. */
+export function IconTile({
+  tone = "pink",
+  className,
+  children,
+}: {
+  tone?: LookTone;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <span aria-hidden data-slot="icon-tile" className={cn(LOOK_ICON_TILE, LOOK_TONES[tone], className)}>
+      {children}
+    </span>
+  );
+}
+
+export interface ListRowProps {
+  /** Before the words: <Face>, <IconTile>, a thumbnail. */
+  lead?: React.ReactNode;
+  /** The bold first line. */
+  title: React.ReactNode;
+  /** The soft second line. */
+  sub?: React.ReactNode;
+  /** Right of the words, before the mark: an amount, a badge, a date. */
+  end?: React.ReactNode;
+  /** The mark at the row's end: "arrow" (↗) for a row that goes to another page, "chevron" (›) for one that opens a record, false for none. */
+  mark?: "arrow" | "chevron" | false;
+  /** The row is a link… */
+  href?: string;
+  /** …or a button. With neither it is a plain row: no hover, and no mark unless asked for. */
+  onClick?: React.MouseEventHandler<HTMLButtonElement>;
+  /** For screen readers, when the two lines do not say what the row opens. */
+  "aria-label"?: string;
+  className?: string;
+}
+
+/** One row in a card that opens something: an icon or initials, two lines of words, a mark at the end. */
+export function ListRow({ lead, title, sub, end, mark, href, onClick, className, ...aria }: ListRowProps) {
+  const opens = href !== undefined || onClick !== undefined;
+  const shown = mark ?? (opens ? "arrow" : false);
+  const inner = (
+    <>
+      {lead}
+      <span className="min-w-0 flex-1">
+        <span className={cn(LOOK_ROW_NAME, "truncate")}>{title}</span>
+        {sub != null && <span className={cn(LOOK_ROW_SUB, "truncate")}>{sub}</span>}
+      </span>
+      {end != null && <span className="flex shrink-0 items-center gap-2 text-[13px]">{end}</span>}
+      {shown === "arrow" && <ArrowUpRight aria-hidden className="size-4 shrink-0 text-[#a09499]" />}
+      {shown === "chevron" && <ChevronRight aria-hidden className="size-4 shrink-0 text-[#a09499]" />}
+    </>
+  );
+  const cls = cn(LOOK_LINE, !opens && "hover:bg-transparent", className);
+  if (href !== undefined) {
+    return (
+      <Link data-slot="list-row" href={href} className={cls} {...aria}>
+        {inner}
+      </Link>
+    );
+  }
+  if (onClick !== undefined) {
+    return (
+      <button data-slot="list-row" type="button" onClick={onClick} className={cls} {...aria}>
+        {inner}
+      </button>
+    );
+  }
+  return (
+    <div data-slot="list-row" className={cls} {...aria}>
+      {inner}
+    </div>
   );
 }

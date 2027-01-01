@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Briefcase } from "lucide-react";
+import { Briefcase, UserCheck } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { StatTile } from "@/components/ui/stat-tile";
 import { getMyRecruitmentPart } from "@/actions/hr-ops-recruitment.actions";
 import { MyPart } from "../_components/my-part";
 import { HiringWaitingNote } from "../_components/waiting";
 import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
-export const metadata: Metadata = { title: "My hiring tasks" };
+export const metadata: Metadata = { title: "My part in hiring" };
 
 // Spec 6.3 (M1): approvers, interviewers and independent evaluators — department
 // heads and managers included — declare, write their blind scorecard and decide
@@ -21,14 +23,16 @@ export default async function MyHiringPartPage() {
   );
   return (
     <div className="space-y-6">
-      <PageHeader title="My hiring tasks" description="Approvals, interview scorecards and evaluations waiting on you. Declare any relationship with the candidate first — it takes one click when there is none." actions={requests || undefined} />
+      <PageHeader title="My part in hiring" description="Declare any relationship with the candidate first, then send your interview scorecards, evaluations and approvals." actions={requests || undefined} />
       {!res.success ? (
-        <EmptyState tone="warning" title="Couldn't open your hiring tasks" description={res.error} />
+        <EmptyState tone="warning" title="Couldn&apos;t open your part in hiring" description={res.error} />
       ) : (
         <>
           <HiringWaitingNote waiting={res.data.waiting} here="my-part" />
           {res.data.candidates.length === 0 ? (
             <EmptyState
+              icon={<UserCheck className="size-6" />}
+              tone="success"
               title="Nothing waiting on you"
               description={
                 res.data.canSeeRequests
@@ -37,7 +41,15 @@ export default async function MyHiringPartPage() {
               }
             />
           ) : (
-            <MyPart data={res.data} />
+            <>
+              <MetricStrip>
+                <StatTile label="Candidates" value={res.data.candidates.length} sub="Waiting on you" />
+                <StatTile label="Approvals" value={res.data.approvals.length} sub="To approve or reject" />
+                <StatTile label="Scorecards" value={res.data.interviews.length} sub="Interviews to score" />
+                <StatTile label="Evaluations" value={res.data.evaluations.length} sub="As independent evaluator" />
+              </MetricStrip>
+              <MyPart data={res.data} />
+            </>
           )}
         </>
       )}

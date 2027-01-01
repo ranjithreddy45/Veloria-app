@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { MessagesSquare } from "lucide-react";
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { hasPermission } from "@/lib/permissions";
@@ -47,10 +46,8 @@ export default async function ConciergeInboxPage({
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        icon={MessagesSquare}
-        accent="brand"
-        title="Customer concierge"
-        description="Conversations from the customer app. Customers see exactly these messages, and each conversation also sits in its owner's task queue."
+        title="Customer Concierge"
+        description="Take ownership of an enquiry from the customer app and resolve it. Customers see exactly these messages."
       />
       <ConciergeInbox
         initial={res.success ? res.data : null}

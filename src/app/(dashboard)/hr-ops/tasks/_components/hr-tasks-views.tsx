@@ -13,14 +13,15 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertTriangle, CalendarClock, CalendarDays, ChevronRight, GanttChart, KanbanIcon, LayoutList, Loader2, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
+import { CalendarDays, ChevronRight, GanttChart, KanbanIcon, LayoutList, Loader2, SlidersHorizontal, X } from "lucide-react";
 import { changeHrTaskStatus, type HrTaskRow } from "@/actions/hr-ops-task.actions";
 import { KanbanBoard, type ColumnHue } from "@/components/ui/kanban-board";
 import { StatusPill } from "@/components/shared/status-pill";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { ViewTabs } from "@/components/ui/view-tabs";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar, listToolClass } from "@/components/ui/list-card";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Face, ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar, listToolClass } from "@/components/ui/list-card";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -30,8 +31,8 @@ import { useRememberedState } from "@/hooks/use-remembered-state";
 import { HR_TASK_STATUSES, type HrTaskStatus } from "@/lib/hr-ops/task-machine";
 import { HR_TASK_PRIORITY_HUE, HR_TASK_PRIORITY_LABEL, HR_TASK_STATUS_HUE, HR_TASK_STATUS_LABEL, WEEKDAY_SHORT } from "@/lib/hr-ops/labels";
 import { cn } from "@/lib/utils";
-import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
-import { ROW_STATUS_TAG, inSegment, initials, isOpenRow, movedToast, type Segment } from "./task-words";
+import { LOOK_BUTTON, LOOK_ROW_NAME } from "@/lib/ui/workspace-look";
+import { ROW_STATUS_TAG, inSegment, isOpenRow, movedToast, type Segment } from "./task-words";
 
 type View = "list" | "board" | "calendar" | "timeline";
 type Quick = "overdue" | "today" | null;
@@ -114,20 +115,27 @@ export function HrTasksViews({ rows, initialSegment }: { rows: HrTaskRow[]; init
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+      {/* The design's joined strip; each number still narrows the list when tapped. */}
+      <MetricStrip className="grid-cols-3 max-sm:gap-y-0">
         <Tile active={quick === "overdue"} onClick={() => tapTile("overdue")} title="Overdue: past the deadline and not done">
-          <StatTile label="Overdue" value={counts.overdue} accent={counts.overdue ? "rose" : "emerald"} icon={<AlertTriangle />} sub="Past the deadline and not done" />
+          <StatTile label="Overdue" value={counts.overdue} sub="Past the deadline and not done" />
         </Tile>
         <Tile active={quick === "today"} onClick={() => tapTile("today")} title="Due today: the deadline is today">
-          <StatTile label="Due today" value={counts.today} accent="amber" icon={<CalendarClock />} sub="The deadline is today" />
+          <StatTile label="Due today" value={counts.today} sub="The deadline is today" />
         </Tile>
         <Tile active={!quick && segment === "check"} onClick={() => tapTile("check")} title="Waiting to be checked: sent for checking, not checked yet">
-          <StatTile label="Waiting to be checked" value={counts.check} accent="indigo" icon={<ShieldCheck />} sub="Sent for checking, not checked yet" />
+          <StatTile label="Waiting to be checked" value={counts.check} sub="Sent for checking, not checked yet" />
         </Tile>
-      </div>
+      </MetricStrip>
 
       <ListCard>
-        <ListTabs label="Which tasks">
+        <ListTabs
+          label="Which tasks"
+          end={
+            // Laptop: the design's switch. Phone: the same choice sits in the "View" menu below.
+            <ViewTabs className="max-lg:hidden" variant="segment" label="Show tasks as" value={view} onValueChange={setView} options={VIEWS.map((v) => ({ value: v.value, label: v.label, icon: v.icon }))} />
+          }
+        >
           {SEGMENT_TABS.map((t) => (
             <ListTab key={t.value} active={!quick && segment === t.value} count={segmentCounts[t.value]} onClick={() => { setQuick(null); setSegment(t.value); }}>
               {t.label}
@@ -138,7 +146,7 @@ export function HrTasksViews({ rows, initialSegment }: { rows: HrTaskRow[]; init
           end={
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button type="button" className={listToolClass(view !== "list")} aria-label={`View: ${view}`}>
+                <button type="button" className={listToolClass(view !== "list", "lg:hidden")} aria-label={`View: ${view}`}>
                   <ViewIcon className="size-4" aria-hidden /> View
                 </button>
               </DropdownMenuTrigger>
@@ -158,7 +166,7 @@ export function HrTasksViews({ rows, initialSegment }: { rows: HrTaskRow[]; init
         </ListToolbar>
 
         {quick && (
-          <div className="flex flex-wrap items-center gap-2 pb-3 text-[13px] md:px-[18px]">
+          <div className="flex flex-wrap items-center gap-2 px-3 pb-3 text-[13px] sm:px-[22px]">
             <span className="inline-flex min-h-8 items-center rounded-lg bg-primary/10 px-3 font-semibold text-primary">
               {quick === "overdue" ? "Overdue" : "Due today"}: all open tasks you can see
             </span>
@@ -169,14 +177,14 @@ export function HrTasksViews({ rows, initialSegment }: { rows: HrTaskRow[]; init
         <ListBody>
           {ordered.length === 0 ? (
             s || activeFilters || quick ? (
-              <EmptyState title="Nothing matches" description="Try another search, or clear the filters." action={<button type="button" className={LOOK_BUTTON} onClick={clearAll}>Clear search and filters</button>} />
+              <EmptyState icon={<SlidersHorizontal className="size-6" />} title="Nothing matches" description="Try another search, or clear the filters." action={<button type="button" className={LOOK_BUTTON} onClick={clearAll}>Clear search and filters</button>} />
             ) : (
               <EmptyState tone={EMPTY[segment].good ? "success" : "neutral"} title={EMPTY[segment].title} description={EMPTY[segment].description} />
             )
           ) : view === "list" ? (
-            <ul className="divide-y divide-border">{ordered.map((r) => <TaskRow key={r.id} r={r} />)}</ul>
+            <ul className="divide-y divide-[color:var(--look-rule,var(--border))]">{ordered.map((r) => <TaskRow key={r.id} r={r} />)}</ul>
           ) : view === "board" ? (
-            <div className="py-3 md:p-[18px]">
+            <div className="p-3 sm:p-[22px]">
               <KanbanBoard
                 columns={HR_TASK_STATUSES.filter((st) => st !== "CANCELLED").map((st) => ({ id: st, label: HR_TASK_STATUS_LABEL[st], hue: BOARD_HUE[st], items: ordered.filter((r) => r.status === st) }))}
                 getKey={(r) => r.id}
@@ -185,9 +193,9 @@ export function HrTasksViews({ rows, initialSegment }: { rows: HrTaskRow[]; init
               />
             </div>
           ) : view === "calendar" ? (
-            <div className="py-3 md:p-[18px]"><MonthGrid rows={ordered} /></div>
+            <div className="p-3 sm:p-[22px]"><MonthGrid rows={ordered} /></div>
           ) : (
-            <div className="py-3 md:p-[18px]"><Timeline rows={ordered} /></div>
+            <div className="p-3 sm:p-[22px]"><Timeline rows={ordered} /></div>
           )}
         </ListBody>
         {ordered.length > 0 && <ListFooter>{ordered.length.toLocaleString("en-IN")} task{ordered.length === 1 ? "" : "s"}</ListFooter>}
@@ -200,7 +208,7 @@ export function HrTasksViews({ rows, initialSegment }: { rows: HrTaskRow[]; init
 function Tile({ active, onClick, title, children }: { active: boolean; onClick: () => void; title: string; children: React.ReactNode }) {
   return (
     // Below 420 px the three tiles share one row, so the meaning line moves into the title.
-    <button type="button" onClick={onClick} aria-pressed={active} title={title} className={cn("block w-full rounded-[22px] text-left focus-ring transition-transform active:scale-[0.99] max-[419px]:[&_p]:hidden", active && "ring-2 ring-primary ring-offset-2 ring-offset-background")}>
+    <button type="button" onClick={onClick} aria-pressed={active} title={title} className={cn("block w-full text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 max-[419px]:[&_p]:hidden", active && "[&_[data-part=value]]:text-primary [&_[data-part=label]]:text-primary")}>
       {children}
     </button>
   );
@@ -266,15 +274,13 @@ function TaskRow({ r }: { r: HrTaskRow }) {
   const anchor = r.action?.kind === "explain" ? "#reason" : r.action?.kind === "addEvidence" ? "#proof" : "";
 
   return (
-    <li className={cn("py-3.5 transition-colors hover:bg-muted/40 md:px-[19px]", r.overdue && "bg-destructive/[0.035] hover:bg-destructive/[0.06]")}>
+    <li className={cn("px-3 py-3.5 transition-colors hover:bg-[color:var(--look-hover,transparent)] sm:px-[22px]", r.overdue && "bg-destructive/[0.035] hover:bg-destructive/[0.06]")}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex min-w-0 flex-1 items-start gap-3">
-          <Avatar size="sm" className="mt-0.5" title={r.assigneeName}>
-            <AvatarFallback className="text-meta">{initials(r.assigneeName)}</AvatarFallback>
-          </Avatar>
+          <Face name={r.assigneeName} className="mt-0.5" />
           <div className="min-w-0 flex-1">
-            <p className="text-body leading-snug">
-              <Link href={href} className="font-medium hover:underline">{r.title}</Link>
+            <p className={cn(LOOK_ROW_NAME, "!font-normal")}>
+              <Link href={href} className="font-[620] outline-none hover:text-primary focus-visible:underline">{r.title}</Link>
               <span className={cn(r.overdue ? "font-medium text-destructive" : "text-muted-foreground")}> — {r.dueWords}</span>
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-detail text-muted-foreground">
@@ -311,13 +317,21 @@ function TaskRow({ r }: { r: HrTaskRow }) {
 
 function MiniCard({ r }: { r: HrTaskRow }) {
   return (
-    <Link href={`/hr-ops/tasks/${r.id}`} className="block rounded-[12px] border border-border bg-card p-3 text-body shadow-[0_1px_2px_#34202808] transition hover:border-primary/40">
+    <Link href={`/hr-ops/tasks/${r.id}`} className="block rounded-[11px] border border-border bg-card p-3.5 text-[13px] shadow-[0_1px_2px_#34202808] outline-none transition hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-ring/60">
       <div className="flex items-start justify-between gap-2">
-        <span className="font-medium leading-snug">{r.title}</span>
+        <span className="min-w-0">
+          <span className="block truncate text-[12px] font-[520] text-primary">{r.category}</span>
+          <span className={cn(LOOK_ROW_NAME, "mt-0.5")}>{r.title}</span>
+        </span>
         {(r.priority === "CRITICAL" || r.priority === "HIGH") && <StatusPill label={HR_TASK_PRIORITY_LABEL[r.priority]} hue={HR_TASK_PRIORITY_HUE[r.priority]} size="xs" />}
       </div>
-      <div className="mt-1 text-detail text-muted-foreground">{r.isMine ? "You" : r.assigneeName}</div>
-      <div className={cn("mt-1 text-detail", r.overdue ? "font-medium text-destructive" : "text-muted-foreground")}>{r.dueWords}</div>
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-[color:var(--look-rule,var(--border))] pt-2.5">
+        <span className={cn("min-w-0 text-[12px]", r.overdue ? "font-medium text-destructive" : "text-muted-foreground")}>{r.dueWords}</span>
+        <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground">
+          <Face name={r.assigneeName} className="size-[22px] text-[9.5px]" />
+          <span className="max-w-[9rem] truncate">{r.isMine ? "You" : r.assigneeName}</span>
+        </span>
+      </div>
     </Link>
   );
 }

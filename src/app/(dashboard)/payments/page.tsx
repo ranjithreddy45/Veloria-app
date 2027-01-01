@@ -1,8 +1,3 @@
-import {
-  IndianRupeeIcon,
-  ClockIcon,
-  CalendarIcon,
-} from "lucide-react";
 import { getPayments, getPaymentListTotals } from "@/actions/payment.actions";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
@@ -115,7 +110,7 @@ export default async function PaymentsPage({
         }
         title="Payments"
         help={<PageHelp id="payments" />}
-        description="Track payment collections, pending and overdue amounts."
+        description="Find a receipt by reference or payment method and check settlement."
       />
 
       {/* KPI strip */}
@@ -123,30 +118,22 @@ export default async function PaymentsPage({
         <StatTile
           label="Collected"
           value={<span className="numeric">{formatINR(collectedTotal)}</span>}
-          accent="emerald"
-          icon={<IndianRupeeIcon className="size-4" />}
           sub="Completed payments"
         />
         <StatTile
           label="Pending"
           value={pendingCount}
-          accent="amber"
-          icon={<ClockIcon className="size-4" />}
           sub="Awaiting completion"
         />
         <StatTile
           label="This month"
           value={<span className="numeric">{formatINR(thisMonth)}</span>}
-          accent="indigo"
-          icon={<CalendarIcon className="size-4" />}
           sub="Collected since the 1st"
         />
       </div>
 
-      {canConfigurePayments && <PaymentGatewayStatus />}
-
       {range && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[17px] border border-primary/30 bg-primary/5 px-5 py-3 text-[13px]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[15px] border border-primary/30 bg-primary/5 px-5 py-3 text-[13px]">
           <span className="font-semibold text-foreground">
             Payments received {range.label}: <span className="numeric">{matching}</span> payment{matching === 1 ? "" : "s"}
             {rangeSum !== null && (
@@ -174,6 +161,9 @@ export default async function PaymentsPage({
       )}
 
       <PaymentsTable data={payments} canCancel={canCancel} isManager={isManager} />
+
+      {/* The gateway check sits under the list: the receipts come first. */}
+      {canConfigurePayments && <PaymentGatewayStatus />}
     </div>
   );
 }

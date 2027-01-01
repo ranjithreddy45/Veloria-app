@@ -1,18 +1,24 @@
 import type { Metadata } from "next";
-import {
-  Building2,
-  Hammer,
-  CheckCircle2,
-  CalendarCheck,
-  PauseCircle,
-  XCircle,
-} from "lucide-react";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { auth } from "@/../auth";
 import { getAcqProperties } from "@/actions/acq-property.actions";
 import { getBdUsers } from "@/actions/acq-lead.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
-import { StatTile } from "@/components/ui/stat-tile";
+import { ListTab, ListTabs } from "@/components/ui/list-card";
+import { hasPermission } from "@/lib/permissions";
+import { LOOK_LINK } from "@/lib/ui/workspace-look";
 import { PropertyList, type PropertyListItem } from "./_components/property-list";
+
+// The five statuses, in the order a property moves through them.
+const STATUS_TABS: { value: string; label: string }[] = [
+  { value: "ONBOARDING", label: "Onboarding" },
+  { value: "AVAILABLE", label: "Available" },
+  { value: "ACTIVE", label: "Active" },
+  { value: "PAUSED", label: "Paused" },
+  { value: "OFF_BOARDED", label: "Off-boarded" },
+];
 
 export const metadata: Metadata = { title: "Properties" };
 
@@ -21,7 +27,7 @@ export default async function BdPropertiesPage({
 }: {
   searchParams: Promise<{ status?: string }>;
 }) {
-  const [propertiesResult] = await Promise.all([getAcqProperties(), getBdUsers()]);
+  const [propertiesResult, , session] = await Promise.all([getAcqProperties(), getBdUsers(), auth()]);
   const { status } = await searchParams;
 
   const all = (
@@ -43,6 +49,9 @@ export default async function BdPropertiesPage({
   // Honour a ?status= deep-link from the dashboard drill-downs (FEAT-005).
   const properties = status ? all.filter((p) => p.status === status) : all;
 
+  // The link to the venue settings shows only to people who may open them.
+  const canOpenVenues = !!session?.user?.role && hasPermission(session.user.role, "settings:venues");
+
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -51,21 +60,40 @@ export default async function BdPropertiesPage({
         description={
           propsTruncated
             ? `Showing the ${all.length} newest of ${propsTotal} venues. Narrow the filters to see the rest.`
-            : "Acquired venues. Sales sees inventory only when AVAILABLE."
+            : "Check readiness before releasing an acquired property to Sales. Sales sees a property only when it is Available."
+        }
+        actions={
+          canOpenVenues ? (
+            <Link href="/settings/venues" className={`min-h-10 ${LOOK_LINK}`}>
+              Venues <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          ) : undefined
         }
       />
 
-      {/* Status counts */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <StatTile label="Total" value={all.length} accent="indigo" icon={<Building2 className="size-4" />} />
-        <StatTile label="Onboarding" value={count("ONBOARDING")} accent="amber" icon={<Hammer className="size-4" />} />
-        <StatTile label="Available" value={count("AVAILABLE")} accent="emerald" icon={<CheckCircle2 className="size-4" />} />
-        <StatTile label="Active" value={count("ACTIVE")} accent="blue" icon={<CalendarCheck className="size-4" />} />
-        <StatTile label="Paused" value={count("PAUSED")} accent="gold" icon={<PauseCircle className="size-4" />} />
-        <StatTile label="Off-boarded" value={count("OFF_BOARDED")} accent="rose" icon={<XCircle className="size-4" />} />
-      </div>
-
-      <PropertyList properties={properties} />
+      {/* One list card: the status counts are its tabs (they were six tiles),
+          then the search and the rows. The chosen property sits beside it. */}
+      <PropertyList
+        properties={properties}
+        filtered={!!status}
+        tabs={
+          <ListTabs label="Properties by status">
+            <ListTab href="/bd/properties" active={!status} count={all.length}>
+              All
+            </ListTab>
+            {STATUS_TABS.map((t) => (
+              <ListTab
+                key={t.value}
+                href={`/bd/properties?status=${t.value}`}
+                active={status === t.value}
+                count={count(t.value)}
+              >
+                {t.label}
+              </ListTab>
+            ))}
+          </ListTabs>
+        }
+      />
     </div>
   );
 }

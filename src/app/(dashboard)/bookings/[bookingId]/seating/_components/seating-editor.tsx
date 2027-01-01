@@ -153,7 +153,7 @@ export function CreateChartButton({ bookingId }: { bookingId: string }) {
   return (
     <>
       <Button
-        className="mt-6 bg-indigo-600 text-white hover:bg-indigo-700"
+        className="mt-6"
         onClick={() => setDialogOpen(true)}
       >
         <PlusIcon className="mr-2 size-4" />
@@ -206,7 +206,6 @@ export function CreateChartButton({ bookingId }: { bookingId: string }) {
               Cancel
             </Button>
             <Button
-              className="bg-indigo-600 text-white hover:bg-indigo-700"
               onClick={handleCreate}
               disabled={isPending || !name.trim()}
             >
@@ -517,8 +516,8 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
                   {chart.rows} rows x {chart.columns} columns
                 </p>
               </div>
-              <div className="rounded-full bg-indigo-100 p-3 dark:bg-indigo-900/30">
-                <LayoutGridIcon className="size-5 text-indigo-600 dark:text-indigo-400" />
+              <div className="rounded-full bg-accent p-3">
+                <LayoutGridIcon className="size-5 text-primary" />
               </div>
             </div>
           </CardContent>
@@ -609,7 +608,6 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
             Grid settings
           </Button>
           <Button
-            className="bg-indigo-600 text-white hover:bg-indigo-700"
             onClick={() => openAddTableAtPosition(1, 1)}
           >
             <PlusIcon className="mr-2 size-4" />
@@ -656,7 +654,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
                             SHAPE_BG_COLORS[table.shape] ?? "bg-zinc-50"
                           } ${
                             isSelected
-                              ? "ring-2 ring-indigo-500 ring-offset-2 shadow-lg"
+                              ? "ring-2 ring-primary ring-offset-2 shadow-lg"
                               : ""
                           } ${
                             table.shape === "ROUND" ? "rounded-2xl" : ""
@@ -687,7 +685,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
                       <button
                         key={`${row}-${col}`}
                         onClick={() => openAddTableAtPosition(row, col)}
-                        className="flex items-center justify-center rounded-lg border border-dashed border-border bg-muted text-muted-foreground transition-colors hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-400 dark:hover:border-indigo-700 dark:hover:bg-indigo-950/20"
+                        className="flex items-center justify-center rounded-lg border border-dashed border-border bg-muted text-muted-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-primary"
                         style={{
                           gridRow: row,
                           gridColumn: col,
@@ -776,7 +774,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
                       className="h-2 w-20 rounded-full bg-muted"
                     >
                       <div
-                        className="h-2 rounded-full bg-indigo-500 transition-all"
+                        className="h-2 rounded-full bg-primary transition-all"
                         style={{
                           width: `${Math.min(
                             (selectedTable.guests.length / selectedTable.capacity) * 100,
@@ -798,7 +796,7 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
                     </CardTitle>
                     <Button
                       size="sm"
-                      className="h-7 bg-indigo-600 text-white hover:bg-indigo-700"
+                      className="h-7"
                       onClick={() => {
                         resetGuestForm();
                         setAddGuestOpen(true);
@@ -978,7 +976,6 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
               Cancel
             </Button>
             <Button
-              className="bg-indigo-600 text-white hover:bg-indigo-700"
               onClick={handleAddTable}
               disabled={isPending || !newTableLabel.trim()}
             >
@@ -1077,7 +1074,6 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
               Cancel
             </Button>
             <Button
-              className="bg-indigo-600 text-white hover:bg-indigo-700"
               onClick={handleEditTable}
               disabled={isPending || !editLabel.trim()}
             >
@@ -1189,7 +1185,6 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
               Cancel
             </Button>
             <Button
-              className="bg-indigo-600 text-white hover:bg-indigo-700"
               onClick={handleAssignGuest}
               disabled={isPending || !guestName.trim()}
             >
@@ -1244,7 +1239,6 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
               Cancel
             </Button>
             <Button
-              className="bg-indigo-600 text-white hover:bg-indigo-700"
               onClick={handleMoveGuest}
               disabled={isPending || !moveTargetTableId}
             >
@@ -1312,7 +1306,6 @@ export function SeatingEditor({ bookingId, chart }: SeatingEditorProps) {
               Cancel
             </Button>
             <Button
-              className="bg-indigo-600 text-white hover:bg-indigo-700"
               onClick={handleUpdateGrid}
               disabled={isPending || !chartName.trim()}
             >

@@ -6,6 +6,7 @@ import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { listCompensation } from "@/actions/hr-compensation.actions";
 import { CompensationTable } from "./_components/compensation-table";
 
@@ -29,15 +30,15 @@ export default async function CompensationPage() {
     <div className="space-y-6">
       <PageHeader
         title="Compensation"
-        description="Company-wide view of current CTC by employee. Open a profile to revise a salary structure — revisions keep full history."
+        description="Review annual and monthly CTC and revise an effective salary structure."
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Active employees" value={total} accent="indigo" icon={<Users />} />
+      <MetricStrip>
+        <StatTile label="Active employees" value={total} accent="indigo" icon={<Users />} sub="Listed below" />
         <StatTile label="Salary set" value={withStructure} accent="emerald" icon={<BadgeIndianRupee />} sub="Have a current structure" />
         <StatTile label="Pending setup" value={without} accent="amber" icon={<AlertCircle />} sub="No CTC yet" />
         <StatTile label="Monthly CTC" value={inr(totalMonthly)} accent="gold" icon={<Wallet />} sub="Sum of current structures" />
-      </div>
+      </MetricStrip>
 
       <CompensationTable rows={rows} />
     </div>

@@ -4,16 +4,18 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/list-card";
+import { StatTile } from "@/components/ui/stat-tile";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowChevron } from "@/components/ui/table";
 import { StatusPill } from "@/components/shared/status-pill";
 import { getApprovalCentre, getMyHrOpsPrefs } from "@/actions/hr-ops-followup.actions";
 import { getRecruitmentQueueCount } from "@/actions/hr-ops-recruitment.actions";
 import { fmtIst } from "@/lib/hr-ops/labels";
 import { isHrOpsFlagOn } from "@/lib/hr-ops/server/flags";
 import { EmailSwitch } from "./_components/email-switch";
-import { LOOK_BUTTON, LOOK_CARD } from "@/lib/ui/workspace-look";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
-export const metadata: Metadata = { title: "To decide" };
+export const metadata: Metadata = { title: "HR approvals" };
 
 const waited = (iso: string) => {
   const h = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 3_600_000));
@@ -30,11 +32,20 @@ export default async function HrApprovalsPage() {
   if (await isHrOpsFlagOn("simple_home")) redirect("/hr-ops/decide");
   const [res, prefs, recruitment] = await Promise.all([getApprovalCentre(), getMyHrOpsPrefs(), getRecruitmentQueueCount()]);
   const back = (
-    <Link href="/hr-ops/tasks" className={LOOK_BUTTON}><ArrowLeft className="size-4" /> Tasks</Link>
+    <Link href="/hr-ops/tasks" className={LOOK_BUTTON}><ArrowLeft className="size-4" /> HR tasks</Link>
   );
   return (
     <div className="space-y-6">
-      <PageHeader title="To decide" description="Everything waiting for your decision, oldest first. Each has a due time and is sent up to management if it waits too long." actions={back} />
+      <PageHeader title="HR approvals" description="Everything waiting for your decision, oldest first. Each has a due time and is sent up to management if it waits too long." actions={back} />
+      {/* The design's tile row: the page's own counts, and the two other places a decision can wait. */}
+      {res.success && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+          <StatTile label="Waiting for you" value={res.data.items.length} sub="Tasks to check, more time" />
+          <StatTile label="Overdue" value={res.data.items.filter((i) => i.overdue).length} sub="Past the decide-by time" />
+          <StatTile label="Leave requests" value={res.data.elsewhere.leaveApprovals} sub="Decide in Team requests" href="/me/team-requests" />
+          <StatTile label="Hiring" value={recruitment} sub="Decisions and feedback" href="/hr-ops/recruitment/approvals" />
+        </div>
+      )}
       {!res.success ? (
         <EmptyState tone="warning" title="Not available" description={res.error} />
       ) : res.data.items.length === 0 ? (
@@ -45,39 +56,58 @@ export default async function HrApprovalsPage() {
           <p className="text-detail text-muted-foreground">No requests for more time or tasks to check are waiting for you.</p>
         )
       ) : (
-        <div className={`divide-y divide-border overflow-hidden ${LOOK_CARD}`}>
-          {res.data.items.map((i) => (
-            <Link key={`${i.kind}-${i.id}`} href={`/hr-ops/tasks/${i.taskId}`} className="block px-5 py-3.5 transition-colors hover:bg-muted/40">
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusPill label={i.kind === "Verification" ? "Task to check" : "More time"} hue={i.kind === "Verification" ? "violet" : "amber"} size="xs" />
-                {i.overdue && <StatusPill label="Overdue" hue="red" size="xs" />}
-                <span className="font-semibold">{i.code} · {i.title}</span>
-              </div>
-              <div className="mt-1 text-detail text-muted-foreground">
-                Waiting {waited(i.waitingSince)} · decide by {fmtIst(i.dueAt)}{i.kind === "Deadline request" ? ` · asks for a new deadline: ${fmtIst(i.detail.replace("New deadline asked: ", ""))}` : ""}
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
-      {res.success && res.data.elsewhere.leaveApprovals > 0 && (
-        <p className="text-body">
-          You also have {res.data.elsewhere.leaveApprovals} leave request{res.data.elsewhere.leaveApprovals === 1 ? "" : "s"} to decide —{" "}
-          <Link className="font-semibold text-primary hover:underline" href="/me/team-requests">Team requests</Link>.
-        </p>
+        <SectionCard
+          title="Requests"
+          action={<span className="text-[12.5px] text-muted-foreground">{res.data.items.length} waiting, longest first</span>}
+          flush
+        >
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Request</TableHead>
+                <TableHead>Waiting</TableHead>
+                <TableHead>Decide by</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="w-[34px]"><span className="sr-only">Open</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {res.data.items.map((i) => (
+                <TableRow key={`${i.kind}-${i.id}`}>
+                  <TableCell>
+                    <RowTitle
+                      href={`/hr-ops/tasks/${i.taskId}`}
+                      sub={i.kind === "Deadline request" ? `Asks for a new deadline: ${fmtIst(i.detail.replace("New deadline asked: ", ""))}` : "Finished, for you to check"}
+                    >
+                      {i.code} · {i.title}
+                    </RowTitle>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">{waited(i.waitingSince)}</TableCell>
+                  <TableCell className="whitespace-nowrap">{fmtIst(i.dueAt)}</TableCell>
+                  <TableCell>
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <StatusPill label={i.kind === "Verification" ? "Task to check" : "More time"} hue={i.kind === "Verification" ? "blue" : "amber"} size="xs" />
+                      {i.overdue && <StatusPill label="Overdue" hue="red" size="xs" />}
+                    </span>
+                  </TableCell>
+                  <TableRowChevron href={`/hr-ops/tasks/${i.taskId}`} label={`Open ${i.code}`} />
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </SectionCard>
       )}
       {recruitment > 0 && (
         <p className="text-body">
           Hiring: {recruitment} item{recruitment === 1 ? "" : "s"} waiting for you (hiring decisions and interview feedback) —{" "}
           <Link className="font-semibold text-primary hover:underline" href="/hr-ops/recruitment/approvals">Hiring decisions</Link> and{" "}
-          <Link className="font-semibold text-primary hover:underline" href="/hr-ops/recruitment/my-part">My hiring tasks</Link>.
+          <Link className="font-semibold text-primary hover:underline" href="/hr-ops/recruitment/my-part">My part in hiring</Link>.
         </p>
       )}
       {prefs.success && (
-        <Card>
-          <CardHeader><CardTitle className="text-copy">Your HR messages</CardTitle></CardHeader>
-          <CardContent><EmailSwitch initial={prefs.data.email} /></CardContent>
-        </Card>
+        <SectionCard title="Your HR messages">
+          <EmailSwitch initial={prefs.data.email} />
+        </SectionCard>
       )}
     </div>
   );

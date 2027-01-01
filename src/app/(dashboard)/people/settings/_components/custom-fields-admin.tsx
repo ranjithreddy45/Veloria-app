@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, Loader2, GripVertical } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, GripVertical, ListPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,9 +12,11 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { StatusPill } from "@/components/shared/status-pill";
 import { upsertCustomFieldDef, deleteCustomFieldDef } from "@/actions/hr-config.actions";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
+import { ListBody, ListToolbar } from "@/components/ui/list-card";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export interface FieldDef {
   id: string; key: string; label: string; type: string;
@@ -27,52 +29,52 @@ const TYPE_LABELS: Record<string, string> = {
 
 export function CustomFieldsAdmin({ defs }: { defs: FieldDef[] }) {
   return (
-    <div className={`${LOOK_CARD} p-5`}>
-      <div className="mb-4 flex items-center justify-between">
-        <div>
-          <h3 className={LOOK_CARD_TITLE}>Custom employee fields</h3>
-          <p className="text-detail text-muted-foreground">
-            Add fields to every employee profile without code — unlimited, never licence-gated.
-          </p>
-        </div>
-        <FieldDialog />
-      </div>
-
-      {defs.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-          No custom fields yet. Add things like “T-shirt size”, “Blood group”, or “Laptop asset tag”.
-        </div>
-      ) : (
-        <div className="divide-y">
-          {defs.map((d) => (
-            <div key={d.id} className="flex items-center gap-3 py-2.5 first:pt-0">
-              <GripVertical className="size-4 shrink-0 text-muted-foreground/40" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="truncate font-medium">{d.label}</span>
-                  {d.required && <StatusPill label="Required" hue="amber" size="xs" />}
-                  {!d.isActive && <StatusPill label="Inactive" hue="slate" size="xs" />}
+    <>
+      <ListToolbar end={<FieldDialog />}>
+        <p className="min-w-0 flex-[1_1_220px] text-[13px] leading-snug text-muted-foreground">
+          Extra fields on every employee profile. Add as many as you like.
+        </p>
+      </ListToolbar>
+      <ListBody>
+        {defs.length === 0 ? (
+          <EmptyState
+            icon={<ListPlus />}
+            title="No custom fields yet"
+            description="Add things like T-shirt size, Blood group or Laptop asset tag with Add field."
+          />
+        ) : (
+          <div className="divide-y divide-[color:var(--look-rule,var(--border))]">
+            {defs.map((d) => (
+              <div key={d.id} className="flex items-center gap-[11px] px-[15px] py-[11px] sm:px-[22px]">
+                <GripVertical className="size-4 shrink-0 text-muted-foreground/40" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className={`${LOOK_ROW_NAME} truncate`}>{d.label}</span>
+                    {d.required && <Badge variant="purple">Required</Badge>}
+                    {!d.isActive && <Badge variant="gold" dot>Inactive</Badge>}
+                  </div>
+                  <span className={LOOK_ROW_SUB}>
+                    {TYPE_LABELS[d.type] ?? d.type}{d.options ? ` · ${d.options}` : ""} · {d.key}
+                  </span>
                 </div>
-                <span className="text-detail text-muted-foreground">
-                  {TYPE_LABELS[d.type] ?? d.type}{d.options ? ` · ${d.options}` : ""} · {d.key}
-                </span>
+                <FieldDialog existing={d} />
+                {d.isActive && <DeleteButton id={d.id} label={d.label} />}
               </div>
-              <FieldDialog existing={d} />
-              {d.isActive && <DeleteButton id={d.id} />}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+            ))}
+          </div>
+        )}
+      </ListBody>
+    </>
   );
 }
 
-function DeleteButton({ id }: { id: string }) {
+function DeleteButton({ id, label }: { id: string; label: string }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
   return (
     <Button
-      variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive"
+      variant="ghost" size="icon" className="size-10 text-muted-foreground hover:text-destructive sm:size-8"
+      aria-label={`Deactivate ${label}`}
       disabled={busy}
       onClick={async () => { setBusy(true); await deleteCustomFieldDef(id); setBusy(false); router.refresh(); }}
       title="Deactivate field"
@@ -110,9 +112,9 @@ function FieldDialog({ existing }: { existing?: FieldDef }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         {existing ? (
-          <Button variant="ghost" size="icon" className="size-8 text-muted-foreground"><Pencil className="size-4" /></Button>
+          <Button variant="ghost" size="icon" className="size-10 text-muted-foreground sm:size-8" aria-label={`Edit ${existing.label}`}><Pencil className="size-4" /></Button>
         ) : (
-          <Button size="sm" className="gap-1.5"><Plus className="size-4" /> Add field</Button>
+          <Button className="h-10 gap-1.5 sm:h-[38px]"><Plus className="size-4" /> Add field</Button>
         )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">

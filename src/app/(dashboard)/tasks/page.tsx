@@ -1,11 +1,4 @@
 import type { Metadata } from "next";
-import {
-  CircleDashedIcon,
-  CircleDotIcon,
-  CircleCheckIcon,
-  AlertTriangleIcon,
-} from "lucide-react";
-
 import { auth } from "@/../auth";
 import { getTasks } from "@/actions/task.actions";
 import { PageHeader } from "@/components/layout/page-header";
@@ -14,6 +7,7 @@ import { PageHelp } from "@/lib/page-help";
 import { visibleActions } from "@/lib/permission-claims";
 import { hasPermission } from "@/lib/permissions";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { TasksViews } from "./_components/tasks-views";
 
 export const metadata: Metadata = { title: "Tasks" };
@@ -77,41 +71,29 @@ export default async function TasksPage() {
       <PageHeader
         title="Tasks"
         help={<PageHelp id="tasks" />}
-        description="Plan, assign and finish the work behind every booking, from to-do to done."
+        description="Assign event tasks, review priorities and work through each checklist."
         actions={<QuickActions actions={actions} />}
       />
 
       {totalTasks > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 animate-fade-in-up">
-          <StatTile
-            label="To-do"
-            value={todoCount}
-            accent="blue"
-            icon={<CircleDashedIcon className="size-4" />}
-            sub={`${activeCount} active`}
-          />
+        <MetricStrip>
+          <StatTile label="To-do" value={todoCount} sub={`${activeCount} active`} />
           <StatTile
             label="In progress"
             value={inProgressCount + inReviewCount}
-            accent="gold"
-            icon={<CircleDotIcon className="size-4" />}
-            sub={inReviewCount > 0 ? `${inReviewCount} in review` : "underway"}
+            sub={inReviewCount > 0 ? `${inReviewCount} in review` : "Underway"}
           />
           <StatTile
             label="Done"
             value={completedTasks}
-            accent="emerald"
-            icon={<CircleCheckIcon className="size-4" />}
-            pct={completionPct}
+            sub={`${completionPct}% of ${totalTasks} complete`}
           />
           <StatTile
             label="Overdue"
             value={overdueCount}
-            accent={overdueCount > 0 ? "rose" : "teal"}
-            icon={<AlertTriangleIcon className="size-4" />}
-            sub={overdueCount > 0 ? "needs attention" : "all on track"}
+            sub={overdueCount > 0 ? "Needs attention" : "All on track"}
           />
-        </div>
+        </MetricStrip>
       )}
 
       <TasksViews tasks={tasks} />

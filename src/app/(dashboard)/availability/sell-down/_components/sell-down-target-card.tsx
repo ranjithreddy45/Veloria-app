@@ -111,7 +111,7 @@ export function SellDownTargetCard({
               <Link
                 key={lead.id}
                 href={`/leads/${lead.id}`}
-                className="group inline-flex max-w-[15rem] items-center gap-1.5 rounded-full border border-border/70 bg-background px-2.5 py-1 text-detail transition-colors hover:border-violet-400 hover:bg-violet-50 dark:hover:bg-violet-950/30"
+                className="group inline-flex max-w-[15rem] items-center gap-1.5 rounded-full border border-border/70 bg-background px-2.5 py-1 text-detail transition-colors hover:border-primary/40 hover:bg-accent"
                 title={`${lead.title}${lead.contactName ? ` · ${lead.contactName}` : ""} · score ${lead.score}`}
               >
                 <span className="truncate font-medium">{lead.contactName ?? lead.title}</span>
@@ -121,7 +121,7 @@ export function SellDownTargetCard({
                     {lead.guestCount}
                   </span>
                 )}
-                <span className="rounded-full bg-violet-100 px-1.5 text-meta font-semibold tabular-nums text-violet-700 dark:bg-violet-900/50 dark:text-violet-300">
+                <span className="rounded-full bg-accent px-1.5 text-meta font-semibold tabular-nums text-primary">
                   {lead.score}
                 </span>
               </Link>

@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
@@ -22,8 +24,16 @@ export default async function ApprovePaymentsPage() {
   }
   const data = await approveScreen();
   return (
-    <div className="mx-auto max-w-xl space-y-6">
-      <PageHeader title="Approve payments" />
+    <div className="space-y-6">
+      <PageHeader
+        title="Approve payments"
+        description="Check work confirmation, account verification and independent sign-off."
+        actions={
+          <Button variant="outline" asChild>
+            <Link href="/finance/payment-runs">All runs</Link>
+          </Button>
+        }
+      />
       <ApprovePayments data={data} />
     </div>
   );

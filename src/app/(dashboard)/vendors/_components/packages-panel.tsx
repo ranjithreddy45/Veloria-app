@@ -57,8 +57,8 @@ export function PackagesPanel({
         {!hasAny ? (
           <EmptyState
             icon={<PackageIcon />}
-            title="Your catalogue is a blank page"
-            description="Packages are what your team quotes from — build the first one and it becomes sellable everywhere."
+            title="No packages yet"
+            description="Packages are what your team quotes from. Create the first one and it can be added to any quotation."
             action={
               canCreate ? (
                 <Link href="/vendors/packages/new" className={LOOK_BUTTON_MAIN}>
@@ -71,11 +71,11 @@ export function PackagesPanel({
         ) : (
           <EmptyState
             icon={<PackageIcon />}
-            title="Nothing in the catalogue matches that"
+            title="No package matches"
             description={
               category !== "all"
                 ? `Try a different search, or drop the "${VENDOR_MODULE_CATEGORY_LABELS[category] ?? category}" category filter.`
-                : "Try a shorter search term — we match on package and vendor names."
+                : "Try a shorter search. It matches package and vendor names."
             }
           />
         )}

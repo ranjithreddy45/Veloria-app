@@ -8,6 +8,7 @@ import { hasPermission } from "@/lib/permissions";
 import { visibleActions } from "@/lib/permission-claims";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
+import { LOOK_CARD } from "@/lib/ui/workspace-look";
 import { QuickActions, type QuickActionSpec } from "@/components/ui/quick-actions";
 import { getEmployees, getEmployeeStats, getHrLookups } from "@/actions/hr-employee.actions";
 import { getAttendanceSites } from "@/actions/hr-attendance.actions";
@@ -88,7 +89,7 @@ export default async function PeoplePage({ searchParams }: PageProps) {
     <div className="space-y-6">
       <PageHeader
         title="People"
-        description="Everyone in the group, across every legal entity and business vertical. The same record powers Projects, approvals and access everywhere."
+        description="Find employees across entities, verticals and departments."
         actions={actions}
       />
 
@@ -96,7 +97,7 @@ export default async function PeoplePage({ searchParams }: PageProps) {
         canAdmin ? (
           <SeedFoundation />
         ) : (
-          <div className="rounded-[17px] border border-dashed border-border bg-card/40">
+          <div className={LOOK_CARD}>
             <EmptyState
               icon={<Building2 className="size-5" />}
               title="The organisation isn’t set up yet"

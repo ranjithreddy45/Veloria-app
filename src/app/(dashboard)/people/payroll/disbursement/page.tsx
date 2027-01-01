@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
@@ -31,12 +29,6 @@ export default async function DisbursementPage({
 
   return (
     <div className="space-y-6">
-      <Link
-        href="/people/payroll"
-        className="inline-flex items-center gap-1.5 text-body text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="size-3.5" /> Back to payroll
-      </Link>
       <DisbursementView data={data} runs={runs} selectedFy={fy} selectedMonth={month} />
     </div>
   );

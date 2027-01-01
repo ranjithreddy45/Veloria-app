@@ -4,12 +4,12 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Download, MoreHorizontal, CalendarOff, Power, PowerOff, Trash2, Loader2,
+  Download, MoreHorizontal, CalendarOff, Power, PowerOff, Trash2, Loader2, Repeat, SearchX,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import {
@@ -30,8 +30,10 @@ import {
   endRecurring, toggleRecurring, deleteRecurring,
   type RecurringListRow,
 } from "@/actions/hr-recurring.actions";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
-import { listToolClass } from "@/components/ui/list-card";
+import {
+  Face, ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar, listToolClass,
+} from "@/components/ui/list-card";
+import { EmptyState } from "@/components/ui/empty-state";
 
 const MONTH_LABEL = [
   "", "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -138,26 +140,51 @@ export function RecurringTable({ rows }: { rows: RecurringListRow[] }) {
     downloadCSV(`recurring-pay-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(headers, data));
   }
 
-  return (
-    <div className={`${LOOK_CARD} overflow-clip`}>
-      <div className="flex items-center justify-between border-b px-5 py-3.5">
-        <div>
-          <h3 className={LOOK_CARD_TITLE}>Recurring components</h3>
-          <p className="text-detail text-muted-foreground">
-            Earnings add to salary; deductions subtract. Paused components are skipped by payroll.
-          </p>
-        </div>
-        <button type="button" className={listToolClass()} onClick={exportCsv} disabled={rows.length === 0}>
-          <Download className="size-4 text-emerald-600" aria-hidden /> Export CSV
-        </button>
-      </div>
+  // Status tabs and the search box only narrow what is drawn; the export
+  // always covers every component.
+  const [tab, setTab] = React.useState<"ALL" | "ACTIVE" | "PAUSED">("ALL");
+  const [q, setQ] = React.useState("");
+  const needle = q.trim().toLowerCase();
+  const activeCount = rows.filter((r) => r.active).length;
+  const shown = rows.filter(
+    (r) =>
+      (tab === "ALL" || (tab === "ACTIVE") === r.active) &&
+      (!needle ||
+        r.employeeName.toLowerCase().includes(needle) ||
+        r.empCode.toLowerCase().includes(needle) ||
+        r.name.toLowerCase().includes(needle) ||
+        r.code.toLowerCase().includes(needle)),
+  );
 
-      {rows.length === 0 ? (
-        <div className="p-10 text-center text-sm text-muted-foreground">
-          No recurring pay yet. Add one with “New recurring”.
-        </div>
+  return (
+    <ListCard>
+      <ListTabs label="Recurring pay by status">
+        <ListTab active={tab === "ALL"} onClick={() => setTab("ALL")} count={rows.length}>All</ListTab>
+        <ListTab active={tab === "ACTIVE"} onClick={() => setTab("ACTIVE")} count={activeCount}>Active</ListTab>
+        <ListTab active={tab === "PAUSED"} onClick={() => setTab("PAUSED")} count={rows.length - activeCount}>Paused</ListTab>
+      </ListTabs>
+      <ListToolbar
+        end={
+          <button type="button" className={listToolClass()} onClick={exportCsv} disabled={rows.length === 0}>
+            <Download className="size-4" aria-hidden /> Export CSV
+          </button>
+        }
+      >
+        <ListSearch value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search recurring pay" aria-label="Search recurring pay by employee or component" />
+      </ListToolbar>
+
+      {shown.length === 0 ? (
+        <ListBody>
+          <EmptyState
+            icon={rows.length === 0 ? <Repeat /> : <SearchX />}
+            title={rows.length === 0 ? "No recurring pay yet" : "No component matches"}
+            description={rows.length === 0
+              ? "Add the first one with New recurring. It is then applied in every payroll inside its start and end months."
+              : "Try another status, or clear the search box."}
+          />
+        </ListBody>
       ) : (
-        <div className="overflow-x-auto">
+        <ListBody>
           <Table>
             <TableHeader>
               <TableRow>
@@ -168,19 +195,17 @@ export function RecurringTable({ rows }: { rows: RecurringListRow[] }) {
                 <TableHead>Flags</TableHead>
                 <TableHead>Window</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="w-10" />
+                <TableHead className="w-10"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((r) => (
+              {shown.map((r) => (
                 <TableRow key={r.id} className={r.active ? undefined : "opacity-60"}>
                   <TableCell>
-                    <div className="font-medium">{r.employeeName}</div>
-                    <div className="text-detail text-muted-foreground">{r.empCode}</div>
+                    <RowTitle lead={<Face name={r.employeeName} seed={r.empCode} />} sub={<span className="numeric">{r.empCode}</span>}>{r.employeeName}</RowTitle>
                   </TableCell>
                   <TableCell>
-                    <div className="font-medium">{r.name}</div>
-                    <div className="font-mono text-detail text-muted-foreground">{r.code}</div>
+                    <RowTitle sub={<span className="numeric">{r.code}</span>}>{r.name}</RowTitle>
                   </TableCell>
                   <TableCell>
                     <StatusPill
@@ -189,7 +214,7 @@ export function RecurringTable({ rows }: { rows: RecurringListRow[] }) {
                       size="xs"
                     />
                   </TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">{inr(r.amount)}</TableCell>
+                  <TableCell className="text-right tabular-nums"><b>{inr(r.amount)}</b></TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       {r.taxable && <Tag label="Taxable" hue="amber" />}
@@ -201,7 +226,7 @@ export function RecurringTable({ rows }: { rows: RecurringListRow[] }) {
                       )}
                     </div>
                   </TableCell>
-                  <TableCell className="text-detail text-muted-foreground">
+                  <TableCell>
                     <div>{startLabel(r)}</div>
                     <div>→ {endLabel(r)}</div>
                   </TableCell>
@@ -215,7 +240,7 @@ export function RecurringTable({ rows }: { rows: RecurringListRow[] }) {
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="size-8">
+                        <Button variant="ghost" size="icon" className="size-8" aria-label={`Actions for ${r.name}`}>
                           <MoreHorizontal className="size-4" />
                         </Button>
                       </DropdownMenuTrigger>
@@ -247,8 +272,11 @@ export function RecurringTable({ rows }: { rows: RecurringListRow[] }) {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </ListBody>
       )}
+      <ListFooter>
+        <span>Components apply when payroll is processed, every month from their start to their end (if set) while active. This page does not post any pay itself.</span>
+      </ListFooter>
 
       {/* End-date dialog */}
       <Dialog open={endTarget !== null} onOpenChange={(o) => !o && setEndTarget(null)}>
@@ -326,7 +354,7 @@ export function RecurringTable({ rows }: { rows: RecurringListRow[] }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </ListCard>
   );
 }
 

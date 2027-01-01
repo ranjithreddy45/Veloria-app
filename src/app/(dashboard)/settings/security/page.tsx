@@ -6,7 +6,7 @@ import { readTwoFactorStatus } from "@/lib/security/two-factor-login";
 import { isTwoFactorRequiredForRole } from "@/lib/security/two-factor-policy";
 import { TwoFactorSettings } from "./_components/two-factor-settings";
 
-export const metadata: Metadata = { title: "Security" };
+export const metadata: Metadata = { title: "Security & 2FA" };
 
 // ============================================================
 // Security — self-service two-factor authentication for the signed-in user.
@@ -25,8 +25,8 @@ export default async function SecuritySettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Security"
-        description="Protect your sign-in with a one-time code from an authenticator app such as Google Authenticator, Microsoft Authenticator, Authy or 1Password."
+        title="Security & 2FA"
+        description="Set up your authenticator app and review your account's sign-in protection."
       />
 
       <TwoFactorSettings

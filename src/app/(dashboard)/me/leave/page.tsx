@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LOOK_CARD } from "@/lib/ui/workspace-look";
 import { getMyLeaveDashboard, getLeaveTypes, getHolidays } from "@/actions/hr-leave.actions";
 import { LeaveHome } from "@/app/(dashboard)/people/leave/_components/leave-home";
+import { LeaveApplyButton } from "@/app/(dashboard)/people/leave/_components/leave-apply-button";
 
 export const metadata: Metadata = { title: "My leave" };
 
@@ -39,11 +40,16 @@ export default async function MyLeavePage() {
     .slice(0, 6)
     .map((h) => ({ id: h.id, name: h.name, date: new Date(h.date).toISOString() }));
 
+  // The same test that shows LeaveHome below (it holds the apply dialog).
+  const canApply = types.length > 0 && !!dashboard && dashboard.linked !== false;
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="My leave"
-        description="Apply for time off, see your balances, and follow each request. Weekends and holidays are counted for you."
+        title="My Leave"
+        description="Check your balances and ask for time off. Weekends and holidays are left out of the count for you."
+        // The page's one main action, only when there are balances to apply against.
+        actions={canApply ? <LeaveApplyButton /> : undefined}
       />
 
       {types.length === 0 ? (
@@ -76,6 +82,8 @@ export default async function MyLeavePage() {
           requests={dashboard.requests as never}
           types={types as never}
           holidays={upcomingHolidays}
+          applyInHeading
+          filterRequests
         />
       )}
     </div>

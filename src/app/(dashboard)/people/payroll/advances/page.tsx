@@ -6,6 +6,7 @@ import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { listAdvances, listAdvanceEmployees } from "@/actions/hr-advance.actions";
 import { NewAdvanceButton } from "./_components/new-advance-button";
 import { AdvancesTable } from "./_components/advances-table";
@@ -37,15 +38,13 @@ export default async function AdvancesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Salary advances"
-        description="Advances paid to employees and recovered from their salary in monthly instalments. Instalments are deducted automatically when payroll is processed."
-        icon={HandCoins}
-        accent="emerald"
+        title="Salary Advances"
+        description="Set up a salary advance and its monthly recovery instalments."
       >
         <NewAdvanceButton employees={employees} />
       </PageHeader>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <MetricStrip>
         <StatTile
           label="Total outstanding"
           value={inr(totalOutstanding)}
@@ -67,14 +66,9 @@ export default async function AdvancesPage() {
           icon={<BadgeIndianRupee />}
           sub="All advances, all runs"
         />
-      </div>
+      </MetricStrip>
 
       <AdvancesTable rows={advances} />
-
-      <p className="text-detail text-muted-foreground">
-        Instalments are deducted automatically when payroll is processed. This screen records and
-        tracks advances; it does not itself post any recovery.
-      </p>
     </div>
   );
 }

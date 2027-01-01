@@ -38,6 +38,8 @@ export function TeamSwitcher({
   return (
     <div className="flex items-center gap-2">
       <ViewTabs
+        variant="segment"
+        label="Sales team"
         value={value ?? ALL}
         onValueChange={(v) => {
           const params = new URLSearchParams(sp.toString());
@@ -75,7 +77,7 @@ export function TeamChip({ team, className }: { team: string | null | undefined;
           : "bg-muted text-muted-foreground";
   return (
     <span
-      className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-meta font-medium ${tone} ${className ?? ""}`}
+      className={`inline-flex items-center whitespace-nowrap rounded-[7px] px-[9px] py-[3px] text-meta font-semibold ${tone} ${className ?? ""}`}
     >
       {t ? t.short : "Unsorted"}
     </span>

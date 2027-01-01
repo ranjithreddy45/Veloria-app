@@ -53,9 +53,9 @@ export function PerformanceHome({
       {/* MY APPRAISAL */}
       <TabsContent value="mine" className="space-y-4">
         {!cycle ? (
-          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No active appraisal cycle right now.</div>
+          <div className="rounded-[13px] border border-border bg-card sm:rounded-[15px] p-10 text-center text-body text-muted-foreground">No active appraisal cycle right now.</div>
         ) : !employeeId ? (
-          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">Your account isn’t linked to an employee record.</div>
+          <div className="rounded-[13px] border border-border bg-card sm:rounded-[15px] p-10 text-center text-body text-muted-foreground">Your account isn’t linked to an employee record.</div>
         ) : (
           <>
             <div className="flex items-center justify-between">
@@ -91,9 +91,9 @@ export function PerformanceHome({
       {/* TEAM REVIEWS (manager) */}
       <TabsContent value="team" className="space-y-3">
         {!reviewCycleId ? (
-          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No active cycle.</div>
+          <div className="rounded-[13px] border border-border bg-card sm:rounded-[15px] p-10 text-center text-body text-muted-foreground">No active cycle.</div>
         ) : reviewQueue.length === 0 ? (
-          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">You have no direct reports to review.</div>
+          <div className="rounded-[13px] border border-border bg-card sm:rounded-[15px] p-10 text-center text-body text-muted-foreground">You have no direct reports to review.</div>
         ) : (
           reviewQueue.map((r) => (
             <div key={r.id} className={`${LOOK_CARD} flex items-center justify-between p-4`}>
@@ -114,7 +114,7 @@ export function PerformanceHome({
         <TabsContent value="cycles" className="space-y-3">
           <div className="flex justify-end"><CreateCycleDialog /></div>
           {cycles.length === 0 ? (
-            <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No appraisal cycles yet.</div>
+            <div className="rounded-[13px] border border-border bg-card sm:rounded-[15px] p-10 text-center text-body text-muted-foreground">No appraisal cycles yet.</div>
           ) : (
             <div className="space-y-2.5">
               {cycles.map((c) => <CycleRow key={c.id} cycle={c} />)}

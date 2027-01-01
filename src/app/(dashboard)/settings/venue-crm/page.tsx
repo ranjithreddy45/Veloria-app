@@ -38,8 +38,8 @@ export default async function VenueCrmPage({ searchParams }: { searchParams: Pro
   return (
     <div className="max-w-6xl space-y-6">
       <PageHeader
-        title="Venue CRMs & targets"
-        description="Each venue has one Customer Relationship Manager, who sees and works Sales and Operations for that venue only. Set the venue's targets for each month; the CRM sees progress on their home page."
+        title="Venue CRMs & Targets"
+        description="Assign a customer relationship manager and a monthly target to each location. The manager works Sales and Operations for that venue only and sees progress on their home page."
       />
       {res.success ? (
         <VenueCrmManager data={res.data} />

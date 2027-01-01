@@ -5,16 +5,16 @@ import { TOUR_SCREENS, measurePageHeader, settleLayout, type PageHeaderGeometry 
 // Header geometry: the page-header rules, measured on real screens.
 //
 // The visual tour takes pictures; this spec measures the same screens so the
-// header layout can't drift silently. The rules are the new page look
-// (src/lib/ui/workspace-look.ts, 31 Dec 2026): one heading row, no module
-// chip, no automatic line above the title.
+// header layout can't drift silently. The rules are the page look
+// (src/lib/ui/workspace-look.ts, 1 Jan 2027): one heading row, no module
+// chip, no automatic line above the title, no dot after it.
 //
 //   1440px  - no page shows a module chip beside its title;
 //           - the h1 starts at the content edge, at the same x on every
 //             route, and an eyebrow or a description, where the page has one,
 //             starts at that same x (one left edge);
-//           - a PageHeader title on these landing pages ends in the gold
-//             full stop;
+//           - no PageHeader title ends in the old gold full stop (the
+//             design of 1 Jan 2027 has none);
 //           - the "Page actions" cluster, when there is one, is fully on
 //             screen and no pill is clipped (focus ring included).
 //   390px   - no chip, the h1 starts at the 16px gutter and ends inside the
@@ -45,10 +45,10 @@ const ROUTES = TOUR_SCREENS.map((s) => s.path).filter((p) => p !== "/dashboard")
  * edge from sm up, an eyebrow above the title row, the h1 right of the chip.
  * Exempt from the no-chip rule and from the cross-route h1 x.
  */
+// /sales/dashboard is the owner's own design (28 Dec 2026) and keeps the
+// header it was signed off with: the page was put back to its released code on
+// 1 Jan 2027, so it is listed here as it was before.
 const CLASSIC = new Set(["/sales/dashboard"]);
-
-/** A title that already ends in punctuation takes no gold full stop (TitleDot's own rule). */
-const ENDS_IN_PUNCTUATION = /[.!?…:;,)\]]$/;
 
 /** Sub-pixel rounding between routes. */
 const SAME_X = 1;
@@ -146,14 +146,9 @@ test.describe("header geometry · 1440", () => {
           expect.soft(Math.abs(g.description.left - g.h1.left), `${route}: description x ${px(g.description.left)}, h1 x ${px(g.h1.left)}`).toBeLessThanOrEqual(SAME_X);
         }
 
-        // Every route here is a landing or a list, so a PageHeader title ends
-        // in the gold full stop (unless it already ends in punctuation).
+        // No title ends in the gold full stop any more.
         if (g.header === "look") {
-          // h1Text is the authored title plus the full stop when it is drawn.
-          const authored = g.titleDot ? g.h1Text.slice(0, -1) : g.h1Text;
-          if (!ENDS_IN_PUNCTUATION.test(authored)) {
-            expect.soft(g.titleDot, `${route}: "${g.h1Text}" should end in the gold full stop`).toBe(true);
-          }
+          expect.soft(g.titleDot, `${route}: "${g.h1Text}" still draws the gold full stop`).toBe(false);
         }
       });
     }
@@ -335,7 +330,7 @@ const SKELETON_VIEWPORTS = [
   { label: "390", width: 390, height: 844 },
 ] as const;
 
-/** Tailwind's sm breakpoint: below it a count eyebrow may wrap, and the title shares its row with the buttons. */
+/** Tailwind's sm breakpoint: below it a count eyebrow may wrap, and the header stacks (the buttons sit in their own row under the title and its description). */
 const SM = 640;
 /** R15's tolerance between the skeleton's title box and the settled h1. */
 const TITLE_MATCH = 2;

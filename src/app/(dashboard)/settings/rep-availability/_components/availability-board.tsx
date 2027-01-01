@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Loader2Icon, RadioIcon, UsersIcon } from "lucide-react";
+import { Loader2Icon, UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -10,9 +10,13 @@ import {
   type TeamAvailabilityRow,
 } from "@/actions/rep-availability.actions";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Face, SectionCard } from "@/components/ui/list-card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+import {
+  LOOK_ROW_NAME, LOOK_ROW_SUB, LOOK_SWITCH, LOOK_SWITCH_ITEM, LOOK_SWITCH_ON,
+} from "@/lib/ui/workspace-look";
 import {
   Select,
   SelectContent,
@@ -25,14 +29,15 @@ type Status = "ONLINE" | "BUSY" | "AWAY" | "OFFLINE";
 
 const STATUSES: Status[] = ["ONLINE", "BUSY", "AWAY", "OFFLINE"];
 
-const STATUS_STYLES: Record<Status, string> = {
-  ONLINE:
-    "bg-success/10 text-success border-success/20",
-  BUSY: "bg-warning/10 text-warning border-warning/20",
-  AWAY: "bg-muted text-muted-foreground border-border",
-  OFFLINE:
-    "bg-muted text-muted-foreground border-border",
+// The design's pastel status badge: green for online, gold for busy.
+const STATUS_TONE: Record<Status, "teal" | "gold" | "blue" | "grey"> = {
+  ONLINE: "teal",
+  BUSY: "gold",
+  AWAY: "blue",
+  OFFLINE: "grey",
 };
+
+const label = (s: Status) => s.charAt(0) + s.slice(1).toLowerCase();
 
 interface AvailabilityBoardProps {
   rows: TeamAvailabilityRow[];
@@ -81,138 +86,130 @@ export function AvailabilityBoard({ rows, myStatus }: AvailabilityBoardProps) {
       : 0;
 
   return (
-    <div className="space-y-6">
-      {/* Self status toggle */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <RadioIcon className="h-4 w-4" />
-            My status
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap items-center gap-2">
-            {STATUSES.map((s) => (
-              <Button
-                key={s}
-                size="sm"
-                variant={selfStatus === s ? "default" : "outline"}
-                disabled={savingSelf}
-                onClick={() => onSelfStatus(s)}
-              >
-                {savingSelf && selfStatus === s ? (
-                  <Loader2Icon className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                ) : null}
-                {s.charAt(0) + s.slice(1).toLowerCase()}
-              </Button>
-            ))}
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Set yourself ONLINE to receive smart-routed inbound enquiries.
-          </p>
-        </CardContent>
-      </Card>
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.6fr)] lg:gap-5">
+      {/* Self status: first on a phone (it is the one thing a rep changes here), at the right on a laptop */}
+      <SectionCard title="My routing status" className="lg:order-2">
+        <div role="group" aria-label="My routing status" className={cn(LOOK_SWITCH, "flex w-full")}>
+          {STATUSES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={selfStatus === s}
+              disabled={savingSelf}
+              onClick={() => onSelfStatus(s)}
+              className={cn(LOOK_SWITCH_ITEM, "flex-1 disabled:cursor-wait", selfStatus === s && LOOK_SWITCH_ON)}
+            >
+              {savingSelf && selfStatus === s ? (
+                <Loader2Icon aria-hidden className="size-3.5 animate-spin" />
+              ) : null}
+              {label(s)}
+            </button>
+          ))}
+        </div>
+        <p className="mt-[15px] text-[14px] leading-relaxed text-foreground" aria-live="polite">
+          {/* Same rule as the router (src/lib/routing/smart-router.ts): Online first, Busy still eligible, Away and Offline left out. */}
+          {selfStatus === "ONLINE"
+            ? "You can receive new enquiries."
+            : selfStatus === "BUSY"
+              ? "You can still receive new enquiries, but reps who are Online come first."
+              : // Only smart routing skips these two: the least-busy fallback
+                // (pickLeastBusySalesRep) and assignment rules can still pick the rep.
+                `You are ${label(selfStatus).toLowerCase()}, so smart routing skips you. Other assignment rules can still give you a lead.`}
+        </p>
+        <p className="mt-1 text-[12.5px] leading-snug text-muted-foreground">
+          Set yourself Online to receive smart-routed inbound enquiries. Your choice is saved as soon as you pick it.
+        </p>
+      </SectionCard>
 
       {/* Team board */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <UsersIcon className="h-4 w-4" />
-            Team availability
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {rows.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No reps have set their availability yet.
-            </p>
-          ) : (
-            <div className="space-y-3">
+      <SectionCard title="Team availability" flush className="lg:order-1">
+        {rows.length === 0 ? (
+          <EmptyState
+            icon={<UsersIcon />}
+            title="No reps have set their availability yet"
+            description="A rep shows here after they pick a status for the first time. Pick yours under My routing status."
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Rep</TableHead>
+                <TableHead>Event skills</TableHead>
+                <TableHead>Open</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Set status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((row) => {
                 const status = (
                   STATUSES.includes(row.status as Status) ? row.status : "OFFLINE"
                 ) as Status;
+                const name = row.user?.name || row.user?.email || "Unknown rep";
                 return (
-                  <div
-                    key={row.userId}
-                    className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate font-medium">
-                          {row.user?.name || row.user?.email || "Unknown rep"}
-                        </span>
-                        <Badge
-                          variant="outline"
-                          className={STATUS_STYLES[status]}
-                        >
-                          {status}
-                        </Badge>
-                      </div>
-
-                      {/* Skills + languages */}
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {row.eventTypeSkills.length === 0 ? (
-                          <span className="text-xs text-muted-foreground">
-                            No event-type skills
+                  <TableRow key={row.userId}>
+                    <TableCell>
+                      <span className="flex min-w-0 items-center gap-[11px]">
+                        <Face name={name} />
+                        <span className="min-w-0 max-w-[220px]">
+                          <span className={cn(LOOK_ROW_NAME, "truncate")}>{name}</span>
+                          <span className={cn(LOOK_ROW_SUB, "truncate")}>
+                            {row.languages.length > 0 ? row.languages.join(", ") : "No languages set"}
                           </span>
-                        ) : (
-                          row.eventTypeSkills.map((sk) => (
-                            <Badge key={sk} variant="secondary" className="text-meta">
-                              {sk}
-                            </Badge>
-                          ))
-                        )}
-                        {row.languages.map((lng) => (
-                          <Badge key={lng} variant="outline" className="text-meta">
-                            {lng}
-                          </Badge>
-                        ))}
-                      </div>
-
-                      {/* Load bar */}
-                      <div className="mt-2 flex items-center gap-2">
-                        <div className="h-1.5 w-40 overflow-hidden rounded-full bg-muted">
-                          <div
-                            className="h-full rounded-full bg-primary"
-                            style={{ width: `${cap(row)}%` }}
-                          />
-                        </div>
-                        <span className="text-xs text-muted-foreground">
-                          {row.openLeadCount}/{row.capacityLimit} open
                         </span>
-                      </div>
-                    </div>
-
+                      </span>
+                    </TableCell>
+                    <TableCell className="whitespace-normal">
+                      {row.eventTypeSkills.length === 0 ? (
+                        <span className="text-muted-foreground">No event-type skills</span>
+                      ) : (
+                        row.eventTypeSkills.join(", ")
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <span className="block tabular-nums">
+                        <b>{row.openLeadCount}</b>
+                        <span className="text-muted-foreground"> of {row.capacityLimit}</span>
+                      </span>
+                      {/* Load bar */}
+                      <span className="mt-1.5 block h-1.5 w-20 overflow-hidden rounded-full bg-muted" aria-hidden>
+                        <span className="block h-full rounded-full bg-primary" style={{ width: `${cap(row)}%` }} />
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={STATUS_TONE[status]} dot>{label(status)}</Badge>
+                    </TableCell>
                     {/* Admin override */}
-                    <div className="flex items-center gap-2">
-                      {pendingUser === row.userId ? (
-                        <Loader2Icon className="h-4 w-4 animate-spin text-muted-foreground" />
-                      ) : null}
-                      <Select
-                        value={status}
-                        onValueChange={(v) => onRepStatus(row.userId, v as Status)}
-                        disabled={pendingUser === row.userId}
-                      >
-                        <SelectTrigger className="w-[130px]">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {STATUSES.map((s) => (
-                            <SelectItem key={s} value={s}>
-                              {s.charAt(0) + s.slice(1).toLowerCase()}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
+                    <TableCell>
+                      <span className="flex items-center gap-2">
+                        <Select
+                          value={status}
+                          onValueChange={(v) => onRepStatus(row.userId, v as Status)}
+                          disabled={pendingUser === row.userId}
+                        >
+                          <SelectTrigger className="w-[124px]" aria-label={`Set status for ${name}`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {STATUSES.map((s) => (
+                              <SelectItem key={s} value={s}>
+                                {label(s)}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {pendingUser === row.userId ? (
+                          <Loader2Icon className="h-4 w-4 animate-spin text-muted-foreground" />
+                        ) : null}
+                      </span>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            </TableBody>
+          </Table>
+        )}
+      </SectionCard>
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { FollowupSettings } from "./_components/followup-settings";
 import { HrOpsSettings } from "./_components/hr-ops-settings";
 import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
-export const metadata: Metadata = { title: "HR settings" };
+export const metadata: Metadata = { title: "HR-ops settings" };
 
 // Who holds which HR-ops role, which modules are on, task categories and work
 // calendars. Management only (an unscoped CEO/Management grant), or a CRM
@@ -17,11 +17,11 @@ export const metadata: Metadata = { title: "HR settings" };
 export default async function HrOpsSettingsPage() {
   const [res, followup] = await Promise.all([getHrOpsAdmin(), getHrOpsRules()]);
   const back = (
-    <Link href="/hr-ops/tasks" className={LOOK_BUTTON}><ArrowLeft className="size-4" /> Tasks</Link>
+    <Link href="/hr-ops/tasks" className={LOOK_BUTTON}><ArrowLeft className="size-4" /> HR tasks</Link>
   );
   return (
     <div className="space-y-6">
-      <PageHeader title="HR settings" description="Who holds which HR role, which parts are switched on, task categories and working calendars. Every change is recorded." actions={back} />
+      <PageHeader title="HR-ops settings" description="Set who holds which HR role, which parts are switched on, task categories and working calendars. Every change is recorded." actions={back} />
       {res.success ? <HrOpsSettings data={res.data} /> : <EmptyState tone="warning" title="Settings are for Management" description={res.error} />}
       {res.success && followup.success && <FollowupSettings data={followup.data} />}
     </div>

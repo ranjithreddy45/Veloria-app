@@ -18,7 +18,7 @@
 // ============================================================
 
 export const LOOK_CARDS_INSIDE =
-  "[--glass-fill:var(--card)] [--glass-edge:var(--border)] [--glass-drop:0_3px_9px_#462b3605,0_1px_2px_#44233304] [&_.surface-glass.border]:[--glass-edge:transparent] [&_[data-slot=card]]:rounded-[17px] [&_[data-slot=card-title]]:text-[15.5px] [&_[data-slot=card-title]]:font-bold [&_[data-slot=card-title]]:leading-snug [&_[data-slot=card-title]]:tracking-[-0.01em]";
+  "[--glass-fill:var(--card)] [--glass-edge:var(--border)] [--glass-drop:0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] [&_.surface-glass.border]:[--glass-edge:transparent] [&_[data-slot=card]]:rounded-[15px] [&_[data-slot=card-title]]:text-[17px] [&_[data-slot=card-title]]:font-[675] [&_[data-slot=card-title]]:leading-snug [&_[data-slot=card-title]]:tracking-[-0.03em]";
 
 /** A <CardTitle> in the look: LOOK_CARD_TITLE's size and weight (safe inside cn()). */
-export const LOOK_CARD_TITLE_IN_CARD = "text-[15.5px] font-bold leading-snug tracking-[-0.01em]";
+export const LOOK_CARD_TITLE_IN_CARD = "text-[17px] font-[675] leading-snug tracking-[-0.03em]";

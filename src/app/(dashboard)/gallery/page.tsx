@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 
-import { ImageIcon } from "lucide-react";
 import { getGalleryItems } from "@/actions/gallery.actions";
 import { getVenues } from "@/actions/booking.actions";
-import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { GalleryGrid } from "./_components/gallery-grid";
 
@@ -31,18 +29,16 @@ export default async function GalleryPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        aura
-        icon={ImageIcon}
-        accent="cyan"
-        title="Gallery"
-        help={<PageHelp id="gallery" />}
-        description="Manage photos and videos for events and venues."
-      />
+      {/* The title block is drawn by the grid, so its "Add item" button sits beside the title. */}
       <GalleryGrid
         data={items}
         venues={venues}
         initialVenueId={venue ?? null}
+        heading={{
+          title: "Gallery",
+          description: "Browse and organise photos and videos by venue, and choose which ones customers see.",
+          help: <PageHelp id="gallery" />,
+        }}
       />
     </div>
   );

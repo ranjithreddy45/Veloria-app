@@ -1,20 +1,24 @@
 "use client";
 
 // ============================================================
-// Workqueue — the user's personal worklist. Colorful StatTiles (open / overdue
-// / due-today / my leads / my bookings) + a tasks table that surfaces overdue
-// work first with a "Late by N days" red treatment. Visual-only; reads from
-// getMyWorkqueue.
+// Workqueue: the user's personal worklist. One joined strip of five numbers
+// (open / overdue / due today / my leads / my bookings) and a task list that
+// shows overdue work first with a red "Late by N days". Visual only; reads
+// from getMyWorkqueue.
 // ============================================================
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ListChecks, AlarmClock, CalendarClock, Users, CalendarCheck } from "lucide-react";
+import { ChevronRight, ListChecks } from "lucide-react";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SectionCard } from "@/components/ui/list-card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ListSearch, ListToolbar, SectionCard } from "@/components/ui/list-card";
+import { ViewTabs } from "@/components/ui/view-tabs";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowChevron } from "@/components/ui/table";
+import { LOOK_LINE, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import type { WorkqueueData, WorkqueueTask } from "@/actions/workqueue.actions";
 
 const PRIORITY_HUE: Record<string, Hue> = { URGENT: "rose", HIGH: "amber", MEDIUM: "blue", LOW: "slate" };
@@ -36,26 +40,40 @@ function dueDisplay(due: string | null): { text: string; tone: "late" | "today" 
   return { text: d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }), tone: "soon" };
 }
 
+type Show = "open" | "today" | "overdue";
+
 export function Workqueue({ data, userName }: { data: WorkqueueData; userName: string }) {
   const router = useRouter();
   const { tasks, counts } = data;
+  // The switch and the search box only narrow the open tasks already loaded.
+  const [show, setShow] = React.useState<Show>("open");
+  const [query, setQuery] = React.useState("");
+  const shown = React.useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return tasks.filter((t) => {
+      const tone = dueDisplay(t.dueDate).tone;
+      if (show === "today" && tone !== "today") return false;
+      if (show === "overdue" && tone !== "late") return false;
+      if (!q) return true;
+      return t.title.toLowerCase().includes(q) || (t.related ?? "").toLowerCase().includes(q);
+    });
+  }, [tasks, show, query]);
 
   return (
     <div className="space-y-5">
-      {/* Personal stat strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 animate-stagger-1">
-        <StatTile label="Open tasks" value={counts.open} accent="indigo" icon={<ListChecks className="size-4" />} />
-        <StatTile label="Overdue" value={counts.overdue} accent="rose" icon={<AlarmClock className="size-4" />} sub={counts.overdue > 0 ? "Needs attention" : "All clear"} />
-        <StatTile label="Due today" value={counts.dueToday} accent="amber" icon={<CalendarClock className="size-4" />} />
-        <StatTile label="My leads" value={counts.leads} accent="gold" icon={<Users className="size-4" />} />
-        <StatTile label="My bookings" value={counts.bookings} accent="emerald" icon={<CalendarCheck className="size-4" />} />
-      </div>
+      {/* The five numbers, joined. Each opens its list: these are the page's
+          shortcuts to all tasks, my leads and my bookings. */}
+      <MetricStrip>
+        <StatTile label="My open tasks" value={counts.open} sub="All tasks" href="/tasks" />
+        <StatTile label="Overdue" value={counts.overdue} sub={counts.overdue > 0 ? "Needs attention" : "All clear"} />
+        <StatTile label="Due today" value={counts.dueToday} sub="Finish before you leave" />
+        <StatTile label="My leads" value={counts.leads} sub="Open my leads" href="/leads" />
+        <StatTile label="My bookings" value={counts.bookings} sub="Open my bookings" href="/bookings" />
+      </MetricStrip>
 
-      {/* Tasks. The shortcuts (My leads, My bookings, All tasks) are in the page heading. */}
       <SectionCard
-        title="My tasks"
+        title="Task list"
         flush
-        bodyClassName="border-t border-border"
         action={
           <span className="text-[12.5px] text-muted-foreground">
             {counts.overdue > 0 ? `${counts.overdue} overdue · ` : ""}{counts.open} open
@@ -63,25 +81,99 @@ export function Workqueue({ data, userName }: { data: WorkqueueData; userName: s
         }
       >
           {tasks.length === 0 ? (
-            <EmptyState tone="success" icon={<ListChecks className="size-5" />} title="Inbox zero 🎉" description={`Nothing on your plate, ${userName}. Enjoy it.`} />
+            <div className="border-t border-[color:var(--look-rule,var(--border))]">
+              <EmptyState
+                tone="success"
+                icon={<ListChecks className="size-5" />}
+                title="Nothing waiting"
+                description={`No open tasks for you, ${userName}. New ones show up here as soon as they are given to you.`}
+              />
+            </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Subject</TableHead>
-                  <TableHead>Due</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Related to</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {tasks.map((t) => <TaskRow key={t.id} t={t} onOpen={() => router.push(`/tasks/${t.id}`)} />)}
-              </TableBody>
-            </Table>
+            <>
+              <ListToolbar className="pt-0 sm:pt-0">
+                <ViewTabs
+                  variant="segment"
+                  label="Which tasks"
+                  value={show}
+                  onValueChange={setShow}
+                  options={[
+                    { value: "open", label: "Open" },
+                    { value: "today", label: "Today" },
+                    { value: "overdue", label: "Overdue" },
+                  ]}
+                />
+                <ListSearch
+                  placeholder="Find task"
+                  aria-label="Find task"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </ListToolbar>
+              {shown.length === 0 ? (
+                <div className="border-t border-[color:var(--look-rule,var(--border))]">
+                  <EmptyState
+                    className="py-10"
+                    icon={<ListChecks className="size-5" />}
+                    title={show === "overdue" ? "Nothing overdue" : show === "today" ? "Nothing due today" : "No task matches"}
+                    description={query ? "Try another word, or clear the search." : "Choose Open to see every task you have."}
+                  />
+                </div>
+              ) : (
+                <>
+                {/* Phone: one stacked row per task (name, what it belongs to, then
+                    due date, status and priority), so nothing is cut off. */}
+                <div className="border-t border-[color:var(--look-rule,var(--border))] sm:hidden">
+                  {shown.map((t) => <TaskLine key={t.id} t={t} />)}
+                </div>
+                <div className="max-sm:hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Task</TableHead>
+                      <TableHead>Due</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Priority</TableHead>
+                      <TableHead className="w-[34px]"><span className="sr-only">Open</span></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {shown.map((t) => <TaskRow key={t.id} t={t} onOpen={() => router.push(`/tasks/${t.id}`)} />)}
+                  </TableBody>
+                </Table>
+                </div>
+                </>
+              )}
+            </>
           )}
       </SectionCard>
     </div>
+  );
+}
+
+const DUE_TONE = {
+  late: "text-[13px] font-medium text-rose-600 dark:text-rose-400",
+  today: "text-[13px] font-medium text-amber-600 dark:text-amber-400",
+  soon: "text-[13px] text-muted-foreground",
+  none: "text-[13px] text-muted-foreground",
+} as const;
+
+/** A task on a phone: the whole row opens it. */
+function TaskLine({ t }: { t: WorkqueueTask }) {
+  const due = dueDisplay(t.dueDate);
+  return (
+    <Link href={`/tasks/${t.id}`} aria-label={`Open task: ${t.title}`} className={LOOK_LINE}>
+      <span className="min-w-0 flex-1">
+        <span className={LOOK_ROW_NAME}>{t.title}</span>
+        {t.related && <span className={LOOK_ROW_SUB}>{t.related}</span>}
+        <span className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <span className={DUE_TONE[due.tone]}>{due.text}</span>
+          <StatusPill label={STATUS_LABEL[t.status] ?? t.status} hue={STATUS_HUE[t.status] ?? "slate"} size="xs" />
+          <StatusPill label={t.priority[0] + t.priority.slice(1).toLowerCase()} hue={PRIORITY_HUE[t.priority] ?? "slate"} size="xs" />
+        </span>
+      </span>
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-[#a09499]" />
+    </Link>
   );
 }
 
@@ -101,19 +193,15 @@ function TaskRow({ t, onOpen }: { t: WorkqueueTask; onOpen: () => void }) {
       tabIndex={0}
       aria-label={`Open task: ${t.title}`}
     >
-      <TableCell className="font-medium">{t.title}</TableCell>
       <TableCell>
-        <span className={
-          due.tone === "late" ? "text-body font-medium text-rose-600 dark:text-rose-400"
-            : due.tone === "today" ? "text-body font-medium text-amber-600 dark:text-amber-400"
-            : "text-body text-muted-foreground"
-        }>{due.text}</span>
+        <RowTitle sub={t.related ?? undefined} className="lg:[&>span]:max-w-[440px]">{t.title}</RowTitle>
+      </TableCell>
+      <TableCell>
+        <span className={DUE_TONE[due.tone]}>{due.text}</span>
       </TableCell>
       <TableCell><StatusPill label={STATUS_LABEL[t.status] ?? t.status} hue={STATUS_HUE[t.status] ?? "slate"} size="xs" /></TableCell>
       <TableCell><StatusPill label={t.priority[0] + t.priority.slice(1).toLowerCase()} hue={PRIORITY_HUE[t.priority] ?? "slate"} size="xs" /></TableCell>
-      <TableCell className="max-w-[260px] truncate text-body text-muted-foreground" title={t.related ?? undefined}>
-        {t.related ?? "—"}
-      </TableCell>
+      <TableRowChevron />
     </TableRow>
   );
 }

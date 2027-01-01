@@ -20,11 +20,11 @@ import { toast } from "sonner";
 
 import { DataTable, DataTableColumnHeader, getSelectionColumn } from "@/components/shared/data-table";
 import { SavedViewSelector, type SavedViewState } from "@/components/shared/saved-view-selector";
+import { RowOpen, RowTitle } from "@/components/ui/table";
 import { FacetFilterRail, type FacetDef } from "@/components/shared/facet-filter-rail";
 import type { SavedViewData } from "@/actions/saved-view.actions";
 import { BulkActionBar, TrashIcon as BulkTrashIcon, TagIcon } from "@/components/shared/bulk-action-bar";
 import { StatusPill } from "@/components/shared/status-pill";
-import { DotAvatar } from "@/components/shared/dot-avatar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -45,7 +45,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { ListTab, ListTabs } from "@/components/ui/list-card";
+import { ListTab, ListTabs, Face } from "@/components/ui/list-card";
 import { deleteContact } from "@/actions/contact.actions";
 import { bulkDeleteContacts, bulkUpdateContacts } from "@/actions/bulk.actions";
 import { bulkPushContactsToCallVibe } from "@/actions/callvibe-push.actions";
@@ -113,23 +113,16 @@ function IdentityCell({ contact }: { contact: Contact }) {
   const subtitle =
     contact.company && contact.designation
       ? `${contact.designation} · ${contact.company}`
-      : contact.company || contact.designation || contact.city || "—";
+      : contact.company || contact.designation || contact.city || undefined;
 
   return (
-    <div className="flex items-center gap-2.5 min-w-0">
-      <DotAvatar seed={contact.id} name={fullName} size="md" />
-      <div className="min-w-0 leading-tight">
-        <Link
-          href={`/contacts/${contact.id}`}
-          className="block truncate text-body font-medium text-foreground hover:underline"
-        >
-          {fullName}
-        </Link>
-        <span className="block truncate text-meta text-muted-foreground">
-          {subtitle}
-        </span>
-      </div>
-    </div>
+    <RowTitle
+      href={`/contacts/${contact.id}`}
+      lead={<Face name={fullName} seed={contact.id} />}
+      sub={subtitle}
+    >
+      {fullName}
+    </RowTitle>
   );
 }
 
@@ -151,7 +144,9 @@ function QuickActions({ contact }: { contact: Contact }) {
   };
 
   return (
-    <div className="flex items-center justify-end gap-0.5 opacity-100 [@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 transition-opacity">
+    // The quick actions show on hover; the chevron that opens the contact is always there (the design's row end).
+    <div className="flex items-center justify-end gap-1">
+      <div className="flex items-center justify-end gap-0.5 opacity-100 [@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 transition-opacity">
       {contact.email && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -246,6 +241,8 @@ function QuickActions({ contact }: { contact: Contact }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      </div>
+      <RowOpen href={`/contacts/${contact.id}`} label={`Open ${`${contact.firstName} ${contact.lastName}`.trim()}`} />
     </div>
   );
 }

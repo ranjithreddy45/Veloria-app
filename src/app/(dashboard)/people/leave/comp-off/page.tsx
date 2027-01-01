@@ -7,7 +7,7 @@ import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { getMyCompOffs, getCompOffAdmin } from "@/actions/hr-compoff.actions";
-import { CompOffHome } from "./_components/comp-off-home";
+import { CompOffHome, GrantDialog } from "./_components/comp-off-home";
 import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Comp-off" };
@@ -27,9 +27,10 @@ export default async function CompOffPage() {
     <div className="space-y-6">
       <PageHeader
         title="Comp-off"
-        description="Worked a holiday or weekend? That day is banked as a comp-off you can take off later. HR grants them; you redeem when you want the day back."
+        description="Grant a day of leave for approved work on a holiday or weekend."
       >
-        <Link href="/people/leave" className={LOOK_BUTTON}><CalendarDays className="size-4 text-blue-600" aria-hidden /> Back to Leave</Link>
+        <Link href="/people/leave" className={LOOK_BUTTON}><CalendarDays className="size-4" aria-hidden /> Back to Leave</Link>
+        {canManage && admin && <GrantDialog employees={admin.employees} />}
       </PageHeader>
 
       <CompOffHome

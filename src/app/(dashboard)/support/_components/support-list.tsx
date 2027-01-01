@@ -1,10 +1,9 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Inbox, Loader2, AlertTriangle, CheckCircle2, LifeBuoy } from "lucide-react";
+import { Plus, LifeBuoy } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,8 +31,10 @@ import {
   priorityHue,
   fmtRelative,
 } from "./support-format";
-import { ListBody, ListCard, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
-import { LOOK_BUTTON_MAIN, LOOK_ROW, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { Face, ListBody, ListCard, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowChevron } from "@/components/ui/table";
+import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 
 const FILTERS = [
   { value: "ALL", label: "All" },
@@ -83,27 +84,12 @@ export function SupportList({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Open" value={open} accent="blue" icon={<Inbox className="size-4" />} />
-        <StatTile
-          label="In progress"
-          value={inProgress}
-          accent="amber"
-          icon={<Loader2 className="size-4" />}
-        />
-        <StatTile
-          label="Urgent (active)"
-          value={urgent}
-          accent="rose"
-          icon={<AlertTriangle className="size-4" />}
-        />
-        <StatTile
-          label="Resolved this month"
-          value={resolvedThisMonth}
-          accent="emerald"
-          icon={<CheckCircle2 className="size-4" />}
-        />
-      </div>
+      <MetricStrip>
+        <StatTile label="Open" value={open} sub="Not picked up yet" />
+        <StatTile label="In progress" value={inProgress} sub="Being worked on" />
+        <StatTile label="Urgent (active)" value={urgent} sub={urgent > 0 ? "Needs attention first" : "None right now"} />
+        <StatTile label="Resolved this month" value={resolvedThisMonth} sub="Fixed, not closed yet" />
+      </MetricStrip>
 
       <ListCard>
         <ListTabs label="Filter tickets by status">
@@ -118,7 +104,7 @@ export function SupportList({
             </ListTab>
           ))}
         </ListTabs>
-        <ListToolbar end={canWrite ? <NewTicketDialog /> : undefined}>
+        <ListToolbar>
           <ListSearch
             placeholder="Search tickets"
             aria-label="Search tickets"
@@ -128,85 +114,66 @@ export function SupportList({
         </ListToolbar>
         <ListBody>
           {filtered.length === 0 ? (
-            <div className="p-8">
-              <EmptyState
-                icon={<LifeBuoy className="size-6" />}
-                title={tickets.length === 0 ? "No tickets yet" : "No tickets match"}
-                description={
-                  tickets.length === 0
-                    ? canWrite
-                      ? "Raise a ticket to start tracking a customer issue."
-                      : "No support tickets have been raised yet."
-                    : "Try a different filter or search term."
-                }
-              />
-            </div>
+            <EmptyState
+              icon={<LifeBuoy className="size-6" />}
+              title={tickets.length === 0 ? "No tickets yet" : "No tickets match"}
+              description={
+                tickets.length === 0
+                  ? canWrite
+                    ? "Use New ticket to write down a customer issue, then assign it and reply until it is resolved."
+                    : "No support tickets have been raised yet."
+                  : "Try a different tab or search."
+              }
+            />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className={LOOK_THEAD_ROW}>
-                    <th className="px-4 py-2.5 font-medium">Ticket</th>
-                    <th className="px-4 py-2.5 font-medium">Subject</th>
-                    <th className="px-4 py-2.5 font-medium">Priority</th>
-                    <th className="px-4 py-2.5 font-medium">Status</th>
-                    <th className="px-4 py-2.5 font-medium">Assignee</th>
-                    <th className="px-4 py-2.5 font-medium">Contact</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Updated</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((t) => (
-                    <tr
-                      key={t.id}
-                      className={LOOK_ROW}
-                    >
-                      <td className="px-4 py-2.5">
-                        <Link
-                          href={`/support/${t.id}`}
-                          className="font-mono text-xs font-medium hover:underline"
-                        >
-                          {t.ticketNumber}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-2.5 max-w-[26rem]">
-                        <Link href={`/support/${t.id}`} className="hover:underline">
-                          <span className="line-clamp-1">{t.subject}</span>
-                        </Link>
-                        {t.category && (
-                          <span className="mt-0.5 block text-meta text-muted-foreground">
-                            {t.category}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <StatusPill
-                          label={PRIORITY_LABEL[t.priority] ?? t.priority}
-                          hue={priorityHue(t.priority)}
-                          size="xs"
-                        />
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <StatusPill
-                          label={STATUS_LABEL[t.status] ?? t.status}
-                          hue={statusHue(t.status)}
-                          size="xs"
-                        />
-                      </td>
-                      <td className="px-4 py-2.5 text-muted-foreground">
-                        {t.assigneeName ?? <span className="italic">Unassigned</span>}
-                      </td>
-                      <td className="px-4 py-2.5 text-muted-foreground">
-                        {t.contactName ?? "—"}
-                      </td>
-                      <td className="px-4 py-2.5 text-right text-xs text-muted-foreground tabular-nums">
-                        {fmtRelative(t.updatedAt)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Ticket</TableHead>
+                  <TableHead>Priority</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Assignee</TableHead>
+                  <TableHead>Contact</TableHead>
+                  <TableHead className="text-right">Updated</TableHead>
+                  <TableHead className="w-[34px]"><span className="sr-only">Open</span></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((t) => (
+                  <TableRow key={t.id}>
+                    <TableCell>
+                      <RowTitle
+                        href={`/support/${t.id}`}
+                        sub={t.category ? `${t.ticketNumber} · ${t.category}` : t.ticketNumber}
+                      >
+                        {t.subject}
+                      </RowTitle>
+                    </TableCell>
+                    <TableCell>
+                      <StatusPill label={PRIORITY_LABEL[t.priority] ?? t.priority} hue={priorityHue(t.priority)} size="xs" />
+                    </TableCell>
+                    <TableCell>
+                      <StatusPill label={STATUS_LABEL[t.status] ?? t.status} hue={statusHue(t.status)} size="xs" />
+                    </TableCell>
+                    <TableCell>
+                      {t.assigneeName ? (
+                        <span className="flex items-center gap-2">
+                          <Face name={t.assigneeName} className="size-[26px] text-[10.5px]" />
+                          {t.assigneeName}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">Unassigned</span>
+                      )}
+                    </TableCell>
+                    <TableCell>{t.contactName ?? "—"}</TableCell>
+                    <TableCell className="text-right text-[12px] tabular-nums text-muted-foreground">
+                      {fmtRelative(t.updatedAt)}
+                    </TableCell>
+                    <TableRowChevron href={`/support/${t.id}`} label={`Open ${t.ticketNumber}`} />
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
         </ListBody>
       </ListCard>
@@ -214,7 +181,8 @@ export function SupportList({
   );
 }
 
-function NewTicketDialog() {
+/** The page's main action: drawn beside the title by the page, only for people who may write. */
+export function NewTicketDialog() {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [contacts, setContacts] = React.useState<{ id: string; name: string }[]>([]);
@@ -262,7 +230,7 @@ function NewTicketDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <button type="button" className={`${LOOK_BUTTON_MAIN} md:h-[38px]`} onClick={() => setOpen(true)}>
+      <button type="button" className={LOOK_BUTTON_MAIN} onClick={() => setOpen(true)}>
         <Plus className="size-4" /> New ticket
       </button>
       <DialogContent>

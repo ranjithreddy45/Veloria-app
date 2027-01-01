@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -12,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -20,7 +20,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import {
@@ -32,9 +32,10 @@ import { PunchDetailsDialog, type PunchDay } from "../../_components/punch-detai
 import { MAX_MUSTER_RANGE_DAYS, musterRangeDays } from "@/lib/hr/muster-range";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
-  ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar, listToolClass,
+  Face, ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar, listToolClass,
 } from "@/components/ui/list-card";
 import { TOOL_INPUT, TOOL_SELECT } from "../../../_components/look";
+import { LookBanner } from "../../../_components/look-banner";
 import { ToolField, TOOL_FIELD_PAIR } from "../../../_components/tool-field";
 
 const MONTHS = [
@@ -132,22 +133,16 @@ function MapLink({ lat, lng }: { lat: number; lng: number }) {
  */
 function GeoOffBanner({ canAdmin }: { canAdmin: boolean }) {
   return (
-    <div className="flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-body text-warning">
-      <ShieldOff className="mt-0.5 size-5 shrink-0 text-warning" />
-      <div className="space-y-0.5">
-        <p className="font-semibold">Location verification is OFF</p>
-        <p>
-          No attendance site has coordinates configured, so check-ins are recorded but never geo-verified.{" "}
-          {canAdmin ? (
-            <Link href="/people/attendance/sites" className="font-medium underline underline-offset-2">
-              Configure a site
-            </Link>
-          ) : (
-            <span>Ask an HR admin to configure a site.</span>
-          )}
-        </p>
-      </div>
-    </div>
+    <LookBanner
+      tone="amber"
+      icon={<ShieldOff />}
+      title="Location verification is OFF"
+      href={canAdmin ? "/people/attendance/sites" : undefined}
+      linkLabel="Configure a site"
+    >
+      No attendance site has coordinates configured, so check-ins are recorded but never geo-verified.
+      {canAdmin ? null : " Ask an HR admin to configure a site."}
+    </LookBanner>
   );
 }
 
@@ -270,14 +265,14 @@ function DayView({ tabs, initialDate, initial, canAdmin }: { tabs: React.ReactNo
 
       {/* Summary */}
       {s && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-          <StatTile label={isRange ? "Employees" : "Headcount"} value={s.headcount} accent="indigo" icon={<Users />} />
-          <StatTile label="Present" value={s.present} accent="emerald" icon={<CheckCircle2 />} sub={isRange ? "person-days" : undefined} />
-          <StatTile label="WFH" value={s.wfh} accent="cyan" icon={<Home />} sub={isRange ? "person-days" : undefined} />
-          <StatTile label="On leave" value={s.onLeave} accent="blue" icon={<Plane />} sub={isRange ? "person-days" : undefined} />
-          <StatTile label="Absent" value={s.absent} accent="rose" icon={<CircleSlash />} sub={isRange ? "person-days" : undefined} />
+        <MetricStrip className="sm:grid-flow-row sm:grid-cols-3 lg:grid-flow-col lg:grid-cols-none">
+          <StatTile label={isRange ? "Employees" : "Headcount"} value={s.headcount} accent="indigo" icon={<Users />} sub={isRange ? "in this range" : "on the muster"} />
+          <StatTile label="Present" value={s.present} accent="emerald" icon={<CheckCircle2 />} sub={isRange ? "person-days" : `of ${s.headcount}`} />
+          <StatTile label="WFH" value={s.wfh} accent="cyan" icon={<Home />} sub={isRange ? "person-days" : `of ${s.headcount}`} />
+          <StatTile label="On leave" value={s.onLeave} accent="blue" icon={<Plane />} sub={isRange ? "person-days" : `of ${s.headcount}`} />
+          <StatTile label="Absent" value={s.absent} accent="rose" icon={<CircleSlash />} sub={isRange ? "person-days" : `of ${s.headcount}`} />
           <StatTile label="Flagged" value={s.flagged} accent="amber" icon={<AlertTriangle />} sub="needs review" />
-        </div>
+        </MetricStrip>
       )}
 
       {/* One list card: the view tabs, search and dates, the rows, the day. */}
@@ -352,11 +347,10 @@ function DayView({ tabs, initialDate, initial, canAdmin }: { tabs: React.ReactNo
                       <TableCell className="whitespace-nowrap tabular-nums text-detail text-muted-foreground">{shortDay(r.date)}</TableCell>
                     )}
                     <TableCell>
-                      <div className="font-medium">{r.name}</div>
-                      <div className="font-mono text-meta text-muted-foreground">{r.empCode}</div>
+                      <RowTitle lead={<Face name={r.name} seed={r.employeeId} />} sub={<span className="numeric">{r.empCode}</span>}>{r.name}</RowTitle>
                       {r.checkInAt && (
                         <Button
-                          type="button" variant="outline" size="sm" className="mt-1.5 h-7 gap-1.5 rounded-lg text-detail"
+                          type="button" variant="outline" size="sm" className="ml-[45px] mt-1.5 h-7 gap-1.5 rounded-lg text-detail"
                           onClick={() => setViewing({ day: r.date, employeeId: r.employeeId, name: r.name })}
                         >
                           <Camera className="size-3.5" /> Photo &amp; details
@@ -593,8 +587,7 @@ function MonthView({ tabs, initialFy, initialMonth, canEdit, canAdmin }: { tabs:
               {reg.rows.map((r) => (
                 <TableRow key={r.employeeId}>
                   <TableCell className="sticky left-0 z-10 bg-card">
-                    <div className="whitespace-nowrap font-medium">{r.name}</div>
-                    <div className="font-mono text-meta text-muted-foreground">{r.empCode}</div>
+                    <RowTitle className="whitespace-nowrap" sub={<span className="numeric">{r.empCode}</span>}>{r.name}</RowTitle>
                   </TableCell>
                   {days.map((d) => {
                     const st = r.days[d];

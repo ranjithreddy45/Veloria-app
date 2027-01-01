@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Check,
+  ChevronRight,
   Copy,
   Download,
   KeyRound,
@@ -21,6 +22,7 @@ import {
   ShieldOff,
   Smartphone,
 } from "lucide-react";
+import type { LookTone } from "@/lib/ui/workspace-look";
 import {
   confirmTwoFactorSetup,
   disableTwoFactor,
@@ -29,8 +31,9 @@ import {
 } from "@/actions/two-factor.actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
+import { IconTile, SectionCard } from "@/components/ui/list-card";
+import { cn } from "@/lib/utils";
+import { LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import {
   Dialog,
   DialogContent,
@@ -68,6 +71,74 @@ function formatDate(iso: string | null): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+const STEP_HEADING =
+  "font-serif text-[24px] font-[580] leading-[1.12] tracking-[-0.035em] text-[#301e28] dark:text-foreground sm:text-[26px]";
+const STEP_TEXT = "text-[14px] leading-relaxed text-foreground/85";
+
+/** The design's three-step line: Prepare, Verify, Enabled. It shows progress; it is not a control. */
+function SetupSteps({ step }: { step: 1 | 2 | 3 }) {
+  const names = ["Prepare", "Verify", "Enabled"];
+  return (
+    <ol
+      aria-label="Two-factor setup steps"
+      className="flex max-w-full items-center gap-[13px] overflow-x-auto rounded-[13px] border border-border bg-card p-3 [scrollbar-width:none] sm:px-[17px] sm:py-[14px] [&::-webkit-scrollbar]:hidden"
+    >
+      {names.map((name, i) => {
+        const n = i + 1;
+        // With two-factor on, every step is behind the person, the last one too.
+        const past = n < step || step === 3;
+        const current = n === step && !past;
+        return (
+          <li
+            key={name}
+            aria-current={current ? "step" : undefined}
+            className={cn(
+              "flex flex-1 items-center gap-[9px] whitespace-nowrap text-[12px] sm:text-[13px]",
+              current ? "font-[690] text-primary" : past ? "font-[600] text-foreground" : "text-[#756e72] dark:text-muted-foreground",
+            )}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "grid size-[25px] shrink-0 place-items-center rounded-full text-[12px] font-[650]",
+                current
+                  ? "bg-primary text-primary-foreground"
+                  : past
+                    ? "bg-[#e6f4ec] text-[#186a50] dark:bg-emerald-950/60 dark:text-emerald-300"
+                    : "bg-[#f4f2f1] dark:bg-muted",
+              )}
+            >
+              {past ? <Check className="size-3.5" strokeWidth={2.4} /> : n}
+            </span>
+            {name}
+            {past ? <span className="sr-only"> (done)</span> : null}
+            {n < 3 ? <ChevronRight aria-hidden className="ml-auto size-[15px] shrink-0 text-[#bbaab0]" /> : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function ChecklistItem({
+  n, done, tone, title, sub,
+}: {
+  n: number; done: boolean; tone?: LookTone; title: string; sub: string;
+}) {
+  return (
+    <li className="flex items-start gap-[11px]">
+      <IconTile tone={done ? "teal" : tone ?? "grey"}>{done ? <Check strokeWidth={2.4} /> : n}</IconTile>
+      <span className="min-w-0">
+        <span className={LOOK_ROW_NAME}>
+          {title}
+          {done ? <span className="sr-only"> (done)</span> : null}
+        </span>
+        <span className={LOOK_ROW_SUB}>{sub}</span>
+      </span>
+    </li>
+  );
 }
 
 export function TwoFactorSettings({
@@ -212,244 +283,249 @@ export function TwoFactorSettings({
     URL.revokeObjectURL(url);
   }
 
+  // Where the person is in the three steps of the design: 1 nothing set up,
+  // 2 the QR code is on screen, 3 two-factor is on.
+  const step: 1 | 2 | 3 = status.enabled ? 3 : setup ? 2 : 1;
+  const lowCodes = status.enabled && status.recoveryCodesLeft <= 2;
+
   return (
-    <div className="space-y-6">
-      {/* ------------------------------------------------ status card */}
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center gap-2">
-            <CardTitle className="flex items-center gap-2">
-              <ShieldCheck className="size-4 text-primary" />
-              Two-factor authentication
-            </CardTitle>
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.56fr)] lg:gap-5">
+      <div className="min-w-0 space-y-4 lg:space-y-5">
+        {/* ------------------------------------------------ status card */}
+        <SectionCard
+          title="Two-factor authentication"
+          action={
+            <>
+              {status.enabled ? <Badge variant="teal" dot>On</Badge> : <Badge variant="grey" dot>Off</Badge>}
+              {status.required && !status.enabled ? <Badge variant="gold">Required for your role</Badge> : null}
+            </>
+          }
+        >
+          <div className="space-y-[15px] pt-1">
+            <SetupSteps step={step} />
+
             {status.enabled ? (
-              <Badge variant="success">On</Badge>
+              <>
+                <ShieldCheck aria-hidden className="size-[38px] text-emerald-600 dark:text-emerald-400" strokeWidth={1.8} />
+                <h3 className={STEP_HEADING}>Your sign-in is protected</h3>
+                <p className={STEP_TEXT}>
+                  After your password, you&apos;re asked for a 6-digit code from
+                  the authenticator app on your phone. Signing in with Google
+                  or a WhatsApp code asks for it too.
+                </p>
+                <dl className="grid overflow-hidden rounded-[13px] border border-border sm:grid-cols-3 sm:divide-x sm:divide-[color:var(--look-rule,var(--border))] max-sm:divide-y max-sm:divide-[color:var(--look-rule,var(--border))]">
+                  <div className="px-[15px] py-3">
+                    <dt className="text-[12px] font-[600] text-muted-foreground">Enabled on</dt>
+                    <dd className="mt-0.5 text-[13.5px] font-[620] text-foreground">{formatDate(status.enabledAt)}</dd>
+                  </div>
+                  <div className="px-[15px] py-3">
+                    <dt className="text-[12px] font-[600] text-muted-foreground">Last used</dt>
+                    <dd className="mt-0.5 text-[13.5px] font-[620] text-foreground">{formatDate(status.lastUsedAt)}</dd>
+                  </div>
+                  <div className="px-[15px] py-3">
+                    <dt className="text-[12px] font-[600] text-muted-foreground">Recovery codes left</dt>
+                    <dd className="mt-0.5 text-[13.5px] font-[620] text-foreground">
+                      {status.recoveryCodesLeft}
+                      {lowCodes ? (
+                        <span className="ml-2 text-[12px] font-normal text-amber-700 dark:text-amber-400">
+                          Running low: make new ones soon
+                        </span>
+                      ) : null}
+                    </dd>
+                  </div>
+                </dl>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={isPending}
+                    onClick={() => {
+                      setDialogCode("");
+                      setCodeDialog("regenerate");
+                    }}
+                  >
+                    <RefreshCw className="size-3.5" />
+                    Regenerate recovery codes
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={isPending}
+                    className="text-destructive hover:text-destructive"
+                    onClick={() => {
+                      setDialogCode("");
+                      setCodeDialog("disable");
+                    }}
+                  >
+                    <ShieldOff className="size-3.5" />
+                    Turn off
+                  </Button>
+                </div>
+              </>
+            ) : setup ? (
+              <form onSubmit={handleConfirmSetup} className="space-y-[15px]">
+                <h3 className={STEP_HEADING}>Scan, then type the code</h3>
+                <ol className="grid gap-5 md:grid-cols-[auto_1fr] md:items-start">
+                  <li className="flex flex-col items-center gap-2">
+                    <div className="rounded-[13px] border border-border bg-white p-2">
+                      <Image
+                        src={setup.qrDataUrl}
+                        alt="QR code for your authenticator app"
+                        width={224}
+                        height={224}
+                        unoptimized
+                        className="size-[224px]"
+                      />
+                    </div>
+                    <p className="text-[12px] text-muted-foreground">
+                      {setup.issuer} · {setup.account}
+                    </p>
+                  </li>
+                  <li className="space-y-4">
+                    <div className="space-y-1">
+                      <p className="flex items-center gap-2 text-[13.7px] font-[620] text-foreground">
+                        <Smartphone className="size-4 text-primary" />
+                        1. Scan the QR code
+                      </p>
+                      <p className="text-[13px] leading-relaxed text-muted-foreground">
+                        Open Google Authenticator, Microsoft Authenticator, Authy,
+                        1Password or any TOTP app and add an account by scanning.
+                      </p>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-[13px] font-[600] text-foreground">
+                        Can&apos;t scan? Enter this key by hand
+                      </p>
+                      <code className="block select-all break-all rounded-[9px] border border-border bg-muted/50 px-3 py-2 font-mono text-[13px] tracking-wider">
+                        {setup.manualKey}
+                      </code>
+                      <p className="text-[12px] text-muted-foreground">
+                        Time-based · 6 digits · 30 seconds
+                      </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="setup-code" className="text-[13.7px] font-[620]">
+                        2. Enter the code the app shows
+                      </Label>
+                      <Input
+                        id="setup-code"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        placeholder="123456"
+                        maxLength={7}
+                        autoFocus
+                        className="h-11 max-w-[220px] text-center text-lede font-semibold tracking-[0.35em]"
+                        value={setupCode}
+                        onChange={(e) => setSetupCode(e.target.value.replace(/[^\d\s]/g, ""))}
+                        disabled={isPending}
+                      />
+                    </div>
+                  </li>
+                </ol>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" disabled={isPending} className="h-[42px] flex-1 sm:flex-none sm:px-6">
+                    {isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                    Verify &amp; turn on
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-[42px]"
+                    disabled={isPending}
+                    onClick={() => {
+                      setSetup(null);
+                      setSetupCode("");
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </form>
             ) : (
-              <Badge variant="secondary">Off</Badge>
+              <>
+                <ShieldCheck aria-hidden className="size-[38px] text-foreground" strokeWidth={1.8} />
+                <h3 className={STEP_HEADING}>Protect your sign-in</h3>
+                <p className={STEP_TEXT}>
+                  An authenticator app adds a second step when you sign in, so
+                  a stolen password alone can no longer open your account.
+                  After your password, you&apos;ll be asked for a 6-digit code
+                  from the app on your phone. Signing in with Google or a
+                  WhatsApp code asks for it too.
+                </p>
+                <Button onClick={handleStartSetup} disabled={isPending} className="h-[42px] w-full">
+                  {isPending ? <Loader2 className="size-3.5 animate-spin" /> : <ShieldCheck className="size-3.5" />}
+                  Start setup
+                </Button>
+              </>
             )}
-            {status.required && !status.enabled ? (
-              <Badge variant="warning">Required for your role</Badge>
-            ) : null}
           </div>
-          <CardDescription>
-            After your password, you&apos;ll be asked for a 6-digit code from
-            an authenticator app on your phone. Signing in with Google or a
-            WhatsApp code asks for it too.
-          </CardDescription>
-        </CardHeader>
+        </SectionCard>
 
-        {status.enabled ? (
-          <>
-            <CardContent>
-              <dl className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <dt className="text-[12px] font-semibold text-muted-foreground">
-                    Enabled on
-                  </dt>
-                  <dd className="text-body font-medium">{formatDate(status.enabledAt)}</dd>
-                </div>
-                <div>
-                  <dt className="text-[12px] font-semibold text-muted-foreground">
-                    Last used
-                  </dt>
-                  <dd className="text-body font-medium">{formatDate(status.lastUsedAt)}</dd>
-                </div>
-                <div>
-                  <dt className="text-[12px] font-semibold text-muted-foreground">
-                    Recovery codes left
-                  </dt>
-                  <dd className="text-body font-medium">
-                    {status.recoveryCodesLeft}
-                    {status.recoveryCodesLeft <= 2 ? (
-                      <span className="ml-2 text-meta font-normal text-amber-600 dark:text-amber-400">
-                        Running low — regenerate soon
-                      </span>
-                    ) : null}
-                  </dd>
-                </div>
-              </dl>
-            </CardContent>
-            <CardFooter className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={isPending}
-                onClick={() => {
-                  setDialogCode("");
-                  setCodeDialog("regenerate");
-                }}
-              >
-                <RefreshCw className="size-3.5" />
-                Regenerate recovery codes
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={isPending}
-                className="text-destructive hover:text-destructive"
-                onClick={() => {
-                  setDialogCode("");
-                  setCodeDialog("disable");
-                }}
-              >
-                <ShieldOff className="size-3.5" />
-                Turn off
-              </Button>
-            </CardFooter>
-          </>
-        ) : setup ? (
-          <form onSubmit={handleConfirmSetup}>
-            <CardContent className="space-y-5">
-              <ol className="grid gap-5 md:grid-cols-[auto_1fr] md:items-start">
-                <li className="flex flex-col items-center gap-2">
-                  <div className="rounded-xl border border-border bg-white p-2">
-                    <Image
-                      src={setup.qrDataUrl}
-                      alt="QR code for your authenticator app"
-                      width={224}
-                      height={224}
-                      unoptimized
-                      className="size-[224px]"
-                    />
-                  </div>
-                  <p className="text-meta text-muted-foreground">
-                    {setup.issuer} · {setup.account}
-                  </p>
-                </li>
-                <li className="space-y-4">
-                  <div className="space-y-1">
-                    <p className="flex items-center gap-2 text-body font-medium">
-                      <Smartphone className="size-4 text-primary" />
-                      1. Scan the QR code
-                    </p>
-                    <p className="text-detail text-muted-foreground">
-                      Open Google Authenticator, Microsoft Authenticator, Authy,
-                      1Password or any TOTP app and add an account by scanning.
-                    </p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-detail font-medium">
-                      Can&apos;t scan? Enter this key by hand
-                    </p>
-                    <code className="block select-all rounded-md border border-border bg-muted/50 px-3 py-2 font-mono text-detail tracking-wider">
-                      {setup.manualKey}
-                    </code>
-                    <p className="text-meta text-muted-foreground">
-                      Time-based · 6 digits · 30 seconds
-                    </p>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="setup-code" className="text-body font-medium">
-                      2. Enter the code the app shows
-                    </Label>
-                    <Input
-                      id="setup-code"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      placeholder="123456"
-                      maxLength={7}
-                      autoFocus
-                      className="h-11 max-w-[220px] text-center text-lede font-semibold tracking-[0.35em]"
-                      value={setupCode}
-                      onChange={(e) => setSetupCode(e.target.value.replace(/[^\d\s]/g, ""))}
-                      disabled={isPending}
-                    />
-                  </div>
-                </li>
-              </ol>
-            </CardContent>
-            <CardFooter className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={isPending}>
-                {isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
-                Verify &amp; turn on
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={isPending}
-                onClick={() => {
-                  setSetup(null);
-                  setSetupCode("");
-                }}
-              >
-                Cancel
-              </Button>
-            </CardFooter>
-          </form>
-        ) : (
-          <>
-            <CardContent>
-              <ul className="grid gap-2 text-detail text-muted-foreground sm:grid-cols-3">
-                <li className="flex items-start gap-2">
-                  <Smartphone className="mt-0.5 size-4 shrink-0 text-primary" />
-                  Works with any authenticator app — no SMS needed.
-                </li>
-                <li className="flex items-start gap-2">
-                  <KeyRound className="mt-0.5 size-4 shrink-0 text-primary" />
-                  You get 8 one-time recovery codes in case you lose your phone.
-                </li>
-                <li className="flex items-start gap-2">
-                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-                  A stolen password alone can no longer open your account.
-                </li>
-              </ul>
-            </CardContent>
-            <CardFooter>
-              <Button onClick={handleStartSetup} disabled={isPending}>
-                {isPending ? <Loader2 className="size-3.5 animate-spin" /> : <ShieldCheck className="size-3.5" />}
-                Start setup
-              </Button>
-            </CardFooter>
-          </>
-        )}
-      </Card>
-
-      {/* ------------------------------------------- recovery codes (once) */}
-      {recoveryCodes ? (
-        <Card className="border-amber-300/60 dark:border-amber-500/30">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <KeyRound className="size-4 text-amber-600 dark:text-amber-400" />
-              Save your recovery codes
-            </CardTitle>
-            <CardDescription>
-              This is the only time these codes are shown. Each one signs you
-              in once if you lose access to your authenticator app. Store them
-              somewhere safe — a password manager is ideal.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+        {/* ------------------------------------------- recovery codes (once) */}
+        {recoveryCodes ? (
+          <SectionCard
+            className="border-amber-300/70 dark:border-amber-500/30"
+            icon={<KeyRound className="text-amber-600 dark:text-amber-400" />}
+            title="Save your recovery codes"
+            description="This is the only time these codes are shown. Each one signs you in once if you lose access to your authenticator app. Store them somewhere safe: a password manager is ideal."
+          >
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {recoveryCodes.map((code) => (
                 <li
                   key={code}
-                  className="select-all rounded-md border border-border bg-muted/50 px-3 py-2 text-center font-mono text-detail tracking-wider"
+                  className="select-all rounded-[9px] border border-border bg-muted/50 px-3 py-2 text-center font-mono text-[13px] tracking-wider"
                 >
                   {code}
                 </li>
               ))}
             </ul>
-          </CardContent>
-          <CardFooter className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={copyRecoveryCodes}>
-              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-              {copied ? "Copied" : "Copy"}
-            </Button>
-            <Button variant="outline" size="sm" onClick={downloadRecoveryCodes}>
-              <Download className="size-3.5" />
-              Download .txt
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="ml-auto"
-              onClick={() => setRecoveryCodes(null)}
-            >
-              I&apos;ve saved them
-            </Button>
-          </CardFooter>
-        </Card>
-      ) : null}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button variant="outline" onClick={copyRecoveryCodes}>
+                {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                {copied ? "Copied" : "Copy"}
+              </Button>
+              <Button variant="outline" onClick={downloadRecoveryCodes}>
+                <Download className="size-3.5" />
+                Download .txt
+              </Button>
+              <Button
+                variant="ghost"
+                className="ml-auto"
+                onClick={() => setRecoveryCodes(null)}
+              >
+                I&apos;ve saved them
+              </Button>
+            </div>
+          </SectionCard>
+        ) : null}
+      </div>
+
+      {/* ------------------------------------------------ checklist */}
+      <SectionCard title="Sign-in checklist">
+        <ol className="space-y-[15px] pt-1">
+          <ChecklistItem
+            n={1}
+            done={step >= 2}
+            title="Install an authenticator"
+            sub="Google Authenticator, Microsoft Authenticator, Authy or 1Password. Any authenticator app works; no SMS is needed."
+          />
+          <ChecklistItem
+            n={2}
+            done={step === 3}
+            title="Confirm your code"
+            sub="Scan the QR code with the app, then type the 6-digit code it shows."
+          />
+          <ChecklistItem
+            n={3}
+            done={false}
+            tone={lowCodes ? "gold" : step === 3 ? "teal" : undefined}
+            title="Store recovery codes privately"
+            sub={
+              status.enabled
+                ? `${status.recoveryCodesLeft} unused ${status.recoveryCodesLeft === 1 ? "code" : "codes"} left. Each one signs you in once if you lose your phone.${lowCodes ? " Make new ones soon." : ""}`
+                : "You get 8 one-time recovery codes in case you lose your phone. They are shown only once."
+            }
+          />
+        </ol>
+      </SectionCard>
 
       {/* ------------------------------------- code prompt (disable/regen) */}
       <Dialog

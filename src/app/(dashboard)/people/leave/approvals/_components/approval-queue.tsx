@@ -31,7 +31,7 @@ function PunctualityBadge({ onTime }: { onTime: boolean | null }) {
 export function ApprovalQueue({ rows, linkEmployee = true }: { rows: Row[]; linkEmployee?: boolean }) {
   if (rows.length === 0) {
     return (
-      <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center">
+      <div className="rounded-[13px] border border-border bg-card sm:rounded-[15px] p-12 text-center">
         <CalendarCheck2 className="mx-auto size-8 text-muted-foreground/50" />
         <p className="mt-3 text-sm font-medium">Nothing waiting on you</p>
         <p className="mt-1 text-body text-muted-foreground">Leave requests routed to you appear here for approval.</p>

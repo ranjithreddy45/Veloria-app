@@ -50,7 +50,14 @@ export function DeleteTemplateButton({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="icon-xs" disabled={isPending}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-10 shrink-0 sm:size-8"
+          aria-label={`Delete ${templateName}`}
+          title="Delete template"
+          disabled={isPending}
+        >
           <TrashIcon className="size-3.5 text-destructive" />
         </Button>
       </AlertDialogTrigger>

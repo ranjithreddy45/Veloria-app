@@ -20,8 +20,8 @@ export default async function BeoListPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="Function sheets"
-        description="Banquet Event Orders (BEO) — the single source of truth for every confirmed event: covers, run-of-show, kitchen, floor, AV and décor briefs, and the day-of incident log."
+        title="Function Sheets (BEO)"
+        description="Brief the floor, kitchen, AV and décor teams. Publish and lock the final order."
         actions={
           canWrite ? (
             // The dialog draws its own trigger (the filled primary pill "New

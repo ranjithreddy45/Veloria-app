@@ -79,6 +79,9 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
+      // The staff look (a 9px track, a 7px piece, wine for the chosen word) is
+      // set on these marks in globals.css, "Interactive design".
+      data-slot="segmented-control"
       className={cn(
         "inline-flex items-center gap-0.5 rounded-full bg-muted p-0.5",
         disabled && "pointer-events-none opacity-60",
@@ -98,6 +101,7 @@ export function SegmentedControl<T extends string>({
             type="button"
             role="radio"
             aria-checked={active}
+            data-tone={tone}
             aria-label={opt.ariaLabel ?? opt.label}
             tabIndex={active ? 0 : -1}
             disabled={disabled}

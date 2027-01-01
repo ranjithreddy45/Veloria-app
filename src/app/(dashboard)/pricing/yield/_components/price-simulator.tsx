@@ -95,7 +95,7 @@ export function PriceSimulator({ venues }: PriceSimulatorProps) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <CalculatorIcon className="size-5 text-indigo-500" />
+          <CalculatorIcon className="size-5 text-primary" />
           Price simulator
         </CardTitle>
       </CardHeader>
@@ -252,7 +252,7 @@ export function PriceSimulator({ venues }: PriceSimulatorProps) {
             </div>
             <div className="flex items-center justify-between border-t pt-3 dark:border-zinc-800">
               <span className="font-semibold">Total price</span>
-              <span className="text-lg font-bold text-indigo-600 dark:text-indigo-400">
+              <span className="text-lg font-bold text-primary">
                 {formatINR(result.totalPrice)}
               </span>
             </div>

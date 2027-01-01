@@ -2,13 +2,14 @@
 
 import * as React from "react";
 import {
-  Ticket, CalendarDays, Trophy, Loader2, Sparkles, Copy, Check,
+  Ticket, Trophy, Loader2, Sparkles, Copy, Check,
   Download, RotateCcw, BellOff, Gift,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { ListBody, ListCard, ListPager, ListSearch, ListToolbar, listRange, listToolClass } from "@/components/ui/list-card";
+import { Face, ListBody, ListCard, ListPager, ListSearch, ListToolbar, listRange, listToolClass } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
@@ -17,7 +18,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -343,38 +344,23 @@ export function DrawRegister({ isAdmin, currentMonth }: { isAdmin: boolean; curr
       : winner.prize_delivered
         ? "Prize delivered"
         : "Drawn";
-  const winnerAccent = !winner ? "amber" : winner.prize_delivered ? "emerald" : "gold";
 
   return (
     <div className="space-y-5">
-      {/* Stats row */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatTile
-          label="Total entries"
-          value={allTotal ?? 0}
-          accent="blue"
-          icon={<Ticket />}
-          sub="All-time draw entries"
-        />
-        <StatTile
-          label="This month"
-          value={monthCount}
-          accent="cyan"
-          icon={<CalendarDays />}
-          sub={`Entries in ${monthLabel(currentMonth)}`}
-        />
+      {/* The three numbers, joined into one strip */}
+      <MetricStrip>
+        <StatTile label="Total entries" value={allTotal ?? 0} sub="All-time draw entries" />
+        <StatTile label="This month" value={monthCount} sub={`Entries in ${monthLabel(currentMonth)}`} />
         <StatTile
           label={`${monthLabel(month)} winner`}
           value={winnerStatus}
-          accent={winnerAccent}
-          icon={<Trophy />}
           sub={winner?.entry ? winner.entry.guest_name : "Draw not run yet"}
         />
-      </div>
+      </MetricStrip>
 
       {/* Winner card */}
       {winner?.entry && (
-        <div className="relative overflow-hidden rounded-[17px] border border-amber-500/30 bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent p-5">
+        <div className="relative overflow-hidden rounded-[13px] border border-amber-500/30 bg-card bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent p-[15px] sm:rounded-[15px] sm:p-[22px]">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 space-y-1">
               <div className="flex items-center gap-2 text-amber-600 dark:text-amber-300">
@@ -383,7 +369,7 @@ export function DrawRegister({ isAdmin, currentMonth }: { isAdmin: boolean; curr
                   Winner · {monthLabel(month)}
                 </span>
               </div>
-              <p className="text-2xl font-bold tracking-tight">{winner.entry.guest_name}</p>
+              <p className="font-serif text-[30px] font-[540] leading-tight tracking-[-0.03em] text-foreground">{winner.entry.guest_name}</p>
               <p className="font-mono text-sm text-muted-foreground">
                 {winner.entry.entry_code} · {winner.entry.phone_masked}
               </p>
@@ -481,7 +467,6 @@ export function DrawRegister({ isAdmin, currentMonth }: { isAdmin: boolean; curr
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Entry</TableHead>
               <TableHead>Guest</TableHead>
               <TableHead>Phone</TableHead>
               <TableHead>Host / event</TableHead>
@@ -494,10 +479,15 @@ export function DrawRegister({ isAdmin, currentMonth }: { isAdmin: boolean; curr
           <TableBody>
             {rows.length === 0 && !loading ? (
               <TableRow>
-                <TableCell colSpan={isAdmin ? 8 : 7}>
+                <TableCell colSpan={isAdmin ? 7 : 6}>
                   <EmptyState
                     icon={<Ticket />}
                     title={debouncedQ ? "No entries match your search" : `No entries for ${monthLabel(month)} yet`}
+                    description={
+                      debouncedQ
+                        ? "Check the spelling, or clear the search to see the whole month."
+                        : "Guests join the draw by scanning the QR code at the venue. Their entries show here."
+                    }
                     className="py-10"
                   />
                 </TableCell>
@@ -505,21 +495,22 @@ export function DrawRegister({ isAdmin, currentMonth }: { isAdmin: boolean; curr
             ) : (
               rows.map((r) => (
                 <TableRow key={r.id} className={r.opted_out ? "opacity-60" : undefined}>
-                  <TableCell className="font-mono text-detail">{r.entry_code}</TableCell>
-                  <TableCell className="font-medium">
-                    <span className="flex items-center gap-2">
-                      {r.guest_name}
-                      {r.opted_out && <Badge variant="destructive">Opted out</Badge>}
-                    </span>
+                  <TableCell>
+                    <RowTitle lead={<Face name={r.guest_name} />} sub={<span className="font-mono">{r.entry_code}</span>}>
+                      <span className="flex items-center gap-2">
+                        {r.guest_name}
+                        {r.opted_out && <Badge variant="red">Opted out</Badge>}
+                      </span>
+                    </RowTitle>
                   </TableCell>
                   <TableCell className="font-mono tabular-nums">{r.phone}</TableCell>
                   <TableCell>
-                    <div className="text-sm">{r.host_name}</div>
-                    <div className="text-meta text-muted-foreground">{r.event_type_label}</div>
+                    <div>{r.host_name}</div>
+                    <div className="mt-[3px] text-[12px] text-muted-foreground">{r.event_type_label}</div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm">{fmtDate(r.event_date)}</TableCell>
                   <TableCell>
-                    <Badge variant="outline">{SOURCE_LABEL[r.source] ?? r.source}</Badge>
+                    <Badge variant="grey">{SOURCE_LABEL[r.source] ?? r.source}</Badge>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-detail text-muted-foreground">{fmtDateTime(r.created_at)}</TableCell>
                   {isAdmin && (

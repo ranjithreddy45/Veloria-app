@@ -1,16 +1,17 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Landmark } from "lucide-react";
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { ListBody, ListCard } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowChevron } from "@/components/ui/table";
 import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
 import { loadMoneyDue } from "@/lib/finance-ops/server/money";
 import { shortRupees } from "@/lib/finance-ops/checks";
 import { dayLabel } from "@/lib/finance-ops/forecast";
-import { CARD_LOOK } from "@/app/(dashboard)/finance/_lib/look";
 
 export const metadata = { title: "Money due on events · Veloria Grand" };
 export const dynamic = "force-dynamic";
@@ -28,48 +29,77 @@ export default async function MoneyDueOnEventsPage() {
   if (!data) {
     return <EmptyState icon={<Landmark className="size-5" />} title="Not for your role" description="This list is for property leads, Finance and the MD." />;
   }
+  const totalDue = data.events.reduce((n, e) => n + e.due, 0);
+  const overdueEvents = data.events.filter((e) => e.overdue >= 1);
+  const totalOverdue = overdueEvents.reduce((n, e) => n + e.overdue, 0);
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="space-y-6">
       <PageHeader
         title="Money due on events"
-        description={data.scope === "own" ? "Events at your properties that still owe money. Overdue first." : "Every event that still owes money. Overdue first."}
+        description={data.scope === "own" ? "Events at your properties that still owe money. Overdue first." : "Follow up on event balances, oldest overdue first."}
       />
-      <Card className={CARD_LOOK}>
-        <CardContent className="overflow-x-auto p-0">
-          {data.events.length === 0 ? (
-            <p className="p-5 text-body text-muted-foreground">Nothing is owed on your events.</p>
-          ) : (
-            <Table className="min-w-[560px]">
+      {data.events.length > 0 && (
+        <MetricStrip>
+          <StatTile label="Events owing" value={data.events.length} sub={data.scope === "own" ? "At your properties" : "Every property"} />
+          <StatTile label="Still due" value={shortRupees(totalDue)} sub="Across these events" />
+          <StatTile
+            label="Overdue"
+            value={shortRupees(totalOverdue)}
+            sub={overdueEvents.length === 0 ? "Nothing is late" : `${overdueEvents.length} ${overdueEvents.length === 1 ? "event" : "events"} late`}
+          />
+        </MetricStrip>
+      )}
+      <ListCard>
+        {data.events.length === 0 ? (
+          <EmptyState
+            icon={<Landmark className="size-5" />}
+            title="Nothing is owed"
+            description={data.scope === "own" ? "Every event at your properties is paid up. New balances show here as soon as an invoice is raised." : "Every event is paid up. New balances show here as soon as an invoice is raised."}
+          />
+        ) : (
+          <ListBody>
+            <Table className="min-w-[620px]">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-5">Event</TableHead>
+                  <TableHead>Event</TableHead>
                   <TableHead>Event day</TableHead>
+                  <TableHead>Overdue</TableHead>
                   <TableHead className="text-right">Still due</TableHead>
-                  <TableHead className="pr-5 text-right">Overdue</TableHead>
+                  <TableHead className="w-[34px]">
+                    <span className="sr-only">Open</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.events.map((e) => (
                   <TableRow key={e.key}>
-                    <TableCell className="pl-5">
-                      <Link href={`/invoices/${e.invoiceId}`} className="font-medium underline-offset-4 hover:underline">
+                    <TableCell>
+                      <RowTitle
+                        href={`/invoices/${e.invoiceId}`}
+                        sub={`${e.venueName} · ${e.invoiceNumber}${e.nextDueKey ? ` · next due ${dayLabel(e.nextDueKey)}` : ""}`}
+                      >
                         {e.name}
-                      </Link>
-                      <span className="block text-meta text-muted-foreground">
-                        {e.venueName} · {e.invoiceNumber}
-                        {e.nextDueKey ? ` · next due ${dayLabel(e.nextDueKey)}` : ""}
-                      </span>
+                      </RowTitle>
                     </TableCell>
-                    <TableCell>{e.eventKey ? dayLabel(e.eventKey) : "No date"}</TableCell>
-                    <TableCell className="text-right">{shortRupees(e.due)}</TableCell>
-                    <TableCell className="pr-5 text-right">{e.overdue >= 1 ? <span className="font-semibold text-destructive">{shortRupees(e.overdue)} overdue</span> : "None"}</TableCell>
+                    <TableCell className="whitespace-nowrap">{e.eventKey ? dayLabel(e.eventKey) : "No date"}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {e.overdue >= 1 ? (
+                        <Badge variant="red" dot>{shortRupees(e.overdue)} overdue</Badge>
+                      ) : (
+                        <span className="text-muted-foreground">None</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      <b>{shortRupees(e.due)}</b>
+                    </TableCell>
+                    <TableRowChevron href={`/invoices/${e.invoiceId}`} label={`Open ${e.name}`} />
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
-          )}
-        </CardContent>
-      </Card>
+          </ListBody>
+        )}
+      </ListCard>
     </div>
   );
 }

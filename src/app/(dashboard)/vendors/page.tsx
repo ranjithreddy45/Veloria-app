@@ -95,8 +95,8 @@ export default async function VendorsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Vendors & packages"
-        description="Your empanelled bench and everything they sell — kept current so quotes never wait on a phone call."
+        title="Vendors"
+        description="Find a vetted supplier or compare package prices and inclusions."
       />
 
       <VendorModule

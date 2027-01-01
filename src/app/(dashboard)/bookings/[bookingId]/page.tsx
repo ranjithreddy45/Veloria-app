@@ -320,7 +320,7 @@ export default async function BookingDetailPage({
       {booking.status === "HOLD" && booking.holdExpiresAt && (
         <div
           className={cn(
-            "flex items-center gap-3 rounded-[17px] border p-4",
+            "flex items-center gap-3 rounded-[15px] border p-4",
             holdExpired
               ? "border-destructive/20 bg-destructive/10"
               : "border-warning/20 bg-warning/10"
@@ -563,7 +563,7 @@ export default async function BookingDetailPage({
           Operations
         </Link>
         <Link href={`/bookings/${booking.id}/day-of`} className={LOOK_BUTTON}>
-          <CalendarClockIcon className="size-4 text-indigo-600 dark:text-indigo-400" />
+          <CalendarClockIcon className="size-4 text-primary" />
           Day-of timeline
         </Link>
         {opsReady && (
@@ -788,7 +788,7 @@ export default async function BookingDetailPage({
                   href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(booking.venue.name)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-sm text-indigo-600 hover:text-indigo-800 hover:underline"
+                  className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline pointer-coarse:min-h-10"
                 >
                   <ExternalLinkIcon className="size-3.5" />
                   View on Google Maps

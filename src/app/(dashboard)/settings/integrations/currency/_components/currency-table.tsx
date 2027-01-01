@@ -183,7 +183,7 @@ export function CurrencyTable({ initialCurrencies }: CurrencyTableProps) {
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
         <div>
-          <CardTitle className="text-lg">Currencies</CardTitle>
+          <CardTitle>Currencies</CardTitle>
           <CardDescription>
             All exchange rates are relative to INR (Indian Rupee) as the base
             currency.

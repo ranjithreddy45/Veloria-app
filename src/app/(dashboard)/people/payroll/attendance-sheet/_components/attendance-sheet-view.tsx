@@ -13,7 +13,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow,
+  RowTitle, Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -26,7 +26,10 @@ import {
 } from "@/actions/hr-attendance-sheet.actions";
 import { toCSV, downloadCSV } from "@/lib/csv-export";
 import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
-import { ListBody, ListCard, ListToolbar, listToolClass } from "@/components/ui/list-card";
+import { Face, ListBody, ListCard, ListToolbar, listToolClass } from "@/components/ui/list-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { LookBanner } from "../../../_components/look-banner";
 import { TOOL_SELECT } from "../../../_components/look";
 import { ToolField, TOOL_FIELD_PAIR } from "../../../_components/tool-field";
 
@@ -195,23 +198,19 @@ export function AttendanceSheetView({
   return (
     <div className="space-y-4">
       {/* Payroll hint */}
-      <div className="flex items-start gap-2 rounded-[12px] border border-indigo-200/60 bg-indigo-50/60 px-3.5 py-2.5 text-detail text-indigo-900 dark:border-indigo-900/40 dark:bg-indigo-950/30 dark:text-indigo-200">
-        <Info className="mt-0.5 size-4 shrink-0" />
-        <span>
-          <strong>LOP days feed payroll.</strong> When you finalise, each employee&apos;s loss-of-pay days flow straight
-          into the salary sheet for this month — a payroll run for FY {fy} reads only <strong>FINAL</strong> rows. Correct the
-          figures here before finalising.
-        </span>
-      </div>
+      <LookBanner icon={<Info />} title="Loss-of-pay days feed payroll">
+        When you finalise, each employee&apos;s LOP days go straight into the salary sheet for this month. A payroll
+        run for FY {fy} reads only <strong>FINAL</strong> rows, so correct the figures here first.
+      </LookBanner>
 
       {/* Totals */}
       {sheet && hasRows && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile label="Employees" value={sheet.totals.headcount} accent="indigo" icon={<Users />} />
-          <StatTile label="Present days" value={sheet.totals.presentDays} accent="emerald" icon={<CalendarDays />} />
-          <StatTile label="Paid leave days" value={sheet.totals.leaveDays} accent="blue" />
-          <StatTile label="LOP days" value={sheet.totals.lopDays} accent="rose" icon={<CircleSlash />} sub="→ salary sheet" />
-        </div>
+        <MetricStrip>
+          <StatTile label="Employees" value={sheet.totals.headcount} accent="indigo" icon={<Users />} sub="On this sheet" />
+          <StatTile label="Present days" value={sheet.totals.presentDays} accent="emerald" icon={<CalendarDays />} sub="All employees" />
+          <StatTile label="Paid leave days" value={sheet.totals.leaveDays} accent="blue" sub="All employees" />
+          <StatTile label="LOP days" value={sheet.totals.lopDays} accent="rose" icon={<CircleSlash />} sub="Goes to the salary sheet" />
+        </MetricStrip>
       )}
 
       {/* One list card: month and sheet actions, then the rows. */}
@@ -225,10 +224,13 @@ export function AttendanceSheetView({
                 </button>
               )}
 
-              <button type="button" className={listToolClass()} disabled={busy !== null || loading} onClick={() => onGenerate(false)}>
-                {busy === "generate" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4 text-indigo-500" aria-hidden />}
-                {hasRows ? "Refresh from attendance" : "Generate"}
-              </button>
+              {/* With no sheet yet, the one Generate button is the wine one in the empty state below. */}
+              {hasRows && (
+                <button type="button" className={listToolClass()} disabled={busy !== null || loading} onClick={() => onGenerate(false)}>
+                  {busy === "generate" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4 text-primary" aria-hidden />}
+                  Refresh from attendance
+                </button>
+              )}
 
               {hasRows && !allFinal && (
                 <Confirm
@@ -291,9 +293,16 @@ export function AttendanceSheetView({
       {/* Table */}
       {!hasRows ? (
         <ListBody>
-          <div className="px-6 py-14 text-center text-sm text-muted-foreground">
-            No attendance sheet for this month yet. Click <strong>Generate</strong> to build it from attendance, approved leave and holidays (everyone gets one week off a week, on any day).
-          </div>
+          <EmptyState
+            icon={<CalendarDays />}
+            title="No attendance sheet for this month yet"
+            description="Use Generate to build it from attendance, approved leave and holidays. Everyone gets one week off a week, on any day."
+            action={
+              <button type="button" className={LOOK_BUTTON_MAIN} disabled={busy !== null || loading} onClick={() => onGenerate(false)}>
+                {busy === "generate" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" aria-hidden />} Generate
+              </button>
+            }
+          />
         </ListBody>
       ) : (
         <ListBody>
@@ -306,7 +315,7 @@ export function AttendanceSheetView({
                 <TableHead className="text-right">Paid leave</TableHead>
                 <TableHead className="text-right">LOP</TableHead>
                 <TableHead>Note</TableHead>
-                <TableHead className="text-right">—</TableHead>
+                <TableHead className="text-right"><span className="sr-only">Save</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -317,10 +326,7 @@ export function AttendanceSheetView({
                   <TableRow key={r.id}>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <div>
-                          <div className="font-medium">{r.name}</div>
-                          <div className="font-mono text-meta text-muted-foreground">{r.empCode}</div>
-                        </div>
+                        <RowTitle lead={<Face name={r.name} seed={r.id} />} sub={<span className="numeric">{r.empCode}</span>}>{r.name}</RowTitle>
                         {r.edited && <StatusPill label="edited" hue="amber" size="xs" />}
                         {isFinal && <StatusPill label="final" hue="emerald" size="xs" />}
                       </div>

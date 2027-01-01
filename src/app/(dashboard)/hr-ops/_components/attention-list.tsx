@@ -4,7 +4,8 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { ATTENTION_RULES, type AttentionAction, type AttentionItem, type Impact } from "@/lib/hr-ops/dashboards";
 import { attentionActionHref, refLink, type CrmAccess } from "@/lib/hr-ops/scorecard-links";
 import { fmtIst } from "@/lib/hr-ops/labels";
-import { LOOK_BUTTON, LOOK_CARD } from "@/lib/ui/workspace-look";
+import { SectionCard } from "@/components/ui/list-card";
+import { LOOK_BUTTON, LOOK_CARD, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import { cn } from "@/lib/utils";
 
 // ============================================================
@@ -38,21 +39,22 @@ function primaryAction(i: AttentionItem, readOnly: boolean, crm?: CrmAccess): { 
 
 export function AttentionItems({ items, readOnly, crm }: { items: AttentionItem[]; readOnly: boolean; crm?: CrmAccess }) {
   return (
-    <ul className={`divide-y divide-border ${LOOK_CARD}`}>
+    <SectionCard
+      title="Waiting on management"
+      action={<span className="text-[12.5px] text-muted-foreground">{items.length} {items.length === 1 ? "item" : "items"}</span>}
+      flush
+    >
+    <ul className="divide-y divide-[color:var(--look-rule,var(--border))] border-t border-[color:var(--look-rule,var(--border))]">
       {items.map((i) => {
         const act = primaryAction(i, readOnly, crm);
         return (
-          <li key={i.id} className="px-4 py-3.5 sm:px-5">
+          <li key={i.id} className="px-[15px] py-3.5 sm:px-[22px]">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-body font-medium">
-                  {i.title} <span className="font-normal text-muted-foreground">— waiting {i.ageLabel}</span>
-                </p>
-                <div className="flex flex-wrap items-center gap-2 text-meta text-muted-foreground">
-                  <StatusPill label={IMPACT_WORD[i.impact]} hue={IMPACT_HUE[i.impact]} size="xs" />
-                  <span>Waiting on {i.responsible.label}</span>
-                </div>
+              <div className="min-w-0 flex-1">
+                <p className={LOOK_ROW_NAME}>{i.title}</p>
+                <p className={LOOK_ROW_SUB}>Waiting on {i.responsible.label} · waiting {i.ageLabel}</p>
               </div>
+              <StatusPill label={IMPACT_WORD[i.impact]} hue={IMPACT_HUE[i.impact]} size="xs" className="self-start sm:self-center" />
               {act && (
                 <Link href={act.href} className={ROW_ACTION}>
                   {act.label}
@@ -84,12 +86,13 @@ export function AttentionItems({ items, readOnly, crm }: { items: AttentionItem[
         );
       })}
     </ul>
+    </SectionCard>
   );
 }
 
 export function AttentionEmpty({ message }: { message: string }) {
   return (
-    <p className={`flex items-center gap-2 px-5 py-4 text-[13px] ${LOOK_CARD}`}>
+    <p className={`flex items-center gap-2 px-[15px] py-4 text-[13px] sm:px-[22px] ${LOOK_CARD}`}>
       <CheckCircle2 className="size-4 text-emerald-600" aria-hidden /> {message}
     </p>
   );

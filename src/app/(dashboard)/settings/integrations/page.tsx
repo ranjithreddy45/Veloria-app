@@ -2,18 +2,21 @@ import Link from "next/link";
 import { CreditCard, AudioLines } from "lucide-react";
 import type { Metadata } from "next";
 import {
+  Activity,
+  ChevronRight,
   Calculator,
   MessageSquare,
   Share2,
-  ArrowRight,
   Calendar,
   Webhook,
   PhoneCall,
   Inbox,
 } from "lucide-react";
-import { CardContent } from "@/components/ui/card";
-import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import { Badge } from "@/components/ui/badge";
+import { SectionCard } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { StatTile } from "@/components/ui/stat-tile";
+import { LOOK_BUTTON, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 
@@ -31,9 +34,8 @@ const integrations = [
     href: "/settings/integrations/tally",
     icon: Calculator,
     color:
-      "bg-indigo-100 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-400",
+      "bg-[#f8e9ef] text-[#852d50] dark:bg-[#a23d65]/25 dark:text-[#f0b3c9]",
     status: "Placeholder",
-    statusColor: "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800/40",
   },
   {
     title: "WhatsApp Business",
@@ -44,7 +46,6 @@ const integrations = [
     color:
       "bg-emerald-100 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400",
     status: "Active",
-    statusColor: "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800/40",
   },
   {
     title: "WhatsApp Inbound Log",
@@ -55,7 +56,6 @@ const integrations = [
     color:
       "bg-teal-100 text-teal-600 dark:bg-teal-950 dark:text-teal-400",
     status: "Active",
-    statusColor: "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800/40",
   },
   {
     title: "Google Calendar",
@@ -66,7 +66,6 @@ const integrations = [
     color:
       "bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-400",
     status: "Preview",
-    statusColor: "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950/30 dark:text-blue-400 dark:border-blue-800/40",
   },
   {
     title: "Social Media",
@@ -76,7 +75,6 @@ const integrations = [
     icon: Share2,
     color: "bg-pink-100 text-pink-600 dark:bg-pink-950 dark:text-pink-400",
     status: "Placeholder",
-    statusColor: "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800/40",
   },
   {
     title: "Lead Capture",
@@ -84,9 +82,8 @@ const integrations = [
       "Auto-capture leads from Facebook Ads, Google Ads, IndiaMart, JustDial, and more via webhooks.",
     href: "/settings/integrations/lead-capture",
     icon: Webhook,
-    color: "bg-violet-100 text-violet-600 dark:bg-violet-950 dark:text-violet-400",
+    color: "bg-[#eeeafb] text-[#6846a5] dark:bg-[#8d6ecf]/20 dark:text-[#c9b8f2]",
     status: "Active",
-    statusColor: "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800/40",
   },
   {
     // Payments were missing from this hub entirely — the only integration that
@@ -105,7 +102,6 @@ const integrations = [
     icon: CreditCard,
     color: "bg-amber-100 text-amber-600 dark:bg-amber-950 dark:text-amber-400",
     status: "Active",
-    statusColor: "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800/40",
   },
   {
     // CallVibe replaced Runo. It is DB-configured (an account email + password,
@@ -118,7 +114,6 @@ const integrations = [
     icon: AudioLines,
     color: "bg-rose-100 text-rose-600 dark:bg-rose-950 dark:text-rose-400",
     status: "Active",
-    statusColor: "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800/40",
   },
   {
     title: "Cloud Telephony",
@@ -128,75 +123,86 @@ const integrations = [
     icon: PhoneCall,
     color: "bg-cyan-100 text-cyan-600 dark:bg-cyan-950 dark:text-cyan-400",
     status: "Active",
-    statusColor: "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800/40",
   },
 ];
 
+const STATUS_TONE: Record<string, "teal" | "gold" | "grey"> = { Active: "teal", Preview: "gold", Placeholder: "grey" };
+const STATUS_WORD: Record<string, string> = { Active: "Active", Preview: "Preview", Placeholder: "Not set up" };
+
 export default function IntegrationsPage() {
+  const count = (status: string) => integrations.filter((i) => i.status === status).length;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Integrations"
         help={<PageHelp id="integrations" />}
-        description="Connect third-party services to extend your event management workflow."
-      />
+        description="Review each connection, what it syncs and any missing setup steps."
+      >
+        <Link href="/settings/integrations/health" className={LOOK_BUTTON}>
+          <Activity className="size-4" aria-hidden />
+          Integration health
+        </Link>
+      </PageHeader>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {integrations.map((integration) => {
-          const Icon = integration.icon;
-          const isActive = integration.status !== "Placeholder";
+      <MetricStrip>
+        <StatTile label="Services" value={integrations.length} sub="Listed on this page" />
+        <StatTile label="Active" value={count("Active")} sub="Open to set up or review" />
+        <StatTile label="Preview" value={count("Preview")} sub="Early version" />
+        <StatTile label="Not set up" value={count("Placeholder")} sub="Not available yet" />
+      </MetricStrip>
 
-          const content = (
-            <Card
-              className={`group transition-all duration-200 ${
-                isActive
-                  ? "cursor-pointer hover:shadow-md hover:border-indigo-200 dark:hover:border-indigo-800"
-                  : "opacity-75"
-              }`}
-            >
-              <CardContent className="flex flex-col gap-4 p-5">
-                <div className="flex items-start justify-between">
-                  <div
-                    className={`flex size-11 shrink-0 items-center justify-center rounded-lg ${integration.color}`}
-                  >
-                    <Icon className="size-5" />
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className={integration.statusColor}
-                  >
-                    {integration.status}
-                  </Badge>
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {integration.title}
-                  </h3>
-                  <p className="mt-1 text-xs text-muted-foreground line-clamp-2">
-                    {integration.description}
-                  </p>
-                </div>
-                {isActive && (
-                  <div className="flex items-center text-xs font-medium text-indigo-600 dark:text-indigo-400">
-                    Configure
-                    <ArrowRight className="ml-1 size-3 transition-transform group-hover:translate-x-0.5" />
-                  </div>
+      <SectionCard
+        title="Connections"
+        description="For what is connected right now, open Integration health."
+        flush
+      >
+        <ul>
+          {integrations.map((integration) => {
+            const Icon = integration.icon;
+            const isActive = integration.status !== "Placeholder";
+            const row = (
+              <>
+                <span
+                  aria-hidden
+                  className={`flex size-[34px] shrink-0 items-center justify-center rounded-[10px] ${integration.color}`}
+                >
+                  <Icon className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={LOOK_ROW_NAME}>{integration.title}</span>
+                  <span className={`${LOOK_ROW_SUB} line-clamp-2`}>{integration.description}</span>
+                </span>
+                <Badge variant={STATUS_TONE[integration.status] ?? "grey"} dot className="shrink-0">
+                  {STATUS_WORD[integration.status] ?? integration.status}
+                </Badge>
+                {isActive ? (
+                  <ChevronRight aria-hidden className="size-4 shrink-0 text-[#a09499]" />
+                ) : (
+                  <span aria-hidden className="size-4 shrink-0" />
                 )}
-              </CardContent>
-            </Card>
-          );
-
-          if (isActive) {
-            return (
-              <Link key={integration.title} href={integration.href}>
-                {content}
-              </Link>
+              </>
             );
-          }
-
-          return <div key={integration.title}>{content}</div>;
-        })}
-      </div>
+            return (
+              <li
+                key={integration.title}
+                className="border-t border-[color:var(--look-rule,var(--border))] first:border-t-0"
+              >
+                {isActive ? (
+                  <Link
+                    href={integration.href}
+                    className="flex items-center gap-[11px] px-[15px] py-4 outline-none transition-colors hover:bg-[color:var(--look-hover,transparent)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 sm:px-[22px]"
+                  >
+                    {row}
+                  </Link>
+                ) : (
+                  <div className="flex items-center gap-[11px] px-[15px] py-4 opacity-70 sm:px-[22px]">{row}</div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </SectionCard>
     </div>
   );
 }

@@ -25,7 +25,7 @@ import { PunchCameraDialog, type PunchSession } from "./punch-camera-dialog";
 import { PunchDetails, PunchDetailsDialog, type PunchDay } from "./punch-details";
 import { RegularizeDialog, MyRegularizations, type MyRegnRow } from "./regularize-dialog";
 import { StatTile } from "@/components/ui/stat-tile";
-import { SectionCard, listToolClass } from "@/components/ui/list-card";
+import { IconTile, SectionCard, listToolClass } from "@/components/ui/list-card";
 import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL } from "@/lib/ui/workspace-look";
 
 interface Rec {
@@ -52,27 +52,33 @@ function fmtDur(min: number) {
 }
 
 export function AttendanceHome({
-  today, records, stats, canMarkManually = false, employees = [], regularizations = [],
+  today, records, stats, canMarkManually = false, employees = [], regularizations = [], wide = false,
 }: {
   today: Rec | null; records: Rec[]; stats: Stats;
   canMarkManually?: boolean; employees?: EmployeeOption[];
   regularizations?: MyRegnRow[];
+  /**
+   * The owner's "My Attendance" design: today's punch as one strip across the
+   * page (Regularize and Check in at its right end), then the numbers, then
+   * the month's days at full width. Without it: punch card left, the rest right.
+   */
+  wide?: boolean;
 }) {
   const [viewing, setViewing] = React.useState<PunchDay | null>(null);
   return (
     <div className="space-y-5">
       {/* Laptop: the punch card on the left; this month's numbers and days on
         * the right. Phone: punch card, numbers, days, in that order. */}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <CheckInCard today={today} />
-        <div className="min-w-0 space-y-4">
+      <div className={wide ? "space-y-4 sm:space-y-5" : "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]"}>
+        <CheckInCard today={today} wide={wide} />
+        <div className="min-w-0 space-y-4 sm:space-y-5">
         {/* Three stat tiles stay side-by-side even at 375px — they are short
          * numbers, and stacking them would push the month table below the fold
          * on the screen staff open most. */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          <StatTile label="Present (mo.)" value={stats.presentDays} accent="emerald" icon={<CalendarCheck />} />
-          <StatTile label="Half days" value={stats.halfDays} accent="amber" icon={<CircleDot />} />
-          <StatTile label="Hours logged" value={`${stats.totalHours}h`} accent="indigo" icon={<Timer />} />
+        <div className={wide ? "grid grid-cols-3 gap-2 sm:gap-3 lg:gap-4" : "grid grid-cols-3 gap-2 sm:gap-3"}>
+          <StatTile label={wide ? "Present" : "Present (mo.)"} value={stats.presentDays} sub={wide ? "Days this month" : undefined} accent="emerald" icon={<CalendarCheck />} />
+          <StatTile label="Half days" value={stats.halfDays} sub={wide ? "This month" : undefined} accent="amber" icon={<CircleDot />} />
+          <StatTile label="Hours logged" value={`${stats.totalHours}h`} sub={wide ? "This month" : undefined} accent="indigo" icon={<Timer />} />
         </div>
 
       <SectionCard
@@ -81,7 +87,8 @@ export function AttendanceHome({
         action={
           <>
             {canMarkManually && <MarkManuallyDialog employees={employees} />}
-            <RegularizeDialog />
+            {/* In the wide layout it sits beside Check in, as in the design. */}
+            {!wide && <RegularizeDialog />}
           </>
         }
       >
@@ -150,7 +157,7 @@ const POOR_FIX_M = 100;
 
 interface Pos { lat?: number; lng?: number; accuracyM?: number }
 
-function CheckInCard({ today }: { today: Rec | null }) {
+function CheckInCard({ today, wide = false }: { today: Rec | null; wide?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
@@ -258,8 +265,25 @@ function CheckInCard({ today }: { today: Rec | null }) {
     } else setMsg(res.error);
   }
 
+  // The punch button is the single reason most staff open this app on a phone,
+  // so it gets more than the 44px tap floor: a 52px hero target at phone
+  // width, reverting to normal button density from sm: up.
+  const punchButton = !checkedIn ? (
+    <button type="button" onClick={doCheckIn} disabled={busy} className={`${LOOK_BUTTON_MAIN} ${wide ? "w-full sm:w-auto" : "w-full"} max-sm:h-13 max-sm:text-[15px]`}>
+      {busy ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />} Check in
+    </button>
+  ) : !checkedOut ? (
+    <button type="button" onClick={doCheckOut} disabled={busy} className={`${wide ? `${LOOK_BUTTON_MAIN} w-full sm:w-auto` : `${LOOK_BUTTON} w-full`} max-sm:h-13 max-sm:text-[15px]`}>
+      {busy ? <Loader2 className="size-4 animate-spin" /> : <LogOut className={wide ? "size-4" : "size-4 text-primary"} />} Check out
+    </button>
+  ) : (
+    <div className={`rounded-lg bg-success/10 py-2 text-center text-body font-medium text-success ${wide ? "px-4" : ""}`}>
+      All done for today ✓
+    </div>
+  );
+
   return (
-    <div className={`${LOOK_CARD} p-4 sm:p-5`}>
+    <div className={`${LOOK_CARD} ${wide ? "p-[15px] sm:p-[22px]" : "p-4 sm:p-5"}`}>
       <PunchCameraDialog
         open={!!guarded}
         onOpenChange={(v) => { if (!v) setGuarded(null); }}
@@ -268,26 +292,52 @@ function CheckInCard({ today }: { today: Rec | null }) {
         submit={(p) => (guarded?.kind === "OUT" ? checkOut(p) : checkIn({ ...p, visitType: "OFFICE" }))}
         onDone={(m) => { setMsg(m); router.refresh(); }}
       />
-      <h2 className={`${LOOK_CARD_TITLE} flex items-center gap-2`}>
-        <Clock className="size-[18px] text-blue-600" aria-hidden /> Today
-      </h2>
-      {/* Wraps at 375px: in-time + out-time + the status pill overflow a phone
-       * row, and an un-wrapped flex would push the pill off the card edge. */}
-      <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-3">
-        <div>
-          <div className={LOOK_LABEL}>Check-in</div>
-          <div className="numeric mt-1 text-title font-semibold leading-none">{fmtTime(today?.checkInAt ?? null)}</div>
-        </div>
-        <div>
-          <div className={LOOK_LABEL}>Check-out</div>
-          <div className="numeric mt-1 text-title font-semibold leading-none">{fmtTime(today?.checkOutAt ?? null)}</div>
-        </div>
-        {today && (
-          <div className="ml-auto">
-            <StatusPill label={ATTENDANCE_STATUS_LABELS[today.status]} hue={ATTENDANCE_STATUS_HUE[today.status] as never} size="sm" />
+      {wide ? (
+        // The design's strip: what today is on the left, the two actions on the right.
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <IconTile tone="pink"><Clock /></IconTile>
+            <div className="min-w-0">
+              <h2 className={`${LOOK_CARD_TITLE} flex flex-wrap items-center gap-x-2.5 gap-y-1`}>
+                Today
+                {today && <StatusPill label={ATTENDANCE_STATUS_LABELS[today.status]} hue={ATTENDANCE_STATUS_HUE[today.status] as never} size="xs" />}
+              </h2>
+              <p className="mt-0.5 text-[12.5px] leading-snug text-muted-foreground">
+                {new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}
+                {" · "}In <span className="numeric font-semibold text-foreground">{fmtTime(today?.checkInAt ?? null)}</span>
+                {" · "}Out <span className="numeric font-semibold text-foreground">{fmtTime(today?.checkOutAt ?? null)}</span>
+              </p>
+            </div>
           </div>
-        )}
-      </div>
+          <div className="flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:items-center sm:gap-[9px]">
+            <RegularizeDialog triggerClassName={`${LOOK_BUTTON} w-full sm:w-auto`} />
+            {punchButton}
+          </div>
+        </div>
+      ) : (
+        <>
+          <h2 className={`${LOOK_CARD_TITLE} flex items-center gap-2`}>
+            <Clock className="size-[18px] text-blue-600" aria-hidden /> Today
+          </h2>
+          {/* Wraps at 375px: in-time + out-time + the status pill overflow a phone
+           * row, and an un-wrapped flex would push the pill off the card edge. */}
+          <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-3">
+            <div>
+              <div className={LOOK_LABEL}>Check-in</div>
+              <div className="numeric mt-1 text-title font-semibold leading-none">{fmtTime(today?.checkInAt ?? null)}</div>
+            </div>
+            <div>
+              <div className={LOOK_LABEL}>Check-out</div>
+              <div className="numeric mt-1 text-title font-semibold leading-none">{fmtTime(today?.checkOutAt ?? null)}</div>
+            </div>
+            {today && (
+              <div className="ml-auto">
+                <StatusPill label={ATTENDANCE_STATUS_LABELS[today.status]} hue={ATTENDANCE_STATUS_HUE[today.status] as never} size="sm" />
+              </div>
+            )}
+          </div>
+        </>
+      )}
       {!checkedIn && !guardOn && (
         <div className="mt-4 space-y-1.5">
           <Label className="text-meta text-muted-foreground">Visit type</Label>
@@ -312,24 +362,7 @@ function CheckInCard({ today }: { today: Rec | null }) {
           </div>
         </div>
       )}
-      <div className="mt-4">
-        {/* The punch button is the single reason most staff open this app on a
-         * phone, so it gets more than the 44px tap floor: a 52px hero target at
-         * phone width, reverting to normal button density from sm: up. */}
-        {!checkedIn ? (
-          <button type="button" onClick={doCheckIn} disabled={busy} className={`${LOOK_BUTTON_MAIN} w-full max-sm:h-13 max-sm:text-[15px]`}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />} Check in
-          </button>
-        ) : !checkedOut ? (
-          <button type="button" onClick={doCheckOut} disabled={busy} className={`${LOOK_BUTTON} w-full max-sm:h-13 max-sm:text-[15px]`}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <LogOut className="size-4 text-primary" />} Check out
-          </button>
-        ) : (
-          <div className="rounded-lg bg-success/10 py-2 text-center text-body font-medium text-success">
-            All done for today ✓
-          </div>
-        )}
-      </div>
+      {!wide && <div className="mt-4">{punchButton}</div>}
       {guardOn ? (
         <p className="mt-2 flex items-center gap-1 text-meta text-muted-foreground">
           <MapPin className="size-3" /> A photo and your location are needed to check in and out. The time is the server&apos;s.

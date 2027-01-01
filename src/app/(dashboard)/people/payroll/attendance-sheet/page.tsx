@@ -5,6 +5,7 @@ import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { getAttendanceSheet } from "@/actions/hr-attendance-sheet.actions";
+import { PayrollSteps } from "../_components/payroll-steps";
 import { AttendanceSheetView } from "./_components/attendance-sheet-view";
 
 export const metadata: Metadata = { title: "Attendance Sheet" };
@@ -30,9 +31,10 @@ export default async function AttendanceSheetPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Attendance sheet"
-        description="The monthly attendance report per employee — present days, approved paid leave and loss-of-pay. Generate, correct, then finalise. Finalised LOP days feed the salary sheet."
+        title="Attendance Sheet"
+        description="Review present days, paid leave and loss of pay for each employee, correct them, then finalise the sheet."
       />
+      <PayrollSteps current="attendance" />
       <AttendanceSheetView initialFy={fy} initialMonth={month} initial={initial} />
     </div>
   );

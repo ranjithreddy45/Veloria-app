@@ -3,16 +3,18 @@
 import * as React from "react";
 import Link from "next/link";
 import { FileTextIcon } from "lucide-react";
-import { ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
+import { IconTile, ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
 import { StatusPill } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
+  RowTitle,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  TableRowChevron,
 } from "@/components/ui/table";
 
 const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
@@ -87,7 +89,7 @@ export function QuotationsTable({ rows: allRows }: { rows: QuotationListRow[] })
           <EmptyState
             icon={<FileTextIcon />}
             title="No quotations yet"
-            description="Build your first quotation with the calculator, submit it for approval, then send it to the customer."
+            description="Price an event with New quotation, send it for approval, then share the customer copy. Every quotation you build is listed here."
           />
         </ListBody>
       </ListCard>
@@ -108,7 +110,7 @@ export function QuotationsTable({ rows: allRows }: { rows: QuotationListRow[] })
       </ListTabs>
       <ListToolbar>
         <ListSearch
-          placeholder="Search quote number, client or occasion"
+          placeholder="Search customer, quote number or occasion"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -124,36 +126,33 @@ export function QuotationsTable({ rows: allRows }: { rows: QuotationListRow[] })
       )}
       {/* This screen does NOT use the shared DataTable (it renders a plain
           <Table>), so it does not inherit the shell's stacked-card treatment.
-          Seven columns force a sideways drag at 375px and push the Grand Total
-          off-screen, so below `md` each quote becomes a tappable card. */}
-      <ul className={rows.length === 0 ? "hidden" : "divide-y divide-border border-t border-border md:hidden"}>
+          Seven columns force a sideways drag at 375px and push the total
+          off-screen, so below `md` each quote is a tappable two-line row. */}
+      <ul
+        className={
+          rows.length === 0
+            ? "hidden"
+            : "divide-y divide-[color:var(--look-rule,var(--border))] md:hidden"
+        }
+      >
         {rows.map((r) => {
-          const client =
-            r.clientName ||
-            [r.contact?.firstName, r.contact?.lastName].filter(Boolean).join(" ") ||
-            "—";
+          const client = clientOf(r) || "—";
           return (
             <li key={r.id}>
               <Link
                 href={`/quotations/${r.id}`}
-                className="block space-y-2 py-3.5 transition-colors active:bg-muted/50"
+                className="block space-y-2 px-[15px] py-3.5 transition-colors active:bg-muted/50"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="numeric text-body font-semibold">
-                      {r.quoteNumber}
-                    </p>
-                    <p className="truncate text-body font-medium text-foreground/90">
-                      {client}
-                    </p>
+                    <p className="truncate text-[13.7px] font-[620] tracking-[-0.012em] text-foreground">{client}</p>
+                    <p className="numeric mt-[3px] text-[12px] text-muted-foreground">{r.quoteNumber}</p>
                   </div>
-                  {/* shrink-0: the grand total is the reason this list exists —
-                      it must never be the thing that gets clipped. */}
-                  <p className="numeric shrink-0 text-copy font-semibold">
-                    {inr(Number(r.grandTotal))}
-                  </p>
+                  {/* shrink-0: the total is the reason this list exists, so it
+                      must never be the thing that gets clipped. */}
+                  <p className="numeric shrink-0 text-[14px] font-[650] text-foreground">{inr(Number(r.grandTotal))}</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-detail text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted-foreground">
                   <StatusPill {...statusMeta(r.status)} size="xs" />
                   {r.supersededById && <StatusPill label="Superseded" hue="amber" size="xs" />}
                   {r.occasion && <span className="truncate">{r.occasion}</span>}
@@ -166,9 +165,12 @@ export function QuotationsTable({ rows: allRows }: { rows: QuotationListRow[] })
                       })}
                     </span>
                   )}
-                  {r.guestCount ? (
-                    <span className="numeric">{r.guestCount} guests</span>
-                  ) : null}
+                  {r.guestCount ? <span className="numeric">{r.guestCount} guests</span> : null}
+                  {(r.revisionCount ?? 0) > 0 && (
+                    <span>
+                      edited <span className="numeric">{r.revisionCount}</span>×
+                    </span>
+                  )}
                 </div>
               </Link>
             </li>
@@ -180,13 +182,15 @@ export function QuotationsTable({ rows: allRows }: { rows: QuotationListRow[] })
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Quote #</TableHead>
-            <TableHead>Client</TableHead>
+            <TableHead>Quotation</TableHead>
             <TableHead>Occasion</TableHead>
             <TableHead>Event date</TableHead>
             <TableHead className="text-right">Guests</TableHead>
-            <TableHead className="text-right">Grand total</TableHead>
+            <TableHead className="text-right">Total</TableHead>
             <TableHead>Status</TableHead>
+            <TableHead className="w-[34px]">
+              <span className="sr-only">Open</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -196,15 +200,22 @@ export function QuotationsTable({ rows: allRows }: { rows: QuotationListRow[] })
               [r.contact?.firstName, r.contact?.lastName].filter(Boolean).join(" ") ||
               "—";
             return (
-              <TableRow key={r.id} className="cursor-pointer transition-colors hover:bg-muted/50">
-                <TableCell className="numeric font-medium">
-                  <Link href={`/quotations/${r.id}`} className="hover:underline">
-                    {r.quoteNumber}
-                  </Link>
+              <TableRow key={r.id}>
+                <TableCell>
+                  <RowTitle
+                    href={`/quotations/${r.id}`}
+                    lead={
+                      <IconTile tone="pink">
+                        <FileTextIcon />
+                      </IconTile>
+                    }
+                    sub={<span className="numeric">{r.quoteNumber}</span>}
+                  >
+                    {client}
+                  </RowTitle>
                 </TableCell>
-                <TableCell className="font-medium">{client}</TableCell>
-                <TableCell className="text-body text-muted-foreground">{r.occasion || "—"}</TableCell>
-                <TableCell className="numeric text-body text-muted-foreground">
+                <TableCell>{r.occasion || "—"}</TableCell>
+                <TableCell className="numeric">
                   {r.eventDate
                     ? new Date(r.eventDate).toLocaleDateString("en-IN", {
                         day: "numeric",
@@ -213,21 +224,22 @@ export function QuotationsTable({ rows: allRows }: { rows: QuotationListRow[] })
                       })
                     : "—"}
                 </TableCell>
-                <TableCell className="numeric text-right text-muted-foreground">{r.guestCount || "—"}</TableCell>
-                <TableCell className="numeric text-right font-semibold">
-                  {inr(Number(r.grandTotal))}
+                <TableCell className="numeric text-right">{r.guestCount || "—"}</TableCell>
+                <TableCell className="numeric text-right">
+                  <b>{inr(Number(r.grandTotal))}</b>
                 </TableCell>
                 <TableCell>
                   <span className="inline-flex flex-wrap items-center gap-1.5">
                     <StatusPill {...statusMeta(r.status)} />
                     {r.supersededById && <StatusPill label="Superseded" hue="amber" />}
                     {(r.revisionCount ?? 0) > 0 && (
-                      <span className="text-meta text-muted-foreground">
+                      <span className="text-[11px] text-muted-foreground">
                         edited <span className="numeric">{r.revisionCount}</span>×
                       </span>
                     )}
                   </span>
                 </TableCell>
+                <TableRowChevron href={`/quotations/${r.id}`} label={`Open ${r.quoteNumber}`} />
               </TableRow>
             );
           })}

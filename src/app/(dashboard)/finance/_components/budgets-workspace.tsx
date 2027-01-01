@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Plus, Loader2, Wallet, TrendingUp, Scale, Target, Trash2, PiggyBank,
+  Plus, Loader2, Trash2, PiggyBank,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,10 +15,12 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow, RowTitle,
 } from "@/components/ui/table";
 import { Card } from "@/components/ui/card";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { SectionCard } from "@/components/ui/list-card";
 import { Donut } from "@/components/ui/donut";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill } from "@/components/shared/status-pill";
@@ -67,9 +70,21 @@ export function BudgetsWorkspace({
   );
 
   const header = (
-    <PageHeader className={HEAD_BUTTONS} title="Budgets" help={<PageHelp id="budget" />} description="Plan figures by account and track budget-vs-actual variance for the year.">
-      {canManage && <NewBudgetDialog onDone={() => router.refresh()} />}
-    </PageHeader>
+    <PageHeader
+      className={HEAD_BUTTONS}
+      title="Budgets"
+      help={<PageHelp id="budget" />}
+      description="Compare account budgets to actual spending and remaining headroom."
+      actions={
+        <>
+          {/* The design's "Reports" link: budget vs actual sits beside the finance reports. */}
+          <Button variant="outline" asChild>
+            <Link href="/finance/reports">Reports</Link>
+          </Button>
+          {canManage && <NewBudgetDialog onDone={() => router.refresh()} />}
+        </>
+      }
+    />
   );
 
   if (budgets.length === 0) {
@@ -96,63 +111,53 @@ export function BudgetsWorkspace({
     <div className="space-y-6">
       {header}
 
-      {/* Budget selector */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* "Budget" + a 280px select + the status pill is ~406px — wider than a
-          * 375px viewport. The group wraps and the select goes fluid on a
-          * phone, keeping its desktop width from sm: up. */}
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <span className="text-body text-muted-foreground">Budget</span>
-          <Select
-            value={activeId ?? undefined}
-            onValueChange={(v) => router.push(`/finance/budgets?budget=${v}`)}
-          >
-            <SelectTrigger className="w-full min-w-0 flex-1 sm:w-[280px] sm:flex-none">
-              <SelectValue placeholder="Select a budget" />
-            </SelectTrigger>
-            <SelectContent>
-              {budgets.map((b) => (
-                <SelectItem key={b.id} value={b.id}>
-                  {b.name} · FY {b.fy}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {active && (
-            <StatusPill
-              label={active.status === "ACTIVE" ? "Active" : "Archived"}
-              hue={active.status === "ACTIVE" ? "emerald" : "neutral"}
-              size="xs"
-            />
-          )}
-        </div>
-        {canManage && active && (
-          <AddLineDialog budgetId={active.id} accounts={accounts} onDone={() => router.refresh()} />
-        )}
-      </div>
-
-      {/* Stat tiles */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatTile label="Total budgeted" accent="indigo" icon={<Wallet className="size-4" />} value={formatINR(totals.budget)} />
-        <StatTile label="Total actual" accent="blue" icon={<TrendingUp className="size-4" />} value={formatINR(totals.actual)} />
+      {/* The chosen budget in one line (the owner's design). */}
+      <MetricStrip>
+        <StatTile label="Total budgeted" value={formatINR(totals.budget)} sub={active ? `${active.lineCount} ${active.lineCount === 1 ? "line" : "lines"} · FY ${active.fy}` : "No budget chosen"} />
+        <StatTile label="Total actual" value={formatINR(totals.actual)} sub="Posted in the ledger" />
         <StatTile
           label="Variance"
-          accent={totalFavorable ? "emerald" : "rose"}
-          icon={<Scale className="size-4" />}
           value={<span className={cn(totalFavorable ? "text-success" : "text-destructive")}>{totals.variance > 0 ? "+" : ""}{formatINR(totals.variance)}</span>}
-          sub={totalFavorable ? "Under / over plan favorably" : "Over plan"}
+          sub={totalFavorable ? "On or under plan" : "Over plan"}
         />
-        <StatTile
-          label="% used"
-          accent="gold"
-          icon={<Target className="size-4" />}
-          value={`${pctUsed}%`}
-          pct={Math.max(0, Math.min(100, pctUsed))}
-        />
-      </div>
+        <StatTile label="% used" value={`${pctUsed}%`} sub="Actual against budget" pct={Math.max(0, Math.min(100, pctUsed))} />
+      </MetricStrip>
 
-      {/* Variance table */}
-      <Card className={`${CARD_LOOK} overflow-hidden`}>
+      {/* Budget vs actual: the budget is chosen in the card's heading. */}
+      <SectionCard
+        title="Budget vs actual"
+        flush
+        action={
+          <>
+            {/* The select goes fluid on a phone and keeps its width from sm: up. */}
+            <Select
+              value={activeId ?? undefined}
+              onValueChange={(v) => router.push(`/finance/budgets?budget=${v}`)}
+            >
+              <SelectTrigger aria-label="Budget" className="h-10 w-full min-w-0 flex-1 sm:w-[260px] sm:flex-none">
+                <SelectValue placeholder="Select a budget" />
+              </SelectTrigger>
+              <SelectContent>
+                {budgets.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>
+                    {b.name} · FY {b.fy}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {active && (
+              <StatusPill
+                label={active.status === "ACTIVE" ? "Active" : "Archived"}
+                hue={active.status === "ACTIVE" ? "emerald" : "neutral"}
+                size="xs"
+              />
+            )}
+            {canManage && active && (
+              <AddLineDialog budgetId={active.id} accounts={accounts} onDone={() => router.refresh()} />
+            )}
+          </>
+        }
+      >
         {variance.rows.length === 0 ? (
           <EmptyState
             icon={<Plus className="size-5" />}
@@ -177,14 +182,13 @@ export function BudgetsWorkspace({
                 const barPct = Math.max(0, Math.min(100, Math.round(r.pct)));
                 return (
                   <TableRow key={r.accountCode}>
+                    {/* The account's code and kind sit under its name (they were beside it). */}
                     <TableCell>
-                      <div className="flex items-center gap-2">
-                        <span className="numeric text-detail text-muted-foreground">{r.accountCode}</span>
-                        <span>{r.accountName}</span>
-                        <StatusPill label={r.type === "INCOME" ? "Income" : "Expense"} hue={r.type === "INCOME" ? "emerald" : "amber"} size="xs" />
-                      </div>
+                      <RowTitle sub={`${r.accountCode} · ${r.type === "INCOME" ? "Income" : "Expense"}`}>
+                        {r.accountName || r.accountCode}
+                      </RowTitle>
                     </TableCell>
-                    <TableCell className="text-right numeric">{formatINR(r.budget)}</TableCell>
+                    <TableCell className="text-right numeric"><b>{formatINR(r.budget)}</b></TableCell>
                     <TableCell className="text-right numeric">{formatINR(r.actual)}</TableCell>
                     <TableCell className={cn("text-right numeric font-medium", fav ? "text-success" : "text-destructive")}>
                       {r.variance > 0 ? "+" : ""}{formatINR(r.variance)}
@@ -205,27 +209,27 @@ export function BudgetsWorkspace({
                 );
               })}
             </TableBody>
+            {/* The total row takes the cells' own padding, so it lines up with the columns. */}
             <tfoot>
-              <tr className="border-t font-semibold">
-                <td className="px-4 py-2">Total</td>
-                <td className="px-4 py-2 text-right numeric">{formatINR(totals.budget)}</td>
-                <td className="px-4 py-2 text-right numeric">{formatINR(totals.actual)}</td>
-                <td className={cn("px-4 py-2 text-right numeric", totalFavorable ? "text-success" : "text-destructive")}>
+              <TableRow className="border-b-0 border-t font-semibold text-foreground hover:bg-transparent">
+                <TableCell>Total</TableCell>
+                <TableCell className="text-right numeric">{formatINR(totals.budget)}</TableCell>
+                <TableCell className="text-right numeric">{formatINR(totals.actual)}</TableCell>
+                <TableCell className={cn("text-right numeric", totalFavorable ? "text-success" : "text-destructive")}>
                   {totals.variance > 0 ? "+" : ""}{formatINR(totals.variance)}
-                </td>
-                <td className="px-4 py-2">
-                  <Donut value={Math.max(0, Math.min(100, pctUsed))} size={36} thickness={4} colorClass="text-violet-500" />
-                </td>
-              </tr>
+                </TableCell>
+                <TableCell>
+                  <Donut value={Math.max(0, Math.min(100, pctUsed))} size={36} thickness={4} />
+                </TableCell>
+              </TableRow>
             </tfoot>
           </Table>
         )}
-      </Card>
+      </SectionCard>
 
       {/* Budget lines (with delete) */}
       {canManage && activeLines.length > 0 && (
-        <Card className={`${CARD_LOOK} overflow-hidden`}>
-          <div className="border-b px-4 py-2.5 text-body font-medium text-muted-foreground">Budget lines</div>
+        <SectionCard title="Budget lines" description="Every planned figure in this budget. Remove a line to take it out of the plan." flush>
           <Table>
             <TableHeader>
               <TableRow>
@@ -239,19 +243,22 @@ export function BudgetsWorkspace({
               {activeLines.map((l) => (
                 <TableRow key={l.id}>
                   <TableCell>
-                    <span className="numeric text-detail text-muted-foreground">{l.accountCode}</span>
-                    <span className="ml-2">{accountName.get(l.accountCode) ?? ""}</span>
+                    {accountName.get(l.accountCode) ? (
+                      <RowTitle sub={l.accountCode}>{accountName.get(l.accountCode)}</RowTitle>
+                    ) : (
+                      <b className="numeric">{l.accountCode}</b>
+                    )}
                   </TableCell>
-                  <TableCell className="text-body text-muted-foreground">{PERIOD_LABELS[l.period] ?? `P${l.period}`}</TableCell>
-                  <TableCell className="text-right numeric">{formatINR(l.amount)}</TableCell>
-                  <TableCell>
+                  <TableCell>{PERIOD_LABELS[l.period] ?? `P${l.period}`}</TableCell>
+                  <TableCell className="text-right numeric"><b>{formatINR(l.amount)}</b></TableCell>
+                  <TableCell className="text-right">
                     <DeleteLineButton id={l.id} onDone={() => router.refresh()} />
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-        </Card>
+        </SectionCard>
       )}
     </div>
   );
@@ -343,7 +350,7 @@ function AddLineDialog({ budgetId, accounts, onDone }: { budgetId: string; accou
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="outline" className="gap-1.5"><Plus className="size-4" /> Add line</Button>
+        <Button size="sm" variant="outline" className="h-10 gap-1.5"><Plus className="size-4" /> Add line</Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -410,7 +417,7 @@ function DeleteLineButton({ id, onDone }: { id: string; onDone: () => void }) {
     });
   }
   return (
-    <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive" onClick={remove} disabled={pending} aria-label="Delete line">
+    <Button variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-destructive max-sm:size-10" onClick={remove} disabled={pending} aria-label="Delete line" title="Delete line">
       {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
     </Button>
   );

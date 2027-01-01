@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { UserPlus, Users } from "lucide-react";
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SectionCard } from "@/components/ui/list-card";
+import { Badge } from "@/components/ui/badge";
+import { Face, ListRow, SectionCard } from "@/components/ui/list-card";
 import { getHrDashboard, listSavedViews } from "@/actions/hr-ops-dashboard.actions";
-import { canSeeHrDashboard, type MetricKey, type MetricValue, type PerformanceSummary } from "@/lib/hr-ops/dashboards";
+import { RECRUIT_READ, canSeeHrDashboard, type MetricKey, type MetricValue, type PerformanceSummary } from "@/lib/hr-ops/dashboards";
+import { holdsAnywhere } from "@/lib/hr-ops/access";
+import { hasPermission } from "@/lib/permissions";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { filterQuery } from "@/lib/hr-ops/dashboard-query";
 import { RATING_LABEL } from "@/lib/hr-ops/scorecard";
 import { crmAccessFrom } from "@/lib/hr-ops/scorecard-links";
@@ -17,7 +22,7 @@ import { NumbersTabs } from "./_components/numbers-tabs";
 import { SavedViews } from "./_components/saved-views";
 import { WhereStuck } from "./_components/where-stuck";
 
-export const metadata: Metadata = { title: "Team numbers" };
+export const metadata: Metadata = { title: "HR dashboard" };
 
 // ============================================================
 // Team numbers (the HR dashboard, spec 10.1): the four numbers that matter,
@@ -50,11 +55,11 @@ export default async function HrOpsHome({ searchParams }: { searchParams: Promis
   if (ctx && !canSeeHrDashboard(ctx.viewer)) redirect("/hr-ops/tasks");
   const sp = await searchParams;
   const res = await getHrDashboard(sp);
-  const description = "How the HR team is doing: what is late, what is due and what waits on someone.";
+  const description = "See late work, pending checks and the decisions holding up the team.";
   if (!res.success) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Team numbers" description={description} />
+        <PageHeader title="HR dashboard" description={description} />
         <NumbersTabs current="overview" />
         <EmptyState tone="warning" title="Not available" description={res.error} />
       </div>
@@ -70,9 +75,23 @@ export default async function HrOpsHome({ searchParams }: { searchParams: Promis
   const topKeys = new Set(top.map((m) => m.key));
   const rest = all.filter((m) => !topKeys.has(m.key));
   const meanings = Object.fromEntries(TOP.map((t) => [t.key, t.meaning]));
+  // Two ways out, as in the design; each only for someone whose menu already holds that page.
+  const canDirectory = hasPermission(session?.user?.role ?? "", "hr:read");
+  const canHiring = !!ctx && holdsAnywhere(ctx.viewer, RECRUIT_READ);
+  const actions = canDirectory || canHiring ? (
+    <div className="flex flex-wrap items-center gap-2">
+      {canDirectory && <Link href="/people" className={LOOK_BUTTON}><Users className="size-4" aria-hidden /> Directory</Link>}
+      {canHiring && <Link href="/hr-ops/recruitment" className={LOOK_BUTTON_MAIN}><UserPlus className="size-4" aria-hidden /> Hiring requests</Link>}
+    </div>
+  ) : undefined;
   return (
     <div className="space-y-6">
-      <PageHeader title="Team numbers" description={description} />
+      <PageHeader
+        title="HR dashboard"
+        eyebrow={f.asOf.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" })}
+        description={description}
+        actions={actions}
+      />
       <NumbersTabs current="overview" />
       <FilterBar path="/hr-ops" filter={f} options={options}>
         <SavedViews page="home" path="/hr-ops" views={views.success ? views.data : []} query={query} />
@@ -86,17 +105,21 @@ export default async function HrOpsHome({ searchParams }: { searchParams: Promis
       <MetricTable metrics={rest} filter={f} />
 
       {model.performance.length > 0 && (
-        <SectionCard title="Monthly score" description="The score kept each month. It helps decisions; it never changes pay or starts any action on its own." flush>
-          <div className="divide-y divide-border border-t border-border">
+        <SectionCard title="HR scorecard" description="The score kept each month. It helps decisions; it never changes pay or starts any action on its own." flush>
+          <div className="border-t border-[color:var(--look-rule,var(--border))]">
             {model.performance.map((p) => {
               const flagged = p.indicators.filter((i) => i.needsAttention).length;
               return (
-                <Link key={p.employeeId} href={`/hr-ops/scorecard?employee=${p.employeeId}`} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-detail hover:bg-muted/40">
-                  <span className="font-semibold">{p.label}</span>
-                  <span>{scoreLine(p)}</span>
-                  {p.previous && <span className="text-muted-foreground">Month before: {p.previous.score ?? "no score"}</span>}
-                  {flagged > 0 && <span className="text-amber-700 dark:text-amber-400">{flagged} discipline measure{flagged === 1 ? "" : "s"} to look at</span>}
-                </Link>
+                <ListRow
+                  key={p.employeeId}
+                  href={`/hr-ops/scorecard?employee=${p.employeeId}`}
+                  lead={<Face name={p.label} seed={p.employeeId} />}
+                  title={p.label}
+                  sub={`${scoreLine(p)}${p.previous ? ` · Month before: ${p.previous.score ?? "no score"}` : ""}`}
+                  end={flagged > 0 ? <Badge variant="gold" dot>{flagged} to look at</Badge> : undefined}
+                  mark="chevron"
+                  aria-label={`${p.label}: ${scoreLine(p)}${flagged > 0 ? `, ${flagged} discipline measure${flagged === 1 ? "" : "s"} to look at` : ""}. Open the scorecard.`}
+                />
               );
             })}
           </div>

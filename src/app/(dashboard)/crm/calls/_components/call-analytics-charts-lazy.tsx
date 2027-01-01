@@ -9,9 +9,9 @@ export const CallAnalyticsCharts = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="h-[260px] animate-pulse rounded-lg bg-muted/40" />
-        <div className="h-[260px] animate-pulse rounded-lg bg-muted/40" />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="h-[340px] animate-pulse rounded-[15px] bg-muted/40" />
+        <div className="h-[340px] animate-pulse rounded-[15px] bg-muted/40" />
       </div>
     ),
   }

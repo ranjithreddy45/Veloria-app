@@ -132,14 +132,14 @@ export function CallDispositionDialog({
       <DialogTrigger asChild>
         <Button className="gap-2">
           <Plus className="h-4 w-4" />
-          Log Call
+          Log call
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Phone className="h-5 w-5" />
-            {contactName ? `Log Call \u2014 ${contactName}` : "Log Call"}
+            {contactName ? `Log call: ${contactName}` : "Log call"}
           </DialogTitle>
         </DialogHeader>
 
@@ -264,7 +264,7 @@ export function CallDispositionDialog({
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={isPending}>
-            {isPending ? "Logging..." : "Log Call"}
+            {isPending ? "Logging..." : "Log call"}
           </Button>
         </div>
       </DialogContent>

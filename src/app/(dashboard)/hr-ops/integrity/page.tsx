@@ -8,10 +8,11 @@ import { auth } from "@/../auth";
 import { canAdministerHrOps } from "@/lib/hr-ops/access";
 import { crmAccessFrom } from "@/lib/hr-ops/scorecard-links";
 import { getHrOpsContext, isHrOpsFlagOn } from "@/lib/hr-ops/server/context";
+import { PAGE_TABS } from "../_components/numbers-tabs";
 import { FlagList, RunScanButton } from "./_components/flag-list";
 import { LOOK_BUTTON_MAIN, LOOK_TAB, LOOK_TAB_OFF, LOOK_TAB_ON } from "@/lib/ui/workspace-look";
 
-export const metadata: Metadata = { title: "Things to double-check" };
+export const metadata: Metadata = { title: "Integrity review" };
 
 // ============================================================
 // Integrity flags (spec 9): patterns worth a look, never accusations. The
@@ -25,7 +26,7 @@ export default async function IntegrityPage({ searchParams }: { searchParams: Pr
   if (!(await isHrOpsFlagOn("integrity"))) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Things to double-check" />
+        <PageHeader title="Integrity review" description="Look at records that seem unusual and confirm the facts before taking them further." />
         <EmptyState icon={<ShieldQuestion className="size-6" />} title="These checks are switched off" description={isAdmin ? "Switch them on in HR settings." : "Management hasn't switched this on yet."} action={isAdmin ? <Link href="/hr-ops/settings" className={LOOK_BUTTON_MAIN}>HR settings</Link> : undefined} />
       </div>
     );
@@ -40,8 +41,8 @@ export default async function IntegrityPage({ searchParams }: { searchParams: Pr
   );
   return (
     <div className="space-y-6">
-      <PageHeader title="Things to double-check" description="Records that look unusual and need a person to look. It is not an accusation: only a confirmed check can change a score." actions={isAdmin ? <RunScanButton /> : undefined} />
-      <nav aria-label="Which items" className="flex min-w-0 items-center gap-[17px] overflow-x-auto border-b border-border [scrollbar-width:none] md:gap-6 [&::-webkit-scrollbar]:hidden">{tab("OPEN", "To look at")}{tab("CLOSED", "Looked at")}{tab("ALL", "All")}</nav>
+      <PageHeader title="Integrity review" description="Look at records that seem unusual and confirm the facts. It is not an accusation: only a confirmed check can change a score." actions={isAdmin ? <RunScanButton /> : undefined} />
+      <nav aria-label="Which items" className={PAGE_TABS}>{tab("OPEN", "To look at")}{tab("CLOSED", "Looked at")}{tab("ALL", "All")}</nav>
       {!r.success ? (
         <EmptyState tone="warning" title="Couldn't load this list" description={r.error} />
       ) : !r.data.length ? (

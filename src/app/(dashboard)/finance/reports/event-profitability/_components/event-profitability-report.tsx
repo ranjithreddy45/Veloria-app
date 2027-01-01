@@ -17,21 +17,20 @@ import {
   ArrowUpDown,
   CalendarDays,
   Download,
-  HandCoins,
   Info,
   Loader2,
   MapPin,
-  Percent,
-  Wallet,
-  Sparkles,
   AlertTriangle,
 } from "lucide-react";
-import { ListBody, ListCard, ListFooter, ListToolbar, listToolClass } from "@/components/ui/list-card";
+import { ListBody, ListCard, ListFooter, ListToolbar, SectionCard, listToolClass } from "@/components/ui/list-card";
+import { BarRows } from "@/components/ui/bar-rows";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { LOOK_ROW_NAME } from "@/lib/ui/workspace-look";
 import { EmptyState } from "@/components/ui/empty-state";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { cn, formatINR } from "@/lib/utils";
@@ -157,6 +156,12 @@ function SortHead({
   );
 }
 
+/** "IN_PROGRESS" as "In progress": the stored status in plain words. */
+function statusWords(status: string): string {
+  const s = status.replace(/_/g, " ").toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 // ---------- component ----------
 
 interface Props {
@@ -264,26 +269,21 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
 
       {/* ---------------- KPI tiles ---------------- */}
       {totals && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        /* The range in one line (the owner's design). */
+        <MetricStrip>
           <StatTile
             label="Collected (cash)"
             value={formatINR(totals.collected)}
-            accent="emerald"
-            icon={<Wallet className="size-4" />}
             sub={`Invoiced (accrual) ${formatINR(totals.invoiced)}${totals.refunded > 0 ? ` · refunded ${formatINR(totals.refunded)}` : ""}`}
           />
           <StatTile
             label="Vendor cost (paid)"
             value={formatINR(totals.vendorPaid)}
-            accent="amber"
-            icon={<HandCoins className="size-4" />}
             sub={`Committed ${formatINR(totals.vendorCommitted)} · other paid ${formatINR(totals.otherPaid)}`}
           />
           <StatTile
             label="Gross margin"
-            value={totals.costedBookings > 0 ? formatINR(totals.grossMargin) : "—"}
-            accent={totals.grossMargin < 0 ? "red" : "gold"}
-            icon={<Sparkles className="size-4" />}
+            value={totals.costedBookings > 0 ? <span className={totals.grossMargin < 0 ? "text-destructive" : undefined}>{formatINR(totals.grossMargin)}</span> : "—"}
             sub={
               totals.costedBookings > 0
                 ? `Collected − paid costs, across ${totals.costedBookings} of ${totals.bookings} events with cost data`
@@ -292,16 +292,32 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
           />
           <StatTile
             label="Avg margin %"
-            value={fmtPct(totals.avgMarginPct)}
-            accent={totals.avgMarginPct != null && totals.avgMarginPct < 0 ? "red" : "brand"}
-            icon={<Percent className="size-4" />}
+            value={<span className={totals.avgMarginPct != null && totals.avgMarginPct < 0 ? "text-destructive" : undefined}>{fmtPct(totals.avgMarginPct)}</span>}
             sub={
               totals.avgMarginPct != null
                 ? `Weighted by cash collected on ${totals.costedBookings} costed event${totals.costedBookings === 1 ? "" : "s"}`
                 : "Needs at least one event with cost data"
             }
           />
-        </div>
+        </MetricStrip>
+      )}
+
+      {/* ---------------- Where the money went (the owner's design) ----------------
+          The same paid totals the strip and the footer already state, side by
+          side. Hidden while nothing is paid in the range. */}
+      {totals && totals.vendorPaid + totals.otherPaid + totals.staffCost > 0 && (
+        <SectionCard title="Cost split" description="Paid costs in this range. Staff is an estimate and is not taken off the margin.">
+          <BarRows
+            label="Costs in this range by kind"
+            rows={[
+              { key: "vendor", label: "Vendor costs", value: totals.vendorPaid, display: formatINR(totals.vendorPaid) },
+              { key: "other", label: "Commission and referral", value: totals.otherPaid, display: formatINR(totals.otherPaid) },
+              ...(totals.staffEstimatedBookings > 0
+                ? [{ key: "staff", label: "Staff (estimate)", value: totals.staffCost, display: formatINR(totals.staffCost) }]
+                : []),
+            ]}
+          />
+        </SectionCard>
       )}
 
       {/* ---------------- The list: filters, rows, coverage ---------------- */}
@@ -323,7 +339,7 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
               if (r) push({ from: r.from, to: r.to });
             }}
           >
-            <SelectTrigger className="h-10 w-[190px] rounded-[10px] md:h-[38px]"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="h-10 w-[190px] rounded-[10px] md:h-[38px] lg:w-[160px]"><SelectValue /></SelectTrigger>
             <SelectContent>
               {PRESETS.map((o) => (
                 <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
@@ -339,7 +355,7 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
         <div className="flex items-center gap-1.5">
           <MapPin className="size-4 text-muted-foreground" />
           <Select value={filters.venueId || "all"} onValueChange={(v) => push({ venue: v === "all" ? null : v })}>
-            <SelectTrigger className="h-10 w-[200px] rounded-[10px] md:h-[38px]"><SelectValue placeholder="All venues" /></SelectTrigger>
+            <SelectTrigger className="h-10 w-[200px] rounded-[10px] md:h-[38px] lg:w-[176px]"><SelectValue placeholder="All venues" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All venues</SelectItem>
               {venues.map((v) => (
@@ -394,12 +410,12 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
                     return (
                       <TableRow key={r.bookingId}>
                         <TableCell className="max-w-[260px]">
-                          <Link href={`/bookings/${r.bookingId}`} className="block truncate font-medium hover:underline" title={r.eventName}>
+                          <Link href={`/bookings/${r.bookingId}`} className={cn(LOOK_ROW_NAME, "truncate hover:text-primary focus-visible:underline")} title={r.eventName}>
                             {r.eventName}
                           </Link>
-                          <div className="mt-0.5 flex items-center gap-1.5 text-meta text-muted-foreground">
+                          <div className="mt-[3px] flex items-center gap-1.5 text-[12px] text-muted-foreground">
                             <span className="numeric">{r.bookingNumber}</span>
-                            <StatusPill label={r.bookingStatus.replace("_", " ")} hue={BOOKING_HUE[r.bookingStatus] ?? "slate"} size="xs" noDot />
+                            <StatusPill label={statusWords(r.bookingStatus)} hue={BOOKING_HUE[r.bookingStatus] ?? "slate"} size="xs" noDot />
                           </div>
                         </TableCell>
                         <TableCell className="numeric text-muted-foreground">{fmtDay(r.date)}</TableCell>
@@ -410,7 +426,7 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
                         </TableCell>
                         <TableCell className="numeric text-right" title={r.refunded > 0 ? `Gross ${formatINR(r.collectedGross)} − refunded ${formatINR(r.refunded)}` : "Completed payments (cash)"}>
                           {r.collected > 0 ? formatINR(r.collected) : <span className="text-muted-foreground">—</span>}
-                          {r.balanceDue > 0 && <div className="text-meta text-amber-600 dark:text-amber-300">due {formatINR(r.balanceDue)}</div>}
+                          {r.balanceDue > 0 && <div className="text-meta text-amber-700 dark:text-amber-300">due {formatINR(r.balanceDue)}</div>}
                         </TableCell>
                         <TableCell className="numeric text-right" title={`Paid ${formatINR(r.vendorPaid)} · committed ${formatINR(r.vendorCommitted)}${r.vendorAgreed > 0 ? ` · agreed ${formatINR(r.vendorAgreed)}` : ""}`}>
                           {r.vendorPaid > 0 || r.vendorCommitted > 0 ? formatINR(r.vendorPaid) : <span className="text-muted-foreground">—</span>}
@@ -426,7 +442,7 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
                         </TableCell>
                         <TableCell className="numeric text-right text-muted-foreground" title={staffNote(r)}>
                           {r.staffCost == null ? "—" : formatINR(r.staffCost)}
-                          {r.staffUnratedCount > 0 && <div className="text-meta text-amber-600 dark:text-amber-300">{r.staffUnratedCount} unrated</div>}
+                          {r.staffUnratedCount > 0 && <div className="text-meta text-amber-700 dark:text-amber-300">{r.staffUnratedCount} unrated</div>}
                         </TableCell>
                         <TableCell
                           className={cn("numeric text-right font-medium", r.grossMargin != null && r.grossMargin < 0 && "text-destructive")}
@@ -457,7 +473,7 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
         <ListFooter className="gap-x-4 gap-y-1 md:gap-x-4">
           <span className="inline-flex items-center gap-1"><Info className="size-3.5" /> {totals.bookings} event{totals.bookings === 1 ? "" : "s"} in range</span>
           {totals.noCostDataBookings > 0 && (
-            <span className="text-rose-600 dark:text-rose-300">{totals.noCostDataBookings} without approved cost data (excluded from margin)</span>
+            <span className="text-rose-700 dark:text-rose-300">{totals.noCostDataBookings} without approved cost data (excluded from margin)</span>
           )}
           {totals.noRevenueBookings > 0 && <span>{totals.noRevenueBookings} with no invoice or cash yet</span>}
           {totals.pendingCost > 0 && <span>{formatINR(totals.pendingCost)} of costs awaiting approval</span>}
@@ -469,7 +485,7 @@ export function EventProfitabilityReport({ filters, venues, report, error }: Pro
             {totals.staffUnratedBookings > 0 ? ` · ${totals.staffUnratedBookings} with unrated staff` : ""} (not in margin)
           </span>
           {report?.truncated && (
-            <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-300">
+            <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
               <AlertTriangle className="size-3.5" /> Showing the first {report.cap.toLocaleString("en-IN")} events by date — narrow the range for the rest.
             </span>
           )}

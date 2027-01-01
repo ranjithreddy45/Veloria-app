@@ -4,7 +4,7 @@ import { getTeamAvailability, getMyAvailability } from "@/actions/rep-availabili
 import { PageHeader } from "@/components/layout/page-header";
 import { AvailabilityBoard } from "./_components/availability-board";
 
-export const metadata: Metadata = { title: "Rep Availability" };
+export const metadata: Metadata = { title: "My Availability" };
 
 // ============================================================
 // Rep Availability & Routing Board — INTERNAL (ROUTE_PERMISSIONS leads:read).
@@ -27,8 +27,8 @@ export default async function RepAvailabilityPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Rep availability & routing"
-        description="Set your status so inbound enquiries route to the right available rep. Admins can adjust any rep's status, skills, and capacity."
+        title="My Availability"
+        description="Set your routing status so inbound enquiries go to a rep who is free. Admins can change any rep's status."
       />
       {!board.success ? (
         <p className="text-sm text-muted-foreground">

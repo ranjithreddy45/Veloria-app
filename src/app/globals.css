@@ -399,8 +399,11 @@
 }
 @utility surface-glass {
   background-color: var(--glass-fill);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
-  backdrop-filter: blur(22px) saturate(170%);
+  /* --glass-blur is unset everywhere except the staff content area, which
+   * draws flat white cards and sets it to none (see "Interactive design" at
+   * the end of this file). Standard property AFTER -webkit-, as always. */
+  -webkit-backdrop-filter: var(--glass-blur, blur(22px) saturate(170%));
+  backdrop-filter: var(--glass-blur, blur(22px) saturate(170%));
   /* The glass edge is an INSET RING in the shadow, not a `border`. This utility
    * compiles after Tailwind's border-colour/width/style utilities, so a border
    * shorthand here silently killed every Card's own border — 21 severity
@@ -1309,4 +1312,493 @@ body:has(.workspace-ground) .font-sans {
     radial-gradient(900px 620px at 62% 112%, oklch(0.24 0.045 70), transparent 62%),
     #161218;
   background-attachment: fixed;
+}
+
+
+/* ============================================================
+   Interactive design (owner's design file, 1 Jan 2027).
+   ------------------------------------------------------------
+   The look of everything INSIDE the page content area of the team app. Every
+   rule hangs off `.workspace-ground #main-content`, so:
+     - the shell (left rail, menu panel, wine top bar, banners, phone bottom
+       bar) keeps the look the owner approved on 31 Dec: nothing here reaches
+       it;
+     - the customer app, the three portals, the public pages and sign-in have
+       no `.workspace-ground`, so nothing here reaches them either. The shared
+       components they also use (Card, Button, Badge, Input…) read the
+       `--look-*` variables with today's value as the fallback, so outside the
+       staff content area they are exactly as before.
+   Menus, dialogs and sheets mount on <body>, outside <main>: they keep the
+   earlier look.
+
+   What it sets:
+     ground     flat warm paper (#f8f8f6); dark mode a flat plum-black.
+     type       DM Sans for text (already loaded), Newsreader for the one big
+                page title (loaded in src/app/(dashboard)/layout.tsx).
+     cards      white, 1px border, 15px corners, a very soft shadow. No glass.
+     controls   10px buttons, 9px fields, 7px badges, a grey segmented track.
+
+   Layers, on purpose:
+     - plain rules (no layer) beat every Tailwind utility. Used only for the
+       inside parts of a shared component, which no page styles itself.
+     - `@layer components` rules lose to any utility on the element. Used
+       where a page must still be able to say otherwise (a card's border).
+   To undo the whole look: delete this block, the `--look-*` fallbacks stay
+   harmless. The pieces a page draws itself are in src/lib/ui/workspace-look.ts.
+   ============================================================ */
+.workspace-ground #main-content {
+  --background: #f8f8f6;
+  --foreground: #2a2229;
+  --card: #ffffff;
+  --card-foreground: #2a2229;
+  --popover: #ffffff;
+  --popover-foreground: #2a2229;
+  --primary: #842749;            /* white on it: 8.9:1 */
+  --primary-foreground: #ffffff;
+  --secondary: #f4f1f1;
+  --secondary-foreground: #2a2229;
+  --muted: #f4f1f1;
+  --muted-foreground: #716670;   /* 5.4:1 on white, 5.0:1 on the ground */
+  --accent: #f9eef2;
+  --accent-foreground: #2a2229;
+  --border: #e5e1de;
+  --input: #dcd5d7;
+  --ring: #842749;
+  --chart-1: #842749;
+
+  /* The look's own tokens. */
+  --look-title: #301e28;         /* the page title */
+  --look-label: #625860;         /* a metric's label, a field's label */
+  --look-cell: #534950;          /* table cell text */
+  --look-rule: #ece8e6;          /* the hairline between rows */
+  --look-band: #faf9f8;          /* a table's heading band */
+  --look-hover: #fcf9fa;         /* a row under the pointer */
+  --look-hover-edge: #d4b3c0;    /* a clickable card under the pointer */
+  --look-shadow: 0 3px 5px -3px #4e35430b, 0 1px 2px #30212d04;
+
+  /* Shared components read these (fallback = how they look everywhere else). */
+  --look-r-card: 15px;
+  --look-r-btn: 10px;
+  --look-r-btn-sm: 8px;
+  --look-r-field: 9px;
+  --look-r-badge: 7px;
+  --look-badge-px: 9px;
+  --look-badge-py: 3px;
+
+  /* Card material: flat white, the border drawn by the card itself. */
+  --glass-fill: var(--card);
+  --glass-edge: var(--border);
+  --glass-drop: var(--look-shadow);
+  --glass-blur: none;
+
+  --brand-serif: var(--workspace-serif, Georgia), ui-serif, Georgia, "Times New Roman", serif;
+
+  background: var(--background);
+  color: var(--foreground);
+}
+/* Phones: the design's cards have 13px corners. */
+@media (max-width: 739.98px) {
+  .workspace-ground #main-content {
+    --look-r-card: 13px;
+  }
+}
+.dark .workspace-ground #main-content {
+  --background: #161218;
+  --foreground: #f9f2f5;
+  --card: #211b23;
+  --card-foreground: #f9f2f5;
+  --popover: #2b232c;
+  --popover-foreground: #f9f2f5;
+  --primary: #f299bd;            /* dark ink on it: 8.6:1 */
+  --primary-foreground: #2c0b1d;
+  --secondary: #2b232c;
+  --secondary-foreground: #f9f2f5;
+  --muted: #2b232c;
+  --muted-foreground: #c1afbc;
+  --accent: #48263a;
+  --accent-foreground: #f9f2f5;
+  --border: #40333e;
+  --input: #4c3d49;
+  --ring: #f299bd;
+  --chart-1: #f299bd;
+
+  --look-title: #f9f2f5;
+  --look-label: #cdbdc8;
+  --look-cell: #ddd0d8;
+  --look-rule: #362b34;
+  --look-band: #261f28;
+  --look-hover: #2a212b;
+  --look-hover-edge: #7a4a60;
+  --look-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+/* ---- Type ---------------------------------------------------------------- */
+@layer base {
+  /* In `base`, so a size or weight written on a heading still wins (the Leads
+   * and Dashboard headings). No colour here: a title inside a wine card takes
+   * its white from the card. PageHeader's title sets its own (LOOK_TITLE). */
+  .workspace-ground #main-content h1 {
+    font-weight: 540;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+    font-variation-settings: normal;
+  }
+}
+/* `font-serif` is compiled with Fraunces written out; inside the content area
+ * it is the title face. */
+.workspace-ground #main-content .font-serif {
+  font-family: var(--brand-serif);
+}
+
+/* ---- Cards --------------------------------------------------------------- */
+@layer components {
+  /* The card's own border. In `components`, so border-0, border-l-4,
+   * border-dashed or a border colour on a card still win. */
+  .workspace-ground #main-content [data-slot="card"] {
+    border: 1px solid var(--border);
+  }
+  .workspace-ground #main-content [data-slot="card-title"] {
+    font-size: 17px;
+    letter-spacing: -0.03em;
+  }
+  .workspace-ground #main-content [data-slot="card-description"] {
+    font-size: 13px;
+  }
+}
+/* A glass surface with no border of its own keeps a 1px edge (an inset ring);
+ * one that has a border must not draw both. Set on each surface, not
+ * inherited, so a bordered card never strips the edge off a plain one inside. */
+.workspace-ground #main-content .surface-glass {
+  --glass-edge: var(--border);
+}
+.workspace-ground #main-content :is([data-slot="card"], .surface-glass:is(.border, .border-2, .border-dashed)) {
+  --glass-edge: transparent;
+}
+
+/* ---- Metric tiles (StatTile) ---------------------------------------------- */
+/* The design's tile: a sentence-case label, the number, one quiet line. No
+ * coloured icon chip unless the tile asks for it (showIcon). These are the
+ * inside parts of StatTile, so plain rules are safe. */
+.workspace-ground #main-content [data-slot="stat-tile"] {
+  padding: 17px 22px;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.workspace-ground #main-content [data-slot="stat-tile"]:hover {
+  border-color: var(--border);
+  box-shadow: var(--glass-drop);
+}
+.workspace-ground #main-content [data-slot="stat-tile"] [data-part="band"] {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.workspace-ground #main-content [data-slot="stat-tile"] [data-part="label-box"] {
+  min-height: 0;
+  width: auto;
+  min-width: 0;
+}
+.workspace-ground #main-content [data-slot="stat-tile"] [data-part="label"] {
+  font-size: 13.5px;
+  line-height: 1.35;
+  font-weight: 565;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--look-label);
+}
+.workspace-ground #main-content [data-slot="stat-tile"]:not([data-icon="show"]) [data-part="chip"] {
+  display: none;
+}
+.workspace-ground #main-content [data-slot="stat-tile"] [data-part="value"] {
+  margin-top: 11px;
+  font-size: clamp(22px, 1.82vw, 32px);
+  line-height: 1.12;
+  font-weight: 680;
+  letter-spacing: -0.046em;
+}
+.workspace-ground #main-content [data-slot="stat-tile"] :is([data-part="sub"], [data-part="trend"], [data-part="delta"]) {
+  margin-top: 4px;
+  font-size: 12.2px;
+  line-height: 1.35;
+  letter-spacing: -0.008em;
+}
+.workspace-ground #main-content [data-slot="stat-tile"] [data-part="sub"] {
+  color: var(--muted-foreground);
+}
+/* The small arrow beside the label: drawn when the tile is a link or sits
+ * inside one (a link or a button around it). */
+.workspace-ground #main-content :is(a, button) [data-slot="stat-tile"] [data-part="arrow"],
+.workspace-ground #main-content :is(a, button)[data-slot="stat-tile"] [data-part="arrow"] {
+  display: block;
+}
+.workspace-ground #main-content :is(a, button):hover > [data-slot="stat-tile"],
+.workspace-ground #main-content :is(a, button)[data-slot="stat-tile"]:hover {
+  border-color: var(--look-hover-edge);
+  background-color: var(--look-hover);
+}
+/* A tile that keeps its icon chip has no room for the arrow too. */
+.workspace-ground #main-content [data-slot="stat-tile"][data-icon="show"] [data-part="arrow"] {
+  display: none;
+}
+@media (max-width: 739.98px) {
+  .workspace-ground #main-content [data-slot="stat-tile"] {
+    padding: 13px;
+  }
+  .workspace-ground #main-content [data-slot="stat-tile"] [data-part="label"] {
+    font-size: 12px;
+  }
+  .workspace-ground #main-content [data-slot="stat-tile"] [data-part="value"] {
+    margin-top: 9px;
+    font-size: 23px;
+  }
+  .workspace-ground #main-content [data-slot="stat-tile"] :is([data-part="sub"], [data-part="trend"], [data-part="delta"]) {
+    font-size: 11px;
+  }
+}
+
+/* ---- The joined metric strip (MetricStrip) --------------------------------- */
+/* One card, its tiles as cells divided by hairlines. Any StatTile inside one
+ * loses its own box. Two per row on a phone. */
+.workspace-ground #main-content [data-slot="metric-strip"] [data-slot="stat-tile"],
+.workspace-ground #main-content [data-slot="metric-strip"] :is(a, button):hover > [data-slot="stat-tile"] {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0 22px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* The hairline between cells. Every cell draws one on its right and is pulled
+ * 1px over the cell after it; the strip clips sideways, so the hairline of the
+ * last cell in a row lands on the strip's own border and is cut off. That
+ * holds for any number of cells in a row and any number of rows (two per row
+ * on a phone, three or four per row when a page sets its own columns), so no
+ * page needs an nth-child rule of its own. Written after the rule above and
+ * with the same weight, so it also holds when the cell IS the tile. */
+.workspace-ground #main-content [data-slot="metric-strip"] {
+  overflow-x: clip;
+}
+.workspace-ground #main-content [data-slot="metric-strip"] > :is(a, button, div, [data-slot="stat-tile"]) {
+  border-right: 1px solid var(--look-rule);
+  margin-right: -1px;
+}
+/* The very last cell: no line after it when its row is not full. */
+.workspace-ground #main-content [data-slot="metric-strip"] > :is(a, button, div, [data-slot="stat-tile"]):last-child {
+  border-right: 0;
+}
+/* Keyboard focus is drawn inside the cell, where the sideways clip cannot cut it. */
+.workspace-ground #main-content [data-slot="metric-strip"] :is(a, button):focus-visible {
+  outline-offset: -2px !important;
+}
+/* A cell that is itself the link: no tile hover inside the strip. */
+.workspace-ground #main-content [data-slot="metric-strip"] > :is(a, button)[data-slot="stat-tile"]:hover {
+  border-color: var(--look-rule);
+  background: none;
+}
+.workspace-ground #main-content [data-slot="metric-strip"] [data-slot="stat-tile"] [data-part="value"] {
+  margin-top: 6px;
+  font-weight: 650;
+}
+.workspace-ground #main-content [data-slot="metric-strip"] [data-slot="stat-tile"] [data-part="label"] {
+  font-size: 13px;
+  font-weight: 520;
+}
+.workspace-ground #main-content [data-slot="metric-strip"] [data-slot="stat-tile"] :is([data-part="sub"], [data-part="trend"], [data-part="delta"]) {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.workspace-ground #main-content [data-slot="metric-strip"] :is(a, button):hover [data-part="value"] {
+  color: var(--primary);
+}
+.workspace-ground #main-content [data-slot="metric-strip"] [data-part="arrow"] {
+  color: #9f5b72;
+}
+@media (max-width: 739.98px) {
+  .workspace-ground #main-content [data-slot="metric-strip"] [data-slot="stat-tile"],
+  .workspace-ground #main-content [data-slot="metric-strip"] :is(a, button):hover > [data-slot="stat-tile"] {
+    padding: 0 15px;
+  }
+  .workspace-ground #main-content [data-slot="metric-strip"] [data-slot="stat-tile"] [data-part="value"] {
+    font-size: 22px;
+  }
+  .workspace-ground #main-content [data-slot="metric-strip"] [data-slot="stat-tile"] [data-part="label"] {
+    font-size: 12.5px;
+  }
+  .workspace-ground #main-content [data-slot="metric-strip"] [data-slot="stat-tile"] :is([data-part="sub"], [data-part="trend"], [data-part="delta"]) {
+    font-size: 11px;
+  }
+}
+
+/* ---- Buttons in the page heading ---------------------------------------------- */
+/* Every button beside a page title is 40px tall with 15px sides, whoever drew
+ * it (a QuickActions pill or a plain <Button>). A <Button> that opens a
+ * dialog, menu or popover carries the opener's data-slot ("dialog-trigger"),
+ * not "button": it is matched by its data-variant and data-size. */
+.workspace-ground #main-content [data-slot="page-header"] [data-part="actions"] :is(button, a):is([data-slot="button"], [data-slot$="-trigger"]:where([data-variant][data-size])):not([data-size^="icon"]) {
+  height: 40px;
+  padding-inline: 15px;
+  gap: 9px;
+  font-size: 13.5px;
+  font-weight: 570;
+  letter-spacing: -0.008em;
+}
+.workspace-ground #main-content [data-slot="page-header"] [data-part="actions"] :is(button, a):is([data-slot="button"], [data-slot$="-trigger"]:where([data-variant][data-size]))[data-variant="default"] {
+  font-weight: 620;
+}
+.workspace-ground #main-content [data-slot="page-header"] [data-part="actions"] :is(button, a):is([data-slot="button"], [data-slot$="-trigger"]:where([data-variant][data-size]))[data-size^="icon"] {
+  width: 40px;
+  height: 40px;
+}
+.workspace-ground #main-content [data-slot="page-header"] [data-part="actions"] [data-slot="select-trigger"] {
+  height: 40px;
+  font-size: 13px;
+  font-weight: 535;
+}
+@media (max-width: 739.98px) {
+  .workspace-ground #main-content [data-slot="page-header"] [data-part="actions"] :is(button, a):is([data-slot="button"], [data-slot$="-trigger"]:where([data-variant][data-size])):not([data-size^="icon"]) {
+    padding-inline: 12px;
+    gap: 6px;
+    font-size: 12.5px;
+  }
+}
+/* Touch screens: a <Button> that is a link is 44px tall, like a <Button> that
+ * is a real button (the app-wide touch rule reaches only <button>). Without
+ * this a link button stayed at 36px or 40px: under the 40px tap size, and
+ * shorter than the real button beside it in the same row ("Import" next to
+ * "New lead", the two buttons of an empty list). Staff pages only. */
+@layer base {
+  /* In `base`, like the app-wide touch rule it completes: a min-h-* utility
+   * written on a link button still wins, exactly as it does on a real button. */
+  @media (pointer: coarse) {
+    .workspace-ground #main-content a[data-slot="button"]:not(.tap-exempt) {
+      min-height: 44px;
+    }
+  }
+}
+@media (pointer: coarse) {
+  .workspace-ground #main-content [data-slot="page-header"] [data-part="actions"] :is(button, a):is([data-slot="button"], [data-slot$="-trigger"]:where([data-variant][data-size]))[data-size^="icon"] {
+    min-width: 44px;
+  }
+}
+
+/* ---- Status pills ----------------------------------------------------------- */
+/* Pastel ground, a dot, 7px corners, no outline ring. Colours stay as each
+ * status had them. */
+.workspace-ground #main-content [data-slot="status-pill"] {
+  border-radius: 7px;
+  box-shadow: none;
+  font-weight: 610;
+}
+.workspace-ground #main-content [data-slot="status-pill"][data-size="sm"] {
+  padding-inline: 9px;
+  font-size: 11.75px;
+  letter-spacing: 0;
+}
+/* Dark mode: each status kept a very dark ground (for example amber-950 at
+ * 40%) that only read as a pill because of its outline ring. With the ring
+ * gone the pill was bare coloured words on the card. The ground is now a
+ * tint of the pill's own ink, the same recipe the pastel Badge tones use, so
+ * both kinds of badge match on one page. The ink is the light 300 step, so
+ * contrast stays above 7:1. Light mode keeps each status' own pale ground. */
+.dark .workspace-ground #main-content [data-slot="status-pill"] {
+  background-color: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+/* ---- Tabs and segmented switches ----------------------------------------------- */
+/* The Radix tab list and SegmentedControl are the design's "switcher": a grey
+ * track with 9px corners and a white piece with 7px corners; the chosen word
+ * is wine. */
+.workspace-ground #main-content [data-slot="tabs-list"][data-variant="default"],
+.workspace-ground #main-content [data-slot="segmented-control"] {
+  border-radius: 9px;
+  padding: 3px;
+  max-width: 100%;
+}
+.workspace-ground #main-content [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-indicator"],
+.workspace-ground #main-content [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"],
+.workspace-ground #main-content [data-slot="segmented-control"] > button {
+  border-radius: 7px;
+}
+.workspace-ground #main-content [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-indicator"] {
+  box-shadow: 0 1px 4px #54203d1a;
+}
+.workspace-ground #main-content [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"] {
+  font-size: 12.7px;
+}
+.workspace-ground #main-content [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"][data-state="active"],
+.workspace-ground #main-content [data-slot="segmented-control"] > button[aria-checked="true"][data-tone="neutral"] {
+  color: var(--primary);
+  font-weight: 655;
+  box-shadow: none;
+}
+.workspace-ground #main-content [data-slot="segmented-control"] > button[aria-checked="true"][data-tone="neutral"] {
+  box-shadow: 0 1px 4px #54203d1a;
+}
+/* A tab list that is wider than a phone scrolls sideways inside its own box
+ * instead of pushing the page. */
+@media (max-width: 739.98px) {
+  .workspace-ground #main-content [data-slot="tabs-list"][data-variant="default"]:not(.grid, .flex-wrap, .w-full) {
+    justify-content: flex-start;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .workspace-ground #main-content [data-slot="tabs-list"][data-variant="default"]:not(.grid, .flex-wrap, .w-full) > [data-slot="tabs-trigger"] {
+    flex: none;
+  }
+}
+
+/* ---- Empty states ------------------------------------------------------------- */
+/* A bare icon in soft wine, a title, one quiet line. */
+.workspace-ground #main-content [data-slot="empty-state"] {
+  padding: 37px 16px;
+}
+.workspace-ground #main-content [data-slot="empty-state"] [data-part="icon"] {
+  width: auto;
+  height: auto;
+  margin-bottom: 8px;
+  border-radius: 0;
+  background: none;
+  color: #976d80;
+}
+.dark .workspace-ground #main-content [data-slot="empty-state"] [data-part="icon"] {
+  color: #c79db0;
+}
+.workspace-ground #main-content [data-slot="empty-state"] [data-part="title"] {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.workspace-ground #main-content [data-slot="empty-state"] [data-part="description"] {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.workspace-ground #main-content [data-slot="empty-state"] [data-part="action"] {
+  margin-top: 14px;
+}
+
+/* ---- Related work ---------------------------------------------------------------- */
+/* No row of links under the staff "Page not found" screen
+ * (src/app/(dashboard)/not-found.tsx): the page has turned the person away. */
+.workspace-ground #main-content:has([data-slot="staff-not-found"]) [data-slot="related-work"] {
+  display: none;
+}
+
+/* ---- Initials ------------------------------------------------------------------ */
+.workspace-ground #main-content [data-slot="avatar-fallback"] {
+  font-weight: 650;
+  letter-spacing: 0.005em;
+}
+
+/* ---- Table headings ------------------------------------------------------------- */
+/* A page's own sort button inside a heading cell reads like the heading: a
+ * <button> does not inherit capitals by itself, so "Employee ↑↓" stood in
+ * sentence case beside "ENTITY" in the same row. The shared
+ * DataTableColumnHeader already sets this on itself. */
+.workspace-ground #main-content [data-slot="table-head"] button {
+  text-transform: inherit;
 }

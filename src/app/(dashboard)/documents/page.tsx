@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 
-import { FolderOpenIcon } from "lucide-react";
 import { getDocuments } from "@/actions/document.actions";
 import { getVenues } from "@/actions/booking.actions";
-import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { DocumentList } from "./_components/document-list";
 
@@ -24,15 +22,16 @@ export default async function DocumentsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        aura
-        icon={FolderOpenIcon}
-        accent="cyan"
-        title="Documents"
-        help={<PageHelp id="documents" />}
-        description="Manage contracts, invoices, photos, and other files."
+      {/* The title block is drawn by the list, so its "Upload document" button sits beside the title. */}
+      <DocumentList
+        data={documents}
+        venues={venues}
+        heading={{
+          title: "Documents",
+          description: "Upload and organise agreements, invoices and event files.",
+          help: <PageHelp id="documents" />,
+        }}
       />
-      <DocumentList data={documents} venues={venues} />
     </div>
   );
 }

@@ -7,7 +7,8 @@ import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { getHolidaysAdmin } from "@/actions/hr-leave.actions";
-import { HolidaysAdmin, type Holiday } from "./_components/holidays-admin";
+import { AddHolidayButton, HolidaysAdmin, type Holiday } from "./_components/holidays-admin";
+import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 
 export const metadata: Metadata = { title: "Holidays" };
 
@@ -36,16 +37,15 @@ export default async function HolidaysPage({
 
   return (
     <div className="space-y-6">
-      <Link
-        href="/people/leave"
-        className="inline-flex items-center gap-1.5 text-body text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="size-3.5" /> Back to leave
-      </Link>
       <PageHeader
         title="Holidays"
-        description="Manage the public-holiday calendar. These dates are excluded when leave days are counted."
-      />
+        description="Keep public holidays up to date for leave calculations."
+      >
+        <Link href="/people/leave" className={LOOK_BUTTON}>
+          <ArrowLeft className="size-4" aria-hidden /> Back to leave
+        </Link>
+        <AddHolidayButton year={selectedYear} />
+      </PageHeader>
       <HolidaysAdmin holidays={holidays} year={selectedYear} />
     </div>
   );

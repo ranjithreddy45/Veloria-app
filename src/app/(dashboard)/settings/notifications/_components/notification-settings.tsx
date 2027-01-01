@@ -1,20 +1,16 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, type ReactNode } from "react";
 import { toast } from "sonner";
-import {
-  Mail,
-  MessageSquare,
-  Save,
-  AlertCircle,
-  CheckCircle2,
-  Bell,
-} from "lucide-react";
-import { Switch } from "@/components/ui/switch";
+import { AlertCircle, BellOff, CheckCircle2, Loader2 } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListBody, ListCard, ListSearch, ListToolbar } from "@/components/ui/list-card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import {
   updateNotificationPreferences,
   type NotificationPreference,
@@ -28,15 +24,21 @@ const STORAGE_KEY = "veloria_notification_preferences";
 
 interface NotificationSettingsProps {
   initialPreferences: NotificationPreference[];
+  /** The "?" beside the page title (built on the server page). */
+  help?: ReactNode;
 }
 
 export function NotificationSettings({
   initialPreferences,
+  help,
 }: NotificationSettingsProps) {
   const [preferences, setPreferences] =
     useState<NotificationPreference[]>(initialPreferences);
+  // What the server holds: the starting point, then each successful save.
+  // "Discard" goes back to it, and the change count is measured against it.
+  const [saved, setSaved] = useState<NotificationPreference[]>(initialPreferences);
   const [saving, setSaving] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const [query, setQuery] = useState("");
 
   // The server copy is the only source of truth (it is what the email
   // senders read). An older browser-saved copy used to override it here and
@@ -54,7 +56,6 @@ export function NotificationSettings({
       setPreferences((prev) =>
         prev.map((p) => (p.key === key ? { ...p, [channel]: value } : p))
       );
-      setDirty(true);
     },
     []
   );
@@ -65,7 +66,7 @@ export function NotificationSettings({
       const result = await updateNotificationPreferences(preferences);
 
       if (result.success) {
-        setDirty(false);
+        setSaved(preferences);
         toast.success("Notification preferences saved");
       } else {
         toast.error(result.error || "Failed to save preferences");
@@ -80,117 +81,141 @@ export function NotificationSettings({
   const emailCount = preferences.filter((p) => p.emailEnabled).length;
   const smsCount = preferences.filter((p) => p.smsEnabled).length;
 
+  // One change = one tick that differs from what is saved.
+  const savedByKey = new Map(saved.map((p) => [p.key, p]));
+  const changes = preferences.reduce((n, p) => {
+    const was = savedByKey.get(p.key);
+    if (!was) return n;
+    return n + (was.emailEnabled !== p.emailEnabled ? 1 : 0) + (was.smsEnabled !== p.smsEnabled ? 1 : 0);
+  }, 0);
+  const dirty = changes > 0;
+
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? preferences.filter((p) => p.label.toLowerCase().includes(q) || p.description.toLowerCase().includes(q))
+    : preferences;
+
   return (
     <div className="space-y-6">
+      <PageHeader
+        title="My Notifications"
+        help={help}
+        description="Choose email and SMS alerts separately for each type of event."
+      >
+        <Button variant="outline" onClick={() => setPreferences(saved)} disabled={saving || !dirty}>
+          Discard
+        </Button>
+        <Button onClick={handleSave} disabled={saving || !dirty}>
+          {saving ? <Loader2 className="size-4 animate-spin" /> : null}
+          {saving ? "Saving..." : "Save changes"}
+        </Button>
+      </PageHeader>
+
       {/* SMS Placeholder Notice */}
-      <div className="flex items-start gap-3 rounded-lg border border-warning/20 bg-warning/10 p-4">
-        <AlertCircle className="mt-0.5 size-4 shrink-0 text-warning" />
-        <div>
-          <p className="text-sm font-medium text-warning">
+      <div className="flex items-start gap-3 rounded-[13px] border border-amber-300/60 bg-amber-50 px-[15px] py-3 dark:border-amber-500/25 dark:bg-amber-950/30 sm:rounded-[15px] sm:px-[22px]">
+        <AlertCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
+        <div className="min-w-0">
+          <p className="text-[13.5px] font-[620] text-amber-900 dark:text-amber-200">
             SMS is in placeholder mode
           </p>
-          <p className="mt-1 text-sm text-warning">
+          <p className="mt-0.5 text-[13px] leading-snug text-amber-900/85 dark:text-amber-200/80">
             SMS messages are currently logged to the console. Connect a provider
             like Twilio to send real SMS notifications.
           </p>
         </div>
       </div>
 
-      {/* Summary Badges */}
-      <div className="flex items-center gap-3">
-        <Badge variant="outline" className="gap-1.5 px-3 py-1">
-          <Mail className="size-3.5" />
-          {emailCount} email{emailCount !== 1 ? "s" : ""} active
-        </Badge>
-        <Badge variant="outline" className="gap-1.5 px-3 py-1">
-          <MessageSquare className="size-3.5" />
-          {smsCount} SMS active
-        </Badge>
-      </div>
-
-      {/* Preferences Card */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-lg bg-indigo-100 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-400">
-              <Bell className="size-5" />
-            </div>
-            <div>
-              <CardTitle className="text-lg">Notification channels</CardTitle>
-              <CardDescription>
-                Choose which notifications are sent via email and SMS.
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {/* Column Headers */}
-          <div className="mb-3 flex items-center border-b pb-3">
-            <div className="flex-1 text-sm font-medium text-muted-foreground">
-              Notification Type
-            </div>
-            <div className="flex w-[180px] items-center justify-center gap-8">
-              <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <Mail className="size-3.5" />
-                Email
-              </span>
-              <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <MessageSquare className="size-3.5" />
-                SMS
-              </span>
-            </div>
-          </div>
-
-          {/* Preference Rows */}
-          <div className="divide-y">
-            {preferences.map((pref) => (
-              <div
-                key={pref.key}
-                className="flex items-center py-4 first:pt-0 last:pb-0"
+      {/* Preferences: one list card */}
+      <ListCard>
+        <ListToolbar
+          end={
+            <>
+              <Badge variant="grey">{emailCount} email{emailCount !== 1 ? "s" : ""} active</Badge>
+              <Badge variant="grey">{smsCount} SMS active</Badge>
+              <span
+                role="status"
+                className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground md:ml-1.5"
               >
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-foreground">
-                    {pref.label}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">
-                    {pref.description}
-                  </p>
-                </div>
-                <div className="flex w-[180px] items-center justify-center gap-8">
-                  <Switch
-                    checked={pref.emailEnabled}
-                    onCheckedChange={(checked) =>
-                      handleToggle(pref.key, "emailEnabled", checked)
-                    }
-                    aria-label={`Email for ${pref.label}`}
-                  />
-                  <Switch
-                    checked={pref.smsEnabled}
-                    onCheckedChange={(checked) =>
-                      handleToggle(pref.key, "smsEnabled", checked)
-                    }
-                    aria-label={`SMS for ${pref.label}`}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Save Actions */}
-      <div className="flex items-center gap-3">
-        <Button onClick={handleSave} disabled={saving || !dirty}>
-          <Save className="mr-2 size-4" />
-          {saving ? "Saving..." : "Save Preferences"}
-        </Button>
-        {!dirty && preferences.length > 0 && (
-          <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <CheckCircle2 className="size-4 text-emerald-500" />
-            All changes saved
-          </span>
-        )}
-      </div>
+                {dirty ? (
+                  <span className="font-[600] text-primary">
+                    {changes} {changes === 1 ? "change" : "changes"} not saved
+                  </span>
+                ) : (
+                  <>
+                    <CheckCircle2 aria-hidden className="size-4 text-emerald-600 dark:text-emerald-400" />
+                    All changes saved
+                  </>
+                )}
+              </span>
+            </>
+          }
+        >
+          <ListSearch
+            placeholder="Search events"
+            aria-label="Search events"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </ListToolbar>
+        <ListBody>
+          {shown.length === 0 ? (
+            <EmptyState
+              icon={<BellOff />}
+              title={q ? `No event matches "${query.trim()}"` : "No notification types yet"}
+              description={
+                q
+                  ? "Try a shorter word, or clear the search to see every event."
+                  : "When the app has alerts you can choose, they show here."
+              }
+              action={q ? <Button variant="outline" onClick={() => setQuery("")}>Clear search</Button> : undefined}
+            />
+          ) : (
+            <Table className="table-fixed">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Event</TableHead>
+                  <TableHead className="w-[72px] sm:w-[22%]">Email</TableHead>
+                  <TableHead className="w-[72px] sm:w-[22%]">SMS</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((pref) => (
+                  <TableRow key={pref.key}>
+                    <TableCell className="whitespace-normal">
+                      <span className={LOOK_ROW_NAME}>{pref.label}</span>
+                      <span className={LOOK_ROW_SUB}>{pref.description}</span>
+                    </TableCell>
+                    <TableCell>
+                      <span className="flex items-center">
+                        <Checkbox
+                          className="size-[22px] rounded-[6px]"
+                          checked={pref.emailEnabled}
+                          onCheckedChange={(checked) =>
+                            handleToggle(pref.key, "emailEnabled", checked === true)
+                          }
+                          aria-label={`Email for ${pref.label}`}
+                        />
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <span className="flex items-center">
+                        <Checkbox
+                          className="size-[22px] rounded-[6px]"
+                          checked={pref.smsEnabled}
+                          onCheckedChange={(checked) =>
+                            handleToggle(pref.key, "smsEnabled", checked === true)
+                          }
+                          aria-label={`SMS for ${pref.label}`}
+                        />
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </ListBody>
+      </ListCard>
     </div>
   );
 }

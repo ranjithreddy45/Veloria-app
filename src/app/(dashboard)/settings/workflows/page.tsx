@@ -25,7 +25,7 @@ export default async function WorkflowsPage() {
       <PageHeader
         title="Workflows"
         help={<PageHelp id="workflows" />}
-        description="Automate tasks with trigger-based workflows and reminders."
+        description="Set a trigger, check the actions and inspect the latest run."
       >
         <Link href="/settings/workflows/new" className={LOOK_BUTTON_MAIN}>
           <PlusIcon className="size-4" aria-hidden />

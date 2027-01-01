@@ -140,7 +140,7 @@ export function ServiceConfirmationCard({ bookingId, data }: ServiceConfirmation
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <SparklesIcon className="size-4 text-violet-600" />
+          <SparklesIcon className="size-4 text-primary" />
           Service confirmation
         </CardTitle>
         <div className="flex items-center gap-2">

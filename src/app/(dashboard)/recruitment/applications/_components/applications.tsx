@@ -11,6 +11,8 @@ import {
   Plus,
   FileSearch,
   Loader2,
+  Columns3,
+  Rows3,
 } from "lucide-react";
 
 import {
@@ -22,11 +24,11 @@ import { FacetFilterRail, type FacetDef } from "@/components/shared/facet-filter
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { StatTile } from "@/components/ui/stat-tile";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  RowTitle,
   Table,
   TableBody,
   TableCell,
@@ -51,8 +53,11 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
-import { ListBody, ListCard, ListFooter, ListToolbar } from "@/components/ui/list-card";
+import { LOOK_BOARD, LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_COUNT, LOOK_COUNT_OFF, LOOK_LANE, LOOK_LANE_EDGES, LOOK_LANE_HEAD, LOOK_TICKET } from "@/lib/ui/workspace-look";
+import { Face, ListBody, ListCard, ListFooter, ListToolbar } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { ViewTabs } from "@/components/ui/view-tabs";
+import { useRememberedState } from "@/hooks/use-remembered-state";
 import { PageHeader } from "@/components/layout/page-header";
 
 // ============================================================
@@ -113,13 +118,6 @@ const STAGE_HUE: Record<Stage, Hue> = {
 // Ordered pipeline shown in the stepper (terminal stages excluded).
 const PIPELINE: Stage[] = ["SCREENING", "SUBMISSIONS", "INTERVIEW", "OFFERED", "HIRED"];
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "—";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
 // ============================================================
 // Stage stepper — dots for the ordered pipeline, current one filled.
 // ============================================================
@@ -171,9 +169,12 @@ function StageStepper({ stage }: { stage: Stage }) {
 function StageSelect({
   app,
   canWrite,
+  wide,
 }: {
   app: App;
   canWrite: boolean;
+  /** Fill the width of its box (a card on the board). */
+  wide?: boolean;
 }) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
@@ -193,7 +194,7 @@ function StageSelect({
 
   return (
     <Select value={app.stage} onValueChange={onChange} disabled={!canWrite || pending}>
-      <SelectTrigger size="sm" className="h-8 w-[150px] text-xs">
+      <SelectTrigger size="sm" aria-label={`Stage of ${app.candidateName}`} className={cn("h-10 text-xs sm:h-8", wide ? "w-full" : "w-[150px]")}>
         {pending ? (
           <span className="inline-flex items-center gap-1.5 text-muted-foreground">
             <Loader2 className="size-3.5 animate-spin" /> Updating…
@@ -217,7 +218,8 @@ function StageSelect({
 // New-application Dialog
 // ============================================================
 
-function NewApplicationDialog({ options }: { options: Options }) {
+/** `quiet`: the white outlined button (the empty list), so the page keeps one wine button. */
+function NewApplicationDialog({ options, quiet }: { options: Options; quiet?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   // "pick" = choose an existing candidate; "type" = type a new applicant's name.
@@ -266,7 +268,7 @@ function NewApplicationDialog({ options }: { options: Options }) {
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset(); }}>
       <DialogTrigger asChild>
-        <button type="button" className={LOOK_BUTTON_MAIN}>
+        <button type="button" className={quiet ? LOOK_BUTTON : LOOK_BUTTON_MAIN}>
           <Plus className="size-4" strokeWidth={2.4} aria-hidden /> New application
         </button>
       </DialogTrigger>
@@ -361,6 +363,18 @@ export function Applications({
 }) {
   const [filtered, setFiltered] = React.useState<App[]>(apps);
   const onChange = React.useCallback((rows: App[]) => setFiltered(rows), []);
+  // Board or list: the same applications, the same stage control on each.
+  const [view, setView] = useRememberedState<"board" | "list">("applications:view", "board", {
+    accept: (v) => v === "board" || v === "list",
+  });
+  // One column per step of the pipeline; Rejected and Archived only when the
+  // filtered list holds one.
+  const lanes = React.useMemo(() => {
+    const order: Stage[] = [...PIPELINE, "REJECTED", "ARCHIVED"];
+    return order
+      .map((st) => ({ key: st, label: STAGE_LABEL[st], rows: filtered.filter((a) => a.stage === st) }))
+      .filter((l) => PIPELINE.includes(l.key) ? l.key !== "SUBMISSIONS" || l.rows.length > 0 : l.rows.length > 0);
+  }, [filtered]);
 
   const counts = React.useMemo(() => {
     const by = (s: Stage) => apps.filter((a) => a.stage === s).length;
@@ -394,11 +408,11 @@ export function Applications({
     <div className="space-y-5">
       <PageHeader
         title="Applications"
-        description="Every candidate moving through hiring, from screening to hire. Change a stage in the row, or open a new application."
+        description="Advance candidates from screening to a signed offer and handoff to HR."
         actions={canWrite ? <NewApplicationDialog options={options} /> : undefined}
       />
       {/* StatTiles */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <MetricStrip>
         <StatTile
           label="In screening"
           value={counts.screening}
@@ -423,10 +437,23 @@ export function Applications({
           accent="emerald"
           icon={<Trophy className="size-4" />}
         />
-      </div>
+      </MetricStrip>
 
       <ListCard>
-        <ListToolbar>
+        <ListToolbar
+          end={
+            <ViewTabs
+              variant="segment"
+              label="Show applications as"
+              value={view}
+              onValueChange={setView}
+              options={[
+                { value: "board", label: "Board", icon: Columns3 },
+                { value: "list", label: "List", icon: Rows3 },
+              ]}
+            />
+          }
+        >
           {/* One "Filter by" button; a popover on a laptop, a sheet on a phone. */}
           <FacetFilterRail items={apps} facets={facets} onChange={onChange} />
         </ListToolbar>
@@ -441,16 +468,46 @@ export function Applications({
                   ? "Once candidates start applying to openings, they'll show up here."
                   : "No applications match the current filters. Try clearing a facet."
               }
-              action={canWrite && apps.length === 0 ? <NewApplicationDialog options={options} /> : undefined}
+              action={canWrite && apps.length === 0 ? <NewApplicationDialog options={options} quiet /> : undefined}
             />
+          ) : view === "board" ? (
+            <div className={`${LOOK_BOARD} p-3 sm:px-[22px] sm:py-4`}>
+              {lanes.map((lane, i) => (
+                <section key={lane.key} aria-label={`${lane.label}: ${lane.rows.length}`} className={cn(LOOK_LANE, LOOK_LANE_EDGES[i % LOOK_LANE_EDGES.length])}>
+                  <div className={LOOK_LANE_HEAD}>
+                    <span>{lane.label}</span>
+                    <span className={cn(LOOK_COUNT, LOOK_COUNT_OFF)}>{lane.rows.length}</span>
+                  </div>
+                  {lane.rows.length === 0 ? (
+                    <p className="px-[3px] pb-1 text-[12px] text-muted-foreground">No one here.</p>
+                  ) : (
+                    lane.rows.map((a) => (
+                      <article key={a.id} className={LOOK_TICKET}>
+                        <span className="block w-full truncate text-[12px] text-muted-foreground">{a.postingTitle}</span>
+                        <a
+                          href={`/recruitment/candidates/${a.candidateId}`}
+                          className="flex min-h-10 w-full items-center gap-2 rounded-[8px] text-[13.7px] font-[620] text-foreground outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0"
+                        >
+                          <Face name={a.candidateName} seed={a.candidateId} className="size-[26px] text-[10.5px]" />
+                          <span className="min-w-0 truncate">{a.candidateName}</span>
+                        </a>
+                        <div className="mt-1 w-full border-t border-[color:var(--look-rule,var(--border))] pt-[9px]">
+                          <StageSelect app={a} canWrite={canWrite} wide />
+                        </div>
+                      </article>
+                    ))
+                  )}
+                </section>
+              ))}
+            </div>
           ) : (
             <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Application name</TableHead>
-                  <TableHead>Candidate name</TableHead>
-                  <TableHead>Application stage</TableHead>
+                  <TableHead>Application</TableHead>
+                  <TableHead>Candidate</TableHead>
+                  <TableHead>Progress</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Change stage</TableHead>
                 </TableRow>
@@ -459,19 +516,12 @@ export function Applications({
                 {filtered.map((a) => (
                   <TableRow key={a.id}>
                     <TableCell>
-                      <div className="flex items-center gap-2.5">
-                        <Avatar className="size-8 shrink-0">
-                          <AvatarFallback className="text-meta font-medium">
-                            {initials(a.candidateName)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span className="min-w-0 truncate text-sm font-medium">{a.name}</span>
-                      </div>
+                      <RowTitle lead={<Face name={a.candidateName} seed={a.candidateId} />} sub={a.postingTitle}>{a.name}</RowTitle>
                     </TableCell>
-                    <TableCell className="text-sm">
+                    <TableCell>
                       <a
                         href={`/recruitment/candidates/${a.candidateId}`}
-                        className="text-muted-foreground hover:text-primary hover:underline"
+                        className="inline-flex min-h-10 items-center rounded-[8px] outline-none hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0"
                       >
                         {a.candidateName}
                       </a>

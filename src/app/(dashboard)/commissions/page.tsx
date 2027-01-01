@@ -12,7 +12,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { ListCard, ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
 import { CommissionTable } from "./_components/commission-table";
 import { CommissionRuleForm } from "./_components/commission-rule-form";
 import { CommissionCalcDialog } from "./_components/commission-calc-dialog";
@@ -55,18 +55,18 @@ export default async function CommissionsPage() {
     <div className="space-y-6">
       <PageHeader
         className={HEAD_BUTTONS}
-        aura
         title="Commissions"
         help={<PageHelp id="commissions" />}
-        description="Track commission entries and manage commission rules."
-      >
-        <Button variant="outline" asChild>
-          <Link href="/settings/commissions">
-            <SettingsIcon className="size-4" />
-            Manage rules
-          </Link>
-        </Button>
-        {/* The page's main action. */}
+        description="Apply commission rules and review pending earnings against wins."
+        actions={
+          <>
+            <Button variant="outline" asChild>
+              <Link href="/settings/commissions">
+                <SettingsIcon className="size-4" />
+                Manage rules
+              </Link>
+            </Button>
+            {/* The page's main action. */}
             <CommissionCalcDialog
               rules={rules.map((r) => ({
                 id: r.id,
@@ -86,22 +86,29 @@ export default async function CommissionsPage() {
                 totalAmount: Number(b.totalAmount),
               }))}
             />
-      </PageHeader>
+          </>
+        }
+      />
 
-      <Tabs defaultValue="entries" className="space-y-4">
-        <ListTabsList aria-label="Commissions" className="md:px-0">
-          <ListTabsTrigger value="entries" count={totals.count}>Entries</ListTabsTrigger>
-          <ListTabsTrigger value="rules" count={rules.length}>Rules</ListTabsTrigger>
-        </ListTabsList>
+      {/* The totals first, in one line (the owner's design); then the tabs. */}
+      <CommissionStatStrip totals={totals} />
 
-        <TabsContent value="entries" className="space-y-4">
-          <CommissionStatStrip totals={totals} />
-          <CommissionTable data={entries} />
-        </TabsContent>
+      {/* One list card: the two tabs, then the entries table or the rules. */}
+      <Tabs defaultValue="entries">
+        <ListCard>
+          <ListTabsList aria-label="Commissions">
+            <ListTabsTrigger value="entries" count={totals.count}>Entries</ListTabsTrigger>
+            <ListTabsTrigger value="rules" count={rules.length}>Rules</ListTabsTrigger>
+          </ListTabsList>
 
-        <TabsContent value="rules">
-          <CommissionRuleForm initialRules={rules} />
-        </TabsContent>
+          <TabsContent value="entries">
+            <CommissionTable data={entries} />
+          </TabsContent>
+
+          <TabsContent value="rules">
+            <CommissionRuleForm initialRules={rules} />
+          </TabsContent>
+        </ListCard>
       </Tabs>
     </div>
   );

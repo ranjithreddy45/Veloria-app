@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { Repeat, TrendingUp, TrendingDown } from "lucide-react";
+import { TrendingUp, TrendingDown } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { listRecurring, listRecurringEmployees } from "@/actions/hr-recurring.actions";
 import { NewRecurringButton } from "./_components/new-recurring-button";
 import { RecurringTable } from "./_components/recurring-table";
@@ -29,15 +30,13 @@ export default async function RecurringPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Recurring pay"
-        description="Standing per-employee earnings and deductions that repeat every payroll — allowances, fixed reimbursements, recurring recoveries. The payroll run applies each active component within its start/end window."
-        icon={Repeat}
-        accent="gold"
+        title="Recurring Pay"
+        description="Maintain earnings or deductions that repeat every pay period."
       >
         <NewRecurringButton employees={employees} />
       </PageHeader>
 
-      <div className="grid grid-cols-2 gap-3">
+      <MetricStrip>
         <StatTile
           label="Active earnings"
           value={activeEarnings}
@@ -52,15 +51,10 @@ export default async function RecurringPage() {
           icon={<TrendingDown />}
           sub="Subtracted from salary each run"
         />
-      </div>
+        <StatTile label="Paused" value={rows.filter((r) => !r.active).length} sub="Not applied until activated" />
+      </MetricStrip>
 
       <RecurringTable rows={rows} />
-
-      <p className="text-detail text-muted-foreground">
-        Components apply automatically when payroll is processed, for every month from their start
-        until their end (if set) while active. This screen manages them; it does not itself post any
-        pay.
-      </p>
     </div>
   );
 }

@@ -82,7 +82,7 @@ export default async function InsurancePolicyDetailPage({
       {/* ============================================================
           Cover at a glance — the four numbers that matter
           ============================================================ */}
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[17px] border border-border bg-border shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[15px] border border-border bg-border shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] lg:grid-cols-4">
         <div className="bg-card p-5">
           <p className="text-meta text-muted-foreground">
             Coverage amount
@@ -121,7 +121,7 @@ export default async function InsurancePolicyDetailPage({
         {/* ============================================================
             Policy details
             ============================================================ */}
-        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
+        <section className="rounded-[15px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] p-5">
           <h2 className="text-copy font-semibold tracking-[-0.01em]">
             Policy details
           </h2>
@@ -165,7 +165,7 @@ export default async function InsurancePolicyDetailPage({
         {/* ============================================================
             Linked entities
             ============================================================ */}
-        <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
+        <section className="rounded-[15px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] p-5">
           <h2 className="text-copy font-semibold tracking-[-0.01em]">
             Linked to
           </h2>
@@ -208,7 +208,7 @@ export default async function InsurancePolicyDetailPage({
       {/* ============================================================
           Documents
           ============================================================ */}
-      <section className="rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304] p-5">
+      <section className="rounded-[15px] border border-border bg-card shadow-[0_3px_5px_-3px_#4e35430b,0_1px_2px_#30212d04] p-5">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-copy font-semibold tracking-[-0.01em]">

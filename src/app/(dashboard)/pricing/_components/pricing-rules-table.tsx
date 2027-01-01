@@ -7,6 +7,7 @@ import { format } from "date-fns";
 import { type ColumnDef } from "@tanstack/react-table";
 import {
   MoreHorizontalIcon,
+  SlidersHorizontalIcon,
   PencilIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -17,7 +18,10 @@ import {
   DataTableColumnHeader,
 } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { RowTitle } from "@/components/ui/table";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -117,12 +121,9 @@ export function PricingRulesTable({ data, tabs }: PricingRulesTableProps) {
         <DataTableColumnHeader column={column} title="Rule name" />
       ),
       cell: ({ row }) => (
-        <Link
-          href={`/pricing/${row.original.id}/edit`}
-          className="font-medium text-indigo-600 hover:text-indigo-800 hover:underline dark:text-indigo-400 dark:hover:text-indigo-300"
-        >
+        <RowTitle href={`/pricing/${row.original.id}/edit`} sub={row.original.venue.name}>
           {row.original.name}
-        </Link>
+        </RowTitle>
       ),
     },
     {
@@ -137,15 +138,6 @@ export function PricingRulesTable({ data, tabs }: PricingRulesTableProps) {
       ),
     },
     {
-      accessorKey: "venue",
-      header: "Venue",
-      cell: ({ row }) => (
-        <span className="text-sm text-zinc-700 dark:text-zinc-300">
-          {row.original.venue.name}
-        </span>
-      ),
-    },
-    {
       accessorKey: "multiplier",
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title="Multiplier" />
@@ -155,15 +147,15 @@ export function PricingRulesTable({ data, tabs }: PricingRulesTableProps) {
         const isDiscount = multiplier < 1;
         const percentage = Math.round((multiplier - 1) * 100);
         return (
-          <div className="text-sm">
-            <span className="font-medium">{multiplier}x</span>
+          <div className="whitespace-nowrap tabular-nums">
+            <b>{multiplier}x</b>
             <span
               className={`ml-1 text-xs ${
                 isDiscount
-                  ? "text-green-600 dark:text-green-400"
+                  ? "text-emerald-700 dark:text-emerald-400"
                   : percentage > 0
-                    ? "text-red-600 dark:text-red-400"
-                    : "text-zinc-500 dark:text-zinc-400"
+                    ? "text-rose-700 dark:text-rose-400"
+                    : "text-muted-foreground"
               }`}
             >
               ({isDiscount ? "" : "+"}
@@ -177,9 +169,7 @@ export function PricingRulesTable({ data, tabs }: PricingRulesTableProps) {
       id: "detail",
       header: "Condition",
       cell: ({ row }) => (
-        <span className="text-sm text-zinc-500 dark:text-zinc-400">
-          {getRuleDetail(row.original)}
-        </span>
+        <span className="text-muted-foreground">{getRuleDetail(row.original)}</span>
       ),
     },
     {
@@ -188,24 +178,16 @@ export function PricingRulesTable({ data, tabs }: PricingRulesTableProps) {
         <DataTableColumnHeader column={column} title="Priority" />
       ),
       cell: ({ row }) => (
-        <span className="text-sm text-zinc-600 dark:text-zinc-400">
-          {row.original.priority}
-        </span>
+        <span className="tabular-nums">{row.original.priority}</span>
       ),
     },
     {
       accessorKey: "isActive",
       header: "Status",
       cell: ({ row }) => (
-        <span
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-            row.original.isActive
-              ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400"
-              : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
-          }`}
-        >
+        <Badge variant={row.original.isActive ? "teal" : "grey"} dot>
           {row.original.isActive ? "Active" : "Inactive"}
-        </span>
+        </Badge>
       ),
     },
     {
@@ -218,9 +200,9 @@ export function PricingRulesTable({ data, tabs }: PricingRulesTableProps) {
         return (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-xs" disabled={isDeleting}>
+              <Button variant="ghost" size="icon" className="size-10 md:size-8" disabled={isDeleting}>
                 <MoreHorizontalIcon className="size-4" />
-                <span className="sr-only">Actions</span>
+                <span className="sr-only">Actions for {rule.name}</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-40">
@@ -253,6 +235,13 @@ export function PricingRulesTable({ data, tabs }: PricingRulesTableProps) {
       searchKey="name"
       searchPlaceholder="Search pricing rules"
       tabs={tabs}
+      empty={
+        <EmptyState
+          icon={<SlidersHorizontalIcon className="size-5" />}
+          title="No pricing rule here"
+          description="A rule raises or lowers a venue's price by season, weekday or how early the booking is made. Add one with New rule."
+        />
+      }
     />
   );
 }

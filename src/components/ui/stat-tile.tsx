@@ -1,6 +1,24 @@
 // ============================================================
-// StatTile: the one KPI tile, styled like the approved dashboard KPI card.
+// StatTile: the one metric tile.
 // ------------------------------------------------------------
+// In the staff app (inside `.workspace-ground #main-content`) it is the tile of
+// the owner's design of 1 Jan 2027:
+//
+//   Label in sentence case              ↗   (the arrow only when it links)
+//   ₹12,45,000
+//   one quiet line                       (sub, trend or delta)
+//
+//   - no coloured icon chip, unless the tile passes `showIcon`;
+//   - `href` makes the whole tile a link; a tile inside a <Link> or a <button>
+//     gets the arrow and the hover by itself;
+//   - wrap several tiles in <MetricStrip> (src/components/ui/metric-strip.tsx)
+//     to join them into one card with hairlines between the cells.
+// The staff look is CSS on the data-slot / data-part marks below, in
+// src/app/globals.css ("Interactive design"). Keep the marks.
+//
+// Everywhere else (the venue-owner portal) the same markup draws the earlier
+// tile, class for class:
+//
 //   [LABEL, UPPERCASE, UP TO 2 LINES]            [chip]
 //   ₹12,45,000
 //   ↗ +12% vs last month         (optional trend)
@@ -20,6 +38,7 @@
 // ============================================================
 
 import * as React from "react";
+import Link from "next/link";
 import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { HOVER_EDGE, RING_TEXT, isHue, type Hue } from "@/lib/ui/hues";
@@ -81,7 +100,15 @@ export interface StatTileProps {
   value: React.ReactNode;
   /** Hue of the tinted chip, the ring and the hover edge. Unknown values fall back to brand. */
   accent?: Hue;
+  /**
+   * The chip's icon. The staff app's tiles show no chip, so there it is drawn
+   * only together with `showIcon`.
+   */
   icon?: React.ReactNode;
+  /** Staff app: keep the coloured icon chip on this tile. */
+  showIcon?: boolean;
+  /** Makes the whole tile a link (and draws the small arrow beside the label). */
+  href?: string;
   sub?: string;
   /** Trend delta vs previous period (e.g. +12). Positive = green. */
   delta?: number;
@@ -93,20 +120,31 @@ export interface StatTileProps {
   className?: string;
 }
 
-export function StatTile({ label, value, accent = "indigo", icon, sub, delta, deltaLabel, trend, pct, className }: StatTileProps) {
+export function StatTile({ label, value, accent = "indigo", icon, showIcon, href, sub, delta, deltaLabel, trend, pct, className }: StatTileProps) {
   // Same contract as `SOFT_CHIP[accent] ?? SOFT_CHIP.brand`: a hue that isn't
   // in the token set (a stale string, a null from untyped data) renders as
   // brand instead of throwing. Every map below is then read with a known key.
   const hue: Hue = isHue(accent) ? accent : "brand";
   const ring = typeof pct === "number" ? Math.max(0, Math.min(100, pct)) : null;
   const hasRing = ring !== null;
+  // With `href` the tile itself is the link; otherwise a plain box, as before.
+  const Root: React.ElementType = href !== undefined ? Link : "div";
+  const rootProps = href !== undefined ? { href } : {};
 
   // IconChip takes an element. Every caller passes one (an icon like
   // <Wallet className="size-4" />); anything else is wrapped in a fragment so
   // it still renders inside the chip.
   const chip = icon ? (
-    <IconChip icon={React.isValidElement(icon) ? icon : <>{icon}</>} hue={hue} size="md" tone="soft" />
+    <span data-part="chip" className="contents">
+      <IconChip icon={React.isValidElement(icon) ? icon : <>{icon}</>} hue={hue} size="md" tone="soft" />
+    </span>
   ) : null;
+
+  // The small arrow of a tile that opens something. Hidden here; the staff
+  // look shows it when the tile is a link or sits inside one (globals.css).
+  const arrow = (
+    <ArrowUpRight data-part="arrow" aria-hidden className="ml-auto hidden size-[15px] shrink-0 text-muted-foreground" />
+  );
 
   // The label band. Uppercase plus tracking makes labels about 20% wider than
   // before, and the band also holds the 36px chip (and, beside it, the ring),
@@ -122,13 +160,17 @@ export function StatTile({ label, value, accent = "indigo", icon, sub, delta, de
   // - break-words only acts if a single word is wider than the whole band.
   const labelEl = (
     <span
+      data-part="label-box"
       className={
         hasRing
           ? "flex min-h-9 w-min min-w-[min(4rem,100%)] grow items-center"
           : "flex min-h-9 w-min min-w-[min(5rem,100%)] grow items-center"
       }
     >
-      <span className="line-clamp-2 min-w-0 break-words text-meta font-semibold uppercase leading-snug tracking-[0.06em] text-muted-foreground">
+      <span
+        data-part="label"
+        className="line-clamp-2 min-w-0 break-words text-meta font-semibold uppercase leading-snug tracking-[0.06em] text-muted-foreground"
+      >
         {label}
       </span>
     </span>
@@ -140,9 +182,13 @@ export function StatTile({ label, value, accent = "indigo", icon, sub, delta, de
     // "₹12,45,000" overflowed its own card; the mobile-first values below shrink
     // the padding and type just enough to fit, and `sm:` restores the desktop
     // size.
-    <div
+    <Root
+      {...rootProps}
+      data-slot="stat-tile"
+      data-icon={showIcon ? "show" : undefined}
       className={cn(
-        "group relative overflow-hidden surface-glass rounded-[22px] border border-border p-4 transition-[box-shadow,border-color] duration-200 hover:shadow-card-hover sm:p-5",
+        "group relative overflow-hidden surface-glass rounded-[var(--look-r-card,22px)] border border-border p-4 transition-[box-shadow,border-color] duration-200 hover:shadow-card-hover sm:p-5",
+        href !== undefined && "block text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
         HOVER_EDGE[hue],
         className
       )}
@@ -154,24 +200,25 @@ export function StatTile({ label, value, accent = "indigo", icon, sub, delta, de
             // left of the label. The label comes first in the DOM so that,
             // when space runs out, the chip is the item that wraps away;
             // row-reverse + justify-end still draws it on the left.
-            <div className="flex h-9 flex-row-reverse flex-wrap content-start items-center justify-end gap-x-2 overflow-hidden">
+            <div data-part="band" className="flex h-9 flex-row-reverse flex-wrap content-start items-center justify-end gap-x-2 overflow-hidden">
               {labelEl}
               {chip}
             </div>
           ) : (
             // Label top-left, chip top-right.
-            <div className="flex h-9 flex-wrap content-start items-center justify-between gap-x-2 overflow-hidden">
+            <div data-part="band" className="flex h-9 flex-wrap content-start items-center justify-between gap-x-2 overflow-hidden">
               {labelEl}
               {chip}
+              {arrow}
             </div>
           )}
           {/* break-words, never truncate: a clipped money figure is a wrong
               number, so a long value wraps to a second line instead. */}
-          <div className="mt-2.5 break-words text-title font-bold tabular-nums leading-tight tracking-[-0.03em] sm:mt-3 sm:text-h2 sm:leading-none">
+          <div data-part="value" className="mt-2.5 break-words text-title font-bold tabular-nums leading-tight tracking-[-0.03em] sm:mt-3 sm:text-h2 sm:leading-none">
             {typeof value === "number" ? <CountUp value={value} /> : value}
           </div>
           {trend?.text ? (
-            <p className="mt-2 text-meta font-medium leading-snug">
+            <p data-part="trend" className="mt-2 text-meta font-medium leading-snug">
               <span
                 className={cn(
                   "flex items-start gap-1",
@@ -184,9 +231,9 @@ export function StatTile({ label, value, accent = "indigo", icon, sub, delta, de
               </span>
             </p>
           ) : null}
-          {sub && <p className="mt-2 text-meta leading-snug text-muted-foreground">{sub}</p>}
+          {sub && <p data-part="sub" className="mt-2 text-meta leading-snug text-muted-foreground">{sub}</p>}
           {typeof delta === "number" && delta !== 0 && (
-            <p className="mt-2 flex items-center gap-1.5 text-meta">
+            <p data-part="delta" className="mt-2 flex items-center gap-1.5 text-meta">
               <span className={cn("inline-flex items-center gap-0.5 font-semibold tabular-nums", delta > 0 ? "text-success" : "text-destructive")}>
                 {delta > 0 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
                 {delta > 0 ? "+" : ""}{delta}
@@ -206,6 +253,6 @@ export function StatTile({ label, value, accent = "indigo", icon, sub, delta, de
           </span>
         )}
       </div>
-    </div>
+    </Root>
   );
 }

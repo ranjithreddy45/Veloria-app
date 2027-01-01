@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Download, Eye, FileText, UserX } from "lucide-react";
+import Link from "next/link";
+import { CalendarDays, ChevronRight, Download, Eye, FileText, UserX } from "lucide-react";
 import { auth } from "@/../auth";
 import { prisma } from "@/lib/prisma";
 import { FEATURES } from "@/config/features";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { listToolClass } from "@/components/ui/list-card";
-import { LOOK_BUTTON, LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL } from "@/lib/ui/workspace-look";
+import { Face, SectionCard } from "@/components/ui/list-card";
+import { BigFigure } from "@/components/ui/bar-rows";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_LINE, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import { StatusPill } from "@/components/shared/status-pill";
 import { buildPayslipMonths } from "@/lib/hr/payslip-feed";
 
@@ -33,7 +35,9 @@ const inr = new Intl.NumberFormat("en-IN", {
 // here entirely, so a payslip HR uploaded never reached the employee.
 // ============================================================
 
-export default async function MyPayslipsPage() {
+const RULE = "border-[color:var(--look-rule,var(--border))]";
+
+export default async function MyPayslipsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   if (!FEATURES.hrPayroll) notFound();
 
   const session = await auth();
@@ -71,11 +75,16 @@ export default async function MyPayslipsPage() {
     uploaded,
   );
 
+  // The month on the right: the one asked for in the address, else the newest.
+  const { month: wanted } = await searchParams;
+  const shown = months.find((m) => m.key === wanted) ?? months[0] ?? null;
+  const employeeName = employee ? [employee.firstName, employee.lastName].filter(Boolean).join(" ") : "";
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="My payslips"
-        description="Your payslips, month by month: finalised by payroll or uploaded by HR. View or download any month."
+        title="My Payslips"
+        description="View or download the payslip for any finalised month: made by payroll or uploaded by HR."
       >
         {employee && (
           <a href={`/api/hr/form16/${employee.id}`} target="_blank" rel="noopener noreferrer" className={LOOK_BUTTON}>
@@ -101,56 +110,95 @@ export default async function MyPayslipsPage() {
           />
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {months.map((m) => (
-            <div key={m.key} className={`${LOOK_CARD} flex min-w-0 flex-col gap-4 p-5`}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className={`truncate ${LOOK_CARD_TITLE}`}>{m.label}</div>
-                  <div className="numeric mt-0.5 text-detail text-muted-foreground">
-                    {m.computed ? `FY ${m.computed.run.fy}${m.uploaded ? " · also uploaded by HR" : ""}` : "Uploaded by HR"}
-                  </div>
-                </div>
-                {m.computed ? (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:gap-5">
+          <SectionCard title="Finalised months" flush>
+            <nav aria-label="Payslip months" className={`border-t ${RULE}`}>
+              {months.map((m) => {
+                const on = m.key === shown?.key;
+                return (
+                  <Link
+                    key={m.key}
+                    href={`/me/payslips?month=${m.key}#payslip`}
+                    scroll={false}
+                    aria-current={on ? "true" : undefined}
+                    className={`${LOOK_LINE} min-h-[52px] py-3 ${on ? "bg-accent hover:bg-accent" : ""}`}
+                  >
+                    <CalendarDays className={`size-[17px] shrink-0 ${on ? "text-primary" : "text-muted-foreground"}`} aria-hidden />
+                    <span className="min-w-0 flex-1">
+                      <span className={`${LOOK_ROW_NAME} truncate ${on ? "!text-primary" : ""}`}>{m.label}</span>
+                      <span className={`${LOOK_ROW_SUB} truncate`}>
+                        {m.computed ? `${inr.format(m.computed.net)} net${m.uploaded ? " · also uploaded by HR" : ""}` : "Uploaded by HR"}
+                      </span>
+                    </span>
+                    <ChevronRight className="size-4 shrink-0 text-[#a09499]" aria-hidden />
+                  </Link>
+                );
+              })}
+            </nav>
+          </SectionCard>
+
+          {shown && (
+            <SectionCard
+              id="payslip"
+              className="scroll-mt-24"
+              title={`Payslip · ${shown.label}`}
+              action={
+                shown.computed ? (
                   <StatusPill
-                    label={m.computed.run.status === "PAID" ? "Paid" : "Finalised"}
-                    hue={m.computed.run.status === "PAID" ? "emerald" : "teal"}
+                    label={shown.computed.run.status === "PAID" ? "Paid" : "Finalised"}
+                    hue={shown.computed.run.status === "PAID" ? "emerald" : "teal"}
                     size="xs"
                   />
                 ) : (
-                  <StatusPill label="Uploaded" hue="indigo" size="xs" />
-                )}
+                  <StatusPill label="Uploaded" hue="blue" size="xs" />
+                )
+              }
+            >
+              <div className="flex items-center gap-[11px]">
+                <Face name={employeeName} seed={employee.id} />
+                <div className="min-w-0">
+                  <span className={`${LOOK_ROW_NAME} truncate`}>{employeeName}</span>
+                  <span className={`${LOOK_ROW_SUB} numeric truncate`}>
+                    {[employee.empCode, shown.computed ? `FY ${shown.computed.run.fy}` : null].filter(Boolean).join(" · ")}
+                  </span>
+                </div>
               </div>
 
-              {m.computed && (
-                <div className="mt-auto">
-                  <div className={LOOK_LABEL}>Net pay</div>
-                  <div className="numeric mt-1 text-h2 font-semibold leading-none">{inr.format(m.computed.net)}</div>
+              {shown.computed ? (
+                <div className={`mt-5 flex flex-wrap items-end justify-between gap-3 border-t pt-5 ${RULE}`}>
+                  <BigFigure value={inr.format(shown.computed.net)} caption="Net pay for the month" />
+                  <p className="max-w-[34ch] text-[12.5px] leading-snug text-muted-foreground sm:text-right">
+                    Earnings and deductions are listed line by line on the payslip PDF.
+                  </p>
                 </div>
+              ) : (
+                <p className={`mt-5 border-t pt-5 text-[13px] leading-[1.5] text-muted-foreground ${RULE}`}>
+                  {shown.uploaded?.note || "HR uploaded this payslip as a file. Open it to see the earnings, deductions and net pay."}
+                </p>
               )}
-              {!m.computed && m.uploaded?.note && (
-                <p className="mt-auto text-detail text-muted-foreground">{m.uploaded.note}</p>
+              {shown.computed && shown.uploaded?.note && (
+                <p className="mt-3 text-[13px] leading-[1.5] text-muted-foreground">Note from HR: {shown.uploaded.note}</p>
               )}
 
-              <div className="mt-auto space-y-2">
-                {m.computed && (
-                  <a href={`/api/hr/payslips/${m.computed.id}/pdf`} target="_blank" rel="noopener noreferrer" className={listToolClass(false, "w-full")}>
-                    <Download className="size-4 text-primary" aria-hidden /> Download PDF
+              <div className="mt-5 flex flex-wrap gap-2">
+                {shown.computed && (
+                  <a href={`/api/hr/payslips/${shown.computed.id}/pdf`} target="_blank" rel="noopener noreferrer" className={`${LOOK_BUTTON_MAIN} flex-1 basis-full sm:basis-auto`}>
+                    <Download className="size-4" aria-hidden /> Download PDF
                   </a>
                 )}
-                {m.uploaded && (
-                  <div className="flex gap-2">
-                    <a href={`/api/hr/payslip-documents/${m.uploaded.id}`} target="_blank" rel="noopener noreferrer" className={listToolClass(false, "min-w-0 flex-1")}>
-                      <Eye className="size-4 text-primary" aria-hidden /> {m.computed ? "View uploaded" : "View"}
+                {shown.uploaded && (
+                  <>
+                    <a href={`/api/hr/payslip-documents/${shown.uploaded.id}`} target="_blank" rel="noopener noreferrer" className={`${shown.computed ? LOOK_BUTTON : LOOK_BUTTON_MAIN} min-w-0 flex-1`}>
+                      <Eye className="size-4" aria-hidden /> {shown.computed ? "View uploaded" : "View"}
                     </a>
-                    <a href={`/api/hr/payslip-documents/${m.uploaded.id}?download=1`} className={listToolClass(false, "min-w-0 flex-1")}>
+                    <a href={`/api/hr/payslip-documents/${shown.uploaded.id}?download=1`} className={`${LOOK_BUTTON} min-w-0 flex-1`}>
                       <Download className="size-4 text-primary" aria-hidden /> Download
                     </a>
-                  </div>
+                  </>
                 )}
               </div>
-            </div>
-          ))}
+            </SectionCard>
+          )}
         </div>
       )}
     </div>

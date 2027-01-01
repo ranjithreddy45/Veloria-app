@@ -39,6 +39,10 @@ import type {
 // (computeReallocationRun). Recommendations are ADVISORY — no spend moves.
 // ============================================================
 
+// A figure or a suggestion inside the card: a hairline box, flat.
+const FIGURE_BOX = "min-w-0 rounded-[10px] border border-[color:var(--look-rule,var(--border))] px-3.5 py-3";
+const FIGURE = "mt-1 text-[19px] font-[700] leading-tight tracking-[-0.03em] tabular-nums";
+
 interface ReallocationPanelProps {
   initialRun: ReallocationRunView | null;
   canManage: boolean;
@@ -108,14 +112,11 @@ export function ReallocationPanel({
   const hasRecs = recs.length > 0;
 
   return (
-    <Card className="relative overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 bg-primary/5" />
-      <CardHeader className="relative flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+    <Card>
+      <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
           <CardTitle className="flex items-center gap-2">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-violet-100 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300">
-              <WandSparklesIcon className="size-4" />
-            </span>
+            <WandSparklesIcon className="size-[18px] text-primary" aria-hidden />
             Reallocate spend
           </CardTitle>
           <p className="text-xs text-muted-foreground">
@@ -133,36 +134,36 @@ export function ReallocationPanel({
             </p>
           )}
         </div>
-        <Badge variant="outline" className="shrink-0 self-start">
+        <Badge variant="grey" className="shrink-0 self-start">
           Advisory · no spend is moved automatically
         </Badge>
       </CardHeader>
 
-      <CardContent className="relative space-y-5">
+      <CardContent className="space-y-5">
         {/* Headline projections */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border bg-card/60 p-4">
-            <p className="text-xs font-medium text-muted-foreground">
+          <div className={FIGURE_BOX}>
+            <p className="text-[12px] font-medium text-muted-foreground">
               Projected booking lift
             </p>
-            <p className="mt-1 flex items-center gap-1 text-2xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-300">
-              <SparklesIcon className="size-4" />+{run?.projectedBookingLift ?? 0}
+            <p className={`${FIGURE} flex items-center gap-1 text-[#166650] dark:text-[#8fdcc3]`}>
+              <SparklesIcon className="size-4" aria-hidden />+{run?.projectedBookingLift ?? 0}
             </p>
           </div>
-          <div className="rounded-xl border bg-card/60 p-4">
-            <p className="text-xs font-medium text-muted-foreground">
+          <div className={FIGURE_BOX}>
+            <p className="text-[12px] font-medium text-muted-foreground">
               Projected ROAS lift
             </p>
-            <p className="mt-1 flex items-center gap-1 text-2xl font-semibold tabular-nums text-violet-600 dark:text-violet-300">
-              <TrendingUpIcon className="size-4" />+
+            <p className={`${FIGURE} flex items-center gap-1 text-primary`}>
+              <TrendingUpIcon className="size-4" aria-hidden />+
               {(run?.projectedRoasLift ?? 0).toFixed(2)}×
             </p>
           </div>
-          <div className="col-span-2 rounded-xl border bg-card/60 p-4 sm:col-span-1">
-            <p className="text-xs font-medium text-muted-foreground">
+          <div className={`col-span-2 sm:col-span-1 ${FIGURE_BOX}`}>
+            <p className="text-[12px] font-medium text-muted-foreground">
               Spend in scope
             </p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">
+            <p className={`${FIGURE} text-foreground`}>
               {formatINR(run?.totalSpend ?? 0)}
             </p>
           </div>
@@ -171,8 +172,9 @@ export function ReallocationPanel({
         {/* Controls */}
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">From</label>
+            <label htmlFor="realloc-from" className="block text-[12px] font-medium text-muted-foreground">From</label>
             <Input
+              id="realloc-from"
               type="date"
               value={from}
               onChange={(e) => setFrom(e.target.value)}
@@ -180,15 +182,16 @@ export function ReallocationPanel({
             />
           </div>
           <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">To</label>
+            <label htmlFor="realloc-to" className="block text-[12px] font-medium text-muted-foreground">To</label>
             <Input
+              id="realloc-to"
               type="date"
               value={to}
               onChange={(e) => setTo(e.target.value)}
               className="w-[150px]"
             />
           </div>
-          <div className="flex items-center gap-2 pb-2">
+          <div className="flex min-h-10 items-center gap-2">
             <Switch
               id="segment-by-event"
               checked={segmentByEventType}
@@ -205,13 +208,13 @@ export function ReallocationPanel({
             variant="outline"
             onClick={runPreview}
             disabled={isPending}
-            size="sm"
+            className="h-10"
           >
             {isPending && <Loader2Icon className="mr-2 size-4 animate-spin" />}
             Preview
           </Button>
           {canManage && (
-            <Button onClick={recompute} disabled={isPending} size="sm">
+            <Button onClick={recompute} disabled={isPending} className="h-10">
               {isPending ? (
                 <Loader2Icon className="mr-2 size-4 animate-spin" />
               ) : (
@@ -224,7 +227,7 @@ export function ReallocationPanel({
 
         {/* Recommendation cards */}
         {!hasRecs ? (
-          <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
+          <p className="rounded-[10px] border border-dashed border-border px-4 py-8 text-center text-[13px] text-muted-foreground">
             No reallocation recommended right now. Either every funded channel is
             already efficient, or there isn&apos;t enough won-lead signal to act on.
           </p>
@@ -233,7 +236,7 @@ export function ReallocationPanel({
             {recs.map((r) => (
               <li
                 key={r.id}
-                className="rounded-xl border bg-card/60 p-4 transition-colors hover:bg-accent/40"
+                className={`${FIGURE_BOX} py-3.5`}
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
                   <span>Shift</span>
@@ -241,17 +244,13 @@ export function ReallocationPanel({
                     {formatINR(r.shiftAmount)}
                   </span>
                   <span className="text-muted-foreground">from</span>
-                  <Badge variant="secondary">{r.fromChannel}</Badge>
+                  <Badge variant="grey">{r.fromChannel}</Badge>
                   <ArrowRightIcon className="size-4 text-muted-foreground" />
-                  <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300">
-                    {r.toChannel}
-                  </Badge>
+                  <Badge variant="teal">{r.toChannel}</Badge>
                   {r.segment && (
-                    <Badge variant="outline" className="font-normal">
-                      {r.segment}
-                    </Badge>
+                    <Badge variant="blue">{r.segment}</Badge>
                   )}
-                  <span className="ml-auto font-semibold text-emerald-600 dark:text-emerald-300">
+                  <span className="ml-auto font-semibold text-[#166650] dark:text-[#8fdcc3]">
                     +{r.expectedBookingDelta} booking
                     {r.expectedBookingDelta === 1 ? "" : "s"}
                   </span>

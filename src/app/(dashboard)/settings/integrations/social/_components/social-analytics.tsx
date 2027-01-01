@@ -84,8 +84,8 @@ export function SocialAnalytics({ analytics }: SocialAnalyticsProps) {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardContent className="flex items-center gap-3 p-4">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-violet-100 dark:bg-violet-950">
-              <Users className="size-5 text-violet-600 dark:text-violet-400" />
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent">
+              <Users className="size-5 text-primary" />
             </div>
             <div>
               <p className="text-2xl font-bold">
@@ -138,7 +138,7 @@ export function SocialAnalytics({ analytics }: SocialAnalyticsProps) {
       {/* Per-Platform Breakdown */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Platform breakdown</CardTitle>
+          <CardTitle>Platform breakdown</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="divide-y">

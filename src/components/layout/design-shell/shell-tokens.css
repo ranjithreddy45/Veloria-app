@@ -1,0 +1,145 @@
+/* ============================================================
+   Design shell — shared tokens (owner's design of the whole staff app, 1 Jan 2027)
+   ============================================================
+   The colours and sizes the new menu (design-menu.tsx) and the new top bar
+   (design-header.tsx) share. Every value is read off the owner's design file
+   with a script (computed styles at 1440 x 900), not by eye.
+
+   They sit on :root, not on the shell's own element, because the "All apps"
+   dialog, the phone drawer and every dropdown mount on <body>. All names start
+   with --ds- so they cannot collide with the app's tokens. Nothing reads them
+   unless the `design_shell` switch is on, so with the switch off they are inert.
+
+   Dark mode: the design has none. The sidebar stays plum in both modes; the
+   top bar and the dialog get a calm plum-black surface.
+   ============================================================ */
+
+:root {
+  /* ---- Sizes ---- */
+  /* The sidebar: clamp(219px, 16.2vw, 250px); 212px up to 1320px wide; 183px up to 1055px. */
+  --ds-rail-w: clamp(219px, 16.2vw, 250px);
+  /* The sidebar folded to icons. */
+  --ds-rail-w-mini: 76px;
+  /* The phone drawer. */
+  --ds-drawer-w: min(300px, calc(100vw - 2.75rem));
+  /* The top bar's height (the sidebar's logo row is the same height). */
+  --ds-head-h: 64px;
+  /* Left and right padding of the top bar, the design's page edge. */
+  --ds-edge: clamp(24px, 2.45vw, 58px);
+
+  /* ---- The plum sidebar (same in light and dark) ---- */
+  --ds-rail-bg: linear-gradient(165deg, #46142d, #371123 80%, #321122);
+  --ds-rail-solid: #3d1227;            /* where a flat colour is needed (theme colour, fallbacks) */
+  --ds-rail-ink: #f3e7ed;              /* a row's text */
+  --ds-rail-ink-strong: #ffffff;       /* hover and active text */
+  --ds-rail-icon: #dfc6d0;             /* a row's icon */
+  --ds-rail-label: #d6aeba;            /* section labels: WORKSPACE, MANAGE */
+  --ds-rail-sub: #dcc3cd;              /* the role under the name */
+  --ds-rail-hover: rgb(255 255 255 / 0.05);
+  --ds-rail-on: rgb(255 255 255 / 0.11);   /* the active row */
+  --ds-rail-line: rgb(255 255 255 / 0.13); /* hairlines on plum */
+  --ds-rail-btn-bg: rgb(255 255 255 / 0.035);  /* the "All apps" button */
+  --ds-rail-btn-line: rgb(255 255 255 / 0.16);
+  --ds-gold: #f7d79c;                  /* the active row's left edge */
+  --ds-gold-icon: #f5d69b;             /* the active row's icon */
+  --ds-badge-bg: #f6d8a2;              /* the count on a row */
+  --ds-badge-ink: #581a34;
+  --ds-focus-on-plum: #efcd8b;         /* keyboard focus on plum */
+  --ds-face-bg: #f5debe;               /* the avatar's circle */
+  --ds-face-ink: #5c1730;
+  --ds-brand-ink: #fffbf3;             /* "Veloria Grand" */
+  --ds-brand-mark: #f3d495;            /* the lotus mark */
+
+  /* ---- The phone top bar (plum) ---- */
+  --ds-phone-bar-bg: #50152e;
+  --ds-phone-bar-ink: #fff7fb;
+  --ds-phone-bar-hover: rgb(255 255 255 / 0.09);
+
+  /* ---- The white top bar, the dialog and menus ---- */
+  --ds-bar-bg: #ffffff;
+  --ds-bar-line: #e5e1de;
+  --ds-bar-shadow: 0 2px 4px rgb(50 25 52 / 0.008);
+  --ds-ink: #2a2229;                   /* text */
+  --ds-title: #301e28;                 /* a dialog's serif title */
+  --ds-strong: #342831;                /* a page's name in a list */
+  --ds-muted: #736771;                 /* quiet text, placeholder */
+  --ds-soft: #706a71;                  /* the small line under a name */
+  --ds-icon: #625963;                  /* icon buttons */
+  --ds-wine: #842749;                  /* links, the active area, eyebrow text */
+  --ds-rose: #f9edf2;                  /* a pressed pin, soft wine fill */
+  --ds-hover: #f4f0ef;                 /* an icon button under the pointer */
+  --ds-rule: #ece8e6;                  /* hairlines */
+  --ds-field-line: #dcd5d7;            /* a search field's border */
+  --ds-field-focus: #a75273;           /* ...when focused */
+  --ds-field-glow: rgb(157 32 65 / 0.067);
+  --ds-panel: #fbfaf9;                 /* the dialog's left column */
+  --ds-pressed: #f7e7ee;               /* the chosen area in that column */
+  --ds-pressed-ink: #842749;
+  --ds-nav-ink: #5b5057;               /* the other areas */
+  --ds-row-hover: #fcf7f9;             /* a page under the pointer */
+  --ds-tile-bg: #f9f2f4;               /* the square behind a page's icon */
+  --ds-tile-ink: #8a465d;
+  --ds-pin: #a1909a;                   /* an unpressed pin */
+  --ds-close-bg: #f8f6f5;              /* the round close button */
+  --ds-close-ink: #554750;
+  --ds-surface: #ffffff;               /* dialogs and menus */
+  --ds-backdrop: rgb(38 17 32 / 0.32);
+  --ds-dialog-shadow: 0 10px 58px rgb(35 13 30 / 0.15);
+  --ds-dot: #c0264f;                   /* the unread dot on the bell */
+
+  /* ---- Type ---- */
+  /* Newsreader is loaded by src/app/(dashboard)/layout.tsx as --workspace-serif. */
+  --ds-serif: var(--workspace-serif, "Newsreader"), ui-serif, Georgia, "Times New Roman", serif;
+  --ds-sans: var(--workspace-sans, "DM Sans"), -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+}
+
+@media (max-width: 1320px) {
+  :root {
+    --ds-rail-w: 212px;
+  }
+}
+@media (max-width: 1055px) {
+  :root {
+    --ds-rail-w: 183px;
+  }
+}
+/* Below 768px the menu is a drawer and the top bar is the plum phone bar. */
+@media (max-width: 767.98px) {
+  :root {
+    --ds-head-h: 53px;
+    --ds-edge: 14px;
+  }
+}
+
+.dark {
+  --ds-bar-bg: #1b151a;
+  --ds-bar-line: rgb(255 255 255 / 0.09);
+  --ds-bar-shadow: none;
+  --ds-ink: #f1e9ee;
+  --ds-title: #f7eef3;
+  --ds-strong: #f1e9ee;
+  --ds-muted: #b5a8b0;
+  --ds-soft: #ab9ea7;
+  --ds-icon: #c9bcc4;
+  --ds-wine: #eeaac6;
+  --ds-rose: rgb(238 170 198 / 0.14);
+  --ds-hover: rgb(255 255 255 / 0.07);
+  --ds-rule: rgb(255 255 255 / 0.08);
+  --ds-field-line: rgb(255 255 255 / 0.16);
+  --ds-field-focus: #d98aac;
+  --ds-field-glow: rgb(217 138 172 / 0.16);
+  --ds-panel: #181217;
+  --ds-pressed: rgb(238 170 198 / 0.14);
+  --ds-pressed-ink: #f3bdd3;
+  --ds-nav-ink: #c6b9c1;
+  --ds-row-hover: rgb(255 255 255 / 0.05);
+  --ds-tile-bg: rgb(238 170 198 / 0.12);
+  --ds-tile-ink: #eeb4cb;
+  --ds-pin: #9c8f97;
+  --ds-close-bg: rgb(255 255 255 / 0.08);
+  --ds-close-ink: #e6dbe1;
+  --ds-surface: #1f1820;
+  --ds-backdrop: rgb(8 4 8 / 0.6);
+  --ds-dialog-shadow: 0 10px 58px rgb(0 0 0 / 0.5);
+  --ds-dot: #f07a9a;
+}

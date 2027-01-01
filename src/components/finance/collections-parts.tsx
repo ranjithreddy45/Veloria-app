@@ -12,6 +12,7 @@ import * as React from "react";
 import Link from "next/link";
 import { AlertCircle, CalendarClock, CheckCircle2, Hourglass, Wallet } from "lucide-react";
 import { StatTile } from "@/components/ui/stat-tile";
+import { Badge } from "@/components/ui/badge";
 import { formatINR } from "@/lib/utils";
 import { TIMELINE_WEEKS, type CollectionsGroupRow, type CollectionsSummary, type OnTime } from "@/lib/finance/collections";
 
@@ -105,18 +106,21 @@ export function CollectionsTiles({
   collectedMonth,
   summary,
   tileClassName,
+  className,
   links,
 }: {
   todayKey: string;
   collectedMonth: number;
   summary: CollectionsSummary;
   tileClassName?: string;
+  /** Extra classes for the grid itself, e.g. "max-sm:grid-cols-2" for two tiles per row on a phone. */
+  className?: string;
   /** Each tile opens its list when given. */
   links?: Partial<Record<TileKey, string>>;
 }) {
   const s = summary;
   return (
-    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
+    <div className={`grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5 ${className ?? ""}`}>
       <Linked href={links?.collected}>
       <StatTile
         label={`Collected · ${monthOfKey(todayKey)}`}
@@ -255,7 +259,7 @@ export function AgeingBands({ ageing, hrefOf }: { ageing: CollectionsSummary["ag
           return (
             <li key={b.key}>
               {href ? (
-                <Link href={href} className={`${row} -mx-1.5 rounded-md px-1.5 py-0.5 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-primary/60`}>
+                <Link href={href} className={`${row} -mx-1.5 min-h-10 rounded-md px-1.5 py-0.5 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-primary/60 sm:min-h-0`}>
                   {inner}
                 </Link>
               ) : (
@@ -269,8 +273,10 @@ export function AgeingBands({ ageing, hrefOf }: { ageing: CollectionsSummary["ag
   );
 }
 
-const TH = "whitespace-nowrap px-1.5 py-1.5 text-right font-medium sm:px-3";
+const TH = "whitespace-nowrap px-1.5 py-1.5 text-right font-[650] sm:px-3";
 const TD = "whitespace-nowrap px-1.5 py-2 text-right tabular-nums sm:px-3";
+/** A figure or name in the table that opens its rows: 40px tall on a phone. */
+const CELL_LINK = "inline-flex min-h-10 items-center hover:underline sm:min-h-0";
 
 /** One row per salesperson or venue. `hrefOf` makes the name a link (the page's filter). */
 export function GroupTable({
@@ -285,10 +291,10 @@ export function GroupTable({
   if (rows.length === 0) return <p className="py-4 text-detail text-muted-foreground">Nothing owed and nothing fell due lately.</p>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-body">
+      <table className="w-full text-[13px]">
         <thead>
-          <tr className="border-b border-border text-left text-meta text-muted-foreground">
-            <th scope="col" className="py-1.5 pr-3 font-medium">{firstColumn}</th>
+          <tr className="border-b border-[color:var(--look-rule,var(--border))] text-left text-[11.25px] uppercase tracking-[0.038em] text-muted-foreground">
+            <th scope="col" className="py-1.5 pr-3 font-[650]">{firstColumn}</th>
             <th scope="col" className={TH}>Still to collect</th>
             <th scope="col" className={TH}>Overdue</th>
             <th scope="col" className={TH}>Due in 30 days</th>
@@ -299,10 +305,10 @@ export function GroupTable({
           {rows.map((r) => {
             const href = hrefOf?.(r) ?? null;
             return (
-              <tr key={r.key ?? "none"} className="border-b border-border/50 last:border-0">
-                <th scope="row" className="py-2 pr-3 text-left font-medium text-foreground">
+              <tr key={r.key ?? "none"} className="border-b border-[color:var(--look-rule,var(--border))] last:border-0">
+                <th scope="row" className="py-2.5 pr-3 text-left font-[620] text-foreground">
                   {href ? (
-                    <Link href={href} className="hover:underline">
+                    <Link href={href} className={CELL_LINK}>
                       {r.name}
                     </Link>
                   ) : (
@@ -314,7 +320,7 @@ export function GroupTable({
                 </td>
                 <td className={TD}>
                   <Cell href={href && r.overdue > 0 ? drill(href, "", "overdue") : null}>
-                    <span className={r.overdue > 0 ? "font-semibold text-rose-500 dark:text-rose-400" : "text-muted-foreground"}>{formatINR(r.overdue)}</span>
+                    <span className={r.overdue > 0 ? "font-semibold text-rose-700 dark:text-rose-400" : "text-muted-foreground"}>{formatINR(r.overdue)}</span>
                     {r.overdueSteps > 0 && <span className="ml-1.5 text-muted-foreground">({r.overdueSteps})</span>}
                   </Cell>
                 </td>
@@ -346,7 +352,7 @@ function drill(href: string, extra: string, hash: string): string {
 /** A table figure that opens its rows; plain text when there is nothing to open. */
 function Cell({ href, children }: { href: string | null; children: React.ReactNode }) {
   return href ? (
-    <Link href={href} className="hover:underline">
+    <Link href={href} className={CELL_LINK}>
       {children}
     </Link>
   ) : (
@@ -356,16 +362,9 @@ function Cell({ href, children }: { href: string | null; children: React.ReactNo
 
 /** "Overdue by N days": amber up to 30 days, red after. */
 export function OverduePill({ days }: { days: number }) {
-  const red = days > 30;
   return (
-    <span
-      className={
-        red
-          ? "inline-flex whitespace-nowrap rounded-full bg-red-500/15 px-2 py-0.5 text-meta font-semibold text-red-600 ring-1 ring-red-500/30 dark:text-red-400"
-          : "inline-flex whitespace-nowrap rounded-full bg-amber-500/15 px-2 py-0.5 text-meta font-semibold text-amber-700 ring-1 ring-amber-500/30 dark:text-amber-400"
-      }
-    >
+    <Badge variant={days > 30 ? "red" : "gold"} dot className="whitespace-nowrap">
       {plural(days, "day", "days")}
-    </span>
+    </Badge>
   );
 }

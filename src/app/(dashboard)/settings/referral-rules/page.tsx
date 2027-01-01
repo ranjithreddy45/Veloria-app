@@ -128,7 +128,7 @@ export default async function ReferralRewardRulesPage() {
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between">
                     <div className="min-w-0 flex-1">
-                      <CardTitle className="text-base truncate">
+                      <CardTitle className="truncate">
                         {rule.name}
                       </CardTitle>
                       {rule.description && (

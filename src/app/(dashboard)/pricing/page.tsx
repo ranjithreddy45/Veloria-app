@@ -42,9 +42,9 @@ export default async function PricingPage() {
   return (
     <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        title="Pricing engine"
+        title="Pricing"
         help={<PageHelp id="pricing" />}
-        description="Manage dynamic pricing rules and rate plans for your venues."
+        description="Set the venue rules and rate plans that change the quoted price."
       >
         <Link
           href="/pricing/rate-plans"

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Receipt, BadgeIndianRupee, CheckCircle2 } from "lucide-react";
 import { auth } from "@/../auth";
 import { hasPermission } from "@/lib/permissions";
 import { mayMarkClaimPaid } from "@/lib/hr/claim-payment";
 import { PageHeader } from "@/components/layout/page-header";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { listFinanceReimbursements } from "@/actions/hr-reimbursement.actions";
 import { FinanceReimbursementsTable } from "./_components/finance-reimbursements-table";
 
@@ -35,17 +35,15 @@ export default async function FinanceReimbursementsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Reimbursement payments"
-        description="Approved employee expense claims. Open the bills and approval history, then mark each one paid with the payment date, amount, mode and UTR reference. Claims still awaiting approval never appear here."
-        icon={Receipt}
-        accent="emerald"
+        title="Reimbursements"
+        description="Verify the approval trail and the bill, then record the payment with its date, amount, mode and UTR reference. Claims still awaiting approval never appear here."
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatTile label="Ready to pay" value={awaiting.length} accent="indigo" icon={<CheckCircle2 />} sub="Approved – Pending Payment" />
-        <StatTile label="Amount to pay" value={inr(awaitingAmount)} accent="emerald" icon={<BadgeIndianRupee />} sub="Across approved claims" />
-        <StatTile label="Paid" value={paid.length} accent="blue" icon={<Receipt />} sub="Settled claims" />
-      </div>
+      <MetricStrip>
+        <StatTile label="Ready to pay" value={awaiting.length} sub="Approved – Pending Payment" />
+        <StatTile label="Amount to pay" value={inr(awaitingAmount)} sub="Across approved claims" />
+        <StatTile label="Paid" value={paid.length} sub="Settled claims" />
+      </MetricStrip>
 
       <FinanceReimbursementsTable rows={rows} canPay={mayMarkClaimPaid(role)} />
     </div>

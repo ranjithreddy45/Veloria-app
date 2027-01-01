@@ -498,7 +498,7 @@ export function PhaseBuilder({ templateId, initialPhases }: PhaseBuilderProps) {
                                   </span>
                                 )}
                                 {task.requiresProof && (
-                                  <span className="flex items-center gap-1 text-xs text-violet-600 dark:text-violet-400">
+                                  <span className="flex items-center gap-1 text-xs text-primary">
                                     <CameraIcon className="size-3" />
                                     Proof
                                   </span>

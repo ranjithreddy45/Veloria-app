@@ -32,7 +32,7 @@ export default async function VelosPage() {
     <div className="space-y-5">
       <PageHeader
         title="Velos"
-        description="Your progress, your pace, your journey — and how the team is doing together. Built so everyone moves, not just the top two."
+        description="Track your points, join a quest and give a teammate kudos."
       />
       {game && <SalesGame game={game} />}
       <VelosSurface

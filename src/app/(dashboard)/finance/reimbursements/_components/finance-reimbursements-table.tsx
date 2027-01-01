@@ -9,7 +9,9 @@ import { Input } from "@/components/ui/input";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, RowTitle } from "@/components/ui/table";
+import { Face, ListBody, ListCard, ListTab, ListTabs } from "@/components/ui/list-card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusPill } from "@/components/shared/status-pill";
@@ -92,28 +94,32 @@ export function FinanceReimbursementsTable({ rows, canPay }: { rows: Row[]; canP
   }
 
   return (
-    <div className="overflow-clip rounded-[17px] border border-border bg-card shadow-[0_3px_9px_#462b3605,0_1px_2px_#44233304]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5">
-        <div>
-          <h3 className="text-copy font-semibold">Approved claims</h3>
-          <p className="text-detail text-muted-foreground">Every claim here is approved. Open Bills &amp; history for the receipts and who approved it, and when.</p>
-        </div>
-        <Select value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
-          <SelectTrigger className="w-[160px]" size="sm"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="APPROVED">Ready to pay</SelectItem>
-            <SelectItem value="PAID">Paid</SelectItem>
-            <SelectItem value="ALL">All</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+    <ListCard>
+      {/* The status filter is the card's tab row (it was a select). */}
+      <ListTabs label="Claims by status">
+        <ListTab active={filter === "APPROVED"} count={rows.filter((r) => r.status === "APPROVED").length} onClick={() => setFilter("APPROVED")}>
+          Ready to pay
+        </ListTab>
+        <ListTab active={filter === "PAID"} count={rows.filter((r) => r.status === "PAID").length} onClick={() => setFilter("PAID")}>
+          Paid
+        </ListTab>
+        <ListTab active={filter === "ALL"} count={rows.length} onClick={() => setFilter("ALL")}>
+          All
+        </ListTab>
+      </ListTabs>
+      <p className="border-b border-[color:var(--look-rule,var(--border))] px-[15px] py-3 text-[12.5px] leading-snug text-muted-foreground sm:px-[22px]">
+        Every claim here is approved. Open Bills &amp; history for the receipts and who approved it, and when.
+      </p>
 
       {visible.length === 0 ? (
-        <div className="p-10 text-center text-sm text-muted-foreground">
-          {filter === "APPROVED" ? "Nothing waiting for payment." : "No claims match this filter."}
-        </div>
+        <EmptyState
+          icon={<BadgeCheck className="size-5" />}
+          tone={filter === "APPROVED" ? "success" : "neutral"}
+          title={filter === "APPROVED" ? "Nothing waiting for payment" : "No claims match this filter"}
+          description={filter === "APPROVED" ? "A claim shows here as soon as it is approved." : "Choose another tab above to see other claims."}
+        />
       ) : (
-        <div className="overflow-x-auto">
+        <ListBody>
           <Table>
             <TableHeader>
               <TableRow>
@@ -130,16 +136,15 @@ export function FinanceReimbursementsTable({ rows, canPay }: { rows: Row[]; canP
               {visible.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell>
-                    <div className="font-medium">{r.name}</div>
-                    <div className="text-detail text-muted-foreground">{r.empCode}{r.department ? ` · ${r.department}` : ""}</div>
+                    <RowTitle lead={<Face name={r.name} />} sub={`${r.empCode}${r.department ? ` · ${r.department}` : ""}`}>{r.name}</RowTitle>
                   </TableCell>
                   <TableCell className="max-w-[240px] whitespace-normal">
-                    <div className="text-body">{r.title}</div>
+                    <div className="text-body text-foreground">{r.title}</div>
                     <div className="text-detail text-muted-foreground">{r.category} · {new Date(r.claimDate).toLocaleDateString("en-IN")}</div>
                   </TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">
+                  <TableCell className="text-right font-semibold tabular-nums text-foreground">
                     {inr(r.amount)}
-                    {r.taxable && <div className="text-meta font-medium text-warning">Taxable</div>}
+                    {r.taxable && <div className="text-meta font-medium text-amber-700 dark:text-amber-300">Taxable</div>}
                   </TableCell>
                   <TableCell className="text-detail">
                     {r.approvals.length === 0 ? (
@@ -166,15 +171,15 @@ export function FinanceReimbursementsTable({ rows, canPay }: { rows: Row[]; canP
                     <div className="flex flex-wrap justify-end gap-1.5">
                       {canPay && r.status === "APPROVED" && !r.runId && (
                         <>
-                          <Button size="sm" variant="outline" className="h-8 gap-1" onClick={() => { setTaxable(r.taxable); setSchedule(r); }}>
+                          <Button size="sm" variant="outline" className="h-8 gap-1 max-sm:h-10" onClick={() => { setTaxable(r.taxable); setSchedule(r); }}>
                             <CalendarClock className="size-4" /> {r.payFy ? "Reschedule" : "Pay run"}
                           </Button>
-                          <Button size="sm" className="h-8 gap-1" onClick={() => openPay(r)}>
+                          <Button size="sm" className="h-8 gap-1 max-sm:h-10" onClick={() => openPay(r)}>
                             <BadgeCheck className="size-4" /> Mark as Paid
                           </Button>
                         </>
                       )}
-                      <Button size="sm" variant="ghost" className="h-8 gap-1 text-muted-foreground" onClick={() => setTrailId(r.id)}>
+                      <Button size="sm" variant="ghost" className="h-8 gap-1 text-muted-foreground max-sm:h-10" onClick={() => setTrailId(r.id)}>
                         <History className="size-4" /> Bills &amp; history
                       </Button>
                     </div>
@@ -183,7 +188,7 @@ export function FinanceReimbursementsTable({ rows, canPay }: { rows: Row[]; canP
               ))}
             </TableBody>
           </Table>
-        </div>
+        </ListBody>
       )}
 
       {/* Schedule on a pay run */}
@@ -270,6 +275,6 @@ export function FinanceReimbursementsTable({ rows, canPay }: { rows: Row[]; canP
       </Dialog>
 
       <ClaimTrailDialog claimId={trailId} open={trailId !== null} onOpenChange={(o) => { if (!o) setTrailId(null); }} />
-    </div>
+    </ListCard>
   );
 }

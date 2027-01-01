@@ -298,7 +298,6 @@ export function AddGuestDialog({
             <Button
               type="submit"
               disabled={isPending}
-              className="bg-indigo-600 text-white hover:bg-indigo-700"
             >
               {isPending ? (
                 <>

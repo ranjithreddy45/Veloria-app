@@ -90,7 +90,7 @@ export function CommitmentOfferForm({
   return (
     <Card className={CARD_LOOK}>
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2">
           <LockIcon className="size-4 text-emerald-600" />
           Multi-event commitment
         </CardTitle>

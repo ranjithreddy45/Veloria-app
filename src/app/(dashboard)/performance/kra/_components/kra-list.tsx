@@ -1,13 +1,15 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Trophy, Target, ShieldCheck } from "lucide-react";
+import { Plus, Trophy } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Face, SectionCard } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowChevron } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -43,7 +45,6 @@ import {
   statusHue,
   STATUS_LABEL,
 } from "./kra-format";
-import { LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
 
 export interface KraScorecardRow {
   id: string;
@@ -85,88 +86,78 @@ export function KraList({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Scorecards" value={total} accent="indigo" icon={<Target className="size-4" />} />
-        <StatTile label="Avg score" value={`${avgScore}/100`} accent="gold" icon={<Trophy className="size-4" />} pct={avgScore} />
-        <StatTile label="Gate passed" value={`${passed}/${total || 0}`} accent="emerald" icon={<ShieldCheck className="size-4" />} />
-        <StatTile label="Acknowledged" value={acknowledged} accent="teal" />
-      </div>
+      <MetricStrip>
+        <StatTile label="Scorecards" value={total} sub="All months" />
+        <StatTile label="Average score" value={`${avgScore}/100`} pct={avgScore} accent="brand" sub="Across all scorecards" />
+        <StatTile label="Gate passed" value={`${passed}/${total || 0}`} sub="Cleared the incentive gate" />
+        <StatTile label="Acknowledged" value={acknowledged} sub="Signed off by the employee" />
+      </MetricStrip>
 
-      <Card>
-        <CardContent className="p-0">
-          <div className="flex min-h-[54px] items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-            <h2 className={LOOK_CARD_TITLE}>All scorecards</h2>
-            {isManager && <GenerateDialog />}
-          </div>
-
-          {total === 0 ? (
-            <div className="p-8">
-              <EmptyState
-                icon={<Trophy className="size-6" />}
-                title="No scorecards yet"
-                description={
-                  isManager
-                    ? "Generate a monthly scorecard for a sales rep to get started."
-                    : "Your manager hasn't published a scorecard for you yet."
-                }
-              />
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border bg-muted/30 text-left text-[12px] text-muted-foreground [&>th]:font-semibold">
-                    <th className="px-4 py-2.5 font-medium">Employee</th>
-                    <th className="px-4 py-2.5 font-medium">Role</th>
-                    <th className="px-4 py-2.5 font-medium">Period</th>
-                    <th className="px-4 py-2.5 font-medium">Score</th>
-                    <th className="px-4 py-2.5 font-medium">Gate</th>
-                    <th className="px-4 py-2.5 font-medium">Status</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Payout</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {scorecards.map((s) => (
-                    <tr
-                      key={s.id}
-                      className="group border-b border-border transition-colors last:border-0 hover:bg-muted/40"
+      <SectionCard title="All scorecards" action={isManager ? <GenerateDialog /> : undefined} flush>
+        {total === 0 ? (
+          <EmptyState
+            icon={<Trophy className="size-6" />}
+            title="No scorecards yet"
+            description={
+              isManager
+                ? "Generate a monthly scorecard for a sales rep to get started."
+                : "Your manager hasn't published a scorecard for you yet."
+            }
+          />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Employee</TableHead>
+                <TableHead>Period</TableHead>
+                <TableHead>Score</TableHead>
+                <TableHead>Incentive gate</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Payout</TableHead>
+                <TableHead className="w-[34px]">
+                  <span className="sr-only">Open</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {scorecards.map((s) => (
+                <TableRow key={s.id}>
+                  <TableCell>
+                    <RowTitle
+                      lead={<Face name={s.employeeName} seed={s.employeeId} />}
+                      sub={roleLabel(s.role)}
+                      href={`/performance/kra/${s.id}`}
                     >
-                      <td className="px-4 py-2.5">
-                        <Link href={`/performance/kra/${s.id}`} className="font-medium hover:underline">
-                          {s.employeeName ?? "—"}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-2.5 text-muted-foreground">{roleLabel(s.role)}</td>
-                      <td className="px-4 py-2.5 text-muted-foreground">{fmtPeriod(s.period)}</td>
-                      <td className="px-4 py-2.5">
-                        <span className="inline-flex items-center gap-2">
-                          <span className="tabular-nums font-medium">
-                            {s.totalScore}/{s.totalMax}
-                          </span>
-                          <StatusPill label={s.band ?? "—"} hue={gradeHue(s.band)} size="xs" noDot />
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <StatusPill
-                          label={s.gatePassed ? "PASS" : "FAIL"}
-                          hue={s.gatePassed ? "emerald" : "rose"}
-                          size="xs"
-                        />
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <StatusPill label={STATUS_LABEL[s.status] ?? s.status} hue={statusHue(s.status)} size="xs" />
-                      </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums font-medium">
-                        {Math.round(s.finalPayoutPct * 1000) / 10}%
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                      {s.employeeName ?? "—"}
+                    </RowTitle>
+                  </TableCell>
+                  <TableCell>{fmtPeriod(s.period)}</TableCell>
+                  <TableCell>
+                    <span className="inline-flex items-center gap-2">
+                      <b className="tabular-nums">
+                        {s.totalScore}/{s.totalMax}
+                      </b>
+                      <StatusPill label={s.band ?? "—"} hue={gradeHue(s.band)} size="xs" noDot />
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={s.gatePassed ? "teal" : "red"} dot>
+                      {s.gatePassed ? "Eligible" : "Not eligible"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <StatusPill label={STATUS_LABEL[s.status] ?? s.status} hue={statusHue(s.status)} size="xs" />
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    <b>{Math.round(s.finalPayoutPct * 1000) / 10}%</b>
+                  </TableCell>
+                  <TableRowChevron href={`/performance/kra/${s.id}`} label={`Open ${s.employeeName ?? "scorecard"}, ${fmtPeriod(s.period)}`} />
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </SectionCard>
     </div>
   );
 }
@@ -221,7 +212,7 @@ function GenerateDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Button size="sm" onClick={() => setOpen(true)}>
+      <Button onClick={() => setOpen(true)}>
         <Plus className="size-4" /> Generate scorecard
       </Button>
       <DialogContent>

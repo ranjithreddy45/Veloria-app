@@ -44,11 +44,11 @@ export default async function SiteVisitsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Site visits"
-        description="Self-serve venue tours and menu tastings booked from /visit."
+        title="Site Visits"
+        description="Confirm a venue tour or menu tasting and check the upcoming visits."
       >
         <a href="/visit" target="_blank" rel="noreferrer" className={LOOK_BUTTON}>
-          <CalendarCheck className="size-4 text-violet-600 dark:text-violet-400" aria-hidden />
+          <CalendarCheck className="size-4" aria-hidden />
           Public scheduler
         </a>
       </PageHeader>

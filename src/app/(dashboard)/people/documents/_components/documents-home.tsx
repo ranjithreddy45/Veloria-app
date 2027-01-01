@@ -23,8 +23,10 @@ import {
   createDocument, acknowledgeDocument, upsertDocumentTemplate, renderTemplate, getAckCoverage,
 } from "@/actions/hr-documents.actions";
 import { toast } from "sonner";
-import { LOOK_CARD } from "@/lib/ui/workspace-look";
-import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
+import { IconTile, ListBody, ListCard, ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface Category { id: string; name: string; scope: string }
 interface EmpLite { id: string; firstName: string; lastName: string; empCode: string }
@@ -47,69 +49,88 @@ function daysUntil(iso: string): number {
   return Math.round((end.getTime() - start.getTime()) / 86400000);
 }
 
-export function DocumentsHome({
-  docs, categories, employees, templates, expiring, canWrite, canAdmin, totalActive,
+const ROWS = "divide-y divide-[color:var(--look-rule,var(--border))]";
+const ROW = "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-[15px] py-[13px] sm:px-[22px]";
+
+/** The page's main buttons, for the title row. */
+export function DocumentActions({
+  categories, employees, canWrite, canAdmin,
 }: {
-  docs: OrgDoc[]; categories: Category[]; employees: EmpLite[]; templates: Template[];
+  categories: Category[]; employees: EmpLite[]; canWrite: boolean; canAdmin: boolean;
+}) {
+  return (
+    <>
+      {canAdmin && <TemplateDialog />}
+      {canWrite && <AddDocDialog categories={categories.filter((c) => c.scope === "ORG")} employees={employees} />}
+    </>
+  );
+}
+
+export function DocumentsHome({
+  docs, employees, templates, expiring, canWrite, canAdmin, totalActive,
+}: {
+  docs: OrgDoc[]; employees: EmpLite[]; templates: Template[];
   expiring: ExpiringDoc[]; canWrite: boolean; canAdmin: boolean; totalActive: number;
 }) {
   return (
-    <RememberedTabs name="documents-home:tab" defaultValue="org" values={["org", "expiring", "templates"]}>
-      <ListTabsList className="md:px-0">
-        <ListTabsTrigger value="org">Org documents</ListTabsTrigger>
-        <ListTabsTrigger value="expiring">
-          Expiring soon{expiring.length > 0 ? ` (${expiring.length})` : ""}
-        </ListTabsTrigger>
-        <ListTabsTrigger value="templates">Templates</ListTabsTrigger>
-      </ListTabsList>
+    <ListCard>
+      <RememberedTabs name="documents-home:tab" defaultValue="org" values={["org", "expiring", "templates"]}>
+        <ListTabsList>
+          <ListTabsTrigger value="org" count={docs.length}>Org documents</ListTabsTrigger>
+          <ListTabsTrigger value="expiring" count={expiring.length}>Expiring soon</ListTabsTrigger>
+          <ListTabsTrigger value="templates" count={templates.length}>Templates</ListTabsTrigger>
+        </ListTabsList>
 
-      <TabsContent value="org" className="space-y-3">
-        {canWrite && (
-          <div className="flex justify-end">
-            <AddDocDialog categories={categories.filter((c) => c.scope === "ORG")} employees={employees} />
-          </div>
-        )}
-        {docs.length === 0 ? (
-          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
-            No org documents yet. Add policies, handbooks and notices — with read-acknowledgement tracking.
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {docs.map((d) => <OrgDocCard key={d.id} doc={d} canRead={canWrite} totalActive={totalActive} />)}
-          </div>
-        )}
-      </TabsContent>
-
-      <TabsContent value="expiring" className="space-y-3">
-        <ExpiringSection expiring={expiring} />
-      </TabsContent>
-
-      <TabsContent value="templates" className="space-y-3">
-        {canAdmin && (
-          <div className="flex justify-end"><TemplateDialog /></div>
-        )}
-        {templates.length === 0 ? (
-          <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
-            No templates yet. Create offer / confirmation letters with <code>{"{{firstName}}"}</code> style merge fields.
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {templates.map((t) => (
-              <div key={t.id} className={`${LOOK_CARD} flex items-center justify-between p-4`}>
-                <div className="flex items-center gap-2">
-                  <FileSignature className="size-4 text-muted-foreground" />
-                  <span className="font-medium">{t.name}</span>
-                </div>
-                <div className="flex gap-2">
-                  <RenderDialog template={t} employees={employees} />
-                  {canAdmin && <TemplateDialog existing={t} />}
-                </div>
+        <TabsContent value="org" className="mt-0">
+          <ListBody>
+            {docs.length === 0 ? (
+              <EmptyState
+                icon={<FileText />}
+                title="No org documents yet"
+                description={canWrite
+                  ? "Add policies, handbooks and notices with Add document. You can ask everyone to confirm they have read one."
+                  : "Policies, handbooks and notices show here once HR adds them."}
+              />
+            ) : (
+              <div className={ROWS}>
+                {docs.map((d) => <OrgDocCard key={d.id} doc={d} canRead={canWrite} totalActive={totalActive} />)}
               </div>
-            ))}
-          </div>
-        )}
-      </TabsContent>
-    </RememberedTabs>
+            )}
+          </ListBody>
+        </TabsContent>
+
+        <TabsContent value="expiring" className="mt-0">
+          <ListBody><ExpiringSection expiring={expiring} /></ListBody>
+        </TabsContent>
+
+        <TabsContent value="templates" className="mt-0">
+          <ListBody>
+            {templates.length === 0 ? (
+              <EmptyState
+                icon={<FileSignature />}
+                title="No templates yet"
+                description={`Create offer and confirmation letters with merge fields such as {{firstName}}.${canAdmin ? " Start with New template." : ""}`}
+              />
+            ) : (
+              <div className={ROWS}>
+                {templates.map((t) => (
+                  <div key={t.id} className={ROW}>
+                    <div className="flex min-w-0 items-center gap-[11px]">
+                      <IconTile tone="purple"><FileSignature /></IconTile>
+                      <span className={`${LOOK_ROW_NAME} truncate`}>{t.name}</span>
+                    </div>
+                    <div className="flex gap-2">
+                      <RenderDialog template={t} employees={employees} />
+                      {canAdmin && <TemplateDialog existing={t} />}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </ListBody>
+        </TabsContent>
+      </RememberedTabs>
+    </ListCard>
   );
 }
 
@@ -131,87 +152,83 @@ function OrgDocCard({ doc, canRead, totalActive }: { doc: OrgDoc; canRead: boole
   }
 
   return (
-    <div className={`${LOOK_CARD} p-4`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <FileText className="mt-0.5 size-4 text-muted-foreground" />
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-medium">{doc.title}</span>
-              <span className="text-meta text-muted-foreground">v{doc.version}</span>
-              {doc.requiresAck && <StatusPill label="Ack required" hue="amber" size="xs" />}
-            </div>
-            <div className="mt-0.5 text-detail text-muted-foreground">
-              {doc.category?.name ?? "Uncategorised"}
-              {doc.expiryDate ? ` · expires ${formatDate(doc.expiryDate)}` : ""}
-              {canRead && doc.requiresAck ? ` · ${doc._count.acknowledgements}/${totalActive} acknowledged` : ""}
-            </div>
+    <div className={ROW}>
+      <div className="flex min-w-0 items-center gap-[11px]">
+        <IconTile tone="purple"><FileText /></IconTile>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className={LOOK_ROW_NAME}>{doc.title}</span>
+            <span className="text-[12px] text-muted-foreground">v{doc.version}</span>
+            {doc.requiresAck && <Badge variant="gold" dot>Ack required</Badge>}
           </div>
+          <span className={LOOK_ROW_SUB}>
+            {doc.category?.name ?? "Uncategorised"}
+            {doc.expiryDate ? ` · expires ${formatDate(doc.expiryDate)}` : ""}
+            {canRead && doc.requiresAck ? ` · ${doc._count.acknowledgements}/${totalActive} acknowledged` : ""}
+          </span>
         </div>
-        <div className="flex items-center gap-2">
-          {canRead && doc.requiresAck && (
-            <AckCoverageDialog documentId={doc.id} title={doc.title} totalActive={totalActive} ackedCount={doc._count.acknowledgements} />
-          )}
-          {doc.fileUrl && (
-            <Button variant="ghost" size="sm" asChild className="gap-1.5">
-              <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-3.5" /> Open</a>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {canRead && doc.requiresAck && (
+          <AckCoverageDialog documentId={doc.id} title={doc.title} totalActive={totalActive} ackedCount={doc._count.acknowledgements} />
+        )}
+        {doc.fileUrl && (
+          <Button variant="ghost" size="sm" asChild className="h-10 gap-1.5 sm:h-8">
+            <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-3.5" /> Open</a>
+          </Button>
+        )}
+        {doc.requiresAck && (
+          acked ? (
+            <Badge variant="teal" dot>Acknowledged</Badge>
+          ) : (
+            <Button variant="outline" size="sm" className="h-10 gap-1.5 sm:h-8" disabled={busy} onClick={ack}>
+              {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />} Acknowledge
             </Button>
-          )}
-          {doc.requiresAck && (
-            acked ? (
-              <span className="inline-flex items-center gap-1 text-body font-medium text-success"><CheckCheck className="size-4" /> Acknowledged</span>
-            ) : (
-              <Button size="sm" className="gap-1.5" disabled={busy} onClick={ack}>
-                {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />} Acknowledge
-              </Button>
-            )
-          )}
-        </div>
+          )
+        )}
       </div>
     </div>
   );
 }
 
 // ============================================================
-// Expiring soon — surfaces the previously-dead expiry reminders
+// Expiring soon: documents whose expiry date is near or past
 // ============================================================
+
 function ExpiringSection({ expiring }: { expiring: ExpiringDoc[] }) {
   if (expiring.length === 0) {
     return (
-      <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-12 text-center text-sm text-muted-foreground">
-        <CalendarClock className="mx-auto mb-2 size-6 text-muted-foreground/60" />
-        Nothing expiring in the next 30 days. Documents with an expiry date will surface here as the date nears.
-      </div>
+      <EmptyState
+        icon={<CalendarClock />}
+        title="Nothing expires in the next 30 days"
+        description="A document with an expiry date shows here as the date comes near."
+      />
     );
   }
   return (
-    <div className="space-y-2.5">
-      <div className="flex items-center gap-2 text-detail text-muted-foreground">
-        <CalendarClock className="size-4" />
-        {expiring.length} document{expiring.length === 1 ? "" : "s"} expiring within 30 days (or already expired).
-      </div>
+    <div className={ROWS}>
       {expiring.map((d) => {
         const left = daysUntil(d.expiryDate);
         const expired = left < 0;
         const badge = expired
-          ? { label: `Expired ${Math.abs(left)}d ago`, hue: "red" as const }
+          ? { label: `Expired ${Math.abs(left)}d ago`, variant: "red" as const }
           : left <= 14
-            ? { label: left === 0 ? "Expires today" : `${left}d left`, hue: "amber" as const }
-            : { label: `${left}d left`, hue: "slate" as const };
+            ? { label: left === 0 ? "Expires today" : `${left}d left`, variant: "gold" as const }
+            : { label: `${left}d left`, variant: "grey" as const };
         return (
-          <div key={d.id} className={`${LOOK_CARD} flex flex-wrap items-center justify-between gap-3 p-4`}>
-            <div className="flex items-start gap-3">
-              <Clock className={`mt-0.5 size-4 ${expired ? "text-destructive" : left <= 14 ? "text-warning" : "text-muted-foreground"}`} />
-              <div>
-                <div className="font-medium">{d.title}</div>
-                <div className="mt-0.5 text-detail text-muted-foreground">
+          <div key={d.id} className={ROW}>
+            <div className="flex min-w-0 items-center gap-[11px]">
+              <IconTile tone={expired ? "red" : left <= 14 ? "gold" : "grey"}><Clock /></IconTile>
+              <div className="min-w-0">
+                <span className={`${LOOK_ROW_NAME} truncate`}>{d.title}</span>
+                <span className={LOOK_ROW_SUB}>
                   {d.category?.name ?? "Uncategorised"}
                   {d.employee ? ` · ${d.employee.firstName} ${d.employee.lastName}` : ""}
                   {` · expires ${formatDate(d.expiryDate)}`}
-                </div>
+                </span>
               </div>
             </div>
-            <StatusPill label={badge.label} hue={badge.hue} size="sm" />
+            <Badge variant={badge.variant} dot>{badge.label}</Badge>
           </div>
         );
       })}
@@ -252,7 +269,7 @@ function AckCoverageDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-1.5">
+        <Button variant="outline" size="sm" className="h-10 gap-1.5 sm:h-8" aria-label={`${ackedCount} of ${totalActive} have acknowledged. See who.`}>
           <Users className="size-3.5" /> {ackedCount}/{totalActive}
         </Button>
       </DialogTrigger>
@@ -346,7 +363,7 @@ export function AddDocDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" className="gap-1.5"><Plus className="size-4" /> Add document</Button>
+        <Button size={forEmployeeId ? "sm" : "default"} className="gap-1.5"><Plus className="size-4" /> Add document</Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Add document</DialogTitle></DialogHeader>
@@ -427,7 +444,7 @@ function TemplateDialog({ existing }: { existing?: Template }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        {existing ? <Button variant="outline" size="sm">Edit</Button> : <Button size="sm" className="gap-1.5"><Plus className="size-4" /> New template</Button>}
+        {existing ? <Button variant="outline" size="sm" className="h-10 sm:h-8">Edit</Button> : <Button variant="outline" className="gap-1.5"><Plus className="size-4" /> New template</Button>}
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
@@ -470,7 +487,7 @@ function RenderDialog({ template, employees }: { template: Template; employees: 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-1.5"><Sparkles className="size-3.5" /> Generate</Button>
+        <Button variant="outline" size="sm" className="h-10 gap-1.5 sm:h-8"><Sparkles className="size-3.5" /> Generate</Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>{template.name}</DialogTitle></DialogHeader>

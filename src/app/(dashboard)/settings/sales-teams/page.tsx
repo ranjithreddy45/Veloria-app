@@ -25,10 +25,10 @@ export default async function SalesTeamsSettingsPage() {
   const res = await getSalesTeamSettings();
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="Sales teams"
-        description="Each team works its own leads. A new enquiry goes to a team by its event type, and inside the team to the next rep in turn. Reps see their own team's leads and nothing from the other teams."
+        title="Sales Teams"
+        description="Select a team head and decide how new leads are distributed. A new enquiry goes to a team by its event type, then to the next person in turn; people see only their own team's leads."
       />
       {res.success ? (
         <SalesTeamsManager data={res.data} />

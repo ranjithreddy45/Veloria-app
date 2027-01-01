@@ -222,10 +222,10 @@ export function TierBuilder({ baseQuotationId, baseInput, status, canBuild, canP
   }
 
   return (
-    <Card className="border-indigo-200/70 dark:border-indigo-900/50">
+    <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Layers className="size-4 text-indigo-600" />
+          <Layers className="size-4 text-primary" />
           Good-Better-Best tiers
         </CardTitle>
       </CardHeader>
@@ -237,7 +237,7 @@ export function TierBuilder({ baseQuotationId, baseInput, status, canBuild, canP
               Published — share this one link; the customer compares all tiers and pays the one they pick.
             </p>
             <div className="flex items-center gap-2 rounded-xl border bg-muted/40 px-3 py-2">
-              <Link2 className="size-4 shrink-0 text-indigo-600" />
+              <Link2 className="size-4 shrink-0 text-primary" />
               <span className="flex-1 truncate font-mono text-xs text-muted-foreground">{published.url}</span>
               <Button size="sm" variant="ghost" className="h-7 gap-1.5 px-2" onClick={copyLink}>
                 {copied ? <Check className="text-success size-3.5" /> : <Copy className="size-3.5" />}
@@ -330,7 +330,7 @@ export function TierBuilder({ baseQuotationId, baseInput, status, canBuild, canP
                   <div
                     key={t.key}
                     className={`grid grid-cols-[1fr_auto_auto_auto] items-end gap-2 rounded-xl border p-3 ${
-                      t.isRecommended ? "border-indigo-300 bg-indigo-50/40 dark:bg-indigo-950/20" : ""
+                      t.isRecommended ? "border-primary/40 bg-accent/50" : ""
                     }`}
                   >
                     <div className="space-y-1">

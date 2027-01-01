@@ -4,12 +4,15 @@ import * as React from "react";
 import { type ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MoreHorizontalIcon, PencilIcon, TrashIcon, EyeIcon } from "lucide-react";
+import { MoreHorizontalIcon, PencilIcon, TrashIcon, EyeIcon, ZapIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { DataTable, DataTableColumnHeader } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconTile } from "@/components/ui/list-card";
+import { RowTitle } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -187,12 +190,17 @@ const columns: ColumnDef<Workflow>[] = [
     cell: ({ row }) => {
       const workflow = row.original;
       return (
-        <Link
+        <RowTitle
           href={`/settings/workflows/${workflow.id}`}
-          className="font-medium hover:underline"
+          lead={
+            <IconTile tone={workflow.isActive ? "pink" : "grey"}>
+              <ZapIcon />
+            </IconTile>
+          }
+          sub={`${workflow.actions?.length ?? 0} ${(workflow.actions?.length ?? 0) === 1 ? "action" : "actions"}`}
         >
           {workflow.name}
-        </Link>
+        </RowTitle>
       );
     },
   },
@@ -202,7 +210,7 @@ const columns: ColumnDef<Workflow>[] = [
       <DataTableColumnHeader column={column} title="Trigger" />
     ),
     cell: ({ row }) => (
-      <Badge variant="secondary" className="text-xs">
+      <Badge variant="purple">
         {WORKFLOW_TRIGGER_LABELS[row.getValue("trigger") as string] ??
           row.getValue("trigger")}
       </Badge>
@@ -217,12 +225,12 @@ const columns: ColumnDef<Workflow>[] = [
       return (
         <div className="flex flex-wrap gap-1">
           {actions.slice(0, 2).map((action, i) => (
-            <Badge key={i} variant="outline" className="text-xs">
+            <Badge key={i} variant="grey">
               {ACTION_TYPE_LABELS[action.type] ?? action.type}
             </Badge>
           ))}
           {actions.length > 2 && (
-            <Badge variant="outline" className="text-xs">
+            <Badge variant="grey">
               +{actions.length - 2}
             </Badge>
           )}
@@ -279,6 +287,20 @@ export function WorkflowsTable({ data }: WorkflowsTableProps) {
       data={data}
       searchKey="name"
       searchPlaceholder="Search workflows by name..."
+      empty={
+        data.length > 0 ? undefined : (
+        <EmptyState
+          icon={<ZapIcon />}
+          title="No workflows yet"
+          description="A workflow runs actions by itself when something happens, such as sending an email when a lead is created."
+          action={
+            <Button asChild variant="outline">
+              <Link href="/settings/workflows/new">New workflow</Link>
+            </Button>
+          }
+        />
+        )
+      }
     />
   );
 }

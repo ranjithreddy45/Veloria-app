@@ -177,7 +177,7 @@ export default async function SOPTemplateDetailPage({
                                   <AlertTriangleIcon className="size-3.5 text-amber-500" />
                                 )}
                                 {!!task.requiresApproval && (
-                                  <ShieldCheckIcon className="size-3.5 text-violet-500" />
+                                  <ShieldCheckIcon className="size-3.5 text-primary" />
                                 )}
                                 {!!task.requiresProof && (
                                   <CameraIcon className="size-3.5 text-blue-500" />

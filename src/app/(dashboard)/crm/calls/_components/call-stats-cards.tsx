@@ -1,7 +1,7 @@
 "use client";
 
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { StatTile } from "@/components/ui/stat-tile";
-import { Phone, PhoneIncoming, PhoneOutgoing, Clock } from "lucide-react";
 
 interface CallStatsProps {
   analytics: {
@@ -31,35 +31,12 @@ export function CallStatsCards({ analytics }: CallStatsProps) {
     0;
 
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <StatTile
-        label="Total calls"
-        value={analytics.totalCalls}
-        accent="blue"
-        icon={<Phone className="size-4" />}
-        sub={`${analytics.callsToday} today`}
-      />
-      <StatTile
-        label="Avg duration"
-        value={formatDuration(analytics.avgDuration)}
-        accent="gold"
-        icon={<Clock className="size-4" />}
-        sub="per connected call"
-      />
-      <StatTile
-        label="Inbound"
-        value={inbound}
-        accent="emerald"
-        icon={<PhoneIncoming className="size-4" />}
-        sub="calls received"
-      />
-      <StatTile
-        label="Outbound"
-        value={outbound}
-        accent="amber"
-        icon={<PhoneOutgoing className="size-4" />}
-        sub="calls made"
-      />
-    </div>
+    // One joined strip: the four numbers read as one line about the call log.
+    <MetricStrip>
+      <StatTile label="Total calls" value={analytics.totalCalls} sub={`${analytics.callsToday} today`} />
+      <StatTile label="Avg duration" value={formatDuration(analytics.avgDuration)} sub="per connected call" />
+      <StatTile label="Inbound" value={inbound} sub="calls received" />
+      <StatTile label="Outbound" value={outbound} sub="calls made" />
+    </MetricStrip>
   );
 }

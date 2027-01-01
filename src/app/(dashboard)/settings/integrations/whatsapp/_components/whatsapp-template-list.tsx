@@ -23,7 +23,7 @@ export function WhatsAppTemplateList({ templates }: WhatsAppTemplateListProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-lg">Message templates</CardTitle>
+        <CardTitle>Message templates</CardTitle>
         <CardDescription>
           Pre-configured WhatsApp message templates for common event management
           scenarios.

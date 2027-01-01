@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  BuildingIcon,
-  CalendarIcon,
-  IndianRupeeIcon,
-  StarIcon,
-  SparklesIcon,
-} from "lucide-react";
+import { BuildingIcon, StarIcon } from "lucide-react";
 
 import {
   Card,
@@ -15,6 +9,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconTile, SectionCard } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { StatTile } from "@/components/ui/stat-tile";
 import { formatINR } from "@/lib/utils";
 import type { VenuePerformanceData } from "@/actions/performance.actions";
 
@@ -100,16 +98,13 @@ function MiniStarRating({ rating }: { rating: number }) {
 export function VenuePerformanceGrid({ data }: VenuePerformanceGridProps) {
   if (data.length === 0) {
     return (
-      <Card>
-        <CardContent className="flex items-center justify-center py-16">
-          <div className="text-center">
-            <BuildingIcon className="mx-auto size-10 text-zinc-300 dark:text-zinc-600" />
-            <p className="mt-3 text-sm text-muted-foreground">
-              No venue performance data available.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      <SectionCard>
+        <EmptyState
+          icon={<BuildingIcon />}
+          title="No venue figures yet"
+          description="Venues show here once they have a booking."
+        />
+      </SectionCard>
     );
   }
 
@@ -124,56 +119,17 @@ export function VenuePerformanceGrid({ data }: VenuePerformanceGridProps) {
       : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Summary row */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Total Venue Revenue
-            </CardTitle>
-            <IndianRupeeIcon className="size-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatINR(totalRevenue)}</div>
-            <p className="text-xs text-muted-foreground">
-              Across {data.length} venue{data.length !== 1 ? "s" : ""}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Total Bookings
-            </CardTitle>
-            <CalendarIcon className="size-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {totalBookings.toLocaleString("en-IN")}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              All venues combined
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">
-              Avg Utilization
-            </CardTitle>
-            <SparklesIcon className="size-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{avgUtilization}%</div>
-            <p className="text-xs text-muted-foreground">
-              Average across venues
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+      <MetricStrip>
+        <StatTile
+          label="Total venue revenue"
+          value={formatINR(totalRevenue)}
+          sub={`Across ${data.length} venue${data.length !== 1 ? "s" : ""}`}
+        />
+        <StatTile label="Total bookings" value={totalBookings} sub="All venues combined" />
+        <StatTile label="Average utilization" value={`${avgUtilization}%`} sub="Average across venues" />
+      </MetricStrip>
 
       {/* Venue Cards Grid */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -185,10 +141,10 @@ export function VenuePerformanceGrid({ data }: VenuePerformanceGridProps) {
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-2">
-                    <div className="flex size-9 items-center justify-center rounded-lg bg-indigo-100 dark:bg-indigo-900/30">
-                      <BuildingIcon className="size-4.5 text-indigo-600 dark:text-indigo-400" />
-                    </div>
-                    <CardTitle className="text-base">{venue.venueName}</CardTitle>
+                    <IconTile tone="pink">
+                      <BuildingIcon />
+                    </IconTile>
+                    <CardTitle>{venue.venueName}</CardTitle>
                   </div>
                   <Badge
                     variant="secondary"

@@ -5,6 +5,8 @@
 // and a channel filter. Read-only.
 // ============================================================
 
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import {
   getCommsTimeline,
   getCommsStats,
@@ -12,17 +14,21 @@ import {
 } from "@/actions/communications.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { ListBody, ListCard, SectionCard } from "@/components/ui/list-card";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { StatTile } from "@/components/ui/stat-tile";
-import { CommsTimeline } from "@/components/comms/comms-timeline";
+import { LOOK_LINK } from "@/lib/ui/workspace-look";
 import { ChannelFilter } from "./_components/channel-filter";
-import {
-  Phone,
-  Mail,
-  MessageCircle,
-  MessageSquare,
-  StickyNote,
-  Inbox as InboxIcon,
-} from "lucide-react";
+import { InboxPanes } from "./_components/inbox-panes";
+
+// The words for a channel the feed is narrowed to (the empty state names it).
+const CHANNEL_WORDS: Partial<Record<CommsChannel, string>> = {
+  CALL: "call",
+  EMAIL: "email",
+  WHATSAPP: "WhatsApp",
+  SMS: "SMS",
+  NOTE: "note",
+  MEETING: "meeting",
+};
 
 export const metadata = {
   title: "Communications Inbox",
@@ -66,8 +72,13 @@ export default async function CommsInboxPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Communications inbox"
-        description="Every customer touchpoint in one feed, newest first: calls, emails, WhatsApp, SMS and notes."
+        title="Inbox"
+        description="Read calls, email, WhatsApp, SMS and notes in chronological order."
+        actions={
+          <Link href="/crm/calls" className={`min-h-10 ${LOOK_LINK}`}>
+            Call log <ArrowRight className="size-4" aria-hidden />
+          </Link>
+        }
       />
 
       {denied ? (
@@ -78,57 +89,24 @@ export default async function CommsInboxPage({
         </SectionCard>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <StatTile
-              label="Total"
-              value={stats.total}
-              accent="indigo"
-              icon={<InboxIcon className="size-4" />}
-              sub="this month"
-            />
-            <StatTile
-              label="Calls"
-              value={stats.call}
-              accent="cyan"
-              icon={<Phone className="size-4" />}
-              sub="this month"
-            />
-            <StatTile
-              label="Emails"
-              value={stats.email}
-              accent="indigo"
-              icon={<Mail className="size-4" />}
-              sub="this month"
-            />
-            <StatTile
-              label="WhatsApp"
-              value={stats.whatsapp}
-              accent="emerald"
-              icon={<MessageCircle className="size-4" />}
-              sub="this month"
-            />
-            <StatTile
-              label="SMS"
-              value={stats.sms}
-              accent="gold"
-              icon={<MessageSquare className="size-4" />}
-              sub="this month"
-            />
-            <StatTile
-              label="Notes"
-              value={stats.note}
-              accent="amber"
-              icon={<StickyNote className="size-4" />}
-              sub="this month"
-            />
-          </div>
+          {/* One joined strip: this month's count for each channel. */}
+          <MetricStrip className="sm:grid-flow-row sm:grid-cols-3 lg:grid-cols-6">
+            <StatTile label="Total" value={stats.total} sub="this month" />
+            <StatTile label="Calls" value={stats.call} sub="this month" />
+            <StatTile label="Emails" value={stats.email} sub="this month" />
+            <StatTile label="WhatsApp" value={stats.whatsapp} sub="this month" />
+            <StatTile label="SMS" value={stats.sms} sub="this month" />
+            <StatTile label="Notes" value={stats.note} sub="this month" />
+          </MetricStrip>
 
-          {/* One list card: the channel tabs, then the feed. */}
+          {/* One card: the channel switch, then who (left) and what (right). */}
           <ListCard>
-            <ChannelFilter active={channel ?? ""} />
-            <ListBody className="py-4 md:border-t-0 md:px-5 md:py-5">
+            <div className="flex min-w-0 items-center justify-between gap-3 border-b border-[color:var(--look-rule,var(--border))] px-[10px] py-[10px] sm:px-[22px] sm:py-3.5">
               <h2 className="sr-only">Recent activity</h2>
-              <CommsTimeline items={items} showContact emptyHint="No communications match this filter." />
+              <ChannelFilter active={channel ?? ""} />
+            </div>
+            <ListBody className="border-t-0">
+              <InboxPanes items={items} channelLabel={channel ? CHANNEL_WORDS[channel] : undefined} />
             </ListBody>
           </ListCard>
         </>

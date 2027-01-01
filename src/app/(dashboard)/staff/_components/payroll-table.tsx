@@ -8,6 +8,7 @@ import {
   MoreHorizontalIcon,
   CheckCircleIcon,
   BanknoteIcon,
+  WalletIcon,
 } from "lucide-react";
 
 import {
@@ -15,6 +16,9 @@ import {
   DataTableColumnHeader,
 } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Face } from "@/components/ui/list-card";
+import { RowTitle } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -127,16 +131,12 @@ const columns: ColumnDef<PayrollEntryRow>[] = [
     cell: ({ row }) => {
       const entry = row.original;
       return (
-        <div>
-          <span className="font-medium">
-            {entry.staff.user.name || "Unnamed"}
-          </span>
-          {entry.staff.user.email && (
-            <p className="text-xs text-muted-foreground">
-              {entry.staff.user.email}
-            </p>
-          )}
-        </div>
+        <RowTitle
+          lead={<Face name={entry.staff.user.name || entry.staff.user.email || "Unnamed"} />}
+          sub={entry.staff.user.email || undefined}
+        >
+          {entry.staff.user.name || "Unnamed"}
+        </RowTitle>
       );
     },
   },
@@ -146,7 +146,7 @@ const columns: ColumnDef<PayrollEntryRow>[] = [
       <DataTableColumnHeader column={column} title="Base pay" />
     ),
     cell: ({ row }) => (
-      <span className="text-sm">{formatINR(row.getValue("basePay"))}</span>
+      <span className="numeric">{formatINR(row.getValue("basePay"))}</span>
     ),
   },
   {
@@ -155,7 +155,7 @@ const columns: ColumnDef<PayrollEntryRow>[] = [
       <DataTableColumnHeader column={column} title="Overtime" />
     ),
     cell: ({ row }) => (
-      <span className="text-sm">{formatINR(row.getValue("overtimePay"))}</span>
+      <span className="numeric">{formatINR(row.getValue("overtimePay"))}</span>
     ),
   },
   {
@@ -164,7 +164,7 @@ const columns: ColumnDef<PayrollEntryRow>[] = [
       <DataTableColumnHeader column={column} title="Deductions" />
     ),
     cell: ({ row }) => (
-      <span className="text-sm text-red-600">
+      <span className="numeric text-red-600 dark:text-red-400">
         {formatINR(row.getValue("deductions"))}
       </span>
     ),
@@ -175,9 +175,7 @@ const columns: ColumnDef<PayrollEntryRow>[] = [
       <DataTableColumnHeader column={column} title="Net pay" />
     ),
     cell: ({ row }) => (
-      <span className="text-sm font-semibold">
-        {formatINR(row.getValue("netPay"))}
-      </span>
+      <b className="numeric">{formatINR(row.getValue("netPay"))}</b>
     ),
   },
   {
@@ -194,7 +192,7 @@ const columns: ColumnDef<PayrollEntryRow>[] = [
     accessorKey: "paidAt",
     header: "Paid at",
     cell: ({ row }) => (
-      <span className="text-sm text-muted-foreground">
+      <span className="text-muted-foreground">
         {row.getValue("paidAt") ? formatDate(row.getValue("paidAt")) : "--"}
       </span>
     ),
@@ -220,7 +218,19 @@ export function PayrollTable({ data }: PayrollTableProps) {
       columns={columns}
       data={data}
       searchKey="staffName"
-      searchPlaceholder="Search by staff name..."
+      searchPlaceholder="Search by staff name"
+      empty={
+        <EmptyState
+          icon={<WalletIcon className="size-6" />}
+          title={data.length === 0 ? "No payroll for this month yet" : "No one matches"}
+          description={
+            data.length === 0
+              ? "Use Generate Payroll above to create this month's entries."
+              : "Try a different name."
+          }
+          className="py-8"
+        />
+      }
     />
   );
 }

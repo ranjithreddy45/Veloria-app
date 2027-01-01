@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Pencil, Trash2, Loader2, Building2, Users } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, Building2, Users, BadgeCheck, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,15 +11,16 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { StatusPill } from "@/components/shared/status-pill";
 import {
   upsertDepartment, deleteDepartment,
   upsertDesignation, deleteDesignation,
   upsertLegalEntity, deleteLegalEntity,
   upsertBusinessVertical, deleteBusinessVertical,
 } from "@/actions/hr-config.actions";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
-import { ListTabsList, ListTabsTrigger } from "@/components/ui/list-card";
+import { LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
+import { IconTile, ListBody, ListCard, ListTabsList, ListTabsTrigger, ListToolbar } from "@/components/ui/list-card";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
 
 // Mirror of OrgConfigListItem from hr-config.actions.
 export interface OrgItem {
@@ -74,7 +75,21 @@ async function removeItem(kind: Kind, id: string): Promise<Result> {
   }
 }
 
-export function OrgConfigAdmin({ data }: { data: OrgConfigData }) {
+const KIND_ICON: Record<Kind, React.ReactNode> = {
+  department: <Users />,
+  designation: <BadgeCheck />,
+  legalEntity: <Building2 />,
+  businessVertical: <Layers />,
+};
+
+export function OrgConfigAdmin({
+  data, customFields, customFieldCount,
+}: {
+  data: OrgConfigData;
+  /** The custom employee fields list, drawn as the last tab. */
+  customFields?: React.ReactNode;
+  customFieldCount?: number;
+}) {
   const lists: Record<Kind, OrgItem[]> = {
     department: data.departments,
     designation: data.designations,
@@ -83,32 +98,26 @@ export function OrgConfigAdmin({ data }: { data: OrgConfigData }) {
   };
 
   return (
-    <div className={`${LOOK_CARD} p-5`}>
-      <div className="mb-4 flex items-center gap-2.5">
-        <div className="flex size-9 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600">
-          <Building2 className="size-4.5" />
-        </div>
-        <div>
-          <h3 className={LOOK_CARD_TITLE}>Organisation</h3>
-          <p className="text-detail text-muted-foreground">
-            Departments, designations, legal entities and business verticals used across every employee profile.
-          </p>
-        </div>
-      </div>
-
-      <Tabs defaultValue="department">
-        <ListTabsList className="mb-3 md:px-0">
+    <ListCard>
+      <Tabs defaultValue="department" className="gap-0">
+        <ListTabsList>
           {KINDS.map((k) => (
-            <ListTabsTrigger key={k.key} value={k.key}>{k.tab}</ListTabsTrigger>
+            <ListTabsTrigger key={k.key} value={k.key} count={lists[k.key].length}>{k.tab}</ListTabsTrigger>
           ))}
+          {customFields != null && (
+            <ListTabsTrigger value="customFields" count={customFieldCount}>Custom fields</ListTabsTrigger>
+          )}
         </ListTabsList>
         {KINDS.map((k) => (
-          <TabsContent key={k.key} value={k.key}>
+          <TabsContent key={k.key} value={k.key} className="mt-0">
             <ListSection meta={k} items={lists[k.key]} />
           </TabsContent>
         ))}
+        {customFields != null && (
+          <TabsContent value="customFields" className="mt-0">{customFields}</TabsContent>
+        )}
       </Tabs>
-    </div>
+    </ListCard>
   );
 }
 
@@ -119,43 +128,49 @@ function ListSection({
   items: OrgItem[];
 }) {
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-end">
-        <ItemDialog kind={meta.key} singular={meta.singular} hasEntityFields={meta.hasEntityFields} />
-      </div>
-      {items.length === 0 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-          {meta.empty}
-        </div>
-      ) : (
-        <div className="divide-y">
-          {items.map((it) => (
-            <div key={it.id} className="flex items-center gap-3 py-2.5 first:pt-0">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="truncate font-medium">{it.name}</span>
-                  {it.shortCode && <StatusPill label={it.shortCode} hue="slate" size="xs" />}
-                  {meta.key === "legalEntity" && it.isIncorporated === false && (
-                    <StatusPill label="Unincorporated" hue="amber" size="xs" />
-                  )}
-                  {!it.isActive && <StatusPill label="Inactive" hue="slate" size="xs" />}
+    <>
+      <ListToolbar end={<ItemDialog kind={meta.key} singular={meta.singular} hasEntityFields={meta.hasEntityFields} />}>
+        <p className="min-w-0 flex-[1_1_220px] text-[13px] leading-snug text-muted-foreground">
+          {meta.tab} used on every employee profile.
+        </p>
+      </ListToolbar>
+      <ListBody>
+        {items.length === 0 ? (
+          <EmptyState
+            icon={KIND_ICON[meta.key]}
+            title={meta.empty.replace(/\.$/, "")}
+            description={`Add the first one with Add ${meta.singular}.`}
+          />
+        ) : (
+          <div className="divide-y divide-[color:var(--look-rule,var(--border))]">
+            {items.map((it) => (
+              <div key={it.id} className="flex items-center gap-[11px] px-[15px] py-[11px] sm:px-[22px]">
+                <IconTile tone="purple">{KIND_ICON[meta.key]}</IconTile>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className={`${LOOK_ROW_NAME} truncate`}>{it.name}</span>
+                    {it.shortCode && <Badge variant="grey">{it.shortCode}</Badge>}
+                    {meta.key === "legalEntity" && it.isIncorporated === false && (
+                      <Badge variant="gold">Unincorporated</Badge>
+                    )}
+                    {!it.isActive && <Badge variant="gold" dot>Inactive</Badge>}
+                  </div>
+                  <span className={LOOK_ROW_SUB}>
+                    {it.employeeCount} {it.employeeCount === 1 ? "employee" : "employees"}
+                  </span>
                 </div>
-                <span className="inline-flex items-center gap-1 text-detail text-muted-foreground">
-                  <Users className="size-3" />
-                  {it.employeeCount} {it.employeeCount === 1 ? "employee" : "employees"}
-                </span>
+                <ItemDialog kind={meta.key} singular={meta.singular} hasEntityFields={meta.hasEntityFields} existing={it} />
+                <DeleteButton kind={meta.key} id={it.id} name={it.name} />
               </div>
-              <ItemDialog kind={meta.key} singular={meta.singular} hasEntityFields={meta.hasEntityFields} existing={it} />
-              <DeleteButton kind={meta.key} id={it.id} />
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+            ))}
+          </div>
+        )}
+      </ListBody>
+    </>
   );
 }
 
-function DeleteButton({ kind, id }: { kind: Kind; id: string }) {
+function DeleteButton({ kind, id, name }: { kind: Kind; id: string; name: string }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -163,7 +178,8 @@ function DeleteButton({ kind, id }: { kind: Kind; id: string }) {
   return (
     <Dialog open={!!error} onOpenChange={(o) => !o && setError(null)}>
       <Button
-        variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive"
+        variant="ghost" size="icon" className="size-10 text-muted-foreground hover:text-destructive sm:size-8"
+        aria-label={`Delete ${name}`}
         disabled={busy}
         onClick={async () => {
           setBusy(true);
@@ -235,9 +251,9 @@ function ItemDialog({
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) reset(); }}>
       <DialogTrigger asChild>
         {existing ? (
-          <Button variant="ghost" size="icon" className="size-8 text-muted-foreground"><Pencil className="size-4" /></Button>
+          <Button variant="ghost" size="icon" className="size-10 text-muted-foreground sm:size-8" aria-label={`Edit ${existing.name}`}><Pencil className="size-4" /></Button>
         ) : (
-          <Button size="sm" className="gap-1.5"><Plus className="size-4" /> Add {singular}</Button>
+          <Button className="h-10 gap-1.5 sm:h-[38px]"><Plus className="size-4" /> Add {singular}</Button>
         )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">

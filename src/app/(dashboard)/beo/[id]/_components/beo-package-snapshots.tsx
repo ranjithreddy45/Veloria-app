@@ -104,9 +104,9 @@ export function BeoPackageSnapshots({
     <Card>
       <CardHeader className="flex-row items-center justify-between space-y-0">
         <CardTitle className="flex items-center gap-2 text-copy">
-          <Package className="size-4 text-indigo-500" /> Vendor packages
+          <Package className="size-4 text-primary" /> Vendor packages
           {snapshots.length > 0 && (
-            <span className="rounded-md bg-indigo-100 px-1.5 text-meta font-medium text-indigo-700">{snapshots.length}</span>
+            <span className="rounded-md bg-accent px-1.5 text-meta font-medium text-primary">{snapshots.length}</span>
           )}
         </CardTitle>
         {editable && (
@@ -160,7 +160,7 @@ export function BeoPackageSnapshots({
                             <span>{it.name}</span>
                             <span className="text-meta text-muted-foreground">· {it.type}</span>
                             {it.chosen && it.chosen.length > 0 && (
-                              <span className="text-meta text-indigo-600">→ {it.chosen.join(", ")}</span>
+                              <span className="text-meta text-primary">Chosen: {it.chosen.join(", ")}</span>
                             )}
                           </li>
                         ))}

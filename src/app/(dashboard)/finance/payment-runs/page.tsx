@@ -1,5 +1,9 @@
 import { redirect } from "next/navigation";
-import { Wallet } from "lucide-react";
+import Link from "next/link";
+import { CalendarDays, Wallet } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { shortRupees } from "@/lib/finance-ops/checks";
+import { RunBanner } from "@/app/(dashboard)/finance/_components/run-banner";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { financeOpsOn, getFinActor } from "@/lib/finance-ops/server/actor";
@@ -23,7 +27,21 @@ export default async function PaymentRunsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Payment runs"
-        description="Payments go out on Mondays and Thursdays. Finance prepares the run, Event Operations confirms the work, and the MD approves."
+        description="Prepare a Monday or Thursday run for Operations confirmation and MD review."
+        actions={
+          actor.isMd ? (
+            <Button variant="outline" asChild>
+              <Link href="/finance/approve-payments">Approval queue</Link>
+            </Button>
+          ) : undefined
+        }
+      />
+      <RunBanner
+        icon={<CalendarDays />}
+        title="Payments go out on Mondays and Thursdays"
+        sub="Finance prepares the run, Event Operations confirms the work, and the MD approves. A preparer cannot approve their own run."
+        figure={actor.isFinance && data.pending.length > 0 ? shortRupees(data.pending.reduce((t, r) => t + r.amount, 0)) : undefined}
+        figureLabel="Waiting for a run"
       />
       <PaymentRuns data={data} me={{ id: actor.userId, isMd: actor.isMd, isFinance: actor.isFinance, isEventOps: actor.isEventOps }} />
     </div>

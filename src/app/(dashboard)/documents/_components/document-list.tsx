@@ -6,25 +6,17 @@ import {
   PlusIcon,
   XIcon,
   TrashIcon,
+  FolderOpenIcon,
   MoreHorizontalIcon,
   ExternalLinkIcon,
   GlobeIcon,
   LockIcon,
-  TagIcon,
   FileIcon,
   FileImageIcon,
   FileVideoIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,8 +38,20 @@ import { deleteDocument } from "@/actions/document.actions";
 import { DOCUMENT_CATEGORIES } from "@/schemas/document.schema";
 import { useRememberedState } from "@/hooks/use-remembered-state";
 import { UploadDocumentDialog } from "./upload-document-dialog";
-import { ListCard, ListSearch, ListToolbar, listToolClass } from "@/components/ui/list-card";
-import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import {
+  IconTile,
+  ListBody,
+  ListCard,
+  ListSearch,
+  ListTab,
+  ListTabs,
+  ListToolbar,
+  listToolClass,
+} from "@/components/ui/list-card";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN, type LookTone } from "@/lib/ui/workspace-look";
 
 // ============================================================
 // Types
@@ -80,6 +84,8 @@ type Venue = {
 interface DocumentListProps {
   data: Document[];
   venues: Venue[];
+  /** The page's title block. Drawn here so "Upload document" sits beside the title. */
+  heading: { title: string; description: string; help?: React.ReactNode };
 }
 
 // ============================================================
@@ -99,17 +105,18 @@ const CATEGORY_LABELS: Record<string, string> = {
   OTHER: "Other",
 };
 
-const CATEGORY_COLORS: Record<string, string> = {
-  CONTRACT: "bg-blue-100 text-blue-800 border-blue-200",
-  INVOICE: "bg-green-100 text-green-800 border-green-200",
-  PROPOSAL: "bg-purple-100 text-purple-800 border-purple-200",
-  PHOTO: "bg-pink-100 text-pink-800 border-pink-200",
-  VIDEO: "bg-red-100 text-red-800 border-red-200",
-  FLOOR_PLAN: "bg-amber-100 text-amber-800 border-amber-200",
-  MENU: "bg-orange-100 text-orange-800 border-orange-200",
-  LICENSE: "bg-cyan-100 text-cyan-800 border-cyan-200",
-  INSURANCE: "bg-indigo-100 text-indigo-800 border-indigo-200",
-  OTHER: "bg-muted text-foreground border-border",
+/** Each category keeps one of the design's pastel families. */
+const CATEGORY_TONES: Record<string, LookTone> = {
+  CONTRACT: "blue",
+  INVOICE: "teal",
+  PROPOSAL: "purple",
+  PHOTO: "pink",
+  VIDEO: "red",
+  FLOOR_PLAN: "gold",
+  MENU: "gold",
+  LICENSE: "blue",
+  INSURANCE: "purple",
+  OTHER: "grey",
 };
 
 // ============================================================
@@ -124,17 +131,45 @@ function formatFileSize(bytes: number): string {
   return `${size.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
-function getFileIcon(mimeType: string) {
+/** The small square at the start of a row: the icon and colour say what kind of file it is. */
+function FileTile({ mimeType }: { mimeType: string }) {
   if (mimeType.startsWith("image/")) {
-    return <FileImageIcon className="size-8 text-pink-400" />;
+    return (
+      <IconTile tone="pink">
+        <FileImageIcon />
+      </IconTile>
+    );
   }
   if (mimeType.startsWith("video/")) {
-    return <FileVideoIcon className="size-8 text-red-400" />;
+    return (
+      <IconTile tone="red">
+        <FileVideoIcon />
+      </IconTile>
+    );
   }
   if (mimeType.includes("pdf")) {
-    return <FileTextIcon className="size-8 text-red-500" />;
+    return (
+      <IconTile tone="purple">
+        <FileTextIcon />
+      </IconTile>
+    );
   }
-  return <FileIcon className="size-8 text-muted-foreground" />;
+  return (
+    <IconTile tone="grey">
+      <FileIcon />
+    </IconTile>
+  );
+}
+
+/** "Floor Plan" for FLOOR_PLAN; a category with no written label reads "Handbook" for HANDBOOK. */
+function categoryLabel(category: string): string {
+  if (CATEGORY_LABELS[category]) return CATEGORY_LABELS[category];
+  const words = category.replace(/_/g, " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function formatAdded(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
 function getFileTypeLabel(mimeType: string): string {
@@ -156,37 +191,53 @@ function getFileTypeLabel(mimeType: string): string {
 // Document List Component
 // ============================================================
 
-export function DocumentList({ data, venues }: DocumentListProps) {
+export function DocumentList({ data, venues, heading }: DocumentListProps) {
   const [search, setSearch] = useRememberedState("document-list:search", "");
   const [categoryFilter, setCategoryFilter] = useRememberedState<string>("document-list:category", "all", {
-    accept: (v) => v === "all" || (DOCUMENT_CATEGORIES as readonly string[]).includes(v),
+    accept: (v) =>
+      v === "all" || (DOCUMENT_CATEGORIES as readonly string[]).includes(v) || data.some((d) => d.category === v),
   });
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  // Filter items
-  const filteredItems = useMemo(() => {
-    return data.filter((doc) => {
-      // Search filter
-      if (search) {
-        const q = search.toLowerCase();
-        const matchName = doc.name.toLowerCase().includes(q);
-        const matchFileName = doc.fileName.toLowerCase().includes(q);
-        const matchTags = doc.tags.some((t) => t.toLowerCase().includes(q));
-        if (!matchName && !matchFileName && !matchTags) return false;
-      }
+  // Rows that match the search box (before the category tab narrows them), so
+  // each tab's count says how many rows it would show.
+  const searched = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return data;
+    return data.filter(
+      (doc) =>
+        doc.name.toLowerCase().includes(q) ||
+        doc.fileName.toLowerCase().includes(q) ||
+        doc.tags.some((t) => t.toLowerCase().includes(q)),
+    );
+  }, [data, search]);
 
-      // Category filter
-      if (categoryFilter !== "all" && doc.category !== categoryFilter) {
-        return false;
-      }
+  const filteredItems = useMemo(
+    () => (categoryFilter === "all" ? searched : searched.filter((doc) => doc.category === categoryFilter)),
+    [searched, categoryFilter],
+  );
 
-      return true;
-    });
-  }, [data, search, categoryFilter]);
+  // One tab per category that has a file: the schema's categories in their
+  // own order, then any other category the files carry (HR's handbooks, for
+  // one), plus the chosen one even when it is empty (so the open tab is
+  // always on screen).
+  const categoryTabs = useMemo(() => {
+    const known = DOCUMENT_CATEGORIES as readonly string[];
+    const extra = Array.from(new Set(data.map((d) => d.category)))
+      .filter((c) => !known.includes(c))
+      .sort((a, b) => a.localeCompare(b));
+    return [...known, ...extra]
+      .map((cat) => ({
+        cat,
+        total: data.filter((d) => d.category === cat).length,
+        count: searched.filter((d) => d.category === cat).length,
+      }))
+      .filter((t) => t.total > 0 || t.cat === categoryFilter);
+  }, [data, searched, categoryFilter]);
 
-  const hasActiveFilters = search || categoryFilter !== "all";
+  const hasActiveFilters = Boolean(search) || categoryFilter !== "all";
 
   const clearFilters = () => {
     setSearch("");
@@ -205,21 +256,44 @@ export function DocumentList({ data, venues }: DocumentListProps) {
     });
   };
 
+  const uploadButton = (
+    <button type="button" onClick={() => setAddDialogOpen(true)} className={LOOK_BUTTON_MAIN}>
+      <PlusIcon className="size-4" strokeWidth={2.4} aria-hidden />
+      Upload document
+    </button>
+  );
+
   return (
     <>
+      <PageHeader title={heading.title} description={heading.description} help={heading.help}>
+        {uploadButton}
+      </PageHeader>
+
       <ListCard>
-        {/* Search and filters, then the count and the page's main action */}
+        {/* Categories as tabs, each with its count */}
+        <ListTabs label="Documents by category">
+          <ListTab active={categoryFilter === "all"} count={searched.length} onClick={() => setCategoryFilter("all")}>
+            All
+          </ListTab>
+          {categoryTabs.map((t) => (
+            <ListTab
+              key={t.cat}
+              active={categoryFilter === t.cat}
+              count={t.count}
+              onClick={() => setCategoryFilter(t.cat)}
+            >
+              {categoryLabel(t.cat)}
+            </ListTab>
+          ))}
+        </ListTabs>
+
         <ListToolbar
           end={
-            <>
-              <span className="text-[12.5px] tabular-nums text-muted-foreground">
-                {filteredItems.length} of {data.length} documents
-              </span>
-              <button type="button" onClick={() => setAddDialogOpen(true)} className={`${LOOK_BUTTON_MAIN} md:h-[38px]`}>
-                <PlusIcon className="size-4" />
-                Upload document
-              </button>
-            </>
+            <span className="text-[12.5px] tabular-nums text-muted-foreground">
+              {filteredItems.length === data.length
+                ? `${data.length} ${data.length === 1 ? "document" : "documents"}`
+                : `${filteredItems.length} of ${data.length} documents`}
+            </span>
           }
         >
           <ListSearch
@@ -228,187 +302,143 @@ export function DocumentList({ data, venues }: DocumentListProps) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-
-          {/* Category Filter */}
-          <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-            <SelectTrigger className={listToolClass(false, "w-auto min-w-32 justify-between data-[size=default]:h-10 md:data-[size=default]:h-[38px]")}>
-              <SelectValue placeholder="Category" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All categories</SelectItem>
-              {DOCUMENT_CATEGORIES.map((cat) => (
-                <SelectItem key={cat} value={cat}>
-                  {CATEGORY_LABELS[cat] || cat}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          {/* Clear Filters */}
           {hasActiveFilters && (
-            <button type="button" onClick={clearFilters} className={listToolClass(false, "border-transparent bg-transparent text-muted-foreground shadow-none")}>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className={listToolClass(false, "border-transparent bg-transparent text-muted-foreground shadow-none")}
+            >
               <XIcon className="size-3.5" />
               Clear
             </button>
           )}
         </ListToolbar>
 
-        <div className="border-t border-border pt-4 md:p-[18px]">
-      {/* Documents Grid */}
-      {filteredItems.length === 0 ? (
-        <div>
-          <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="flex size-16 items-center justify-center rounded-full bg-muted">
-              <FileTextIcon className="size-8 text-muted-foreground" />
-            </div>
-            <h3 className="mt-4 text-base font-semibold text-foreground">
-              No documents found
-            </h3>
-            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              {hasActiveFilters
-                ? "Try adjusting your filters to find what you are looking for."
-                : "Upload your first document to get started."}
-            </p>
-            {!hasActiveFilters && (
-              <button type="button" onClick={() => setAddDialogOpen(true)} className={`${LOOK_BUTTON_MAIN} mt-4`}>
-                <PlusIcon className="size-4" />
-                Upload document
-              </button>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-          {filteredItems.map((doc) => (
-            <Card
-              key={doc.id}
-              className="group overflow-hidden transition-all duration-200 hover:shadow-md hover:border-indigo-200"
-            >
-              {/* File Preview Area */}
-              <div className="relative flex aspect-[4/3] items-center justify-center bg-muted">
-                {getFileIcon(doc.mimeType)}
-
-                {/* File Type Badge */}
-                <div className="absolute right-2 top-2">
-                  <Badge
-                    variant="secondary"
-                    className="bg-black/50 text-white border-transparent text-meta"
-                  >
-                    {getFileTypeLabel(doc.mimeType)}
-                  </Badge>
-                </div>
-
-                {/* Visibility Badge */}
-                <div className="absolute left-2 top-2">
-                  <Badge
-                    variant="secondary"
-                    className={`text-meta ${
-                      doc.isPublic
-                        ? "bg-green-100 text-green-700 border-green-200"
-                        : "bg-muted text-muted-foreground border-border"
-                    }`}
-                  >
-                    {doc.isPublic ? (
-                      <>
-                        <GlobeIcon className="mr-0.5 size-2.5" />
-                        Public
-                      </>
-                    ) : (
-                      <>
-                        <LockIcon className="mr-0.5 size-2.5" />
-                        Private
-                      </>
-                    )}
-                  </Badge>
-                </div>
-
-                {/* Actions Overlay */}
-                <div className="absolute right-2 bottom-2 opacity-100 [@media(hover:hover)]:opacity-0 transition-opacity group-hover:opacity-100">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="size-8 rounded-full bg-black/50 text-white hover:bg-black/70 border-0 p-0"
-                      >
-                        <MoreHorizontalIcon className="size-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {doc.url && (
-                        <DropdownMenuItem
-                          onClick={() => window.open(doc.url!, "_blank")}
+        <ListBody>
+          {filteredItems.length === 0 ? (
+            hasActiveFilters ? (
+              <EmptyState
+                icon={<FolderOpenIcon className="size-5" />}
+                title="No document matches"
+                description="Try another category or a different search."
+                action={
+                  <button type="button" onClick={clearFilters} className={LOOK_BUTTON}>
+                    Clear filters
+                  </button>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={<FolderOpenIcon className="size-5" />}
+                title="No documents yet"
+                description="Upload an agreement, an invoice or an event file and it shows here for the whole team."
+                action={
+                  <button type="button" onClick={() => setAddDialogOpen(true)} className={LOOK_BUTTON}>
+                    <PlusIcon className="size-4" aria-hidden />
+                    Upload document
+                  </button>
+                }
+              />
+            )
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Document</TableHead>
+                  <TableHead className="max-md:hidden">Category</TableHead>
+                  <TableHead className="max-md:hidden">Type</TableHead>
+                  <TableHead className="max-md:hidden">Added</TableHead>
+                  <TableHead className="max-md:hidden">Visibility</TableHead>
+                  <TableHead className="w-[52px]">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredItems.map((doc) => {
+                  const category = categoryLabel(doc.category);
+                  const type = `${getFileTypeLabel(doc.mimeType)} · ${formatFileSize(doc.size)}`;
+                  const added = formatAdded(doc.createdAt);
+                  const tags = doc.tags.length > 0 ? doc.tags.slice(0, 3).join(", ") + (doc.tags.length > 3 ? ` +${doc.tags.length - 3}` : "") : null;
+                  return (
+                    <TableRow key={doc.id}>
+                      <TableCell>
+                        <RowTitle
+                          lead={<FileTile mimeType={doc.mimeType} />}
+                          sub={
+                            <>
+                              {/* On a phone the hidden columns move under the name, on two lines. */}
+                              <span className="block whitespace-normal md:hidden">
+                                {category} · {type}
+                                <br />
+                                {added} · {doc.isPublic ? "Public" : "Private"}
+                                {/* Tags showed on a phone before the new look: keep them. */}
+                                {tags ? ` · ${tags}` : ""}
+                              </span>
+                              <span className="max-md:hidden">
+                                {doc.fileName}
+                                {tags ? ` · ${tags}` : ""}
+                              </span>
+                            </>
+                          }
                         >
-                          <ExternalLinkIcon className="mr-2 size-4" />
-                          Open
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem
-                        className="text-red-600 focus:text-red-600"
-                        onClick={() => setDeleteId(doc.id)}
-                      >
-                        <TrashIcon className="mr-2 size-4" />
-                        Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </div>
-
-              {/* Document Info */}
-              <CardContent className="p-3">
-                <p className="truncate text-sm font-medium text-foreground">
-                  {doc.name}
-                </p>
-                <div className="mt-1.5 flex items-center gap-2">
-                  <Badge
-                    variant="outline"
-                    className={`text-meta border font-medium ${
-                      CATEGORY_COLORS[doc.category] ||
-                      "bg-muted text-foreground border-border"
-                    }`}
-                  >
-                    {CATEGORY_LABELS[doc.category] || doc.category}
-                  </Badge>
-                  <span className="text-meta text-muted-foreground">
-                    {formatFileSize(doc.size)}
-                  </span>
-                </div>
-                {doc.tags.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {doc.tags.slice(0, 3).map((tag) => (
-                      <Badge
-                        key={tag}
-                        variant="outline"
-                        className="text-meta py-0 px-1.5 text-muted-foreground"
-                      >
-                        <TagIcon className="mr-0.5 size-2" />
-                        {tag}
-                      </Badge>
-                    ))}
-                    {doc.tags.length > 3 && (
-                      <Badge
-                        variant="outline"
-                        className="text-meta py-0 px-1.5 text-muted-foreground"
-                      >
-                        +{doc.tags.length - 3}
-                      </Badge>
-                    )}
-                  </div>
-                )}
-                <p className="mt-2 text-meta text-muted-foreground">
-                  {new Date(doc.createdAt).toLocaleDateString("en-IN", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                  })}
-                </p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-        </div>
+                          {doc.url ? (
+                            <a
+                              href={doc.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="tap-exempt outline-none before:absolute before:inset-x-0 before:-inset-y-[11px] hover:text-primary focus-visible:underline"
+                            >
+                              {doc.name}
+                            </a>
+                          ) : (
+                            doc.name
+                          )}
+                        </RowTitle>
+                      </TableCell>
+                      <TableCell className="max-md:hidden">
+                        <Badge variant={CATEGORY_TONES[doc.category] ?? "grey"}>{category}</Badge>
+                      </TableCell>
+                      <TableCell className="max-md:hidden whitespace-nowrap tabular-nums">{type}</TableCell>
+                      <TableCell className="max-md:hidden whitespace-nowrap tabular-nums">{added}</TableCell>
+                      <TableCell className="max-md:hidden">
+                        <Badge variant={doc.isPublic ? "teal" : "grey"}>
+                          {doc.isPublic ? <GlobeIcon aria-hidden /> : <LockIcon aria-hidden />}
+                          {doc.isPublic ? "Public" : "Private"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="size-10 md:size-8">
+                              <MoreHorizontalIcon className="size-4" />
+                              <span className="sr-only">Actions for {doc.name}</span>
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {doc.url && (
+                              <DropdownMenuItem onClick={() => window.open(doc.url!, "_blank")}>
+                                <ExternalLinkIcon className="mr-2 size-4" />
+                                Open
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem
+                              className="text-red-600 focus:text-red-600"
+                              onClick={() => setDeleteId(doc.id)}
+                            >
+                              <TrashIcon className="mr-2 size-4" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </ListBody>
       </ListCard>
 
       {/* Upload Dialog */}

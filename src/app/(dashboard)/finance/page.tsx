@@ -2,6 +2,9 @@ import { redirect } from "next/navigation";
 import { auth } from "@/../auth";
 import { PageHeader } from "@/components/layout/page-header";
 import { QuickActions } from "@/components/ui/quick-actions";
+import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { formatINR } from "@/lib/utils";
 import { hasPermission } from "@/lib/permissions";
 import {
   getCurrentPeriod, getFinAccounts, getJournalEntries, getTrialBalance,
@@ -31,6 +34,7 @@ export default async function FinancePage() {
 
   const canAdmin = role === "SUPER_ADMIN" || role === "ADMIN";
   const seeded = !!period?.seeded;
+  const ledgerDifference = Math.round(Math.abs(trialBalance.totalDebit - trialBalance.totalCredit) * 100) / 100;
   const accountOptions = accounts.map((a) => ({ id: a.id, code: a.code, name: a.name, type: a.type }));
 
   // The page's one action, its create: a journal entry. Only once the ledger
@@ -45,10 +49,32 @@ export default async function FinancePage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow="General Ledger"
         title="Finance"
-        description="General ledger, trial balance and journal entries — double-entry, period-locked."
+        description="Inspect the trial balance and post balanced journal entries."
         actions={actions}
       />
+
+      {/* The ledger in one line (the owner's design). All four come from the
+          trial balance and the journal this page already loads. */}
+      {seeded && (
+        <MetricStrip>
+          {/* Every cell carries a quiet line, so the four stand level. */}
+          <StatTile label="Debit total" value={<span className="numeric">{formatINR(trialBalance.totalDebit)}</span>} sub="From the trial balance" />
+          <StatTile label="Credit total" value={<span className="numeric">{formatINR(trialBalance.totalCredit)}</span>} sub="From the trial balance" />
+          <StatTile
+            label="Difference"
+            value={<span className="numeric">{formatINR(ledgerDifference)}</span>}
+            trend={
+              trialBalance.balanced
+                ? { text: "Balanced", tone: "neutral", intent: "good" }
+                : { text: "Out of balance", tone: "neutral", intent: "bad" }
+            }
+          />
+          {/* The journal loads its latest 50 entries, so 50 means "50 or more". */}
+          <StatTile label="Journal entries" value={entries.length >= 50 ? "50+" : entries.length} sub={period ? `FY ${period.fy} · Period ${period.period}` : undefined} />
+        </MetricStrip>
+      )}
 
       <FinanceWorkspace
         seeded={seeded}

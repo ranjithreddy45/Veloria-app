@@ -34,7 +34,7 @@ export default async function CalibrationPage({ params }: { params: Promise<{ cy
         description={`${formatDate(cycle.startDate)} – ${formatDate(cycle.endDate)}. Compare self vs manager ratings across the org to calibrate fairly.`}
       />
       {rows.length === 0 ? (
-        <div className="rounded-[17px] border border-dashed border-border bg-card/40 p-10 text-center text-body text-muted-foreground">No goals or reviews recorded for this cycle yet.</div>
+        <div className="rounded-[13px] border border-border bg-card sm:rounded-[15px] p-10 text-center text-body text-muted-foreground">No goals or reviews recorded for this cycle yet.</div>
       ) : (
         <div className={`${LOOK_CARD} overflow-hidden`}>
           <Table>

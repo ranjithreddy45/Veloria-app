@@ -17,8 +17,8 @@ export default async function ApprovalRulesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Approval rules"
-        description="Decide what needs a sign-off before it moves. Quotes, deals and bookings matching a rule's conditions are routed through its approval chain first."
+        title="Approval Rules"
+        description="Set which quotes, bookings and deals need an independent sign-off. A record that matches a rule goes through its approval chain first."
         help={<PageHelp id="approval-rules" />}
       >
         <Link href="/settings/approval-rules/new" className={LOOK_BUTTON_MAIN}>

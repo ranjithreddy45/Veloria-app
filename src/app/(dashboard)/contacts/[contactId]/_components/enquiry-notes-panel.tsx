@@ -97,7 +97,7 @@ export function EnquiryNotesPanel({ contactId }: { contactId: string }) {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <StickyNote className="size-4 text-violet-600" /> Notes &amp; calls
+          <StickyNote className="size-4 text-primary" /> Notes &amp; calls
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">

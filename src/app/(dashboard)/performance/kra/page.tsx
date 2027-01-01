@@ -31,8 +31,8 @@ export default async function KraScorecardsPage({
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        title="KRA scorecards"
-        description="Monthly performance scorecards for sales roles — score, incentive gate and final payout %."
+        title="KRA Scorecards"
+        description="Check monthly scores, the incentive gate and payout details."
       />
       {/* Upload right here: pick the employee, choose the file (HR's ask, 17 Dec 2026). */}
       <KraDocumentsSection wanted={employee} basePath="/performance/kra" />

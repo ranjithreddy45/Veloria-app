@@ -110,7 +110,7 @@ export function JsEmbedPanel({ jsEmbed }: { jsEmbed: string }) {
           placeholder="AW-123456789/AbC-D_efGhIjK"
           spellCheck={false}
           autoComplete="off"
-          className="w-full rounded-lg border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+          className="w-full rounded-lg border bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring/50"
         />
         <p className="text-muted-foreground text-xs">
           Paste your Google Ads conversion <span className="font-medium">send_to</span>{" "}

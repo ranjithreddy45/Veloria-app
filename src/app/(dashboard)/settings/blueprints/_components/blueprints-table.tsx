@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SectionCard } from "@/components/ui/list-card";
+import { IconTile, SectionCard } from "@/components/ui/list-card";
 import { PageHeader } from "@/components/layout/page-header";
 import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import {
@@ -39,6 +39,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import {
+  RowTitle,
   Table,
   TableBody,
   TableCell,
@@ -76,10 +77,10 @@ interface Blueprint {
 // Entity Type Badge Colors
 // ============================================================
 
-const ENTITY_TYPE_COLORS: Record<string, string> = {
-  LEAD: "bg-indigo-100 text-indigo-800 border-indigo-200",
-  DEAL: "bg-orange-100 text-orange-800 border-orange-200",
-  BOOKING: "bg-emerald-100 text-emerald-800 border-emerald-200",
+const ENTITY_TYPE_TONES: Record<string, "purple" | "gold" | "teal"> = {
+  LEAD: "purple",
+  DEAL: "gold",
+  BOOKING: "teal",
 };
 
 // ============================================================
@@ -144,7 +145,7 @@ function ActionsCell({ blueprint }: { blueprint: Blueprint }) {
     <AlertDialog>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-xs">
+          <Button variant="ghost" size="icon-xs" className="max-sm:size-10">
             <MoreHorizontalIcon className="size-4" />
             <span className="sr-only">Open menu</span>
           </Button>
@@ -228,7 +229,7 @@ export function BlueprintsTable({ data, help }: BlueprintsTableProps) {
       <PageHeader
         title="Blueprints"
         help={help}
-        description="Design process flows to enforce status transitions for Leads, Deals, and Bookings."
+        description="Configure the allowed transitions and required fields for leads, deals and bookings."
       >
         <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogTrigger asChild>
@@ -253,16 +254,25 @@ export function BlueprintsTable({ data, help }: BlueprintsTableProps) {
       <SectionCard
         title="Process blueprints"
         description="Define allowed status transitions and their requirements."
+        action={
+          data.length > 0 ? (
+            <span className="text-[12.5px] tabular-nums text-muted-foreground">
+              {data.length} {data.length === 1 ? "blueprint" : "blueprints"}
+            </span>
+          ) : undefined
+        }
         flush
       >
         {data.length === 0 ? (
-          <EmptyState
-            icon={<GitBranchIcon />}
-            title="No blueprints created yet"
-            description="Create your first blueprint to start enforcing process flows."
-          />
+          <div className="border-t border-[color:var(--look-rule,var(--border))]">
+            <EmptyState
+              icon={<GitBranchIcon />}
+              title="No blueprints created yet"
+              description="Create your first blueprint to start enforcing process flows."
+            />
+          </div>
         ) : (
-          <div className="overflow-x-auto border-t border-border">
+          <div className="overflow-x-auto border-t border-[color:var(--look-rule,var(--border))]">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -279,26 +289,26 @@ export function BlueprintsTable({ data, help }: BlueprintsTableProps) {
                 {data.map((blueprint) => (
                   <TableRow key={blueprint.id}>
                     <TableCell>
-                      <Link
+                      <RowTitle
                         href={`/settings/blueprints/${blueprint.id}`}
-                        className="font-medium hover:underline"
+                        lead={
+                          <IconTile tone="purple">
+                            <GitBranchIcon />
+                          </IconTile>
+                        }
+                        sub={blueprint.description || undefined}
+                        className="[&>span]:max-w-[420px]"
                       >
                         {blueprint.name}
-                      </Link>
+                      </RowTitle>
                     </TableCell>
                     <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={
-                          ENTITY_TYPE_COLORS[blueprint.entityType] ??
-                          "bg-muted text-muted-foreground"
-                        }
-                      >
+                      <Badge variant={ENTITY_TYPE_TONES[blueprint.entityType] ?? "grey"}>
                         {blueprint.entityType}
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <span className="text-sm text-muted-foreground">
+                      <span className="whitespace-nowrap">
                         {blueprint._count.transitions} transition
                         {blueprint._count.transitions !== 1 ? "s" : ""}
                       </span>
@@ -306,17 +316,11 @@ export function BlueprintsTable({ data, help }: BlueprintsTableProps) {
                     <TableCell>
                       <div className="flex items-center gap-1.5">
                         {blueprint.isPublished ? (
-                          <Badge
-                            variant="outline"
-                            className="bg-blue-50 text-blue-700 border-blue-200"
-                          >
+                          <Badge variant="teal" dot>
                             Published
                           </Badge>
                         ) : (
-                          <Badge
-                            variant="outline"
-                            className="bg-yellow-50 text-yellow-700 border-yellow-200"
-                          >
+                          <Badge variant="purple" dot>
                             Draft
                           </Badge>
                         )}
@@ -326,7 +330,7 @@ export function BlueprintsTable({ data, help }: BlueprintsTableProps) {
                       <ActiveToggle blueprint={blueprint} />
                     </TableCell>
                     <TableCell>
-                      <span className="text-sm text-muted-foreground">
+                      <span className="whitespace-nowrap">
                         {formatDate(blueprint.createdAt)}
                       </span>
                     </TableCell>

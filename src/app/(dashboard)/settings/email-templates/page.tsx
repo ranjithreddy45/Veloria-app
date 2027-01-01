@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { format } from "date-fns";
-import { PlusIcon, MailIcon, PencilIcon } from "lucide-react";
+import { PlusIcon, MailIcon } from "lucide-react";
 
 import { getEmailTemplates } from "@/actions/email-template.actions";
-import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { LOOK_BUTTON_MAIN, LOOK_ROW_NAME, LOOK_ROW_SUB } from "@/lib/ui/workspace-look";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { Button } from "@/components/ui/button";
-import { CardContent } from "@/components/ui/card";
-import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconTile, SectionCard } from "@/components/ui/list-card";
+import { RowOpen } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { DeleteTemplateButton } from "./_components/delete-template-button";
 
@@ -28,9 +29,9 @@ export default async function EmailTemplatesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Email templates"
+        title="Email Templates"
         help={<PageHelp id="email-templates" />}
-        description="Manage reusable email templates for campaigns and notifications."
+        description="Edit reusable messages and preview customer-specific values."
       >
         <Link href="/settings/email-templates/new" className={LOOK_BUTTON_MAIN}>
           <PlusIcon className="size-4" aria-hidden />
@@ -39,86 +40,63 @@ export default async function EmailTemplatesPage() {
       </PageHeader>
 
       {templates.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="flex size-16 items-center justify-center rounded-full bg-muted">
-              <MailIcon className="size-8 text-muted-foreground" />
-            </div>
-            <h3 className="mt-4 text-base font-semibold text-foreground">
-              No templates yet
-            </h3>
-            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              Create your first email template to streamline campaign creation.
-            </p>
-            <Button asChild className="mt-4">
-              <Link href="/settings/email-templates/new">
-                <PlusIcon className="mr-2 size-4" />
-                Create template
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
+        <SectionCard>
+          <EmptyState
+            icon={<MailIcon />}
+            title="No templates yet"
+            description="Write a message once, with placeholders for the customer's details, and reuse it in campaigns and notifications."
+            action={
+              <Button asChild variant="outline">
+                <Link href="/settings/email-templates/new">
+                  <PlusIcon className="mr-2 size-4" />
+                  Create template
+                </Link>
+              </Button>
+            }
+          />
+        </SectionCard>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {templates.map((template) => (
-            <Card
-              key={template.id}
-              className="transition-all hover:shadow-md"
-            >
-              <CardContent className="p-5">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-semibold text-sm text-foreground truncate">
-                        {template.name}
-                      </h3>
-                      <Badge
-                        variant="outline"
-                        className={
-                          template.isActive
-                            ? "bg-success/15 text-success border-success/20"
-                            : "bg-muted text-foreground border-border"
-                        }
-                      >
-                        {template.isActive ? "Active" : "Inactive"}
-                      </Badge>
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground truncate">
-                      {template.subject}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {template.category && (
-                    <Badge variant="secondary" className="text-meta">
-                      {template.category}
-                    </Badge>
-                  )}
-                </div>
-
-                <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
-                  <span className="text-xs text-muted-foreground">
-                    {format(new Date(template.createdAt), "dd MMM yyyy")}
+        <SectionCard
+          title="Email Templates"
+          action={
+            <span className="text-[12.5px] text-muted-foreground">
+              {templates.length} {templates.length === 1 ? "template" : "templates"}
+            </span>
+          }
+          flush
+        >
+          <ul>
+            {templates.map((template) => (
+              <li key={template.id} className="flex items-center gap-[11px] border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-4 transition-colors first:border-t-0 hover:bg-[color:var(--look-hover,transparent)] sm:px-[22px]">
+                <IconTile tone="pink" className="max-sm:hidden">
+                  <MailIcon />
+                </IconTile>
+                <div className="min-w-0 flex-1">
+                  <Link
+                    href={`/settings/email-templates/${template.id}/edit`}
+                    className={`${LOOK_ROW_NAME} break-words outline-none hover:text-primary focus-visible:underline sm:truncate`}
+                  >
+                    {template.name}
+                  </Link>
+                  <span className={`${LOOK_ROW_SUB} break-words sm:truncate`}>
+                    {template.category ? `${template.category} · ` : ""}
+                    {template.subject}
+                    {/* On a phone the date column is folded into this line. */}
+                    <span className="sm:hidden"> · {format(new Date(template.createdAt), "dd MMM yyyy")}</span>
                   </span>
-                  <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="icon-xs" asChild>
-                      <Link
-                        href={`/settings/email-templates/${template.id}/edit`}
-                      >
-                        <PencilIcon className="size-3.5" />
-                      </Link>
-                    </Button>
-                    <DeleteTemplateButton
-                      templateId={template.id}
-                      templateName={template.name}
-                    />
-                  </div>
                 </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+                <span className="hidden shrink-0 text-[12.5px] text-muted-foreground sm:block">
+                  {format(new Date(template.createdAt), "dd MMM yyyy")}
+                </span>
+                <Badge variant={template.isActive ? "teal" : "grey"} dot className="shrink-0">
+                  {template.isActive ? "Active" : "Inactive"}
+                </Badge>
+                <DeleteTemplateButton templateId={template.id} templateName={template.name} />
+                <RowOpen href={`/settings/email-templates/${template.id}/edit`} label={`Edit ${template.name}`} />
+              </li>
+            ))}
+          </ul>
+        </SectionCard>
       )}
     </div>
   );

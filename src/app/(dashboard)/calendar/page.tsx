@@ -8,7 +8,7 @@ import { istMonthOf, istMonthWindow } from "@/lib/crm/ist-month";
 import { withoutFollowUpsCoveredByTasks, type MyCalendarItem } from "@/lib/crm/my-calendar";
 import { hallsForLeads } from "@/lib/crm/lead-hall.server";
 import { shortHallName, type LeadHall } from "@/lib/crm/lead-hall";
-import { MyCalendar } from "./_components/my-calendar";
+import { CalendarMonthStepper, MyCalendar } from "./_components/my-calendar";
 
 export const metadata: Metadata = { title: "My Calendar" };
 
@@ -73,10 +73,18 @@ export default async function MyCalendarPage({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
-        title="My calendar"
-        description="Follow-ups set on leads, the event days of leads you have won, and your scheduled calls, meetings and show-arounds. Overdue items are flagged in red."
+        title="My Calendar"
+        description="Plan calls, show-arounds, follow-ups and event days on one schedule. Overdue items are marked in red."
+        actions={
+          <CalendarMonthStepper
+            month={month}
+            year={year}
+            view={lead?.view ?? "mine"}
+            canSeeTeam={lead?.canSeeTeam ?? false}
+          />
+        }
       />
       <MyCalendar
         tasks={tasks}

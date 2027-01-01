@@ -3,12 +3,12 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Download, MoreHorizontal, Eye, Ban, CheckCircle2, Loader2 } from "lucide-react";
+import { Download, MoreHorizontal, Eye, Ban, CheckCircle2, Loader2, HandCoins, SearchX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import {
@@ -26,13 +26,19 @@ import {
   cancelAdvance, closeAdvance, getAdvanceDetail,
   type AdvanceListRow, type AdvanceDetail,
 } from "@/actions/hr-advance.actions";
-import { LOOK_CARD, LOOK_CARD_TITLE, LOOK_LABEL } from "@/lib/ui/workspace-look";
-import { listToolClass } from "@/components/ui/list-card";
+import { LOOK_LABEL } from "@/lib/ui/workspace-look";
+import {
+  Face, ListBody, ListCard, ListFooter, ListSearch, ListTab, ListTabs, ListToolbar, listToolClass,
+} from "@/components/ui/list-card";
+import { EmptyState } from "@/components/ui/empty-state";
 
 const MONTH_LABEL = [
   "", "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
+
+// What HR calls each stored status.
+const STATUS_LABEL: Record<string, string> = { ACTIVE: "Recovering", CLOSED: "Settled", CANCELLED: "Cancelled" };
 
 const STATUS_HUE: Record<string, Hue> = {
   ACTIVE: "emerald",
@@ -112,26 +118,48 @@ export function AdvancesTable({ rows }: { rows: AdvanceListRow[] }) {
     downloadCSV(`salary-advances-${new Date().toISOString().slice(0, 10)}.csv`, toCSV(headers, data));
   }
 
-  return (
-    <div className={`${LOOK_CARD} overflow-clip`}>
-      <div className="flex items-center justify-between border-b px-5 py-3.5">
-        <div>
-          <h3 className={LOOK_CARD_TITLE}>Advances</h3>
-          <p className="text-detail text-muted-foreground">
-            Outstanding is amount minus what has been recovered so far.
-          </p>
-        </div>
-        <button type="button" className={listToolClass()} onClick={exportCsv} disabled={rows.length === 0}>
-          <Download className="size-4 text-emerald-600" aria-hidden /> Export CSV
-        </button>
-      </div>
+  // Status tabs and the search box only narrow what is drawn; the export and
+  // the page's totals always cover every advance.
+  const [tab, setTab] = React.useState<"ALL" | "ACTIVE" | "CLOSED" | "CANCELLED">("ALL");
+  const [q, setQ] = React.useState("");
+  const needle = q.trim().toLowerCase();
+  const count = (st: string) => rows.filter((r) => r.status === st).length;
+  const shown = rows.filter(
+    (r) =>
+      (tab === "ALL" || r.status === tab) &&
+      (!needle || r.employeeName.toLowerCase().includes(needle) || r.empCode.toLowerCase().includes(needle)),
+  );
 
-      {rows.length === 0 ? (
-        <div className="p-10 text-center text-sm text-muted-foreground">
-          No advances yet. Record one with “New advance”.
-        </div>
+  return (
+    <ListCard>
+      <ListTabs label="Advances by status">
+        <ListTab active={tab === "ALL"} onClick={() => setTab("ALL")} count={rows.length}>All</ListTab>
+        <ListTab active={tab === "ACTIVE"} onClick={() => setTab("ACTIVE")} count={count("ACTIVE")}>Recovering</ListTab>
+        <ListTab active={tab === "CLOSED"} onClick={() => setTab("CLOSED")} count={count("CLOSED")}>Settled</ListTab>
+        <ListTab active={tab === "CANCELLED"} onClick={() => setTab("CANCELLED")} count={count("CANCELLED")}>Cancelled</ListTab>
+      </ListTabs>
+      <ListToolbar
+        end={
+          <button type="button" className={listToolClass()} onClick={exportCsv} disabled={rows.length === 0}>
+            <Download className="size-4" aria-hidden /> Export CSV
+          </button>
+        }
+      >
+        <ListSearch value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search salary advances" aria-label="Search salary advances by employee" />
+      </ListToolbar>
+
+      {shown.length === 0 ? (
+        <ListBody>
+          <EmptyState
+            icon={rows.length === 0 ? <HandCoins /> : <SearchX />}
+            title={rows.length === 0 ? "No advances yet" : "No advance matches"}
+            description={rows.length === 0
+              ? "Record the first one with New advance. Its instalments are then taken from salary each month."
+              : "Try another status, or clear the search box."}
+          />
+        </ListBody>
       ) : (
-        <div className="overflow-x-auto">
+        <ListBody>
           <Table>
             <TableHeader>
               <TableRow>
@@ -142,28 +170,27 @@ export function AdvancesTable({ rows }: { rows: AdvanceListRow[] }) {
                 <TableHead className="text-right">Outstanding</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Starts</TableHead>
-                <TableHead className="w-10" />
+                <TableHead className="w-10"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((r) => (
+              {shown.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell>
-                    <div className="font-medium">{r.employeeName}</div>
-                    <div className="text-detail text-muted-foreground">{r.empCode}</div>
+                    <RowTitle lead={<Face name={r.employeeName} seed={r.empCode} />} sub={<span className="numeric">{r.empCode}</span>}>{r.employeeName}</RowTitle>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{inr(r.amount)}</TableCell>
                   <TableCell className="text-right tabular-nums">{inr(r.monthlyInstallment)}</TableCell>
                   <TableCell className="text-right tabular-nums">{inr(r.recovered)}</TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">{inr(r.outstanding)}</TableCell>
+                  <TableCell className="text-right tabular-nums"><b>{inr(r.outstanding)}</b></TableCell>
                   <TableCell>
-                    <StatusPill label={r.status} hue={STATUS_HUE[r.status] ?? "slate"} size="xs" />
+                    <StatusPill label={STATUS_LABEL[r.status] ?? r.status} hue={STATUS_HUE[r.status] ?? "slate"} size="xs" />
                   </TableCell>
-                  <TableCell className="text-detail text-muted-foreground">{startLabel(r)}</TableCell>
+                  <TableCell>{startLabel(r)}</TableCell>
                   <TableCell>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="size-8">
+                        <Button variant="ghost" size="icon" className="size-8" aria-label={`Actions for ${r.employeeName}'s advance`}>
                           <MoreHorizontal className="size-4" />
                         </Button>
                       </DropdownMenuTrigger>
@@ -188,8 +215,11 @@ export function AdvancesTable({ rows }: { rows: AdvanceListRow[] }) {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </ListBody>
       )}
+      <ListFooter>
+        <span>Outstanding is the amount less what has been recovered. Instalments are taken when payroll is processed; this page does not post a recovery itself.</span>
+      </ListFooter>
 
       {/* Detail dialog */}
       <Dialog open={detailId !== null} onOpenChange={(o) => !o && setDetailId(null)}>
@@ -208,7 +238,7 @@ export function AdvancesTable({ rows }: { rows: AdvanceListRow[] }) {
                   <div className="font-medium">{detail.employeeName}</div>
                   <div className="text-detail text-muted-foreground">{detail.empCode}</div>
                 </div>
-                <StatusPill label={detail.status} hue={STATUS_HUE[detail.status] ?? "slate"} size="sm" />
+                <StatusPill label={STATUS_LABEL[detail.status] ?? detail.status} hue={STATUS_HUE[detail.status] ?? "slate"} size="sm" />
               </div>
               <div className="grid grid-cols-2 gap-3 text-body">
                 <Field label="Amount" value={inr(detail.amount)} />
@@ -308,7 +338,7 @@ export function AdvancesTable({ rows }: { rows: AdvanceListRow[] }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </ListCard>
   );
 }
 

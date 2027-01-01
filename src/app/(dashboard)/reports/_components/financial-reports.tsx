@@ -14,6 +14,7 @@ import {
   Legend,
 } from "recharts";
 import { IndianRupee, Loader2 } from "lucide-react";
+import { chartFill, ReportFigure, ReportStatus } from "./report-figure";
 import {
   getPaymentMethodReport,
   getSettlementReport,
@@ -43,7 +44,6 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
-import { cn } from "@/lib/utils";
 import { ReportExportButton } from "./report-export-button";
 
 // ============================================================
@@ -56,14 +56,6 @@ function formatINR(value: number): string {
   if (value >= 1000) return `₹${(value / 1000).toFixed(0)}K`;
   return `₹${value.toLocaleString("en-IN")}`;
 }
-
-const STATUS_BADGE_CLASSES: Record<string, string> = {
-  PAID: "bg-green-100 text-green-700 border-green-200",
-  PARTIALLY_PAID: "bg-amber-100 text-amber-700 border-amber-200",
-  SENT: "bg-blue-100 text-blue-700 border-blue-200",
-  OVERDUE: "bg-red-100 text-red-700 border-red-200",
-  DRAFT: "bg-muted text-muted-foreground border-border",
-};
 
 // ============================================================
 // Component
@@ -110,14 +102,14 @@ export function FinancialReports({ range }: FinancialReportsProps) {
   // Chart configs
   const paymentMethodConfig: ChartConfig = paymentData
     ? paymentData.methods.reduce((acc, item) => {
-        acc[item.method] = { label: item.method.replace(/_/g, " "), color: item.fill };
+        acc[item.method] = { label: item.method.replace(/_/g, " "), color: chartFill(item.fill) };
         return acc;
       }, {} as ChartConfig)
     : {};
 
   const categoryConfig: ChartConfig = breakdownData
     ? breakdownData.categories.reduce((acc, item) => {
-        acc[item.category] = { label: item.category, color: item.fill };
+        acc[item.category] = { label: item.category, color: chartFill(item.fill) };
         return acc;
       }, {} as ChartConfig)
     : {};
@@ -125,24 +117,21 @@ export function FinancialReports({ range }: FinancialReportsProps) {
   return (
     <div className="space-y-6">
       {/* Row 1: Payment Method Breakdown + Settlement Report */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Card 1: Payment Method Breakdown */}
         <Card className="lg:col-span-4">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Payment method breakdown</CardTitle>
+            <CardTitle>Payment method breakdown</CardTitle>
             <p className="text-xs text-muted-foreground">Distribution by payment method</p>
           </CardHeader>
           <CardContent className="pb-4">
             {/* KPI */}
-            <div className="mb-4 flex items-start justify-between rounded-lg bg-muted p-3">
-              <div className="space-y-1">
-                <p className="text-xs font-medium text-muted-foreground">Total payments collected</p>
-                <p className="text-xl font-bold">{formatINR(paymentData?.total ?? 0)}</p>
-              </div>
-              <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-100">
-                <IndianRupee className="size-4 text-emerald-600" />
-              </div>
-            </div>
+            <ReportFigure
+              className="mb-4"
+              label="Total payments collected"
+              value={formatINR(paymentData?.total ?? 0)}
+              icon={<IndianRupee />}
+            />
 
             {paymentData && paymentData.methods.length > 0 ? (
               <>
@@ -158,11 +147,11 @@ export function FinancialReports({ range }: FinancialReportsProps) {
                       paddingAngle={2}
                       dataKey="amount"
                       nameKey="method"
-                      stroke="white"
+                      stroke="var(--card, white)"
                       strokeWidth={2}
                     >
                       {paymentData.methods.map((entry, i) => (
-                        <Cell key={i} fill={entry.fill} />
+                        <Cell key={i} fill={chartFill(entry.fill)} />
                       ))}
                     </Pie>
                   </PieChart>
@@ -170,7 +159,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
                 <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 px-2">
                   {paymentData.methods.map((item) => (
                     <div key={item.method} className="flex items-center gap-2">
-                      <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.fill }} />
+                      <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: chartFill(item.fill) }} />
                       <span className="truncate text-xs text-muted-foreground">{item.method.replace(/_/g, " ")}</span>
                     </div>
                   ))}
@@ -185,20 +174,14 @@ export function FinancialReports({ range }: FinancialReportsProps) {
         {/* Card 2: Payment Settlement Report */}
         <Card className="lg:col-span-8">
           <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <CardTitle className="text-base">Payment settlements</CardTitle>
-                <p className="text-xs text-muted-foreground">Bookings entered in this period</p>
-                <div className="mt-1.5 flex flex-wrap gap-2">
-                  <Badge variant="outline" className="text-xs font-normal">
-                    Invoiced: {formatINR(settlementData?.totalInvoiced ?? 0)}
-                  </Badge>
-                  <Badge variant="outline" className="text-xs font-normal">
-                    Paid: {formatINR(settlementData?.totalPaid ?? 0)}
-                  </Badge>
-                  <Badge variant="outline" className="text-xs font-normal">
-                    Outstanding: {formatINR(settlementData?.totalOutstanding ?? 0)}
-                  </Badge>
+                <CardTitle>Payment settlements</CardTitle>
+                <p className="mt-1 text-xs text-muted-foreground">Bookings entered in this period</p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Badge variant="grey">Invoiced: {formatINR(settlementData?.totalInvoiced ?? 0)}</Badge>
+                  <Badge variant="grey">Paid: {formatINR(settlementData?.totalPaid ?? 0)}</Badge>
+                  <Badge variant="grey">Outstanding: {formatINR(settlementData?.totalOutstanding ?? 0)}</Badge>
                 </div>
               </div>
               {settlementData && (
@@ -222,8 +205,8 @@ export function FinancialReports({ range }: FinancialReportsProps) {
               <div className="mb-6">
                 <ChartContainer
                   config={{
-                    paid: { label: "Paid", color: "hsl(142, 71%, 45%)" },
-                    outstanding: { label: "Outstanding", color: "hsl(0, 84%, 60%)" },
+                    paid: { label: "Paid", color: "#4e9083" },
+                    outstanding: { label: "Outstanding", color: "#df596e" },
                   }}
                   className="h-[220px] w-full"
                 >
@@ -232,7 +215,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
                     layout="vertical"
                     margin={{ top: 0, right: 10, left: 0, bottom: 0 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="hsl(240, 5%, 92%)" />
+                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--look-rule, #ece8e6)" />
                     <XAxis type="number" tickFormatter={(v) => formatINR(v)} fontSize={12} />
                     <YAxis
                       type="category"
@@ -243,8 +226,8 @@ export function FinancialReports({ range }: FinancialReportsProps) {
                     />
                     <Tooltip content={<ChartTooltipContent formatter={(v) => formatINR(Number(v))} />} />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="paid" stackId="settlement" fill="hsl(142, 71%, 45%)" radius={[0, 0, 0, 0]} />
-                    <Bar dataKey="outstanding" stackId="settlement" fill="hsl(0, 84%, 60%)" radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="paid" stackId="settlement" fill="#4e9083" radius={[0, 0, 0, 0]} />
+                    <Bar dataKey="outstanding" stackId="settlement" fill="#df596e" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ChartContainer>
               </div>
@@ -269,15 +252,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
                       <TableCell className="text-right">{formatINR(row.paid)}</TableCell>
                       <TableCell className="text-right">{formatINR(row.outstanding)}</TableCell>
                       <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "text-meta",
-                            STATUS_BADGE_CLASSES[row.status] ?? "bg-muted text-muted-foreground border-border"
-                          )}
-                        >
-                          {row.status.replace(/_/g, " ")}
-                        </Badge>
+                        <ReportStatus status={row.status} />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -293,10 +268,10 @@ export function FinancialReports({ range }: FinancialReportsProps) {
       {/* Card 3: Advance Deposits */}
       <Card>
         <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <CardTitle className="text-base">Advance deposits</CardTitle>
-              <p className="text-xs text-muted-foreground">
+              <CardTitle>Advance deposits</CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">
                 First payment of each booking, by the day it came in. Total: {formatINR(depositData?.totalDeposits ?? 0)}
               </p>
             </div>
@@ -327,8 +302,8 @@ export function FinancialReports({ range }: FinancialReportsProps) {
               .map(([method, amount]) => ({ method, amount }))
               .sort((a, b) => b.amount - a.amount);
             const DEPOSIT_COLORS = [
-              "hsl(239, 84%, 67%)", "hsl(160, 84%, 39%)", "hsl(30, 95%, 50%)",
-              "hsl(340, 82%, 52%)", "hsl(270, 70%, 55%)", "hsl(200, 75%, 50%)",
+              "#853453", "hsl(160, 84%, 39%)", "#c9954b",
+              "hsl(340, 82%, 52%)", "hsl(270, 70%, 55%)", "#6aa3d6",
             ];
             return (
               <div className="mb-6">
@@ -341,11 +316,11 @@ export function FinancialReports({ range }: FinancialReportsProps) {
                   className="h-[180px] w-full"
                 >
                   <BarChart data={methodChartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(240, 5%, 92%)" />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--look-rule, #ece8e6)" />
                     <XAxis dataKey="method" fontSize={12} />
                     <YAxis tickFormatter={(v) => formatINR(v)} width={60} fontSize={12} />
                     <Tooltip content={<ChartTooltipContent formatter={(v) => formatINR(Number(v))} />} />
-                    <Bar dataKey="amount" radius={[4, 4, 0, 0]}>
+                    <Bar dataKey="amount" radius={[4, 4, 0, 0]} maxBarSize={64}>
                       {methodChartData.map((_, i) => (
                         <Cell key={i} fill={DEPOSIT_COLORS[i % DEPOSIT_COLORS.length]} />
                       ))}
@@ -389,7 +364,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
       {breakdownData && breakdownData.categories.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Revenue by category</CardTitle>
+            <CardTitle>Revenue by category</CardTitle>
             <p className="text-xs text-muted-foreground">Breakdown across service categories</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
@@ -399,13 +374,13 @@ export function FinancialReports({ range }: FinancialReportsProps) {
                 layout="vertical"
                 margin={{ top: 0, right: 10, left: 0, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="hsl(240, 5%, 92%)" />
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--look-rule, #ece8e6)" />
                 <XAxis type="number" tickFormatter={(v) => formatINR(v)} fontSize={12} />
                 <YAxis type="category" dataKey="category" width={120} fontSize={12} />
                 <Tooltip content={<ChartTooltipContent formatter={(v) => formatINR(Number(v))} />} />
                 <Bar dataKey="amount" radius={[0, 4, 4, 0]}>
                   {breakdownData.categories.map((entry, i) => (
-                    <Cell key={i} fill={entry.fill} />
+                    <Cell key={i} fill={chartFill(entry.fill)} />
                   ))}
                 </Bar>
               </BarChart>
@@ -417,10 +392,10 @@ export function FinancialReports({ range }: FinancialReportsProps) {
       {/* Card 5: Discounts Applied */}
       <Card>
         <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <CardTitle className="text-base">Discounts applied</CardTitle>
-              <p className="text-xs text-muted-foreground">
+              <CardTitle>Discounts applied</CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">
                 Total discounts given: {formatINR(discountData?.totalDiscounts ?? 0)}
               </p>
             </div>
@@ -446,7 +421,7 @@ export function FinancialReports({ range }: FinancialReportsProps) {
             <div className="mb-6">
               <p className="mb-2 text-xs font-medium text-muted-foreground">Discount Amount by Event</p>
               <ChartContainer
-                config={{ discountAmount: { label: "Discount", color: "hsl(30, 95%, 50%)" } }}
+                config={{ discountAmount: { label: "Discount", color: "#c9954b" } }}
                 className="h-[200px] w-full"
               >
                 <BarChart
@@ -458,11 +433,11 @@ export function FinancialReports({ range }: FinancialReportsProps) {
                   layout="vertical"
                   margin={{ top: 0, right: 10, left: 0, bottom: 0 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="hsl(240, 5%, 92%)" />
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--look-rule, #ece8e6)" />
                   <XAxis type="number" tickFormatter={(v) => formatINR(v)} fontSize={12} />
                   <YAxis type="category" dataKey="name" width={140} fontSize={11} />
                   <Tooltip content={<ChartTooltipContent formatter={(v) => formatINR(Number(v))} />} />
-                  <Bar dataKey="discountAmount" fill="hsl(30, 95%, 50%)" radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="discountAmount" fill="#c9954b" radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ChartContainer>
             </div>

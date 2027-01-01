@@ -1,13 +1,12 @@
 "use client";
 
-import { Clock, Lock } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 
 // ============================================================
-// Session Window Badge — 24h Meta customer-service window indicator.
+// Session Window Badge: the 24-hour WhatsApp customer-service window.
 // ------------------------------------------------------------
-// Pure presentational. Green "session open — Xh Ym left" when free-text is
-// allowed; amber "session closed — template-only" otherwise. Driven by the
+// Pure presentational. Teal "24-hour window · Xh Ym left" when free-text is
+// allowed; gold "Window closed · templates only" otherwise. Driven by the
 // session-window state returned from getConsoleThread.
 // ============================================================
 
@@ -37,29 +36,25 @@ export function SessionWindowBadge({
 
   if (state.sessionOpen) {
     return (
-      <span
-        className={cn(
-          "inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-meta font-medium text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300",
-          className
-        )}
-        title="The 24h WhatsApp window is open — free-text replies are allowed."
+      <Badge
+        variant="teal"
+        dot
+        className={className}
+        title="The 24-hour WhatsApp window is open: you can reply in your own words."
       >
-        <Clock className="size-3" />
-        24h session open — {formatRemaining(state.minutesRemaining)} left
-      </span>
+        24-hour window · {formatRemaining(state.minutesRemaining)} left
+      </Badge>
     );
   }
 
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-meta font-medium text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300",
-        className
-      )}
-      title="The 24h WhatsApp window has closed — only approved templates can be sent."
+    <Badge
+      variant="gold"
+      dot
+      className={className}
+      title="The 24-hour WhatsApp window has closed: only approved templates can be sent."
     >
-      <Lock className="size-3" />
-      Session closed — template-only
-    </span>
+      Window closed · templates only
+    </Badge>
   );
 }

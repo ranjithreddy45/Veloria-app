@@ -13,12 +13,16 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 import { grantCompOff, redeemCompOff } from "@/actions/hr-compoff.actions";
-import { LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Face, ListBody, ListCard, ListTab, ListTabs, SectionCard } from "@/components/ui/list-card";
 
 type CompOffStatus = "AVAILABLE" | "USED" | "EXPIRED";
 
@@ -55,61 +59,53 @@ export function CompOffHome({
   mine: MyData | null; admin: AdminData | null; canManage: boolean;
 }) {
   const counts = mine?.counts ?? { available: 0, used: 0, expired: 0 };
+  const [tab, setTab] = React.useState<"ALL" | CompOffStatus>("ALL");
+  const rows = admin?.rows ?? [];
+  const count = (st: CompOffStatus) => rows.filter((r) => r.status === st).length;
+  const shown = tab === "ALL" ? rows : rows.filter((r) => r.status === tab);
 
   return (
-    <div className="space-y-5">
-      {/* Summary + grant */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body">
-          <span className="text-muted-foreground">Available <span className="font-semibold tabular-nums text-success">{counts.available}</span></span>
-          <span className="h-3 w-px bg-border" />
-          <span className="text-muted-foreground">Used <span className="font-semibold tabular-nums text-foreground">{counts.used}</span></span>
-          <span className="h-3 w-px bg-border" />
-          <span className="text-muted-foreground">Expired <span className="font-semibold tabular-nums text-foreground">{counts.expired}</span></span>
-        </div>
-        {canManage && admin && <GrantDialog employees={admin.employees} />}
-      </div>
-
-      {/* Balance tiles */}
-      <div className="grid grid-cols-3 gap-3 sm:max-w-md">
-        <BalanceTile label="Available" value={counts.available} hue="emerald" />
-        <BalanceTile label="Used" value={counts.used} hue="slate" />
-        <BalanceTile label="Expired" value={counts.expired} hue="red" />
-      </div>
+    <div className="space-y-6">
+      {/* My balance */}
+      <MetricStrip>
+        <StatTile label="Available" value={counts.available} sub="Days you can take off" />
+        <StatTile label="Used" value={counts.used} sub="Already taken" />
+        <StatTile label="Expired" value={counts.expired} sub="Not taken in time" />
+      </MetricStrip>
 
       {/* My comp-offs */}
-      <div className={`${LOOK_CARD} overflow-clip`}>
-        <div className={`flex min-h-[52px] items-center gap-2 border-b border-border px-4 py-3 md:px-[19px] ${LOOK_CARD_TITLE}`}>
-          <CalendarCheck2 className="size-4 text-[#C9A96E]" /> My comp-offs
-        </div>
+      <SectionCard title="My comp-offs" flush>
         {mine && mine.linked === false ? (
-          <div className="p-10 text-center text-sm text-muted-foreground">
-            Your account isn’t linked to an employee record yet, so there’s no comp-off balance to show.
-          </div>
+          <EmptyState
+            icon={<CalendarOff />}
+            title="No employee record linked"
+            description="Your login is not linked to an employee record yet, so there is no comp-off balance to show. Ask HR to link it."
+          />
         ) : !mine || !mine.items || mine.items.length === 0 ? (
-          <div className="p-10 text-center text-sm text-muted-foreground">
-            <CalendarOff className="mx-auto size-7 text-muted-foreground/40" />
-            <p className="mt-2">No comp-offs yet. HR grants one when you work a holiday or weekend.</p>
-          </div>
+          <EmptyState
+            icon={<CalendarOff />}
+            title="No comp-offs yet"
+            description="HR grants one when you work on a holiday or a weekend. It then shows here for you to use."
+          />
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Worked date</TableHead>
+                <TableHead>Worked on</TableHead>
                 <TableHead className="text-right">Days</TableHead>
                 <TableHead>Reason</TableHead>
                 <TableHead>Expires</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead></TableHead>
+                <TableHead><span className="sr-only">Use</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {mine.items.map((r) => (
                 <TableRow key={r.id}>
-                  <TableCell className="text-body font-medium">{formatDate(r.workedDate)}</TableCell>
+                  <TableCell><b>{formatDate(r.workedDate)}</b></TableCell>
                   <TableCell className="text-right tabular-nums">{r.days}</TableCell>
-                  <TableCell className="text-body text-muted-foreground">{r.reason || "—"}</TableCell>
-                  <TableCell className="text-body text-muted-foreground">{r.expiryDate ? formatDate(r.expiryDate) : "—"}</TableCell>
+                  <TableCell>{r.reason || "—"}</TableCell>
+                  <TableCell>{r.expiryDate ? formatDate(r.expiryDate) : "—"}</TableCell>
                   <TableCell><StatusPill label={STATUS_LABEL[r.status]} hue={STATUS_HUE[r.status]} size="xs" /></TableCell>
                   <TableCell>{r.redeemable && <RedeemButton id={r.id} />}</TableCell>
                 </TableRow>
@@ -117,62 +113,60 @@ export function CompOffHome({
             </TableBody>
           </Table>
         )}
-      </div>
+      </SectionCard>
 
       {/* HR grant history */}
       {canManage && admin && (
-        <div className={`${LOOK_CARD} overflow-clip`}>
-          <div className={`flex min-h-[52px] items-center gap-2 border-b border-border px-4 py-3 md:px-[19px] ${LOOK_CARD_TITLE}`}>
-            <Gift className="size-4 text-[#C9A96E]" /> Grant history (all employees)
-          </div>
-          {admin.rows.length === 0 ? (
-            <div className="p-10 text-center text-sm text-muted-foreground">No comp-offs granted yet.</div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Employee</TableHead>
-                  <TableHead>Worked date</TableHead>
-                  <TableHead className="text-right">Days</TableHead>
-                  <TableHead>Reason</TableHead>
-                  <TableHead>Expires</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {admin.rows.map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell className="text-body">
-                      <div className="font-medium">{r.employee.name}</div>
-                      <div className="text-detail text-muted-foreground">{r.employee.empCode}</div>
-                    </TableCell>
-                    <TableCell className="text-body">{formatDate(r.workedDate)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{r.days}</TableCell>
-                    <TableCell className="text-body text-muted-foreground">{r.reason || "—"}</TableCell>
-                    <TableCell className="text-body text-muted-foreground">{r.expiryDate ? formatDate(r.expiryDate) : "—"}</TableCell>
-                    <TableCell><StatusPill label={STATUS_LABEL[r.status]} hue={STATUS_HUE[r.status]} size="xs" /></TableCell>
-                    <TableCell>{r.status === "AVAILABLE" && <RedeemButton id={r.id} label="Mark used" />}</TableCell>
+        <ListCard>
+          <h2 className={`${LOOK_CARD_TITLE} px-[15px] pt-[15px] sm:px-[22px] sm:pt-[18px]`}>Grant history, all employees</h2>
+          <ListTabs label="Granted comp-offs by status">
+            <ListTab active={tab === "ALL"} onClick={() => setTab("ALL")} count={rows.length}>All</ListTab>
+            <ListTab active={tab === "AVAILABLE"} onClick={() => setTab("AVAILABLE")} count={count("AVAILABLE")}>Available</ListTab>
+            <ListTab active={tab === "USED"} onClick={() => setTab("USED")} count={count("USED")}>Used</ListTab>
+            <ListTab active={tab === "EXPIRED"} onClick={() => setTab("EXPIRED")} count={count("EXPIRED")}>Expired</ListTab>
+          </ListTabs>
+          <ListBody>
+            {shown.length === 0 ? (
+              <EmptyState
+                icon={<Gift />}
+                title={rows.length === 0 ? "No comp-offs granted yet" : "None with this status"}
+                description={rows.length === 0
+                  ? "Use Grant comp-off when someone works on a holiday or a weekend."
+                  : "Pick another tab to see the other comp-offs."}
+              />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Employee</TableHead>
+                    <TableHead>Worked on</TableHead>
+                    <TableHead className="text-right">Days</TableHead>
+                    <TableHead>Reason</TableHead>
+                    <TableHead>Expires</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead><span className="sr-only">Mark used</span></TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </div>
+                </TableHeader>
+                <TableBody>
+                  {shown.map((r) => (
+                    <TableRow key={r.id}>
+                      <TableCell>
+                        <RowTitle lead={<Face name={r.employee.name} seed={r.employee.empCode} />} sub={<span className="numeric">{r.employee.empCode}</span>}>{r.employee.name}</RowTitle>
+                      </TableCell>
+                      <TableCell>{formatDate(r.workedDate)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{r.days}</TableCell>
+                      <TableCell>{r.reason || "—"}</TableCell>
+                      <TableCell>{r.expiryDate ? formatDate(r.expiryDate) : "—"}</TableCell>
+                      <TableCell><StatusPill label={STATUS_LABEL[r.status]} hue={STATUS_HUE[r.status]} size="xs" /></TableCell>
+                      <TableCell>{r.status === "AVAILABLE" && <RedeemButton id={r.id} label="Mark used" />}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </ListBody>
+        </ListCard>
       )}
-    </div>
-  );
-}
-
-function BalanceTile({ label, value, hue }: { label: string; value: number; hue: "emerald" | "slate" | "red" }) {
-  const tone =
-    hue === "emerald" ? "text-success"
-    : hue === "red" ? "text-destructive"
-    : "text-foreground";
-  return (
-    <div className={`${LOOK_CARD} p-4`}>
-      <div className={`text-2xl font-semibold leading-none tabular-nums ${tone}`}>{value}</div>
-      <div className="mt-1.5 text-meta text-muted-foreground">{label}</div>
     </div>
   );
 }
@@ -184,7 +178,7 @@ function RedeemButton({ id, label = "Use" }: { id: string; label?: string }) {
   return (
     <div className="flex items-center gap-2">
       <Button
-        variant="outline" size="sm" className="h-7 gap-1"
+        variant="outline" size="sm" className="h-10 gap-1 sm:h-8"
         disabled={busy}
         onClick={async () => {
           setBusy(true); setError(null);
@@ -201,7 +195,7 @@ function RedeemButton({ id, label = "Use" }: { id: string; label?: string }) {
   );
 }
 
-function GrantDialog({ employees }: { employees: EmpLite[] }) {
+export function GrantDialog({ employees }: { employees: EmpLite[] }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [saving, setSaving] = React.useState(false);

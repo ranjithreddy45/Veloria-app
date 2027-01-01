@@ -4,8 +4,6 @@ import * as React from "react";
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
   Cell,
   Pie,
@@ -13,9 +11,9 @@ import {
   XAxis,
   YAxis,
   Tooltip,
-  Label,
 } from "recharts";
-import { IndianRupee, TrendingUp, CalendarCheck, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { chartFill } from "./report-figure";
 import {
   getRevenueReport,
   getPaymentMethodReport,
@@ -23,6 +21,8 @@ import {
   type RevenueReportData,
   type PaymentMethodReportData,
 } from "@/actions/report.actions";
+import { BarRows } from "@/components/ui/bar-rows";
+import { StatTile } from "@/components/ui/stat-tile";
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
 import {
@@ -84,12 +84,12 @@ export function RevenueReports({ range }: RevenueReportsProps) {
   if (!data) return null;
 
   const revenueConfig: ChartConfig = {
-    revenue: { label: "Revenue", color: "hsl(239, 84%, 67%)" },
+    revenue: { label: "Revenue", color: "#853453" },
   };
 
   const eventTypeConfig: ChartConfig = data.revenueByEventType.reduce(
     (acc, item) => {
-      acc[item.type] = { label: item.type, color: item.fill };
+      acc[item.type] = { label: item.type, color: chartFill(item.fill) };
       return acc;
     },
     {} as ChartConfig
@@ -97,56 +97,19 @@ export function RevenueReports({ range }: RevenueReportsProps) {
 
   return (
     <div className="space-y-6">
-      {/* KPI Cards */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-start justify-between">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Total revenue</p>
-                <p className="text-2xl font-bold">{formatINR(data.totalRevenue)}</p>
-              </div>
-              <div className="flex size-10 items-center justify-center rounded-lg bg-emerald-100">
-                <IndianRupee className="size-5 text-emerald-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-start justify-between">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Avg. booking value</p>
-                <p className="text-2xl font-bold">{formatINR(data.averageBookingValue)}</p>
-              </div>
-              <div className="flex size-10 items-center justify-center rounded-lg bg-indigo-100">
-                <TrendingUp className="size-5 text-indigo-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-start justify-between">
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-muted-foreground">Bookings entered</p>
-                <p className="text-2xl font-bold">{data.totalBookings}</p>
-                <p className="text-xs text-muted-foreground">Booking records of every status, by the day they were typed in</p>
-              </div>
-              <div className="flex size-10 items-center justify-center rounded-lg bg-blue-100">
-                <CalendarCheck className="size-5 text-blue-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Headline numbers */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:gap-4">
+        <StatTile label="Total revenue" value={formatINR(data.totalRevenue)} />
+        <StatTile label="Avg. booking value" value={formatINR(data.averageBookingValue)} />
+        <StatTile label="Bookings entered" value={data.totalBookings} sub="Booking records of every status, by the day they were typed in" />
       </div>
 
       {/* Charts Row */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Revenue Trend */}
         <Card className="lg:col-span-8">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Revenue trend</CardTitle>
+            <CardTitle>Revenue trend</CardTitle>
             <p className="text-xs text-muted-foreground">Monthly revenue over time</p>
           </CardHeader>
           <CardContent className="px-2 pb-4">
@@ -154,15 +117,15 @@ export function RevenueReports({ range }: RevenueReportsProps) {
               <AreaChart data={data.monthlyRevenue} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="revenueGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="hsl(239, 84%, 67%)" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="hsl(239, 84%, 67%)" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#853453" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#853453" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(240, 5%, 92%)" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--look-rule, #ece8e6)" />
                 <XAxis dataKey="month" tickFormatter={(v) => v.split(" ")[0]} fontSize={12} />
                 <YAxis tickFormatter={(v) => formatINR(v)} width={60} fontSize={12} />
                 <Tooltip content={<ChartTooltipContent formatter={(v) => formatINR(Number(v))} />} />
-                <Area type="monotone" dataKey="revenue" stroke="hsl(239, 84%, 67%)" fill="url(#revenueGrad)" strokeWidth={2} />
+                <Area type="monotone" dataKey="revenue" stroke="#853453" fill="url(#revenueGrad)" strokeWidth={2} />
               </AreaChart>
             </ChartContainer>
           </CardContent>
@@ -171,7 +134,7 @@ export function RevenueReports({ range }: RevenueReportsProps) {
         {/* Revenue by Event Type */}
         <Card className="lg:col-span-4">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Revenue by event type</CardTitle>
+            <CardTitle>Revenue by event type</CardTitle>
             <p className="text-xs text-muted-foreground">Distribution of revenue</p>
           </CardHeader>
           <CardContent className="pb-4">
@@ -189,11 +152,11 @@ export function RevenueReports({ range }: RevenueReportsProps) {
                       paddingAngle={2}
                       dataKey="revenue"
                       nameKey="type"
-                      stroke="white"
+                      stroke="var(--card, white)"
                       strokeWidth={2}
                     >
                       {data.revenueByEventType.map((entry, i) => (
-                        <Cell key={i} fill={entry.fill} />
+                        <Cell key={i} fill={chartFill(entry.fill)} />
                       ))}
                     </Pie>
                   </PieChart>
@@ -201,7 +164,7 @@ export function RevenueReports({ range }: RevenueReportsProps) {
                 <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 px-2">
                   {data.revenueByEventType.map((item) => (
                     <div key={item.type} className="flex items-center gap-2">
-                      <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.fill }} />
+                      <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: chartFill(item.fill) }} />
                       <span className="truncate text-xs text-muted-foreground">{item.type}</span>
                     </div>
                   ))}
@@ -218,19 +181,19 @@ export function RevenueReports({ range }: RevenueReportsProps) {
       {data.revenueByVenue.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Revenue by venue</CardTitle>
+            <CardTitle>Revenue by venue</CardTitle>
             <p className="text-xs text-muted-foreground">Revenue breakdown across venues</p>
           </CardHeader>
-          <CardContent className="px-2 pb-4">
-            <ChartContainer config={{ revenue: { label: "Revenue", color: "hsl(239, 84%, 67%)" } }} className="h-[200px] w-full">
-              <BarChart data={data.revenueByVenue} layout="vertical" margin={{ top: 0, right: 10, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="hsl(240, 5%, 92%)" />
-                <XAxis type="number" tickFormatter={(v) => formatINR(v)} fontSize={12} />
-                <YAxis type="category" dataKey="venue" width={120} fontSize={12} />
-                <Tooltip content={<ChartTooltipContent formatter={(v) => formatINR(Number(v))} />} />
-                <Bar dataKey="revenue" fill="hsl(239, 84%, 67%)" radius={[0, 4, 4, 0]} />
-              </BarChart>
-            </ChartContainer>
+          <CardContent>
+            <BarRows
+              label="Revenue by venue"
+              rows={data.revenueByVenue.map((v) => ({
+                key: v.venue,
+                label: v.venue,
+                value: v.revenue,
+                display: formatINR(v.revenue),
+              }))}
+            />
           </CardContent>
         </Card>
       )}
@@ -239,16 +202,16 @@ export function RevenueReports({ range }: RevenueReportsProps) {
       {paymentMethodData && paymentMethodData.methods.length > 0 && (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Payment collection by method</CardTitle>
+            <CardTitle>Payment collection by method</CardTitle>
             <p className="text-xs text-muted-foreground">Breakdown of payments received by method</p>
           </CardHeader>
           <CardContent className="pb-4">
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {/* Pie Chart */}
               <ChartContainer
                 config={paymentMethodData.methods.reduce(
                   (acc, item) => {
-                    acc[item.method] = { label: item.method.replace(/_/g, " "), color: item.fill };
+                    acc[item.method] = { label: item.method.replace(/_/g, " "), color: chartFill(item.fill) };
                     return acc;
                   },
                   {} as ChartConfig
@@ -266,11 +229,11 @@ export function RevenueReports({ range }: RevenueReportsProps) {
                     paddingAngle={2}
                     dataKey="amount"
                     nameKey="method"
-                    stroke="white"
+                    stroke="var(--card, white)"
                     strokeWidth={2}
                   >
                     {paymentMethodData.methods.map((entry, i) => (
-                      <Cell key={i} fill={entry.fill} />
+                      <Cell key={i} fill={chartFill(entry.fill)} />
                     ))}
                   </Pie>
                 </PieChart>
@@ -281,7 +244,7 @@ export function RevenueReports({ range }: RevenueReportsProps) {
                 {paymentMethodData.methods.map((item) => (
                   <div key={item.method} className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
                     <div className="flex items-center gap-2">
-                      <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.fill }} />
+                      <div className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: chartFill(item.fill) }} />
                       <span className="text-sm text-foreground/80">{item.method.replace(/_/g, " ")}</span>
                     </div>
                     <div className="text-right">

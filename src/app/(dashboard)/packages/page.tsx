@@ -24,16 +24,16 @@ export default async function PackagesPage() {
   return (
     <div className={`space-y-6 ${LOOK_CARDS_INSIDE}`}>
       <PageHeader
-        title="Event packages"
+        title="Packages"
         help={<PageHelp id="packages" />}
-        description="Manage your event packages and pricing tiers."
+        description="Compare event packages and tiers by occasion and base price."
       >
         <Link
           href="/packages/new"
           className={`${LOOK_BUTTON_MAIN} pointer-coarse:min-h-11`}
         >
           <PlusIcon className="size-4" strokeWidth={2.4} aria-hidden />
-          New package
+          Add package
         </Link>
       </PageHeader>
 
@@ -42,7 +42,7 @@ export default async function PackagesPage() {
           <EmptyState
             icon={<PackageIcon className="size-5" />}
             title="No packages yet"
-            description="Create your first event package to get started."
+            description="A package is a ready-made set of items with one base price, used in quotations. Create the first one to start."
             action={
               <Link
                 href="/packages/new"

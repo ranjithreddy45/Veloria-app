@@ -10,11 +10,8 @@ import {
   XCircle,
   ArrowLeft,
   FileText,
-  ExternalLink,
   AlertTriangle,
-  Phone,
   UserCircle,
-  CheckCircle,
   Info,
   UserPlus,
   Paperclip,
@@ -22,11 +19,20 @@ import {
   ChevronDown,
 } from "lucide-react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Face } from "@/components/ui/list-card";
+import {
+  LOOK_BUTTON_ICON,
+  LOOK_BUTTON_MAIN,
+  LOOK_LABEL,
+  LOOK_SWITCH,
+  LOOK_SWITCH_ITEM,
+  LOOK_SWITCH_ON,
+  LOOK_TONES,
+  LOOK_TOOL,
+} from "@/lib/ui/workspace-look";
 import {
   Select,
   SelectContent,
@@ -130,6 +136,11 @@ function renderMessageContent(msg: WhatsAppMsg, templates: TemplateDef[]): strin
 interface InboxChatViewProps {
   conversation: ConversationSummary;
   onBack?: () => void;
+  /**
+   * Drawn under the header in place of this view's own 24-hour-window strip.
+   * For a parent that already knows the window from the server (the console).
+   */
+  sessionSlot?: React.ReactNode;
 }
 
 // Status indicator component
@@ -148,7 +159,7 @@ function StatusIcon({ status }: { status: string }) {
   }
 }
 
-export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
+export function InboxChatView({ conversation, onBack, sessionSlot }: InboxChatViewProps) {
   const { data: session } = useSession();
   const [messages, setMessages] = useState<WhatsAppMsg[]>([]);
   const [loading, setLoading] = useState(true);
@@ -410,78 +421,58 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-w-0 flex-col">
       {/* Header */}
-      <div className="flex items-center gap-3 border-b px-4 py-3 bg-white dark:bg-zinc-950">
+      <div className="flex items-center gap-3 border-b border-[color:var(--look-rule,var(--border))] px-3 py-3 sm:px-[22px]">
         {onBack && (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onBack}
-            className="shrink-0 md:hidden"
-          >
-            <ArrowLeft className="size-4" />
-          </Button>
+          <button type="button" onClick={onBack} aria-label="Back to conversations" className={cn(LOOK_BUTTON_ICON, "-ml-1.5 md:hidden")}>
+            <ArrowLeft className="size-4" aria-hidden />
+          </button>
         )}
-        <Avatar className="size-9 shrink-0">
-          <AvatarFallback className="bg-emerald-100 text-emerald-700 text-xs font-medium dark:bg-emerald-950 dark:text-emerald-400">
-            {conversation.contactName
-              .split(" ")
-              .map((n) => n[0])
-              .filter(Boolean)
-              .slice(0, 2)
-              .join("")
-              .toUpperCase()}
-          </AvatarFallback>
-        </Avatar>
+        <Face name={conversation.contactName} seed={conversation.contactId} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{conversation.contactName}</p>
-          <p className="text-xs text-muted-foreground flex items-center gap-2">
-            {conversation.contactPhone}
-            <span className="text-[10px] uppercase font-semibold tracking-wider text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded">Open</span>
+          <p className="truncate text-[14px] font-[650] leading-[1.4] tracking-[-0.012em] text-foreground">{conversation.contactName}</p>
+          <p className="flex items-center gap-2 text-[12px] text-muted-foreground">
+            <span className="truncate">{conversation.contactPhone}</span>
+            <Badge variant="teal">Open</Badge>
           </p>
         </div>
-        <div className="flex items-center gap-1.5 hidden sm:flex">
-
-
+        <div className="hidden items-center gap-2 sm:flex">
           <Popover open={assigneeOpen} onOpenChange={setAssigneeOpen}>
             <PopoverTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={assigning}
-                className="h-8 text-xs font-medium bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-emerald-600 dark:text-emerald-400"
-              >
-                <UserCircle className="mr-1.5 size-3" />
-                {assigneeName ?? "Assignee"}
-                <ChevronDown className="ml-1 size-3" />
-              </Button>
+              <button type="button" disabled={assigning} className={cn(LOOK_TOOL, "max-w-[170px] disabled:opacity-50")}>
+                <UserCircle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="truncate">{assigneeName ?? "Assignee"}</span>
+                <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              </button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-56 p-0">
-              <div className="px-3 py-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground border-b">
-                Transfer To
+              <div className="border-b px-3 py-2 text-[12px] font-semibold text-muted-foreground">
+                Transfer to
               </div>
               <div className="max-h-64 overflow-y-auto">
                 {/* Assign to me */}
                 <button
+                  type="button"
                   onClick={() => {
                     const myId = session?.user?.id ?? null;
                     const myName = session?.user?.name ?? null;
                     handleAssign(myId, myName);
                   }}
-                  className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm hover:bg-muted/60 transition-colors"
+                  className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm transition-colors hover:bg-muted/60"
                 >
-                  <span className="flex size-7 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400">
+                  <span className={cn("flex size-7 items-center justify-center rounded-full", LOOK_TONES.teal)}>
                     <UserPlus className="size-3.5" />
                   </span>
                   <span className="font-medium">Assign to me</span>
                 </button>
                 {/* Return to unassigned */}
                 <button
+                  type="button"
                   onClick={() => handleAssign(null, null)}
-                  className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm hover:bg-muted/60 transition-colors text-red-600 dark:text-red-400"
+                  className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-red-600 transition-colors hover:bg-muted/60 dark:text-red-400"
                 >
-                  <span className="flex size-7 items-center justify-center rounded-full bg-red-100 dark:bg-red-950/40">
+                  <span className={cn("flex size-7 items-center justify-center rounded-full", LOOK_TONES.red)}>
                     <UserX className="size-3.5" />
                   </span>
                   <span className="font-medium">Return to unassigned</span>
@@ -489,33 +480,24 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
                 <div className="my-1 border-t" />
                 {/* All users */}
                 {users.map((u) => {
-                  const initials = (u.name ?? "?")
-                    .split(" ")
-                    .slice(0, 2)
-                    .map((n) => n[0])
-                    .join("")
-                    .toUpperCase();
                   const isAssigned = u.id === assigneeId;
                   return (
                     <button
+                      type="button"
                       key={u.id}
                       onClick={() => handleAssign(u.id, u.name ?? null)}
-                      className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm hover:bg-muted/60 transition-colors"
+                      className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm transition-colors hover:bg-muted/60"
                     >
-                      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-orange-500 text-white text-xs font-bold">
-                        {initials}
-                      </span>
+                      <Face name={u.name} seed={u.id} className="size-7 text-[11px]" />
                       <span className="flex-1 text-left">
-                        <span className={cn("block font-medium", isAssigned && "text-emerald-600 dark:text-emerald-400")}>
+                        <span className={cn("block font-medium", isAssigned && "text-primary")}>
                           {u.name ?? "Unknown"}
                         </span>
-                        <span className="block text-[11px] text-muted-foreground capitalize">
+                        <span className="block text-[11px] capitalize text-muted-foreground">
                           {u.role.toLowerCase().replace(/_/g, " ")}
                         </span>
                       </span>
-                      {isAssigned && (
-                        <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                      )}
+                      {isAssigned && <Check className="size-3.5 text-primary" />}
                     </button>
                   );
                 })}
@@ -523,21 +505,19 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
             </PopoverContent>
           </Popover>
 
-          <Button variant="outline" size="sm" asChild className="h-8 text-xs font-medium bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800">
-            <Link href={`/contacts/${conversation.contactId}`}>
-              <Info className="mr-1.5 size-3" /> Show Info
-            </Link>
-          </Button>
+          <Link href={`/contacts/${conversation.contactId}`} className={LOOK_TOOL}>
+            <Info className="size-4 text-muted-foreground" aria-hidden /> Show info
+          </Link>
           <Select
             value={currentLeadStatus || ""}
             onValueChange={(v) => void handleStatusChange(v)}
           >
-            <SelectTrigger className="h-8 w-[140px] text-xs font-medium bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900 dark:hover:bg-emerald-900/50">
-              <SelectValue placeholder={currentLeadStatus ? "Status" : "New Lead"} />
+            <SelectTrigger aria-label="Lead stage" className="h-10 w-[150px] rounded-[9px] border-input bg-card text-[13px] font-[535] text-foreground shadow-none md:h-[38px]">
+              <SelectValue placeholder={currentLeadStatus ? "Status" : "New lead"} />
             </SelectTrigger>
             <SelectContent>
-              <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground tracking-wider">
-                STAGE
+              <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">
+                Stage
               </div>
               {LEAD_STATUSES.map((status) => (
                 <SelectItem key={status.value} value={status.value}>
@@ -552,59 +532,57 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
         </div>
       </div>
 
-      {/* Session Window Banner */}
-      {isSessionOpen ? (
-        <div className="flex items-center justify-center bg-[#e8f5e9] px-4 py-1.5 text-[11px] font-medium text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400 border-b border-emerald-100 dark:border-emerald-900/50">
-          <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-2 animate-pulse" />
-          Session open - reply freely for another {sessionTimeLeft}
-        </div>
+      {/* The 24-hour window. A parent that knows the window from the server
+          (the console) hands its own strip in `sessionSlot`. */}
+      {sessionSlot !== undefined ? (
+        sessionSlot
       ) : (
-        <div className="flex items-center justify-center bg-zinc-100 px-4 py-1.5 text-[11px] font-medium text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400 border-b border-zinc-200 dark:border-zinc-800">
-          <AlertTriangle className="size-3 mr-1.5" />
-          Session closed - you can only send approved templates
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-[color:var(--look-rule,var(--border))] px-3 py-2 sm:px-[22px]">
+          {isSessionOpen ? (
+            <>
+              <Badge variant="teal" dot>24-hour window · {sessionTimeLeft} left</Badge>
+              <span className="text-[12px] text-muted-foreground">You can reply in your own words.</span>
+            </>
+          ) : (
+            <>
+              <Badge variant="gold" dot>Window closed</Badge>
+              <span className="text-[12px] text-muted-foreground">You can only send approved templates.</span>
+            </>
+          )}
         </div>
       )}
 
       {/* Sync error banner — surface persistent polling failures (E-1) */}
       {error && (
-        <div className="flex items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-          <AlertTriangle className="size-3.5 shrink-0" />
+        <div role="alert" className={cn("flex items-center gap-2 border-b border-[color:var(--look-rule,var(--border))] px-3 py-2 text-[12.5px] sm:px-[22px]", LOOK_TONES.red)}>
+          <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
           <span className="flex-1">Failed to refresh messages: {error}</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-2 text-xs text-red-700 hover:text-red-800 dark:text-red-300"
-            onClick={() => loadMessages()}
-          >
+          <button type="button" onClick={() => loadMessages()} className="font-[630] underline underline-offset-4">
             Retry
-          </Button>
+          </button>
         </div>
       )}
 
       {/* Messages */}
-      <ScrollArea className="flex-1 min-h-0 bg-[#efeae2] dark:bg-[#0b141a]">
-        <div className="mx-auto max-w-3xl space-y-4 p-4 pb-8">
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="space-y-4 px-3 py-4 pb-8 sm:px-[22px]">
           {loading ? (
             <div className="flex flex-col items-center justify-center gap-3 py-12">
-              <div className="size-6 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
-              <p className="text-xs text-muted-foreground">Loading messages...</p>
+              <div className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              <p className="text-[12.5px] text-muted-foreground">Loading messages…</p>
             </div>
           ) : messages.length === 0 ? (
-            <div className="py-12 text-center text-sm text-muted-foreground bg-white/50 dark:bg-black/20 rounded-lg max-w-sm mx-auto p-4 shadow-sm">
+            <p className="mx-auto max-w-sm py-12 text-center text-[13px] text-muted-foreground">
               {error
                 ? "Could not load messages."
-                : "No messages yet. Send the first message!"}
-            </div>
+                : "No messages yet. Send the first message below."}
+            </p>
           ) : (
             Object.entries(groupedMessages).map(([date, msgs]) => (
-              <div key={date} className="space-y-2">
+              <div key={date} className="space-y-2.5">
                 {/* Date Divider */}
-                <div className="flex justify-center my-4">
-                  <div className="bg-white/90 dark:bg-[#182229]/90 backdrop-blur-sm px-3 py-1 rounded-full text-[11px] font-medium text-zinc-600 dark:text-zinc-400 shadow-sm border border-black/5 dark:border-white/5">
-                    {date}
-                  </div>
-                </div>
-                
+                <p className="py-1 text-center text-[12px] font-medium text-muted-foreground">{date}</p>
+
                 {/* Messages for this date */}
                 {msgs.map((msg) => (
                   <div
@@ -616,24 +594,24 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
                   >
                     <div
                       className={cn(
-                        "relative max-w-[80%] md:max-w-[70%] rounded-lg px-3 py-2 shadow-sm break-words",
+                        "relative max-w-[85%] break-words rounded-[13px] border px-[15px] py-2.5 text-foreground md:max-w-[70%]",
                         msg.direction === "OUTBOUND"
-                          ? "bg-[#dcf8c6] text-[#111b21] dark:bg-[#005c4b] dark:text-[#e9edef] rounded-tr-none"
-                          : "bg-white text-[#111b21] dark:bg-[#202c33] dark:text-[#e9edef] rounded-tl-none"
+                          ? "rounded-br-[4px] border-[#efd7e0] bg-accent dark:border-transparent"
+                          : "rounded-bl-[4px] border-border bg-card"
                       )}
                     >
                       {/* Template badge */}
                       {msg.templateName && (
-                        <div className="mb-1 flex items-center gap-1 border-b border-black/10 dark:border-white/10 pb-1">
-                          <FileText className="size-3 opacity-60" />
-                          <span className="text-[10px] font-medium opacity-70 uppercase tracking-wider">
+                        <div className="mb-1.5 flex items-center gap-1 border-b border-[color:var(--look-rule,var(--border))] pb-1.5 text-muted-foreground">
+                          <FileText className="size-3" aria-hidden />
+                          <span className="text-[11px] font-medium">
                             Template: {msg.templateName}
                           </span>
                         </div>
                       )}
 
                       {/* Message content */}
-                      <p className="whitespace-pre-wrap text-[14px] leading-relaxed pr-12 pb-1">
+                      <p className="whitespace-pre-wrap pb-1 pr-12 text-[14px] leading-relaxed">
                         {renderMessageContent(msg, templates)}
                       </p>
 
@@ -641,21 +619,14 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
                       {msg.direction === "OUTBOUND" &&
                         msg.status === "FAILED" &&
                         msg.failureReason && (
-                          <div className="mt-1.5 flex items-start gap-1 rounded bg-red-100/50 dark:bg-red-900/30 px-2 py-1 text-[11px] leading-snug text-red-700 dark:text-red-300">
-                            <XCircle className="mt-0.5 size-3 shrink-0" />
+                          <div className={cn("mb-4 mt-1.5 flex items-start gap-1 rounded-[7px] px-2 py-1 text-[11.5px] leading-snug", LOOK_TONES.red)}>
+                            <XCircle className="mt-0.5 size-3 shrink-0" aria-hidden />
                             <span>{msg.failureReason}</span>
                           </div>
                         )}
 
                       {/* Timestamp + status */}
-                      <div
-                        className={cn(
-                          "absolute bottom-1.5 right-2 flex items-center justify-end gap-1 text-[10px]",
-                          msg.direction === "OUTBOUND"
-                            ? "text-black/40 dark:text-white/50"
-                            : "text-black/40 dark:text-white/50"
-                        )}
-                      >
+                      <div className="absolute bottom-1.5 right-2.5 flex items-center justify-end gap-1 text-[10.5px] text-muted-foreground">
                         <span>{format(new Date(msg.sentAt), "HH:mm")}</span>
                         {msg.direction === "OUTBOUND" && (
                           <StatusIcon status={msg.status} />
@@ -672,57 +643,45 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
       </ScrollArea>
 
       {/* Input Area */}
-      <div className="border-t bg-background p-3">
+      <div className="border-t border-[color:var(--look-rule,var(--border))] px-3 py-3 sm:px-[22px]">
         {/* Mode toggle */}
-        <div className="mb-2 flex gap-1">
-          <Button
-            variant={mode === "message" ? "default" : "ghost"}
-            size="sm"
-            onClick={() => setMode("message")}
-            className={cn(
-              "h-7 text-xs",
-              mode === "message" && "bg-emerald-600 hover:bg-emerald-700"
-            )}
-          >
-            Message
-          </Button>
-          <Button
-            variant={mode === "template" ? "default" : "ghost"}
-            size="sm"
-            onClick={() => setMode("template")}
-            className={cn(
-              "h-7 text-xs",
-              mode === "template" && "bg-emerald-600 hover:bg-emerald-700"
-            )}
-          >
-            Template
-          </Button>
+        <div className="mb-2.5 flex items-center justify-between gap-3">
+        <div role="group" aria-label="What to send" className={LOOK_SWITCH}>
+          {(
+            [
+              { key: "message", label: "Message" },
+              { key: "template", label: "Template" },
+            ] as const
+          ).map((m) => (
+            <button key={m.key} type="button" aria-pressed={mode === m.key} onClick={() => setMode(m.key)} className={cn(LOOK_SWITCH_ITEM, mode === m.key && LOOK_SWITCH_ON)}>
+              {m.label}
+            </button>
+          ))}
+        </div>
+          {mode === "message" && <span className="hidden text-[12px] text-muted-foreground sm:block">Ctrl+Enter to send</span>}
         </div>
 
         {mode === "message" ? (
-          <div className="flex gap-2 items-end">
-            <Button variant="ghost" size="icon" className="shrink-0 mb-0.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200">
-              <Paperclip className="size-5" />
-            </Button>
+          <div className="flex items-end gap-2">
+            <button type="button" aria-label="Attach a file" className={LOOK_BUTTON_ICON}>
+              <Paperclip className="size-[18px]" aria-hidden />
+            </button>
             <Textarea
-              placeholder="Type a message... (Ctrl+Enter to send)"
+              placeholder="Type a message"
+              aria-label="Message"
               value={messageText}
               onChange={(e) => setMessageText(e.target.value)}
               onKeyDown={handleKeyDown}
-              className="min-h-[44px] max-h-[120px] resize-none bg-white dark:bg-zinc-900 !border-none !outline-none !ring-0 focus:!ring-0 focus-visible:!ring-0 focus-visible:!ring-offset-0 !shadow-none rounded-xl py-3 px-4 focus:!outline-none"
+              className="max-h-[120px] min-h-10 resize-none bg-card py-2.5"
               rows={1}
             />
-            <Button
-              onClick={handleSend}
-              disabled={!messageText.trim() || sending}
-              className="shrink-0 bg-[#00a884] hover:bg-[#008f6f] text-white rounded-full size-11 mb-0.5 shadow-sm"
-              size="icon"
-            >
-              <Send className="size-5 ml-1" />
-            </Button>
+            <button type="button" onClick={handleSend} disabled={!messageText.trim() || sending} className={LOOK_BUTTON_MAIN}>
+              <Send className="size-4" aria-hidden />
+              {sending ? "Sending…" : "Send"}
+            </button>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <Select
               value={selectedTemplate}
               onValueChange={(v) => {
@@ -730,8 +689,8 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
                 setTemplateParams({});
               }}
             >
-              <SelectTrigger className="!border-none !outline-none !ring-0 focus:!ring-0 focus-visible:!ring-0 focus-visible:!ring-offset-0 !shadow-none bg-zinc-100 dark:bg-zinc-800 rounded-lg">
-                <SelectValue placeholder="Select a template..." />
+              <SelectTrigger aria-label="Template" className="h-10 w-full rounded-[9px] border-input bg-card shadow-none">
+                <SelectValue placeholder="Choose a template" />
               </SelectTrigger>
               <SelectContent>
                 {templates.map((t) => (
@@ -744,10 +703,10 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
 
             {/* Template params */}
             {currentTemplate && currentTemplate.params.length > 0 && (
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid gap-2.5 sm:grid-cols-2">
                 {currentTemplate.params.map((param) => (
                   <div key={param} className="space-y-1">
-                    <Label className="text-xs capitalize">
+                    <Label className={cn(LOOK_LABEL, "capitalize")}>
                       {param.replace(/([A-Z])/g, " $1").trim()}
                     </Label>
                     <Input
@@ -759,7 +718,7 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
                           [param]: e.target.value,
                         }))
                       }
-                      className="h-8 text-sm !border-none !outline-none !ring-0 focus:!ring-0 focus-visible:!ring-0 focus-visible:!ring-offset-0 !shadow-none bg-zinc-100 dark:bg-zinc-800 rounded-md"
+                      className="h-10 bg-card"
                     />
                   </div>
                 ))}
@@ -767,15 +726,10 @@ export function InboxChatView({ conversation, onBack }: InboxChatViewProps) {
             )}
 
             <div className="flex justify-end">
-              <Button
-                onClick={handleSend}
-                disabled={!selectedTemplate || sending}
-                className="bg-emerald-600 hover:bg-emerald-700"
-                size="sm"
-              >
-                <Send className="mr-1.5 size-3.5" />
-                {sending ? "Sending..." : "Send Template"}
-              </Button>
+              <button type="button" onClick={handleSend} disabled={!selectedTemplate || sending} className={LOOK_BUTTON_MAIN}>
+                <Send className="size-4" aria-hidden />
+                {sending ? "Sending…" : "Send template"}
+              </button>
             </div>
           </div>
         )}

@@ -1,18 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  FileTextIcon,
-  ClockIcon,
-  CheckCircle2Icon,
-  IndianRupeeIcon,
-  ArchiveRestoreIcon,
-} from "lucide-react";
+import { ArchiveRestoreIcon } from "lucide-react";
 import { auth } from "@/../auth";
 import { getSalesQuotations } from "@/actions/sales-quotation.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { QuickActions, type QuickActionSpec } from "@/components/ui/quick-actions";
 import { LOOK_BUTTON } from "@/lib/ui/workspace-look";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { visibleActions } from "@/lib/permission-claims";
 import { hasPermission } from "@/lib/permissions";
 import { formatINR } from "@/lib/utils";
@@ -30,6 +25,9 @@ export default async function QuotationsPage() {
   // KPIs derived from the loaded rows (visual-only — no extra fetch).
   const total = rows.length;
   const pending = rows.filter((r) => r.status === "PENDING_APPROVAL").length;
+  // Only an approver gets the link to /approvals: for everyone else that page
+  // lists nothing of theirs to review (getPendingQuoteApprovals needs quotes:approve).
+  const canApprove = hasPermission(session?.user?.role ?? "", "quotes:approve");
   const accepted = rows.filter(
     (r) => (r.status === "APPROVED" || r.status === "SENT") && !r.supersededById
   ).length;
@@ -91,59 +89,46 @@ export default async function QuotationsPage() {
   ]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Quotations"
-        description="Event quotations built with the calculator. Submit for approval, then send to the customer."
+        description="Price the event, request manager approval and prepare the customer copy."
         actions={
-          <>
+          // One box that wraps: on a 390px phone the two buttons are wider
+          // than the screen together, so "New quotation" drops to a second
+          // row instead of running past the right gutter
+          // (tests/e2e/header-geometry.spec.ts, the 390 walk).
+          <div className="flex max-w-full flex-wrap items-center gap-2 sm:justify-end">
             {hasPermission(session?.user?.role ?? "", "quotes:delete") && (
               <Link href="/quotations/removed" className={`${LOOK_BUTTON} pointer-coarse:min-h-11`}>
-                <ArchiveRestoreIcon className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
+                <ArchiveRestoreIcon className="size-4 text-muted-foreground" aria-hidden />
                 Removed quotations
               </Link>
             )}
             <QuickActions actions={actions} />
-          </>
+          </div>
         }
       />
 
       {total > 0 && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 animate-rise-in animate-stagger-1">
-          <StatTile
-            label="Total quotations"
-            value={total}
-            accent="gold"
-            icon={<FileTextIcon className="size-4" />}
-            sub="Built so far"
-          />
+        <MetricStrip>
+          <StatTile label="Quotations" value={total} sub="Built so far" />
           <StatTile
             label="Pending approval"
             value={pending}
-            accent="amber"
-            icon={<ClockIcon className="size-4" />}
-            sub="Awaiting sign-off"
+            sub={canApprove ? (pending > 0 ? "Review now" : "Nothing waiting") : "Awaiting sign-off"}
+            href={canApprove ? "/approvals" : undefined}
           />
-          <StatTile
-            label="Approved & sent"
-            value={accepted}
-            accent="emerald"
-            icon={<CheckCircle2Icon className="size-4" />}
-            sub="Out with customers"
-          />
+          <StatTile label="Approved & sent" value={accepted} sub="Out with customers" />
           <StatTile
             label="Quoted value"
             value={formatINR(pipelineValue)}
-            accent="indigo"
-            icon={<IndianRupeeIcon className="size-4" />}
             sub={`${quotedEvents} issued quote${quotedEvents === 1 ? "" : "s"} · latest versions only`}
           />
-        </div>
+        </MetricStrip>
       )}
 
-      <div className="animate-rise-in animate-stagger-2">
-        <QuotationsTable rows={rows} />
-      </div>
+      <QuotationsTable rows={rows} />
     </div>
   );
 }

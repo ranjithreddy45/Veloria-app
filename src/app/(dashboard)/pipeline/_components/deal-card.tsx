@@ -7,7 +7,7 @@ import {
   GripVertical,
   Calendar,
 } from "lucide-react";
-import { DotAvatar } from "@/components/shared/dot-avatar";
+import { Face } from "@/components/ui/list-card";
 import { cn } from "@/lib/utils";
 import { DealDetailSheet } from "./deal-detail-sheet";
 import type { DealItem } from "./pipeline-board";
@@ -93,82 +93,80 @@ export function DealCard({
         ref={setNodeRef}
         style={style}
         className={cn(
-          "group cursor-pointer rounded-[12px] border border-border bg-card shadow-[0_1px_2px_#34202808] transition-all duration-150",
-          "hover:border-primary/40 hover:bg-card",
+          // The design's card: a small line, the name, the money, then a foot row after a hairline.
+          "group cursor-pointer rounded-[11px] border border-[#e5e0e0] bg-card shadow-[0_2px_2px_#21061905] transition-[border-color,box-shadow] duration-150 dark:border-border",
+          "hover:border-[#bb879b] hover:shadow-[0_3px_9px_#381a2610] dark:hover:border-primary/50",
           isDragging && "opacity-40",
           isOverlay && "shadow-lg ring-1 ring-primary/40"
         )}
+        role="button"
+        tabIndex={0}
+        aria-label={`Open ${deal.title}`}
         onClick={() => setSheetOpen(true)}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setSheetOpen(true);
+          }
+        }}
       >
-        <div className="flex flex-col gap-2 p-2.5">
-          {/* Title row with drag handle */}
-          <div className="flex items-start gap-1.5">
+        <div className="flex flex-col gap-1.5 p-3 sm:p-[14px]">
+          {/* The occasion, with the drag handle at the end of the line */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-[11.5px] font-[560] text-primary">
+              {deal.lead?.eventType || "Deal"}
+            </span>
             <button
-              className="-ml-1 mt-0.5 shrink-0 cursor-grab touch-none rounded p-0.5 text-muted-foreground/30 opacity-100 transition-opacity hover:text-muted-foreground [@media(hover:hover)]:opacity-0 group-hover:opacity-100 active:cursor-grabbing"
+              type="button"
+              aria-label={`Move ${deal.title}`}
+              className="-mr-1.5 -mt-1 grid size-7 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground/50 outline-none transition-colors hover:bg-muted hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
               {...attributes}
               {...listeners}
               onClick={(e) => e.stopPropagation()}
             >
-              <GripVertical className="size-3" />
+              <GripVertical className="size-3.5" />
             </button>
-            <h4 className="flex-1 text-detail font-medium leading-tight text-foreground line-clamp-2">
-              {deal.title}
-            </h4>
           </div>
 
-          {/* Contact + assignee row */}
-          <div className="flex items-center gap-1.5">
-            {deal.contact && (
-              <DotAvatar
-                seed={deal.contact.id}
-                name={contactName}
-                size="xs"
-              />
-            )}
-            <span className="flex-1 truncate text-meta text-muted-foreground">
-              {contactName}
-              {deal.lead?.eventType ? <span className="text-muted-foreground/60"> · {deal.lead.eventType}</span> : null}
-            </span>
-          </div>
+          <h4 className="line-clamp-2 text-[14px] font-[650] leading-snug tracking-[-0.015em] text-foreground">
+            {deal.title}
+          </h4>
 
-          {/* Value (large) */}
-          <div className="flex items-center justify-between">
-            <span className="text-copy font-semibold tracking-tight tabular-nums text-foreground">
+          {/* Who it is for, and the event day when the lead has one */}
+          <p className="truncate text-[12px] text-muted-foreground">
+            {contactName}
+            {deal.lead?.eventDate ? ` · ${formatDate(deal.lead.eventDate)}` : ""}
+          </p>
+
+          {/* The money, and how likely it is to close */}
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[14px] font-[680] tabular-nums tracking-[-0.01em] text-foreground">
               {formatIndianCurrency(Number(deal.value))}
             </span>
-            {deal.expectedCloseDate && (
-              <span className="inline-flex items-center gap-1 text-meta text-muted-foreground tabular-nums">
-                <Calendar className="size-3" />
-                {formatDate(deal.expectedCloseDate)}
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] tabular-nums text-muted-foreground" title="Chance of closing">
+              <span className={cn("size-1.5 rounded-full", probabilityColor(prob))} aria-hidden />
+              {prob}% likely
+            </span>
           </div>
 
-          {/* Probability bar + assignee */}
-          <div className="flex items-center gap-2 pt-0.5">
-            <div className="flex-1">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[11.5px] font-medium text-muted-foreground">
-                  Probability
-                </span>
-                <span className="text-meta font-medium tabular-nums text-foreground/80">
-                  {prob}%
-                </span>
-              </div>
-              <div className="h-1 overflow-hidden rounded-full bg-muted">
-                <div
-                  className={cn("h-full rounded-full transition-all", probabilityColor(prob))}
-                  style={{ width: `${prob}%` }}
-                />
-              </div>
-            </div>
-            {deal.assignedTo && (
-              <DotAvatar
-                seed={deal.assignedTo.id}
-                name={deal.assignedTo.name}
-                size="xs"
-                className="ml-1"
-              />
+          {/* Foot: the owner, and the day it should close */}
+          <div className="mt-1 flex min-h-[26px] items-center justify-between gap-2 border-t border-[color:var(--look-rule,var(--border))] pt-2.5 text-[12px] text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-2">
+              {deal.assignedTo ? (
+                <>
+                  <Face name={deal.assignedTo.name ?? deal.assignedTo.email} seed={deal.assignedTo.id} className="size-[22px] text-[9px]" />
+                  <span className="truncate">{deal.assignedTo.name ?? deal.assignedTo.email}</span>
+                </>
+              ) : (
+                <span>No owner</span>
+              )}
+            </span>
+            {deal.expectedCloseDate && (
+              <span className="inline-flex shrink-0 items-center gap-1 tabular-nums" title="Expected close date">
+                <Calendar className="size-3" aria-hidden />
+                {formatDate(deal.expectedCloseDate)}
+              </span>
             )}
           </div>
         </div>

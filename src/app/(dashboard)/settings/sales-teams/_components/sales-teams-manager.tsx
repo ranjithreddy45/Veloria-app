@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, Wand2 } from "lucide-react";
+import { Face, SectionCard } from "@/components/ui/list-card";
 import { Button } from "@/components/ui/button";
 import { CardContent } from "@/components/ui/card";
 import { LookCard as Card } from "@/app/(dashboard)/settings/_components/look-card";
@@ -53,14 +54,14 @@ export function SalesTeamsManager({ data }: { data: SalesTeamSettings }) {
   const unteamed = data.people.filter((p) => !p.salesTeam).length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="grid gap-4 md:grid-cols-3">
         {data.teams.map((t) => (
           <Card key={t.key}>
             <CardContent className="space-y-4 py-1">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-body font-semibold">{t.label} team</p>
+                  <h2 className="text-[16px] font-[675] leading-[1.3] tracking-[-0.03em] text-foreground sm:text-[17px]">{t.label} team</h2>
                   <p className="text-detail text-muted-foreground">
                     <span className="numeric">{t.memberCount}</span> {t.memberCount === 1 ? "rep" : "reps"} ·{" "}
                     <span className="numeric">{t.openLeads}</span> open leads
@@ -78,7 +79,7 @@ export function SalesTeamsManager({ data }: { data: SalesTeamSettings }) {
                     run(`head:${t.key}`, () => updateSalesTeam(t.key, { headUserId: v === NONE ? null : v }), "Team head saved")
                   }
                 >
-                  <SelectTrigger className="h-9 w-full" aria-label={`${t.label} team head`}>
+                  <SelectTrigger className="h-10 w-full" aria-label={`${t.label} team head`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -110,7 +111,7 @@ export function SalesTeamsManager({ data }: { data: SalesTeamSettings }) {
               </label>
 
               {t.autoRoute && t.memberCount === 0 && (
-                <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-detail text-foreground/80">
+                <p className="rounded-[9px] border border-[#f0d9ad] bg-[#fff8ea] px-3 py-2 text-[12.5px] leading-relaxed text-[#6d4a17] dark:border-[#d99225]/30 dark:bg-[#d99225]/10 dark:text-[#f0c987]">
                   No reps in this team yet, so its leads fall back to the general rules.
                 </p>
               )}
@@ -122,9 +123,9 @@ export function SalesTeamsManager({ data }: { data: SalesTeamSettings }) {
       <Card>
         <CardContent className="flex flex-col gap-3 py-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-body font-semibold">
+            <h2 className="text-[16px] font-[675] leading-[1.3] tracking-[-0.03em] text-foreground sm:text-[17px]">
               <span className="numeric">{data.unsorted}</span> open {data.unsorted === 1 ? "lead is" : "leads are"} Unsorted
-            </p>
+            </h2>
             <p className="text-detail text-muted-foreground">
               These have no event type yet, so no team. Sorting runs every hour on its own; a lead moved by hand is never re-sorted.
             </p>
@@ -150,55 +151,59 @@ export function SalesTeamsManager({ data }: { data: SalesTeamSettings }) {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardContent className="space-y-3 py-1">
-          <div>
-            <p className="text-body font-semibold">Who is in which team</p>
-            <p className="text-detail text-muted-foreground">
-              {unteamed > 0
-                ? `${unteamed} of ${data.people.length} sales staff are in no team yet — they still see only the leads assigned to them.`
-                : "Moving a rep doesn't move their open leads; reassign those from the leads list if needed."}
-            </p>
-          </div>
-          {data.people.length === 0 ? (
-            <p className="py-6 text-center text-body text-muted-foreground">
-              No active sales staff. Add users with a Sales or Event coordinator role first.
-            </p>
-          ) : (
-            <ul className="divide-y divide-border/60">
-              {data.people.map((p) => (
-                <li key={p.id} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <SectionCard
+        title="Who is in which team"
+        description={
+          unteamed > 0
+            ? `${unteamed} of ${data.people.length} sales staff are in no team yet: they still see only the leads assigned to them.`
+            : "Moving a rep doesn't move their open leads; reassign those from the leads list if needed."
+        }
+        flush
+      >
+        {data.people.length === 0 ? (
+          <p className="border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-8 text-center text-[13px] text-muted-foreground sm:px-[22px]">
+            No active sales staff. Add users with a Sales or Event coordinator role first.
+          </p>
+        ) : (
+          <ul className="border-t border-[color:var(--look-rule,var(--border))]">
+            {data.people.map((p) => (
+              <li
+                key={p.id}
+                className="flex flex-col gap-2 border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-3 first:border-t-0 sm:flex-row sm:items-center sm:justify-between sm:px-[22px]"
+              >
+                <div className="flex min-w-0 items-center gap-[11px]">
+                  <Face name={p.name} seed={p.id} />
                   <div className="min-w-0">
-                    <p className="truncate text-body font-medium">{p.name}</p>
-                    <p className="truncate text-detail text-muted-foreground">
+                    <p className="truncate text-[13.7px] font-[620] tracking-[-0.012em] text-foreground">{p.name}</p>
+                    <p className="truncate text-[12px] text-muted-foreground">
                       {ROLE_LABEL[p.role] ?? p.role} · {p.email}
                     </p>
                   </div>
-                  <Select
-                    value={p.salesTeam ?? NONE}
-                    disabled={busy !== null}
-                    onValueChange={(v) =>
-                      run(`user:${p.id}`, () => setUserSalesTeam(p.id, v === NONE ? null : v), `${p.name} moved`)
-                    }
-                  >
-                    <SelectTrigger className="h-9 w-full sm:w-48" aria-label={`Team for ${p.name}`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NONE}>No team</SelectItem>
-                      {SALES_TEAMS.map((t) => (
-                        <SelectItem key={t.key} value={t.key}>
-                          {t.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+                </div>
+                <Select
+                  value={p.salesTeam ?? NONE}
+                  disabled={busy !== null}
+                  onValueChange={(v) =>
+                    run(`user:${p.id}`, () => setUserSalesTeam(p.id, v === NONE ? null : v), `${p.name} moved`)
+                  }
+                >
+                  <SelectTrigger className="h-10 w-full sm:w-48" aria-label={`Team for ${p.name}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>No team</SelectItem>
+                    {SALES_TEAMS.map((t) => (
+                      <SelectItem key={t.key} value={t.key}>
+                        {t.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
     </div>
   );
 }

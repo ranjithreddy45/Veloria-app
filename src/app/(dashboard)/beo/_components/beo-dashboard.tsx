@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { ClipboardList, CheckCircle2, AlertTriangle } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ListBody, ListCard, ListSearch, ListTab, ListTabs, ListToolbar } from "@/components/ui/list-card";
-import { LOOK_ROW, LOOK_THEAD_ROW } from "@/lib/ui/workspace-look";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowChevron } from "@/components/ui/table";
 import { StatTile } from "@/components/ui/stat-tile";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import type { BeoListItem } from "@/actions/beo.actions";
@@ -68,12 +68,12 @@ export function BeoDashboard({
 
   return (
     <div className="flex flex-col gap-5">
-      {/* KPI tiles */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <StatTile label="Function sheets" value={beos.length} accent="indigo" icon={<ClipboardList className="size-4" />} />
-        <StatTile label="Published" value={published} accent="emerald" icon={<CheckCircle2 className="size-4" />} sub={locked ? `${locked} locked` : undefined} />
-        <StatTile label="Open incidents" value={openIncidents} accent="rose" icon={<AlertTriangle className="size-4" />} />
-      </div>
+      {/* The three numbers, joined into one strip */}
+      <MetricStrip>
+        <StatTile label="Function sheets" value={beos.length} sub={`${counts.DRAFT ?? 0} in draft`} />
+        <StatTile label="Published" value={published} sub={locked ? `${locked} locked` : "None locked yet"} />
+        <StatTile label="Open incidents" value={openIncidents} sub={openIncidents > 0 ? "Across all sheets" : "Nothing open"} />
+      </MetricStrip>
 
       <ListCard>
         <ListTabs label="Function sheets by status">
@@ -98,50 +98,57 @@ export function BeoDashboard({
               title="No function sheets yet"
               description={
                 canWrite
-                  ? "A function sheet (BEO) is the day-of playbook for a confirmed event. Click “New function sheet” above and pick a confirmed booking to build your first one."
-                  : "Function sheets appear here once they’re created for confirmed events."
+                  ? "A function sheet (BEO) is the plan for the day of a confirmed event. Use New function sheet above and pick a confirmed booking to make the first one."
+                  : "Function sheets show here once they are made for confirmed events."
               }
             />
           ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] border-collapse text-body">
-              <thead>
-                <tr className={LOOK_THEAD_ROW}>
-                  <th className="px-3 md:pl-5">BEO #</th>
-                  <th className="px-3">Event</th>
-                  <th className="px-3">Date</th>
-                  <th className="px-3">Covers</th>
-                  <th className="px-3">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.length === 0 ? (
-                  <tr><td colSpan={5} className="px-3 py-10 text-center text-muted-foreground">No function sheets match this filter.</td></tr>
-                ) : (
-                  filtered.map((b) => (
-                    <tr key={b.id} className={LOOK_ROW}>
-                      <td className="px-3 py-3 md:pl-5">
-                        <Link href={`/beo/${b.id}`} className="font-medium text-foreground hover:underline">
-                          {b.beoNumber}
-                        </Link>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="font-medium text-foreground">{b.eventName ?? "—"}</div>
-                        <div className="text-meta text-muted-foreground">
-                          {[b.eventType, b.venueName].filter(Boolean).join(" · ") || "—"}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5 text-muted-foreground">{fmtDate(b.date)}</td>
-                      <td className="px-3 py-2.5 tabular-nums">{b.covers ?? "—"}</td>
-                      <td className="px-3 py-2.5">
-                        <StatusPill label={STATUS_LABEL[b.status] ?? b.status} hue={STATUS_HUE[b.status] ?? "slate"} size="xs" />
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Event</TableHead>
+                <TableHead>BEO #</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead className="text-right">Covers</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="w-[34px]"><span className="sr-only">Open</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filtered.length === 0 ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={6} className="whitespace-normal">
+                    <EmptyState
+                      icon={<ClipboardList className="size-6" />}
+                      title="No function sheet matches"
+                      description="Choose All, or clear the search, to see every function sheet."
+                      className="py-8"
+                    />
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filtered.map((b) => (
+                  <TableRow key={b.id}>
+                    <TableCell>
+                      <RowTitle
+                        href={`/beo/${b.id}`}
+                        sub={[b.eventType, b.venueName].filter(Boolean).join(" · ") || undefined}
+                      >
+                        {b.eventName ?? b.beoNumber}
+                      </RowTitle>
+                    </TableCell>
+                    <TableCell className="tabular-nums">{b.beoNumber}</TableCell>
+                    <TableCell>{fmtDate(b.date)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{b.covers ?? "—"}</TableCell>
+                    <TableCell>
+                      <StatusPill label={STATUS_LABEL[b.status] ?? b.status} hue={STATUS_HUE[b.status] ?? "slate"} size="xs" />
+                    </TableCell>
+                    <TableRowChevron href={`/beo/${b.id}`} label={`Open ${b.eventName ?? b.beoNumber}`} />
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
           )}
         </ListBody>
       </ListCard>

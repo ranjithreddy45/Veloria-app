@@ -6,6 +6,7 @@ import { hasPermission } from "@/lib/permissions";
 import { getHandbookMeta } from "@/actions/handbook.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
+import { SectionCard } from "@/components/ui/list-card";
 import { HandbookAdmin } from "./_components/handbook-admin";
 import { LOOK_BUTTON, LOOK_BUTTON_MAIN, LOOK_CARD } from "@/lib/ui/workspace-look";
 
@@ -32,12 +33,8 @@ export default async function EmployeeHandbookPage() {
       <PageHeader
         icon={BookOpenIcon}
         accent="brand"
-        title="Employee handbook"
-        description={
-          doc
-            ? `${doc.name} — issued by Human Resources. Updated ${new Date(doc.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.`
-            : "Issued by Human Resources."
-        }
+        title="Employee Handbook"
+        description="Read the handbook here, or download a copy to keep or print. Issued by Human Resources."
       >
         {doc && (
           <a href={HANDBOOK_URL} download={doc.fileName} className={LOOK_BUTTON_MAIN}>
@@ -49,8 +46,16 @@ export default async function EmployeeHandbookPage() {
       </PageHeader>
 
       {doc ? (
-        <>
-          <p className="max-w-2xl text-body text-muted-foreground">
+        <SectionCard
+          title={doc.name}
+          action={
+            <span className="text-[12.5px] text-muted-foreground">
+              Human Resources · Updated {new Date(doc.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+            </span>
+          }
+          flush
+        >
+          <p className="border-t border-[color:var(--look-rule,var(--border))] px-[15px] py-3.5 text-[13px] leading-[1.5] text-muted-foreground sm:px-[22px]">
             This handbook is a plain-language summary. The complete and binding
             rules are in the HR Policy Manual, available from Human Resources.
             Kannada and Hindi editions are available — ask HR for the version you
@@ -60,11 +65,11 @@ export default async function EmployeeHandbookPage() {
           {/* Inline viewer — object with open-in-new-tab fallback; the download
               button above always works even where inline rendering isn't
               available (iOS). */}
-          <div className={`${LOOK_CARD} overflow-hidden`}>
+          <div className="border-t border-[color:var(--look-rule,var(--border))]">
             <object
               data={HANDBOOK_URL}
               type="application/pdf"
-              className="h-[75vh] min-h-[480px] w-full"
+              className="block h-[75vh] min-h-[480px] w-full"
               aria-label="Employee Handbook PDF"
             >
               <div className="flex h-[40vh] flex-col items-center justify-center gap-3 p-8 text-center">
@@ -77,7 +82,7 @@ export default async function EmployeeHandbookPage() {
               </div>
             </object>
           </div>
-        </>
+        </SectionCard>
       ) : (
         <div className={LOOK_CARD}>
         <EmptyState

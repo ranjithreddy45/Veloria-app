@@ -140,7 +140,7 @@ export function ApproverConfigForm({ config }: { config: Config }) {
             />
           </div>
           {unmapped.length > 0 && !config.level2Default && (
-            <div className="flex items-start gap-2 rounded-lg border border-warning/25 bg-warning/10 px-3 py-2 text-detail text-warning">
+            <div className="flex items-start gap-2 rounded-[10px] border border-[#f0dfbd] bg-[#fff6e5] px-3 py-2 text-[12.5px] leading-[1.5] text-[#7a4a0c] dark:border-[#d99225]/30 dark:bg-[#d99225]/10 dark:text-[#f0c987]">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
               <span>
                 No second-level approver for: {unmapped.map((d) => d.name).join(", ")}. Claims from these departments will reach Finance after first-level approval only.

@@ -30,8 +30,8 @@ export default async function CustomerContentPage({ searchParams }: { searchPara
   return (
     <div className="max-w-5xl space-y-6">
       <PageHeader
-        title="Customer content"
-        description="The policies and FAQs customers read in the app. A policy changes for customers only when you publish a draft; each publish creates a new version, stamps the date and is recorded in full in the Activity Log."
+        title="Customer Content"
+        description="Edit customer policies and FAQs and preview changes before publishing. Each publish makes a new version, stamps the date and is recorded in the Activity Log."
       />
       {res.success ? (
         <Tabs defaultValue={tab === "faqs" ? "faqs" : "policies"}>

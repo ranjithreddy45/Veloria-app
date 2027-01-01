@@ -14,6 +14,7 @@ import { REC_JOB_STATUSES } from "@/lib/recruit/constants";
 import { formatDate } from "@/lib/utils";
 
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
 import { StatusPill, type Hue } from "@/components/shared/status-pill";
 import { FacetFilterRail, type FacetDef } from "@/components/shared/facet-filter-rail";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -22,12 +23,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  RowTitle,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  TableRowChevron,
 } from "@/components/ui/table";
 import {
   Dialog,
@@ -45,7 +48,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
+import { LOOK_BUTTON, LOOK_BUTTON_MAIN } from "@/lib/ui/workspace-look";
 import { ListBody, ListCard, ListFooter, ListToolbar } from "@/components/ui/list-card";
 import { PageHeader } from "@/components/layout/page-header";
 
@@ -158,8 +161,8 @@ export function JobOpenings({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Job openings"
-        description="Every role you are hiring for: owners, target dates and live application counts."
+        title="Job Openings"
+        description="Assign a recruiter and track the hiring deadline for each opening."
         actions={
           canWrite ? (
             <NewOpeningDialog
@@ -176,12 +179,13 @@ export function JobOpenings({
         }
       />
       {/* Stat tiles */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <MetricStrip>
         <StatTile
           label="Total openings"
           value={stats.totalOpenings}
           accent="indigo"
           icon={<Briefcase className="size-4" />}
+          sub="Every status"
         />
         <StatTile
           label="Active"
@@ -195,6 +199,7 @@ export function JobOpenings({
           value={stats.filledOpenings}
           accent="emerald"
           icon={<CheckCircle2 className="size-4" />}
+          sub="Hiring finished"
         />
         <StatTile
           label="Open positions"
@@ -203,7 +208,7 @@ export function JobOpenings({
           icon={<Layers className="size-4" />}
           sub="Across active openings"
         />
-      </div>
+      </MetricStrip>
 
       {/* Edit opening — controlled, no trigger; opened from a row action. */}
       {canWrite && (
@@ -238,7 +243,7 @@ export function JobOpenings({
                 }
                 action={
                   canWrite && openings.length === 0 ? (
-                    <button type="button" className={LOOK_BUTTON_MAIN} onClick={() => setDialogOpen(true)}>
+                    <button type="button" className={LOOK_BUTTON} onClick={() => setDialogOpen(true)}>
                       <Plus className="size-4" strokeWidth={2.4} aria-hidden /> New opening
                     </button>
                   ) : undefined
@@ -249,29 +254,34 @@ export function JobOpenings({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Posting title</TableHead>
-                      <TableHead>Assigned recruiter</TableHead>
+                      <TableHead>Position</TableHead>
+                      <TableHead className="text-right">Headcount</TableHead>
+                      <TableHead>Recruiter</TableHead>
+                      <TableHead>Hiring manager</TableHead>
                       <TableHead>Target date</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Department</TableHead>
-                      <TableHead>Hiring manager</TableHead>
-                      <TableHead className="text-right">Positions</TableHead>
                       <TableHead className="text-right">Applications</TableHead>
                       {canWrite && <TableHead className="text-right">Actions</TableHead>}
+                      <TableHead className="w-[34px]"><span className="sr-only">Open</span></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filtered.map((o) => (
-                      <TableRow key={o.id} className="card-hover-tint transition-premium">
-                        <TableCell className="font-medium text-foreground">
-                          {o.postingTitle}
+                      <TableRow key={o.id}>
+                        <TableCell>
+                          <RowTitle
+                            href={`/recruitment/jobs/${o.id}`}
+                            sub={[o.department, o.city].filter(Boolean).join(" · ") || undefined}
+                          >
+                            {o.postingTitle}
+                          </RowTitle>
                         </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {o.assignedRecruiter ?? "--"}
+                        <TableCell className="text-right tabular-nums">
+                          {o.numberOfPositions} {o.numberOfPositions === 1 ? "role" : "roles"}
                         </TableCell>
-                        <TableCell className="tabular-nums text-muted-foreground">
-                          {formatDate(o.targetDate)}
-                        </TableCell>
+                        <TableCell>{o.assignedRecruiter ?? "—"}</TableCell>
+                        <TableCell>{o.hiringManager ?? "—"}</TableCell>
+                        <TableCell className="tabular-nums">{formatDate(o.targetDate)}</TableCell>
                         <TableCell>
                           {canWrite ? (
                             <Select
@@ -279,7 +289,7 @@ export function JobOpenings({
                               onValueChange={(v) => handleStatusChange(o.id, v)}
                               disabled={savingId === o.id}
                             >
-                              <SelectTrigger size="sm" className="h-7 w-[150px] border-0 bg-transparent px-0 shadow-none hover:bg-muted/50">
+                              <SelectTrigger size="sm" aria-label={`Status of ${o.postingTitle}`} className="h-10 w-[150px] border-0 bg-transparent px-0 shadow-none hover:bg-muted/50 sm:h-8">
                                 <SelectValue>
                                   <StatusPill
                                     label={statusLabel(o.status)}
@@ -304,15 +314,6 @@ export function JobOpenings({
                             />
                           )}
                         </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {o.department ?? "--"}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {o.hiringManager ?? "--"}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {o.numberOfPositions}
-                        </TableCell>
                         <TableCell className="text-right tabular-nums">
                           {o.applications}
                         </TableCell>
@@ -321,13 +322,15 @@ export function JobOpenings({
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-7 px-2 text-muted-foreground hover:text-foreground"
+                              className="h-10 px-2 text-muted-foreground hover:text-foreground sm:h-8"
                               onClick={() => setEditing(o)}
+                              aria-label={`Edit ${o.postingTitle}`}
                             >
                               <Pencil className="size-3.5" /> Edit
                             </Button>
                           </TableCell>
                         )}
+                        <TableRowChevron href={`/recruitment/jobs/${o.id}`} label={`Open ${o.postingTitle}`} />
                       </TableRow>
                     ))}
                   </TableBody>

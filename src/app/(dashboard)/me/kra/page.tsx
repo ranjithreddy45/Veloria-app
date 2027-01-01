@@ -8,6 +8,7 @@ import { LOOK_CARD, LOOK_LABEL } from "@/lib/ui/workspace-look";
 import { KraDocumentsPanel } from "@/components/hr/kra-documents-panel";
 import { listKraDocumentEmployees, listKraDocuments } from "@/actions/hr-kra-doc.actions";
 import { KraEmployeePicker } from "@/components/hr/kra-employee-picker";
+import { KraUploadButton } from "@/components/hr/kra-upload-button";
 
 export const metadata: Metadata = { title: "My KRA" };
 
@@ -24,17 +25,19 @@ export default async function MyKraPage({ searchParams }: { searchParams: Promis
   if (!list.success) notFound();
   const employees = list.data;
 
-  const header = (
+  const header = (canUpload = false) => (
     <PageHeader
       title="My KRA"
-      description="Your Key Result Areas: the KRA sheet from HR or your manager, and the documents that support it."
+      description="See your key result areas (KRA) sheet and add the documents that support it."
+      // The page's one main action, only for someone who may add to this KRA.
+      actions={canUpload ? <KraUploadButton /> : undefined}
     />
   );
 
   if (employees.length === 0) {
     return (
       <div className="space-y-6">
-        {header}
+        {header()}
         <div className={LOOK_CARD}>
           <EmptyState
             icon={<UserX />}
@@ -52,7 +55,7 @@ export default async function MyKraPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-6">
-      {header}
+      {header(docs.success && docs.data.canUpload)}
       {employees.length > 1 && (
         <div className="flex flex-wrap items-center gap-3">
           <span className={LOOK_LABEL}>Showing</span>
@@ -68,6 +71,7 @@ export default async function MyKraPage({ searchParams }: { searchParams: Promis
           rows={docs.data.rows}
           canUpload={docs.data.canUpload}
           isSelf={docs.data.isSelf}
+          formOnDemand
         />
       ) : (
         <div className={LOOK_CARD}>

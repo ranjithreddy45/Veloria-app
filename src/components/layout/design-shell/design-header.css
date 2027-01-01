@@ -1,0 +1,690 @@
+/* ============================================================
+   Design shell — the top bar (owner's design of the whole staff app, 1 Jan 2027)
+   ============================================================
+   A WHITE bar from a tablet up: sidebar toggle, "Area > Page", then on the
+   right Create, the search field, the "Workflow" link, a few quiet icon
+   buttons and the avatar. On a phone (below 768px, where the menu is a drawer
+   and the bottom bar shows) it is the design's PLUM bar: menu, the page's
+   name, search, all apps, bell.
+
+   Sizes and colours are read off the design file with a script (.workbar and
+   its children at 1440, 1280, 1024, 768 and 390), and come from
+   shell-tokens.css (--ds-*). The few the bar alone needs are declared here as
+   --dsh-*.
+
+   How the parts inside take the bar's colours: the bell, the alerts button and
+   the back arrow are today's components, drawn with the app's colour tokens
+   (text-muted-foreground, hover:bg-accent). The bar re-declares those tokens,
+   so they read in the design's colours here without being restyled one by one.
+   Menus and popovers open on <body>, so they keep the page's own colours.
+
+   This file is unlayered on purpose: its rules beat the utility classes those
+   components carry (sizes, radius), which is what fits them to the design.
+
+   What shows at each width is decided by the BAR's width (@container), not the
+   screen's: the sidebar beside it can be open or folded. A container rule
+   measures the bar inside its side padding.
+   ============================================================ */
+
+.dsh-bar {
+  /* ---- Only the top bar needs these (not in shell-tokens.css) ---- */
+  --dsh-field-bg: #f8f7f6;           /* the search field */
+  --dsh-field-line: #e9e5e3;
+  --dsh-field-line-hover: #cb9cb1;
+  --dsh-field-ink: #716870;
+  --dsh-kbd-bg: #ffffff;
+  --dsh-divider: #ded6d8;            /* the hairline before "Workflow" */
+  --dsh-btn-hover-bg: #fbf3f6;       /* Create under the pointer (the design's .btn:hover) */
+  --dsh-btn-hover-line: #dcb9c8;
+  --dsh-title: #272128;              /* the page's name in the trail */
+  --dsh-gap: 16px;
+
+  /* ---- The app's tokens, as the design's colours, for the parts inside ---- */
+  --foreground: var(--ds-ink);
+  --muted-foreground: var(--ds-icon);
+  --accent: var(--ds-hover);
+  --accent-foreground: var(--ds-wine);
+  --border: var(--ds-bar-line);
+  --background: var(--ds-bar-bg);
+  --ring: var(--ds-field-focus);
+
+  container: dshbar / inline-size;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--dsh-gap);
+  width: 100%;
+  min-width: 0;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  min-height: calc(var(--ds-head-h) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) var(--ds-edge) 0;
+  font-family: var(--ds-sans);
+  color: var(--ds-ink);
+  background: var(--ds-bar-bg);
+  border-bottom: 1px solid var(--ds-bar-line);
+  box-shadow: var(--ds-bar-shadow);
+}
+.dark .dsh-bar {
+  --dsh-field-bg: rgb(255 255 255 / 0.05);
+  --dsh-field-line: rgb(255 255 255 / 0.12);
+  --dsh-field-line-hover: rgb(238 170 198 / 0.5);
+  --dsh-field-ink: #b5a8b0;
+  --dsh-kbd-bg: rgb(255 255 255 / 0.06);
+  --dsh-divider: rgb(255 255 255 / 0.12);
+  --dsh-btn-hover-bg: rgb(238 170 198 / 0.1);
+  --dsh-btn-hover-line: rgb(238 170 198 / 0.4);
+  --dsh-title: #f4ecf0;
+}
+
+/* ---- Icon buttons: the design's .ic (36px, 9px corners) ---- */
+.dsh-bar .dsh-ic,
+.dsh-bar [data-testid="header-back"],
+.dsh-bar .dsh-cluster button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  color: var(--ds-icon);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--motion-fast, 150ms) ease, color var(--motion-fast, 150ms) ease;
+}
+.dsh-bar .dsh-ic:hover,
+.dsh-bar [data-testid="header-back"]:hover,
+.dsh-bar .dsh-cluster button:hover,
+.dsh-bar .dsh-cluster button[data-state="open"] {
+  color: var(--ds-wine);
+  background: var(--ds-hover);
+}
+.dsh-bar .dsh-ic > svg,
+.dsh-bar [data-testid="header-back"] > svg,
+.dsh-bar .dsh-cluster button > svg {
+  width: 19px;
+  height: 19px;
+}
+/* The toggle hangs 8px into the page edge, so its icon lines up with the page. */
+.dsh-bar .dsh-toggle {
+  margin-left: -8px;
+}
+.dsh-bar .dsh-toggle .dsh-toggle-phone {
+  display: none;
+}
+/* The back arrow sits close to the toggle: they are one group. */
+.dsh-bar [data-testid="header-back"] {
+  margin-left: calc(4px - var(--dsh-gap));
+}
+
+/* ---- "Area > Page" ---- */
+.dsh-trail {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: auto; /* whatever room is left sits between the trail and the right side */
+}
+.dsh-trail ol {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.dsh-trail li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 0 3 auto;
+}
+.dsh-trail li.dsh-here {
+  flex-shrink: 1;
+}
+.dsh-trail .dsh-crumb {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+  font-weight: 500;
+  color: var(--ds-soft);
+  background: none;
+  text-decoration: none;
+}
+.dsh-trail a.dsh-crumb,
+.dsh-trail button.dsh-crumb {
+  cursor: pointer;
+  transition: color var(--motion-fast, 150ms) ease;
+}
+.dsh-trail a.dsh-crumb:hover,
+.dsh-trail button.dsh-crumb:hover {
+  color: var(--ds-wine);
+}
+.dsh-trail li > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--ds-soft);
+}
+.dsh-trail .dsh-title {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 615;
+  color: var(--dsh-title);
+}
+/* Room decides how much of the trail shows: the page's name always, the page
+   above it from 500px, the area from 780px, every step from 1100px. */
+.dsh-trail .dsh-step-area,
+.dsh-trail .dsh-step-parent {
+  display: none;
+}
+@container dshbar (min-width: 500px) {
+  .dsh-trail .dsh-step-parent.dsh-step-nearest {
+    display: flex;
+  }
+}
+@container dshbar (min-width: 780px) {
+  .dsh-trail .dsh-step-area {
+    display: flex;
+  }
+}
+@container dshbar (min-width: 1100px) {
+  .dsh-trail .dsh-step-parent {
+    display: flex;
+  }
+}
+
+/* ---- The right side ----
+   Its parts sit in the bar's own row (`display: contents`), pushed right by
+   the trail's auto margin, so the bar can size each one itself. All but one
+   have a fixed size; the elastic one is the search field with "Workflow"
+   (.dsh-find), which gives way before the trail does. */
+.dsh-tools {
+  display: contents;
+}
+
+/* Create: the design's quiet button (white, hairline, wine ink), as tall as
+   the search field. Its word shows when the bar is wide. */
+.dsh-bar .dsh-create {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  width: 37px;
+  height: 37px;
+  padding: 0;
+  border: 1px solid var(--dsh-field-line);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ds-wine);
+  background: var(--ds-bar-bg);
+  cursor: pointer;
+  transition: background-color var(--motion-fast, 150ms) ease, border-color var(--motion-fast, 150ms) ease;
+}
+.dsh-bar .dsh-create:hover,
+.dsh-bar .dsh-create[data-state="open"] {
+  border-color: var(--dsh-btn-hover-line);
+  background: var(--dsh-btn-hover-bg);
+}
+.dsh-bar .dsh-create > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.dsh-bar .dsh-create > span {
+  display: none;
+}
+@container dshbar (min-width: 1100px) {
+  .dsh-bar .dsh-create {
+    width: auto;
+    padding: 0 13px 0 10px;
+  }
+  .dsh-bar .dsh-create > span {
+    display: inline;
+  }
+}
+
+/* The search field and "Workflow", as one elastic group. With room to spare
+   it is the field at the design's width plus the link. When the bar fills up
+   the field narrows (never below 210px); when even that is not enough the link
+   steps out and the field takes its room, so no hole is left; then the field
+   narrows to 210px again. The link reads the group's own width (@container
+   dshfind), so it is either whole or not drawn, never cut. Below 620px of bar
+   the whole group makes way for the search icon. */
+.dsh-find {
+  /* The room "Workflow" needs beside the field: the gap and the link. */
+  --dsh-flow-room: 112px;
+  display: none;
+  align-items: center;
+  gap: var(--dsh-gap);
+  /* The huge shrink number: this gives way first, the trail only after it. */
+  flex: 0 100000 calc(clamp(210px, calc(40cqw - 140px), 370px) + var(--dsh-flow-room));
+  min-width: 210px;
+  container: dshfind / inline-size;
+}
+/* The search field: a button that opens the search window. */
+.dsh-bar .dsh-search {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  height: 37px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--dsh-field-line);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 455;
+  color: var(--dsh-field-ink);
+  background: var(--dsh-field-bg);
+  cursor: pointer;
+  transition: border-color var(--motion-fast, 150ms) ease;
+}
+.dsh-bar .dsh-search:hover {
+  border-color: var(--dsh-field-line-hover);
+}
+.dsh-bar .dsh-search > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.dsh-bar .dsh-search > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsh-bar .dsh-search kbd {
+  margin-left: auto;
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid var(--ds-bar-line);
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 550;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--dsh-field-ink);
+  background: var(--dsh-kbd-bg);
+}
+@container dshbar (min-width: 620px) {
+  .dsh-find {
+    display: flex;
+  }
+  .dsh-bar .dsh-search-ic {
+    display: none;
+  }
+}
+
+/* All apps, as a button: on a phone only (the sidebar has its own). */
+.dsh-bar .dsh-apps {
+  display: none;
+}
+.dsh-bar .dsh-apps > svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* "Workflow": a wine text link behind a hairline. */
+.dsh-bar .dsh-flow {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 0;
+  padding: 3px 0 3px 16px;
+  border-left: 1px solid var(--dsh-divider);
+  border-radius: 0;
+  font-size: 12.5px;
+  font-weight: 570;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--ds-wine);
+  text-decoration: none;
+}
+.dsh-bar .dsh-flow:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dsh-bar .dsh-flow > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+/* 210px of field + the gap + the link. */
+@container dshfind (min-width: 322px) {
+  .dsh-bar .dsh-flow {
+    display: inline-flex;
+  }
+}
+
+/* The quiet icon buttons: assistant, alerts, bell. */
+.dsh-cluster {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+/* The assistant's button shows from a small laptop up; below that it is a row
+   of the "you" menu (profile-menu.tsx: `lg:hidden`, the mirror of this). */
+.dsh-bar .dsh-cluster .dsh-assistant {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .dsh-bar .dsh-cluster .dsh-assistant {
+    display: inline-grid;
+  }
+}
+/* The bell's unread count becomes the design's dot (the count is the first
+   thing in the list the bell opens). */
+.dsh-bell {
+  display: contents;
+}
+.dsh-bar .dsh-bell [data-slot="badge"] {
+  top: 5px;
+  right: 7px;
+  width: 9px;
+  min-width: 0;
+  height: 9px;
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px solid var(--ds-bar-bg);
+  font-size: 0;
+  color: transparent;
+  background: var(--ds-dot);
+  box-shadow: none;
+}
+
+/* You: the avatar behind a hairline. */
+.dsh-user {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding-left: 19px;
+  border-left: 1px solid var(--ds-bar-line);
+}
+.dsh-bar .dsh-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.dsh-bar .dsh-avatar [data-slot="avatar"] {
+  width: 36px;
+  height: 36px;
+}
+.dsh-bar .dsh-avatar [data-slot="avatar-fallback"] {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.005em;
+  color: var(--ds-face-ink);
+  background: var(--ds-face-bg);
+}
+.dsh-bar .dsh-avatar::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px transparent;
+  transition: box-shadow var(--motion-fast, 150ms) ease;
+  pointer-events: none;
+}
+.dsh-bar .dsh-avatar:hover::after,
+.dsh-bar .dsh-avatar[data-state="open"]::after {
+  box-shadow: 0 0 0 2px var(--dsh-btn-hover-line);
+}
+/* Something new in "What's new": a small dot on the avatar (the row is in its menu). */
+.dsh-bar .dsh-avatar-new {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ds-bar-bg);
+  border-radius: 50%;
+  background: var(--ds-dot);
+  pointer-events: none;
+}
+/* Lead-routing status (Online / Busy / Away): a dot on the avatar's lower
+   corner. It is its own small button and opens the status list; the rest of
+   the avatar opens the "you" menu. Mouse only, as before: on a touch screen
+   the menu's "Set availability" row is the way. The part stays mounted when
+   hidden, because it also keeps "last seen" fresh for lead routing. */
+.dsh-presence {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: flex;
+}
+.dsh-bar .dsh-presence > button {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--ds-bar-bg);
+  cursor: pointer;
+}
+.dsh-bar .dsh-presence > button::after {
+  inset: -3px;
+}
+.dsh-bar .dsh-presence > button > svg {
+  width: 10px;
+  height: 10px;
+}
+.dsh-bar .dsh-presence > button > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .dsh-presence {
+    display: none;
+  }
+}
+
+/* Kept mounted, never seen: the "What's new" list opens from the "you" menu
+   and hangs from this point (the bar's right end). */
+.dsh-whats-new {
+  position: absolute;
+  top: 100%;
+  right: var(--ds-edge);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.dsh-bar .dsh-whats-new button {
+  min-height: 0;
+  height: 1px;
+  width: 1px;
+  padding: 0;
+}
+
+/* ---- A narrower bar: tighter spacing ---- */
+@container dshbar (max-width: 999.98px) {
+  .dsh-user {
+    padding-left: 12px;
+  }
+}
+/* A window narrower than the design's 1280px: 10px between the parts, and a
+   smaller "Workflow", so it asks for less room (210px of field + 10 + 87). */
+@media (max-width: 1279.98px) {
+  .dsh-bar {
+    --dsh-gap: 10px;
+  }
+  .dsh-find {
+    --dsh-flow-room: 98px;
+  }
+  .dsh-bar .dsh-flow {
+    padding-left: 10px;
+    font-size: 12px;
+  }
+  @container dshfind (min-width: 308px) {
+    .dsh-bar .dsh-flow {
+      display: inline-flex;
+    }
+  }
+}
+
+/* ---- A touch screen wider than a phone (a tablet): the white bar, with
+   finger-sized targets. The app's touch rule already makes every button 44px
+   tall; these widen the icon buttons and give the small text links room. ---- */
+@media (pointer: coarse) {
+  .dsh-bar .dsh-ic,
+  .dsh-bar [data-testid="header-back"],
+  .dsh-bar .dsh-cluster button {
+    width: 40px;
+  }
+  .dsh-bar .dsh-create {
+    min-width: 40px;
+  }
+  .dsh-trail a.dsh-crumb,
+  .dsh-trail button.dsh-crumb {
+    padding-block: 11px;
+  }
+  .dsh-bar .dsh-flow {
+    position: relative;
+  }
+  .dsh-bar .dsh-flow::after {
+    content: "";
+    position: absolute;
+    inset: -10px 0;
+  }
+  .dsh-bar .dsh-avatar::after {
+    inset: -4px;
+    pointer-events: auto;
+  }
+}
+
+/* ---- The phone bar: plum (the design below 740px; here below 768px, where
+   the menu becomes a drawer and the bottom bar shows) ---- */
+@media (max-width: 767.98px) {
+  .dsh-bar {
+    --dsh-gap: 2px;
+    --dsh-title: #fffafa;
+    --foreground: #fffafa;
+    --muted-foreground: var(--ds-phone-bar-ink);
+    --accent: var(--ds-phone-bar-hover);
+    --accent-foreground: #ffffff;
+    --border: rgb(255 255 255 / 0.18);
+    --background: var(--ds-phone-bar-bg);
+    --primary: var(--ds-badge-bg);          /* a count on the alerts button: gold, ink on it */
+    --primary-foreground: var(--ds-badge-ink);
+    --ring: var(--ds-focus-on-plum);
+
+    color: var(--ds-phone-bar-ink);
+    background: var(--ds-phone-bar-bg);
+    border-bottom: 0;
+    box-shadow: none;
+  }
+  /* 40px wide for a thumb (the design draws 36px); the app's touch rule makes
+     them 44px tall. */
+  .dsh-bar .dsh-ic,
+  .dsh-bar [data-testid="header-back"],
+  .dsh-bar .dsh-cluster button {
+    width: 40px;
+    height: 40px;
+    color: var(--ds-phone-bar-ink);
+  }
+  .dsh-bar .dsh-ic:hover,
+  .dsh-bar [data-testid="header-back"]:hover,
+  .dsh-bar .dsh-cluster button:hover,
+  .dsh-bar .dsh-cluster button[data-state="open"] {
+    color: #ffffff;
+    background: var(--ds-phone-bar-hover);
+  }
+  .dsh-bar .dsh-toggle .dsh-toggle-desk {
+    display: none;
+  }
+  .dsh-bar .dsh-toggle .dsh-toggle-phone {
+    display: block;
+    width: 21px;
+    height: 21px;
+  }
+  .dsh-bar [data-testid="header-back"] {
+    margin-left: 0;
+  }
+  .dsh-trail {
+    flex: 1 1 auto;
+    margin-left: 5px;
+  }
+  .dsh-trail ol {
+    font-size: 15px;
+  }
+  .dsh-trail .dsh-title {
+    font-weight: 565;
+  }
+  .dsh-cluster {
+    gap: 2px;
+  }
+  .dsh-bar .dsh-apps {
+    display: inline-grid;
+  }
+  /* Create is the centre button of the phone bottom bar; you are in the drawer. */
+  .dsh-bar .dsh-create,
+  .dsh-bar .dsh-flow,
+  .dsh-user {
+    display: none;
+  }
+  .dsh-bar .dsh-bell [data-slot="badge"] {
+    border-color: var(--ds-phone-bar-bg);
+    background: #ebc689;
+  }
+  .dsh-whats-new {
+    right: 14px;
+  }
+}
+
+/* The "Skip to main content" link (globals.css) waits just above the window,
+   and its shadow reaches a few pixels down into it. On the old dark bar that
+   never showed; on this white bar it is a grey smudge beside the folded menu.
+   No shadow until the link is in use. Only while this bar is on the page. */
+body:has(.dsh-bar) .skip-link:not(:focus) {
+  box-shadow: none;
+}
+
+@media print {
+  .dsh-bar {
+    display: none;
+  }
+}

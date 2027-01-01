@@ -1,17 +1,12 @@
 import Link from "next/link";
-import {
-  IndianRupeeIcon,
-  ClockIcon,
-  CheckCircleIcon,
-  PlusIcon,
-  WalletIcon,
-  HandCoinsIcon,
-} from "lucide-react";
+import { PlusIcon, WalletIcon, HandCoinsIcon } from "lucide-react";
 
 import { getPayouts, getPayoutStats } from "@/actions/payout.actions";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageHelp } from "@/lib/page-help";
 import { StatTile } from "@/components/ui/stat-tile";
+import { MetricStrip } from "@/components/ui/metric-strip";
+import { RunBanner } from "@/app/(dashboard)/finance/_components/run-banner";
 import { Button } from "@/components/ui/button";
 import { PayoutsView } from "./_components/payouts-view";
 import { formatINR } from "@/lib/utils";
@@ -53,57 +48,53 @@ export default async function PayoutsPage() {
     <div className="space-y-6">
       <PageHeader
         className={HEAD_BUTTONS}
-        aura
-        icon={WalletIcon}
-        accent="teal"
         title="Payouts"
         help={<PageHelp id="payouts" />}
-        eyebrow={
-          <span>
-            <span className="numeric">{totalCount}</span> payout
-            {totalCount === 1 ? "" : "s"}
-          </span>
+        description="Review payments to vendors, venue owners and commission recipients."
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link href="/payouts/vendor-payments">
+                <HandCoinsIcon className="size-4" />
+                Vendor payments
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link href="/payouts/new">
+                <PlusIcon className="size-4" />
+                Create payout
+              </Link>
+            </Button>
+          </>
         }
-        description="Manage vendor payments, owner payouts, and commissions."
-      >
-        <Button asChild variant="outline">
-          <Link href="/payouts/vendor-payments">
-            <HandCoinsIcon className="mr-2 size-4" />
-            Vendor payments
-          </Link>
-        </Button>
-        <Button asChild>
-          <Link href="/payouts/new">
-            <PlusIcon className="mr-2 size-4" />
-            Create payout
-          </Link>
-        </Button>
-      </PageHeader>
+      />
 
-      {/* Stat strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <StatTile
-          label="Total payouts"
-          value={<span className="numeric">{formatINR(totalAmount)}</span>}
-          accent="indigo"
-          icon={<IndianRupeeIcon className="size-4" />}
-          sub={`${totalCount} payout${totalCount === 1 ? "" : "s"}`}
-        />
+      {/* The register's one line (the owner's design): how many, and how much in all. */}
+      <RunBanner
+        icon={<WalletIcon />}
+        title={`Payout register · ${totalCount.toLocaleString("en-IN")} payout${totalCount === 1 ? "" : "s"}`}
+        sub="Vendor payments, owner payouts and commissions, whatever their status."
+        figure={<span className="numeric">{formatINR(totalAmount)}</span>}
+        figureLabel="Total payouts"
+      />
+
+      <MetricStrip>
         <StatTile
           label="Pending"
           value={<span className="numeric">{formatINR(totalPending)}</span>}
-          accent="amber"
-          icon={<ClockIcon className="size-4" />}
           sub={`${pendingCount} payout${pendingCount === 1 ? "" : "s"}`}
+        />
+        <StatTile
+          label="Approved"
+          value={<span className="numeric">{formatINR(totalApproved)}</span>}
+          sub={`${approvedCount} payout${approvedCount === 1 ? "" : "s"}`}
         />
         <StatTile
           label="Paid"
           value={<span className="numeric">{formatINR(totalPaid)}</span>}
-          accent="emerald"
-          icon={<CheckCircleIcon className="size-4" />}
           sub={`${paidCount} payout${paidCount === 1 ? "" : "s"}`}
         />
-      </div>
+      </MetricStrip>
 
       <PayoutsView data={payouts} />
     </div>

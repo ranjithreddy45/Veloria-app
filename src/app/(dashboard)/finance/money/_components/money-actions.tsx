@@ -105,9 +105,9 @@ export function MarkPaidButton({ id, today }: { id: string; today: string }) {
     <span className="inline-flex items-end gap-2">
       <span className="space-y-1 text-left">
         <Label htmlFor={`bank-day-${id}`} className="text-meta text-muted-foreground">Left the bank on</Label>
-        <Input id={`bank-day-${id}`} type="date" className="h-8 w-[140px]" max={today} value={bankDay} onChange={(e) => setBankDay(e.target.value)} />
+        <Input id={`bank-day-${id}`} type="date" className="h-9 w-[150px] max-sm:h-10" max={today} value={bankDay} onChange={(e) => setBankDay(e.target.value)} />
       </span>
-      <Button size="sm" disabled={busy || !bankDay} onClick={() => run(() => markDuePaid({ id, bankDay }), "Marked paid.")}>
+      <Button size="sm" className="h-9 max-sm:h-10" disabled={busy || !bankDay} onClick={() => run(() => markDuePaid({ id, bankDay }), "Marked paid.")}>
         <Spin on={busy} /> Mark paid
       </Button>
     </span>
@@ -121,7 +121,7 @@ export function LinkPayoutForm({ id, options }: { id: string; options: { id: str
   if (!options.length) return <span className="text-meta text-muted-foreground">No owner payout of this amount to link</span>;
   return (
     <span className="inline-flex items-center gap-2">
-      <select aria-label="Owner payout that pays this" className="h-8 max-w-[220px] rounded-md border bg-background px-2 text-meta" value={pick} onChange={(e) => setPick(e.target.value)}>
+      <select aria-label="Owner payout that pays this" className="h-9 max-w-[220px] rounded-[var(--look-r-field,0.375rem)] border border-input bg-card px-2 text-meta max-sm:h-10" value={pick} onChange={(e) => setPick(e.target.value)}>
         <option value="">Paid by payout…</option>
         {options.map((o) => (
           <option key={o.id} value={o.id}>
@@ -129,7 +129,7 @@ export function LinkPayoutForm({ id, options }: { id: string; options: { id: str
           </option>
         ))}
       </select>
-      <Button size="sm" variant="outline" disabled={busy || !pick} onClick={() => run(() => linkDuePayout({ id, payoutId: pick }), "Linked: counted once, as the payout.")}>
+      <Button size="sm" variant="outline" className="h-9 max-sm:h-10" disabled={busy || !pick} onClick={() => run(() => linkDuePayout({ id, payoutId: pick }), "Linked: counted once, as the payout.")}>
         <Spin on={busy} /> Link
       </Button>
     </span>
@@ -139,7 +139,7 @@ export function LinkPayoutForm({ id, options }: { id: string; options: { id: str
 export function UnlinkPayoutButton({ id }: { id: string }) {
   const { busy, run } = useRun();
   return (
-    <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => linkDuePayout({ id, payoutId: null }), "Link removed.")}>
+    <Button size="sm" variant="ghost" className="h-9 max-sm:h-10" disabled={busy} onClick={() => run(() => linkDuePayout({ id, payoutId: null }), "Link removed.")}>
       Unlink
     </Button>
   );
@@ -151,6 +151,7 @@ export function CancelDueButton({ id }: { id: string }) {
     <Button
       size="sm"
       variant="ghost"
+      className="h-9 max-sm:h-10"
       disabled={busy}
       onClick={() => {
         const reason = window.prompt("Why is this no longer due?") ?? "";
@@ -221,7 +222,7 @@ export function DuePaymentForm() {
   const [date, setDate] = React.useState("");
   return (
     <form
-      className="grid gap-3 sm:grid-cols-4 sm:items-end"
+      className="grid gap-3 sm:grid-cols-2 sm:items-end lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_auto]"
       onSubmit={async (e) => {
         e.preventDefault();
         if (await run(() => addDuePayment({ kind, label, amount: Number(amount), dueDate: date }), "Added to payments due.")) {
@@ -233,7 +234,7 @@ export function DuePaymentForm() {
     >
       <div className="space-y-1">
         <Label htmlFor="due-kind">For</Label>
-        <select id="due-kind" className="h-10 w-full rounded-md border bg-background px-3 text-body" value={kind} onChange={(e) => setKind(e.target.value)}>
+        <select id="due-kind" className="h-10 w-full rounded-[var(--look-r-field,0.375rem)] border border-input bg-card px-3 text-body" value={kind} onChange={(e) => setKind(e.target.value)}>
           {KINDS.map(([k, l]) => (
             <option key={k} value={k}>
               {l}
@@ -253,7 +254,7 @@ export function DuePaymentForm() {
         <Label htmlFor="due-date">Due on</Label>
         <Input id="due-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
       </div>
-      <Button type="submit" disabled={busy} className="sm:col-span-4">
+      <Button type="submit" disabled={busy} className="h-10 sm:col-span-2 lg:col-span-1">
         <Spin on={busy} /> Add payment due
       </Button>
     </form>

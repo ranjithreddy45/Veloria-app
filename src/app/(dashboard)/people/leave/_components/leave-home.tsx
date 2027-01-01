@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Loader2, CalendarOff, X, CalendarDays, PartyPopper } from "lucide-react";
+import { Plus, Loader2, CalendarOff, X, PartyPopper } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,11 +17,15 @@ import {
 } from "@/components/ui/table";
 import { StatusPill } from "@/components/shared/status-pill";
 import { EmptyState } from "@/components/ui/empty-state";
-import { formatDate, cn } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 import { LEAVE_STATUS_HUE, LEAVE_STATUS_LABELS } from "@/lib/hr/constants";
 import { applyLeave, cancelLeave } from "@/actions/hr-leave.actions";
 import { LeaveApplyCalendar } from "./leave-apply-calendar";
-import { LOOK_BUTTON_MAIN, LOOK_CARD, LOOK_CARD_TITLE } from "@/lib/ui/workspace-look";
+import { StatTile } from "@/components/ui/stat-tile";
+import { IconTile, ListRow, SectionCard } from "@/components/ui/list-card";
+import { LEAVE_APPLY_EVENT } from "./leave-apply-button";
+import { LOOK_BUTTON_MAIN, LOOK_SWITCH, LOOK_SWITCH_ITEM, LOOK_SWITCH_ON } from "@/lib/ui/workspace-look";
+import { cn } from "@/lib/utils";
 
 interface LeaveType { id: string; name: string; code: string; color: string; allowHalfDay: boolean }
 interface Balance {
@@ -46,26 +50,32 @@ function PunctualityBadge({ onTime }: { onTime: boolean | null }) {
 }
 interface HolidayItem { id: string; name: string; date: string }
 
-// Colored icon-chip per leave type (static classes for Tailwind).
-const CHIP: Record<string, string> = {
-  blue: "bg-blue-100 text-blue-600 dark:bg-blue-950/50 dark:text-blue-300",
-  indigo: "bg-indigo-100 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-300",
-  violet: "bg-violet-100 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300",
-  emerald: "bg-emerald-100 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300",
-  teal: "bg-teal-100 text-teal-600 dark:bg-teal-950/50 dark:text-teal-300",
-  cyan: "bg-cyan-100 text-cyan-600 dark:bg-cyan-950/50 dark:text-cyan-300",
-  amber: "bg-amber-100 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300",
-  orange: "bg-orange-100 text-orange-600 dark:bg-orange-950/50 dark:text-orange-300",
-  rose: "bg-rose-100 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300",
-  pink: "bg-pink-100 text-pink-600 dark:bg-pink-950/50 dark:text-pink-300",
-  slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
-};
+// The switch on "My leave requests" (the owner's design: All, Pending,
+// Approved, Declined). It only narrows the rows already on the page.
+// "Closed" holds both rejected and cancelled requests.
+type RequestFilter = "ALL" | "PENDING" | "APPROVED" | "CLOSED";
+const REQUEST_FILTERS: { value: RequestFilter; label: string; has: (status: string) => boolean }[] = [
+  { value: "ALL", label: "All", has: () => true },
+  { value: "PENDING", label: "Pending", has: (s) => s === "PENDING" },
+  { value: "APPROVED", label: "Approved", has: (s) => s === "APPROVED" },
+  { value: "CLOSED", label: "Closed", has: (s) => s === "REJECTED" || s === "CANCELLED" },
+];
 
 export function LeaveHome({
-  balances, requests, types, holidays = [],
+  balances, requests, types, holidays = [], applyInHeading = false, filterRequests = false,
 }: {
   balances: Balance[]; requests: RequestRow[]; types: LeaveType[]; holidays?: HolidayItem[];
+  /**
+   * True when the page draws <LeaveApplyButton /> in its heading. Otherwise
+   * the "Apply for leave" button is drawn here, above the balances.
+   */
+  applyInHeading?: boolean;
+  /** Draw the All / Pending / Approved / Closed switch on "My leave requests". */
+  filterRequests?: boolean;
 }) {
+  const [filter, setFilter] = React.useState<RequestFilter>("ALL");
+  const activeFilter = REQUEST_FILTERS.find((f) => f.value === filter) ?? REQUEST_FILTERS[0];
+  const shownRequests = filterRequests ? requests.filter((r) => activeFilter.has(r.status)) : requests;
   const bookedThisYear = balances.reduce((s, b) => s + b.used, 0);
   const pendingTotal = balances.reduce((s, b) => s + b.pending, 0);
 
@@ -78,49 +88,42 @@ export function LeaveHome({
     setApplyOpen(true);
   }
 
+  // "Apply for leave" sits in the page heading (LeaveApplyButton) and asks for
+  // the dialog with this event.
+  React.useEffect(() => {
+    const open = () => { setSeed({}); setApplyOpen(true); };
+    window.addEventListener(LEAVE_APPLY_EVENT, open);
+    return () => window.removeEventListener(LEAVE_APPLY_EVENT, open);
+  }, []);
+
   return (
     <div className="space-y-5">
-      {/* Summary line + apply */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-body">
-          <span className="text-muted-foreground">Booked this year <span className="numeric font-semibold text-foreground">{bookedThisYear}</span></span>
-          <span className="h-3 w-px bg-border" />
-          <span className="text-muted-foreground">Pending <span className="numeric font-semibold text-foreground">{pendingTotal}</span></span>
+      {!applyInHeading && (
+        <div className="flex justify-end">
+          <button type="button" className={LOOK_BUTTON_MAIN} onClick={() => openApply()}><Plus className="size-4" aria-hidden /> Apply for leave</button>
         </div>
-        <button type="button" className={LOOK_BUTTON_MAIN} onClick={() => openApply()}><Plus className="size-4" aria-hidden /> Apply for leave</button>
-      </div>
+      )}
 
-      {/* Leave-type balance cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+      {/* One tile per leave type (the days left, then what they are out of),
+        * then the days still waiting for a decision. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         {balances.map((b) => {
           const total = b.entitled + b.carriedForward;
           const available = total - b.used - b.pending;
           return (
-            /* Two cards per row at 375px leaves ~165px each; p-5 would eat 40 of
-             * that and squeeze the day count against "of N days left". */
-            <div key={b.id} className={`${LOOK_CARD} p-3.5 transition-shadow duration-200 hover:shadow-card-hover sm:p-5`}>
-              <div className="flex items-center justify-between">
-                <span className={cn("flex size-9 items-center justify-center rounded-lg", CHIP[b.leaveType.color] ?? CHIP.slate)}>
-                  <CalendarDays className="size-4" />
-                </span>
-                <StatusPill label={b.leaveType.code} hue={b.leaveType.color as never} size="xs" />
-              </div>
-              <div className="mt-2.5 truncate text-detail font-medium" title={b.leaveType.name}>{b.leaveType.name}</div>
-              <div className="mt-1.5">
-                {/* Wraps so "of N days left" drops under the figure rather than
-                  * overflowing the half-width card on a phone. */}
-                <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
-                  <span className="numeric text-title font-semibold leading-none sm:text-h2">{available}</span>
-                  <span className="text-detail text-muted-foreground">of {total} days left</span>
-                </div>
-                <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-0.5 text-meta text-muted-foreground">
-                  <span>{b.used} booked</span>
-                  {b.pending > 0 && <span className="text-warning">· {b.pending} pending</span>}
-                </div>
-              </div>
-            </div>
+            <StatTile
+              key={b.id}
+              label={b.leaveType.name}
+              value={`${available} ${available === 1 ? "day" : "days"}`}
+              sub={`${b.leaveType.code} · of ${total} · ${b.used} booked${b.pending > 0 ? ` · ${b.pending} pending` : ""}`}
+            />
           );
         })}
+        <StatTile
+          label="Pending"
+          value={`${pendingTotal} ${pendingTotal === 1 ? "day" : "days"}`}
+          sub={`Waiting for approval · ${bookedThisYear} booked this year`}
+        />
       </div>
 
       {/* Click-to-apply calendar + upcoming holidays */}
@@ -129,25 +132,24 @@ export function LeaveHome({
           <LeaveApplyCalendar onSelectRange={(start, end) => openApply(start, end)} />
         </div>
 
-        {holidays.length > 0 && (
-          <div className={`${LOOK_CARD} overflow-hidden`}>
-            <div className={`flex min-h-[52px] items-center gap-2 border-b border-border px-4 py-3 md:px-[19px] ${LOOK_CARD_TITLE}`}>
-              <PartyPopper className="size-4 text-[#C9A96E]" /> Upcoming holidays
-            </div>
-            <ul className="divide-y divide-border">
-              {holidays.map((h) => (
-                <li key={h.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                  <span className="flex items-center gap-2.5 text-body font-medium">
-                    <CalendarDays className="size-3.5 text-muted-foreground" /> {h.name}
-                  </span>
-                  <span className="text-detail text-muted-foreground">
-                    {new Date(h.date).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+        <SectionCard title="Upcoming holidays" flush>
+          {holidays.length === 0 ? (
+            <EmptyState
+              icon={<PartyPopper />}
+              title="No holidays coming up"
+              description="HR adds public holidays under Leave set-up. They are then left out when your leave days are counted."
+            />
+          ) : (
+            holidays.map((h) => (
+              <ListRow
+                key={h.id}
+                lead={<IconTile tone="gold"><PartyPopper /></IconTile>}
+                title={h.name}
+                sub={new Date(h.date).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}
+              />
+            ))
+          )}
+        </SectionCard>
       </div>
 
       <ApplyLeaveDialog
@@ -158,13 +160,38 @@ export function LeaveHome({
         initialEnd={seed.end}
       />
 
-      <div className={`${LOOK_CARD} overflow-hidden`}>
-        <div className={`flex min-h-[52px] items-center gap-2 border-b border-border px-4 py-3 md:px-[19px] ${LOOK_CARD_TITLE}`}>My leave requests</div>
+      <SectionCard
+        title="My leave requests"
+        flush
+        action={
+          filterRequests && requests.length > 0 ? (
+            <div role="group" aria-label="Show requests" className={LOOK_SWITCH}>
+              {REQUEST_FILTERS.map((f) => (
+                <button
+                  key={f.value}
+                  type="button"
+                  aria-pressed={filter === f.value}
+                  onClick={() => setFilter(f.value)}
+                  className={cn(LOOK_SWITCH_ITEM, filter === f.value && LOOK_SWITCH_ON)}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          ) : undefined
+        }
+      >
         {requests.length === 0 ? (
           <EmptyState
             icon={<CalendarOff className="size-5" />}
             title="No leave requests yet"
-            description="Apply for your first leave above — weekends and public holidays are excluded automatically."
+            description="Use “Apply for leave”, or pick the days on the calendar. Weekends and public holidays are left out for you."
+          />
+        ) : shownRequests.length === 0 ? (
+          <EmptyState
+            icon={<CalendarOff className="size-5" />}
+            title={`No ${activeFilter.label.toLowerCase()} requests`}
+            description="Choose “All” to see every request you have made."
           />
         ) : (
           <Table>
@@ -178,8 +205,8 @@ export function LeaveHome({
                 <TableHead></TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody className="[&_td]:py-3.5">
-              {requests.map((r) => (
+            <TableBody>
+              {shownRequests.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell><StatusPill label={r.leaveType.code} hue={r.leaveType.color as never} size="xs" /></TableCell>
                   {/* Free-text reason in a whitespace-nowrap cell used to widen
@@ -189,7 +216,7 @@ export function LeaveHome({
                     {r.reason && <div className="text-detail break-words text-muted-foreground">{r.reason}</div>}
                   </TableCell>
                   <TableCell className="numeric text-right font-medium">{r.days}</TableCell>
-                  <TableCell className="text-body text-muted-foreground">
+                  <TableCell>
                     {r.approver ? `${r.approver.firstName} ${r.approver.lastName}` : "HR"}
                   </TableCell>
                   <TableCell>
@@ -206,7 +233,7 @@ export function LeaveHome({
             </TableBody>
           </Table>
         )}
-      </div>
+      </SectionCard>
     </div>
   );
 }
@@ -216,7 +243,7 @@ function CancelButton({ id }: { id: string }) {
   const [busy, setBusy] = React.useState(false);
   return (
     <Button
-      variant="ghost" size="sm" className="h-7 gap-1 text-muted-foreground hover:text-destructive"
+      variant="ghost" size="sm" className="gap-1 text-muted-foreground hover:text-destructive md:h-7"
       disabled={busy}
       onClick={async () => { setBusy(true); await cancelLeave(id); setBusy(false); router.refresh(); }}
     >

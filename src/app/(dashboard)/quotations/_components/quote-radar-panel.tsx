@@ -209,10 +209,10 @@ export function QuoteRadarPanel({ quotationId, initial, canShare, missingHallOrD
   }
 
   return (
-    <Card className="border-violet-200/70 dark:border-violet-900/50">
+    <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Radar className="size-4 text-violet-600" />
+          <Radar className="size-4 text-primary" />
           Quote radar
           {link?.openedButSilent && (
             <Badge variant="outline" className="border-warning/30 bg-warning/10 text-warning">
@@ -256,7 +256,7 @@ export function QuoteRadarPanel({ quotationId, initial, canShare, missingHallOrD
             {/* Public link + share actions */}
             <div className="space-y-2">
               <div className="flex items-center gap-2 rounded-xl border bg-muted/40 px-3 py-2">
-                <Link2 className="size-4 shrink-0 text-violet-600" />
+                <Link2 className="size-4 shrink-0 text-primary" />
                 <span className="flex-1 truncate font-mono text-xs text-muted-foreground">{link.url}</span>
                 <Button size="sm" variant="ghost" className="h-7 gap-1.5 px-2" onClick={copyLink}>
                   {copied ? <Check className="text-success size-3.5" /> : <Copy className="size-3.5" />}
@@ -282,7 +282,7 @@ export function QuoteRadarPanel({ quotationId, initial, canShare, missingHallOrD
               <div className="space-y-2 rounded-xl border bg-muted/20 p-3">
                 <div className="flex items-center justify-between">
                   <p className="flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground">
-                    <Sparkles className="size-3.5 text-violet-600" /> WhatsApp message
+                    <Sparkles className="size-3.5 text-primary" /> WhatsApp message
                   </p>
                   <Button
                     size="sm"
@@ -322,7 +322,7 @@ export function QuoteRadarPanel({ quotationId, initial, canShare, missingHallOrD
                 label={link.opened ? "Opened" : "Not opened yet"}
                 value={link.opened ? timeAgo(link.firstViewedAt) : "—"}
               />
-              <Stat icon={<Eye className="size-4 text-violet-600" />} label="Views" value={String(link.viewCount)} />
+              <Stat icon={<Eye className="size-4 text-primary" />} label="Views" value={String(link.viewCount)} />
               <Stat icon={<Clock className="size-4 text-blue-600" />} label="Last seen" value={timeAgo(link.lastViewedAt)} />
             </div>
 

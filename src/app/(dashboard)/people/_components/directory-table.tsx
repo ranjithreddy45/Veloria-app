@@ -14,11 +14,11 @@ import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+  RowTitle, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { EMPLOYEE_STATUS_LABELS, EMPLOYEE_STATUS_HUE } from "@/lib/hr/constants";
 import type { EmployeeStatus } from "@prisma/client";
-import { ListBody, ListPager, listRange } from "@/components/ui/list-card";
+import { Face, ListBody, ListPager, listRange } from "@/components/ui/list-card";
 
 export interface DirectoryRow {
   id: string;
@@ -123,48 +123,46 @@ export function DirectoryTable({
               </TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody className="[&_td]:py-3.5">
+          <TableBody>
             {rows.map((r) => {
               const name = `${r.firstName} ${r.lastName}`.trim();
               return (
                 <TableRow
                   key={r.id}
                   className="cursor-pointer card-hover-tint transition-premium"
-                  onClick={() => router.push(`/people/${r.id}`)}
+                  // The name is a link of its own: a click on it must not also push.
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest("a")) return;
+                    router.push(`/people/${r.id}`);
+                  }}
                 >
                   <TableCell>
-                    <div className="flex items-center gap-3">
-                      <EmpAvatar row={r} name={name} />
-                      <div className="min-w-0">
-                        <Link
-                          href={`/people/${r.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="block truncate text-copy font-medium leading-tight hover:underline"
-                        >
-                          {name}
-                        </Link>
-                        <div className="mt-0.5 truncate text-detail text-muted-foreground">
+                    <RowTitle
+                      lead={<EmpAvatar row={r} name={name} />}
+                      href={`/people/${r.id}`}
+                      sub={
+                        <>
                           <span className="numeric">{r.empCode}</span>
                           {r.designation?.name ? ` · ${r.designation.name}` : ""}
-                        </div>
-                      </div>
-                    </div>
+                        </>
+                      }
+                    >
+                      {name}
+                    </RowTitle>
                   </TableCell>
                   <TableCell className="hidden md:table-cell">
-                    <span className="text-body text-muted-foreground">
-                      {r.legalEntity?.shortCode || r.legalEntity?.name || "—"}
-                    </span>
+                    {r.legalEntity?.shortCode || r.legalEntity?.name || "—"}
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell text-body text-muted-foreground">
+                  <TableCell className="hidden lg:table-cell">
                     {r.businessVertical?.name || "—"}
                   </TableCell>
-                  <TableCell className="hidden lg:table-cell text-body text-muted-foreground">
+                  <TableCell className="hidden lg:table-cell">
                     {r.department?.name || "—"}
                   </TableCell>
-                  <TableCell className="hidden xl:table-cell text-body text-muted-foreground">
+                  <TableCell className="hidden xl:table-cell">
                     {r.reportingManager ? `${r.reportingManager.firstName} ${r.reportingManager.lastName}` : "—"}
                   </TableCell>
-                  <TableCell className="numeric hidden lg:table-cell text-detail text-muted-foreground whitespace-nowrap">
+                  <TableCell className="numeric hidden whitespace-nowrap lg:table-cell">
                     {formatJoined(r.dateOfJoining)}
                   </TableCell>
                   <TableCell>
@@ -193,7 +191,7 @@ export function DirectoryTable({
                 <EmpAvatar row={r} name={name} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-copy font-medium">{name}</span>
+                    <span className="truncate text-[13.7px] font-[620] tracking-[-0.012em]">{name}</span>
                     <StatusPill label={EMPLOYEE_STATUS_LABELS[r.status]} hue={EMPLOYEE_STATUS_HUE[r.status]} size="xs" />
                   </div>
                   <div className="mt-0.5 truncate text-detail text-muted-foreground">
@@ -289,14 +287,15 @@ function RowActions({
   );
 }
 
-// Shared avatar with photo → initials fallback, used by both layouts.
+// The person's photo, or the pastel initials circle of the page look when
+// there is none. Used by both layouts.
 function EmpAvatar({ row, name }: { row: DirectoryRow; name: string }) {
-  const initials = `${row.firstName[0] ?? ""}${row.lastName[0] ?? ""}`.toUpperCase();
+  if (!row.photoUrl) return <Face name={name} seed={row.id} />;
   return (
-    <Avatar size="sm">
-      <AvatarImage src={row.photoUrl || undefined} alt={name} />
+    <Avatar className="size-[34px]">
+      <AvatarImage src={row.photoUrl} alt={name} />
       <AvatarFallback className="bg-primary/10 text-meta font-semibold text-primary">
-        {initials || "?"}
+        {`${row.firstName[0] ?? ""}${row.lastName[0] ?? ""}`.toUpperCase() || "?"}
       </AvatarFallback>
     </Avatar>
   );

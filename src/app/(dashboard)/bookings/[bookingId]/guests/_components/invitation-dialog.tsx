@@ -101,7 +101,7 @@ export function InvitationDialog({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Send className="size-4 text-indigo-500" />
+            <Send className="size-4 text-primary" />
             {mode === "single" ? "Send Invitation" : "Send All Invitations"}
           </DialogTitle>
           <DialogDescription>
